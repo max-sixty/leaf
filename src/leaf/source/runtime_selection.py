@@ -312,8 +312,8 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     # browser's bytes belong to its immutable resource address: the layer's files,
     # digested once for every revision that selects the layer, and this revision's
     # vocabulary. The revision's captured files are served at the same address, so
-    # the identity covers each by the digest its manifest records, and covers each
-    # widget alias, whose module names its implementation at that address. Media
+    # the identity covers each by the digest its manifest records. The registry
+    # already names the module behind each widget alias. Media
     # answers at the page root under a name that is its own digest, never at this
     # address, so the identity leaves it out and a revision that adds an image keeps
     # the address.
@@ -327,11 +327,6 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
                 f"capture:{path}": captured["digest"].encode()
                 for path, captured in manifest["resources"].items()
                 if not path.startswith(f"/{MEDIA_DIR}/")
-            },
-            **{
-                f"alias:{alias}": source.encode()
-                for alias, source in artifact.widget_aliases.items()
-                if alias != source
             },
         }
     ).removeprefix("sha256:")[:16]

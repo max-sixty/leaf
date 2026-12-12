@@ -898,7 +898,7 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
     )
     page = open_page(browser, live_url(url))
     marks = page.locator("#queue .lf-tab-answer")
-    on_me = page.locator("#queue .lf-tab-btn .lf-tab-on-me")
+    on_me = page.locator("#queue .lf-tab-on-me")
     # The user's turn ends each row's name in On Me's symbol in --lf-ok and leaves the
     # answer line empty; the tab's description says it in words.
     expect(on_me).to_have_count(2)
@@ -945,7 +945,7 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
         "</lf-tabs>",
     )
     page = open_page(browser, live_url(serve(source)))
-    rows = page.locator("#queue .lf-tab-btn")
+    rows = page.locator("#queue").get_by_role("tab")
     expect(rows).to_have_count(2)
     expect(page.locator("#queue .lf-tab-answer")).to_have_count(0)
     stamp_page(
@@ -1007,10 +1007,10 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     held[0].continue_()
     page.unroute("**/widgets/lf-options.js")
     wait_until_ready(page)
-    answer = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-answer")
+    row = page.locator("#queue").get_by_role("tab").first
+    answer = row.locator(".lf-tab-answer")
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    row = page.locator("#queue .lf-tab-btn").first
     summary = row.locator(".lf-tab-summary")
     expect(summary).to_have_text("Company-wide SSO outage · Severity 1")
     assert answer.bounding_box()["y"] >= (
@@ -2107,7 +2107,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
         },
     )
     page = open_page(browser, live_url(url))
-    tabs = page.locator("#queue .lf-tab-btn")
+    tabs = page.locator("#queue").get_by_role("tab")
     tally_count = page.locator("#queue-tally .lf-tally-count")
     next_on_me = page.locator("#queue-tally .lf-tally-next")
 
@@ -2209,7 +2209,7 @@ def test_page_search_badges_matching_tabs_and_tracks_the_active_match(browser, s
 
     parts_strip = page.locator("#page-parts > .lf-tabstrip")
     expect(page.locator("#page-parts")).to_have_attribute("list", "side")
-    parts_tabs = parts_strip.locator(".lf-tab-btn")
+    parts_tabs = parts_strip.get_by_role("tab")
     inner_tabs = page.locator("#demo-tabs > .lf-tabstrip .lf-tab-btn")
     expect(parts_tabs).to_have_count(2)
     expect(inner_tabs).to_have_count(3)

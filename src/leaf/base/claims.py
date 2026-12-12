@@ -100,38 +100,29 @@ def session_claims(session_id: str) -> Path:
     return claims_home() / session_file(session_id, "claims").stem
 
 
-def held_claims(session_id: str) -> list[Path]:
-    """The session's locators whose claim payloads name it on a page that still
-    stands.
+def held_claims(session_id: str | None = None) -> list[dict]:
+    """The claims on pages still here, for one session or every session.
 
-    A payload naming the session on a page that is gone is retired here with its
-    locator (`retire_claim`). A locator whose payload is missing or names another
-    session stays: it may be one `service.publish_claim` has prepared and not yet
-    committed."""
+    A session scans only its locators. The name picks out the canonical
+    payload, whose owner decides whether the claim stands. Leave a locator
+    whose payload is missing or names another session alone. Publication
+    prepares the locator before it commits the payload.
+    """
+    home = claims_home()
+    directory = home if session_id is None else session_claims(session_id)
     held = []
-    for locator in CLAIM.glob(session_claims(session_id)):
-        payload = locator.parent.parent / locator.name
+    for path in CLAIM.glob(directory):
+        payload = home / path.name
         stored = CLAIM.read(payload)
-        if stored is None or stored.get("id") != session_id:
+        if stored is None or (
+            session_id is not None and stored.get("id") != session_id
+        ):
             continue
         if pages_gone(named_pages(stored)):
             retire_claim(payload, stored)
-        else:
-            held.append(locator)
+        elif claim_path(Path(stored["page"])) == payload:
+            held.append(stored)
     return held
-
-
-def standing_claims() -> list[Path]:
-    """Every claim payload of this shape on this machine whose page still stands,
-    retiring those whose page is gone (`retire_claim`)."""
-    standing = []
-    for payload in CLAIM.glob(claims_home()):
-        stored = CLAIM.read(payload)
-        if stored is not None and pages_gone(named_pages(stored)):
-            retire_claim(payload, stored)
-        else:
-            standing.append(payload)
-    return standing
 
 
 def known_pages() -> list[Path]:

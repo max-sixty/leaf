@@ -197,28 +197,25 @@ function resolveEffectiveOpen(
   return members[0]?.attrs.id ?? null;
 }
 
+// The set's own Source in the page: by its id, else by the children it draws, since the
+// page keeps their identity where a set has no id.
 const findInSource = (
   nodes                       ,
-  tag        ,
   id        ,
   children                       ,
-)                                                             => {
-  const stack                  = [];
-  const visit = (list                       )                       => {
-    for (const item of list) {
-      if (typeof item === "string") continue;
-      if (item.tag === tag && (id ? item.attrs.id === id : item.children === children))
-        return item;
-      if (item.tag === "template" || item.opaque) continue;
-      stack.push(item);
-      const found = visit(item.children);
-      if (found) return found;
-      stack.pop();
-    }
-    return null;
-  };
-  const found = visit(nodes);
-  return found ? { node: found, ancestors: stack } : null;
+)                       => {
+  for (const item of nodes) {
+    if (typeof item === "string") continue;
+    if (
+      item.tag === "lf-tabs" &&
+      (id ? item.attrs.id === id : item.children === children)
+    )
+      return item;
+    if (item.tag === "template" || item.opaque) continue;
+    const found = findInSource(item.children, id, children);
+    if (found) return found;
+  }
+  return null;
 };
 
 const panelFaceMarkup = (panel               )                => {
@@ -310,24 +307,10 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const located = findInSource(pageNodes, "lf-tabs", key.id, key.children);
-      let label = located
-        ? nameOf(get, located.node)
-        : key.ariaLabel.trim() || key.labelAttr.trim();
-      if (!label && located) {
-        for (let i = located.ancestors.length - 1; i >= 0; i--) {
-          const ancestor = located.ancestors[i] ;
-          if (ancestor === main) break;
-          const ancestorName = nameOf(get, ancestor);
-          if (ancestorName) {
-            label = ancestorName;
-            break;
-          }
-        }
-      }
-      if (!label && root && typeof document !== "undefined") {
-        label = nameOf(get, document);
-      }
+      const set = findInSource(pageNodes, key.id, key.children);
+      const label =
+        (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
+        (root && typeof document !== "undefined" ? nameOf(get, document) : "");
 
       return {
         panels,
@@ -743,7 +726,11 @@ const Tab = (
   return h.span
     .key(`tab:${panel.id}`)
     .ref(TabRef.at(panel.id))
-    .attrs(selectableAttributes("tab", "lf-tab-btn"))
+    .attrs(
+      side
+        ? selectableAttributes("tab", undefined, "row")
+        : selectableAttributes("tab", "lf-tab-btn"),
+    )
     .attr("id", tabId(panel.id))
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)

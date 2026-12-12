@@ -457,7 +457,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       }));
     const descriptions = () =>
       scene
-        .all(Locator.className("lf-tab-btn"))
+        .all(Locator.attr("role", "tab"))
         .map((tab) => tab.attrs["aria-description"]);
 
     assert.deepEqual(chips(), [

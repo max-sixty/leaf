@@ -30,6 +30,7 @@ from interact_support import (
     consume_pending_input,
     continued,
     declare_on_page,
+    declare_work,
     delivered_ref,
     delivery_through,
     drop_claim,
@@ -822,19 +823,35 @@ def test_stop_holds_a_started_move_once_when_no_background_work_carries_it(
     lease.close()
 
 
-def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys):
+@pytest.mark.parametrize("started", ["update", "to-do"])
+def test_a_hosted_turn_is_held_once_over_its_own_start(claimed, capsys, started):
     """leaf.page's host runs nothing of the session past its turn, and no later
-    turn comes to answer a move the turn started, so Stop holds that turn once for
-    the answer, where it would otherwise end and the host receipt the move failed."""
+    turn comes to take up what the turn started, so Stop holds that turn once for
+    it: for a move's answer, where it would otherwise end and the host receipt the
+    move failed, or for a to-do, which would read Stopped from then on."""
     record_claim(claimed, harness="embedded", app_server=os.getpid())
-    asked = _started_move(claimed)
+    if started == "update":
+        item = _started_move(claimed)["id"]
+        said = "1 acknowledged user update with no answer"
+    else:
+        item = append_carried_log_record(
+            claimed,
+            {
+                "kind": "todo",
+                "author": "agent",
+                "subject": {"kind": "page"},
+                "title": "Land the fix",
+            },
+        )["id"]
+        declare_work(claimed, "Landing it", item=item, agent="Claude", session="s1")
+        said = f"1 active to-do: {item} (Land the fix)"
     stop = {"hook_event_name": "Stop", "session_id": "s1"}
     hooks_model.cmd_hook("codex", stop)
     reason = json.loads(capsys.readouterr().out)["reason"]
-    assert "1 acknowledged user update with no answer" in reason
+    assert said in reason
     assert "lapsed" not in reason
     # The reminder Stop named is on the record (`delivery.reminded`).
-    assert delivery_model.reminded(events_model.read_events(claimed), asked["id"])
+    assert delivery_model.reminded(events_model.read_events(claimed), {item}, "s1")
     hooks_model.cmd_hook("codex", {**stop, "stop_hook_active": True})
     assert capsys.readouterr().out == ""
 
@@ -920,11 +937,11 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
     )
     prompt = json.loads(capsys.readouterr().out)["hookSpecificOutput"]
     assert (
-        f"your start on {asked['id']} lapsed: no background agent"
+        f"your start on {asked['id']} lapsed: one holds past its turn only"
         in prompt["additionalContext"]
     )
     reason = _stop(capsys)
-    assert f"your start on {asked['id']} lapsed: no background agent" in reason
+    assert f"your start on {asked['id']} lapsed: one holds past its turn only" in reason
     assert f"`leaf thread reply {delivered_ref(claimed, asked['id'])}`" in reason
 
     assert _start(claimed, asked["id"], "the second sketch").exit_code == 0
@@ -950,7 +967,7 @@ def test_a_move_the_turn_started_lets_that_turn_end(claimed, printing, capsys):
     consume_pending_input("s1")
     reason = _stop(capsys)
     assert f"`leaf thread reply {delivered_ref(claimed, follow['id'])}`" in reason
-    assert f"your start on {asked['id']} lapsed: no background agent" in reason
+    assert f"your start on {asked['id']} lapsed: one holds past its turn only" in reason
     assert _start(claimed, follow["id"], "adding C").exit_code == 0
     assert _stop(capsys) is None
 

@@ -2098,6 +2098,9 @@ def navigate(page, url, *, wait_until="load", upgraded=True):
         )
         if upgraded:
             wait_until_ready(page)
+            # The shift watch judges a gesture's scroll by what the runtime says of
+            # its aim, which it imports once the page presents (`shift_watch.js`).
+            page.evaluate("() => window.lfShiftsConnected?.()")
         else:
             page.wait_for_function(
                 "() => document.querySelector('.lf-floating-panel') !== null",
@@ -3444,7 +3447,7 @@ DRAWN_GLYPHS = """async (draft) => {
       markdownSourceOffset(root, root.dataset.lfSourceWords, node, at, false);
   }
   const selection = editor && (root.getSelection?.() ?? document.getSelection());
-  const focus = selection?.focusNode;
+  const focus = selection?.isCollapsed ? selection.focusNode : null;
   const caretLine = focus && (focus.nodeType === 1 ? focus : focus.parentElement).closest('.cm-line');
   // A picture drawn in place of its source stands where the source starts; one drawn
   // after its revealed source stands where it ends.
@@ -3494,9 +3497,8 @@ DRAWN_GLYPHS = """async (draft) => {
 def moved_glyphs(drawn, reopened_end, reopened_start):
     """Each visible grapheme the saved draft drew that the open field moves or resizes
     past sub-pixel tolerance, or draws nowhere: matched by where it ends in the source.
-    Combines two caret reads (end and start of draft) so every line of a multi-line draft
-    is measured while the caret stands elsewhere; only a glyph both reads leave aside
-    (`DRAWN_GLYPHS`), as in a single-line draft, skips position comparison. Checking
+    Combines two reads so each line can be measured without the caret on it.
+    Only a glyph both reads leave aside (`DRAWN_GLYPHS`) skips position comparison. Checking
     per-glyph `width` alongside `left`/`top` catches kerning shifts on a glyph before
     line-end punctuation even when no word follows it."""
     pos_tolerance = 0.35

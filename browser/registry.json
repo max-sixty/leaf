@@ -187,7 +187,7 @@
     "names": ["ok", "warn", "danger"]
   },
   ".lf-scroll": {
-    "description": "A horizontal scroll container (`overflow-x: auto; min-width: 0`), letting images, SVGs and video inside keep their drawn width (`max-width: none`) over Leaf's default fit. Leaf contains its positioned descendants and adds keyboard access and continuation cues when its content exceeds it, measuring this box rather than every descendant. Because the default lives in `@layer lf-idioms`, page CSS can override `overflow-x` (including at breakpoints).",
+    "description": "A box that scrolls sideways with keyboard access and cues when more content lies out of view. Images, SVG drawings and videos placed directly inside it keep their drawn width. Page CSS can override `overflow-x: auto` and `min-width: 0`.",
     "example": "<div id=\"timeline\" class=\"lf-scroll\"><svg width=\"1600\" height=\"120\" role=\"img\" aria-label=\"Every request across the hour\"></svg></div>"
   },
   "svg.lf-drawing": {

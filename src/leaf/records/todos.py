@@ -30,37 +30,15 @@ its answer settles. An open to-do keeps its thread the agent's (`standing.leadin
 counts under `queues.on_agent` in `page state`, and shows in the page's status.
 `../../../skills/leaf/references/conversation-loop.md` tells the agent which work gets a to-do.
 
-A to-do is a five-state machine (`TODO_TRANSITIONS`) owned here, separating its durable
-state (`waiting`, `later`, `on_hold`, `closed`) from its live execution lease
-(`started`):
+Any open to-do can start, change state or end. A new to-do waits for the agent
+(`waiting`) unless deferred (`later`, as for a new plan step) or parked on an
+external dependency (`on_hold`). Only waiting work without a live start wakes
+the agent on idle. Each delivery lists the work on hold (`delivery.batch_data`).
 
-- `waiting`: ready for work now (`state="waiting"`), with no active start lease;
-  default for `leaf task create` and `leaf thread reply --todo`, written by `leaf task
-  status … active`, and where a `status` declaration puts down an active start
-  lease. Wakes once on idle when not running.
-- `later`: deferred backlog (`state="later"`), set via `leaf task create --status later`,
-  `leaf thread reply --todo … --later`, `leaf task status … later`, or newly created
-  `leaf task plan` steps; visible on On `<agent>` and never wakes until promoted to
-  `waiting` (`active`) or `started`.
-- `on_hold`: explicitly parked on something outside the agent's control
-  (`state="on_hold"`), set via `leaf task create --status on-hold --text "…"`,
-  `leaf thread reply --todo … --on-hold "…"`, or `leaf task status … on-hold --text "…"`;
-  clears any active start lease and suppresses idle wakes while staying listed in each
-  delivery's `on_hold` list (`delivery.batch_data`).
-- `started`: held by a `start` lease (`leaf task create --status running --text "…"`,
-  `leaf thread reply --todo … --running "…"`, `leaf task status … running`, or an
-  addressed `--ephemeral` reply), durable state `waiting`; `activity` projects this state
-  against live turn presence (`running` while its lease holds, including
-  `reason="terminal"`, and `stalled` with `stopped`/`quiet` once it lapses).
-- `closed`: terminal (`state="done"`, `outcome` `done`, `failed`, or `dropped`) via
-  `task_status`.
-
-`waiting_on` holds the agent's words rather than an id on the page, since what work
-waits on is as often off the page, such as a review or another session's change. Leaf
-reads nothing from the words: it shows them and never decides the wait is over. Starting
-a `later` or `on_hold` to-do moves it to `started` and clears `waiting_on`;
-`task_status` moves any non-closed to-do to `waiting`, `later`, `on_hold`, `done`,
-`failed`, or `dropped`, and clears any active start lease.
+The agent names the external dependency in `waiting_on`. Only the agent decides
+when that wait is over. A start promotes deferred or parked work to `waiting`
+and clears `waiting_on`. A status change clears the start and sets the new
+state. An ended to-do reads `done` with its outcome (`standing.ended`).
 
 `gates` on a `todo`, open `task_status`, or `reply` carrying `todo` lists widget
 obligation ids (`widget:<id>`) that wait on the to-do (`obligations.apply_todo_gates`).
@@ -87,10 +65,10 @@ another session start the to-do first, a step that protects nothing.
 
 Admission (`todo_error`) accepts a `todo` on a thread, the page, any element, or a
 widget the newest revision declares (`work.widget_seat_error`). It accepts a `start` on
-an open to-do or an owed update, and a `task_status` on any non-closed to-do per
-`TODO_TRANSITIONS` or with `state="done"` on an owed page action. `TodoReading` replays
-the state machine once for the log, and `work_state` serves each standing as `activity`
-reads it. The `leaf task` commands that write them are `tasks`'.
+an open to-do or an owed update, and a `task_status` on an open to-do or with
+`state="done"` on an owed page action. `TodoReading` reads each record from the admitted
+log. `work_state` serves each standing as `activity` reads it. `tasks` writes the
+records for `leaf task`.
 
 A plan (`plans`) arranges to-dos and obligations into an outline without owning them, so no
 rule here reads it.
@@ -99,38 +77,41 @@ Experimental: to-dos and the two lists are new, and their shape is expected to
 change a lot. Change them freely; nothing outside this repository depends on them.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Literal
 
 from leaf.base.findings import Finding
 from leaf.base.sessions import acting_turn
 from leaf.base.standing import ended, is_open, on
 from leaf.log.events import taken_back, unshown
 from leaf.log.thread_context import thread_ids, thread_names
+from leaf.source.passages import fitted
+from leaf.source.registry.kernel import wait_limit
 
 # What `task create` takes for the page as a whole; any other id names a widget or an
 # element of the page.
 PAGE_SUBJECT = "page"
 
-TodoDurableState = Literal["waiting", "later", "on_hold"]
-TodoLogState = Literal["waiting", "later", "on_hold", "started", "closed"]
-TodoAction = Literal["start", "waiting", "later", "on_hold", "status", "end"]
-
-_OPEN_LOG_STATES: tuple[TodoLogState, ...] = ("waiting", "later", "on_hold", "started")
 _TERMINAL_STATES = frozenset({"done", "failed", "dropped"})
 
-# Canonical durable transition table for a to-do's log state. `closed` is terminal;
-# a `status` declaration puts down only active starts (`started -> waiting`),
-# leaving durable states (`waiting`, `later`, `on_hold`) intact.
-TODO_TRANSITIONS: dict[tuple[TodoLogState, TodoAction], TodoLogState] = {
-    **{(state, "start"): "started" for state in _OPEN_LOG_STATES},
-    **{(state, "waiting"): "waiting" for state in _OPEN_LOG_STATES},
-    **{(state, "later"): "later" for state in _OPEN_LOG_STATES},
-    **{(state, "on_hold"): "on_hold" for state in _OPEN_LOG_STATES},
-    ("started", "status"): "waiting",
-    **{(state, "end"): "closed" for state in _OPEN_LOG_STATES},
-}
+
+def task_fields(
+    state: str | None, text: str | None, gates: Sequence[str] | None
+) -> dict:
+    """The fields a task status, a new to-do and a reply promising work share.
+    New work can omit its default state. A start carries its own working line."""
+    fields = {}
+    if state is not None:
+        fields["state"] = state
+    if text is not None:
+        if state == "on_hold":
+            fields["waiting_on"] = fitted(text, wait_limit())
+        else:
+            fields["detail"] = text
+    if gates:
+        fields["gates"] = list(gates)
+    return fields
 
 
 def todo_reading(event: dict, threads: dict[str, str]) -> dict | None:
@@ -239,111 +220,58 @@ class TodoReading:
         return item_starts(self.events)
 
     @cached_property
-    def _reduced(self) -> tuple[list[dict], dict[str, TodoLogState], dict[str, int]]:
-        return _reduce_todos(self.events)
-
-    @property
     def todos(self) -> list[dict]:
-        return self._reduced[0]
-
-    @property
-    def states(self) -> dict[str, TodoLogState]:
-        """Each to-do's current durable log state (`TODO_TRANSITIONS`), by to-do id."""
-        return self._reduced[1]
-
-    @property
-    def progress_seqs(self) -> dict[str, int]:
-        """Newest progress seq per to-do (opening, latest `start`, or `task_status`)."""
-        return self._reduced[2]
+        """Fold the durable records. A start promotes
+        the work to waiting even after a declaration puts the start down. Only
+        `item_starts` decides which starts survive."""
+        todos: dict[str, dict] = {}
+        threads = thread_names(self.events)
+        for event in self.events:
+            if opened := todo_reading(event, threads):
+                identity = opened["id"]
+                subject = opened["subject"]
+                start = self.starts.get(identity)
+                todos[identity] = {
+                    "id": identity,
+                    "source": {"kind": "todo", "id": identity, "subject": subject},
+                    "thread": subject["id"] if subject["kind"] == "thread" else None,
+                    "message": None,
+                    "prompt": {"text": opened["title"], "target": subject.get("id")},
+                    "answer": None,
+                    "end": None,
+                    **on("agent"),
+                    "state": opened.get("state", "waiting"),
+                    "waiting_on": opened.get("waiting_on"),
+                    "gates": list(opened.get("gates", [])),
+                    "start": running(start) if start else None,
+                    "seq": opened["seq"],
+                    "ts": opened["ts"],
+                    "agent": opened.get("agent"),
+                    "session": opened.get("session"),
+                    "revision": opened.get("revision"),
+                }
+            elif (start := start_reading(event)) and (
+                identity := start["item"]
+            ) in todos:
+                todos[identity].update(state="waiting", waiting_on=None)
+            elif (
+                event["kind"] == "task_status" and (identity := event["item"]) in todos
+            ):
+                todo = todos[identity]
+                target = event["state"]
+                todo["waiting_on"] = event.get("waiting_on")
+                if target in _TERMINAL_STATES:
+                    todo.update(ended(target))
+                    todo["end"] = _end(event, event.get("detail"))
+                else:
+                    todo["state"] = target
+                    if "gates" in event:
+                        todo["gates"] = list(event["gates"])
+        return list(todos.values())
 
     @property
     def owed(self) -> list[dict]:
         return [todo for todo in self.todos if is_open(todo)]
-
-
-def _initial_state(event: dict) -> TodoDurableState:
-    return event.get("state", "waiting")
-
-
-def _reduce_todos(
-    events: list,
-) -> tuple[list[dict], dict[str, TodoLogState], dict[str, int]]:
-    """Replay every to-do through `TODO_TRANSITIONS` in one chronological pass.
-
-    Returns `(todos, states, progress_seqs)`:
-    - `todos`: the obligation records with durable `state` (`waiting | later | on_hold |
-      done`), `waiting_on` set iff `state == "on_hold"`, and `start` set iff
-      `states[id] == "started"`.
-    - `states`: durable log state per to-do id (`waiting`, `later`, `on_hold`,
-      `started`, `closed`).
-    - `progress_seqs`: newest progress seq per to-do (creation, `start`, or `task_status`).
-    """
-    todos: dict[str, dict] = {}
-    states: dict[str, TodoLogState] = {}
-    progress_seqs: dict[str, int] = {}
-    threads = thread_names(events)
-    for event in events:
-        kind = event["kind"]
-        if opened := todo_reading(event, threads):
-            subject = opened["subject"]
-            waiting_on = opened.get("waiting_on")
-            durable_state = _initial_state(opened)
-            identity = opened["id"]
-            todos[identity] = {
-                "id": identity,
-                "source": {"kind": "todo", "id": identity, "subject": subject},
-                "thread": subject["id"] if subject["kind"] == "thread" else None,
-                "message": None,
-                "prompt": {"text": opened["title"], "target": subject.get("id")},
-                "answer": None,
-                "end": None,
-                **on("agent"),
-                "state": durable_state,
-                "waiting_on": waiting_on if durable_state == "on_hold" else None,
-                "gates": list(opened.get("gates") or []),
-                "start": None,
-                "seq": opened["seq"],
-                "ts": opened["ts"],
-                "agent": opened.get("agent"),
-                "session": opened.get("session"),
-                "revision": opened.get("revision"),
-            }
-            states[identity] = durable_state
-            progress_seqs[identity] = opened["seq"]
-        elif (start := start_reading(event)) and (identity := start["item"]) in todos:
-            if next_state := TODO_TRANSITIONS.get((states[identity], "start")):
-                states[identity] = next_state
-                todos[identity]["state"] = "waiting"
-                todos[identity]["waiting_on"] = None
-                todos[identity]["start"] = running(start)
-                progress_seqs[identity] = max(progress_seqs[identity], start["seq"])
-        elif kind == "task_status" and (identity := event["item"]) in todos:
-            target = event["state"]
-            if target in _TERMINAL_STATES:
-                if next_state := TODO_TRANSITIONS.get((states[identity], "end")):
-                    states[identity] = next_state
-                    todo = todos[identity]
-                    todo.update(ended(target))
-                    todo["end"] = _end(event, event.get("detail"))
-                    todo["start"] = None
-                    todo["waiting_on"] = None
-            elif next_state := TODO_TRANSITIONS.get((states[identity], target)):
-                states[identity] = next_state
-                todo = todos[identity]
-                todo["state"] = target
-                todo["waiting_on"] = (
-                    event["waiting_on"] if target == "on_hold" else None
-                )
-                if "gates" in event:
-                    todo["gates"] = list(event["gates"])
-                todo["start"] = None
-                progress_seqs[identity] = max(progress_seqs[identity], event["seq"])
-        elif kind == "status":
-            for identity, state in list(states.items()):
-                if next_state := TODO_TRANSITIONS.get((state, "status")):
-                    states[identity] = next_state
-                    todos[identity]["start"] = None
-    return list(todos.values()), states, progress_seqs
 
 
 def _gates_error(gates: list[str] | None, items) -> Finding | None:
@@ -372,8 +300,8 @@ def todo_error(
     A to-do stands on an admitted thread, widget, page element or page, and any `gates`
     on it, on `task_status`, or on a reply opening one must name widget obligations
     (`widget:<id>`). Replies can also open work on their own thread (`todo_reading`). A
-    start names an open to-do or an owed update. `task_status` names a non-closed to-do
-    (`TODO_TRANSITIONS`), or — with `state == "done"` — a settleable page action
+    start names an open to-do or an owed update. `task_status` names an open to-do,
+    or — with `state == "done"` — a settleable page action
     (`page_batches`); naming a user obligation or any other update is refused with how
     that item settles.
     """
@@ -394,27 +322,16 @@ def todo_error(
             if error := element_error(subject["id"]):
                 return error
         return _gates_error(event.get("gates"), items)
-    if kind == "start":
-        item = event["item"]
-        if item in owed or (
-            (state := log.states.get(item)) is not None
-            and (state, "start") in TODO_TRANSITIONS
-        ):
-            return None
-        if (
-            ended_todo := next((todo for todo in log.todos if todo["id"] == item), None)
-        ) is not None and ended_todo.get("outcome"):
-            return Finding(
-                "ended-todo", values={"todo": item, "state": ended_todo["outcome"]}
-            )
-        return Finding("unowed-start", values={"item": item})
-    if kind != "task_status":
-        return None
     identity = event["item"]
     named = {"todo": identity}
-    target = event["state"]
-    action: TodoAction = "end" if target in _TERMINAL_STATES else target
     todo = next((todo for todo in log.todos if todo["id"] == identity), None)
+    if todo is not None and not is_open(todo):
+        return Finding("ended-todo", values={**named, "state": todo["outcome"]})
+    if kind == "start":
+        if todo is not None or identity in owed:
+            return None
+        return Finding("unowed-start", values={"item": identity})
+    target = event["state"]
     if todo is None:
         if (settle_id := page_batches.get(identity)) is not None:
             if target == "done" and settle_id == identity:
@@ -438,7 +355,4 @@ def todo_error(
                 values={**named, "message": item["message"]},
             )
         return Finding("unknown-todo", values=named)
-    state = log.states[identity]
-    if (state, action) not in TODO_TRANSITIONS:
-        return Finding("ended-todo", values={**named, "state": todo["outcome"]})
     return _gates_error(event.get("gates"), items)

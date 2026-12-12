@@ -117,10 +117,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         Locator.attr("aria-label", tab),
         ReadingRegion({ name: "", bound: "start" }),
       );
-    s.expectMount(
-      Locator.className("lf-text-document-listing"),
-      ReadingRegion({ name: "" }),
-    );
+    s.expectMount(Locator.tag("pre"), ReadingRegion({ name: "" }));
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))
@@ -134,13 +131,13 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.expectMount(readings(readmeReading, undefined));
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
     s.expectMount(readings(readmeReading, readmeReading));
-    named(readme, "4");
+    named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
     s.props({ ...props, value: configReading });
     s.expectMount(readings(configReading, readmeReading));
-    named(readme, "4");
+    named(readme, "3");
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
     s.expectMount(readings(configReading, configReading));
-    named(config, "5");
+    named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));

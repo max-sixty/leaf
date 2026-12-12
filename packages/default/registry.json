@@ -187,7 +187,7 @@
       "required": ["id"]
     },
     "content": "empty",
-    "instructions": "Give a long scrolling document one; skip it on a page short enough to scan at a glance. Write it empty with a stable id. It outlines the nearest tab or part containing it, or the whole main outside those views. Right after the title of a `layout-column` document or part, it rests as a fixed reading map in the start margin on desktop under a mouse, revealing labels on hover, and becomes a disclosure on narrow screens or touch. In a region a page keeps in view beside its body (`page-layout.md`, \"A region kept in view\"), it stands as that disclosure. `open` shows the disclosure's links on arrival, which the reader can still fold; add it in a region kept in view. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
+    "instructions": "Give a long scrolling document one; skip it on a page short enough to scan at a glance. Write it empty with a stable id. It outlines the nearest tab or part containing it, or the whole main outside those views. Right after the title of a `layout-column` document or part, it rests as a fixed reading map in the start margin on desktop under a mouse, revealing labels on hover, and becomes a disclosure on narrow screens or touch. In a sticky `aside` a page's own CSS keeps beside its body, it stands as that disclosure. `open` shows the disclosure's links on arrival, which the reader can still fold; add it in such an aside. Set `max-level` to leave out deeper headings that are local detail; by default it lists h2 to h6.",
     "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p><h3>Check capacity</h3><p>Leave headroom for the copy.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
@@ -211,7 +211,7 @@
     "reading-role": "group",
     "flow": true,
     "instructions": "Group what belongs together under a name. Leaf names the group from its opening heading (or `<hgroup>`), or from `label` when there is no opening heading or On Me needs shorter wording. `label` is not rendered on the page: write whatever visible heading the page needs inside the group. A widget that asks the user, such as `lf-options`, stands in the group whose heading or `label` asks its question, with the premise and evidence the answer rests on (`references/authoring-on-me.md`, \"On the page\"); the innermost group round it is its question. A group asks nothing itself, and one holding no question is a named part of the page like any other.",
-    "example": "<lf-group id=\"cache-q\">\n  <h3>Which cache should the importer use?</h3>\n  <p>Both hold a day of results; only Redis survives a restart.</p>\n  <lf-options id=\"cache\">\n    <lf-option id=\"cache-memory\" label=\"In memory\"><strong>In memory</strong> Nothing new to run.</lf-option>\n    <lf-option id=\"cache-redis\" label=\"Redis\" recommended><strong>Redis</strong> One more service, and no cold start after a deploy.</lf-option>\n  </lf-options>\n</lf-group>"
+    "example": "<lf-group id=\"night-train\">\n  <h3>Night train to Vienna</h3>\n  <p>Board in Paris at 19:12. Your ticket covers a bunk and breakfast.</p>\n</lf-group>"
   },
   "lf-options": {
     "description": "Alternatives the user can choose individually or as a set to answer a question.",

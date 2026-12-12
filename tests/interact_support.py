@@ -35,7 +35,7 @@ from pathlib import Path
 import psutil
 import pytest
 import yaml
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 from conftest import (
     CLAUDE_IDENTITY,
     LEAF_COMMAND,
@@ -141,6 +141,11 @@ from leaf.commands import cli as cli_model
 """
 
 
+def leaf(*args: object, **options) -> Result:
+    """Run Leaf in process, converting paths and ids to command-line arguments."""
+    return CliRunner().invoke(cli_model.cli, [str(arg) for arg in args], **options)
+
+
 def append_command(page_dir, command):
     """Seed a widget command through the real append door.
 
@@ -199,13 +204,7 @@ def write_revision(page_dir: Path, revision: int, data: bytes) -> Path:
 
     candidate = read_page_registry(page_dir)
     reading = SourceReading(SourceDocument(data.decode("utf-8")), candidate.registry)
-    artifact = capture_artifact(
-        page_dir,
-        reading.document,
-        candidate.registry,
-        declaration_sources=candidate.declaration_sources,
-        widget_sources=candidate.widget_sources,
-    )
+    artifact = capture_artifact(page_dir, reading.document, candidate.registry)
     return write_artifact(page_dir, revision, artifact, reading)
 
 
@@ -656,7 +655,7 @@ def page_dir(tmp_path, monkeypatch, initialized_page):
 
 def check(d):
     """`page check`, in-process."""
-    return CliRunner().invoke(cli_model.cli, ["page", "check", str(d)])
+    return leaf("page", "check", d)
 
 
 def refused_on(answer) -> Finding:
@@ -673,17 +672,13 @@ def refused_on(answer) -> Finding:
 
 def check_findings(d) -> tuple[int, list[Finding]]:
     """`page check`, in-process: its exit status and what it found, as records."""
-    report = json.loads(
-        CliRunner().invoke(cli_model.cli, ["page", "check", str(d)]).stdout
-    )
+    report = json.loads(check(d).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
 def package_findings(package) -> tuple[int, list[Finding]]:
     """`package check`, in-process: its exit status and what it found, as records."""
-    report = json.loads(
-        CliRunner().invoke(cli_model.cli, ["package", "check", str(package)]).stdout
-    )
+    report = json.loads(leaf("package", "check", package).stdout)
     return report["status"], [Finding.loads(found) for found in report["findings"]]
 
 
@@ -710,7 +705,7 @@ def registry_refusal(read: Callable) -> Finding:
 def command_findings(*args) -> list[Finding]:
     """The findings the refusal of the leaf command `args`, run in process, carries:
     none where the command succeeds."""
-    result = CliRunner().invoke(cli_model.cli, [*map(str, args)], standalone_mode=False)
+    result = leaf(*args, standalone_mode=False)
     if result.exception is None:
         return []
     cause = result.exception.__cause__
@@ -721,7 +716,7 @@ def command_findings(*args) -> list[Finding]:
 def command_notes(*args) -> list[Finding]:
     """What the leaf command `args`, run in process, notes beside the result it
     prints (`findings.note`); the command must succeed."""
-    result = CliRunner().invoke(cli_model.cli, [*map(str, args)])
+    result = leaf(*args)
     assert result.exit_code == 0, result.output
     return [Finding.loads(f) for f in json.loads(result.stdout).get("findings", [])]
 
@@ -821,10 +816,7 @@ def let_a_pick_settle_a_thread(page_dir, thread):
 
 def stamp(d, text="stamped"):
     """Stamp the fixture's canonical authored source through the CLI."""
-    return CliRunner().invoke(
-        cli_model.cli,
-        ["page", "stamp", str(d), "--text", text],
-    )
+    return leaf("page", "stamp", d, "--text", text)
 
 
 @cache
@@ -1253,7 +1245,7 @@ def _tasks_version(page_dir, status, extra=""):
 
 def _report(page_dir, *args):
     """Report as a worker, with the posted event on stdout for the caller to read."""
-    return CliRunner().invoke(cli_model.cli, ["page", "report", str(page_dir), *args])
+    return leaf("page", "report", page_dir, *args)
 
 
 def _board(todo, done):
@@ -1300,7 +1292,7 @@ def thread_records(page_dir, name: str) -> list[str]:
 
 
 def state_json(d, *extra: str):
-    result = CliRunner().invoke(cli_model.cli, ["page", "state", str(d), *extra])
+    result = leaf("page", "state", d, *extra)
     assert result.exit_code == 0, result.output
     return json.loads(result.output)
 
@@ -1597,9 +1589,7 @@ def trial_page(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     trial_family(tmp_path)
     page = tmp_path / "page"
-    initialized = CliRunner().invoke(
-        cli_model.cli, ["page", "init", "--package", "./.leaf", str(page)]
-    )
+    initialized = leaf("page", "init", "--package", "./.leaf", page)
     assert initialized.exit_code == 0, initialized.output
     (page / "index.html").write_text(trial_version(TRIAL_CACHE, TRIAL_LOG, PILOT_PURGE))
     assert check(page).exit_code == 0, check(page).output
@@ -1887,7 +1877,7 @@ def neighbour_page(directory, title=None, dead=False, published=True, port=59999
         "<body><main><p>words</p></main></body></html>"
     )
     (directory / "index.html").write_text(html)
-    initialized = CliRunner().invoke(cli_model.cli, ["page", "init", str(directory)])
+    initialized = leaf("page", "init", directory)
     assert initialized.exit_code == 0, initialized.output
     write_revision(directory, 1, html.encode())
     # A neighbour waiting on its user.
@@ -2010,9 +2000,7 @@ def end_work_on(page_dir, subject):
     named = page_subject(page_dir, events_model.read_events(page_dir), subject)
     for task in TodoReading(events_model.read_events(page_dir)).owed:
         if task["source"]["subject"] == named:
-            ended = CliRunner().invoke(
-                cli_model.cli, ["task", "status", str(page_dir), task["id"], "done"]
-            )
+            ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
 
 
@@ -2029,10 +2017,7 @@ def newest_move(page_dir, widget):
 
 def _start(page_dir, item, line):
     """`leaf task status ... running`: take a move or task in hand with the status's line."""
-    return CliRunner().invoke(
-        cli_model.cli,
-        ["task", "status", str(page_dir), str(item), "running", "--text", line],
-    )
+    return leaf("task", "status", page_dir, item, "running", "--text", line)
 
 
 def working(page_dir, line, subject="page"):
@@ -2058,10 +2043,7 @@ def working(page_dir, line, subject="page"):
         None,
     )
     if task is None:
-        opened = CliRunner().invoke(
-            cli_model.cli,
-            ["task", "create", str(page_dir), subject, "--title", line[:80]],
-        )
+        opened = leaf("task", "create", page_dir, subject, "--title", line[:80])
         assert opened.exit_code == 0, opened.output
         task = json.loads(opened.output.splitlines()[-1])
     started = _start(page_dir, task["id"], line)
@@ -2461,9 +2443,7 @@ def comment(page_dir, *args):
     """Open a thread, titled "Agent thread" unless `args` give a title, with the
     posted event on stdout for the caller to read."""
     titled = () if "--title" in args else ("--title", "Agent thread")
-    return CliRunner().invoke(
-        cli_model.cli, ["thread", "create", str(page_dir), *args, *titled]
-    )
+    return leaf("thread", "create", page_dir, *args, *titled)
 
 
 DRAFTED = PAGE.replace(
@@ -2515,7 +2495,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
     a plain custom-element module that draws nothing of its own. A test specializes the
     declaration in `registry.json` and rewrites the module where its subject needs
     behavior of its own."""
-    created = CliRunner().invoke(cli_model.cli, ["package", "init", str(package)])
+    created = leaf("package", "init", package)
     assert created.exit_code == 0, created.output
     registry_path = package / "registry.json"
     registry = json.loads(registry_path.read_text())

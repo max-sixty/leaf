@@ -21,8 +21,7 @@ holds (`activity.turn_obligations`) where no watch follows the turn
 newly delivered update that owes an answer. Where a watch follows the turn, the
 turn ends on the answer it wrote rather than on one more message about the owed
 update, which Claude Code's focus view would show in its place; the watch wakes a
-turn of its own whose prompt hook names the update, once per delivery of it
-(`session.left_owed`).
+turn of its own for it, once since the update last moved (`wake.left_owed`).
 
 Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
@@ -227,12 +226,13 @@ def restart(obligations: list[dict], state: dict) -> str:
     if not items:
         return ""
     return (
-        f"; your start on {', '.join(items)} lapsed: no background agent or command "
-        "of yours carried it into this turn from the one that wrote it, or it "
-        "predates the pickup of a newer update in its thread. Answer once that work "
-        "is done, or, while it runs, "
-        'start it again with `leaf task status <page> <id> running --text "<what is still '
-        'running>"`'
+        f"; your start on {', '.join(items)} lapsed: one holds past its turn only "
+        "while a background agent or command of yours runs, and only until the user "
+        "writes again in its thread. Answer now, or start it again if you go on with "
+        "it in this turn. If the rest waits on anything else, settle the update and "
+        "keep the work as a to-do on hold: `leaf thread reply ... "
+        '--todo "<title>" --on-hold "<what>"`, or after a pick `leaf task create '
+        '<page> <widget> --title "<title>" --status on-hold --text "<what>"`'
     )
 
 
@@ -246,7 +246,7 @@ class PagePlan:
     `unwritable` says why this Leaf may record no pickup there, or is None
     (`event_contracts.write_refusal`). `unready` is what renewing the page's layer
     before the reading left for the agent, or None (`vendoring.renew_layer`).
-    `own_turn_holds` is whether a start of the running turn holds what it covers
+    `runs_on` is whether work of the session may run on past the turn
     (`activity.turn_obligations`), read once so the pickup that records the
     reminder names what `owed` names.
     """
@@ -265,7 +265,7 @@ class PagePlan:
     preview: bool
     unwritable: Finding | None
     unready: Finding | None
-    own_turn_holds: bool = True
+    runs_on: bool = True
 
 
 def new_input(session_id: str) -> bool:
@@ -303,6 +303,7 @@ def read_plans(
     from leaf.records.activity import (
         blocking_obligations,
         due_todos,
+        item_ids,
         turn_obligations,
     )
     from leaf.records.event_contracts import write_refusal
@@ -345,9 +346,7 @@ def read_plans(
                 # into a delivery an earlier Leaf wrote is no use to this one, which
                 # cannot read it.
                 redelivered = {event["id"] for event in pending}
-                own_turn_holds = (
-                    stop is None or harness.background_runs(stop) is not False
-                )
+                runs_on = stop is None or harness.background_runs(stop) is not False
                 owed = [
                     {
                         **item,
@@ -360,7 +359,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(state, own_turn_holds=own_turn_holds)
+                    for item in turn_obligations(state, runs_on=runs_on)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -375,12 +374,11 @@ def read_plans(
                         if pending
                         else None,
                         owed,
-                        due_todos(
-                            state,
-                            lambda item_id, since_seq: reminded(
-                                page.events, item_id, since_seq=since_seq
-                            ),
-                        ),
+                        [
+                            todo
+                            for todo in due_todos(state, runs_on=runs_on)
+                            if not reminded(page.events, item_ids(todo), session_id)
+                        ],
                         [
                             item
                             for item in blocking_obligations(state)
@@ -390,7 +388,7 @@ def read_plans(
                         is_preview(page_dir),
                         write_refusal(page_dir),
                         unready,
-                        own_turn_holds,
+                        runs_on,
                     )
                 )
         except FileNotFoundError:
@@ -413,7 +411,7 @@ def stop_continues(
     `handing` contains the complete pending batches this transport proposes to
     offer. Where a watch follows the turn (`reminds`), response debt ends the turn
     on its answer, and the watch wakes a turn of its own for the reminder
-    (`session.left_owed`).
+    (`wake.left_owed`).
     """
     newly_owed = any(
         "answer" in event for batch in handing for event in batch["events"]
@@ -431,7 +429,7 @@ def remedies(
     plans: list[PagePlan], handing: list[dict] | tuple[dict, ...] = ()
 ) -> list[tuple[str, str | None]]:
     """Format remedies from already-read facts, with harness wording at the edge."""
-    from leaf.records.activity import unanswered
+    from leaf.records.activity import todo_choices, unanswered
 
     handed = {
         (batch["page"], event["id"]) for batch in handing for event in batch["events"]
@@ -452,20 +450,8 @@ def remedies(
                 )
             )
         if plan.due_todos:
-            named = "; ".join(
-                f"{todo['id']} ({todo['prompt']['text']})" for todo in plan.due_todos
-            )
-            count = len(plan.due_todos)
             reasons.append(
-                (
-                    f"{plan.page}: {count} active to-do{'s' if count != 1 else ''} "
-                    f"({named}) not currently running. Start with "
-                    f'`leaf task status {plan.page} <id> running --text "<what you are doing>"`, '
-                    f"defer with `leaf task status {plan.page} <id> later`, "
-                    f'hold with `leaf task status {plan.page} <id> on-hold --text "<what>"`, or end '
-                    f'with `leaf task status {plan.page} <id> done|dropped --text "<detail>"`.',
-                    None,
-                )
+                (f"{plan.page}: {todo_choices(plan.due_todos, plan.page)}.", None)
             )
         if not plan.watched:
             pending = sum(
@@ -539,11 +525,11 @@ def pick_up_acknowledged(
                 current = work.activity_state()
                 still_owed = {
                     item["input"]
-                    for item in turn_obligations(
-                        current, own_turn_holds=plan.own_turn_holds
-                    )
+                    for item in turn_obligations(current, runs_on=plan.runs_on)
                 }
-                still_due = {todo["id"] for todo in due_todos(current)}
+                still_due = {
+                    todo["id"] for todo in due_todos(current, runs_on=plan.runs_on)
+                }
                 by_id = {event["id"]: event for event in page.events}
                 reminded_events = [
                     by_id[item["input"]]

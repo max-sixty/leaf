@@ -563,7 +563,7 @@ def test_a_resize_notice_fails_only_when_a_complete_confirmation_repeats_it(
         monkeypatch.setattr(
             render_gate_model,
             "_render_version_attempt",
-            lambda browser, url, desktop, served_timeout_ms=None, implementations=None, declaration_sources=None, page_code=None, scheme="light": (
+            lambda browser, url, desktop, served_timeout_ms=None, page_declarations=None, page_code=None, scheme="light": (
                 left.pop(0)
             ),
         )
@@ -632,13 +632,8 @@ def test_output_contract_failures_refuse_page_and_package_checks():
         }
         for value in ({"count": 2}, {"count": "wrong"})
     ]
-    found = output_findings(
-        readings,
-        registry,
-        {
-            "lf-counter": {"owner": "layer", "path": "/widgets/lf-counter.js"},
-        },
-    )
+    registry["$modules"] = {"lf-counter": "widgets/lf-counter.js"}
+    found = output_findings(readings, registry)
     assert len(found) == 1
     assert found[0].said == (
         "<lf-counter id=count> (package producer): output 'total' value is invalid "

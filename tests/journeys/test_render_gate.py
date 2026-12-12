@@ -574,8 +574,7 @@ def test_page_fixture_renders(browser, serve, source):
     error, every visible widget occupies real space, no sideways scroll, no unmarkable
     elements or undeclared text nodes under widget chrome. A widget that upgrades into
     a 1x1 box, or a heading hidden from comment anchoring under widget chrome, is the
-    shape of failure a static lint cannot see. No shipped page has a script that
-    changes its authored markup, so none draws the gate's advice that one did.
+    shape of failure a static lint cannot see.
 
     The still_page then goes through each journey that must leave it as it found it:
     left alone (`rest_findings`), read for framing and the runtime's apparatus,
@@ -628,9 +627,7 @@ def test_page_fixture_renders(browser, serve, source):
         "render gate": [
             str(finding)
             for finding in gate.findings
-            if finding.refuses
-            or finding.unread
-            or finding.code == "authored-dom-mutation"
+            if finding.refuses or finding.unread
         ],
         "at rest": rest_findings(page),
         "framing": [

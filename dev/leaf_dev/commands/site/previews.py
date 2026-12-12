@@ -126,7 +126,9 @@ def refresh_previews() -> None:
         site = staging / "site"
         # `serve_examples` runs this checkout's website adapter, which serves only
         # pages at this checkout's page protocol.
-        site_build.build_examples(site, site_build.checkout_leaf(), assets=assets)
+        site_build.publish_pages(
+            site, site_build.checkout_leaf(), assets, include_products=False
+        )
         with serve_examples(site) as origin, tab(browser, WINDOW) as page:
             errors = []
             collect_page_exceptions(page, errors)

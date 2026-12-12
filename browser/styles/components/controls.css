@@ -857,30 +857,23 @@ input[data-lf-voice="leaf"]::placeholder {
  * checkbox takes this face too (above), so the label is the box its mark names for
  * its focus ring (`--lf-focus-box`).
  *
- * Everything in the label after its mark is one run of words, laid out as a
- * paragraph is, however the page marks it up ("Use <code>--fast</code> here"), and
- * the mark hangs beside its first line: floated into the label's start padding,
- * centred on the line, and taking none of the words' room, so a wrapped line starts
- * under the first. The words give the choice its baseline, so a choice stands on the
- * line of the words beside it, a legend's, a sentence's or another choice's,
- * whichever mark is checked. A page or package changes the room around the mark
- * through `--lf-choice-pad` and `--lf-choice-gap` (tokens.css), since the start
- * padding also holds the mark. In a taller target, as under a finger, the label centres its
- * content. Rejected: a flex row of mark and words, which took the mark's baseline
- * for the choice's, so its words stood above those beside them and a choice dropped
- * as it was checked; and a grid
- * of the label's children, which made each run of words and each element in them
- * a cell of its own, so a label holding markup wrapped each part apart, and which
- * fought a package's own grid of a choice's parts. */
+ * The words after the mark form one paragraph, including any inline markup
+ * ("Use <code>--fast</code> here"). The mark floats beside the first line and
+ * the words wrap under it. When a page gives the label a flex or grid layout,
+ * the browser ignores the float and places the mark like any other item.
+ *
+ * The words give the choice its baseline, so they align with a legend or another
+ * choice whichever mark is checked. In a taller target, as under a finger, the
+ * label centres its content. Using flex by default took the baseline from the
+ * mark and moved the words when it was checked. A grid gave each inline element
+ * its own cell, wrapping each part of a sentence separately. */
 /* #region Face: Choice */
 .lf-choice {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
-  --lf-choice-hang: calc(var(--wa-form-control-toggle-size) + var(--lf-choice-gap));
   display: inline-block;
   align-content: center;
   justify-self: start;
   padding: var(--lf-choice-pad);
-  padding-inline-start: calc(var(--lf-choice-pad) + var(--lf-choice-hang));
   min-block-size: var(--lf-aim-floor);
   min-inline-size: var(--lf-aim-floor);
   box-sizing: border-box;
@@ -910,9 +903,8 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-choice input:where([type="checkbox"], [type="radio"]) {
   float: inline-start;
-  margin-block: calc((1lh - var(--wa-form-control-toggle-size)) / 2)
-    calc((var(--wa-form-control-toggle-size) - 1lh) / 2);
-  margin-inline: calc(-1 * var(--lf-choice-hang)) var(--lf-choice-gap);
+  margin-block: max(0px, (1lh - var(--wa-form-control-toggle-size)) / 2);
+  margin-inline: 0 var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
   &:disabled {
@@ -2146,11 +2138,11 @@ input[data-lf-voice="leaf"]::placeholder {
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
    so a list's own tint shows through it; a listbox's selected option is the keys'
-   target, as in the command reference. The row the list stands on, `aria-current`,
-   wears the accent's tint and a stripe at its start. Every row keeps the stripe's
-   room as a transparent border, so marking the current row moves no words, and the
-   wash, an image under the border, never hides the stripe. A row is square in every
-   state, as the striped box must be, so a washed row meets the current row beside it
+   target, as in the command reference. The row the list stands on (the selected tab
+   in a tablist, `aria-current` elsewhere) wears the accent's tint and a stripe at
+   its start. Every row keeps the stripe's room as a transparent border, so marking
+   the current row moves no words. The wash under the border never hides the stripe.
+   A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
    one over six ways of drawing rows, two hovers and four current rows (weight in
    Versions, an ink wash and underline, accent words on the tint
@@ -2170,6 +2162,13 @@ input[data-lf-voice="leaf"]::placeholder {
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
+/* Forced colours paint a transparent border in the text colour, which would
+   mark every row as current. Keep the unused stripe on the canvas. */
+@media (forced-colors: active) {
+  .lf-row {
+    border-inline-start-color: Canvas;
+  }
+}
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
 .lf-row:hover {
@@ -2177,7 +2176,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     [data-lf-focus-visible],
-    [aria-selected="true"]
+    [role="option"][aria-selected="true"]
   ) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }
@@ -2199,7 +2198,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row[data-lf-band] {
   color: inherit;
 }
-.lf-row[aria-current]:not([aria-current="false"]) {
+.lf-row:is(
+  [aria-current]:not([aria-current="false"]),
+  [role="tab"][aria-selected="true"]
+) {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);

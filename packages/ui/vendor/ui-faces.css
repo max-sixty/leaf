@@ -303,7 +303,6 @@
 /* Region "Face: Choice" */
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
-  --lf-choice-hang: calc(var(--wa-form-control-toggle-size) + var(--lf-choice-gap));
   padding: var(--lf-choice-pad);
   min-block-size: var(--lf-aim-floor);
   min-inline-size: var(--lf-aim-floor);
@@ -314,7 +313,6 @@
   --wa-form-control-border-color: var(--wa-color-neutral-border-loud);
   align-content: center;
   justify-self: start;
-  padding-inline-start: calc(var(--lf-choice-pad) + var(--lf-choice-hang));
   display: inline-block;
 }
 
@@ -325,9 +323,8 @@
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
   float: inline-start;
-  margin-block: calc((1lh - var(--wa-form-control-toggle-size)) / 2)
-    calc((var(--wa-form-control-toggle-size) - 1lh) / 2);
-  margin-inline: calc(-1 * var(--lf-choice-hang)) var(--lf-choice-gap);
+  margin-block: max(0px, (1lh - var(--wa-form-control-toggle-size)) / 2);
+  margin-inline: 0 var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
 }

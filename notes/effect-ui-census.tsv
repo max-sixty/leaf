@@ -145,7 +145,6 @@ atom-read	browser/runtime/panel/field-controller.ts	pressReading	1
 atom-read	browser/runtime/panel/floating-panel.ts	createFloatingPanel	48
 atom-read	browser/runtime/panel/menu-controller.ts	createMenuController	9
 atom-read	browser/runtime/panel/navigation.ts	createNavigation	5
-atom-read	browser/runtime/panel/navigation.ts	stepStart	1
 atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
@@ -411,7 +410,7 @@ dom-read	packages/default/widgets/lf-toc.ts	Toc	2
 dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
-dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	6
+dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	4
 dom-read	packages/default/widgets/option-face.ts	ReadGroupThread	1
 dom-read	packages/default/widgets/option-face.ts	activeGroup	3
 dom-read	packages/default/widgets/option-face.ts	groupOf	2
@@ -1163,6 +1162,7 @@ module-state	browser/runtime/readings/presentation.ts	landing	1
 module-state	browser/runtime/readings/presentation.ts	nearing	1
 module-state	browser/runtime/readings/quote-search.ts	spellings	1
 module-state	browser/runtime/readings/quote-search.ts	unitKinds	1
+module-state	browser/runtime/readings/reading-regions.ts	actedOn	1
 module-state	browser/runtime/readings/reading-regions.ts	announcing	1
 module-state	browser/runtime/readings/reading-regions.ts	byBody	1
 module-state	browser/runtime/readings/reading-regions.ts	byHost	1
@@ -1667,7 +1667,7 @@ stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	3
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1
-stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	8
+stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	7
 stateful-mount	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1
@@ -1685,7 +1685,7 @@ stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
 stateful-mount	packages/playground/widgets/lf-playground.ts	Details	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Hear	3
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
-stateful-mount	packages/playground/widgets/lf-playground.ts	Show	8
+stateful-mount	packages/playground/widgets/lf-playground.ts	Show	7
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	Observe	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	HoldTravel	1

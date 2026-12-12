@@ -8,13 +8,13 @@ from pathlib import Path
 
 import model_folds as model
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     append_command,
     check_findings,
     element_declaration,
     fresh_process,
+    leaf,
     model_layer,
     page_packages,
     publish,
@@ -23,7 +23,6 @@ from interact_support import (
 )
 
 from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
@@ -82,12 +81,11 @@ def test_page_registry_composes_declarations_and_implementations_independently(
         "id",
         "page-only",
     }
-    assert composed.declaration_sources["lf-local"] == "page"
-    assert composed.widget_sources["lf-local"] == "widgets/lf-local.js"
-    assert composed.declaration_sources["lf-tabs"] == "layer"
-    assert composed.widget_sources["lf-tabs"] == "page/widgets/lf-tabs.js"
-    assert composed.declaration_sources["lf-page-only"] == "page"
-    assert composed.widget_sources["lf-page-only"] == "page/widgets/lf-page-only.js"
+    assert composed.registry["$modules"]["lf-local"] == "widgets/lf-local.js"
+    assert composed.registry["$modules"]["lf-tabs"] == "page/widgets/lf-tabs.js"
+    assert (
+        composed.registry["$modules"]["lf-page-only"] == "page/widgets/lf-page-only.js"
+    )
     assert composed.registry["$languages"]["paths"] == {
         **{
             key: value
@@ -180,7 +178,7 @@ def test_a_module_that_goes_is_refused_by_a_composition_validated_with_it(page_d
     held = registry_page.compose_page_registry(
         layer, declarations, {*layer_paths, "page/widgets/lf-local.js"}
     )
-    assert held.widget_sources["lf-local"] == "page/widgets/lf-local.js"
+    assert held.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
     finding = registry_refusal(
         lambda: registry_page.compose_page_registry(
@@ -521,23 +519,22 @@ def test_page_registry_cache_follows_layer_and_widget_files(page_dir):
     implementation.write_text("export function upgrade() {}\n")
     overlaid = vocabulary_model.read_page_registry(page_dir)
     assert overlaid is not revendored
-    assert overlaid.widget_sources["lf-options"] == "page/widgets/lf-options.js"
+    assert overlaid.registry["$modules"]["lf-options"] == "page/widgets/lf-options.js"
 
     implementation.write_text("export function upgrade() { return true; }\n")
     changed = vocabulary_model.read_page_registry(page_dir)
     assert changed is not overlaid
-    assert changed.widget_sources == overlaid.widget_sources
+    assert changed.registry["$modules"] == overlaid.registry["$modules"]
 
 
 def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     page = tmp_path / "reused"
-    runner = CliRunner()
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     first = vocabulary_model.read_page_registry(page)
 
     shutil.rmtree(page)
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     second = vocabulary_model.read_page_registry(page)
 
@@ -595,7 +592,7 @@ def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch,
     )
     page = tmp_path / "page"
     init = ["page", "init", "--package", "swapped", str(page)]
-    made = CliRunner().invoke(cli_model.cli, init)
+    made = leaf(*init)
     assert made.exit_code == 0, made.output
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>t</title></head>"
@@ -725,7 +722,7 @@ def test_candidate_vocabulary_leaves_removed_page_widgets_to_captured_history(pa
     activated = revisioning_model.activate_source(page_dir)
 
     assert activated.error is None and activated.created
-    revendored = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    revendored = leaf("page", "init", page_dir)
     assert revendored.exit_code == 0, revendored.output
     assert first_revision is not None
     historical = page_reading(

@@ -282,15 +282,18 @@ const RUN = 128;
 // and the ending after it (`endings`). A row holds both, exactly as the source has
 // them, so the listing's text is the source, a final newline (or its absence) included.
 type Lines = { text: readonly string[]; endings: readonly string[] };
-const lines = (source: string): Lines => ({
-  text: source.split(/\r\n|\r|\n/),
-  endings: source.match(/\r\n|\r|\n/g) ?? [],
-});
+// A final newline belongs to the last row. It starts no further numbered row.
+const terminated = (source: string) => /[\r\n]$/.test(source);
+const lines = (source: string): Lines => {
+  const text = source.split(/\r\n|\r|\n/);
+  if (terminated(source)) text.pop();
+  return { text, endings: source.match(/\r\n|\r|\n/g) ?? [] };
+};
 
 // How many lines a text holds, as `lines` splits it, counted without splitting it, so
 // the view counts a long text's lines on each draw for little. Exported for its test.
 export function lineCount(source: string) {
-  let count = 1;
+  let count = terminated(source) ? 0 : 1;
   for (let at = 0; at < source.length; at++) {
     const code = source.charCodeAt(at);
     if (code === 10) count++;
@@ -1956,7 +1959,6 @@ export const TextDocument = Html.component({
     const listing = h.div
       .ref(ListingRef)
       .class("lf-text-document-listing lf-ring-frame")
-      .pipe(asReadingRegion({ name: "" }))
       .children(
         // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
         h.pre
@@ -1967,6 +1969,7 @@ export const TextDocument = Html.component({
             "data-lf-copy": "code",
             ...(preview ? marks("source", file, origin) : { "data-lf-bound-box": "" }),
           })
+          .pipe(asReadingRegion({ name: "" }))
           .prop("lfCopy", () => source)
           .children(h.code.ref(ListingCodeRef)),
       );

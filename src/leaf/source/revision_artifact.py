@@ -8,9 +8,9 @@ both (`runtime_selection`), the layer composed from the selection the manifest n
 the public entry points are addresses a capture names but never holds. Capturing `page/`
 whole lets page code fetch any of its files (`page_files`).
 
-A bundle contains exact source bytes, resources, MIME
-types, the effective registry, and implementation provenance. Its canonical
-manifest determines its digest, and carries a second ``executable`` digest over
+A bundle contains exact source bytes, resources, MIME types and the page's
+package selection. Its canonical manifest determines its digest
+and carries a second ``executable`` digest over
 the captured inputs an already-open document cannot re-evaluate in place; the
 runtime it runs with is named beside it by the delivering Leaf. Scripts include
 their patch region: head scripts stay installed while authored body content is patched.
@@ -43,7 +43,7 @@ import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from functools import cached_property, partial
+from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from urllib.parse import urlsplit
@@ -76,7 +76,7 @@ from leaf.source.page_inputs import page_stamps
 from leaf.source.passages import enclosing_ids
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import MODULES, is_element_name
-from leaf.source.registry.page import compose_page_registry
+from leaf.source.registry.page import PAGE_WIDGETS, compose_page_registry
 from leaf.source.resource_urls import (
     PUBLIC_MODULES,
     authored_imports,
@@ -207,25 +207,16 @@ class RevisionArtifact:
         return json.loads(self.manifest)["entries"]
 
     @cached_property
-    def implementations(self) -> dict:
-        return json.loads(self.manifest)["implementations"]
-
-    @cached_property
-    def declaration_sources(self) -> dict[str, str]:
-        """The captured owners of widget and named data contract declarations."""
-        return json.loads(self.manifest)["declarations"]
+    def page_declarations(self) -> dict:
+        captured = self.resources.get(PAGE_DECLARATIONS)
+        return json.loads(captured.data) if captured else {}
 
     @cached_property
     def widget_aliases(self) -> dict[str, str]:
-        """The loader's widget module paths, mapped to their captured implementations.
-
-        A page-owned implementation lives under `/page/`, but every widget is
-        loaded through `/widgets/<tag>.js`. HTTP, publication and offline export
-        read these aliases from the same captured provenance.
-        """
+        """The modules HTTP, publication and export serve for this vocabulary."""
         return {
-            f"/widgets/{tag}.js": implementation["path"]
-            for tag, implementation in self.implementations.items()
+            f"/widgets/{tag}.js": "/" + path
+            for tag, path in self.registry[MODULES].items()
         }
 
     @cached_property
@@ -329,8 +320,6 @@ def capture_artifact(
     document: SourceDocument,
     registry: dict,
     *,
-    declaration_sources: Mapping[str, str] | None = None,
-    widget_sources: Mapping[str, str] | None = None,
     read_resource: Callable[[str], Resource] | None = None,
 ) -> RevisionArtifact:
     """Capture the candidate's complete inputs without executing authored code.
@@ -352,8 +341,6 @@ def capture_artifact(
         page_dir,
         document,
         registry,
-        declaration_sources=declaration_sources,
-        widget_sources=widget_sources,
         read_resource=read_resource or partial(capture_local_resource, page_dir),
     )
     if read_resource is not None:
@@ -361,8 +348,6 @@ def capture_artifact(
     key = (
         document.data,
         _json(registry),
-        _json(dict(declaration_sources or {})),
-        _json(dict(widget_sources or {})) if widget_sources is not None else None,
         _capture_input_stamps(page_dir),
     )
     return memo(page_dir, _Capture).get(key, build)
@@ -510,24 +495,19 @@ def _capture_artifact(
     document: SourceDocument,
     registry: dict,
     *,
-    declaration_sources: Mapping[str, str] | None = None,
-    widget_sources: Mapping[str, str] | None = None,
     read_resource: Callable[[str], Resource],
 ) -> RevisionArtifact:
     """Build a capture after its public wrapper has identified every input."""
-    if widget_sources is None:
-        widget_sources = registry.get(MODULES, {})
     capture = _ResourceCapture(read_resource)
     resources = capture.resources
     refused = capture.refused
     admit = partial(_collect, refused)
 
-    # The layer is the reading Leaf's (`revision_vocabulary`), so a
-    # revision captures only what its page owns: `page/`, its declarations among it,
-    # and what its document names. Its manifest names the layer's selection.
-    for source in widget_sources.values():
-        if source.startswith("page/"):
-            capture.add("/" + source)
+    # Capture even a widget reached through a linked directory, which page_files
+    # does not descend.
+    for path in registry.get(MODULES, {}).values():
+        if path.startswith("page/"):
+            capture.add("/" + path)
 
     entries = []
     documents = [document]
@@ -588,18 +568,6 @@ def _capture_artifact(
         # each problem is reported once.
         raise ArtifactError(list(dict.fromkeys(refused)))
 
-    implementations = {
-        tag: {
-            "path": "/" + source.lstrip("/"),
-            "owner": "page" if source.startswith("page/") else "layer",
-            **(
-                {"digest": resources["/" + source].digest}
-                if source.startswith("page/")
-                else {}
-            ),
-        }
-        for tag, source in widget_sources.items()
-    }
     layer = registry.get("$layer", {})
     # Which of this capture's inputs the current document cannot take on in place. A
     # module graph is evaluated once per document and a custom element is defined
@@ -661,12 +629,9 @@ def _capture_artifact(
     manifest = _canonical_json(
         {
             "html": document.digest,
-            "title": document.authoring.title.strip(),
             "entries": sorted(set(entries)),
             "executable": executable,
             "layer": layer,
-            "declarations": dict(declaration_sources or {}),
-            "implementations": implementations,
             "resources": {
                 path: {
                     "digest": resource.digest,
@@ -810,40 +775,15 @@ def read_artifact(page_dir: Path, revision: int) -> RevisionArtifact:
     and a server answering a page's few hundred resource requests reads none of its
     files again."""
     path = revision_path(page_dir, revision).absolute()
-    held = memo(page_dir, _Artifacts)
-    if (artifact := held.get(path)) is None:
-        artifact = _materialize(path, path.with_suffix(""))
-        held.hold(path, artifact)
-    return artifact
+    return memo(page_dir, _Artifacts).read(path)
 
 
 class _Artifacts:
-    """A page's last immutable bundle descriptors, least recently read first.
-
-    A bundle is a couple of hundred files and several megabytes. A server answers
-    each resource request from the revision a tab shows, which is the active one and
-    a few others at most, while publishing a page to leaf.page walks every revision
-    once."""
-
-    LIMIT = 4
+    """The four most recently served bundles of this page. A tab can keep showing an
+    earlier revision while a publication reads the whole history."""
 
     def __init__(self) -> None:
-        self.held: dict[Path, RevisionArtifact] = {}
-        self.lock = threading.Lock()
-
-    def get(self, path: Path) -> RevisionArtifact | None:
-        with self.lock:
-            artifact = self.held.pop(path, None)
-            if artifact is not None:
-                self.held[path] = artifact
-            return artifact
-
-    def hold(self, path: Path, artifact: RevisionArtifact) -> None:
-        with self.lock:
-            self.held.pop(path, None)
-            self.held[path] = artifact
-            while len(self.held) > self.LIMIT:
-                self.held.pop(next(iter(self.held)))
+        self.read = lru_cache(maxsize=4)(_materialize)
 
 
 class RevisionReading(SourceReading):
@@ -858,11 +798,9 @@ class RevisionReading(SourceReading):
     registry opens two apiece. The source bytes are not kept beside the parse: the
     document holds its own (`SourceDocument.data`).
 
-    The complete bundle is not held here. It is a couple of hundred files, several
-    megabytes, and publishing a page to leaf.page asks for every revision's, so
-    `read_artifact` holds its manifest and immutable resource paths under its own
-    small bound. What the bundle's
-    identity answers, its `digest`, is the manifest's and needs none of it.
+    Each artifact can retain the composition that executes it. Publishing a page
+    to leaf.page reads every revision, so `read_artifact` holds artifacts under a
+    separate, small bound. This reading needs only the manifest for its `digest`.
 
     `document` and `registry` are what `SourceReading` reads: here they are read from
     the revision on first use rather than handed in, so this reading does not run
@@ -1099,9 +1037,9 @@ def _revision_composition(
     layer: LayerVocabulary | None,
 ) -> tuple[dict, tuple[dict, dict]]:
     widgets = tuple(
-        implementation["path"].lstrip("/")
-        for implementation in manifest["implementations"].values()
-        if implementation["owner"] == "page"
+        path[1:]
+        for path in manifest["resources"]
+        if PurePosixPath(path).match("/" + PAGE_WIDGETS)
     )
     record = manifest["layer"]
     if layer is None:
@@ -1152,8 +1090,9 @@ def _bundle_declarations(bundle: Path) -> bytes | None:
     return declarations.read_bytes() if declarations.is_file() else None
 
 
-def _materialize(path: Path, bundle: Path) -> RevisionArtifact:
+def _materialize(path: Path) -> RevisionArtifact:
     """Read one immutable revision's manifest and retain its exact resource paths."""
+    bundle = path.with_suffix("")
     manifest_bytes = (bundle / "manifest.json").read_bytes()
     manifest = json.loads(manifest_bytes)
     resources = {

@@ -3,7 +3,7 @@
 # request, and `page_defects.py` lists the defects a user would notice at three widths
 # beside what `page check` reported and what the author did about it. A defect can
 # be a wrong fact, which the final checks don't report; the supplied-facts paragraph
-# in page-authoring.md, "Reading cost", addresses pages misstating a supplied fact.
+# in page-authoring.md, "Show what a claim rests on", covers that case.
 # #3335 (7622b63faf) has the runs.
 description: page-reads-at-every-width
 metadata:

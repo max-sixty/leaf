@@ -142,12 +142,15 @@ turn, or once your turn ends with no background work running; start an update be
 ending a turn if a background worker is answering it (where your harness tracks background
 agents/commands, the start holds while they run and Leaf reminds you once they finish).
 
-For work outlasting the turn (builds, CI waits, changes for a later version, or work
-handed to another session/job), reply with `--todo` (with `--running "<what is running>"`
-to start it in the same step) rather than `--done`:
+For work outlasting the turn, reply with `--todo` rather than `--done`. Say it is
+`--running` where a background agent or command of yours carries it, such as a build or
+a watch on CI, and `--on-hold` where it waits on anything else, such as another session,
+a review or a person. Leaf sees only your own background work, so a to-do left running on
+anything else reads Stopped once your turn ends, and Leaf reminds you of it:
 
 ```bash
 leaf thread reply <answer.ref> --todo "<what you owe>" --running "<what is running>" --text "<your answer>"
+leaf thread reply <answer.ref> --todo "<what you owe>" --on-hold "<what it waits on>" --text "<your answer>"
 ```
 
 The to-do persists under the reply's id even if the user resolves the thread or the

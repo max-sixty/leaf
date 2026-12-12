@@ -291,8 +291,10 @@ close.
   (`h.div.pipe(asReadingRegion({ name: "", bound: "end" }))`).
 - **Definite height**: gate filling and internal column scroll on
   `@container style(--lf-full-height: 1)` rather than `100vh`, `innerHeight`, or
-  `getBoundingClientRect()` (`--lf-full-height` does not inherit, so forward it through
-  wrappers and set `--lf-holds-height: 1` on scrolling columns).
+  `getBoundingClientRect()`. Inside that query, set `--lf-full-height: inherit` on the
+  widget, which claims the height its question's group has left, and on each wrapper
+  around a part that fills, since the property does not inherit. Set
+  `--lf-holds-height: 1` on scrolling columns.
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
 - **Box before drawing**: a widget that needs a box before its drawing arrives holds it
@@ -350,9 +352,10 @@ shadow trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`
 
 Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-paper`, `--lf-ink`, and `--lf-accent` (Leaf derives `--lf-card`, `--lf-muted`, and
-`--lf-border`), keep `--lf-ground` on solid surfaces, use `--lf-font-ui`,
-`--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
-contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+`--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
+`--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
+`--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
 `--lf-block-frame` trims edge blocks and propagates into bare wrappers automatically when
 authored children stand in `drawAuthored(h, ...)` (`[data-lf-authored]`); a widget that
 places generated chrome directly beside authored children trims direct edge blocks in its

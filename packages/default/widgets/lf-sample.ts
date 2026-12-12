@@ -4,14 +4,11 @@
  *
  * A visible block starts in the task that shows it. Other frames wait until near.
  * The host owns document lifetime, the log, and frame sizing. Reset draws a new
- * iframe. So does the sample's return to the document after a page's script took it
- * out, since the frame's document went with it. In a thread message, each place that
- * shows the message owns a disposable sandbox whose in-iframe typed words reset when
- * the message closes and reopens and do not sync across copies (maintainer decision:
- * avoids cross-iframe `Kept` syncing or moving one live iframe between places). Full
- * view keeps the iframe in a native
- * modal and reserves its embedded height; a sample that returns stands out of it, as
- * its modal left the top layer. The child's last Escape returns to the sample or
+ * iframe. In a thread message, each place that shows the message owns a disposable
+ * sandbox whose in-iframe typed words reset when the message closes and reopens and do
+ * not sync across copies (maintainer decision: avoids cross-iframe `Kept` syncing or
+ * moving one live iframe between places). Full view keeps the iframe in a native modal
+ * and reserves its embedded height. The child's last Escape returns to the sample or
  * leaves Full view.
  *
  * `thread-target` (and buttons invoking `command="--show-thread"` with `value`, or
@@ -49,7 +46,6 @@ import {
   growthIsSeen,
   mountSample,
   whenNear,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -104,7 +100,6 @@ const Message = UiSchema.TaggedEnum({
   SucceededLoad: {},
   FailedLoad: { failure: Schema.String },
   DepartedDocument: {},
-  ReenteredDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
   ClickedReset: {},
   ClickedFullView: {},
@@ -195,8 +190,7 @@ const LivePage = Mount.makeStream(
       Effect.gen(function* () {
         const host = sampleOf(frame);
         const notices = yield* Queue.unbounded<"loading" | "departed">();
-        const lifetime = new AbortController();
-        const { signal } = lifetime;
+        const signal = yield* Effect.abortSignal;
         let args = initial;
         let child: Child | undefined;
         let source: Child["ready"] | undefined;
@@ -290,22 +284,10 @@ const LivePage = Mount.makeStream(
           }, failed);
         };
         let stopNear: (() => void) | undefined;
-        let departed = false;
-        // A sample whose widget leaves the page ends there, giving up its loading slot,
-        // and one put back is drawn anew in a frame of its own (`ReenteredDocument`).
-        const unwatch = whileConnected(host, () => {
-          if (departed) send(Message.ReenteredDocument());
-          return () => {
-            departed = true;
-            lifetime.abort();
-          };
-        });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            lifetime.abort();
             selection?.abort();
             stopNear?.();
-            unwatch();
           }),
         );
         yield* Stream.runForEach(changes, (next) =>
@@ -417,14 +399,6 @@ export const SampleComponent = Html.component({
     FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
-    ReenteredDocument: ($) =>
-      $.evolve({
-        frame: $.model.frame + 1,
-        loadState: "idle",
-        failure: null,
-        expanded: false,
-        focusedContent: false,
-      }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"

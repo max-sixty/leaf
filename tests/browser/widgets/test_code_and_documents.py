@@ -132,7 +132,9 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     expect(document.locator("pre")).to_be_visible()
     assert document.locator("code").text_content() == text
     # Numbering stays in its own visible column and outside the exact source text.
-    number = document.locator(".lf-text-document-run > *").first.evaluate(NUMBER)
+    rows = document.locator(".lf-text-document-run > *")
+    assert rows.all_text_contents() == text.splitlines(keepends=True)
+    number = rows.first.evaluate(NUMBER)
     assert number["content"] == 'counter(lf-line) / ""', number
     assert 0 < number["end"] < number["words"], number
     source.press("ArrowLeft")
@@ -375,9 +377,9 @@ def test_a_written_markdown_source_takes_its_preview_s_height(browser, serve):
     assert page.evaluate(read) == first
 
 
-# Forty paragraphs, eighty lines: longer than a document's default bound in either
-# reading.
+# Longer than a document's default bound in either reading.
 LONG_RULES = "\n\n".join(f"Paragraph {n} of the quoted rules." for n in range(1, 41))
+SHOW_ALL_RULES = f"Show all {len(LONG_RULES.splitlines())} lines"
 
 
 @pytest.mark.parametrize("preview", ["markdown", None], ids=["preview", "listing"])
@@ -407,7 +409,7 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
     box = shown.evaluate("box => [box.clientHeight, box.scrollHeight]")
     assert box[0] <= bound + 1 < box[1], (box, bound)
     assert shown.evaluate("box => getComputedStyle(box).overflowY") == "auto"
-    press = document.get_by_role("button", name="Show all 80 lines")
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
     below = press.evaluate(
         "(press, box) => press.getBoundingClientRect().top"
         " >= box.getBoundingClientRect().bottom",
@@ -447,7 +449,7 @@ def test_a_long_document_reloaded_on_its_source_offers_the_press(browser, serve)
     document.get_by_role("tab", name="Source", exact=True).click()
     page.reload()
     wait_until_ready(page)
-    press = document.get_by_role("button", name="Show all 80 lines")
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
     expect(press).to_be_visible()
     after = "() => document.getElementById('after').getBoundingClientRect().top"
     before = page.evaluate(after)
@@ -521,7 +523,7 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
         }"""
     )
     assert shown.evaluate("tab => tab.scrollTop") > 0
-    expect(document.get_by_role("button", name="Show all 80 lines")).to_be_visible()
+    expect(document.get_by_role("button", name=SHOW_ALL_RULES)).to_be_visible()
 
 
 def test_a_widget_document_updates_both_readings_and_keeps_the_selected_view(

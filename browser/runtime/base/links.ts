@@ -4,12 +4,11 @@
    none. Words inside a drawing (lib/shown-box.js, `DRAWING`), as an SVG's title, are the
    picture's. Each reading of a link asks this of its own text: the DOM's here, Source's
    in readings/authored-tree.js, and a Markdown field's in
-   annotations/composing/field-editor-preview.js. */
+   annotations/composing/field-editor-preview.js. A link Markdown renders takes its mark
+   as any link does, where Source or the DOM reads the rendering. */
 import { RUNTIME_PAINT_ATTRIBUTE } from "./page-paint.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { isElement, isText } from "../lib/shadow-tree.js";
-
-const MEDIA_LINK_TAGS = new Set(["img", "svg", "picture"]);
 
 export const opensElsewhere = (href: string | null): boolean => {
   const url = href === null ? null : URL.parse(href, document.baseURI);
@@ -19,17 +18,6 @@ export const opensElsewhere = (href: string | null): boolean => {
     url.origin !== location.origin
   );
 };
-
-// The page's Markdown links (records/page-markdown.js, `pageLinks`) see only each
-// child's tag (lib/markdown.js, `MarkdownLinks`), so they mark a link unless every child
-// is blank or a picture. `markExternalLink` then reads the DOM as the link arrives and
-// keeps or removes the mark.
-export const hasExternalMarkContent = (
-  children: readonly (string | { readonly tag: string })[],
-): boolean =>
-  children.some((child) =>
-    typeof child === "string" ? child.trim() !== "" : !MEDIA_LINK_TAGS.has(child.tag),
-  );
 
 const showsWords = (element: Element): boolean =>
   [...element.childNodes].some((node) =>

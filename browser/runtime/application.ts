@@ -122,11 +122,12 @@ import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
+import { drawingOf, drawnWidget } from "./readings/references.js";
 import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
-import { readPageSourceIndex } from "./state/widget-output.js";
+import { readPageSourceIndex, type WidgetIdentity } from "./state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
@@ -867,8 +868,8 @@ function createApplication({
     }
     return reading;
   }
-  const composeThread = (owner: Element, datum?: string) =>
-    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const composeThread = (caller: WidgetIdentity, datum?: string) =>
+    openThreadComposer(caller, datum, threadSurfaceCommands);
   const registerThreadSeat = (
     owner: Element,
     seat: { outlet: Element; datum: string | null; hold: string | null },
@@ -876,8 +877,8 @@ function createApplication({
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
-  // message, and any other where the walk would.
-  const openObligation = (id: string, from?: Element | null) => {
+  // message, and any other where the walk would, from the widget that asks (`caller`).
+  const openObligation = (id: string, caller: WidgetIdentity) => {
     const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
@@ -888,7 +889,7 @@ function createApplication({
         part: "message",
       });
     }
-    return queueWalk.goToObligation(item, from);
+    return queueWalk.goToObligation(item, drawnWidget(caller));
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
@@ -1118,8 +1119,9 @@ function createApplication({
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,
-      nextObligation: ({ within, from = null }) => {
-        const region = elementNamed(readAtom, within, from);
+      nextObligation: (within, caller) => {
+        const drawing = drawingOf(caller.scope);
+        const region = drawing && elementNamed(readAtom, within, drawing);
         return region
           ? queueWalk.nextWithin({ within: region })
           : Promise.resolve(false);

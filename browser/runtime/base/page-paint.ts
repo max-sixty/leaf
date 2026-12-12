@@ -21,6 +21,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   dataVersion: "data-lf-data-version",
   source: "data-lf-source",
   sourceRevision: "data-lf-source-revision",
+  drawnValue: "data-lf-value",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",
   reported: "data-lf-reported",

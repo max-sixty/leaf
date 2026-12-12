@@ -2,7 +2,9 @@
    (`leafServicesLayer`). Package authors import the service classes from the public
    entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
    while `Seat` (`host/widget-seat.ts`) provides `leafServicesLayer` to each mounted
-   widget so calls reach the Leaf hosting that element. Stories substitute fake
+   widget, from the widget's identity: a service that acts on what the widget drew finds
+   it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
+   a message drawn twice acts on its own copy. Stories substitute fake
    implementations (`X.toLayer(fn)`) without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
@@ -251,33 +253,24 @@ const sharedServicesLayer = Layer.mergeAll(
   ),
 );
 
-/** Build a `Layer` providing Leaf's services for the widget identified by `identity`
- *  (scoped `{ id, tag, scope }` data). `host` is consulted only by services that anchor
- *  on drawn DOM (`ComposeThread`, datum-targeted `ThreadAction`, message-scoped
- *  `Navigate`, and `Navigate({ obligation })`'s `within` check); `RecordAction`,
- *  `TakeBack`, non-datum `ThreadAction`, and page-scoped `Navigate` resolve from
- *  `identity` alone. */
+/** Build a `Layer` providing Leaf's services for the widget `identity` names. A service
+ *  that acts on what the widget drew finds it from the identity, in the widget's own
+ *  drawing (readings/references.js, `drawnWidget`). */
 export const leafServicesLayer = (
   identity: WidgetIdentity,
-  host?: () => Element | null,
 ): Layer.Layer<
   LeafServices,
   never,
   Notifications | ThreadActions | CommandDispatch | PageNavigation
-> => {
-  const liveHost = (): Element | null => host?.() ?? null;
-  const scopedFrom = (): Element | null =>
-    identity.scope.kind === "page" ? null : liveHost();
-  return Layer.mergeAll(
+> =>
+  Layer.mergeAll(
     sharedServicesLayer,
     ComposeThread.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
         return ({ datum }) =>
           Effect.sync(() => {
-            const el = liveHost();
-            if (!el) return;
-            threads.composeThread(el, datum);
+            threads.composeThread(identity, datum);
           });
       }),
     ),
@@ -291,9 +284,7 @@ export const leafServicesLayer = (
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
                 if (!anchor && action.datum !== undefined) {
-                  const el = liveHost();
-                  if (!el) return null;
-                  const resolved = datumAnchorFor(el, action.datum);
+                  const resolved = datumAnchorFor(identity, action.datum);
                   if (!resolved) return null;
                   anchor = resolved;
                 }
@@ -382,28 +373,19 @@ export const leafServicesLayer = (
         return ({ to }) =>
           Effect.sync(() => {
             if ("obligation" in to)
-              void navigation.openObligation(to.obligation, liveHost());
-            else {
-              const from = scopedFrom();
-              if (identity.scope.kind === "message" && !from) return;
-              if ("nextOnMeIn" in to)
-                void navigation.nextObligation({
-                  within: to.nextOnMeIn,
-                  from,
-                });
-              else
-                void navigation.navigateToDatum(identity, to.reference, to.datum, {
-                  focus: to.focus ?? false,
-                  success: to.success,
-                  missing: to.missing,
-                  from,
-                });
-            }
+              void navigation.openObligation(to.obligation, identity);
+            else if ("nextOnMeIn" in to)
+              void navigation.nextObligation(to.nextOnMeIn, identity);
+            else
+              void navigation.navigateToDatum(identity, to.reference, to.datum, {
+                focus: to.focus ?? false,
+                success: to.success,
+                missing: to.missing,
+              });
           });
       }),
     ),
   );
-};
 
 /** Provide Leaf's page-scoped services for a host element to an effect, as
  *  `effect.pipe(leafServices(element))`. */
@@ -418,7 +400,6 @@ export const leafServices =
             tag: element.localName,
             scope: PAGE_OUTPUT_SCOPE,
           }),
-          () => element,
         ).pipe(
           Layer.provide(
             Layer.succeedContext(

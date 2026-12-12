@@ -135,8 +135,6 @@ interface Element {
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   lfDatumLabel?(key: string): string | null;
-  lfElementsFor?(key: string): Iterable<Element> | null;
-  lfRevealDatum?(key: string): void | null | Promise<unknown>;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands

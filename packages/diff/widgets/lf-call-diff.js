@@ -11,11 +11,13 @@
  * rows, and the before tree for removed rows (calldiff's diffNode/pickLoc contract).
  * Source navigation keeps that side even when the same number names a different line
  * on the other side.
- * Comments stay bound to the capture's source revision: callee keys do not identify
- * persistent invocation instances.
+ * Callee keys do not identify persistent invocation instances, so a comment on a row
+ * holds while the row's whole call tree reads as it did, whatever else a later capture
+ * changes (`valueDigest`).
  *
  * An Effect UI component (runtime/effect-widget.js) draws the document Leaf sets as
- * `value` in defineWidget's box, since the element holds no authored content. Each
+ * `value` in defineWidget's box, since the element holds no authored content. Its Model
+ * keeps the rows a capture makes, read once as the capture arrives. Each
  * root's fold is the browser's, as root AGENTS.md has open disclosures, and no copy of
  * each root's `open` stands in the Model: the view opens a root as it arrives and writes
  * its `open` no more, while the toolbar button reads `expand` (whether any root is
@@ -31,8 +33,7 @@
  * the row itself rather than its location link (effect-widget.js), and a folded
  * destination opens to show it, since the user's place outweighs a fold made before
  * the row arrived. A row moved without focus leaves its destination's fold as it was.
- * Each row draws its datum marks with the origin of the reading it shows
- * (`datumMarks`), so a comment on it names that value's snapshot. */
+ * Each row draws its datum marks with the digest of its tree (`datumMarks`). */
 import {
   Command,
   Effect,
@@ -56,6 +57,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -77,27 +79,35 @@ import { diffLocationKey } from "./diff-coordinates.js";
 
 
 
-function recordsOf(document              ) {
+
+/** A capture's rows: the line that names it, then each call tree's. */
+
+
+
+
+
+function captureOf(document              )          {
+  const body =
+    (!document.trees.length && document.message) ||
+    `Call diff: ${document.from} → ${document.to}`;
   const meta             = {
-    body:
-      (!document.trees.length && document.message) ||
-      `Call diff: ${document.from} → ${document.to}`,
+    body,
     label: "",
     key: "meta",
     location: null,
     root: false,
     meta: true,
     status: "unchanged",
-    originPath: [],
+    value: valueDigest(body),
   };
   const occurrences = new Map                ();
-  const groups = document.trees.map(({ entry, tree }, treeIndex) => {
+  const groups = document.trees.map(({ entry, tree }) => {
+    const value = valueDigest(tree);
     const walk = (
       node                  ,
       indent        ,
       last         ,
       root         ,
-      originPath                     ,
     )               => {
       const status = node.status === "same" ? "unchanged" : node.status;
       const location =
@@ -116,7 +126,7 @@ function recordsOf(document              ) {
       const record             = {
         body: `${indent}${root ? "" : last ? "└─ " : "├─ "}${node.label}`,
         label: node.label,
-        originPath,
+        value,
         key: JSON.stringify([...keyParts, occurrence]),
         location,
         root,
@@ -128,19 +138,11 @@ function recordsOf(document              ) {
       return [
         record,
         ...node.children.flatMap((child, index) =>
-          walk(child, childIndent, index === node.children.length - 1, false, [
-            ...originPath,
-            "children",
-            index,
-          ]),
+          walk(child, childIndent, index === node.children.length - 1, false),
         ),
       ];
     };
-    const [root, ...children] = walk(tree, "", true, true, [
-      "trees",
-      treeIndex,
-      "tree",
-    ]);
+    const [root, ...children] = walk(tree, "", true, true);
     return { root: root , children };
   });
   return { meta, groups };
@@ -168,10 +170,11 @@ function labelOf(record            ) {
   return `${record.status} call ${record.label}${location}`;
 }
 
-// The CallDiff document, compared by identity.
-const Document = strictRef(
-  (value         )                        =>
-    typeof value === "object" && value !== null,
+// A capture's rows, compared as themselves.
+const CaptureRef = Schema.NullOr(
+  strictRef(
+    (value         )                   => typeof value === "object" && value !== null,
+  ),
 );
 
 const CallDiffProps = Schema.Struct({
@@ -179,12 +182,20 @@ const CallDiffProps = Schema.Struct({
   value: Schema.optional(InputReading              ()),
 });
 
+
+
+const captured = ({ value }               ) =>
+  value?.value ? captureOf(value.value) : null;
+
 const CallDiffModel = Schema.Struct({
+  // The rows of the capture the props hold, null while there is none.
+  capture: CaptureRef,
   // Whether any root is currently closed, so the toolbar offers Expand all vs Collapse all.
   expand: Schema.Boolean,
 });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
+  Captured: {},
   ClickedToggleAll: {},
   ToggledGroup: {},
   SyncedExpand: { expand: Schema.Boolean },
@@ -194,8 +205,8 @@ export const CallDiffMessage = UiSchema.TaggedEnum({
 
 const GroupRef = Html.ref("CallDiff.group", "details");
 
-const groupKeys = (value                                 ) =>
-  value ? recordsOf(value).groups.map(({ root }) => root.key) : [];
+const groupKeys = (capture                ) =>
+  capture?.groups.map(({ root }) => root.key) ?? [];
 
 const lookupGroups = (keys                   ) =>
   Effect.gen(function* () {
@@ -239,7 +250,7 @@ const ReadExpand = Command.make(
 // replaced that node, and the key still names the row in the new capture.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
-  { args: { value: Schema.NullOr(Document) } },
+  { args: { capture: CaptureRef } },
   (tools             , _args, changes) =>
     Stream.callback                               ((queue) =>
       Effect.gen(function* () {
@@ -256,21 +267,18 @@ const FollowFolds = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() => Effect.sync(stop));
         yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ value }) =>
+          Stream.runForEach(changes, ({ capture }) =>
             Effect.gen(function* () {
-              const group =
-                held && value
-                  ? recordsOf(value).groups.find(({ children }) =>
-                      children.some((record) => record.key === held),
-                    )
-                  : undefined;
+              const group = capture?.groups.find(({ children }) =>
+                children.some((record) => record.key === held),
+              );
               if (group) {
                 const root = Option.getOrNull(
                   yield* refs.lookup(GroupRef.at(group.root.key)),
                 );
                 if (root && !root.open) root.open = true;
               }
-              const all = yield* lookupGroups(groupKeys(value));
+              const all = yield* lookupGroups(groupKeys(capture));
               Queue.offerUnsafe(
                 queue,
                 all.some((root) => !root.open),
@@ -288,12 +296,14 @@ export const CallDiff = Html.component({
   model: CallDiffModel,
   message: CallDiffMessage,
 }).make({
-  init: () => ({ expand: false }),
+  init: ({ props }) => ({ capture: captured(props), expand: false }),
+  onPropsChange: (props, previous) =>
+    props.value === previous.value ? undefined : CallDiffMessage.Captured(),
   update: {
+    Captured: ($) => $.evolve({ capture: () => captured($.props) }),
     ClickedToggleAll: ($) =>
-      $.run(ToggleAllGroups.make({ keys: groupKeys($.props.value?.value) })),
-    ToggledGroup: ($) =>
-      $.run(ReadExpand.make({ keys: groupKeys($.props.value?.value) })),
+      $.run(ToggleAllGroups.make({ keys: groupKeys($.model.capture) })),
+    ToggledGroup: ($) => $.run(ReadExpand.make({ keys: groupKeys($.model.capture) })),
     SyncedExpand: ($, { expand }) =>
       $.model.expand === expand ? $ : $.evolve({ expand }),
     Folded: ($, { open }) =>
@@ -316,10 +326,10 @@ export const CallDiff = Html.component({
       ),
   },
   view: (h, model) => {
-    const value = h.props.value?.value ?? null;
+    const { capture } = model;
     const origin = h.props.value?.origin ?? null;
     const frame = h.div.attr("data-lf-gen", "1").style({ display: "contents" });
-    if (!value)
+    if (!capture)
       return frame.children(
         h.div
           .class("lf-call-line lf-call-missing")
@@ -361,10 +371,13 @@ export const CallDiff = Html.component({
       "data-lf-status": record.status,
       ...(record.root && { "data-lf-root": "" }),
       ...(record.meta && { "data-lf-meta": "" }),
-      ...datumMarks(record.key, origin, {
-        label: labelOf(record),
-        place: record.originPath,
-      }),
+      ...datumMarks(
+        record.key,
+        origin && { source: origin.source, value: record.value },
+        {
+          label: labelOf(record),
+        },
+      ),
     });
     const words = (record            , count                = null) => [
       h.span
@@ -380,16 +393,16 @@ export const CallDiff = Html.component({
         : h.span.class("lf-call-group-count").attr("data-lf-gen", "1").children(count),
     ];
 
-    const records = recordsOf(value);
-    const rows = records.groups.flatMap(({ root, children }) => [root, ...children]);
-    const roots = records.groups.length;
+    const { meta, groups } = capture;
+    const rows = groups.flatMap(({ root, children }) => [root, ...children]);
+    const roots = groups.length;
     return frame.children(
       h.div.style({ display: "contents" }).children(
         h.div
           .key("tools")
           .class("lf-call-tools")
           .onMount(
-            FollowFolds({ value }).pipe(
+            FollowFolds({ capture }).pipe(
               Mount.map((expand) => CallDiffMessage.SyncedExpand({ expand })),
             ),
           )
@@ -416,9 +429,9 @@ export const CallDiff = Html.component({
         h.div
           .key("meta")
           .class("lf-call-line")
-          .attrs(marks(records.meta))
-          .children(words(records.meta)),
-        records.groups.flatMap(({ root, children }) => [
+          .attrs(marks(meta))
+          .children(words(meta)),
+        groups.flatMap(({ root, children }) => [
           // Source navigation and disclosure are separate controls: a link nested in
           // summary disappears from some accessibility readings. The summary stays the
           // tight root datum, and its source control stands beside it rather than

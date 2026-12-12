@@ -209,7 +209,7 @@ def test_resuming_a_reply_the_panel_holds_for_a_narrow_window_leaves_it_owed_bac
 
 def test_a_walk_into_the_panel_draws_the_widget_part_its_thread_is_on(browser, serve):
     """With the panel chosen, a walk to a thread about a part of a widget that the
-    widget isn't drawing asks the widget to draw it (`lfRevealDatum`), as a walk to the
+    widget isn't drawing asks the widget to draw it (`WidgetReveal`), as a walk to the
     thread's card does, rather than bringing the widget into view with the part still
     undrawn."""
     url = serve(

@@ -1,6 +1,9 @@
 /* Compiled from references.ts by build/typescript.mjs; edit that file. */ /* Resolve an id an element gives in that element's authored scope: a registry-declared
    relation, which navigation and typed widget inputs share, and any address a package
-   module looks up (anchor-resolution.js, `elementNamed`). */
+   module looks up (anchor-resolution.js, `elementNamed`); and find what a widget's seat
+   drew from the widget's identity, whose scope names one drawing of a message where
+   several stand. */
+import { MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { registry } from "../state/registry.js";
 import {
@@ -8,8 +11,12 @@ import {
   sourceNodeById,
 
 } from "../state/widget-output.js";
-import { sourceKeysOf } from "../state/page-source.js";
-import { authoredScope, elementById, pageDocument } from "./passages.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceKeysOf,
+
+} from "../state/page-source.js";
+import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passages.js";
 
 // Package code names in `Navigate` the `refers` attribute to follow, so an
 // undeclared one is that code's error, thrown at the call rather than read as a
@@ -36,24 +43,53 @@ export function authoredElement(id        , from      ) {
   return elementById(id, scope) ?? (scope === page ? null : elementById(id, page));
 }
 
+/** The document of `scope`: the page's, or the one drawing of a message's body that the
+ *  scope names; null once that drawing has gone. */
+export const drawingOf = (scope             )                 =>
+  scope.kind === "page"
+    ? pageDocument()
+    : (pageQueryAll(`[${MESSAGE_DRAWING}="${scope.drawing ?? ""}"]`)[0] ?? null);
+
+/** The element drawn for the widget `identity` names, in its own drawing; null where it
+ *  has no id, or stands drawn no longer. */
+export const drawnWidget = ({
+  id,
+  scope,
+}                                      )                 =>
+  id ? elementById(id, drawingOf(scope)) : null;
 
 
-/** Resolve the target element named by `attribute` on `caller` purely from `Source`
- *  (by scoped `id`, or by Seat `key` for un-id'd widgets); `from` supplies only the
- *  authored message scope for target resolution when the caller is in a message, and
- *  `null` resolves in the page document. */
-export function referencedElement(
+
+/** The widget `attribute` on the widget `caller` names, read from `Source` (by scoped
+ *  `id`, or by Seat `key` for un-id'd widgets): in the caller's own drawing where the
+ *  caller's message holds the id, and otherwise on the page. */
+export function referencedWidget(
   caller                ,
   attribute        ,
-  from                 = null,
-)                 {
+)                                              {
+  const own = readSourceIndex(readAtom, caller.scope);
   const source = (
     caller.id
       ? sourceNodeById(readAtom, caller.id, caller.scope)
       : caller.key
-        ? sourceKeysOf(readSourceIndex(readAtom, caller.scope)).get(caller.key)
+        ? sourceKeysOf(own).get(caller.key)
         : undefined
   )                               ;
-  const targetId = source?.attrs[attribute] ?? null;
-  return targetId ? authoredElement(targetId, from ?? pageDocument()) : null;
+  const id = source?.attrs[attribute];
+  if (!id) return null;
+  return {
+    id,
+    scope:
+      caller.scope.kind === "message" && own.has(id) ? caller.scope : PAGE_OUTPUT_SCOPE,
+  };
 }
+
+/** The element drawn for the widget `attribute` on `caller` names (`referencedWidget`);
+ *  null once its drawing has gone. */
+export const referencedElement = (
+  caller                ,
+  attribute        ,
+)                 => {
+  const widget = referencedWidget(caller, attribute);
+  return widget && drawnWidget(widget);
+};

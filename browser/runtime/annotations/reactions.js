@@ -596,7 +596,7 @@ export function createReactionController({
 
   // While the list stands open, it stands over whatever the user is in, and keeps every
   // key but `?` from the scopes around them: digits choose, arrows and Tab move, Escape
-  // cancels, and Enter or Space press the choice focus is on, as the browser presses it.
+  // cancels, and Enter or Space press the choice focus is on.
   const reactionKeys = Atom.make((get)                      => {
     if (!get(reactArmed.atom)) return [];
     const settled = savedReadingSettled(get);
@@ -630,12 +630,14 @@ export function createReactionController({
         repeat: true,
         does: live(true),
       },
+      // Leaf's own press, since a key the list doesn't take while it stands puts it away
+      // (panel/page-keys/controller.ts).
       {
         command: "response.activate",
         listed: "keys",
         keys: PRESS,
         title: "choose",
-        does: "browser",
+        does: live(true),
       },
       {
         command: "reaction.cancel",
@@ -658,6 +660,13 @@ export function createReactionController({
     sayRan(row, binding);
     if (row.command === "reaction.move") return stepResponse(binding ?? "Tab");
     if (row.command === "reaction.cancel") return setReact(false);
+    // The choice focus is on, where it is one of the open list's.
+    if (row.command === "response.activate") {
+      const at = focused(readAtom);
+      if (responseChoices(reactSurface.peek()).includes(at           ))
+        nativePress(at)?.();
+      return;
+    }
     if (row.command !== "reaction.choose" || binding === null) return;
     if (reactSurface.peek() === marginSurface) {
       const ordinal = +binding - 1;

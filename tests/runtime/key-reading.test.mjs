@@ -280,16 +280,34 @@ test("the innermost mode standing names its words and its way out, in the order 
 
 test("the page's controls list the rows a finger reaches, the nearer first, once each", () => {
   const near = around("near", [
-    row("a.draw", ["w"], { touch: "Draw on the page" }),
-    row("a.undo", ["z"], { touch: "Undo", does: "unavailable" }),
+    row("a.draw", ["w"], { touch: { words: "Draw on the page", group: "annotate" } }),
+    row("a.undo", ["z"], {
+      touch: { words: "Undo", group: "page", retains: true },
+      does: "unavailable",
+    }),
   ]);
   const far = page(
-    row("a.draw", ["Shift+w"], { touch: "Draw" }),
-    row("a.back", ["Mod+["], { touch: "Back", does: "browser" }),
+    row("a.draw", ["Shift+w"], { touch: { words: "Draw", group: "annotate" } }),
+    row("a.back", ["Mod+["], {
+      touch: { words: "Back", group: "page" },
+      does: "browser",
+    }),
     row("a.walk", ["t"]),
   );
   assert.deepEqual(read(at(["near"]), [far, near]).touch, [
-    { at: { scope: "near", command: "a.draw" }, words: "Draw on the page", runs: true },
-    { at: { scope: "near", command: "a.undo" }, words: "Undo", runs: false },
+    {
+      at: { scope: "near", command: "a.draw" },
+      words: "Draw on the page",
+      group: "annotate",
+      retains: false,
+      runs: true,
+    },
+    {
+      at: { scope: "near", command: "a.undo" },
+      words: "Undo",
+      group: "page",
+      retains: true,
+      runs: false,
+    },
   ]);
 });

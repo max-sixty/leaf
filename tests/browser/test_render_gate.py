@@ -1634,22 +1634,52 @@ def test_only_a_final_settling_failure_keeps_projection_findings(
     assert ("never-settled" in codes) is (failed_stage == "pageSettled")
 
 
+def test_a_page_whose_rendering_never_settles_is_read_no_further(
+    browser, serve, tmp_path, monkeypatch
+):
+    """Every reading after readiness waits for the page's rendering to settle, so a
+    page whose rendering never does fails on the stage it never reached, rather than
+    on the first reading's own wait running out."""
+    monkeypatch.chdir(tmp_path)
+    _author_callout_writing_an_undeclared_attribute(tmp_path)
+    ready = render_gate_model.wait_until_ready
+
+    def unready(page, *args, through=None, **kwargs):
+        if through == "upgraded":
+            return ready(page, *args, through=through, **kwargs)
+        raise render_checks_model.PageNotReady("rendering", "held rendering")
+
+    monkeypatch.setattr(render_gate_model, "wait_until_ready", unready)
+
+    failures, _notices, completed = render_gate_model._render_page(
+        browser,
+        serve(CUSTOM_WIDGET_PAGE, packages=(*EXAMPLE_PACKAGES, "./.leaf")),
+        {"width": 1200, "height": 900},
+        3_000,
+        [],
+    )
+
+    assert completed is False
+    assert [(f.code, f.values) for f in failures] == [
+        ("not-ready", {"stage": "rendering", "error": "held rendering"})
+    ]
+
+
 @pytest.mark.parametrize("draws", [False, True], ids=["still", "drawing"])
-def test_the_reading_takes_a_page_whose_rendering_never_quiets(browser, serve, draws):
-    """A heading that asks for a paint every frame keeps the page's rendering from
-    ever going quiet. The reading doesn't wait for that: once nothing moves and no
-    widget is busy, it looks at the page twice, a frame apart. A paint that changes
-    nothing reads clean, and one that rewrites the heading's words each frame is named,
-    since a finding may describe a drawing still under way."""
-    paint = "let n = 0; const paint = frameFor(heading, () => {"
+def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
+    """A page script that runs on the browser's own animation frames, which the page's
+    counted rendering doesn't see, can still be drawing once the rendering is quiet,
+    nothing moves and no widget is busy. The reading looks at the page twice, a frame
+    apart: a loop that changes nothing reads clean, and one that rewrites the heading's
+    words each frame is named, since a finding may describe a drawing still under
+    way."""
+    paint = "let n = 0; const paint = () => {"
     paint += " heading.textContent = `Long ${++n}`;" if draws else ""
-    paint += " paint(); }); paint();"
+    paint += " requestAnimationFrame(paint); }; requestAnimationFrame(paint);"
     url = serve(
         LONG_PAGE.replace(
             "</head>",
-            '<script type="module">'
-            'import { frameFor } from "/runtime/widget-api.js";'
-            'const heading = document.getElementById("t");'
+            '<script>const heading = document.getElementById("t");'
             f"{paint}</script></head>",
         )
     )
@@ -1659,7 +1689,6 @@ def test_the_reading_takes_a_page_whose_rendering_never_quiets(browser, serve, d
     )
 
     assert completed is True
-    assert "not-ready" not in {finding.code for finding in found}, found
     drawing = [finding for finding in found if finding.code == "still-drawing"]
     assert [finding.values["changed"] for finding in drawing] == (
         [["<h1 id=t>"]] if draws else []

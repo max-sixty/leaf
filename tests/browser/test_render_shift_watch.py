@@ -1916,6 +1916,13 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
     consume_browser_errors(page, moved_within("button#control"))
 
 
+# The first readiness fact the page has yet to state, through presentation: `presented`
+# while a widget's drawing still holds it.
+PRESENTED = (
+    "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
+)
+
+
 def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, serve):
     """A press's declared widget preparation is its result, however late it lands, and
     the press owns nothing while it waits.
@@ -1999,9 +2006,8 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
 ):
     """A removed renderer's late completion cannot credit unrelated page movement.
 
-    Drawing announced in a widget that has left the page by the time its promise
-    settles lands nothing, even where the promise settles before the removal's
-    mutation record is delivered.
+    A declaration retires with its owner even when its promise reaction precedes
+    delivery of the removal's mutation record.
     """
     page = open_page(
         browser,
@@ -2021,10 +2027,14 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
           const widget = document.querySelector('#choice');
           const gate = Promise.withResolvers();
           window.release = gate.resolve;
-          // The watch hears the announcement first, so by the time a reaction to the
-          // promise added later runs, it has landed or given up the preparation.
-          window.terminal = gate.promise;
+          const terminal = Promise.withResolvers();
+          window.terminal = terminal.promise;
           document.querySelector('#press').addEventListener('click', () => {
+            let identity;
+            const stop = document.querySelector('script[data-lf-entry]').lfObserveWidgetPreparations((phase, preparation) => {
+              if (phase === 'begin') identity ??= preparation;
+              else if (preparation === identity) { terminal.resolve(); stop(); }
+            });
             // Said from inside a widget, the work is that widget's preparation.
             widget.querySelector('.lf-another')
               .dispatchEvent(new PendingTaskEvent(gate.promise));
@@ -2051,13 +2061,6 @@ def test_a_retired_widget_preparation_cannot_credit_a_passive_landing(
     rendered(page)
     judge_watches()
     consume_browser_errors(page, moved_within("button#control"))
-
-
-# The first readiness fact the page has yet to state, through presentation: `presented`
-# while drawing a task announced still holds it.
-PRESENTED = (
-    "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
-)
 
 
 @pytest.mark.parametrize("first_outcome", ["rejected", "pending"])
@@ -2107,13 +2110,17 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
         page.evaluate("rejectFirst(new Error('deliberate preparation failure'))")
         judge_watches()
         consume_browser_errors(page, "deliberate preparation failure")
-    assert page.evaluate(PRESENTED) == "presented"
+    assert not page.evaluate(
+        "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
+    )
     page.evaluate("releaseSecond()")
     page.wait_for_function("document.querySelector('#choice').style.height === '120px'")
     judge_watches()
     assert page.lf_errors == []
     if first_outcome == "pending":
-        assert page.evaluate(PRESENTED) == "presented"
+        assert not page.evaluate(
+            "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
+        )
         page.evaluate("releaseFirst()")
     rendered(page)
     judge_watches()

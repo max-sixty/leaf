@@ -1142,11 +1142,8 @@ def test_preparation_waits_for_each_piece_of_work(browser, serve):
     }""")
     page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
     one_frame(page)
-    assert (
-        page.evaluate(
-            "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
-        )
-        == "presented"
+    assert not page.evaluate(
+        "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
     )
     page.evaluate("releaseSibling()")
     rendered(page)

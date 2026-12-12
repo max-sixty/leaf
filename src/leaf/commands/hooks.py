@@ -82,7 +82,6 @@ from contextlib import redirect_stdout
 from typing import NoReturn
 
 from leaf.base.claims import held_claims
-from leaf.base.harnesses.claude_code import claude_code_retitle
 from leaf.base.leases import (
     end_if_terminated,
     lane_path,
@@ -473,6 +472,8 @@ def _listing(sid: str, claude: bool, leaves: list, do: list) -> dict:
         "do": do,
     }
     if claude:
+        from leaf.base.harnesses.claude_code import claude_code_retitle
+
         on_me = sum(leaf["on_user"] for _, leaf in leaves)
         if title := claude_code_retitle(sid, on_me):
             listed["title"] = title

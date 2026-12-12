@@ -71,6 +71,7 @@ import {
   PANEL_THREAD_SCOPES,
   sayAlreadyResolved,
 } from "../records/thread/landing.js";
+import { threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rowArrows } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
@@ -547,11 +548,12 @@ export const EDITOR_LEAVE_KEYS: DrawnScope<FloatingPanelMessage> = {
 };
 
 // The open thread's commands, from what the panel draws of it: Enter goes to its reply,
-// `r` settles it and `Shift+r` reopens it. The thread stands in two places, its view and
-// the head line that holds its controls, which both carry the scope's name, and its reply
-// in a third, the field, whose Escape hands the user back to the view. An unavailable one
-// stays declared, so `R` on an open thread runs no outer command. The presses of controls
-// another owner draws, Copy and Show on page, are that owner's (records/thread/landing.ts).
+// `r` settles it and `Shift+r` reopens it, `p` presses Show on page, and its held news
+// shows from `?`. The thread stands in two places, its view and the head line that holds
+// its controls, which both carry the scope's name, and its reply in a third, the field,
+// whose Escape hands the user back to the view. An unavailable one stays declared, so
+// `R` on an open thread runs no outer command. Its messages' copy keys are its
+// transcript's, under the second name those places carry (records/thread/thread-keys.ts).
 const REPLY_SCOPE = "panel.reply";
 const threadScope = ({
   head,
@@ -560,41 +562,18 @@ const threadScope = ({
 }: FloatingPanelProps): KeyScope | null => {
   const settlement = head?.threadHead?.settlement ?? null;
   if (stage?.body.kind !== "thread" || stage.threadId === null) return null;
-  const resolved = settlement?.reopen ?? false;
+  const onPage = head?.onPage && !head.onPage.inMessage;
   return {
     scope: PANEL_THREAD_SCOPE,
     of: stage.threadId,
     title: "In a thread",
     stands: "around",
-    rows: [
-      {
-        command: "thread.primary",
-        title: "reply",
-        keys: ["Enter"],
-        does: activeEditor ? "runs" : "unavailable",
-        itself: true,
-      },
-      resolved
-        ? {
-            command: "thread.resolution.already-resolved",
-            title: "resolve",
-            keys: ["r"],
-            does: "runs",
-            listed: "never",
-          }
-        : {
-            command: "thread.resolution.resolve",
-            title: "resolve",
-            keys: ["r"],
-            does: settlement ? "runs" : "unavailable",
-          },
-      {
-        command: "thread.resolution.reopen",
-        title: "reopen",
-        keys: ["Shift+r"],
-        does: resolved ? "runs" : "unavailable",
-      },
-    ],
+    rows: threadRows({
+      reply: activeEditor ? "runs" : "unavailable",
+      settlement: { reopen: settlement?.reopen ?? false, drawn: Boolean(settlement) },
+      move: onPage ? "Show on page" : null,
+      news: Boolean(head?.threadHead?.news),
+    }),
   };
 };
 const replyScope = (thread: KeyScope): KeyScope => ({
@@ -639,16 +618,23 @@ const PressSettlement = Command.make(
       return Component.noop;
     }),
 );
-const SayResolved = Command.make("FloatingPanel.sayResolved", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const editors = Option.getOrNull(yield* refs.lookup(EditorsRef));
-    const view = editors
-      ?.closest("leaf-floating-panel")
-      ?.querySelector(".lf-fp-view[data-lf-thread-view]");
-    sayAlreadyResolved(() => view ?? null);
-    return Component.noop;
-  }),
+const SayResolved = Command.make(
+  "FloatingPanel.sayResolved",
+  { args: { thread: Schema.String } },
+  ({ thread }) =>
+    Effect.sync(() => {
+      sayAlreadyResolved(thread);
+      return Component.noop;
+    }),
+);
+const ShowNews = Command.make(
+  "FloatingPanel.showNews",
+  { args: { open: callbackRef<() => unknown>() } },
+  ({ open }) =>
+    Effect.sync(() => {
+      open();
+      return Component.noop;
+    }),
 );
 
 // What the panel's own scope reads of the drawn view: whether the open view lists a
@@ -1469,14 +1455,23 @@ export const FloatingPanelView = Html.component({
     },
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
     AskedOfThread: ($, { command }) => {
-      const settlement = $.props.head?.threadHead?.settlement;
+      const { threadHead } = $.props.head ?? {};
+      const settlement = threadHead?.settlement;
       switch (command) {
         case "thread.primary":
           return $.run(EnterReply.make({}));
         case "text.leave":
           return $.run(LeaveReply.make({}));
         case "thread.resolution.already-resolved":
-          return $.run(SayResolved.make({}));
+          return $.props.stage?.threadId
+            ? $.run(SayResolved.make({ thread: $.props.stage.threadId }))
+            : $.model;
+        case "thread.move":
+          return $.emit(FloatingPanelEvents.PressedShowOnPage());
+        case "thread.news":
+          return threadHead?.news
+            ? $.run(ShowNews.make({ open: threadHead.news.open }))
+            : $.model;
         default:
           return settlement
             ? $.run(PressSettlement.make({ press: settlement.press }))

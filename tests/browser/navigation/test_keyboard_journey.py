@@ -465,21 +465,11 @@ def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
 
 
 @ENGINES
-def test_a_command_on_a_control_another_owner_draws_follows_the_control(
-    request, serve, engine
-):
-    """`p` presses Show on page, which only the panel's drawing offers the thread's keys.
-    While that button stands unavailable the key is the browser's, and it runs again as
-    the button comes back."""
-    page, view, _ = journey(request, serve, engine)
+def test_p_on_the_panel_s_thread_shows_it_on_the_page(request, serve, engine):
+    """`p` presses the Show on page the panel draws on its thread's head, from the
+    panel's own reading of that head, and the thread then shows on the page."""
+    page, _, _ = journey(request, serve, engine)
     ran(page)
-    shown = page.locator(".lf-fp-head .lf-thread-move")
-    shown.evaluate("button => button.setAttribute('aria-disabled', 'true')")
-    page.keyboard.press("p")
-    assert commands(page) == []
-    # WebKit takes a letter no listener answers to the next text box.
-    view.focus()
-    shown.evaluate("button => button.removeAttribute('aria-disabled')")
     page.keyboard.press("p")
     assert commands(page) == [["thread.move", "p"]]
     expect(page.locator(".lf-margin-preview")).to_be_visible()

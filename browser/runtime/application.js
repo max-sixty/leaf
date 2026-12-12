@@ -55,7 +55,8 @@ import {
   composeThread as openThreadComposer,
   registerThreadSeat as registerSeat,
 } from "./records/thread/surfaces.js";
-import { declareThreadKeys, landInThread, landSent } from "./records/thread/landing.js";
+import { landInThread, landSent } from "./records/thread/landing.js";
+import { standThreadsAt } from "./records/thread/thread-keys.js";
 import { threadList } from "./records/thread/state.js";
 import {
   nodeInRegion,
@@ -313,7 +314,7 @@ function createApplication({
     clearFor: (destination, landed) =>
       floatingPanel.clearFor(destination, landed) ?? null,
   });
-  declareThreadKeys((get) => threadDestinations.threadHere(get) ?? null);
+  standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
   const anchorControls = createAnchorControls({
     commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
     openThread: openPageThread,

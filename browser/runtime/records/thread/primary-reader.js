@@ -27,6 +27,9 @@ import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { drawThreadHead } from "./thread-head.js";
+import { messageKeysIn, nameDrawing, threadScopes } from "./thread-keys.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { landInThread } from "./landing.js";
 import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 
@@ -67,6 +70,10 @@ import { turns } from "../../state/thread/model.js";
    thread part as a card's does, or where its nomination stands it; among message parts
    it stands at the end of the first part's head, in room every such head keeps for it,
    so news arriving moves none of the head's words. */
+
+
+
+
 
 
 
@@ -483,7 +490,8 @@ export function createPrimaryReader(
           if (item.kind === "message") {
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
-            // The part's box holds `ThreadMessage` directly, its notice in its head.
+            // The part's box holds `ThreadMessage` directly, its notice in its head, and
+            // names its key scopes as a drawing of the thread (thread-keys.ts).
             const partCommands = {
               ...commands,
               reaction: {
@@ -494,6 +502,9 @@ export function createPrimaryReader(
             };
             let mounted                    = null;
             let propsAtom                                           = null;
+            const scopes = threadScopes();
+            keeps(node, KEY_SCOPE, `${scopes.thread} ${scopes.messages}`);
+            nameDrawing(node, scopes.thread);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -506,7 +517,7 @@ export function createPrimaryReader(
               node,
               messageKey: item.message,
               reading: null,
-              present(reading, news) {
+              present(reading, news, thread) {
                 this.reading = reading;
                 const next                     = {
                   message: reading,
@@ -515,6 +526,16 @@ export function createPrimaryReader(
                   arrived: false,
                   standalone: true,
                   news,
+                  asked: null,
+                  keys: {
+                    ...scopes,
+                    of: thread,
+                    // Enter on the part writes in the reply its reader draws for the
+                    // thread, where it draws one.
+                    replies: (destinations.get(item.key) ?? []).some(
+                      (part) => part.kind !== "message",
+                    ),
+                  },
                   commands: partCommands,
                 };
                 if (mounted && propsAtom) {
@@ -522,7 +543,12 @@ export function createPrimaryReader(
                   return mounted.committed();
                 }
                 propsAtom = Atom.make(next);
-                mounted = mountChrome(ThreadMessage, node, propsAtom);
+                mounted = mountChrome(ThreadMessage, node, propsAtom, {
+                  onEmit: (event) => {
+                    if (event._tag === "RequestedReply")
+                      landInThread(replyOf(item.key));
+                  },
+                });
                 return Promise.resolve();
               },
               dispose() {
@@ -604,6 +630,7 @@ export function createPrimaryReader(
           // `CardOutlets`).
           const {
             [drawThreadHead]: drawHead,
+            [messageKeysIn]: keysIn,
             reply,
             quote,
             scroller,
@@ -611,6 +638,7 @@ export function createPrimaryReader(
           } = item.options;
           view.setOutlets({
             ...(drawHead && { [drawThreadHead]: drawHead }),
+            ...(keysIn && { [messageKeysIn]: keysIn }),
             ...(reply && { reply }),
             ...(quote && { quote }),
             ...(scroller && { scroller }),
@@ -629,7 +657,11 @@ export function createPrimaryReader(
         const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
           draws.push(
-            view.present(messageModel(item.thread, view.messageKey, agent), notice),
+            view.present(
+              messageModel(item.thread, view.messageKey, agent),
+              notice,
+              item.thread.id,
+            ),
           );
           rewrites.get(item.key)?.drawn();
         } else if (notice) {

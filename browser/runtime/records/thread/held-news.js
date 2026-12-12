@@ -143,7 +143,6 @@ import { offerAction, actionPress } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
 import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
 import { strictRef } from "../../lib/effect-helpers.js";
-import { keys } from "../../dom/keyboard/scopes.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, turns } from "../../state/thread/model.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
@@ -161,7 +160,6 @@ import { firstAnswer, stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
-import { PRESS } from "../../lib/keys.js";
 
 
 
@@ -455,9 +453,9 @@ const said = (news                      ) => {
 
 
 /** The control that says what a row holds and shows it, drawn from the reading's
- *  `news` ({text, label, open}) while news waits and only then, so its key stands only
- *  while a press has something to show; `open` returns the thread to land a keyboard
- *  on, since the notice goes with what it held. A thread's view draws it inline
+ *  `news` ({text, label, open}) while news waits and only then, as the thread's keys
+ *  offer it only then (thread-keys.ts, `thread.news`); `open` returns the thread to land
+ *  a keyboard on, since the notice goes with what it held. A thread's view draws it inline
  *  wherever the thread keeps the notice: in its body, on its head line or in a message
  *  part's head (thread-view.js, transcript.js); a surface still drawn without Effect UI
  *  places `newsNotice()`'s node instead. `primary` marks a part's notice and `reflows`
@@ -567,14 +565,6 @@ function pressNews(node             , open                      ) {
     if (currentLocation && landing) focusThread(landing, "move");
   };
   node.addEventListener("click", show);
-  keys(node, "On news waiting in a thread", [
-    {
-      id: "thread.news",
-      keys: PRESS,
-      title: "show what is waiting",
-      control: node,
-    },
-  ]);
 }
 
 // Every live seat's HeldNews, so an arrival can show what any of them holds of its

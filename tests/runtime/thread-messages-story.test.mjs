@@ -39,6 +39,7 @@ const propsOf = () => ({
   arrived: false,
   awaited: null,
   region: null,
+  keys: null,
   commands,
 });
 
@@ -97,6 +98,8 @@ test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openin
       arrived: false,
       standalone: true,
       news: null,
+      asked: null,
+      keys: null,
       commands,
     });
     s.send({ _tag: "RequestedEdit", walked: true }).emitted({

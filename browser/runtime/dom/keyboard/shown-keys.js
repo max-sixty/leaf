@@ -1,15 +1,21 @@
-/* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now, for whatever shows them: `?`, a tooltip, a badge, and the
-   `aria-keyshortcuts` of a control.
+/* Compiled from shown-keys.ts by build/typescript.mjs; edit that file. */ /* What the keys do now, for whatever shows them: `?`, a tooltip, a badge, the
+   `aria-keyshortcuts` of a control, and the words an announcement says (`sayKeys`).
 
    Each shows the reading the listener runs (keyboard.ts), so a control names only a key
    that would run it, and names it by the command's address: where two commands on a page
    declare one key, the one it runs shows it and the other doesn't. The reading follows
    the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-
-import { ariaBindings } from "./bindings.js";
+import { readAtom,               } from "../../base/state-atom.js";
+import { advertisesKeys, ariaBindings, parsed, spokenBinding } from "./bindings.js";
 import { KEY_SCOPE } from "./key-location.js";
-import { KeyScopeAddress,                                } from "./key-reading.js";
+import {
+  KeyScopeAddress,
+  sameAddress,
+
+
+
+} from "./key-reading.js";
 
 const keyboardWritable = Atom.make                                                 (
   null,
@@ -21,6 +27,44 @@ export const KeyboardMirror = UiAtom.share(keyboardWritable, {
 });
 /** The keyboard's reading, or null before the document's root stands. */
 export const keyReading = (get          ) => get(keyboardWritable);
+
+/** What a listener hears of the keys that run the commands `said` names, where the user is
+ *  now: "w or Escape exit Draw mode". A key a nearer scope, a focused field or an earlier
+ *  step of Escape takes is no key of the command's, so none is said. Keys are said by
+ *  name, as a screen reader would otherwise read a chip's "esc" literally, or by the
+ *  command's label where the keys carry no modifier ("1–3"). Commands under one title,
+ *  as a mode's own key and the Escape that leaves it, are said once. A touchscreen hears
+ *  no keys, as it is shown none (`advertisesKeys`). */
+export function sayKeys(said                                                       ) {
+  const current = keyReading(readAtom);
+  if (!current || !advertisesKeys(readAtom)) return "";
+  const wanted = Array.isArray(said)
+    ? (to            ) => said.some((at) => sameAddress(at, to))
+    : (said                               );
+  const rowOf = (to            ) =>
+    current.input.scopes
+      .find(({ scope, of }) => scope === to.scope && of === to.of)
+      ?.rows.find(({ command }) => command === to.command);
+  const keys = new Map                                            ();
+  for (const { binding, to } of current.reading.bindings) {
+    if (!wanted(to)) continue;
+    const id = `${to.scope}\u0000${to.of ?? ""}\u0000${to.command}`;
+    keys.set(id, { to, keys: [...(keys.get(id)?.keys ?? []), binding] });
+  }
+  const spoken = new Map                  ();
+  for (const { to, keys: reached } of keys.values()) {
+    const row = rowOf(to);
+    if (!row) continue;
+    const words =
+      row.label && reached.every((binding) => !parsed(binding).mods.length)
+        ? row.label
+        : reached.map(spokenBinding).join(" or ");
+    spoken.set(row.title, [...(spoken.get(row.title) ?? []), words]);
+  }
+  return [...spoken]
+    .map(([title, words]) => `${words.join(" or ")} ${title}`)
+    .join(", ");
+}
 
 /** The keys that run each command of a scope where the user is now, by the command, and
  *  of the question its owner asks (`answers`). */

@@ -1,8 +1,8 @@
 /* What the command reference does with what the user does in it
-   (panel/page-keys/command-reference.js): an opening reads where the user stands, then
-   starts on its words, the search narrows the catalog it read, ↑ and ↓ choose among the
-   commands it shows, and a press closes it and runs a command from where the user
-   stood. What the catalog holds, and what a picked command does, are a browser's to
+   (panel/page-keys/command-reference.js): an opening reads where the user stands, takes
+   what the keyboard lists there, then starts on its words, the search narrows the
+   catalog it read, ↑ and ↓ choose among the commands it shows, and a press closes it and
+   runs a command from where the user stood. What the catalog holds, and what a picked command does, are a browser's to
    show (tests/browser/navigation/test_command_reference.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -67,7 +67,6 @@ const opening = (facts = {}, read = {}) => ({
   ended: false,
   caret: null,
   notice: null,
-  standing: listed(PAGE),
   held: null,
   returnTo: null,
   captured: {
@@ -79,12 +78,14 @@ const opening = (facts = {}, read = {}) => ({
   ...facts,
 });
 
-// The reference as it opens: it reads where the user stands, and the opening it set
-// comes back in its props.
-/** @param {any} s @param {object} facts @param {object} read */
-const read = (s, facts, read) => {
+// The reference as it opens: it reads where the user stands, which the keyboard reads at
+// `place`, and the opening it set comes back in its props; then the dialog takes the user.
+/** @param {any} s @param {object} facts @param {object} read @param {any} place */
+const read = (s, facts, read, place) => {
   s.expectExact(CaptureReference).resolve(CaptureReference, Component.noop);
-  s.props({ opening: opening(facts, read) });
+  s.shared(Keyboard, { input: place, reading: readKeys(place, true) });
+  s.props({ opening: opening(facts, read) }).keepPending(HtmlCommand.Focus);
+  s.shared(Keyboard, IN_REFERENCE);
 };
 
 // Where the keyboard says the user is and what it would run: a thread offering Resolve,
@@ -121,8 +122,8 @@ const IN_REFERENCE = (() => {
   return { input, reading: readKeys(input, true) };
 })();
 
-/** @template T @param {(s: any) => T} steps @param {object} [facts] @param {object} [captured] @returns {T} */
-const story = (steps, facts = {}, captured = {}) =>
+/** @template T @param {(s: any) => T} steps @param {object} [facts] @param {object} [captured] @param {any} [place] @returns {T} */
+const story = (steps, facts = {}, captured = {}, place = PAGE) =>
   Effect.gen(function* () {
     const s = yield* Story.make(CommandReference, {
       opening: { ...opening(facts), captured: null },
@@ -130,14 +131,15 @@ const story = (steps, facts = {}, captured = {}) =>
     s.shared(QuickShortcuts, true);
     s.shared(Keyboard, IN_REFERENCE);
     s.shared(FocusedCommand, null);
-    read(s, facts, captured);
+    read(s, facts, captured, place);
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("an opening reads where the user stands, then starts on its words and notice, with the user in the search", () =>
+test("an opening reads where the user stands, takes what the keyboard lists there, then starts on its words and notice, with the user in the search", () =>
   story(
     (s) => {
       assert.deepEqual(s.model, {
+        standing: listed(PAGE),
         query: "al",
         selectedCommandId: null,
         notice: "That command is no longer available",
@@ -230,7 +232,9 @@ test("a command picked for a thread runs there once its owner offers it again", 
       s.sent(KeyPresses, { _tag: "Pressed", to: RESOLVE, binding: null });
       s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
     },
-    { standing: listed(onThread().input) },
+    {},
+    {},
+    onThread().input,
   ));
 
 test("a command its thread no longer offers runs nothing, and the reference opens again", () =>
@@ -244,7 +248,9 @@ test("a command its thread no longer offers runs nothing, and the reference open
         s.send({ _tag: "Closed" }).expectExact(ReopenReference);
         s.resolve(ReopenReference, Component.noop);
       },
-      { standing: listed(onThread().input) },
+      {},
+      {},
+      onThread().input,
     ),
   ));
 
@@ -284,7 +290,9 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.shared(Keyboard, IN_REFERENCE);
     s.shared(FocusedCommand, null);
     assert.equal(s.all(Locator.attr("role", "listbox")).length, 0);
-    read(s, {}, {});
+    s.expectExact(CaptureReference).resolve(CaptureReference, Component.noop);
+    s.shared(Keyboard, { input: PAGE, reading: readKeys(PAGE, true) });
+    s.props({ opening: opening() });
     const ids = ["page.next", "page.align"];
     s.resolve(HtmlCommand.Focus, { found: true });
     s.expectMount(KeepPlace({ key: 1 }));
@@ -309,6 +317,7 @@ test("the reference draws once it has read, the chosen command the results' one 
     assert.equal(empty(), false);
     // The chosen command takes the stop, and the search names it.
     const model = {
+      standing: listed(PAGE),
       query: "",
       selectedCommandId: "page.align",
       notice: null,

@@ -11,18 +11,20 @@
 
    An opening is state (`referenceOpening`): the words to search for, a notice saying
    why it opened again, the control that dismissal hands the user back to (`returnTo`),
-   and, once the reference has read it, what it read. The document's root draws
+   and, once the reference has read it, where it opened. The document's root draws
    `CommandReference` for each opening (document-root.js), and it stands open while it
    is drawn, as the guides' modal for a self-contained task does
    (`05_state/30_popups-and-modals.ts`). As it starts, before the dialog takes focus,
-   its `CaptureReference` Command returns the user to a place they held and sets on the
-   opening what the keyboard lists there (`standing`), with quick shortcuts on and off so
-   the preference's box switches between them at once, where the user stood (`origin`),
-   which a picked command runs from, and whether a passage the user holds keeps the
-   selection. Its Model is what the user does there: the search's words, the command ↑↓
-   chooses, and the notice. It ranks the frozen catalog as the user types
-   (`projectCommandReference`) and keys every row by its command, so filtering reorders
-   the rows it drew.
+   its `CaptureReference` Command returns the user to a place they held and, once the
+   draw that return causes has committed, sets on the opening where the user stood
+   (`origin`), which a picked command runs from, and whether a passage the user holds
+   keeps the selection. The owners there have reported their keys by then, so the
+   reference takes what the keyboard lists there (`standing`) from the reading it
+   shares, with quick shortcuts on and off so the preference's box switches between
+   them at once. Its Model is that catalog and what the user does there: the search's
+   words, the command ↑↓ chooses, and the notice. It ranks the frozen catalog as the
+   user types (`projectCommandReference`) and keys every row by its command, so
+   filtering reorders the rows it drew.
 
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
    presses the chosen one. In the search each is the field's own `keydown`, gated on the
@@ -113,7 +115,7 @@ import {
   sayRan,
 } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   KeyAddress,
   KeyReading,
@@ -123,7 +125,6 @@ import {
   type KeyRow,
   type KeyScope,
 } from "../../dom/keyboard/key-reading.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { returnPlace } from "../../records/history.js";
 import {
@@ -414,10 +415,10 @@ const HeldSchema = strictRef<WorkingPlace>(
 /** One opening of the reference: the words its search starts on, a notice saying why it
  *  opened again, the place the user held before stepping into the panel, which it opens
  *  from (`held`), the control dismissal hands the user back to, where that isn't where
- *  they stood (`returnTo`), what the keyboard lists where `?` was pressed (`standing`),
- *  and what the reference read as it opened (`captured`): where the user stood
- *  (`origin`), which a picked command runs from, and whether a passage the user holds
- *  keeps the selection (`close`, which starts them on Close rather than in the search). */
+ *  they stood (`returnTo`), and what the reference read as it opened (`captured`): where
+ *  the user stood (`origin`), which a picked command runs from, and whether a passage the
+ *  user holds keeps the selection (`close`, which starts them on Close rather than in the
+ *  search). */
 const ReferenceOpeningSchema = Schema.Struct({
   key: Schema.Number,
   query: Schema.String,
@@ -426,12 +427,6 @@ const ReferenceOpeningSchema = Schema.Struct({
   ended: Schema.Boolean,
   caret: Schema.NullOr(CaretSchema),
   notice: Schema.NullOr(Schema.String),
-  // What the keyboard lists where `?` was pressed, before the dialog took the user from it
-  // (`CaptureReference`), with quick shortcuts on and off, or null before then or before
-  // the document's root stands.
-  standing: Schema.NullOr(
-    Schema.Struct({ on: KeyReading.fields.commands, off: KeyReading.fields.commands }),
-  ),
   held: Schema.NullOr(HeldSchema),
   returnTo: Schema.NullOr(ElementRefSchema),
   captured: Schema.NullOr(
@@ -458,7 +453,6 @@ const opening =
     query: fields.query || (current?.ended ? current.query : ""),
     caret: !fields.query && current?.ended ? current.caret : null,
     key: (current?.key ?? 0) + 1,
-    standing: null,
     ended: false,
     captured: null,
   });
@@ -490,7 +484,15 @@ export function openCommandReference({
 const CommandReferenceProps = Schema.Struct({
   opening: ReferenceOpeningSchema,
 });
+// What the keyboard lists where the reference opened, with quick shortcuts on and off.
+const Standing = Schema.Struct({
+  on: KeyReading.fields.commands,
+  off: KeyReading.fields.commands,
+});
 const CommandReferenceModel = Schema.Struct({
+  // What it lists, read once the place it opened on has drawn (`Read`), before the
+  // dialog takes the user from it; null until then.
+  standing: Schema.NullOr(Standing),
   query: Schema.String,
   selectedCommandId: Schema.NullOr(Schema.String),
   // Why the reference opened again, said in place of the count.
@@ -546,13 +548,14 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
 });
 
 /** Read where the user stands, before the dialog takes focus, and set it on the opening
- *  `key`. A user who held a place before stepping into the panel
- *  is returned to it first, once the panel's own closing has run. Modal entry dismisses
- *  the auto and hint popovers standing, handing the user back from them, so the popovers
- *  go first and the catalog is read from where that leaves the user. A user working from
- *  the page stands on `body`, which is no place to hand back to: focusing it resets the
- *  browser's sequential focus navigation starting point to the top of the document, so
- *  closing lands them where they read (dom/focus-layers.js, `handBack`). */
+ *  `key` once the draw it causes has committed. A user who held a place before stepping
+ *  into the panel is returned to it first, once the panel's own closing has run. Modal
+ *  entry dismisses the auto and hint popovers standing, handing the user back from them,
+ *  so the popovers go first and the catalog is read from where that leaves the user. A
+ *  user working from the page stands on `body`, which is no place to hand back to:
+ *  focusing it resets the browser's sequential focus navigation starting point to the
+ *  top of the document, so closing lands them where they read (dom/focus-layers.js,
+ *  `handBack`). */
 export class CaptureReference extends UiCommand.Service<CaptureReference>()(
   "CommandReference.capture",
   { args: { key: Schema.Number } },
@@ -591,34 +594,24 @@ export const commandReferenceLayer = Layer.mergeAll(
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
       return ({ key }) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key) return;
           if (current.held) returnPlace(current.held);
           dismissPopovers(focused(get));
           const at = focused(get);
-          // What the keys do from where that leaves the user, read as an announcement
-          // reads them (shown-keys.ts, `sayKeys`): the root's reading of the move may
-          // not have drawn yet. A scope that reports only while the user is in it, as a
-          // widget's own keys do, reports once its owner draws again, so the reference
-          // a menu row opens on a place the user held lists it only where it reported.
-          const mirrored = keyReading(get);
-          const there = mirrored && {
-            location: get(keyLocation),
-            scopes: mirrored.input.scopes,
+          const captured = {
+            origin: at && at !== document.body ? at : null,
+            place: placeHere(),
+            close: Boolean(pageSelection()),
           };
-          registry.set(referenceOpening, {
-            ...current,
-            standing: there && {
-              on: readKeys(there, true).commands,
-              off: readKeys(there, false).commands,
-            },
-            captured: {
-              origin: at && at !== document.body ? at : null,
-              place: placeHere(),
-              close: Boolean(pageSelection()),
-            },
-          });
+          // The owners at the place the user stands on report their keys as the move
+          // draws them, a scope that reports only while the user is in it included, so
+          // the reference reads the keys once that draw has committed (`Read`).
+          yield* (yield* Renderer.Refs).lookup(DialogRef);
+          registry.update(referenceOpening, (now) =>
+            now?.key === key ? { ...now, captured } : now,
+          );
         });
     }),
   ),
@@ -700,7 +693,6 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
           query,
           caret,
           ended: true,
-          standing: null,
           notice: null,
           held: null,
           returnTo: null,
@@ -915,10 +907,10 @@ const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
 
 // What the keyboard lists where `?` was pressed, with the quick shortcuts preference as it
 // stands, so the box switches between the two catalogs at once.
-const listedOf = ({ standing }: ReferenceOpening, quick: boolean) =>
+const listedOf = ({ standing }: Model, quick: boolean) =>
   standing ? standing[quick ? "on" : "off"] : [];
-const shownOf = (opening: ReferenceOpening, quick: boolean): ReferenceCatalog =>
-  readingCatalog(listedOf(opening, quick));
+const shownOf = (model: Model, quick: boolean): ReferenceCatalog =>
+  readingCatalog(listedOf(model, quick));
 
 export const CommandReference = Html.component({
   name: "CommandReference",
@@ -939,6 +931,7 @@ export const CommandReference = Html.component({
   // before drawing.
   init: ($) =>
     $.set({
+      standing: null,
       query: $.props.opening.query,
       selectedCommandId: null,
       notice: $.props.opening.notice,
@@ -946,29 +939,36 @@ export const CommandReference = Html.component({
       closing: false,
       picked: null,
     }).run(CaptureReference.make({ key: $.props.opening.key })),
-  // Once read, the reference draws, with the user in the search, or on Close where a
-  // passage they hold keeps the selection, since focusing a text input replaces the
-  // document's selection.
+  // Once read, the reference takes what the keyboard lists there and draws, with the
+  // user in the search, or on Close where a passage they hold keeps the selection, since
+  // focusing a text input replaces the document's selection.
   onPropsChange: (props, previous) =>
     props.opening.captured && !previous.opening.captured
       ? CommandReferenceMessage.Read({ close: props.opening.captured.close })
       : undefined,
   update: {
-    Read: ($, { close }) =>
-      $.run(
+    Read: ($, { close }) => {
+      const { input } = $.reads.keyboard;
+      return $.evolve({
+        standing: {
+          on: readKeys(input, true).commands,
+          off: readKeys(input, false).commands,
+        },
+      }).run(
         close ? HtmlCommand.focus(CloseRef, noop) : HtmlCommand.focus(SearchRef, noop),
-      ),
+      );
+    },
     // Filtering a selected command away clears the selection rather than reviving it
     // when a later query happens to include the command again.
     Searched: ($, { query }) => {
       const next = { ...$.model, query, notice: null };
-      const catalog = shownOf($.props.opening, $.reads.quick);
+      const catalog = shownOf($.model, $.reads.quick);
       const { selectedCommandId } = projectCommandReference(catalog, next);
       return $.set({ ...next, selectedCommandId });
     },
     ClearedSearch: ($) => {
       const next = { ...$.model, query: "", notice: null };
-      const catalog = shownOf($.props.opening, $.reads.quick);
+      const catalog = shownOf($.model, $.reads.quick);
       const { selectedCommandId } = projectCommandReference(catalog, next);
       return $.set({ ...next, selectedCommandId }).run(
         HtmlCommand.focus(SearchRef, noop),
@@ -977,7 +977,7 @@ export const CommandReference = Html.component({
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
     Stepped: ($, { step }) => {
       const from = $.reads.row;
-      const catalog = shownOf($.props.opening, $.reads.quick);
+      const catalog = shownOf($.model, $.reads.quick);
       const shown = projectCommandReference(catalog, $.model);
       const records = shown.visibleCommands;
       if (!hasRows(records)) return $.model;
@@ -998,7 +998,7 @@ export const CommandReference = Html.component({
     PressedCommand: ($, { id }) => {
       const { captured } = $.props.opening;
       if ($.model.closing || !captured) return $.model;
-      const catalog = shownOf($.props.opening, $.reads.quick);
+      const catalog = shownOf($.model, $.reads.quick);
       const { visibleCommands, selectedCommandId } = projectCommandReference(
         catalog,
         $.model,
@@ -1011,9 +1011,8 @@ export const CommandReference = Html.component({
           key: $.props.opening.key,
           land: captured.origin,
           picked:
-            listedOf($.props.opening, $.reads.quick).find(
-              ({ at }) => at.command === entry.id,
-            )?.at ?? null,
+            listedOf($.model, $.reads.quick).find(({ at }) => at.command === entry.id)
+              ?.at ?? null,
         }).pipe(handedBack),
       );
     },
@@ -1060,8 +1059,8 @@ export const CommandReference = Html.component({
     },
   },
   view: (h, model) => {
-    if (!h.props.opening.captured) return contents(h, []);
-    const catalog = shownOf(h.props.opening, h.reads.quick);
+    if (!model.standing) return contents(h, []);
+    const catalog = shownOf(model, h.reads.quick);
     const shown = projectCommandReference(catalog, model);
     const closesNow =
       h.reads.keyboard.reading.closes?.command === "command.reference.close";

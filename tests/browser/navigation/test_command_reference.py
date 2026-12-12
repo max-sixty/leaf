@@ -6,7 +6,7 @@ import re
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import serve_obligations
+from render_cases_interaction import live_url, serve_obligations
 from render_cases_navigation import CONTROL_LABEL_PAGE, NOTED_PAGE
 from render_harness import (
     LONG_PAGE,
@@ -28,6 +28,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD
 
@@ -1028,6 +1029,28 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_have_value("Run inner")
     expect(reference.locator('[data-lf-command="test.inner"]')).to_have_count(1)
+
+
+def test_the_menu_opens_the_reference_on_the_keys_of_the_editor_the_user_left(
+    browser, serve, tmp_path
+):
+    """A file editor reports its keys only while the user is in it, so they are gone
+    while the user stands in the menu. The menu's Keyboard shortcuts row puts the user
+    back in the editor and lists its Save there, as `?` would."""
+    (tmp_path / "notes.md").write_text("Some words.\n")
+    url = serve(
+        leaf_page(
+            "A file",
+            '<h1>A file</h1><lf-file-editor id="notes" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", tmp_path / "notes.md")
+    page = open_page(browser, live_url(url))
+    page.locator("#notes").get_by_role("textbox", name="File contents").click()
+    reference = page.locator(".lf-command-reference")
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="keyboard"]').click()
+    expect(reference.locator('[data-lf-command="file.save"]')).to_have_count(1)
 
 
 def test_question_mark_in_the_reference_follows_typing_and_the_preference(

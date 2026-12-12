@@ -351,7 +351,8 @@ export function createMenuController({
         if (route) open(route);
         else {
           const entry = pageControls().find((candidate) => candidate.key === event.key);
-          if (entry) putAwayThen(() => entry.press?.(getHeldCurrentLocation()));
+          if (entry)
+            putAwayThen(() => entry.press?.(getHeldCurrentLocation(), event.binding));
         }
         return;
       }

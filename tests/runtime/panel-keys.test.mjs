@@ -174,9 +174,9 @@ test("the menu's search offers its keys as its matches are drawn", async () => {
       search().includes("ArrowLeft") && search().includes("ArrowRight"),
       "empty search turns panel tabs with left/right arrows",
     );
-    assert.ok(!search().includes("Enter"), "no words name a match to open");
+    // Enter, which presses the match the words name, is the field's own key.
     await view.draw(menu(["versions"], "ver"));
-    assert.ok(search().includes("Enter"));
+    assert.ok(search().includes("ArrowDown") && !search().includes("Enter"));
     assert.ok(
       !search().includes("ArrowLeft") && !search().includes("ArrowRight"),
       "non-empty search keeps left/right arrows for caret movement",
@@ -184,7 +184,7 @@ test("the menu's search offers its keys as its matches are drawn", async () => {
     await view.draw(menu([], "zzz"));
     assert.deepEqual(
       search().filter((key) =>
-        ["Enter", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(key),
+        ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(key),
       ),
       [],
       "no match to choose or open",

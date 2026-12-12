@@ -405,7 +405,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
-  OpenedMatch: {},
+  OpenedMatch: { binding: Schema.String },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -530,8 +530,10 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
   }),
 );
 
-// Enter in a list's search opens the match the combobox names, as a click on it does: the
-// option's own press, in the key's gesture, so its command attributes to Enter.
+// Enter in a list's search opens the match the combobox names, as a click on it does. A
+// menu row that runs a page command asks for it with the key, so its owner says the
+// command ran under Enter (`MenuViewEvents.PressedControl`); any other row's click runs
+// no command.
 const OpenMatch = Command.make(
   "FloatingPanel.openMatch",
   { args: { key: Schema.String } },
@@ -812,8 +814,6 @@ const panelPressed =
         return FloatingPanelMessage.SteppedSearch({
           direction: binding === "ArrowUp" ? -1 : 1,
         });
-      case "panel.floating.search.open":
-        return FloatingPanelMessage.OpenedMatch();
       case "panel.floating.menu.find":
       case "panel.floating.threads.find":
         return emit(FloatingPanelEvents.PressedFind());
@@ -1074,14 +1074,14 @@ export const PanelSearchField = Mount.makeStream(
     ),
 );
 
-// The search field's own keys while Menu or Threads search holds it, ahead of what the
-// field keeps for its words: Enter opens the match the combobox names, ArrowDown and
-// ArrowUp choose one, and, while the field is empty, ArrowLeft and ArrowRight turn the
-// panel's tabs.
+// The search field's keys while Menu or Threads search holds it, ahead of what the field
+// keeps for its words: ArrowDown and ArrowUp choose a match, and, while the field is
+// empty, ArrowLeft and ArrowRight turn the panel's tabs. Enter, which presses the match
+// the combobox names, is the field's own key (`FloatingPanelView`), as Enter in the
+// command reference's search is, since the row it presses says which command ran.
 const SEARCH_SCOPE = "panel.search";
 const searchScope = (
   { searchMode, query, controls }: FloatingPanelProps,
-  activeKey: string | null,
   optionKeys: readonly string[],
 ): KeyScope | null =>
   isListSearch(searchMode)
@@ -1090,12 +1090,6 @@ const searchScope = (
         title: "In the panel's search",
         stands: "around",
         rows: [
-          {
-            command: "panel.floating.search.open",
-            title: "open selected match",
-            keys: ["Enter"],
-            does: there(activeKey !== null),
-          },
           {
             command: "panel.floating.search.step",
             title: "choose match",
@@ -1548,10 +1542,25 @@ export const FloatingPanelView = Html.component({
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
     Focused: ($, { at }) =>
       Equal.equals(at, $.model.focus) ? $.model : $.evolve({ focus: () => at }),
-    OpenedMatch: ($) => {
-      const stops = searchOptionKeys($.props.stage, $.props.searchMode);
-      const active = activeSearchKey($.props, $.model, stops);
-      return active === null ? $.model : $.run(OpenMatch.make({ key: active }));
+    OpenedMatch: ($, { binding }) => {
+      const { stage, searchMode } = $.props;
+      const active = activeSearchKey(
+        $.props,
+        $.model,
+        searchOptionKeys(stage, searchMode),
+      );
+      if (active === null) return $.model;
+      const row =
+        stage?.body.kind === "menu"
+          ? stage.body.props.rows.find(({ key }) => key === active)
+          : undefined;
+      return row?.kind === "control"
+        ? $.emit(
+            FloatingPanelEvents.MenuEvent({
+              event: MenuViewEvents.PressedControl({ key: row.row, binding }),
+            }),
+          )
+        : $.run(OpenMatch.make({ key: active }));
     },
     AskedOfThread: ($, { command }) => {
       const { threadHead } = $.props.head ?? {};
@@ -1629,6 +1638,22 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .on("input", ({ value }) => FloatingPanelMessage.UpdatedQuery({ value }))
+      .on(
+        "keydown",
+        (key) =>
+          listSearching &&
+          activeKey !== null &&
+          key.key === "Enter" &&
+          !key.shift &&
+          !key.ctrl &&
+          !key.alt &&
+          !key.meta &&
+          !key.composing &&
+          !key.repeat
+            ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
+            : undefined,
+        { preventDefault: true },
+      )
       .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
       .onMount(PanelSearchField({ listSearching, activeKey }));
     // The picker takes edits as they are typed. Its published search query is trimmed
@@ -1655,7 +1680,7 @@ export const FloatingPanelView = Html.component({
         : null,
     );
     const thread = threadScope(props);
-    const search = searchScope(props, activeKey, optionKeys);
+    const search = searchScope(props, optionKeys);
     const asked = {
       Pressed: ({ command }: { command: string }) =>
         FloatingPanelMessage.AskedOfThread({ command }),

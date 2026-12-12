@@ -101,12 +101,13 @@ function place(command: string) {
     group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,
-    // A command that acts on where the reader stood gets that place back before it runs.
-    press: (held: Parameters<typeof returnPlace>[0] | null) => {
+    // A command that acts on where the reader stood gets that place back before it runs,
+    // and is asked for with the key that pressed the row, if any.
+    press: (held: Parameters<typeof returnPlace>[0] | null, binding = null) => {
       const row = touchRow(readAtom, command);
       if (!row?.runs) return;
       if (row.retains && held) returnPlace(held);
-      askKey(row.at);
+      askKey(row.at, binding);
     },
   });
 }

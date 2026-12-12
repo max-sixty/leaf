@@ -43,6 +43,7 @@ from leaf.source.render_checks import (
     evaluate_probe,
     install_window_errors,
     observe_output_documents,
+    one_frame,
     open_render_page,
     output_values,
     rendered,
@@ -226,17 +227,19 @@ def _render_page(
     # be pending when the stamp lands; a gate reading there sees the authored board,
     # the unanswered question and the body the user has since rewritten — a page
     # nobody is shown. The page's readiness against the reading taken above is the
-    # answer to that, and the frame the log lands in is the first frame of whatever
-    # the replay set moving, a replay past the presentation boundary moving rather than
-    # teleporting, which `pageSettled` then waits out. Every reading below has boxes
-    # or words in it. The windows open
-    # under load alone, which is how one page passed at a desk and reported words
-    # drawn over words under a full suite. The readings take in every document the
-    # page can show, so work it holds until the reader nears it starts first.
+    # answer to that, through what it deferred past presenting (`arrived`). The
+    # readings take in every document the page can show, so work it holds until the
+    # reader nears it starts first. The browser's tree gives no signal that it has
+    # finished drawing, so the reading waits until no widget says it is still drawing
+    # (`aria-busy`) and nothing moves (`pageSettled`), the frame the log lands in being
+    # the first frame of whatever the replay set moving, a replay past the presentation
+    # boundary moving rather than teleporting. It then looks at the page twice, a frame
+    # apart, and says a finding may describe a drawing still under way where anything
+    # the page draws changed between the two (`still-drawing`).
     unready = None
     try:
-        wait_until_ready(page, state, fixed_server=True)
-        start_near_work(page, state, fixed_server=True)
+        wait_until_ready(page, state, through="arrived", fixed_server=True)
+        start_near_work(page, state, through="arrived", fixed_server=True)
     except PageNotReady as error:
         unready = error
     if code is not None and page_code is not None:
@@ -247,10 +250,6 @@ def _render_page(
         page_code.extend(code.findings(page, unready))
         if page_code:
             return ended([], complete=True)
-    if unready is not None and unready.stage == "rendering":
-        # Every reading below waits for the page's rendering to settle (`rendered`),
-        # which this page's never does, so it is read no further.
-        return ended([*errors, unready_finding(unready)])
     if unready is not None:
         failed_stage = unready.stage
         unsettled = [unready_finding(unready)]
@@ -260,8 +259,19 @@ def _render_page(
             failed_stage, unsettled = None, []
         except PlaywrightTimeout:
             failed_stage = "pageSettled"
-            moving = evaluate_probe(page, "moving")
-            unsettled = [Finding("never-settled", values={"moving": moving})]
+            unsettled = [
+                Finding(
+                    "never-settled",
+                    values={
+                        "moving": evaluate_probe(page, "moving"),
+                        "busy": evaluate_probe(page, "busyWidgets"),
+                    },
+                )
+            ]
+        evaluate_probe(page, "look")
+        one_frame(page)
+        if changed := evaluate_probe(page, "lookAgain"):
+            unsettled.append(Finding("still-drawing", values={"changed": changed}))
     replayed = _projection_was_applied(failed_stage)
     context = _PageContext(
         page=page,

@@ -5173,9 +5173,7 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
       h.span
         .class("face")
         .children(
-          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? Busy(h, {})
-            : null,
+          Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
           h.props.id,
         ),
   });

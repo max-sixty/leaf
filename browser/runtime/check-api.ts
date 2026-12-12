@@ -116,6 +116,8 @@ export {
   executeCommand,
 } from "./dom/keyboard/dispatch.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
+// A press of the command at an address, as a finger asks for it from the page's controls.
+export { askKey } from "./dom/keyboard/outside-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";

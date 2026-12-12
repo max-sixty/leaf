@@ -48,7 +48,6 @@ from render_harness import (
     write,
 )
 
-from browser.navigation import offered_routes
 from browser.threads import open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
@@ -65,7 +64,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def offered(page):
-    """Every key the dispatcher would answer at the current location."""
+    """Every key that runs a command where the user is."""
     return {key for keys in available_commands(page).values() for key in keys}
 
 
@@ -1583,7 +1582,7 @@ def test_an_inner_scope_shadows_an_outer_one_binding_by_binding(
             }"""
         )
 
-        routes = offered_routes(page)
+        routes = available_commands(page)
         assert routes["page.up"] == ["u"], routes
         assert "page.down" not in routes, routes
 
@@ -2230,7 +2229,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
           document.addEventListener('lf-command-invoked', (e) => window.ran.push(e.detail.id));
         }""")
         page.locator("#Rename").focus()
-        routes = offered_routes(page)
+        routes = available_commands(page)
         assert "page.down" not in routes, routes
         page.keyboard.press("d")
         expect(page.locator("#Duplicate")).to_be_focused()
@@ -2260,7 +2259,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         # and the movement row. A scope that swallowed the page would take both, and the
         # box below is where both go.
         page.locator("#flip").focus()
-        routes = offered_routes(page)
+        routes = available_commands(page)
         assert {"comment.create", "page.down", "page.up"} <= routes.keys(), routes
         page.keyboard.press("?")
         expect(page.locator(".lf-command-reference")).to_be_visible()
@@ -2284,7 +2283,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         # Where every one of those letters is the user's. The line names none of them,
         # which is the same register saying so.
         page.locator("#note").focus()
-        routes = offered_routes(page)
+        routes = available_commands(page)
         assert not {"comment.create", "page.down"} & routes.keys(), routes
         page.keyboard.press("c")
         expect(page.locator("#note")).to_have_value("c")
@@ -2332,7 +2331,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
     control = page.locator("#frame")
     words = page.locator("#frame-label span")
     first.focus()
-    current_location = offered_routes(page)
+    current_location = available_commands(page)
     expect(page.locator("#first-question-decision[data-lf-obligation]")).to_have_count(
         1
     )
@@ -2356,7 +2355,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
         }))"""
     )
     first.focus()
-    assert offered_routes(page) == current_location
+    assert available_commands(page) == current_location
     rendered(page)
     assert current_location_ring(page)
 
@@ -2373,7 +2372,7 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
           dispatchEvent(new PointerEvent('pointerup', init));
         }"""
     )
-    assert offered_routes(page) == current_location
+    assert available_commands(page) == current_location
     held_obligation = page.locator("#first-question-decision[data-lf-obligation]")
     expect(held_obligation).to_have_count(1)
     expect(held_obligation).to_have_attribute("data-lf-projected-location", "")

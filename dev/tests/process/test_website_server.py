@@ -109,7 +109,7 @@ class _FailedTurn:
         self.keyboard = self
         self.comments: list[dict] = []
         self.draft = ""
-        self.last_response = None
+        self.last_request = None
 
     def locator(self, selector: str):
         assert selector in {
@@ -140,7 +140,7 @@ class _FailedTurn:
     def press(self, key: str) -> None:
         assert key == "ControlOrMeta+Enter"
         attempt = f"attempt-{len(self.comments) + 1}"
-        self.last_response = self.post(
+        self.last_request = self.post(
             "https://leaf.page/examples/triage-board/api/event",
             {
                 "kind": "comment",
@@ -148,7 +148,7 @@ class _FailedTurn:
                 "text": self.draft,
                 "attempt": attempt,
             },
-        )
+        ).request
 
     @property
     def context(self):
@@ -171,11 +171,11 @@ class _FailedTurn:
                 return self
 
             def __exit__(self, *_):
-                assert predicate(owner.last_response.request)
+                assert predicate(owner.last_request)
 
             @property
             def value(self):
-                return owner.last_response.request
+                return owner.last_request
 
         return RequestInfo()
 

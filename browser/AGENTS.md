@@ -566,7 +566,10 @@ component its parent composes, with its state in its Model or in atoms, and the
 imperative owner that drove it is deleted in the same change. No change adds a root an
 owner mounts (`mountChrome`), imperative code that reads or follows atoms to drive a
 view, or a wait for a draw; `uv run leaf-dev effect-census` lists those that remain, and
-its pre-commit check refuses new ones. Fix a surface not yet moved in its existing
+its pre-commit check refuses new ones. The census doesn't see a wait for a whole widget
+to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`), which only
+travel makes, to focus a place in a widget still loading. Review stops new ones; if one
+turns up elsewhere, add a census check for them then. Fix a surface not yet moved in its existing
 owner; if the fix needs another bridge to the tree, move that interaction into its
 parent component. Each component keeps one renderer from first paint through live updates, and
 imperative rendering of generated UI stays only for a requirement Effect UI can't meet,

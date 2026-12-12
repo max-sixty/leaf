@@ -10,7 +10,7 @@ import {
   readObligations,
   subjectPlace,
 } from "/runtime/records/obligations/place.js";
-import { anchorPlacement } from "/runtime/records/thread/anchor-placement.js";
+import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
   pendingPlacement,
   placedThread,
@@ -852,7 +852,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     assert.equal(docObs.places.get("message:e-broad"), innerP);
     assert.equal(docObs.places.get("message:e-quote"), innerP);
 
-    // Once anchorPlacement.read() indexes threads, saved drafts, and the open composer,
+    // Once placeThreads() indexes threads, saved drafts, and the open composer,
     // regional reads and readers following them through `get` wake up and consult the
     // shared quote index instead of re-resolving quotes.
     const outerP = document.getElementById("outer-p");
@@ -881,7 +881,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       threads = liveThreads,
       saved = [],
       draft = { open: false, anchor: null, about: null, drawing: null },
-    } = {}) => anchorPlacement.read({ threads, saved, draft, actionAnchor: null });
+    } = {}) => placeThreads({ threads, saved, draft, actionAnchor: null });
     const readArgs = {
       saved: [{ context: "draft-1", anchor: { section: "outer-p" } }],
       draft: {
@@ -991,7 +991,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
       undefined,
     );
   } finally {
-    anchorPlacement.read({
+    placeThreads({
       threads: [],
       saved: [],
       draft: { open: false, anchor: null, about: null, drawing: null },

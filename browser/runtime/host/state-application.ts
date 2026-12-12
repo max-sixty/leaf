@@ -12,7 +12,14 @@
    mechanical landing. After adoption, the draw, optional interface installation and the
    canonical document proof all finish before that landing; declining stale focus never
    retracts accepted truth. */
-import { Context, Effect, FiberSet, Layer, Semaphore } from "/vendor/effect-ui.js";
+import {
+  AtomRegistry,
+  Context,
+  Effect,
+  FiberSet,
+  Layer,
+  Semaphore,
+} from "/vendor/effect-ui.js";
 import {
   applicationState,
   whenDocumentPresented,
@@ -40,7 +47,7 @@ import {
   type MessagePreparation,
   messageText,
 } from "../records/thread/messages.js";
-import { acceptData, notifyDataSubscribers } from "./data.js";
+import { acceptData, deliverData } from "./data.js";
 import {
   combineSemanticNews,
   currentSemanticNews,
@@ -89,7 +96,9 @@ function buildStateApplication({
   notifications: NotificationsService;
   traffic: TrafficService;
   layerClient: LayerClientService;
-  runPromise: <A, E>(effect: Effect.Effect<A, E, never>) => Promise<A>;
+  runPromise: <A, E>(
+    effect: Effect.Effect<A, E, AtomRegistry.AtomRegistry>,
+  ) => Promise<A>;
 }): StateApplicationService {
   type PresentedNews = { reading: NewsReading; observed: ObservedNews };
   let presentedNews: PresentedNews | null = null;
@@ -142,7 +151,7 @@ function buildStateApplication({
     if (!layerClient.sameLayer(state.layer.generation)) return;
     // Data is ordered by when the server took the reading, even in a crossed older log read.
     const dataChanged = acceptData(state.data, state.taken);
-    const notifyChangedData = () => (dataChanged ? notifyDataSubscribers() : undefined);
+    const notifyChangedData = () => (dataChanged ? runPromise(deliverData) : undefined);
     if (applicationState.overtaken(state)) {
       await notifyChangedData();
       return;
@@ -248,7 +257,7 @@ function buildStateApplication({
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.
         if (installed) await installed.land();
-        await notifyDataSubscribers();
+        await runPromise(deliverData);
         // A widget's paint from its new data can claim other regions, as a diff that
         // drops a commented line sends its thread to a margin card, and the place is
         // kept only once those have drawn too.
@@ -320,7 +329,8 @@ export class StateApplication extends Context.Service<
         const notifications = yield* Notifications;
         const traffic = yield* Traffic;
         const layerClient = yield* LayerClient;
-        const runPromise = yield* FiberSet.makeRuntimePromise();
+        const runPromise =
+          yield* FiberSet.makeRuntimePromise<AtomRegistry.AtomRegistry>();
         return buildStateApplication({
           ...options,
           presence,

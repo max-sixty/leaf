@@ -222,7 +222,7 @@ def test_opening_a_visible_line_in_a_long_draft_preserves_the_reading_position(
     )
     resized(page, 800, 900)
     # A letter of line 30, scrolled to the window's middle so the draft's top is well
-    # above the scrollport and the sticky Edit toolbar rides the top edge.
+    # above the scrollport and the sticky Edit toolbar stands at the scrollport's top.
     letter = """el => {
       const word = 'Line 30:', walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let node;

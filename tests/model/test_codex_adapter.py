@@ -1960,7 +1960,7 @@ def test_an_unread_codex_hook_pointer_falls_back_to_the_idle_queue(
             offered.payload
         ) == delivery_ack_model.cmd_delivery_read(path.stem, no_ack=True)
         assert [args[2] for args in queued] == [
-            delivery_model.delivery_read_command(offered.payload["id"])
+            delivery_model.delivery_pointer_xml(offered.payload["id"])
         ]
         assert not codex_model.recover_codex_receipt("codex-thread")
         pickups = [
@@ -2275,7 +2275,7 @@ def test_a_desktop_chat_the_app_cannot_start_falls_back_to_the_queue(
         assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
 
     [(_, _, prompt)] = chat.queued
-    assert prompt == f"leaf delivery read {path.stem}"
+    assert prompt == delivery_model.delivery_pointer_xml(path.stem)
     assert chat.opened == [["open", "-g", "codex://threads/wake/codex-thread"]]
     [logged] = capsys.readouterr().err.splitlines()
     assert "queueing instead" in logged and reason in logged
@@ -2497,7 +2497,7 @@ def test_a_codex_delivery_queued_twice_tells_its_second_turn_it_repeats(
     codex_loop(page_dir)
     path, comment, queued = _queued_with_lost_acceptance(page_dir, monkeypatch)
     assert codex_adapter_model.offer_queued_delivery("codex", "codex-thread")
-    pointer = delivery_model.delivery_read_command(path.stem)
+    pointer = delivery_model.delivery_pointer_xml(path.stem)
     assert [args[2] for args in queued] == [pointer, pointer]
 
     [first_ack] = _read_in("first-queued-turn", path.stem, capsys)

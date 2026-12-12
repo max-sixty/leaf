@@ -48,7 +48,7 @@ import {
   getLastLocation,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
+import { drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { ariaKeys, cycledRow } from "../dom/keyboard/bindings.js";
 import {
@@ -1460,7 +1460,6 @@ export const FloatingPanelView = Html.component({
   message: FloatingPanelMessage,
   events: FloatingPanelEvents,
   reads: {
-    holdsKeys: DocumentHoldsKeys,
     // The keys that run the panel's own commands now, which it names to assistive
     // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
     panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
@@ -1777,7 +1776,6 @@ export const FloatingPanelView = Html.component({
         "data-lf-tone": leaf.tone || undefined,
         "data-lf-asks": props.asks ? "" : undefined,
         "data-lf-corner": props.corner ? "" : undefined,
-        "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
         [KEY_SCOPE]: "panel",
         "aria-keyshortcuts": ariaKeys(Object.values(h.reads.panelKeys).flat()),
       })

@@ -3723,9 +3723,19 @@ def draft_typing(page: Page) -> None:
 
 
 def draft_hover(page: Page) -> None:
-    """A draft under the pointer, which shows its toolbar of marks on its border."""
+    """A draft under the pointer, which shows its toolbar of marks in its corner."""
     page.locator("#rn-cli .lf-draft-body").hover()
     expect(page.locator("#rn-cli .lf-draft-tools")).to_have_css("opacity", "1")
+
+
+def draft_aim(page: Page) -> None:
+    """A draft under the pointer while Alt is held: the aim's brackets round the draft,
+    which clip the band they take along its top and bottom edges, beside its toolbar
+    of marks."""
+    draft_hover(page)
+    page.keyboard.down("Alt")
+    expect(page.locator("#rn-cli[data-lf-aimed]")).to_have_count(1)
+    settle(page)
 
 
 def playground_controls(page: Page) -> None:
@@ -4423,6 +4433,7 @@ STATES = (
     ),
     State("release-draft-long", "release-notes", draft_long_edit),
     State("release-draft-hover", "release-notes", draft_hover, region="#rn-cli"),
+    State("release-draft-aim", "release-notes", draft_aim, region="#rn-cli"),
     State(
         "gallery-tabs-overflow",
         "feature-gallery",

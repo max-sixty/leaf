@@ -145,8 +145,7 @@ test("a thread card's quote follows a renamed heading once the document is prese
 test("a thread card's quote follows placement once a later presentation anchors it", async () => {
   const { presentDocument } = await import("/runtime/state/semantic-state.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { anchorPlacement } =
-    await import("/runtime/records/thread/anchor-placement.js");
+  const { placeThreads } = await import("/runtime/records/thread/anchor-placement.js");
   const { setAnchoringReady } = await import("/runtime/readings/anchor-resolution.js");
   const { servedState, servedThread } = await import("../served.mjs");
   document.body.innerHTML =
@@ -173,7 +172,7 @@ test("a thread card's quote follows placement once a later presentation anchors 
   );
   setAnchoringReady(true);
   const { threadStateAtom } = await import("/runtime/records/thread/state.js");
-  anchorPlacement.read({
+  placeThreads({
     threads: readAtom(threadStateAtom).collection.threads,
     draft: { open: false, anchor: null },
     actionAnchor: null,
@@ -192,10 +191,9 @@ test("a thread card's quote follows placement once a later presentation anchors 
     await drawn();
     assert.equal(view.node.querySelector(".lf-thread-quote")?.textContent, "Alpha");
     assert.equal(status(), "");
-    // The quoted words leave the page, and placement settles without the page being
-    // presented again.
+    // The quoted words leave the page, and placement places the thread again as the
+    // walk tells it, without the page being presented again.
     document.querySelector("#quoted-part p").textContent = "Other words";
-    anchorPlacement.settle(true);
     await drawn();
     assert.notEqual(status(), "");
   } finally {

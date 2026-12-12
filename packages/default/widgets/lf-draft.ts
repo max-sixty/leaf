@@ -11,10 +11,9 @@
  * cue. Links and selections keep their native gestures. Quoted drafts are read-only
  * exhibits.
  *
- * Editing controls belong to the box, as marks on a small toolbar seated on its edge
- * at the right — centred on the top border and sticking while tall blocks scroll for a
- * pointer (inside the top-right corner when the draft is a pane body), and on the
- * bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
+ * Editing controls belong to the box, as marks on a small toolbar in its corner —
+ * inside the top-right corner and sticking while tall blocks scroll for a pointer, and
+ * on the bottom border under a finger (draft.css): Edit (a pencil, whose tooltip names the ⌘-click
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
@@ -225,7 +224,6 @@ class DraftEditing {
   #armed = false;
   #hover: PointerEvent | null = null;
   #stopArmKeys: (() => void) | null = null;
-  #stopTypingMove: (() => void) | null = null;
   #rests = 0;
   #returnMotion: ReturnType<typeof motion> | null = null;
   #stopPressAway: (() => void) | null = null;
@@ -311,22 +309,6 @@ class DraftEditing {
     this.#setArmed(false);
   }
 
-  // While typing hides the toolbar, listen on the document so approaching the upper
-  // half of the top-border toolbar (above the host's border box) still wakes it.
-  #syncTypingMove(typing: boolean) {
-    if (typing && !this.#stopTypingMove) {
-      const ac = new AbortController();
-      const point = (event: PointerEvent) => {
-        if (this.#args.typing) this.#arming.move(event);
-      };
-      document.addEventListener("pointermove", point, { signal: ac.signal });
-      this.#stopTypingMove = () => ac.abort();
-    } else if (!typing && this.#stopTypingMove) {
-      this.#stopTypingMove();
-      this.#stopTypingMove = null;
-    }
-  }
-
   #listen() {
     const host = this.#host;
     const controller = new AbortController();
@@ -343,6 +325,13 @@ class DraftEditing {
     host.addEventListener("pointerenter", hover, { signal });
     host.addEventListener("pointermove", hover, { signal });
     host.addEventListener("pointerleave", () => this.#stopArming(), { signal });
+    // While typing has put the toolbar away, the pointer coming onto it, which stands
+    // inside the box, brings it back.
+    const point = (event: PointerEvent) => {
+      if (this.#editor && this.#args.typing) this.#arming.move(event);
+    };
+    host.addEventListener("pointermove", point, { signal });
+    host.addEventListener("pointerleave", point, { signal });
     const openAt = (event: MouseEvent, allowSelected = false) => {
       if (!(event.target instanceof Element) || !this.#args.available) return;
       const aim = aimedAt(event, host);
@@ -358,8 +347,8 @@ class DraftEditing {
     // paints on press rather than waiting for release. `mousedown` never ends a drag
     // selection, so `aim === null` (an older selection in the draft) still opens at the
     // pressed caret; links and controls stay `aim !== host`. While editing, clicking the
-    // draft's own frame/padding (including through a hidden typing toolbar on the top
-    // border) keeps focus in the open editor.
+    // draft's own frame/padding (including through a hidden typing toolbar in its
+    // corner) keeps focus in the open editor.
     host.addEventListener(
       "mousedown",
       (event) => {
@@ -411,7 +400,6 @@ class DraftEditing {
         true,
         asked.pointer ? this.#host.getBoundingClientRect().height : null,
       );
-    this.#syncTypingMove(args.typing);
     if (this.#editor) this.#editor.readOnly = !args.available;
   }
 
@@ -420,7 +408,6 @@ class DraftEditing {
     this.#returnMotion?.cancel();
     this.#stopPressAway?.();
     this.#stopArming();
-    this.#syncTypingMove(false);
     for (const stop of this.#stops.splice(0)) stop();
     this.#undeclare();
     keeps(this.#host, "data-lf-copy", null);
@@ -531,9 +518,8 @@ class DraftEditing {
     const editor = this.#editor;
     if (!editor) return;
     const native = CSS.supports("block-size", "calc-size(auto, size)");
-    // The fold clips only its block end: `.lf-draft-tools` straddles the top border, and
-    // `overflow: clip` would cut it at the padding edge, hiding the pill's upper half
-    // and (in Firefox) taking presses on its centre while the draft folds.
+    // The fold clips only its block end, so nothing standing past the box's other edges
+    // is cut while the draft folds.
     const clipPath = "inset(-100vmax -100vmax 0 -100vmax)";
     const frames = (to: string) => [
       { blockSize: `${before}px`, clipPath },
@@ -575,7 +561,6 @@ class DraftEditing {
     clearTimeout(this.#rests);
     this.#rests = 0;
     this.#arming.reset();
-    this.#syncTypingMove(false);
     this.#send(DraftMessage.ClosedEditor({ focused }));
   }
 

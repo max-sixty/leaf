@@ -38,6 +38,7 @@ import {
 import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
+import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -902,4 +903,20 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     clearHighlights(host);
     host.remove();
   }
+});
+
+test("a link into the page that scrolls holds its reading region beside its card", async () => {
+  const body = document.createElement("div");
+  document.body.append(body);
+  const tree = mountTree(
+    body,
+    parseNodes(
+      '<a href="#there" data-lf-scroll="named">Words</a><p id="there">There</p>',
+    ),
+  );
+  await settled();
+  const link = body.querySelector("a");
+  assert.equal(readingRegionOfBody(link)?.body, link);
+  tree.close();
+  body.remove();
 });

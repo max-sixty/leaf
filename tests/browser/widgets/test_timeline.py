@@ -9,7 +9,6 @@ from render_harness import (
     dwelt,
     leaf_page,
     open_page,
-    preview_parts,
     select,
     tab_onto,
     told,
@@ -404,20 +403,18 @@ SHORT_RUNS = (
 )
 
 
-def test_a_short_form_previews_what_it_stands_for(browser, serve):
-    """A pointer resting on a lane's or a run's short form in the step list reads its
-    label."""
+def test_a_legend_says_what_each_short_form_stands_for(browser, serve):
+    """The step list's short forms of lanes and runs each stand beside their label in a
+    legend under the list, which every reader sees, the keyboard's included."""
     page = open_page(
         browser, serve(leaf_page("Race", SHORT_RUNS), packages=("timeline",))
     )
-    race = page.locator("#race")
-    row = race.locator(".lf-timeline-step").first
-    assert preview_parts(
-        row.locator(".lf-timeline-step-lane > [aria-hidden]").first
-    ) == ["Job A"]
-    assert preview_parts(race.locator(".lf-timeline-steps-run").last) == [
-        "After the fix"
-    ]
+    legend = page.locator("#race .lf-timeline-forms")
+    expect(legend).to_be_visible()
+    expect(legend.locator("dt")).to_have_text(["Before", "After", "A", "B"])
+    expect(legend.locator("dd")).to_have_text(
+        ["Before the fix", "After the fix", "Job A", "Job B"]
+    )
 
 
 def test_timeline_revision_keeps_position_and_updates_labels_steps_and_routes(

@@ -2189,6 +2189,7 @@ const Present = Mount.makeStream(
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
 function pathParts(h   , path        ) {
+  const slash = () => h.wbr.class("lf-diff-break");
   const parts = path.split("/");
   const base = parts.pop() ?? "";
   const parent = parts.pop();
@@ -2196,12 +2197,12 @@ function pathParts(h   , path        ) {
     parts.length
       ? h.span
           .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(parts.flatMap((part) => [`${part}/`, h.wbr]))
+          .children(parts.flatMap((part) => [`${part}/`, slash()]))
       : null,
     parent !== undefined
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
-    parent !== undefined ? h.wbr : null,
+    parent !== undefined ? slash() : null,
     h.span.class("lf-diff-base").children(base),
   ];
 }

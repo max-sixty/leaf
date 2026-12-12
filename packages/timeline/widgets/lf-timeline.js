@@ -621,10 +621,18 @@ export const Timeline = Html.component({
     // would look each number up in the chart. A timeline of bare lanes has one column.
     // The head is hidden from listeners, who hear each cell's run as its quiet word.
     // The list names a run or lane by its short form (`abbr`) where the author gives
-    // one, since the chart above names it in full; listeners hear the full name. The
+    // one, since the chart above names it in full, and the legend under it says each
+    // form's label (`forms`); listeners hear the full name. The
     // author declares the short form because letters taken from labels collide, as
     // Job A's and Job B's would.
     const columns = reading.runs.length ? reading.runs.map((_, run) => run) : [null];
+    const forms = [
+      ...new Map(
+        [...reading.runs, ...reading.lanes].flatMap(({ abbr, label }) =>
+          abbr ? [[`${abbr}=${label}`, { abbr, label }]         ] : [],
+        ),
+      ).values(),
+    ];
     /** A step's lane name. A short form is hidden from listeners, who hear the label
      * as its quiet word. */
     const laneName = (lane              ) =>
@@ -633,10 +641,7 @@ export const Timeline = Html.component({
         .attr("data-lf-quiet", lane.abbr ? lane.label : undefined)
         .children(
           lane.abbr
-            ? h.span
-                .attr("aria-hidden", "true")
-                .attr("title", lane.label)
-                .children(lane.abbr)
+            ? h.span.attr("aria-hidden", "true").children(lane.abbr)
             : lane.label,
           ": ",
         );
@@ -767,7 +772,6 @@ export const Timeline = Html.component({
                       h.span
                         .class("lf-timeline-steps-run", "lf-label")
                         .style({ gridColumn: String(column + 2) })
-                        .attr("title", run.abbr ? run.label : undefined)
                         .children(run.abbr ?? run.label),
                     ),
                   )
@@ -820,6 +824,22 @@ export const Timeline = Html.component({
               ),
             ),
           ),
+        // The short forms the step list names lanes and runs by, each with its label,
+        // for every reader, since the list shows only the short form. Listeners hear the
+        // label in each cell already.
+        forms.length
+          ? h.dl
+              .class("lf-timeline-forms")
+              .attr("data-lf-gen", "1")
+              .attr("aria-hidden", "true")
+              .children(
+                forms.map(({ abbr, label }) =>
+                  h.div
+                    .key(`${abbr}=${label}`)
+                    .children(h.dt.children(abbr), h.dd.children(label)),
+                ),
+              )
+          : null,
       );
   },
 });

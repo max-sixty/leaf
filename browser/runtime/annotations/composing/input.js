@@ -756,7 +756,7 @@ export function wireInput(
       "title",
       sendProps.binding === null
         ? sendProps.label
-        : `${sendProps.label} (${sendProps.binding})`,
+        : `${sendProps.label} (${spell(sendProps.binding)})`,
     );
     for (const [attribute, value] of Object.entries(submitAttributes(sendProps)))
       keeps(button, attribute, value);

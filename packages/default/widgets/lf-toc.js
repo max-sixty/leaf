@@ -1251,7 +1251,8 @@ export const Toc = Html.component({
     const markView = (held               ) =>
       markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
     const firstWords = marksWords(first);
-    // The toggle shows these marks only while its outline is open (toc.css).
+    // The toggle shows these marks, and says them, only while its outline is open
+    // (toc.css).
     const toggleAttributes = {
       "data-lf-gen": "1",
       "data-lf-said": "",
@@ -1302,11 +1303,14 @@ export const Toc = Html.component({
             h.summary
               .class("lf-toc-toggle lf-label lf-disclosure-marker")
               .attrs(toggleAttributes)
-              .attr(
-                "title",
-                firstWords ? `Before the first section: ${firstWords}` : undefined,
+              .children(
+                "On this page",
+                markView(first),
+                // What stands before the first section, said where the mark stands.
+                firstWords
+                  ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
+                  : null,
               )
-              .children("On this page", markView(first))
               .onMount(
                 FollowPosture().pipe(
                   Mount.map((open         ) => TocMessage.Folded({ open })),

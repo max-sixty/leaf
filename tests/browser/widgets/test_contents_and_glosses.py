@@ -1499,6 +1499,7 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     rendered(page)
     expect(toc.locator("details")).not_to_have_attribute("open", "")
     expect(toggle.locator(".lf-toc-mark")).to_be_hidden()
+    expect(toggle.locator(".lf-toc-start-says")).to_be_hidden()
     toggle.click()
     expect(toc.locator("details")).to_have_attribute("open", "")
     rendered(page)
@@ -1507,7 +1508,8 @@ def test_each_contents_row_marks_where_its_section_s_threads_on_me_and_changes_s
     expect(toggle.locator(".lf-toc-mark")).to_be_visible()
     assert toc.evaluate(MARKS_IN_WORDS) == []
     assert verify.evaluate(CHANGED)
-    expect(toggle).to_have_attribute("title", "Before the first section: 1 thread")
+    # It says what stands before the first section, where every reader sees it.
+    expect(toggle.locator(".lf-toc-start-says")).to_have_text("· 1 thread")
     assert preview_parts(toc.get_by_role("link", name="Verify"), route="focus") == [
         "1 change"
     ]

@@ -228,9 +228,15 @@ lf-toc .lf-toc-toggle {
 lf-toc .lf-toc-toggle > .lf-toc-mark {
   top: calc(max(7px, (var(--lf-aim-floor) - 1lh) / 2) + 0.5lh);
 }
-lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle > .lf-toc-mark,
+lf-toc
+  .lf-toc-disclosure:not([open])
+  > .lf-toc-toggle
+  > :is(.lf-toc-mark, .lf-toc-start-says),
 lf-toc .lf-toc-disclosure:not([open]) > .lf-toc-toggle::after {
   display: none;
+}
+lf-toc .lf-toc-start-says {
+  color: var(--lf-muted);
 }
 @media print {
   lf-toc .lf-toc-mark,

@@ -44,6 +44,7 @@ import {
   defineWidget,
   drawSource,
   Kept,
+  MarkHost,
   asReadingRegion,
   RecordAction,
   sourceText,
@@ -2419,6 +2420,9 @@ export const Playground = Html.component({
           )
           .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
           .children(
+            MarkHost(h, {
+              props: { attrs: { "data-lf-playground-chosen": chosen } },
+            }),
             // Empty hidden sibling form scopes owned radios across playgrounds and keeps
             // Enter's implicit submission inside the playground without nesting authored
             // `<form method="dialog">` lenses inside an outer `<form>`.

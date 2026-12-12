@@ -13,8 +13,10 @@ from render_harness import (
     FAKE_RECOGNITION,
     PANEL,
     RELEASE_FOCUS,
+    await_browser_errors,
     consume_browser_errors,
     expect_preview_words,
+    is_problem,
     leaf_page,
     open_page,
     reported_browser_errors,
@@ -22,7 +24,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    shown,
     stored_drafts,
+    take_browser_errors,
     told,
     write,
 )
@@ -1575,17 +1579,31 @@ def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it
         {"cases": [first | {"title": "Cannot be drawn"}, *RECORDS_RUN["cases"][1:]]},
     )
     told(page)
-    consume_browser_errors(page, "a case can't be drawn")
     expect(page.locator("#review")).to_have_attribute("data-lf-failed", "")
     expect(seated).to_have_count(0)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     reply = card.locator("leaf-text")
     expect(reply).to_have_js_property("value", words)
     expect(reply).to_be_focused()
+    # The case the thread is on leaves the document with the widget's drawing, which the
+    # words watch lets take the words off the screen until the margin card draws them,
+    # as it does on a slow machine and reports up to the send (words_watch.js).
+    failed = "a case can't be drawn"
+    moved = {"code": "words-left-screen", "words": words}
+
+    def allowed():
+        problems = take_browser_errors(page)
+        assert all(
+            is_problem(p, failed) or is_problem(p, moved) for p in problems
+        ), shown(problems)
+
+    await_browser_errors(page, lambda found: any(is_problem(p, failed) for p in found))
+    allowed()
     with sending(page, "the reply written in the failed widget"):
         page.keyboard.press("ControlOrMeta+Enter")
     sent = events_model.read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["text"]) == ("reply", root, words)
+    allowed()
 
 
 @pytest.mark.parametrize("native_move", [True, False])

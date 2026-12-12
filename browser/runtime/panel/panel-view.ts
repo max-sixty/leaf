@@ -671,17 +671,7 @@ const ShowNews = Command.make(
 const WALK_ROWS: readonly KeyRow[] = walkKeys({
   id: "panel.floating.rows",
   noun: "Row",
-  plural: "rows of the open view",
-}).flatMap(({ routes, repeat, travels }) =>
-  routes.map(({ id, binding, title }) => ({
-    command: id,
-    title,
-    keys: [binding],
-    does: "runs" as const,
-    ...(repeat && { repeat }),
-    ...(travels && { travels }),
-  })),
-);
+});
 const PANEL_SCOPE = "panel";
 const VERSIONS_COMPARE = "panel.floating.versions.compare";
 const VERSIONS_PICK = "panel.floating.versions.pick";

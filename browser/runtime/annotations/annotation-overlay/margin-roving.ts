@@ -414,10 +414,9 @@ export function createMarginRoving({
   // The walk answers from a marker, not from the entries beside it, which Left and
   // Right move between. It walks the markers in view as the key goes down, which stand
   // whole on screen, so a step says no position.
-  const [walk] = rowWalk({
+  const walk = rowWalk({
     id: "margin",
     noun: "Marker",
-    plural: "visible markers",
     rows: visibleRows,
     landed: holdTabStop,
     scroll: false,
@@ -470,7 +469,7 @@ export function createMarginRoving({
   declareKeys(scopes, (row, { scope, of }, binding) => {
     if (row.does !== "runs") return;
     const key = binding ?? row.keys[0] ?? "";
-    if (scope === MARKER_SCOPE) walk?.runKey(key);
+    if (scope === MARKER_SCOPE) walk(key);
     else if (row.command === "margin.controls")
       stepClusterMarginEntries(of === undefined ? undefined : hosts.get(of), key);
     else opener.press(row.command);

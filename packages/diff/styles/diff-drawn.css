@@ -158,15 +158,6 @@
   .lf-diff-head[data-lf-focus-visible] .lf-diff-break {
     display: inline;
   }
-  /* A finger's press on the row reads its path rather than selecting it or opening the
-     platform's long-press menu. */
-  @media (pointer: coarse) {
-    .lf-diff-head {
-      -webkit-touch-callout: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-  }
   /* The row leaves the bar of presses its column, the bar's width and 14px between it
      and the path. */
   .lf-diff-file:has(> .lf-diff-file-actions > *) > .lf-diff-fold > .lf-diff-head {

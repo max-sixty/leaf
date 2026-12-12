@@ -7,7 +7,15 @@ from browser.widgets.test_contents_and_glosses import (
     contents_page,
 )
 from playwright.sync_api import expect
-from render_harness import RELEASE_FOCUS, leaf_page, open_page, preview_parts, resized
+from render_harness import (
+    RELEASE_FOCUS,
+    clocked,
+    dwelt,
+    leaf_page,
+    open_page,
+    preview_parts,
+    resized,
+)
 
 from leaf.source.render_checks import rendered
 
@@ -33,7 +41,7 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
 """,
     )
     url = serve(source)
-    page = open_page(browser, url)
+    page = open_page(clocked(browser), url)
     gloss = page.locator("#gloss-path")
     mark = gloss.get_by_role("button", name="Explain “walking skeleton”")
     bubble = page.locator("#gloss-path > .lf-gloss-popover")
@@ -93,7 +101,8 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     page.mouse.move(
         face["x"] + face["width"] / 2, face["y"] + face["height"] / 2, steps=40
     )
-    page.wait_for_timeout(700)
+    # Past the wait after which leaving the phrase alone would put it away.
+    dwelt(page)
     expect(preview).to_be_visible()
     page.mouse.move(0, 0)
     expect(preview).to_be_hidden()

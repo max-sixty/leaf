@@ -224,6 +224,7 @@ export function declare(node      , declarations              )             {
 
 
 
+
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */

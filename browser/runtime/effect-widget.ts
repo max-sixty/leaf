@@ -213,8 +213,9 @@ export type DrawnRow<Msg> = {
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
-   *  (state/obligations/source.ts, `questionScope`). Its own `keys` work only
-   *  where the view's `scope` stands. */
+   *  (state/obligations/source.ts, `questionScope`). An answer with no `contextKeys`
+   *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
+   *  stands in the question's scope alone. */
   readonly decision?: boolean | undefined;
   readonly contextKeys?: readonly string[] | undefined;
   /** For an answer: the page advises it, the user has given it, and it commits the

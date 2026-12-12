@@ -36,12 +36,13 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
-/** The directories that may hold TypeScript modules: the layer and each package. */
-const sourceRoots = async (directory) => [
+/** The layer's directory, then each package's in name order. */
+export const sourceRoots = async (directory) => [
   "browser",
   ...(await readdir(path.join(directory, "packages"), { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
-    .map(({ name }) => `packages/${name}`),
+    .map(({ name }) => `packages/${name}`)
+    .sort(),
 ];
 
 /** Every module file with `suffix` under the layer and the packages, by its path from

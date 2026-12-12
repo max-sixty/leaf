@@ -588,41 +588,33 @@ HAIRLINED = r"""el => {
 }"""
 
 
-def test_a_card_group_taking_a_pick_reads_as_one_control(browser, serve):
+def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     """The offer is the group's, made once, rather than a word written on every member.
 
-    A card group draws the border and its options become cells inside it,
-    sharing hairlines: a set of alternatives at one size is what says a decision is
-    waiting. Each card's generated mark stands in the state slot at its opening edge
-    as an empty ring — the same slot the pick turns it into a compact header state
-    in — because a user who has not hovered sees none of the frame's other
-    promises: a blind drive can read the cards, find nothing that looks like a
-    control, and choose only after a hover happens to shade one. Selection also
+    A group of titled options stands each option apart as a framed card, and the field
+    for the user's own option is framed as they are: a set of alternatives at one size
+    is what says a decision is waiting. Each card's generated mark stands in the state
+    slot at its opening edge as an empty ring — the same slot the pick turns it into a
+    compact header state in — because a user who has not hovered sees none of the
+    frame's other promises: a blind drive can read the cards, find nothing that looks
+    like a control, and choose only after a hover happens to shade one. Selection also
     keeps the quiet cell tint.
 
-    Pinned because the rules making the group one control are ranked against the ones
-    making each option a card, and losing that race leaves a page that looks exactly as it
-    did while saying nothing about being answerable — which reads as a feature nobody
-    wired up rather than as a fault. The header state is measured before and after the
-    pick because an absolute badge without reserved room can cover authored chips, and a
-    badge whose room appears only once chosen moves the argument under the pointer."""
+    The header state is measured before and after the pick because an absolute badge
+    without reserved room can cover authored chips, and a badge whose room appears only
+    once chosen moves the argument under the pointer."""
     page = open_page(browser, serve(REPLAYED_PAGE))
     edge = """el => { const s = getComputedStyle(el);
                       return s.borderTopStyle === 'none' ? 0 : parseFloat(s.borderTopWidth); }"""
-    assert page.locator("#approach").evaluate(edge) > 0, (
-        "the group draws no edge of its own, so nothing says the set is one thing"
+    assert page.locator("#approach").evaluate(edge) == 0, (
+        "the group draws its own edge around cards that each draw theirs"
     )
-    assert page.locator("#opt-shim").evaluate(edge) == 0, (
-        "an option still draws its own border, so the group reads as cards standing apart"
+    assert page.locator("#opt-shim").evaluate(edge) > 0, (
+        "a titled option draws no border, so the group's cards run together"
     )
-    # The group's ground shows between its cells as the hairline.
-    assert page.locator("#opt-stage").evaluate(HAIRLINED), (
-        "the cells share no hairline, so the set reads as one box rather than as cells"
-    )
-    # The cell the group draws for the user's own option stands last,
-    # and its line stands above it, against the last authored option.
-    assert page.locator("#approach .lf-another").evaluate(HAIRLINED), (
-        "the user's own option is not divided from the authored ones"
+    # The field for the user's own option stands last, framed as the cards are.
+    assert page.locator("#approach .lf-another").evaluate(edge) > 0, (
+        "the user's own option is not framed as the authored ones are"
     )
 
     option = page.locator("#opt-shim")
@@ -638,9 +630,9 @@ def test_a_card_group_taking_a_pick_reads_as_one_control(browser, serve):
     )
     assert ring["atOpeningEdge"], f"the ring is not in the card's state slot: {ring}"
 
-    # And a user arriving by keyboard can see the exact row they landed on. The
-    # permanent group frame stays put, the obligation's external location band stands
-    # down, and one inset ring belongs to the active row. A real Tab verifies the
+    # And a user arriving by keyboard can see the exact card they landed on. Each
+    # card's frame stays put, the obligation's external location band stands down, and
+    # one inset ring belongs to the active card. A real Tab verifies the
     # keyboard route as well as the shared focus treatment.
     # Read as a style rather than a width, because `outline: none` leaves
     # outline-width computing to the initial `medium`: a box drawing no ring at all
@@ -798,7 +790,7 @@ def test_a_picked_options_muted_words_stay_aa_under_the_pointer(
     page.mouse.move(0, 0)
 
 
-def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
+def test_each_shape_of_obligation_leads_with_its_question_and_spaces_its_cells_alike(
     browser, serve, subtests
 ):
     """Each shape of obligation read on the one page that holds them all, with the
@@ -824,21 +816,22 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
                 "el => el.getBoundingClientRect().top"
             ), f"{group}'s answer control stands before its authored question"
 
-    with subtests.test("joined option cells share edges and text column"):
-        # Read over the joined option cells and the full-width Done control.
+    with subtests.test("option cells stand one gap apart and share a text column"):
+        # Read over the option cells, the user's own and the full-width Done control.
         #
-        # A live group is one control: cells divided by a hairline and nothing
-        # else. Two things follow for every option cell, and the question was simply the
-        # child that had neither. The line is the whole of what separates a cell from
-        # the next, so a margin beside it is a second way to say what the line already
-        # says and draws a rule floating in a band of nothing. Each option cell holds
-        # its words off the frame at the column the group reserves, so one that opens on
-        # the frame hangs out of the column its own neighbours share.
+        # A live group lays its cells in one grid, and the grid's gap is the whole of
+        # what separates a cell from the next: the hairline a group of rows joins its
+        # cells with, or the space a group of cards stands its cards apart by. Two
+        # things follow for every option cell, and the question was simply the child
+        # that had neither. A margin beside the gap is a second way to say what the gap
+        # already says, and under rows draws a rule floating in a band of nothing. Each
+        # option cell holds its words off its edge at the column the group reserves, so
+        # one that opens on the edge hangs out of the column its own neighbours share.
         #
         # Here rather than in the render gate, on the line tests/AGENTS.md draws: a
         # property caused by a particular page belongs to the gate, which must report it
         # to that page's author, and one identical for every valid page belongs to the
-        # suite. A joined control is leaf's own theme — no authored page can make it
+        # suite. A live group is leaf's own theme — no authored page can make it
         # wrong. A reading in the gate had to find the control by fingerprint (a frame,
         # a clip, a stacked pair), and that fingerprint is worn by a board column, a
         # framed scroller, an authored row-gap and a framed `<details>`, none of which
@@ -846,11 +839,11 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
         # lower cell. Asked here, of the widget itself, both forms are visible and
         # nothing correct is accused.
         #
-        # Every child shares the joined edge; option cells share a text column. The
-        # authored options are the author's, the option the user writes is the module's,
-        # the question and the Done press are the runtime's, and each arrived carrying
-        # the spacing it wears standing alone. Both joined forms, cards and rows, stand
-        # on one page.
+        # Every child stands one gap from the next; option cells share a text column.
+        # The authored options are the author's, the option the user writes is the
+        # module's, the question and the Done press are the runtime's, and each arrived
+        # carrying the spacing it wears standing alone. Both forms, cards and rows,
+        # stand on one page.
         for group in ("cards", "rows"):
             cells = page.locator(f"#{group}").evaluate(
                 r"""el => {
@@ -885,23 +878,29 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
                 f"a control of {len(cells)} cells proves little: {cells}"
             )
 
-            # The hairline is a 1px gap; anything wider is a band of nothing.
-            apart = [c for c in cells if c["gap"] is not None and c["gap"] > 1.5]
+            # The grid's gap is the only space between cells: the rows' 1px hairline, or
+            # the cards' space apart. A cell further from its neighbour brings a margin.
+            gap = page.locator(f"#{group}").evaluate(
+                "el => parseFloat(getComputedStyle(el).rowGap)"
+            )
+            if group == "rows":
+                assert gap == 1, f"#rows draws no hairline between its cells: {gap}"
+            apart = [
+                c for c in cells if c["gap"] is not None and abs(c["gap"] - gap) > 0.5
+            ]
             assert not apart, (
-                f"cells of #{group} stand apart from the line that joins them: {apart}"
+                f"cells of #{group} stand further apart than the group's gap: {apart}"
             )
 
             # Done spans the control and centers its label, apart from the option text column.
             done_cells = [c for c in cells if c["kind"] == "lf-options-done"]
             assert len(done_cells) <= 1
             if done_cells:
-                assert cells[-1] is done_cells[0], (
-                    "Done should close the joined control"
-                )
+                assert cells[-1] is done_cells[0], "Done should close the group"
             option_cells = [c for c in cells if c["kind"] != "lf-options-done"]
             bare = [c for c in option_cells if c["opens"] < 0.5]
             assert not bare, (
-                f"cells of #{group} open on the frame while their neighbours hold off it: "
+                f"cells of #{group} open on their edge while their neighbours hold off it: "
                 f"{bare}"
             )
 
@@ -937,13 +936,13 @@ def test_each_shape_of_obligation_leads_with_its_question_and_joins_its_cells(
             )
 
     with subtests.test("a picked cell rings every side alike"):
-        # A pick rings its cell in the user's green (`--lf-ok`), inside the joined frame. A hairline cast
-        # over the next cell lay over the ring's lower edge and left it half as thick as
-        # the other three, reading as the grey divider rather than the pick's edge;
+        # A pick rings its cell in the user's green (`--lf-ok`) inside its edge. A hairline
+        # cast over the next cell lay over the ring's lower edge and left it half as thick
+        # as the other three, reading as the grey divider rather than the pick's edge;
         # standing the pick above its neighbours only moved the cut onto the pick above
         # it when two adjacent rows were taken. Counted in pixels down the picked cell's
-        # middle and across its top, in both joined forms, with a row taken beside
-        # another.
+        # middle and across its top, on a card and on joined rows, with a row taken
+        # beside another.
         for option in ("#c-redis", "#r-drill", "#r-rotate"):
             page.locator(f"{option} .lf-pick").click()
             expect(page.locator(option)).to_have_attribute("selected", "")
@@ -1237,17 +1236,17 @@ WIDE_OBLIGATION_PAGE = leaf_page(
 )
 
 
-def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve):
-    """A joined group's frame, dividers and marks belong to its options, so on a page
-    wider than the column every cell reaches the frame, however wide the box the page
-    stands the group in. Declared a group of members instead, it would pass the measure
-    through: the frame would take the grid cell's or the page's whole width while each
-    option stopped at the measure, so every mark and every hairline between options
-    would end short of the frame's right edge, over an empty strip.
+def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_edge(browser, serve):
+    """A group's cells take the group's width, so on a page wider than the column every
+    cell, with the hairline or frame that bounds it, reaches the group's edge, however
+    wide the box the page stands the group in. Declared a group of members instead, it
+    would pass the measure through: the group would take the grid cell's or the page's
+    whole width while each option stopped at the measure, so every mark and every edge
+    between options would end short of the group's right edge, over an empty strip.
 
     In a grid cell and straight on a wide page, and in both forms: the frame is what
-    differs between a grid cell and the page, and a row has the hairline without the
-    trailing mark."""
+    differs between a grid cell and the page, a row has the hairline without the
+    trailing mark, and a card has its own frame."""
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     page = open_page(browser, serve(WIDE_OBLIGATION_PAGE), context=context)
     readings = page.evaluate(
@@ -1270,6 +1269,7 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
                 what: cell.id || cell.className || cell.tagName.toLowerCase(),
                 short: inner - cell.getBoundingClientRect().right,
                 divider: hairlined(cell),
+                edge: parseFloat(getComputedStyle(cell).borderTopWidth),
                 mark: mark ? inner - mark.getBoundingClientRect().right : null,
               };
             }),
@@ -1283,14 +1283,17 @@ def test_a_group_on_a_wide_page_draws_its_cells_to_its_own_frame(browser, serve)
         options = [cell for cell in group["cells"] if cell["mark"] is not None]
         assert len(options) == 2 and len(group["cells"]) > 2, group
         short = [cell for cell in group["cells"] if abs(cell["short"]) > 0.5]
-        assert not short, f"#{group['id']}'s cells stop short of its frame: {short}"
-        assert all(cell["divider"] for cell in group["cells"][1:]), group
-        # A card hangs its mark at the frame's end; a row hangs its at the leading edge
+        assert not short, f"#{group['id']}'s cells stop short of its edge: {short}"
+        # A card hangs its mark at the group's end and draws its own frame; a row hangs
+        # its mark at the leading edge
         # (test_a_group_marks_its_arity_and_its_rows_keep_their_column_and_words), so
-        # only its hairline has the frame's end to reach.
+        # only its hairline has the group's end to reach.
         if "cards" in group["id"]:
+            assert all(cell["edge"] > 0 for cell in group["cells"]), group
             far = [cell for cell in options if cell["mark"] > 16]
-            assert not far, f"#{group['id']}'s marks stand in from its frame: {far}"
+            assert not far, f"#{group['id']}'s marks stand in from its edge: {far}"
+        else:
+            assert all(cell["divider"] for cell in group["cells"][1:]), group
 
 
 def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
@@ -1382,11 +1385,12 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     )
 
     # Nor in paint or live-state layout, which is the theme's own half of the promise
-    # rather than the module's. The hand, joined box, and reserved header slot are all
-    # withheld by affordance rules excluding what stands inside a painted exhibit
-    # (data-lf-exhibit), so a rule that lost its exclusion shows here while every handler
-    # stays unwired. The live pair is the control — without it a theme that had stopped
-    # drawing the offer at all would read exactly like one that withholds it.
+    # rather than the module's. The hand, a list's joined box, and a card's reserved
+    # header slot are all withheld by affordance rules excluding what stands inside a
+    # painted exhibit (data-lf-exhibit), so a rule that lost its exclusion shows here
+    # while every handler stays unwired. The live pair is the control — without it a
+    # theme that had stopped drawing the offer at all would read exactly like one that
+    # withholds it.
     offer = """el => { const cs = getComputedStyle(el);
         const pick = el.querySelector('.lf-pick');
         const ps = pick && getComputedStyle(pick);
@@ -1397,22 +1401,16 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     quoted_card, live_card = (
         page.locator(sel).evaluate(offer) for sel in ("#q-shim", "#l-shim")
     )
-    frame = "el => getComputedStyle(el).borderTopWidth"
-    quoted_box, live_box = (
-        page.locator(sel).evaluate(frame) for sel in ("#quoted-group", "#live-group")
-    )
-    assert live_card["cursor"] == "pointer" and live_box != "0px", (
-        "the live group makes no offer either, so the exhibit's missing one says "
-        f"nothing: card {live_card}, group {live_box}"
+    assert live_card["cursor"] == "pointer", (
+        "the live card makes no offer either, so the exhibit's missing one says "
+        f"nothing: {live_card}"
     )
     assert quoted_card["cursor"] != "pointer", (
         f"a quoted card invites the pointer: {quoted_card['cursor']}"
     )
-    assert quoted_box == "0px", (
-        f"the exhibit is drawn as a control to answer: {quoted_box} border"
-    )
-    # A list of bare labels is the other form, and the shape is the offer there too:
-    # the live rows share hairlines inside one edge, and the quoted rows wear neither.
+    # A list of bare labels is the other form, and its shape is the offer too: the
+    # live rows share hairlines inside one edge, and the quoted rows wear neither.
+    frame = "el => getComputedStyle(el).borderTopWidth"
     assert page.locator("#live-rows").evaluate(frame) != "0px"
     assert page.locator("#l-row-drop").evaluate(HAIRLINED)
     assert page.locator("#quoted-rows").evaluate(frame) == "0px", (
@@ -1495,11 +1493,11 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
 
 
 def test_one_band_says_where_the_user_is_located(browser, serve):
-    """The user's band is drawn once, on the exact option row being worked.
+    """The user's band is drawn once, on the exact option being worked.
 
     The obligation retains its semantic location marker, but its location ring would
-    look like a second group border and vanish as state changes. The active row carries
-    keyboard location instead; the group's permanent frame does not change."""
+    look like a frame around the options and vanish as state changes. The active option
+    carries keyboard location instead; each card's permanent frame does not change."""
     page = open_page(browser, serve(OBLIGATION_WITH_CONTEXT_PAGE))
     mark = page.locator("#storage-evict .lf-pick")
     mark.focus()
@@ -1516,11 +1514,14 @@ def test_one_band_says_where_the_user_is_located(browser, serve):
     ), "the keyboard is not on the group's own mark, so this reads nothing"
     assert group.evaluate(drawn) == 0
     assert page.locator("#storage-evict").evaluate(drawn) > 0, (
-        "the focused option row draws no keyboard band"
+        "the focused option draws no keyboard band"
     )
     assert (
-        group.evaluate("el => parseFloat(getComputedStyle(el).borderTopWidth)") > 0
-    ), "moving focus removed the group's permanent frame"
+        page.locator("#storage-evict").evaluate(
+            "el => parseFloat(getComputedStyle(el).borderTopWidth)"
+        )
+        > 0
+    ), "moving focus removed the card's permanent frame"
 
 
 def test_a_pick_keeps_the_group_frame_visually_stable(browser, serve):
@@ -1530,13 +1531,14 @@ def test_a_pick_keeps_the_group_frame_visually_stable(browser, serve):
     show the choice while the group's permanent frame stays visually unchanged.
     """
     page = open_page(browser, serve(SAMPLE_PAGE))
-    group = page.locator("#live-group")
+    group = page.locator("#live-rows")
     frame = "el => [getComputedStyle(el).border, getComputedStyle(el).outlineStyle]"
     before = group.evaluate(frame)
-    mark = page.locator("#l-stage .lf-pick")
+    assert before[0].startswith("1px"), f"the rows draw no frame to keep: {before}"
+    mark = page.locator("#l-row-drop .lf-pick")
     mark.click()
     expect(group).to_have_attribute("data-lf-user-override", "1")
-    expect(page.locator("#l-stage")).to_have_attribute("selected", "")
+    expect(page.locator("#l-row-drop")).to_have_attribute("selected", "")
     assert group.evaluate(frame) == before
 
 
@@ -1560,8 +1562,8 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     page = open_page(browser, serve(OBLIGATION_PAGE))
 
     # One row per option in both forms where nothing lays the group across, so the
-    # joined control below is a list whatever the options hold: every cell spans the
-    # frame, the options and the cells the group draws in its shadow root alike.
+    # group is a list whatever the options hold: every cell spans the group, the
+    # options and the cells the group draws in its shadow root alike.
     one_per_row = """el => {
       const s = getComputedStyle(el);
       const inner = el.getBoundingClientRect().width
@@ -1574,12 +1576,12 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     assert page.locator("#jobs").evaluate(one_per_row)
     assert page.locator("#bracket").evaluate(one_per_row)
 
-    # A live group is one control in every form, and the list was the form
-    # that went without: rows draw no border, no fill and no rule between them, so at
-    # rest the only thing that ever drew a row's own box was the hover wash — which
-    # arrives after the user has already had to guess where to aim. The group's edge
-    # and the cells' hairlines are what a user sees before committing the pointer, and
-    # they are the same two rules a card group has always had.
+    # A live group shows each option's bounds at rest in every form, and the list was
+    # the form that went without: rows draw no border, no fill and no rule between them,
+    # so at rest the only thing that ever drew a row's own box was the hover wash —
+    # which arrives after the user has already had to guess where to aim. The group's
+    # edge and the cells' hairlines are what a user sees before committing the pointer,
+    # as a card's own frame is.
     edge = """el => { const s = getComputedStyle(el);
                       return s.borderTopStyle === 'none' ? 0 : parseFloat(s.borderTopWidth); }"""
     assert page.locator("#jobs").evaluate(edge) > 0, (

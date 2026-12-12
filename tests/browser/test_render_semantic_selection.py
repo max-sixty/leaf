@@ -831,9 +831,14 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
         "needle"
     )
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-live")).to_contain_text(
-        "Selected. n or Shift+n next / previous match, c comment on the selection"
-    )
+    said = page.locator(".lf-live")
+    expect(said).to_contain_text("Selected. ")
+    for keys in (
+        "n next match",
+        "Shift+n previous match",
+        "c comment on the selection",
+    ):
+        expect(said).to_contain_text(keys)
 
     selected_in = """() => {
       const selection = getSelection();

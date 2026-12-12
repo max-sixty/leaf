@@ -2,7 +2,8 @@
  * picker, together with their synchronous aim, crosshair, and Design inspect paint.
  * Each claims a complete press before authored controls can act on it. */
 import { spell } from "../../dom/keyboard/bindings.js";
-import { pageCommand } from "../../dom/keyboard/register.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import {
   coarsePointer,
   pointerAt,
@@ -23,7 +24,6 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { createDesignMode } from "../design.js";
-import type { Command } from "../../dom/keyboard/bindings.js";
 
 type AimTarget = NonNullable<ReturnType<typeof aimTargetAt>>;
 type ClaimedPress =
@@ -81,20 +81,13 @@ export function createAim({
   // last tap, on the menu entry that opened the picker, is not where it stands.
   const aimIsOn = () => armedBy(aiming) && (aiming || !coarsePointer.matches);
   // Modifier aim, declared once: the key listeners, the press guard (claimPress) and the
-  // reference's row all read this object. It is the register's one row that is not a key —
-  // a modifier held while the pointer clicks — so it binds nothing and carries no press, and
-  // the rule that keeps it off the touch controls is the same one that keeps F7 off them. The label
-  // is spelled from the modifier through the register's own table rather than written out
-  // twice in two platforms' glyphs.
-  const AIM: Command & { modifier: string } = {
-    id: "aim.comment",
-    touch: false,
-    modifier: "Alt",
-    keys: [],
-    label: `${spell("Alt")} click`,
-    title: "Comment under the pointer",
-    when: aimIsAvailable,
-  };
+  // reference's row all read this modifier. It is the page's one row that is not a key —
+  // a modifier held while the pointer clicks — so it binds nothing and the browser's
+  // click answers it, and no finger has a row for it. The label is spelled from the
+  // modifier through the keyboard's own table rather than written out twice in two
+  // platforms' glyphs. Its row stands once the aim mounts, when the gesture starts to
+  // work, and the modes it reads stand.
+  const AIM_MODIFIER = "Alt";
   // What the pointer is over, asked of the page rather than of an event, so pressing the key
   // without moving the mouse answers too — the user holds ⌥ to find out what they would
   // get, and the answer cannot wait for them to jiggle the mouse first. An open composer
@@ -198,7 +191,7 @@ export function createAim({
   const pointerMove = (ev: PointerEvent) => {
     // The shared recorder was installed before this listener, so aimedTarget reads this
     // event's unrounded point when setAiming or refreshAim asks for it below.
-    const held = ev.getModifierState(AIM.modifier);
+    const held = ev.getModifierState(AIM_MODIFIER);
     if (held !== aiming) setAiming(held);
     else refreshAim();
   };
@@ -282,7 +275,7 @@ export function createAim({
       const pressed = eventSource(ev);
       const designTarget = !targetPicker.active(readAtom) && designMode.press(pressed);
       const armed =
-        armedBy(ev.getModifierState(AIM.modifier)) &&
+        armedBy(ev.getModifierState(AIM_MODIFIER)) &&
         (designMode.active()
           ? designMode.target(pressed)
           : onPage(ev.target instanceof Element ? ev.target : null));
@@ -326,7 +319,7 @@ export function createAim({
   }
   function mount() {
     watchModifier(
-      (ev) => (ev.key === AIM.modifier ? ev.type === "keydown" : aiming),
+      (ev) => (ev.key === AIM_MODIFIER ? ev.type === "keydown" : aiming),
       (on) => {
         if (on !== aiming) setAiming(on);
       },
@@ -334,7 +327,27 @@ export function createAim({
     document.addEventListener("pointermove", pointerMove);
     document.addEventListener("pointerout", pointerOut);
     for (const type of PRESS_EVENTS) document.addEventListener(type, claimPress, true);
+    declareKeys(
+      Atom.make((get) => [
+        {
+          scope: "page" as const,
+          stands: "page" as const,
+          title: null,
+          rows: [
+            {
+              command: "aim.comment",
+              title: "Comment under the pointer",
+              keys: [],
+              label: `${spell(AIM_MODIFIER)} click`,
+              does: aimIsAvailable(get)
+                ? ("browser" as const)
+                : ("unavailable" as const),
+            },
+          ],
+        },
+      ]).pipe(Atom.withEquality(Equal.equals)),
+      () => {},
+    );
   }
-  pageCommand(AIM);
   return { armChanged, mount, refreshAim, refreshCrosshair };
 }

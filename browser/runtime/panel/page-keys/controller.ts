@@ -19,6 +19,7 @@
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
    they choose an option the user can't see. */
+import { chromeRoot } from "../../base/chrome.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { dispatchKey } from "../../dom/keyboard/dispatch.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
@@ -125,16 +126,26 @@ export function mountKeyboard({
     },
     { capture: true },
   );
+  // On the chrome, for a key pressed in Leaf's own chrome: after the listeners on the
+  // control and on every element of the chrome around it, and before any of the page's,
+  // which hear only a key Leaf leaves. The chrome stands inside `body`, the last thing
+  // the document's root draws there (document-root.ts), around which a page's listener
+  // that prevents ↓ would otherwise stop the walk through Threads.
+  const chrome = chromeRoot.parentElement;
+  chrome?.addEventListener("keydown", (ev) => {
+    if (!ev.defaultPrevented) press(ev);
+  });
   // On the root element, where every other key is read, printed letters among them:
-  // after the listeners on the control and on every element around it, the page's and
-  // Leaf's own, and before the page's listeners on the document and the window, which
-  // hear only a key Leaf leaves. `body` is around every control, Leaf's own included, so
-  // a page listener there that prevents ↓ also stops the walk through Threads. So a key keeps the order a widget's own listener would
-  // give it: the focused element's handling comes first, then Leaf's command there, then
-  // a page-wide shortcut. Any key whose default is already prevented by then stays with
-  // the handler that prevented it. A key aimed at `body` itself was read in capture.
+  // after the listeners on the control and on every element around it, and before the
+  // page's listeners on the document and the window, which hear only a key Leaf leaves.
+  // So a key keeps the order a widget's own listener would give it: the focused
+  // element's handling comes first, then Leaf's command there, then a page-wide
+  // shortcut. Any key whose default is already prevented by then stays with the handler
+  // that prevented it. A key aimed at `body` itself was read in capture, and one in the
+  // chrome on the chrome.
   document.documentElement.addEventListener("keydown", (ev) => {
-    if (ev.target !== document.body && !ev.defaultPrevented) press(ev);
+    if (ev.target === document.body || ev.defaultPrevented) return;
+    if (!(chrome && ev.composedPath().includes(chrome))) press(ev);
   });
   // A row that `waits` is what Leaf does with a key only once nothing else has taken
   // it, as Escape lets go of a control in the page (panel/page-keys/page.js), so it is read

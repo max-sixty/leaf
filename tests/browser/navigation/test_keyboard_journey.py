@@ -586,3 +586,28 @@ def test_a_file_tree_s_keys_stand_while_the_user_is_on_a_row(browser, serve, tmp
         """(api) => !api.keyReading(api.readAtom).reading.commands
           .some(({at}) => at.command.startsWith('files.'))""",
     )
+
+
+@ENGINES
+def test_a_key_in_leaf_s_chrome_is_leaf_s_before_a_page_listener_on_body(
+    request, serve, engine
+):
+    """The chrome stands inside `body`, so a page's listener there hears a key pressed in
+    it; Leaf's command for the key runs first, and the listener hears nothing of a key
+    Leaf took."""
+    page, view, _ = journey(request, serve, engine)
+    ran(page)
+    page.evaluate(
+        """() => {
+          window.bodyHeard = [];
+          document.body.addEventListener('keydown', (event) => {
+            window.bodyHeard.push(event.key);
+            event.preventDefault();
+          });
+        }"""
+    )
+    first = view.get_attribute("data-lf-thread")
+    page.keyboard.press("t")
+    expect(page.locator(".lf-fp-view")).not_to_have_attribute("data-lf-thread", first)
+    assert commands(page) == [["thread.next", "t"]]
+    assert page.evaluate("() => window.bodyHeard") == []

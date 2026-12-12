@@ -4,9 +4,10 @@
    Leaf shares the page with its author's scripts, so it can't take every key where an
    ordinary app would, on the document. panel/page-keys/controller.ts owns the moments: it
    hears a key on the root element, after the listeners on the focused control and
-   everything around it and before the page's on the document and the window; in capture
-   where nothing is focused; and at the edge of a field Leaf built, where every key typed
-   into one stops (base/field-keys.ts). At each it hands the key here.
+   everything around it and before the page's on the document and the window; on Leaf's
+   chrome, for a key pressed there, before the page's on `body`; in capture where nothing
+   is focused; and at the edge of a field Leaf built, where every key typed into one stops
+   (base/field-keys.ts). At each it hands the key here.
 
    The reading has already weighed the field the user types in and the modal around them
    (key-reading.ts), so the payload leaves both out, and a row needs no flag to say it

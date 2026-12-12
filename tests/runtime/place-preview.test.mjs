@@ -51,7 +51,7 @@ function drawLines(lines) {
 
 // The preview's name and parts, each as [its class without the prefix, its words], of
 // `#it` in `markup`: the page's, or with `message` the markup of a reply as the floating
-// panel draws it, in the chrome after the page's body, inside generated chrome around
+// panel draws it, in Leaf's chrome beside the page, inside generated chrome around
 // the message's body.
 /** @param {string} markup @param {{message?: boolean}} [where] */
 function previewed(markup, { message = false } = {}) {

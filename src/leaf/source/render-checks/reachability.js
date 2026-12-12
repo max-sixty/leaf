@@ -67,17 +67,11 @@ export function clippedControls() {
     // control whose containing block is above the clipping ancestor is painted
     // outside it on purpose, exactly as `misplacedBoxes`' own margin content is.
     if (getComputedStyle(el).position === "absolute") continue;
-    // Up to the body and no further: the document's own scrolling arrangement is the
-    // page's, not a widget's. The runtime scrolls body rather than the viewport so the
-    // panel has room beside it, which leaves <html> clipping and with nothing of its
-    // own to scroll — so a walk that ran to the root would report every control below
-    // the fold as hidden by the page it is on. Leaf's chrome stands after the body
-    // (base.css), so its controls stop at the root.
-    for (
-      let a = renderedParent(el);
-      a && a !== document.body && a !== document.documentElement;
-      a = renderedParent(a)
-    ) {
+    // Up to the body and no further: how the document itself clips and scrolls is the
+    // page's arrangement, not a widget's. Leaf's chrome stands in `body` too, and its root
+    // clips nothing (chrome.css), so a control there is measured against the surfaces
+    // that hold it.
+    for (let a = renderedParent(el); a && a !== document.body; a = renderedParent(a)) {
       const s = getComputedStyle(a);
       // A `display: contents` ancestor generates no box, so it neither clips nor scrolls.
       if (s.display === "contents") continue;
@@ -219,10 +213,10 @@ export function unmarkableElements() {
 export function unreachableWords() {
   const found = [];
   // The lf-* element something stands in, if any. A .lf-ui is a widget's own
-  // chrome by standing in one of these, and the runtime's layer stands after
-  // body in none — but a widget riding a message stands in the
-  // layer, so which of the two a .lf-ui is has to be asked of the .lf-ui and
-  // never of the words beneath it, which are inside a widget either way.
+  // chrome by standing in one of these, and the runtime's layer stands in none —
+  // but a widget riding a message stands in the layer, so which of the two a
+  // .lf-ui is has to be asked of the .lf-ui and never of the words beneath it,
+  // which are inside a widget either way.
   /** @param {Element | null} el */
   const widget = (el) => {
     for (let a = el; a; a = a.parentElement) if (a.tagName.startsWith("LF-")) return a;
@@ -240,12 +234,9 @@ export function unreachableWords() {
   // whose script is gone. The line counting a passage's comments is one of these too —
   // the runtime builds it through `offer`, as a widget builds its own.
   const CONTROL = `button, ${TEXT_BOX}, input, select, label, a[href], [data-lf-offer]`;
-  // The whole document, since a widget riding a message stands in the chrome after
-  // body; text outside any .lf-ui, the head's included, is passed over below.
-  const walk = document.createTreeWalker(
-    document.documentElement,
-    NodeFilter.SHOW_TEXT,
-  );
+  // The page and Leaf's chrome, where a widget riding a message stands; text outside
+  // any .lf-ui is passed over below.
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   // A text walk visits text nodes.
   for (
     let n = /** @type {Text} */ (walk.nextNode());

@@ -778,7 +778,11 @@ module-state	browser/runtime/base/chrome.ts	chromeForeground	1
 module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
+module-state	browser/runtime/base/document-inputs.ts	changed	1
+module-state	browser/runtime/base/document-inputs.ts	changedGroups	1
+module-state	browser/runtime/base/document-inputs.ts	entered	1
 module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
+module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
@@ -1457,7 +1461,6 @@ named	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadControll
 named	browser/runtime/panel/panel-view.ts	PresentView	1
 named	browser/runtime/panel/queue-view.ts	HoldCardSeat	1
 named	browser/runtime/panel/threads-controller.ts	createThreadsController.settleKeyAtom	1
-named	browser/runtime/readings/code-dressing.ts	dressCode	1
 named	browser/runtime/readings/key-badges/hints.ts	createHintSession.mapped	1
 named	browser/runtime/readings/key-badges/hints.ts	createHintSession.miss	1
 named	browser/runtime/readings/key-badges/hints.ts	createHintSession.offeredAtom	1

@@ -29,8 +29,7 @@ The move is finished when:
 - One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
   with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
-- What stays imperative is the list under "Kept outside Effect UI", each boundary in a
-  module of its own.
+- What stays outside the app is what "Kept outside Effect UI" lists.
 - Each decision a user sees has one owner, and each edge adapter and vendor patch left
   names its consumer and reason. The census is the inventory, not this test: its DOM
   classes read only widget modules, and run over the runtime they find 1,292 DOM reads
@@ -57,7 +56,8 @@ December, one from the guides down and one from the code up.
   document-owned Command in `mode: "queue"` keeps writes from different widgets in
   order.
 - **The authored page** is data one view draws; each widget tag is a `Component.lazy`
-  child that draws its own `<tag>`.
+  child that draws its own `<tag>`, and each view draws its own Copy controls and spoken
+  prefixes.
 - **App-wide state** lives in providers hosted on the root. Components read it with
   `reads`, change it with `$.send`, and report to it with `collects`, such as the key
   rows in force and which surfaces are open.
@@ -67,17 +67,20 @@ December, one from the guides down and one from the code up.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and
-  `focusout` payloads and move focus with `HtmlCommand.focus`; the kit's `Dialog`,
-  `Tooltip` and `PreviewCard` run layers, and Escape and a platform close request ask
-  for the same next step.
-- **Browser APIs** run in Mounts on the component's own nodes, and history uses the
-  Router's `restore`.
+  `focusout` payloads and move focus with `HtmlCommand.focus`. The kit's `Dialog`,
+  `Popover`, `Tooltip` and `PreviewCard` run Leaf's layers, one Mount on each root Leaf
+  enrolls hears the page's own, and Escape and a platform close request ask for the
+  same next step.
+- **Browser APIs** run in Mounts on the component's own nodes. A native listener there
+  reads what expires with its event, such as the composed path, as the kit's
+  `Dismissal` does (`effect/src/ui/kit/Dismissal.ts:190-250`). `Renderer.onFlush` reads
+  a box before and after a draw (`effect/src/ui/Renderer.ts:756-813`), since
+  `HtmlCommand.measure` reads it only once the issuing update has drawn. History uses
+  the Router's `restore`.
 - **Props, Models and messages are Schema data**, never callbacks or elements, so the
   message log replays, `Story.fromLog` works and history restores Models.
-- **At the edges** stay the failed-entry path, facts that expire during dispatch, the
-  passage and highlight Mounts, the reader's place hold, enhancement of markup Leaf
-  didn't draw, the `pending-task` wait for a foreign element's drawing, `::part`
-  repair, and the vendor patches.
+- **At the edges** stay the failed-load fallback, which runs before any module, and the
+  vendor patches.
 
 ## How the work proceeds
 
@@ -138,83 +141,59 @@ December, one from the guides down and one from the code up.
 
 ## Kept outside Effect UI
 
-Only the failed-entry path stays outside the app for good, since a module graph that
-failed to load can't report its own failure. Each other boundary is a native operation
-that an owner inside the app runs from a Mount or Command, kept native because the
-browser or Effect UI doesn't yet supply what it needs; each says what ends it. The rest
-of each module named moves with the item that moves its owner. The census's `KEPT` list
-exempts a boundary only where the census would otherwise count it.
+Only the failed-load fallback stays outside the app (`prepaint.ts`, `bootstrap.ts`),
+since a module graph that fails to load can't report its own failure. When the entry
+module fails, delivery shows the authored content and a failure notice. The content
+reads, selects and opens but takes no typing until a reload starts the page, since
+WebKit keeps an entry whose dependency failed to load failed for the document's life.
+That reload hands on what the reload before it carried, which the failed page shows
+where the reader can copy it. The marks first paint reads (`data-lf-interactive`,
+`data-lf-live` and a sample's `data-lf-sample-connecting`) stay with the fallback.
+_Ends:_ delivering readable HTML directly retires the reveal, though not the failure
+report or recovery. The census's `KEPT` list exempts the state these scripts use
+before any module runs.
 
-- **A failed entry and the earliest input** (`prepaint.ts`, `bootstrap.ts`,
-  `base/document-inputs.ts`): when the entry module fails to load, delivery shows the
-  authored content and a failure notice. The content reads, selects and opens but takes
-  no typing until the page starts, since recovery reloads it: WebKit keeps an entry
-  whose dependency failed to load failed for the document's life. Recovery's reload hands
-  on what an earlier reload carried, which the failed page shows where the reader can
-  copy it. Before the root starts, it records the user's input. Prepaint's stores, which
-  `state/tab-store.ts` and `state/storage.ts` read, and its ownership of the root
-  elements' attributes and styles stay with it, since they act at first paint. The
-  `lf-stored` event it announces a write by, which only `state/storage.ts`'s
-  `userChoice` hears, goes with item 10, and the document-input fan-out's runtime
-  readers with item 7. The
-  root's `head` could own only part of those attributes: `HtmlHead` writes a class,
-  `data-` attributes, `lang` and `dir` on `<html>` and `<body>`
-  (`effect/src/ui/html/HtmlHead.ts:466-522`), and no authored `style` or other
-  attribute. The sample bridge's message queue moves with `host/sample-child.ts` (item
-  10). _Ends:_ delivering readable HTML directly retires the reveal.
-- **Facts that expire during dispatch** (`dom/press.ts`, `dom/scrolling.ts`,
-  `dom/motion.ts`, `dom/geometry.ts`): a scoped native handler captures an event's
-  composed path, which is empty once dispatch ends, or suppresses a claimed release
-  click before it reaches a newly exposed control. Blocking a default and measuring a
-  box the app owns before changing it move inside: Effect UI cancels a trusted key in
-  time, and `HtmlCommand.measure` reads the old box before the result redraws it (three
-  engines). A native read before a change stays only where another owner can change
-  layout first. Press state, glides, animations, frame loops and geometry subscriptions
-  belong in their owners' Mounts, Commands and frame Subscriptions. _Ends:_ routing that
-  no longer needs the fact, or Effect UI supplying it during dispatch.
-- **Layers opened outside Leaf** (`dom/layer-stack.ts`, the `showModal` and
-  `showPopover` wrappers): the layer owner tracks foreign modals so a page shortcut
-  doesn't act behind them, and foreign popovers so Escape closes them first. The
-  wrappers also tell a script-given source from a declarative invoker, which
-  `beforetoggle` doesn't, since Leaf returns focus differently for the two. Inside a
-  closed shadow tree, markup openings (`command="show-modal"`, `popovertarget`) and
-  `togglePopover(true)` escape detection; a scripted manual popover with focus inside
-  is a mode, which `entry.root.matches(':focus-within')` finds in three engines.
-  Finding foreign layers from the key event's path instead fails in three engines:
-  once focus moves into a foreign layer, Leaf's own close watcher takes Escape. A
-  version that passes adds a second route from focus to key dispatch, and more code than
-  the wrappers. _Ends:_ the browser reporting foreign top-layer state and order, or
-  producers that cooperate. Withdrawing the behavior for foreign layers is the
-  maintainer's call.
-- **Copy and spoken words for markup Leaf didn't draw** (`records/code-copy.ts`
-  `watchArrivals`, `records/native-content.ts` `watchQuietWords`): each Leaf view draws
-  its own Copy control and spoken prefix. Discovery of the `pre > code`, `data-lf-copy`
-  and `data-lf-quiet` that page scripts and third-party widgets add, in the document and
-  enrolled shadow stages, moves into a scoped Mount with the block controls: a Mount
-  observes mutations outside its subtree and stops on scope close (three engines).
-  _Ends:_ those producers drawing their own control and words, or the maintainer
-  withdrawing automatic enhancement of their output.
-- **Code page scripts write** (`records/widget-loader.ts`): the root's script Command
-  awaits one `dressCode` pass before presentation, for code and math present when the
-  head scripts finish; it moves with the document scheduler's `afterScript`. _Ends:_
-  producers dressing their own output, or the maintainer accepting plain rendering of it.
-- **Shadow `::part` repair** (`dom/css-anchors.ts` `keepParts`): while chrome is
-  anchored to an element whose renderer can overwrite its `part`, the anchor owner
-  observes that one element and restores the name before paint; today it hears every
-  `part` write in each enrolled shadow tree. Replacing the element ends the binding.
-  _Ends:_ the producer keeping the token, or the browser attaching across shadow trees.
-- **Drawing Leaf's tree doesn't do** (`host/pending-tasks.ts`): a custom element or a
-  live sample's iframe says with `pending-task` that its drawing is under way. No
-  component holds it, so the page hears the event, waits for it, and shows a custom
-  element's failure in the element, beside any children a view drew there.
-  _Ends:_ the maintainer withdrawing the wait.
-- **Matching authored elements across a revision** (`matchSourceElements`): authored
-  HTML carries no keys, so each element of a revision takes the key of the element it
-  matches in the version before: by `id`, by identical markup, and then by its place
-  among siblings of its kind. A link, a button or a field with no `id`
-  that changes is drawn anew rather than kept as a different one, and the words typed
-  into the field move to the page's draft. The Markdown the prose diff shows matches the same way.
-  _Ends:_ authored elements that carry their own keys.
+The running app's half of these scripts, and the input tracking that
+`base/document-inputs.ts` starts before them, moves inside with the items that move
+its readers:
+
+- **Storage** (`window.lfStorage`) becomes a `KeyValueStore` Layer the root provides
+  (`effect/persistence`: `layerStorage`, `layerMemory` in a sample, `prefix` for the
+  page's scope). The panel's stored choices move with item 10, `state/tab-store.ts`
+  and `lf-deck`'s read of the tab store with item 15's step D, and the reload
+  handoff's readers with item 13's checkpoint. Prepaint keeps the tab store for the
+  handoff a failed page passes on.
+- **Root attributes and styles** (`window.lfRootState`, `state/root-state.ts`,
+  `dom/dress.ts`): each writer draws them, with the item that moves it, through the
+  root's `HtmlHead`, which writes classes and `data-` attributes, and `lang` and `dir`
+  on `<html>` (`effect/src/ui/html/HtmlHead.ts:466-522`), or through a `beforeCommit`
+  Mount for any other attribute or style. The registry that revision activation
+  (item 13) reads to tell the runtime's attributes from the author's goes with its
+  last writer.
+- **Input tracking** (`base/document-inputs.ts`, which modules read through
+  `base/inputs.ts`) becomes a scoped input Layer the root provides, its window
+  listeners released with its scope. Item 7 moves the input count and the readers of
+  its fan-out. Item 13 moves what only the carry of typed words, history and the
+  interaction log read: the controls the user changed (`changed`, `changedGroups`),
+  the fields that held a password (`secrets`) and the count at the last step Back or
+  Forward (`entered`). Prepaint keeps a listener of its own for whether the user acted
+  on a page that can't start.
+- **The sample's port**: its message queue moves with `host/sample-child.ts` (item 10).
+
+The maintainer chose (12 Dec) that Leaf serves what its views draw, and keeps the
+custom-element promise:
+
+- Each view draws its own Copy controls and spoken prefixes, so the page-wide
+  discovery of them goes (items 11, 14 and 15).
+- Leaf hears native keys and layers in the document and in the shadow roots it
+  enrolls. Its own layers are the kit's `Dialog` and `Popover`, one Mount per root
+  hears the page's layers, and the `showModal` and `showPopover` wrappers go (item 2).
+- A page script that writes code calls `dressCode` itself, so the dressing pass after
+  head scripts goes (item 12).
+- A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
+- Leaf keeps waiting on drawing a producer announces with `pending-task`, through the
+  Layer the root provides (`host/pending-tasks.ts`), and the live sample holds its
+  first fit from its own Mount (item 12).
 
 ## Order
 
@@ -280,7 +259,11 @@ change no module in common.
    _The cutover_ moves the state, every reader and every declaration together, in one
    pull request, the close order included, and deletes `dom/keyboard/register.ts`,
    `dispatch.ts`, `scopes.ts`, `control-keys.ts` and `close-requests.ts`, with the
-   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. The old register's
+   keyboard's part of `dom/layer-stack.ts` and `dom/focus-layers.ts`. Leaf's own layers
+   become the kit's `Dialog` and `Popover`. One Mount on each root, the document's and
+   each shadow root Leaf enrolls, hears the page's own layers and reports them to the
+   same provider, and `dom/layer-stack.ts`'s `showModal` and `showPopover` wrappers go
+   (the maintainer's 12 Dec choice, "Kept outside Effect UI"). The old register's
    declarations never feed the new fold: their closures would be read ahead of a press
    and looked up again at it, and the two readings can differ. An owner still outside
    Effect UI, a widget's imperative code included, declares through one scoped adapter
@@ -297,8 +280,7 @@ change no module in common.
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
    each focus move, or a second order for what closes next. Each would rebuild the
-   register this item removes. What observes popups and dialogs a page's own script
-   opens stays (`dom/layer-stack.ts`).
+   register this item removes.
 
    Each dialog the root draws belongs to the place it opened on: a committed move
    elsewhere ends the opening and the destination owns focus. Until the opening place's
@@ -353,11 +335,15 @@ change no module in common.
    newer input and still stand where it started; held news isn't released by a focus
    Leaf merely restores. Retires `held-news.ts`'s release race, `keepAcross`, `holdFocus`,
    `SeatFlush` and `dom/focus.ts`'s reader sets and suppression counters.
-   A completion compares an input count a root-hosted provider keeps, in place of the
-   closure `retainUserIntent` returns (`dom/user-intent.ts:55`), and the news a card
-   holds back lives in its Model (`HeldNews#shown` goes). The runtime's readers of the
-   document-input fan-out (`base/document-inputs.ts`'s `observe`) take those events in
-   Subscriptions (`07_browser/20_document-events.ts`), leaving prepaint its only reader.
+   A completion compares an input count the root's input Layer keeps ("Kept outside
+   Effect UI"), in place of the closure `retainUserIntent` returns
+   (`dom/user-intent.ts:55`), and the news a card holds back lives in its Model
+   (`HeldNews#shown` goes). The runtime's readers of the document-input fan-out
+   (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
+   (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
+   which a Subscription's payload doesn't carry, listens natively from its own Mount:
+   the press record `dom/focus.ts` starts (`dom/press.ts`), and the stop of a glide a
+   scroll input aims at (`dom/scrolling.ts`).
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
@@ -384,19 +370,27 @@ change no module in common.
     `host/sample-child.ts`'s `commands` as a root Subscription on the sample port's
     messages (`07_browser/20_document-events.ts`) once item 8 opens a thread from state.
     The panel's stored choices (`state/storage.ts`'s `userChoice`) become shared atoms
-    their writer sets, which retires the `lf-stored` event.
+    over the root's `KeyValueStore` Layer that their writer sets, which retires the
+    `lf-stored` event. The panel's field, whose release hands selected words to the
+    comment box, cancels the click a touch tap's release then owes from a document
+    listener its own Mount holds (`claimReleaseClick`, `dom/press.ts`), so the click
+    doesn't land on the control the release uncovered.
     A click that continues a run presses no control the panel drew since the run began.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`), margin bars,
     floating placement (`annotation-overlay/floating.ts`,
-    `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks), and key
+    `preview-placement.ts`, `panel/page-geometry.ts`'s injected callbacks,
+    `dom/css-anchors.ts`), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
     to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. _Test first:_ a window resize places chrome in the same frame;
+    surfaces. The view that draws an author's code block draws its Copy, and
+    `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
+    `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's 12 Dec choice, "Kept
+    outside Effect UI"). _Test first:_ a window resize places chrome in the same frame;
     badge and legend work stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer:
     `base/presentation.ts` (with the `Effect.runCallback` at its edge that runs a
@@ -412,10 +406,17 @@ change no module in common.
     the check waits on it. The frame and resize
     counting and `holdRendering` go. A
     whole-page wait whose removal would change what the user sees goes to the maintainer
-    with a before and after. Static export keeps waiting for a foreign element's drawing
-    (`pending-task`). Leaf publishes new bound data at once and sets the page's
-    data-version mark only once every widget whose tag declares inputs has finished its
-    outstanding work, tasks included. Withdrawing either wait is the maintainer's call.
+    with a before and after. Static export keeps waiting on drawing a producer announces
+    with `pending-task` (the maintainer's 12 Dec choice, "Kept outside Effect UI"),
+    through the Layer the root provides (`host/pending-tasks.ts`), moved off the stages
+    and `holdRendering` this item retires. The live sample holds its first fit
+    from its own Mount (`lf-sample.ts`), in place of the `pending-task` event
+    `mountSample` dispatches from its frame and the Effect it runs by hand
+    (`widget-api.ts`). The dressing pass after head scripts goes
+    (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
+    itself. Leaf publishes new bound data at once and sets the page's data-version mark
+    only once every widget whose tag declares inputs has finished its outstanding work,
+    tasks included. Withdrawing that wait is the maintainer's call.
     Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
     launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
@@ -428,7 +429,10 @@ change no module in common.
     (`host/since-seen.ts`) and revision activation share its owner. Its fetches, the
     comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
     which thread messages also load, item 8), become Effects over the entry's
-    `HttpClient` then. With the return notice and held news (item 7) in components,
+    `HttpClient` then. Revision activation reads the page's source and sets
+    `pageSourceAtom` from that owner (`features/version.ts`), and hands the matcher's
+    `drawnAnew` (`records/source-revision.ts`) the widget metadata it reads with
+    `readAtom`. With the return notice and held news (item 7) in components,
     reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
     shared with the components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
@@ -452,7 +456,11 @@ change no module in common.
     the page's draft, recorded with their line breaks as the reader types. A revision
     that would overwrite active writing waits, through `records/leaf-root.ts`'s
     `retains` check; other revisions apply at once. Leaf names no field by `name` across
-    documents, replays no rich markup and keeps no caret encoding of its own. The rest
+    documents, replays no rich markup and keeps no caret encoding of its own. The
+    controls the user changed and the fields that held a password
+    (`base/document-inputs.ts`'s `changed`, `changedGroups` and `secrets`) move into the
+    root's input Layer with their readers, the carry of typed words and the interaction
+    log, and `entered` goes with history's traversal restore. The rest
     of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
     what only it keeps: an inner scroller's or bounded region's place, an open popover,
@@ -466,15 +474,20 @@ change no module in common.
     the transition and input listeners, the press listeners and the region ids they
     keep), which become state a root-hosted provider keeps once their readers (reading
     keys, continuity, landing, the margin) read it in components; the `watchArrivals`
-    callers `records/native-content.ts` (links and folds a widget draws) and
+    callers `records/native-content.ts` (links, folds and spoken prefixes a widget
+    draws) and
     `dom/root-headers.ts`, which retire as each package's view draws those marks and
     holds its header from a Mount, after item 15. `dom/scrolling.ts`'s `watchLayout`
     keeps its `watchOwner` release, which hears a box leave the document between
     scrolls: it follows any box the reader scrolls, which no view need hold, and the
     release makes a box that leaves and returns a fresh one, so the reader's first
-    scroll in it is theirs and the reading place they hold stays where they scrolled. Reach's one
-    watch, for the `lf-scroll` and `data-lf-scroll` marks on markup no view draws, stays
-    in `dom/reach.ts` as enhancement of markup Leaf didn't draw (the ideal's edges).
+    scroll in it is theirs and the reading place they hold stays where they scrolled.
+    Reach's one watch (`dom/reach.ts`) goes: each view that draws a scroll surface holds
+    it from its own Mount, as `asReadingRegion` does, the authored tree for the page's
+    `lf-scroll` class and a package for a `data-lf-scroll` box its dependency builds.
+    Markup a page script writes gets no sticky-header slots or continuation paint, since
+    Leaf serves what its views draw (the maintainer's 12 Dec choice, "Kept outside
+    Effect UI").
     `makeSeatLayer`'s `let bound` and the `frameFor` callers in `packages/` are
     item 15's. _Test first:_ words drawn from data name the snapshot
     they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
@@ -483,7 +496,11 @@ change no module in common.
     `packages/` and `browser/widgets/lf-suggestion.ts`, and the widget-to-Leaf channels
     that copy functions onto hosts or name an element in an event, as `lf-walk` names
     the stop `records/walk-position.ts` watches (`watchOwner`), which step B below
-    replaces. The maintainer chose (11 Dec) the most idiomatic
+    replaces. Each widget draws its own Copy control and spoken prefix in its view, so
+    `data-lf-copy`, `lfCopy`, `lfBar` and `data-lf-quiet` leave the package interface
+    (`extending-leaf.md`), and the page-wide watchers that draw from them go with items
+    11 and 14 (the maintainer's 12 Dec choice, "Kept outside Effect UI"). The maintainer
+    chose (11 Dec) the most idiomatic
     form for a widget's `<tag>`: each widget draws `<tag>` as the root of the
     `Component.lazy` child that `drawElement` places (`readings/authored-tree.ts`), with
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase

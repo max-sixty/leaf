@@ -514,18 +514,20 @@ def wheel_into_stale_band(tab: Tab) -> None:
 
 
 # The paragraphs after a section's first, which no thread quotes, the middle one of
-# which a page script rewrites (`write_words`).
+# which a page script rewrites (`write_words`) into a counter whose words start with the
+# letter `passage_comment`'s quotes end with, so the words a quote could run on from
+# reach past the paragraph.
 SECOND_PROSE = "section[id] > p + p"
 WRITE = f"""sample => {{
     const paragraphs = document.querySelectorAll("{SECOND_PROSE}");
     const prose = paragraphs[paragraphs.length >> 1];
-    prose.firstChild.data = `Another paragraph, rewritten ${{sample}} times, with a `;
+    prose.firstChild.data = `, ${{sample}} events, with a `;
 }}"""
 
 
 def write_words(tab: Tab) -> float:
-    """A page script rewrites words in the middle of the page that no thread quotes,
-    as a widget redrawing a counter does, with nothing reading where threads stand
+    """A page script rewrites a counter in the middle of the page that no thread
+    quotes, as a widget redrawing one does, with nothing reading where threads stand
     after it."""
     started = time.time() * 1000
     tab.page.evaluate(WRITE, tab.sample)

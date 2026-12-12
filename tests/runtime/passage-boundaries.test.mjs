@@ -38,10 +38,9 @@ import {
   says,
   segmentsIn,
   settledAway,
-  trackQuotes,
 } from "/runtime/readings/passages.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
-import { hearQuotes } from "./heard-quotes.mjs";
+import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
 import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";

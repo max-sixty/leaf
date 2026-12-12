@@ -25,10 +25,9 @@ import {
   readingParts,
   says,
   segmentsIn,
-  trackQuotes,
 } from "/runtime/readings/passages.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
-import { hearQuotes } from "./heard-quotes.mjs";
+import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let generation = 0;
 // A vocabulary no reading has been read against, which forgets every kept piece. With

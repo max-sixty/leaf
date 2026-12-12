@@ -1,9 +1,13 @@
-/* The quotes the page's walk tells each change moved (readings/passages.js,
-   `WordsChange`, `quotes`), heard as a Layer of the document hears them, for a test of
-   the index of quotes (readings/quote-search.js, `told`). */
+/* The page's walk's index of quotes for a test of it (readings/quote-search.js): the
+   quotes it keeps, and those each change the walk tells moved (readings/passages.js,
+   `WordsChange`, `quotes`), heard as a Layer of the document hears them. */
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { drainReading, PageWalk } from "/runtime/readings/passages.js";
+
+/** Keep the index of quotes for `quotes`, as anchor placement does as it places its
+ *  threads (`trackQuotes`). @param {Iterable<string>} quotes */
+export const trackQuotes = (quotes) => getService(PageWalk).quotes.trackQuotes(quotes);
 
 /** Hear the walk's changes until `close`; `take` drains the walk and returns the
  *  quotes told moved since it was last called, in the order first told. */

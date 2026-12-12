@@ -46,8 +46,8 @@ import { settlementsWith } from "../../readings/passages.js";
 import { alike, draftAnchor, draftsAtom, replyContext } from "../drafts.js";
 import { threadKey } from "../../state/thread/model.js";
 import {
-  anchorPlacement,
   hearPlacements,
+  placeThreads,
   type PlacementReading,
   type ThreadDraft,
 } from "./anchor-placement.js";
@@ -241,7 +241,7 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = anchorPlacement.read({
+        const anchors = placeThreads({
           threads,
           draft,
           actionAnchor: reading.actionAnchor,

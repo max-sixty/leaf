@@ -221,13 +221,6 @@ function lettersBefore(raw: string, at: number, count: number) {
   for (let seen = 0; i > 0 && seen < count;) if (!gapAt(raw, --i)) seen += 1;
   return i;
 }
-// How many letters of raw stand before `at`.
-function lettersTo(raw: string, at: number) {
-  let seen = 0;
-  for (let i = 0; i < at; i++) if (!gapAt(raw, i)) seen += 1;
-  return seen;
-}
-
 // The copy of a quote whose letters start at letter `s` of a run spelled from the
 // reading, where the reading parts them as the quote does: whatever parts each letter
 // from the one before (nothing, an edge or whitespace) is held to the quote's space or
@@ -332,29 +325,6 @@ function runAutomaton<E>(
   }
 }
 
-// How many of a run's last code units an automaton's strings begin with, the most of
-// any of them: the depth of the state the run ends in.
-function endDepth<E>(
-  { edges, fail, depth }: Automaton<E>,
-  length: number,
-  codeAt: (t: number) => number,
-) {
-  let state = 0;
-  for (let t = 0; t < length; t++) {
-    const unit = codeAt(t);
-    for (;;) {
-      const next = edges.get(edgeKey(state, unit));
-      if (next !== undefined) {
-        state = next;
-        break;
-      }
-      if (state === 0) break;
-      state = fail[state] as number;
-    }
-  }
-  return depth[state] as number;
-}
-
 // Every place each of `strings` starts in `text`, copies that overlap included, with the
 // entry it came with, each string's in order. A few strings are each found by the
 // platform's string search, which in the 3.3 million letters of a 4 MB text document
@@ -414,7 +384,6 @@ const widestOf = (entries: Iterable<QuoteEntry>) => {
 // Quotes searched for together (`scan`): each spelling with its entry, the widest of
 // them, and the automaton over them, made where first needed unless one is handed in.
 type Searched = {
-  readonly entries: readonly QuoteEntry[];
   readonly spellings: readonly (readonly [string, QuoteEntry])[];
   readonly widest: number;
   readonly automaton: () => Automaton<QuoteEntry>;
@@ -426,7 +395,6 @@ function searched(
   const spellings = spellingsOf(entries);
   let made: Automaton<QuoteEntry> | null = null;
   return {
-    entries,
     spellings,
     widest: widestOf(entries),
     automaton: automaton ?? (() => (made ??= automatonOf(spellings))),
@@ -550,36 +518,35 @@ type PieceIndex<S extends RawSegment> = {
 };
 
 /** Where a change to the page's words landed, as the walk tells the index of quotes
- * (`told`): the text nodes it wrote or took out (`written`), the nodes it changed in
- * place, each a text node it wrote, an element whose children came or went or one whose
- * marks move what is read, none of them under another (`at`), or null where it changed
- * how the whole page reads, as the vocabulary does; and the elements whose own id
- * changed (`renamed`). */
-export type Landing = {
+ * (`told`): the text nodes it wrote or took out (`written`); where in the walk's order it
+ * changed what is read (`regions`, which the walk reads, `QuoteIndexHost.around`), or
+ * null where it changed how the whole page reads, as the vocabulary does; and the
+ * elements whose own id changed (`renamed`). */
+export type Landing<R> = {
   readonly written: ReadonlySet<Node>;
-  readonly at: ReadonlySet<Node> | null;
+  readonly regions: readonly R[] | null;
   readonly renamed: ReadonlySet<Element>;
 };
-/** A reading around where a change landed, and the raw span of what stands where it
- * landed, empty where nothing does now. */
+/** The words around where a change landed, as one reading, and the raw span of the
+ * words that stand where it landed, empty where it only took words out. */
 export type Around<S extends RawSegment> = {
   reading: SearchableReading<S>;
   from: number;
   to: number;
 };
 
-type QuoteIndexHost<S extends RawSegment> = {
+type QuoteIndexHost<S extends RawSegment, R> = {
   pieceKey: (reading: SearchableReading<S>) => Element | undefined;
   pieceReading: (key: Element) => SearchableReading<S> | null;
   current: (reading: SearchableReading<S>, key: Element) => boolean;
   holdsSlot: (node: Node) => boolean;
   /** Whether the element piece `key` is of still stands in the page's reading. */
   stands: (key: Element) => boolean;
-  /** The pieces among those `kept` names whose readings hold `node`. */
-  piecesOver: (node: Node, kept: (key: Element) => boolean) => Iterable<Element>;
-  /** The readings of what stands around `node` inside piece `key`, nearest first, each
-   *  holding the one before, and short of the piece itself. */
-  around: (node: Node, key: Element) => Iterable<Around<S>>;
+  /** The pieces among those `kept` names whose readings hold `region`. */
+  piecesOver: (region: R, kept: (key: Element) => boolean) => Iterable<Element>;
+  /** The words of `region` in piece `key`'s reading and `reach` letters of its words on
+   *  each side, or what the piece holds where it ends sooner. */
+  around: (region: R, key: Element, reach: number) => Around<S>;
 };
 
 const NOTHING = new Set<Node>();
@@ -594,38 +561,31 @@ const NOTHING = new Set<Node>();
 //
 // The walk tells the index where each change to the page's words landed (`told`), and
 // the index answers with the kept quotes it moved, carrying only the pieces it touched.
-// A change touches a piece where a copy of a kept quote, or the words a resolution read
-// beside one (`near`), stands in a text node it wrote, took out or stands among
-// (`heldNodes`), or where the block around it now holds a copy over what changed
-// (`lands`), as a widget putting words back a task after it took them out does. What
-// stands around the block is read only where a copy over the change could reach past
-// it, as where the block's last letters begin a kept quote (`crosses`), and a change
-// read out to the piece's own edge counts as touched. A change that touches no piece
-// moves no copy and no `near`, so the index keeps the reading it last carried to, and
-// the next carry, by a change that touches the piece or a search that asks it, spans
-// every change since. A change elsewhere, as a counter a widget redraws each frame,
-// reads only its block.
-export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) {
+// The walk reads the words of where a change landed and the widest kept quote's worth of
+// letters on each side of it, in its own order (`host.around`). A change touches a
+// piece where a copy of a kept quote, or the words a resolution read beside one
+// (`near`), stands in a text node it wrote, took out or stands in now; where one stood
+// across it, as both the words before it and after it that the piece read before hold
+// one (`heldNodes`); or where those words now hold a copy over it (`lands`), as a widget
+// putting words back a task after it took them out makes. A change that touches no
+// piece moves no copy and no `near`, so the index keeps the reading it last carried to,
+// and the next carry, by a change that touches the piece or a search that asks it,
+// spans every change since. A change elsewhere, as a counter a widget redraws each
+// frame, reads its own words and the widest quote's worth on each side.
+export function createQuoteIndex<S extends RawSegment, R>(host: QuoteIndexHost<S, R>) {
   const index = {
     quotes: new Set<string>(),
     // By the element each reading is of (`pieceKey`).
     pieces: new Map<Element, PieceIndex<S>>(),
   };
-  // The kept quotes, spelled for every change's search (`lands`), the widest of them,
-  // which is as far as a copy over a change can reach past it, and an automaton over
-  // their spellings and one over each read backwards, which tells what ends a quote
-  // (`crosses`): made as the quotes the index keeps change (`trackQuotes`), so a change
-  // to the page builds none of them.
+  // The kept quotes, spelled for every change's search (`lands`), with the widest of
+  // them, which is as far as a copy over a change can reach past it, and the automaton
+  // over them: made as the quotes the index keeps change (`trackQuotes`), so a change to
+  // the page builds none of them.
   const spelledQuotes = (quotes: Iterable<string>) => {
     const entries = [...quotes].flatMap((quote) => quoteEntry(quote) ?? []);
-    const forwards = quotesAutomaton(entries);
-    const backwards = entries.map(
-      (entry) => [entry.spelling.split("").reverse().join(""), entry] as const,
-    );
-    return {
-      ...searched(entries, () => forwards),
-      backwards: automatonOf(backwards),
-    };
+    const automaton = quotesAutomaton(entries);
+    return searched(entries, () => automaton);
   };
   let kept = spelledQuotes([]);
   // Each text node a piece's copies of a kept quote stand in, or the words a resolution
@@ -788,56 +748,40 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
     }
   }
 
-  // Whether a change that landed at `node` touches piece `key`, asked of what stands
-  // around it, nearest first (`host.around`): whether a copy, or the words read beside
-  // one, stands in what stands there now, or across the place where nothing does now,
-  // in the words on both sides of it (`heldNodes`); or whether a copy of a kept quote
-  // now stands over it in those words. Where a copy over it could reach past what was
-  // read (`crosses`), what stands around that is asked in turn, and where only the
-  // piece itself is left, it is touched without a reading of it here.
-  function lands(node: Node, key: Element, nodes: Map<Node, Held>) {
-    const quotes = kept;
-    for (const { reading, from, to } of host.around(node, key)) {
-      const { raw, segments } = reading;
-      const first = firstPassing(segments, (s) => s.rawStart >= from);
-      if (from < to) {
-        for (let i = first; i < segments.length; i++) {
-          const segment = segments[i] as IndexedRawSegment<S>;
-          if (segment.rawStart >= to) break;
-          if (nodes.has(segment.node)) return true;
-        }
-      } else {
-        const before = nodes.get(segments[first - 1]?.node as Node)?.quotes;
-        const after = nodes.get(segments[first]?.node as Node)?.quotes;
-        if (before && after && [...before].some((quote) => after.has(quote)))
-          return true;
-      }
-      let over = false;
-      scan(reading, quotes, lettersBefore(raw, from, quotes.widest), to, (_, copy) => {
-        over ||= copy.to > from;
-      });
-      if (over) return true;
-      if (!crosses(raw, from, to)) return false;
+  // Whether a change that landed at `region` touches piece `key`, which last read
+  // `before` (`carry`), asked of the words around it as the walk reads them
+  // (`host.around`): whether a copy, or the words a resolution read beside one, stands
+  // in the words that stand there now (`heldNodes`); whether one stood across it, held
+  // in the words the piece read before that stand nearest it on both sides; or whether
+  // a copy of a kept quote now stands over it.
+  function lands(
+    region: R,
+    key: Element,
+    before: SearchableReading<S>,
+    nodes: Map<Node, Held>,
+  ) {
+    const { reading, from, to } = host.around(region, key, kept.widest);
+    const { raw, segments } = reading;
+    const first = firstPassing(segments, (s) => s.rawStart >= from);
+    let last = first;
+    for (; last < segments.length; last++) {
+      const segment = segments[last] as IndexedRawSegment<S>;
+      if (segment.rawStart >= to) break;
+      if (nodes.has(segment.node)) return true;
     }
-    return true;
-  }
-  // Whether a copy of a kept quote over raw[from..to) could reach past raw's start or
-  // end: whether the letters raw ends with begin a kept quote, from a letter at or before
-  // what changed ends, or the letters it starts with end one, past where what changed
-  // starts. A quote reads in letters alone here, whatever parts them.
-  function crosses(raw: string, from: number, to: number) {
-    const quotes = kept;
-    const { spelling } = spell(raw, 0, raw.length);
-    const length = spelling.length;
-    const reach = Math.min(length, quotes.widest);
-    const ending = endDepth(quotes.automaton(), reach, (t) =>
-      spelling.charCodeAt(length - reach + t),
-    );
-    if (ending > 0 && length - ending <= lettersTo(raw, to)) return true;
-    const starting = endDepth(quotes.backwards, reach, (t) =>
-      spelling.charCodeAt(reach - 1 - t),
-    );
-    return starting > 0 && starting >= lettersTo(raw, from);
+    const read = (at: number) => before.positions.has((segments[at] as S).node);
+    let previous = first - 1;
+    while (previous >= 0 && !read(previous)) previous -= 1;
+    let next = last;
+    while (next < segments.length && !read(next)) next += 1;
+    const ahead = nodes.get(segments[previous]?.node as Node)?.quotes;
+    const behind = nodes.get(segments[next]?.node as Node)?.quotes;
+    if (ahead && behind && [...ahead].some((quote) => behind.has(quote))) return true;
+    let over = false;
+    scan(reading, kept, lettersBefore(raw, from, kept.widest), to, (_, copy) => {
+      over ||= copy.to > from;
+    });
+    return over;
   }
 
   // The kept quotes a change to the page moved (`Landing`): those whose copies, or the
@@ -845,19 +789,21 @@ export function createQuoteIndex<S extends RawSegment>(host: QuoteIndexHost<S>) 
   // carried to the page as it reads now (`carry`), placed or not; those a piece no
   // longer read held copies of; and those with a copy standing under an element whose
   // own id changed, whose place that may move.
-  function told({ written, at, renamed }: Landing) {
+  function told({ written, regions, renamed }: Landing<R>) {
     const quotes = new Set<string>();
     if (!index.pieces.size) return quotes;
     const nodes = heldNodes();
     const touched = new Set<Element>();
-    if (!at) for (const key of index.pieces.keys()) touched.add(key);
+    if (!regions) for (const key of index.pieces.keys()) touched.add(key);
     else {
       for (const node of written)
         for (const key of nodes.get(node)?.pieces ?? []) touched.add(key);
       const open = (key: Element) => index.pieces.has(key) && !touched.has(key);
-      for (const node of at)
-        for (const key of host.piecesOver(node, open))
-          if (lands(node, key, nodes)) touched.add(key);
+      for (const region of regions)
+        for (const key of host.piecesOver(region, open)) {
+          const piece = index.pieces.get(key) as PieceIndex<S>;
+          if (lands(region, key, piece.reading, nodes)) touched.add(key);
+        }
     }
     for (const element of renamed)
       for (const [node, { quotes: there }] of nodes)

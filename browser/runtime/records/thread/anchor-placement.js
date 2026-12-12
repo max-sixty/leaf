@@ -218,7 +218,6 @@ function createAnchorPlacement(
   // name and by each section, the draft's anchor among them (`DRAFT`); and the threads
   // placed again that placement has yet to tell.
   let threads                    = [];
-  let byId = new Map                ();
   let savedAnchors = new Map                ();
   let byQuote = new Map                     ();
   let bySection = new Map                     ();
@@ -288,7 +287,6 @@ function createAnchorPlacement(
     // reading as `placed` until the next read, not from a later publication.
     names = threadNames(all);
     threads = all;
-    byId = new Map(all.map((thread) => [thread.id, thread]));
     savedAnchors = new Map(
       saved.map(({ context, anchor }) => [SAVED + context, anchor]),
     );
@@ -374,7 +372,7 @@ function createAnchorPlacement(
           unheard.add(DRAFT);
         continue;
       }
-      const anchor = byId.get(id)?.anchor ?? savedAnchors.get(id);
+      const anchor = names.get(id)?.anchor ?? savedAnchors.get(id);
       if (!anchor) continue;
       const was = placed.get(id);
       const placement = place(anchor, was, !anchor.quote, pass);
@@ -425,7 +423,7 @@ function createAnchorPlacement(
       get(pendingMoved);
       return pendingPlaced;
     },
-    tracks: (id        ) => byId.has(names.get(id)?.id ?? id),
+    tracks: (id        ) => names.has(id),
   });
 }
 
@@ -442,8 +440,8 @@ function createAnchorPlacement(
 /** Where each thread, saved draft and the comment box's anchor stands, for one document:
  *  a scoped Layer of the document's services, built over its walk (`PageWalk`), which it
  *  hears for as long as the document stands. A failure to place one change is reported
- *  and the next is heard. Code outside Effect reaches it through `anchorPlacement`,
- *  which looks it up in the document's context. */
+ *  and the next is heard. Code outside Effect reaches it through the functions below,
+ *  which look it up in the document's context. */
 export class AnchorPlacement extends Context.Service
 
 
@@ -486,14 +484,19 @@ export const hearPlacements = (what        , hear                          ) =>
 // document's context. A Layer or Mount takes it with `yield* AnchorPlacement`.
 const placement = () => getService(AnchorPlacement);
 
-/** Placement's reads and its thread pass's `read`, for code outside Effect. */
-export const anchorPlacement = Object.freeze({
-  read: (...args                                            ) =>
-    placement().read(...args),
-  followPlacements: (get          ) => placement().followPlacements(get),
-  placedAt: (get          , id                           ) =>
-    placement().placedAt(get, id),
-  savedAt: (get          , context        ) => placement().savedAt(get, context),
-  pendingAt: (get          ) => placement().pendingAt(get),
-  tracks: (id        ) => placement().tracks(id),
-});
+/** Every anchor placed as the page stands now, for the thread pass to paint
+ *  (`AnchorPlacementService["read"]`). */
+export const placeThreads = (input                                               ) =>
+  placement().read(input);
+/** Where a thread stands, by its id or a name it goes by, read through `get`. */
+export const placedThread = (get          , id                           ) =>
+  placement().placedAt(get, id);
+/** Where the saved comment draft with this context stands, read through `get`. */
+export const savedDraftPlace = (get          , context        ) =>
+  placement().savedAt(get, context);
+/** Where the comment box's anchor stands, read through `get`. */
+export const pendingPlacement = (get          ) => placement().pendingAt(get);
+/** A count a reading of every placement follows (`followPlacements`). */
+export const followPlacements = (get          ) => placement().followPlacements(get);
+/** Whether the last placement placed the thread with this id or name. */
+export const placesThread = (id        ) => placement().tracks(id);

@@ -209,3 +209,49 @@ test("a declaration that can't be read is refused, with what to change", () => {
     "a.copy is last for a key other than Escape",
   );
 });
+
+test("Escape takes the places beside the user in one order, the page's last", () => {
+  /** @param {string} scope @param {string} stands */
+  const step = (scope, stands) => ({
+    ...around(scope, [row(`${scope.replace(" ", "-")}.close`, ["Escape"])]),
+    stands,
+  });
+  const closes = (/** @type {any[]} */ scopes) =>
+    read(at([null]), scopes).closes?.command ?? null;
+  const panel = step("panel", "open");
+  const draw = step("draw mode", "page");
+  const selection = step("selection", "page");
+  const foot = step("page", "page");
+  assert.equal(closes([foot, draw, panel, selection]), "selection.close");
+  assert.equal(closes([foot, draw, panel]), "panel.close");
+  assert.equal(closes([foot, draw]), "draw-mode.close");
+  assert.equal(closes([foot]), "page.close");
+  // A surface the user is in closes before any place.
+  const inPanel = read(at(["panel"]), [foot, selection, panel]).closes?.command;
+  assert.equal(inPanel, "panel.close");
+});
+
+test("a mode keeps its keys from the page's while it can't run them", () => {
+  const draw = {
+    ...around("draw mode", [row("draw.undo", ["z"], { does: "unavailable" })]),
+    stands: "page",
+  };
+  const undo = page(row("history.undo", ["z"]));
+  assert.deepEqual(runs(read(at([null]), [undo, draw])), {});
+  assert.deepEqual(runs(read(at([null]), [undo])), { z: "history.undo" });
+});
+
+test("a scope that claims every key names what a printed key no row binds asks for", () => {
+  const goTo = {
+    ...around(
+      "go to",
+      [row("go.threads", ["Shift+t"]), row("go.miss", [], { misses: true })],
+      { claims: "all" },
+    ),
+    stands: "over",
+  };
+  const reading = read(at([null]), [goTo, shared]);
+  assert.deepEqual(reading.misses, { scope: "go to", command: "go.miss" });
+  assert.equal(runs(reading).t, undefined);
+  assert.equal(read(at([null]), [shared]).misses, null);
+});

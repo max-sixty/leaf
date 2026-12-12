@@ -148,9 +148,20 @@ const shortcuts = (bindings: readonly KeyBinding[]) =>
       }),
     );
 
+// A printed key, as a binding names it, for the command that takes misses: a letter in its
+// lower case with the Shift that made it, any other character as it is.
+const printed = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
+  if ([...key].length !== 1 || ctrl || meta || alt) return null;
+  const letter = key.toLowerCase() !== key.toUpperCase();
+  return letter ? `${shift ? "Shift+" : ""}${key.toLowerCase()}` : key;
+};
+
 const KeyListener = Html.component({
   name: "KeyListener",
-  props: Schema.Struct({ bindings: Schema.Array(KeyBinding) }),
+  props: Schema.Struct({
+    bindings: Schema.Array(KeyBinding),
+    misses: Schema.NullOr(KeyAddress),
+  }),
   model: Schema.Null,
   message: ListenerMessage,
 }).make({
@@ -160,15 +171,25 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings } }) => [
-    HtmlSubscription.onDocument(
-      "keydown",
-      HtmlKeyboard.shortcuts(shortcuts(bindings)),
-      {
-        preventDefault: true,
-      },
-    ),
-  ],
+  subscriptions: ({ props: { bindings, misses } }) => {
+    const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
+    return [
+      HtmlSubscription.onDocument(
+        "keydown",
+        (press) => {
+          const bound = table(press);
+          if (bound || !misses || press.defaultPrevented || press.composing)
+            return bound;
+          const binding = printed(press);
+          if (!binding) return undefined;
+          return press.repeat
+            ? ListenerMessage.HeldKey()
+            : ListenerMessage.PressedKey({ binding, to: misses });
+        },
+        { preventDefault: true },
+      ),
+    ];
+  },
   view: (h) => contents(h, []),
 });
 const hearing = (events: HtmlSubscription.GlobalEvents) =>
@@ -263,16 +284,16 @@ export const Keys = Html.component({
   },
   view: (h) => {
     const { input, reading } = h.reads.keyboard;
-    const { bindings, closes } = reading;
+    const { bindings, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
       TakingListener(h, {
         key: "keys",
-        props: { bindings: bindings.filter(({ native }) => !native) },
+        props: { bindings: bindings.filter(({ native }) => !native), misses },
       }),
       NativeListener(h, {
         key: "native",
-        props: { bindings: bindings.filter(({ native }) => native) },
+        props: { bindings: bindings.filter(({ native }) => native), misses: null },
       }),
       closes && CloseRequests(h, { key: "closes", props: { closes, layers } }),
     ]);

@@ -56,6 +56,9 @@ export const KeyRow = Schema.Struct({
   everywhere: Schema.optional(Schema.Boolean),
   // `?` lists it for its keys alone, and doesn't run it, or leaves it out.
   listed: Schema.optional(Schema.Literals(["keys", "never"])),
+  // In a scope that claims every key, it runs for a printed key no row of the scope
+  // binds, as Go-to says that no target answers the letter.
+  misses: Schema.optional(Schema.Boolean),
   // The command whose press opens the scope where `binding` runs this one, as `g` opens
   // Go-to's for `g T`, for a command no key of its own reaches.
   through: Schema.optional(
@@ -64,9 +67,33 @@ export const KeyRow = Schema.Struct({
 });
 
 
-/** The scopes no element around the user decides the order of: what stands over them,
- *  what stands open beside them, and what the page answers, innermost first. */
-const PLACES = ["preview", "hint", "panel", "page"]         ;
+/** The scopes no element around the user decides the order of, innermost first: the modes
+ *  that stand over whatever the user is in, then what stands beside them, ending with the
+ *  page's own. This is the one order of what closes next and of which mode answers a key:
+ *  a surface the user is in closes before any of these, and the page's step comes after
+ *  every surface has had its turn. */
+const PLACES = [
+  // Over the user.
+  "preview",
+  "hint",
+  "go to",
+  "response options",
+  "reactions",
+  "page search",
+  "target picker",
+  "region capture",
+  // Beside them.
+  "card",
+  "composer",
+  "selection",
+  "change card",
+  "margin options",
+  "panel",
+  "draw mode",
+  "design mode",
+  "comparison mode",
+  "page",
+]         ;
 const Place = Schema.Literals(PLACES);
 
 const scopeFields = {
@@ -109,6 +136,10 @@ export function checkedScope(scope          )           {
     commands.add(row.command);
     if (row.last && row.keys.some((key) => key !== "Escape"))
       throw new Error(`leaf: ${row.command} is last for a key other than Escape`);
+    if (row.misses && scope.claims !== "all")
+      throw new Error(
+        `leaf: ${row.command} takes misses in a scope that claims no key`,
+      );
     for (const key of row.keys) {
       const canonical = canonicalBinding(key);
       if (key !== canonical)
@@ -201,6 +232,8 @@ export const KeyReading = Schema.Struct({
   commands: Schema.Array(KeyCommand),
   // What Escape and a close request do next, or null where they are the browser's.
   closes: Schema.NullOr(KeyAddress),
+  // What a printed key no binding runs asks for, where a scope claims every key.
+  misses: Schema.NullOr(KeyAddress),
 });
 
 
@@ -237,14 +270,19 @@ const placed = (
 
 
 
+
+
+
+
 // The steps a key is read through, innermost first.
 function stepsOf({ location, scopes }          )         {
-  const offering = (from          , itself         , side = false)       => ({
+  const offering = (from          , itself         , placed = false)       => ({
     offers: from.rows
       .filter((row) => itself || !row.itself)
       .map((row) => ({ from, row })),
     claims: from.claims === "all",
-    side,
+    side: placed && from.scope === "page",
+    placed,
   });
   const named = (id        , itself         ) =>
     scopes
@@ -278,7 +316,7 @@ function closing({ location, scopes }          , steps                 )        
     ...location.around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
   ]);
   const order = [
-    ...steps.filter((step) => !("offers" in step && step.side)),
+    ...steps.filter((step) => !("offers" in step && step.placed)),
     ...placed(scopes, "open", "page")
       .filter(({ scope, stands }) => stands === "page" || !here.has(scope))
       .map((from) => ({
@@ -310,6 +348,7 @@ export function readKeys(input          , quick         )             {
   let presses                    = [];
   const controls                           = [];
   let claimed = false;
+  let misses               = null;
   for (const step of steps) {
     if ("control" in step) {
       controls.push(step.control);
@@ -346,7 +385,10 @@ export function readKeys(input          , quick         )             {
         offered.push({ offer, keys: reaches });
     }
     for (const binding of keeps) kept.add(binding);
-    if (step.claims) claimed = true;
+    if (step.claims && !claimed) {
+      claimed = true;
+      misses = step.offers.find(({ row }) => row.misses && row.does === "runs") ?? null;
+    }
   }
   const closes = closing(input, steps);
   const keyOf = (command        ) =>
@@ -397,5 +439,6 @@ export function readKeys(input          , quick         )             {
       ];
     }),
     closes: closes && addressOf(closes),
+    misses: misses && addressOf(misses),
   };
 }

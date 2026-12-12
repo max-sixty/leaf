@@ -52,6 +52,12 @@ const PAGE = {
     },
   ],
 };
+// What `?` lists where the keyboard read `input`, with quick shortcuts on and off.
+/** @param {any} input */
+const listed = (input) => ({
+  on: readKeys(input, true).commands,
+  off: readKeys(input, false).commands,
+});
 const ALIGN = { scope: "page", command: "page.align" };
 /** @param {object} [facts] @param {object} [read] */
 const opening = (facts = {}, read = {}) => ({
@@ -60,7 +66,7 @@ const opening = (facts = {}, read = {}) => ({
   ended: false,
   caret: null,
   notice: null,
-  standing: PAGE,
+  standing: listed(PAGE),
   held: null,
   returnTo: null,
   captured: {
@@ -223,7 +229,7 @@ test("a command picked for a thread runs there once its owner offers it again", 
       s.sent(KeyPresses, { _tag: "Pressed", to: RESOLVE, binding: null });
       s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
     },
-    { standing: onThread().input },
+    { standing: listed(onThread().input) },
   ));
 
 test("a command its thread no longer offers runs nothing, and the reference opens again", () =>
@@ -237,7 +243,7 @@ test("a command its thread no longer offers runs nothing, and the reference open
         s.send({ _tag: "Closed" }).expectExact(ReopenReference);
         s.resolve(ReopenReference, Component.noop);
       },
-      { standing: onThread().input },
+      { standing: listed(onThread().input) },
     ),
   ));
 

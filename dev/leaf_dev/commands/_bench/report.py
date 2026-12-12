@@ -201,26 +201,41 @@ def table(
     title: str,
     columns: list[tuple[str, dict[str, float]]],
     readings: Sequence[str],
-    fits: Sequence[tuple[str, dict[str, float | None], Container[str]]],
+    fits: Sequence[
+        tuple[str, dict[str, float | None], dict[str, float], Container[str]]
+    ],
 ) -> str:
     """Each of `readings` a line under its label, with its value in each of `columns`,
-    then its exponent in each of `fits`, marked `!` above its `limit` among the
-    readings that fit's arm read."""
+    then its exponent in each of `fits`, followed by its steepest function's where
+    that is steeper (`steepest`), and marked `!` where the steeper of the two is above
+    its `limit` among the readings that fit's arm read. A line under the table says
+    what a cell of two exponents holds."""
     width = max((len(label(reading)) for reading in readings), default=0) + 1
     lines = [
         title,
-        " " * width + "".join(f"{head:>11}" for head, *_ in [*columns, *fits]),
+        " " * width
+        + "".join(f"{head:>12}" for head, _ in columns)
+        + "".join(f"{head:>13}" for head, *_ in fits),
     ]
     for reading in readings:
         cells = [
-            f"{values[reading]:>11.1f}" if reading in values else f"{'-':>11}"
+            f"{values[reading]:>12.1f}" if reading in values else f"{'-':>12}"
             for _, values in columns
         ]
-        for _, slopes, read in fits:
-            slope = slopes.get(reading)
-            mark = "!" if slope is not None and slope > limit(reading, read) else " "
-            cells.append(f"{'-' if slope is None else f'{slope:.2f}':>10}{mark}")
+        for _, slopes, steeper, read in fits:
+            slope, function = slopes.get(reading), steeper.get(reading)
+            shown = "-" if slope is None else f"{slope:.2f}"
+            if function is not None:
+                shown += f" {function:.2f}"
+            grows = slope if function is None else function
+            mark = "!" if grows is not None and grows > limit(reading, read) else " "
+            cells.append(f"{shown:>12}{mark}")
         lines.append(f"{label(reading):<{width}}" + "".join(cells))
+    if any(steeper for _, _, steeper, _ in fits):
+        lines.append(
+            "  a cell of two exponents holds the reading's own, then its steepest "
+            "function's"
+        )
     return "\n".join(lines)
 
 
@@ -265,17 +280,24 @@ def function_fits(
     return fits
 
 
-def steepest(slopes: dict, fits: dict, measure: str) -> None:
-    """Raise each span's `measure` exponent in `slopes` to its steepest function's
-    in `fits` (`function_fits`), where that is steeper. A span's work grows as fast
-    as its steepest function's hottest block once the page is large enough for that
-    function to outweigh the rest: 49,000 blocks per section plus 175 per section
-    squared, which at 256 sections adds as much again, fits 1.3 over 32-256, and its
-    quadratic part 2.0."""
-    for span, rows in fits.items():
-        reading = f"{span} {measure}"
-        if rows and reading in slopes:
-            slopes[reading] = max(rows[0][0], slopes[reading] or rows[0][0])
+def steepest(slopes: dict, fits: dict, measure: str) -> dict[str, float]:
+    """The span's `measure` readings in `slopes` whose steepest function in `fits`
+    (`function_fits`) grows faster than the reading's own count, each with that
+    function's exponent. A span's work grows as fast as its steepest function's
+    hottest block once the page is large enough for that function to outweigh the
+    rest: 49,000 blocks per section plus 175 per section squared, which at 256
+    sections adds as much again, fits 1.3 over 32-256, and its quadratic part 2.0. So
+    the table marks the reading by the function's exponent and shows the reading's own
+    exponent before it (`table`). Where both arms run the same steepest function, the
+    function gives both arms the same exponent, and only the reading's own exponent
+    shows a raise in the rest of the span's work."""
+    return {
+        reading: rows[0][0]
+        for span, rows in fits.items()
+        if rows
+        and (reading := f"{span} {measure}") in slopes
+        and (slopes[reading] is None or rows[0][0] > slopes[reading])
+    }
 
 
 def echo_functions(title: str, fits: dict, measure: str, read: Container[str]):
@@ -296,9 +318,9 @@ def echo_functions(title: str, fits: dict, measure: str, read: Container[str]):
 def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool):
     """Echo one page's table, each reading's lowest over the rounds by size and arm,
     with each arm's exponents of its counts where there are sizes to fit, a span's
-    `blocks` at least its steepest function's (`steepest`), then the functions that
-    grow past their span's limit, what the readings leave out, and with `profile`
-    where the paint windows' time went."""
+    `blocks` followed by its steepest function's where that is steeper (`steepest`),
+    then the functions that grow past their span's limit, what the readings leave out,
+    and with `profile` where the paint windows' time went."""
     name, engine = records[0].page, records[0].engine
     sizes = sorted({r.size for r in records}, key=lambda n: n or 0)
     least = lowest(((r.size, r.arm), r.readings) for r in records)
@@ -348,8 +370,9 @@ def report(records: list[Record], arms: dict[str, Arm], run: Path, profile: bool
             for reading in counted
             if all(reading in least[n, arm] for n in sizes)
         }
-        steepest(slopes, functions[arm], "blocks")
-        fits.append(("exponent" if len(arms) == 1 else f"{arm} exp", slopes, seen[arm]))
+        head = "exponent" if len(arms) == 1 else f"{arm} exp"
+        steeper = steepest(slopes, functions[arm], "blocks")
+        fits.append((head, slopes, steeper, seen[arm]))
     rounds = 1 + max(r.round for r in records)
     title = f"{name} ({engine}), lowest of {rounds} rounds"
     click.echo(table(title, columns, readings, fits))

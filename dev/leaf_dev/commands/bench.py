@@ -62,11 +62,12 @@ three sizes or more, each count has an exponent, fitted from its growth across t
 sizes (`exponent`), and an exponent above the count's `limit` is marked `!`. A busy
 host slows the page but scarcely changes what it counts, so two runs make the same
 marks, and a time is a level for the reader, with no exponent. A span's script
-grows as fast as its steepest function once the page is large enough, so its
-`blocks` take that function's exponent where it is steeper (`steepest`), and the
-report names each function over the limit by its hottest block's runs at each size:
-a walk of one collection for each member of another, which the rest of the span's
-script hides at these sizes.
+grows as fast as its steepest function once the page is large enough. Where that
+function's exponent is steeper than the span's own, the span's `blocks` cell shows
+the span's exponent and then the function's, as in `0.48 2.25!`, and marks the
+function's (`steepest`). The report names each function over the limit by its
+hottest block's runs at each size: a walk of one collection for each member of
+another, which the rest of the span's script hides at these sizes.
 
 The work of an input the browser answers alone, such as a keystroke or a wheel step,
 and the requests and bytes an input causes shouldn't grow at all (`held`). Above

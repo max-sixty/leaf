@@ -451,7 +451,7 @@ def test_blurring_the_page_removes_live_key_hints_and_restores_them_on_focus(
     leaf_btn = frame.locator(".lf-fp-leaf")
     leaf_btn.hover()
     expect(panel_inner).to_have_css("opacity", "1")
-    preview = frame.locator("#lf-preview:popover-open")
+    preview = frame.locator(".lf-preview:popover-open")
     expect(preview).to_be_visible()
     expect(preview.locator("kbd.lf-key-badge")).to_have_count(0)
 

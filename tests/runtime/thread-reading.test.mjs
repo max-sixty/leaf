@@ -1593,7 +1593,7 @@ test("Copy gives an authored message's Markdown, its HTML included, after the pu
   adoptRegistry({ $layer: { generation: "authored-copy" } });
   const text = "Agent **words**\n\n<p>A <strong>captured</strong> answer.</p>";
   const source = agent("authored-copy", { kind: "comment", text, html: true });
-  const prepared = await prepareAuthoredMessage(source, source.id);
+  const prepared = prepareAuthoredMessage(source, source.id);
   const [thread] = readThreadRecords(
     [servedThread([source])],
     {
@@ -1616,7 +1616,7 @@ test("every surface drawing an authored message receives its shared SourceNodes"
   adoptRegistry({ $layer: { generation: "authored-multi-copy" } });
   const text = "<p>The multi-copy answer.</p>";
   const source = agent("multi-copy", { kind: "comment", text, html: true });
-  const prepared = await prepareAuthoredMessage(source, source.id);
+  const prepared = prepareAuthoredMessage(source, source.id);
   const [thread] = readThreadRecords(
     [servedThread([source])],
     {

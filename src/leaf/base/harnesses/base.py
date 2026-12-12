@@ -262,25 +262,12 @@ class Harness:
         """What the harness itself says about this session right now, or None where it
         says nothing a reader can take.
 
-        `{"state": "busy" | "waiting" | "idle", "since": <iso>, "command": bool | None}`:
-        `idle` once no turn runs, `waiting` while a turn holds a dialog open in the
-        session's own window, and `command` while no turn runs but a command the
-        session left running in the background still runs: False where the record
-        says none does, and None where its silence proves nothing. `since` is the
+        `{"state": "busy" | "waiting" | "idle", "since": <iso>}`: `idle` once no turn
+        runs, and `waiting` while a turn holds a dialog open in the session's own
+        window. `since` is the
         harness's own last change of the state, or later, which
         `activity.claimant_turn` weighs against the claim's turn stamps: the hooks
         write those, and so cannot see a turn end that runs no hook."""
-        return None
-
-    def background_runs(self, payload: dict) -> bool | None:
-        """Whether a background agent or command of this session's runs on past the
-        turn the hook `payload` ends, by the harness's word as the turn ends: True or
-        False where the harness says, None where it says nothing.
-
-        The session's run of work (`sessions.advance_turn`) reads None as none, so
-        it ends with the turn. Stop reads only False as none: there no start holds,
-        since no work goes on to carry it, and the turn is held once for its answer
-        (`activity.turn_obligations`)."""
         return None
 
     def session_name(self) -> str | None:
@@ -359,9 +346,3 @@ class EmbeddedHarness(Harness):
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "The harness holding this page starts its own turn for new input."
-
-    def background_runs(self, payload: dict) -> bool:
-        """The host's turn is the whole of the agent's work: App Server runs nothing
-        of the session's past it, and no later turn comes unless the page sends
-        input."""
-        return False

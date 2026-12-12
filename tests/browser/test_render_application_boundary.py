@@ -1942,7 +1942,9 @@ def test_package_thread_actions_share_core_admission_and_current_availability(
     # `composing.anchor` is frozen so a caller cannot mutate the live composer target.
     page.evaluate("""async () => {
       const { getService, ThreadActions } = await window.__lfCheckApi();
-      getService(ThreadActions).composeThread(document.querySelector('#actions'));
+      getService(ThreadActions).composeThread(
+        { id: 'actions', tag: 'lf-thread-actions', scope: { kind: 'page' } },
+      );
     }""")
     expect(page.locator(".lf-fab-input")).to_be_focused()
     isolation = page.evaluate("""async () => {

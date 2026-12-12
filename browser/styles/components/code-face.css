@@ -28,14 +28,15 @@ kbd:where(:not(.lf-key-badge)) {
  * (code.css). A line that fits keeps its columns. Each row a line wraps onto starts two
  * columns past the line's own indent, behind a muted ↪ (`readings/code-lines.ts`,
  * `marks.css` `[data-lf-pre-line]`); a block left as authored or read without the
- * runtime hangs wrapped rows two columns from the block's edge (`text-indent`).
+ * runtime hangs wrapped rows two columns from the block's edge (`text-indent`, at most
+ * the block's width, as `marks.css` says why).
  * Sideways only, `hidden` down: `visible` there computes to `auto` beside `auto`,
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-indent: 2ch hanging each-line;
+  text-indent: min(2ch, 100%) hanging each-line;
   overflow: auto hidden;
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   background: var(--lf-pre-bg);

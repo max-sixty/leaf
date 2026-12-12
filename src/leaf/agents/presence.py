@@ -413,9 +413,9 @@ def presence(page_dir: Path, events: list, *, process: bool = True) -> dict:
         # When that turn opened, and whether an open turn of this session's takes
         # new input before it ends (`Harness.turn_takes_input`).
         "turn_opened": claim["turn_opened"] if claim else None,
-        # When that session's current run of work began, which a start an earlier
-        # turn of its wrote holds within (`activity.start_holds`).
-        "working_since": claim["working_since"] if claim else None,
+        # When that session's current generation began, from which on a start of
+        # its holds (`activity.start_holds`).
+        "session_began": claim["session_began"] if claim else None,
         "turn_takes_input": bool(
             (harness := claim_harness(active)) and harness.turn_takes_input()
         ),

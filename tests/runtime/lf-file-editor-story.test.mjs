@@ -8,7 +8,6 @@ import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
 import {
   FileEditor,
   FileEditorMessage as Msg,
-  SayPreview,
   WaitForFile,
   draftsOf,
 } from "../../packages/file-editor/widgets/lf-file-editor.js";
@@ -42,7 +41,6 @@ test("a lost receipt is settled by a read before sending later typing", () =>
     story.keepPending(SaveFile).keepPending(WaitForFile);
     typed(later).fail(SaveFile, new Error("The response was lost."));
     story.resolve(Announce, Component.noop);
-    story.resolve(SayPreview, Component.noop);
     assert.deepEqual(draftsOf(story.model, props), {
       [binding]: { base, text: later, sent: submitted },
     });
@@ -55,7 +53,6 @@ test("a lost receipt is settled by a read before sending later typing", () =>
       .send(Msg.RetryPressed())
       .expectHas(ReadFile.make({ binding }))
       .resolve(ReadFile, written);
-    story.resolve(SayPreview, Component.noop);
     assert.deepEqual(story.model.open.base, written);
     assert.equal(story.model.open.latest, null);
     story.expectHas(
@@ -131,7 +128,6 @@ test("unsaved typed words survive every interleaving of reads, saves, conflicts 
       ],
       [WaitForFile, { success: (args) => [Msg.Waited(args)] }],
       [Announce, { success: () => [Component.noop] }],
-      [SayPreview, { success: () => [Component.noop] }],
     ],
     transition: ({ before, message, after }) => {
       // Because `external` conflicts on line 1 and `UseFile` is never sent, any

@@ -30,10 +30,20 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
-import { focusDestination } from "./dom/focus.js";
+import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { scrollBehavior } from "./dom/motion.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
+import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { TooltipReading } from "./lib/tooltip.js";
+import { drawnKeys } from "./readings/key-badges/command-hints.js";
+import { advertisesKeys, spell } from "./dom/keyboard/bindings.js";
+import {
+  commandBindingsNow,
+  controlKeys,
+  reachingNow,
+} from "./dom/keyboard/control-keys.js";
+import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
 import {
@@ -263,6 +273,8 @@ export const ChromeRoot = Html.component({
         referenceView(h, h.reads.reference),
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
+        LinkPreview(h, {}),
+        WordsPreview(h, {}),
       ),
 });
 
@@ -287,7 +299,36 @@ const LeafDocument = Html.component({
   view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
+// What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
+// control opens it, and so does focus a Tab put there; focus a command placed, or a
+// closing layer handed back, doesn't, and a pointer still where the user pressed points
+// at nothing new as focus comes back there, so it counts only where it moved since
+// (`recentPlaceInput`). Its keys are those that press the control now, and those of the
+// command it names (`data-lf-command`), less those its face or the hints beside it
+// already draw.
+const tooltipReadingLayer = Layer.succeed(TooltipReading, {
+  opens: (control) =>
+    control.matches(":hover") && recentPlaceInput() === "pointer"
+      ? Promise.resolve(true)
+      : steppedOnto(control),
+  keys: (control) => {
+    if (!advertisesKeys(readAtom)) return [];
+    const reaching = reachingNow();
+    const drawn = new Set([
+      ...drawnKeys(reaching, control),
+      ...[...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
+        key.textContent.trim(),
+      ),
+    ]);
+    const command = control.getAttribute("data-lf-command");
+    const named = command ? commandBindingsNow(command).map(spell) : [];
+    return [...controlKeys(reaching, control), ...(named.length ? [named] : [])].filter(
+      (steps) => !steps.every((key) => drawn.has(key)),
+    );
+  },
+});
 const coreFoundationLayer = Layer.mergeAll(
+  tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
   Presence.layer,

@@ -44,7 +44,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import {
-  indentColumns,
+  hangColumns,
   sourceCodeLanguage,
   syntax,
   tokenLines,
@@ -108,7 +108,7 @@ type Row =
       kind: "line";
       from: number;
       tokens: Lines[number];
-      indent: number;
+      hang: number;
       notes: number[];
     }
   | { kind: "elided"; from: number; to: number; notes: number[] };
@@ -143,8 +143,8 @@ export function rowsOf(
       add({ kind: "elided", from: last + 1, to: from - 1, notes });
     }
     const notes = byLine.get(from)?.map(({ index }) => index) ?? [];
-    const indent = indentColumns(tokens.map(({ text }) => text).join(""), 8);
-    add({ kind: "line", from, tokens, indent, notes });
+    const hang = hangColumns(tokens.map(({ text }) => text).join(""), 8);
+    add({ kind: "line", from, tokens, hang, notes });
     last = from;
   }
   // Where two ranges quote the same line, its note stands at the last copy.
@@ -344,7 +344,7 @@ function drawRow(
 ) {
   const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
-  const inset = !elided && row.indent ? `--lf-code-indent: ${row.indent}` : undefined;
+  const inset = elided ? undefined : `--lf-code-hang: ${row.hang}`;
   const span = h.span.attr("data-lf-address", addressOf(row));
   const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
@@ -531,9 +531,17 @@ export const Code = Html.component({
               .attr("data-lf-joined", "")
               .children(
                 hasNotesControl
-                  ? actionPress(h, "mark", "lf-code-notes-toggle", notesLabel, {
-                      action: notesShown ? "collapse-all" : "expand-all",
-                    }).on("click", Message.PressedNotes())
+                  ? actionPress(
+                      h,
+                      "mark",
+                      "lf-code-notes-toggle",
+                      notesLabel,
+                      {
+                        key: "notes",
+                        action: notesShown ? "collapse-all" : "expand-all",
+                      },
+                      (press) => press.on("click", Message.PressedNotes()),
+                    )
                   : null,
               )
           : null,

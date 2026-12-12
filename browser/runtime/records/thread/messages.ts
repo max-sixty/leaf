@@ -13,7 +13,9 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
-import type { Html } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { contents } from "../../lib/effect-helpers.js";
+import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
 import {
   renderAuthoredMarkdown,
@@ -21,7 +23,6 @@ import {
   renderedWords,
 } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
-import { getService } from "../../base/document-context.js";
 import {
   deleted,
   editable,
@@ -39,6 +40,7 @@ import {
 import { stageAuthoredStates } from "../projection/authored.js";
 import { stageWidgetDescriptors } from "../widget-descriptors.js";
 import {
+  RESOLVED,
   strongestWorkflow,
   threadAttention,
   threadWord,
@@ -65,7 +67,8 @@ import {
   setSourceIndex,
 } from "../../state/widget-output.js";
 import { disposeKeptScope } from "../../state/tab-store.js";
-import { agoAt, Presence } from "../../state/presence.js";
+import { ago } from "../../state/presence.js";
+import { clockTime } from "../../lib/clock-time.js";
 import { elementById, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
@@ -75,10 +78,10 @@ import {
 } from "../../readings/addressable-names.js";
 import { addressableWord, tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
-import { loadWidgetDependencies, warmWidgetModules } from "../widget-loader.js";
+import { warmWidgetModules } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
 import { putAwayDraftsAtom } from "../draft-editors.js";
-import { draftedThreads, threadStateAtom } from "./state.js";
+import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
@@ -91,7 +94,6 @@ import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { ThreadRecord } from "./workflow.js";
-import type { Draw, Preview } from "../../base/preview-declaration.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
@@ -283,16 +285,21 @@ const authorName = (message: {
 
 // The characters of a thread's name or a message's opening line a preview keeps,
 // which wrap within its width.
-export const PREVIEWED_LINE = 120;
+const PREVIEWED_LINE = 120;
 // The characters of a thread's name a preview listing several threads keeps of each,
 // and a thread card's own name keeps.
 export const LISTED_NAME = 60;
-// Where a thread stands, as its preview says it (`threadPreview`): its word
-// (`threadWord`) and the agent's line on the work in hand, what it holds unread,
-// whether it holds a draft the user put away, and how many messages it holds, each
-// said by whoever says it, less the part `said`, which what it describes already says.
-function threadStands(thread: ThreadRecord, said: Words | null, hasDraft: boolean) {
-  const agent = readAtom(agentAtom);
+// Where a thread stands, as a preview says it: its word (`threadWord`) and the agent's
+// line on the work in hand, what it holds unread, whether it holds a draft the user put
+// away, and how many messages it holds, each said by whoever says it, less the part
+// `said`, which what it describes already says.
+function threadStands(
+  get: AtomRead,
+  thread: ThreadRecord,
+  said: Words | null,
+  hasDraft: boolean,
+) {
+  const agent = get(agentAtom);
   const attention = threadAttention(thread, agent);
   const word = threadWord(thread, agent);
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
@@ -312,63 +319,128 @@ function threadStands(thread: ThreadRecord, said: Words | null, hasDraft: boolea
   };
 }
 
-/** What pointing at threads reads (annotations/preview.js), on a passage mark and on a margin entry
- * alike, from the reading every surface paints a thread from, as a name and lines of
- * detail. One thread is named as every surface names it (`threadName`), and its lines
- * say who wrote its last message and when, that message's opening line, and where the
- * thread stands: "Your turn · 1 unread · 5 messages". An untitled thread's name is its
- * opening words, so a thread whose last message is its first says them once. A target
- * holding several threads is named by their count, as the card a press opens lists
- * them, and lists each, its name and where it stands, which the preview owner fits to
- * the room its face stands in (annotations/preview-placement.js, `fit`), saying how many more past those:
- * a press still reaches them, as the card it opens steps through every thread, and on
- * a window too narrow for the card, the thread it opens in the panel goes back to the
- * panel's list of them, where each row previews its thread. A line in the user's turn
- * wears the turn's mark (`data-lf-turn`). Where the preview describes something that already says one
- * thread's word, as a margin entry's name does to the keyboard, `said` is that word,
- * which its line leaves out, so a screen reader hears it once. */
-export function threadPreview(
-  threads: readonly ThreadRecord[],
-  said: Words | null = null,
-): Preview | null {
+// The threads a preview lists before it counts the rest, which the card a press opens
+// steps through.
+const LISTED = 6;
+type ThreadLine = { turn: string | null; lead: string; words: Words };
+type ThreadsSaid = { name: string; lines: readonly (string | ThreadLine)[] };
+// What pointing at threads says, from the reading every surface paints a thread from, as
+// a name and lines. One thread is named as every surface names it (`threadName`), and
+// its lines say who wrote its last message and when, that message's opening line, and
+// where the thread stands: "Your turn · 1 unread · 5 messages". An untitled thread's
+// name is its opening words, so a thread whose last message is its first says them
+// once. Several are named by their count and listed, each its name and where it stands.
+function threadsSaid(
+  get: AtomRead,
+  names: readonly string[],
+  row: boolean,
+): ThreadsSaid | null {
+  const state = get(threadStateAtom);
+  const threads = names.flatMap((name) => threadNamed(name, state) ?? []);
   const [only] = threads;
   if (!only) return null;
-  const drafts = readAtom(putAwayDraftsAtom);
-  const drafted = drafts.length
-    ? draftedThreads(drafts, readAtom(threadStateAtom))
-    : null;
-  const standing =
-    ({ turn, words }: ReturnType<typeof threadStands>, lead: string = ""): Draw =>
-    (h) =>
-      h.span
-        .attr("data-lf-turn", turn ?? undefined)
-        .children(lead, voicedNodes(h, words));
-  if (threads.length === 1) {
-    const last = turns(only).at(-1) ?? only.root;
-    const opening = last.id === only.root.id && only.title == null;
+  const drafts = get(putAwayDraftsAtom);
+  const drafted = drafts.length ? draftedThreads(drafts, state) : null;
+  const stands = (thread: ThreadRecord, lead = "", said: Words | null = null) => ({
+    lead,
+    ...threadStands(get, thread, said, Boolean(drafted?.has(thread.id))),
+  });
+  if (threads.length > 1)
     return {
-      name: excerptWords(threadName(only), PREVIEWED_LINE),
-      detail: [
-        `${authorName(last)} · ${agoAt(last.ts, getService(Presence).clockNow())}`,
-        !opening &&
-          (deleted(last) ? DELETED : excerptWords(openingLine(last), PREVIEWED_LINE)),
-        standing(threadStands(only, said, Boolean(drafted?.has(only.id)))),
+      name: counted(threads.length, "thread"),
+      lines: [
+        ...threads
+          .slice(0, LISTED)
+          .map((thread) =>
+            stands(thread, `${excerptWords(threadName(thread), LISTED_NAME)} · `),
+          ),
+        ...(threads.length > LISTED
+          ? [
+              {
+                turn: null,
+                lead: "",
+                words: leafSays(
+                  `and ${counted(threads.length - LISTED, "more thread", "more threads")}`,
+                ),
+              },
+            ]
+          : []),
       ],
     };
-  }
+  const last = turns(only).at(-1) ?? only.root;
+  const opening = last.id === only.root.id && only.title == null;
+  // A row's end says the thread's word already.
+  const resolved = row ? only.resolved?.ts : null;
+  const shown = resolved
+    ? RESOLVED
+    : row && threadAttention(only, get(agentAtom))?.word;
   return {
-    name: counted(threads.length, "thread"),
-    list: {
-      items: threads.map((thread) =>
-        standing(
-          threadStands(thread, null, Boolean(drafted?.has(thread.id))),
-          `${excerptWords(threadName(thread), LISTED_NAME)} · `,
-        ),
-      ),
-      more: (count) => leafSays(`and ${counted(count, "more thread", "more threads")}`),
-    },
+    name: excerptWords(threadName(only), PREVIEWED_LINE),
+    lines: [
+      `${authorName(last)} · ${ago(get, last.ts)}`,
+      ...(opening
+        ? []
+        : [
+            deleted(last)
+              ? { turn: null, lead: "", words: DELETED }
+              : excerptWords(openingLine(last), PREVIEWED_LINE),
+          ]),
+      stands(only, "", shown || null),
+      // A resolved thread's row ends in that word and how long ago.
+      ...(resolved
+        ? [{ turn: null, lead: "", words: [RESOLVED, ` ${clockTime(resolved)}`] }]
+        : []),
+    ],
   };
 }
+const ThreadsSaidAtom = UiAtom.family(
+  Atom.family((key: string) =>
+    Atom.make((get) => {
+      const { threads, row }: { threads: string[]; row: boolean } = JSON.parse(key);
+      return threadsSaid(get, threads, row);
+    }),
+  ),
+  { name: "ThreadsSaid" },
+);
+/** What pointing at threads says, on their words in the page and on their row in Threads
+ *  (`row`), drawn in a preview's face and read only while the preview stands. A line in
+ *  the user's turn wears the turn's mark (`data-lf-turn`). */
+export const ThreadsSay = Html.component({
+  name: "leaf/ThreadsSay",
+  props: Schema.Struct({
+    threads: Schema.Array(Schema.String),
+    row: Schema.optional(Schema.Boolean),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    said: {
+      provider: ThreadsSaidAtom,
+      select: (_model, { threads, row = false }) => JSON.stringify({ threads, row }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { said } = h.reads;
+    return contents(
+      h,
+      said
+        ? tooltipFace(h, {
+            name: said.name,
+            detail: said.lines.map((line) =>
+              typeof line === "string"
+                ? line
+                : h.span
+                    .attr("data-lf-turn", line.turn ?? undefined)
+                    .children(line.lead, voicedNodes(h, line.words)),
+            ),
+          })
+        : [],
+    );
+  },
+});
 
 // A listed draft in words, on one line, as it now stands (records/drafts.js, the drafts list):
 // what its message would say, Drawing for ink alone.
@@ -379,28 +451,6 @@ export const draftWords = (draft: ListedDraft) =>
     suggestion: draft.part === "comment" && Boolean(draft.payload?.suggest),
     drawing: draft.part === "comment" ? draft.payload?.drawing : undefined,
   });
-// A listed draft's words as a preview reads them: a line of them, cut at its length.
-export const draftLine = (draft: ListedDraft) =>
-  excerptWords(draftWords(draft), PREVIEWED_LINE);
-// What drafts say when pointed at, on a row of Threads and on a margin entry: each
-// one's words, a line of them, under what it is about where the place pointed at
-// doesn't already say it. What Send makes of it stands beside it on both.
-export function draftPreview(
-  drafts: readonly ListedDraft[],
-  about: Words | null = null,
-): Preview | null {
-  const [only] = drafts;
-  if (!only) return null;
-  if (drafts.length === 1) return { name: about || "Draft", detail: [draftLine(only)] };
-  return {
-    name: counted(drafts.length, "draft"),
-    list: {
-      items: drafts.map(draftLine),
-      more: (count) => leafSays(`and ${counted(count, "more draft", "more drafts")}`),
-    },
-  };
-}
-
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s
 // and an inert `sourceBox` (for closed-thread element metadata). Every surface drawing
 // the message mounts its own `Seat` widgets from those shared `SourceNode`s backed by
@@ -428,22 +478,22 @@ const authoredMessages = new Map<string, Map<string, PreparedAuthoredMessage>>()
 /** Each message → the wording adopted in the current semantic reading. */
 const adoptedMessages = new Map<string, PreparedAuthoredMessage>();
 
+export type MessagePreparation = {
+  message: { id: string; attempt?: string | null };
+  prepared: PreparedAuthoredMessage | null;
+};
+
 /** What adopting a reading changes about its authored messages against the reading
  * adopted before it: `retired`, the widget ids a prior wording held that the new reading
  * drops, and `commit`, which activates each message's `Source` index and inert metadata. */
-export function authoredChange(
-  entries: readonly {
-    message: { id: string; attempt?: string | null };
-    prepared: PreparedAuthoredMessage | null | undefined;
-  }[],
-) {
+export function authoredChange(entries: readonly MessagePreparation[]) {
   const changed: [
     string,
     PreparedAuthoredMessage | null,
     PreparedAuthoredMessage | null,
   ][] = [];
   const retired: string[] = [];
-  for (const { message, prepared = null } of entries) {
+  for (const { message, prepared } of entries) {
     const key = messageKey(message);
     const prior = adoptedMessages.get(key) ?? null;
     if (prior === prepared) continue;
@@ -478,10 +528,10 @@ export function authoredChange(
   };
 }
 
-export async function prepareAuthoredMessage(
+export function prepareAuthoredMessage(
   message: { id: string; attempt?: string; text?: string },
   thread: string,
-): Promise<PreparedAuthoredMessage> {
+): PreparedAuthoredMessage {
   const key = messageKey(message);
   if (typeof thread !== "string" || !thread)
     throw new TypeError("an authored message needs its thread's id");
@@ -502,7 +552,6 @@ export async function prepareAuthoredMessage(
       for (const { name, value } of element.attributes)
         if (isCanonicalMediaUrl(value))
           element.setAttribute(name, scopedMediaUrl(value));
-    await loadWidgetDependencies(sourceBox);
     warmWidgetModules(sourceBox);
     const descriptors = stageWidgetDescriptors(sourceBox, {
       kind: "thread",
@@ -554,12 +603,11 @@ export const authoredMessage = (message: {
     throw new Error("authored message presentation preceded semantic preparation");
   return prepared;
 };
-// What the message said before its last rewrite, as its mark previews it: how long ago
-// it was rewritten, read when the preview reads it, so a standing preview, which reads
-// at the moment it first read (state/presence.js, `atClock`), holds still.
+// What the message said before its last rewrite, as its mark's title says it, and when
+// it was rewritten.
 export const editedWords = (edited: { word: string; ts: string; was: string }) => {
-  const age = agoAt(edited.ts, getService(Presence).clockNow());
-  return `${edited.word}${age ? ` ${age}` : ""}. Before, it said: “${edited.was}”`;
+  const at = clockTime(edited.ts);
+  return `${edited.word}${at ? ` ${at}` : ""}. Before, it said: “${edited.was}”`;
 };
 
 // A message as every drawing of it reads it, from its record and `agent`, what the page

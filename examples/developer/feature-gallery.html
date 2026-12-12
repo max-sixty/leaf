@@ -353,10 +353,9 @@
               ><span class="bg-feature-detail">: a preview of where each points</span>
             </h2>
             <p id="bg-link-previews-guide">
-              Rest the pointer on a link here, Tab to it, or hold a finger on it: a
-              preview stands beside it with what it points at, and the page stays where
-              it is. A press, Enter or a tap still follows the link; letting go of a
-              held finger leaves the preview standing.
+              Rest the pointer on a link here or Tab to it: after a moment a preview
+              stands beside it with what it points at, and the page stays where it is. A
+              press, Enter or a tap still follows the link.
               <a id="bg-link-stove" href="#bg-board-stove">The stove decision</a>
               shows its answer and
               <a id="bg-link-flask" href="#bg-board-flask">the flask question</a>
@@ -2604,6 +2603,49 @@ gallery/
                   <strong>Walk resumed</strong>
                 </li>
               </ol>
+            </section>
+
+            <section id="bg-filtered-changes">
+              <hgroup>
+                <p class="bg-feature-elements">lf-filter</p>
+                <h3><strong>Filter a list of changes</strong></h3>
+              </hgroup>
+              <p id="bg-filter-guide">
+                Open “Preview a reply”, then choose Merged and Leaf. Only the comment
+                fix remains. Press Reset to see the draft still open.
+              </p>
+              <lf-filter id="bg-filter" by="status repository">
+                <section data-repository="Leaf">
+                  <h4>Leaf reviews</h4>
+                  <details data-status="Merged">
+                    <summary>
+                      Keep comments in view <small class="lf-tag ok">Merged</small>
+                    </summary>
+                    <p>The current thread follows the passage as you scroll.</p>
+                  </details>
+                  <details data-status="Draft">
+                    <summary>
+                      Preview a reply <small class="lf-tag">Draft</small>
+                    </summary>
+                    <p>Check the formatting before posting.</p>
+                  </details>
+                </section>
+                <section data-repository="Worktrunk">
+                  <h4>Worktrunk branches</h4>
+                  <details data-status="Merged">
+                    <summary>
+                      List open worktrees <small class="lf-tag ok">Merged</small>
+                    </summary>
+                    <p>Show the directory for each checkout.</p>
+                  </details>
+                  <details data-status="Draft">
+                    <summary>
+                      Preview cleanup <small class="lf-tag">Draft</small>
+                    </summary>
+                    <p>List the branches that would be removed.</p>
+                  </details>
+                </section>
+              </lf-filter>
             </section>
 
             <section id="bg-activity-feed">

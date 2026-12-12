@@ -22,7 +22,6 @@ export {
   StateEffect,
   StateField,
   Transaction,
-  countColumn,
 } from "@codemirror/state";
 export { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 export {

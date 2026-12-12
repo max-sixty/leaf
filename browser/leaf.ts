@@ -97,7 +97,7 @@ import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
-import { mountPreviews } from "./runtime/annotations/preview.js";
+import { declarePreviewDismissal } from "./runtime/annotations/previews.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
@@ -397,8 +397,7 @@ async function boot() {
       writingResume,
       goToSequence,
     } = chrome;
-    // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
-    mountPreviews(chromeRoot);
+    declarePreviewDismissal();
 
     // Widget commands belong to interactive documents, including offline exports.
     // The register admits page and chrome commands only in a live document.

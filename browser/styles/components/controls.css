@@ -1526,8 +1526,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-margin-entry-glyph {
   line-height: 1;
 }
-/* An entry's label is its preview (runtime/annotations/preview.js, declared by
-   features/contribution-controls.js), standing over the page beside the entry. In the margin's
+/* An entry's label is its `title` (features/contribution-controls.js). In the margin's
    projection its glyph and badges share its one grid cell, the badges' row standing
    along its top edge by alignment as its insets stand it elsewhere, so no face is a
    positioned box: Chromium's hit test visits every positioned box on every call, and a
@@ -1825,8 +1824,9 @@ input[data-lf-voice="leaf"]::placeholder {
    the corners they share with it (`--lf-joined-r`, which the holder's owner states; 0
    where a frame round the holder clips them). The holder clips nothing
    itself, since a finger's reach (surfaces.css) stands outside a toolbar's box. A
-   press the holder hides (`hidden`), or a word standing before them, as a draft's
-   refused save, is no end of the run. */
+   press the holder hides (`hidden`), or a word standing before them, as a draft's refused
+   save, is no end of the run, and the last press is the last shown, whatever stands
+   after it, as its open tooltip's box does. */
 [data-lf-joined] > :where(button).lf-mark-action,
 [data-lf-joined] > .lf-btn {
   --lf-joined-start: 0px;
@@ -1836,8 +1836,14 @@ input[data-lf-voice="leaf"]::placeholder {
 [data-lf-joined] > .lf-btn:nth-child(1 of :not([hidden])) {
   --lf-joined-start: var(--lf-joined-r, 0px);
 }
-[data-lf-joined] > :where(button).lf-mark-action:nth-last-child(1 of :not([hidden])),
-[data-lf-joined] > .lf-btn:nth-last-child(1 of :not([hidden])) {
+[data-lf-joined]
+  > :where(button).lf-mark-action:nth-last-child(
+    1 of :is(:where(button).lf-mark-action, .lf-btn):not([hidden])
+  ),
+[data-lf-joined]
+  > .lf-btn:nth-last-child(
+    1 of :is(:where(button).lf-mark-action, .lf-btn):not([hidden])
+  ) {
   --lf-joined-end: var(--lf-joined-r, 0px);
 }
 [data-lf-joined] > :where(button).lf-mark-action,
@@ -2067,6 +2073,15 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-radio-group > [role="radio"][data-lf-focus-visible] {
   z-index: 2;
+}
+/* Only the selected radio has a fill, even when the pointer is on another one. */
+@media (hover: hover) {
+  .lf-radio-group > [aria-checked="false"]:enabled:hover {
+    background-color: transparent;
+    color: var(--lf-ink);
+    text-decoration: underline;
+    text-underline-offset: var(--lf-link-underline-offset);
+  }
 }
 
 /* The inline face, for a press read as part of the line of words it stands in, such

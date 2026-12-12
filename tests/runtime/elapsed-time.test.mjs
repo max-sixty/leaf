@@ -8,10 +8,10 @@ import {
   ago,
   agoAt,
   shortAgo,
-  clockTime,
   namesMoment,
   Said,
 } from "../../browser/runtime/state/presence.js";
+import { clockTime } from "../../browser/runtime/lib/clock-time.js";
 import { getService } from "../../browser/runtime/base/document-context.js";
 import { documentRuntime } from "../../browser/runtime/base/effect-runtime.js";
 import { readAtom } from "../../browser/runtime/base/state-atom.js";
@@ -151,7 +151,7 @@ test(
   },
 );
 
-test("Clock updates on server calibration as well as ticks, ignores atClock pins, and isolates calibration errors", async (t) => {
+test("Clock updates on server calibration as well as ticks, and isolates calibration errors", async (t) => {
   const base = Date.parse("2026-11-16T00:00:00Z");
   t.mock.timers.enable({ apis: ["Date"], now: base });
   const seen = [];
@@ -159,13 +159,6 @@ test("Clock updates on server calibration as well as ticks, ignores atClock pins
     immediate: true,
   });
   try {
-    // Reading Clock.atom inside atClock must not pin the shared atom to preview time.
-    const duringPin = presence().atClock(123, () =>
-      documentRuntime.registry.get(Clock.atom),
-    );
-    assert.notEqual(duringPin, 123);
-    assert.notEqual(documentRuntime.registry.get(Clock.atom), 123);
-
     presence().observeServerNow("2026-11-16T00:05:00Z", () => {});
     assert.equal(seen.at(-1), base + 5 * MINUTE);
     t.mock.timers.tick(MINUTE);
@@ -240,41 +233,5 @@ test("a message's words follow a calibration that puts it back within the hour",
   } finally {
     stop();
     presence().observeServerNow(new Date(Date.now()).toISOString(), () => {});
-  }
-});
-
-// A reading made at a moment already past says the age at that moment, as a reading
-// once at that moment does.
-test("a reading at a past moment says the age at that moment", () => {
-  const ts = before(50 * MINUTE);
-  const at = Date.now() - 45 * MINUTE;
-  const read = presence().atClock(at, () => [
-    ago(readAtom, ts),
-    shortAgo(readAtom, ts),
-  ]);
-  assert.deepEqual(read, ["5m ago", "5m"]);
-  assert.equal(agoAt(ts, at), read[0]);
-});
-
-// An atom built inside a reading at a past moment follows the clock once the pin is gone.
-test("an atom first read at a past moment follows the clock after", async (t) => {
-  const { Atom } = await import("/vendor/effect-ui.js");
-  const base = Date.parse("2026-11-16T12:00:00Z");
-  t.mock.timers.enable({ apis: ["Date"], now: base });
-  const ts = new Date(base - 5 * MINUTE).toISOString();
-  const words = Atom.make((get) => ago(get, ts));
-  let latest;
-  const stop = presence().atClock(base - 4 * MINUTE, () =>
-    documentRuntime.registry.subscribe(words, (said) => (latest = said), {
-      immediate: true,
-    }),
-  );
-  try {
-    assert.equal(latest, "1m ago");
-    t.mock.timers.tick(2 * MINUTE);
-    await tick();
-    assert.equal(latest, "7m ago");
-  } finally {
-    stop();
   }
 });

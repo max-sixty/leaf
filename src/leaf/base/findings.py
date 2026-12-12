@@ -1305,11 +1305,6 @@ _TEXT = {
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
     ),
-    "js-no-title-attr": lambda at, v: (
-        f"{v['file']}:{v['line']}: avoid writing a native `title` attribute outside"
-        " `<iframe>` or `document.title`; customize previews via `lfPreview` (or name"
-        " elements for assistive tech with `aria-label`)"
-    ),
     "js-layout-isolation": lambda at, v: (
         f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
         " theme tokens and CSS `@container` queries instead"

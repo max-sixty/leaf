@@ -54,12 +54,13 @@ budget_summary:
     summary_fork_handed: 170
     status_reminder_with_line: 203
     status_reminder_without_line: 192
-    restart_lapsed: 482
   remedies_chars:
     attention_opening: 21
     answer_instruction: 109
     owed_update: 88
-    due_todo: 407
+    due_todo: 324
+    running_list: 126
+    running_check: 388
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -70,7 +71,8 @@ budget_summary:
   wakes_chars:
     wake_input: 93
     wake_owed_update: 177
-    wake_due_todo: 407
+    wake_due_todo: 324
+    wake_running_check: 388
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
@@ -353,14 +355,6 @@ lifecycle_notices:
     Leaf: <page> has shown no status line from you for 4 min while you work on its
     updates. Say what you are doing with `leaf task status <page> <update id> running
     --text "<what you are doing>"`.
-  restart_lapsed: >-
-    ; your start on u1, u2 lapsed: one holds past its turn only while a background
-    agent or command of yours runs, and only until the user writes again in its
-    thread. Answer now, or start it again if you go on with it in this turn. If
-    the rest waits on anything else, settle the update and keep the work as a to-do
-    on hold: `leaf thread reply ... --todo "<title>" --on-hold "<what>"`, or after
-    a pick `leaf task create <page> <widget> --title "<title>" --status on-hold
-    --text "<what>"`
 
 remedies:
   attention_opening: >-
@@ -373,10 +367,18 @@ remedies:
   due_todo: >-
     <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it, which holds past your turn only
-    while a background agent or command of yours runs; `on-hold --text "<what>"`
-    if it waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
+    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
+  running_list: >-
+    <page>: 1 item you marked running reads On it until you answer or settle it:
+    u1 (“A worker is checking the diff”, for 40 min).
+  running_check: >-
+    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
+    diff”, for 40 min). If work of yours carries one past this turn, such as a background
+    agent, a command or a wait on CI, say what with `leaf task status <page> <id>
+    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
+    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -412,10 +414,15 @@ wakes:
   wake_due_todo: >-
     <page>: Leaf sees no work of yours going on for 1 active to-do: t1 (Rebuild
     the banner). Set each with `leaf task status <page> <id> ...`: `running --text
-    "<what you are doing>"` if you go on with it, which holds past your turn only
-    while a background agent or command of yours runs; `on-hold --text "<what>"`
-    if it waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
+    "<what you are doing>"` if you go on with it; `on-hold --text "<what>"` if it
+    waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
+  wake_running_check: >-
+    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
+    diff”, for 40 min). If work of yours carries one past this turn, such as a background
+    agent, a command or a wait on CI, say what with `leaf task status <page> <id>
+    running --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread
+    reply <delivery>:0:u1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-

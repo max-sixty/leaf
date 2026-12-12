@@ -15,13 +15,17 @@ output continues the turn (`Harness.hook_context`). Leaf's Pi extension
 (`hooks/pi.ts`) calls both hooks and commits their output to the session.
 
 The Stop hook continues the turn for a page with no running watcher that has
-input pending or a status other than idle, and for each owed answer no start
-holds (`activity.turn_obligations`) where no watch follows the turn
-(`stop_continues`). A repeated Stop (`stop_hook_active`) continues only for a
-newly delivered update that owes an answer. Where a watch follows the turn, the
-turn ends on the answer it wrote rather than on one more message about the owed
-update, which Claude Code's focus view would show in its place; the watch wakes a
-turn of its own for it, once since the update last moved (`wake.left_owed`).
+input pending or a status other than idle, and, where no watch follows the turn
+(`stop_continues`), for each owed answer no start holds
+(`activity.turn_obligations`) and for the running check: the first time a turn
+closes on an item the agent marked running, it asks what carries the item past the
+turn, or to settle it (`activity.marked_running`, `delivery.reminded`). A repeated
+Stop (`stop_hook_active`) continues only for a newly delivered update that owes an
+answer. Where a watch follows the turn, the turn ends on the answer it wrote rather
+than on one more message about the owed update, which Claude Code's focus view
+would show in its place; the watch wakes a turn of its own for each, once since the
+item last moved (`wake.left_owed`). Each prompt lists the items the agent has
+marked running, with how long each has stood, which spends no check.
 
 Where a watch between turns (`Harness.watches_between_turns`) follows the session,
 Stop hands no input over: the watch wakes once the turn closes and opens a turn whose
@@ -205,37 +209,6 @@ def status_reminders(plans: list["PagePlan"]) -> list[str]:
     return lines
 
 
-def restart(obligations: list[dict], state: dict) -> str:
-    """What to do about owed updates a start covers that no longer holds them, which
-    hold the turn until it answers them or starts them again
-    (`activity.turn_obligations`, `activity.start_holds`): named only for such updates,
-    so an update nobody is at work on is never offered a start in place of its
-    answer. Only the claimant's own starts are named, since another session's work
-    is that session's to restart, and one its running turn wrote is left out: Stop
-    holds the turn over one only where no work goes on to carry it, so the turn owes
-    the answer."""
-    items = list(
-        dict.fromkeys(
-            start["item"]
-            for obligation in obligations
-            for start in obligation["started_by"]
-            if start.get("session") == state["claim_session"]
-            and start.get("turn") != state["turn"]
-        )
-    )
-    if not items:
-        return ""
-    return (
-        f"; your start on {', '.join(items)} lapsed: one holds past its turn only "
-        "while a background agent or command of yours runs, and only until the user "
-        "writes again in its thread. Answer now, or start it again if you go on with "
-        "it in this turn. If the rest waits on anything else, settle the update and "
-        "keep the work as a to-do on hold: `leaf thread reply ... "
-        '--todo "<title>" --on-hold "<what>"`, or after a pick `leaf task create '
-        '<page> <widget> --title "<title>" --status on-hold --text "<what>"`'
-    )
-
-
 @dataclass(frozen=True)
 class PagePlan:
     """A session-owned page read once under its transaction.
@@ -246,9 +219,10 @@ class PagePlan:
     `unwritable` says why this Leaf may record no pickup there, or is None
     (`event_contracts.write_refusal`). `unready` is what renewing the page's layer
     before the reading left for the agent, or None (`vendoring.renew_layer`).
-    `runs_on` is whether work of the session may run on past the turn
-    (`activity.turn_obligations`), read once so the pickup that records the
-    reminder names what `owed` names.
+    `running` are the items the agent has marked running, which a prompt lists
+    (`activity.marked_running`), and `unchecked` those of them the running check
+    asks about at Stop: the ones it hasn't asked about while they have stood running
+    (`delivery.reminded`).
     """
 
     page: Path
@@ -260,12 +234,12 @@ class PagePlan:
     batch: dict | None
     owed: list[dict]
     due_todos: list[dict]
-    acknowledged: list[dict]
+    running: list[dict]
+    unchecked: list[dict]
     watched: bool
     preview: bool
     unwritable: Finding | None
     unready: Finding | None
-    runs_on: bool = True
 
 
 def new_input(session_id: str) -> bool:
@@ -288,22 +262,27 @@ def new_input(session_id: str) -> bool:
 
 
 def read_plans(
-    session_id: str, deadline: float | None = None, stop: dict | None = None
+    session_id: str,
+    deadline: float | None = None,
+    *,
+    lists: bool = False,
+    checks: bool = False,
 ) -> tuple[list[PagePlan], list[str]]:
     """Each page the session holds, read once (`PagePlan`), and a line for each it
     holds that this Leaf can't read (`refusals.PageUnreadable`), which the prompt
     hook names to the agent in its place: the page's protocol refusal where it has
     one, which names the repair, and otherwise the error the reading met. A page's
     renewal waits for another change to its server only until a hook's `deadline`
-    (`vendoring.renew_held`). For a Stop hook's `stop` payload, an owed update a
-    start of the ending turn covers is owed still where the page's harness says no
-    work runs on past it (`activity.turn_obligations`)."""
+    (`vendoring.renew_held`). Each plan carries the items the agent has marked
+    running where the hook `lists` them, as a prompt does, and those the running
+    check asks about where it `checks`, as a Stop no watch follows does
+    (`PagePlan`)."""
     from leaf.agents.presence import read_work
     from leaf.pages.vendoring import renew_held
     from leaf.records.activity import (
-        blocking_obligations,
         due_todos,
         item_ids,
+        marked_running,
         turn_obligations,
     )
     from leaf.records.event_contracts import write_refusal
@@ -346,7 +325,7 @@ def read_plans(
                 # into a delivery an earlier Leaf wrote is no use to this one, which
                 # cannot read it.
                 redelivered = {event["id"] for event in pending}
-                runs_on = stop is None or harness.background_runs(stop) is not False
+                running = marked_running(state)
                 owed = [
                     {
                         **item,
@@ -359,7 +338,7 @@ def read_plans(
                     if "ref" in item["answer"]
                     and not reads_reference(item["answer"]["ref"])
                     else item
-                    for item in turn_obligations(state, runs_on=runs_on)
+                    for item in turn_obligations(state)
                     if item["input"] not in redelivered
                 ]
                 plans.append(
@@ -376,19 +355,21 @@ def read_plans(
                         owed,
                         [
                             todo
-                            for todo in due_todos(state, runs_on=runs_on)
+                            for todo in due_todos(state)
                             if not reminded(page.events, item_ids(todo), session_id)
                         ],
+                        running if lists else [],
                         [
                             item
-                            for item in blocking_obligations(state)
-                            if item["input"] not in redelivered
-                        ],
+                            for item in running
+                            if not reminded(page.events, item["ids"], session_id)
+                        ]
+                        if checks
+                        else [],
                         watched,
                         is_preview(page_dir),
                         write_refusal(page_dir),
                         unready,
-                        runs_on,
                     )
                 )
         except FileNotFoundError:
@@ -409,15 +390,15 @@ def stop_continues(
     Repeated Stop ignores already reported housekeeping and response debt, but
     genuinely new input still enters the current turn and owes an answer.
     `handing` contains the complete pending batches this transport proposes to
-    offer. Where a watch follows the turn (`reminds`), response debt ends the turn
-    on its answer, and the watch wakes a turn of its own for the reminder
-    (`wake.left_owed`).
+    offer. Where a watch follows the turn (`reminds`), response debt and the
+    running check end the turn on its answer, and the watch wakes a turn of its own
+    for them (`wake.left_owed`).
     """
     newly_owed = any(
         "answer" in event for batch in handing for event in batch["events"]
     )
     needs_attention = any(
-        ((plan.owed or plan.due_todos) and not reminds)
+        ((plan.owed or plan.due_todos or plan.unchecked) and not reminds)
         or plan.unready
         or (not plan.watched and (plan.pending or not plan.preview))
         for plan in plans
@@ -429,11 +410,17 @@ def remedies(
     plans: list[PagePlan], handing: list[dict] | tuple[dict, ...] = ()
 ) -> list[tuple[str, str | None]]:
     """Format remedies from already-read facts, with harness wording at the edge."""
-    from leaf.records.activity import todo_choices, unanswered
+    from leaf.records.activity import (
+        running_check,
+        running_list,
+        todo_choices,
+        unanswered,
+    )
 
     handed = {
         (batch["page"], event["id"]) for batch in handing for event in batch["events"]
     }
+    now = datetime.now().astimezone()
     reasons = []
     for plan in plans:
         if plan.unready or plan.unwritable:
@@ -445,7 +432,7 @@ def remedies(
         if owed:
             reasons.append(
                 (
-                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}{restart(owed, plan.state)}.",
+                    f"{plan.page}: {unanswered(owed, plan.page, 'acknowledged')}.",
                     ANSWER_INSTRUCTION,
                 )
             )
@@ -453,6 +440,12 @@ def remedies(
             reasons.append(
                 (f"{plan.page}: {todo_choices(plan.due_todos, plan.page)}.", None)
             )
+        if plan.unchecked:
+            reasons.append(
+                (f"{plan.page}: {running_check(plan.unchecked, plan.page, now)}.", None)
+            )
+        if plan.running:
+            reasons.append((f"{plan.page}: {running_list(plan.running, now)}.", None))
         if not plan.watched:
             pending = sum(
                 (str(plan.page), event["id"]) not in handed for event in plan.pending
@@ -487,23 +480,27 @@ def pick_up_acknowledged(
     handed: set[tuple[str, str]] | frozenset[tuple[str, str]] = frozenset(),
     lifecycle: dict | None = None,
 ) -> None:
-    """Record a prompt's or Stop's entry of already-receipted debt and due active
-    to-dos that `remedies()` actually names as a separate transition.
+    """Record a prompt's or Stop's entry of already-receipted debt, due active to-dos
+    and the running check's items that `remedies()` actually names as a separate
+    transition. The list of running items a prompt carries records nothing, so it
+    never spends the check.
 
     A later receipt revalidates captured identities independently. This pickup
     likewise checks generation and turn after reacquiring the page transaction,
     against `lifecycle` when the caller has already advanced the session's
     revision (such as Codex's `offer_hook_delivery`), or `plan.lifecycle`.
     A page this Leaf may not write records none; `remedies` tells the turn why.
-    Updates already being delivered in `handed`, or held by a start
-    (`activity.in_hand`), are left out so no update gets a reminder it was not
-    named for (`delivery.reminded`).
+    Updates already being delivered in `handed`, and items that have moved since
+    the plan read them, are left out so no item gets a reminder it was not named for
+    (`delivery.reminded`).
     """
     from leaf.agents.presence import read_work
-    from leaf.records.activity import due_todos, turn_obligations
+    from leaf.records.activity import due_todos, marked_running, turn_obligations
 
     for plan in plans:
-        if (not plan.acknowledged and not plan.due_todos) or plan.unwritable:
+        if (
+            not plan.owed and not plan.due_todos and not plan.unchecked
+        ) or plan.unwritable:
             continue
         expected_lifecycle = lifecycle if lifecycle is not None else plan.lifecycle
         try:
@@ -523,25 +520,29 @@ def pick_up_acknowledged(
                     continue
                 work = read_work(plan.page, page.events)
                 current = work.activity_state()
-                still_owed = {
-                    item["input"]
-                    for item in turn_obligations(current, runs_on=plan.runs_on)
-                }
-                still_due = {
-                    todo["id"] for todo in due_todos(current, runs_on=plan.runs_on)
-                }
+                still_owed = {item["input"] for item in turn_obligations(current)}
+                still_due = {todo["id"] for todo in due_todos(current)}
+                still_running = {item["id"] for item in marked_running(current)}
                 by_id = {event["id"]: event for event in page.events}
-                reminded_events = [
-                    by_id[item["input"]]
-                    for item in plan.acknowledged
-                    if item["input"] in by_id
-                    and item["input"] in still_owed
-                    and (str(plan.page), item["input"]) not in handed
-                ] + [
-                    by_id[todo["id"]]
-                    for todo in plan.due_todos
-                    if todo["id"] in by_id and todo["id"] in still_due
-                ]
+                reminded_events = (
+                    [
+                        by_id[item["input"]]
+                        for item in plan.owed
+                        if item["input"] in by_id
+                        and item["input"] in still_owed
+                        and (str(plan.page), item["input"]) not in handed
+                    ]
+                    + [
+                        by_id[todo["id"]]
+                        for todo in plan.due_todos
+                        if todo["id"] in by_id and todo["id"] in still_due
+                    ]
+                    + [
+                        by_id[item["id"]]
+                        for item in plan.unchecked
+                        if item["id"] in by_id and item["id"] in still_running
+                    ]
+                )
                 if reminded_events:
                     record_pickup(
                         page,
@@ -705,7 +706,16 @@ def carry_turn(
     due = event == "PostToolBatch" and take_status_check(sid, deadline=deadline)
     if event == "PostToolBatch" and not told and not due and not new_input(sid):
         return False, expected
-    plans, unreadable = read_plans(sid, deadline, payload if event == "Stop" else None)
+    # A watch between turns wakes a fresh turn for pending input and reminders, the
+    # running check among them, so Stop lets the turn end on its answer; every other
+    # wake mode carries pending input into the continuing turn.
+    watches = event == "Stop" and harness.watches_between_turns()
+    plans, unreadable = read_plans(
+        sid,
+        deadline,
+        lists=event == "UserPromptSubmit",
+        checks=event == "Stop" and not watches,
+    )
     if session_record(sid) != expected or any(
         plan.lifecycle != expected for plan in plans
     ):
@@ -713,10 +723,6 @@ def carry_turn(
     turn_id = payload.get("turn_id")
     if turn_id and any(plan.claim["turn"] != turn_id for plan in plans):
         return False, expected
-    watches = event == "Stop" and harness.watches_between_turns()
-    # A watch between turns wakes a fresh turn for pending input and reminders,
-    # so Stop lets the turn end on its answer; every other wake mode carries
-    # pending input into the continuing turn.
     through = (
         pointed_pages(sid, expected["turn"], expected["turn_opened"])
         if event == "PostToolBatch" and expected

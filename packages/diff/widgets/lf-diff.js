@@ -151,9 +151,9 @@ import {
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { ensureSyntaxLanguage, indentColumns } from "/runtime/lib/syntax-tokens.js";
+import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -1031,7 +1031,7 @@ function extractRendering(
         newLine: line.newLine,
         head,
         // The diff keeps CSS's default tab stops, every 8 columns.
-        indent: indentColumns(text, 8),
+        hang: hangColumns(text, 8),
         attrs: attributesOf(node),
         html: node.innerHTML,
       });
@@ -2033,17 +2033,15 @@ const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
   ),
 );
 
-// While a file's row cuts its path short, the row's preview is the whole path, which a
-// resting pointer, the keyboard and a held press read (`lfPreview`,
-// extending-leaf.md). A path the row shows whole previews nothing, since it would
-// repeat it. Whether the row cuts the path changes only with the width of a part of
+// While a file's row cuts its path short, the row's `title` is the whole path. A path the
+// row shows whole has none, since it would repeat it. Whether the row cuts the path changes only with the width of a part of
 // it, the folders or the name (at a new window width, face or press beside it), so each
 // part's size is watched rather than polled. A part is cut where its words run past its
 // box, measured by a Range to the layout unit: `scrollWidth` rounds to whole pixels,
 // and the ellipsis is drawn for a fraction of one. A folder region too small for this
 // font's ellipsis is left blank: the browser otherwise paints a glyph sliver. Its CSS
 // measurement box supplies the native width. Opacity elides only paint, leaving flex
-// allocation and the full path for accessibility and the preview intact. One observer
+// allocation and the full path for accessibility and the row's `title` intact. One observer
 // watches every file's row, so a delivery reads every row it names before writing any.
 const runsPast = (part         ) => {
   const words = new Range();
@@ -2074,15 +2072,16 @@ const pathSizes = sizeObserver((entries                                ) => {
     };
   });
   for (const { row, cut, folders } of readings) {
-    row.toggleAttribute("data-lf-cut", cut);
+    // The whole path, where the row cuts it.
+    keeps(
+      row,
+      "title",
+      cut ? (row.querySelector(".lf-diff-path")?.textContent ?? "") : null,
+    );
     for (const { part, hidden } of folders)
       part.toggleAttribute("data-lf-folder-hidden", hidden);
   }
 });
-function cutPath(             ) {
-  if (!this.hasAttribute("data-lf-cut")) return null;
-  return { name: this.querySelector(".lf-diff-path")?.textContent ?? "" };
-}
 // A path is keyed by its names (`filePath`), so one that changes is a new node, and
 // the Mount on it watches the parts it was drawn with.
 const WatchPath = Mount.make("WatchDiffPath", {}, (path             ) => {
@@ -2139,6 +2138,7 @@ const Present = Mount.makeStream(
 // cut names mid-word ("skills/wor|ktrunk", "preview.|rs"). A <wbr> adds only the
 // opportunity.
 function pathParts(h   , path        ) {
+  const slash = () => h.wbr.class("lf-diff-break");
   const parts = path.split("/");
   const base = parts.pop() ?? "";
   const parent = parts.pop();
@@ -2146,12 +2146,12 @@ function pathParts(h   , path        ) {
     parts.length
       ? h.span
           .class("lf-diff-dir lf-diff-dir-ancestor")
-          .children(parts.flatMap((part) => [`${part}/`, h.wbr]))
+          .children(parts.flatMap((part) => [`${part}/`, slash()]))
       : null,
     parent !== undefined
       ? h.span.class("lf-diff-dir lf-diff-dir-parent").children(`${parent}/`)
       : null,
-    parent !== undefined ? h.wbr : null,
+    parent !== undefined ? slash() : null,
     h.span.class("lf-diff-base").children(base),
   ];
 }
@@ -2232,7 +2232,7 @@ function lineRow(
       h.div
         .attrs({
           ...row.attrs,
-          ...(row.indent && { style: `--lf-code-indent: ${row.indent}` }),
+          style: `--lf-code-hang: ${row.hang}`,
           "data-lf-line": row.key,
           ...datumMarks(row.key, source === null ? null : { source, value }, {
             label: lineLabel(coordinate),
@@ -2305,19 +2305,31 @@ function separatorRow(h   , row              , path        ) {
     text        ,
     arrow         ,
   ) =>
-    h.button
-      .key(`expand:${direction}`)
-      .attrs(pressAttributes("inline", "lf-diff-expand"))
-      .attr("aria-label", label)
-      .attr("data-lf-expand", direction)
-      .on(
-        "click",
-        DiffMessage.PressedExpand({ path, gapKey: row.gapKey, direction, start, end }),
-      )
-      .children(
-        text,
-        arrow ? h.span.attr("aria-hidden", "true").children(` ${arrow}`) : null,
-      );
+    actionPress(
+      h,
+      "inline",
+      "lf-diff-expand",
+      undefined,
+      { key: `expand:${direction}` },
+      (press) =>
+        press
+          .attr("aria-label", label)
+          .attr("data-lf-expand", direction)
+          .on(
+            "click",
+            DiffMessage.PressedExpand({
+              path,
+              gapKey: row.gapKey,
+              direction,
+              start,
+              end,
+            }),
+          )
+          .children(
+            text,
+            arrow ? h.span.attr("aria-hidden", "true").children(` ${arrow}`) : null,
+          ),
+    );
   const actions = row.chunked
     ? [
         row.up
@@ -2489,7 +2501,6 @@ function fileEntry(h   , props           ) {
             .key("head")
             .class("lf-diff-head lf-disclosure-marker")
             .attrs(head)
-            .prop("lfPreview", cutPath)
             .children(
               filePath(h, counted ? summary : { path }),
               counted ? fileStat(h, summary) : null,
@@ -2566,8 +2577,10 @@ function fileEntry(h   , props           ) {
                   "symbol",
                   "lf-diff-comment lf-diff-file-comment",
                   `Comment on ${path || "file"}`,
-                  { action: "comment" },
-                ).on("click", DiffMessage.PressedFileComment({ path }))
+                  { key: `comment:${path}`, action: "comment" },
+                  (press) =>
+                    press.on("click", DiffMessage.PressedFileComment({ path })),
+                )
               : null,
           ),
         body,
@@ -2646,10 +2659,12 @@ function tools(h   , derived         , query        ) {
         "symbol",
         "lf-diff-fold-all",
         `${expand ? "Expand" : "Collapse"} all files`,
-        { action: expand ? "expand-all" : "collapse-all" },
-      )
-        .attr("inert", folds.length ? undefined : "")
-        .on("click", DiffMessage.PressedFoldAll()),
+        { key: "fold-all", action: expand ? "expand-all" : "collapse-all" },
+        (press) =>
+          press
+            .attr("inert", folds.length ? undefined : "")
+            .on("click", DiffMessage.PressedFoldAll()),
+      ),
     );
   return h.div
     .key("tools")

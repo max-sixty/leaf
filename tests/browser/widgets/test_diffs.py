@@ -22,14 +22,11 @@ from render_cases_widgets import (
     PANE_DIFF_PAGE,
 )
 from render_harness import (
-    PREVIEW,
-    RELEASE_FOCUS,
     consume_browser_errors,
     displayed,
     expect_preview_words,
     hold_routes,
     leaf_page,
-    long_press,
     open_page,
     page_declarations,
     resized,
@@ -38,7 +35,6 @@ from render_harness import (
     select,
     selection_field,
     sending,
-    tab_onto,
     told,
     write,
 )
@@ -1244,7 +1240,8 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
 
 def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     """A file that a revision turns from a rename into a changed file gets a new row,
-    and that row, too, previews its whole path while it cuts the path short."""
+    and that row, too, says its whole path, as its title, while it cuts the path
+    short."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config/deeply/handlers.py"
     rename = (
         f"diff --git a/old.py b/{path}\n"
@@ -1264,7 +1261,7 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
     head = page.locator("lf-diff .lf-diff-head").first
     expect_preview_words(head, path)
 
-    # A changed source path can retain exactly the old clipped width. Its preview
+    # A changed source path can retain exactly the old clipped width. Its title
     # must follow the new identity even when no size changes and the disclosure stays.
     head.evaluate("node => window.retainedDiffHead = node")
     for source in ("legacy/original.py", "legacy/previous.py"):
@@ -2071,8 +2068,7 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
     iphone, serve, renamed
 ):
     """The space reserved above a landed row clears its sticky file header. The
-    basename remains readable on a phone; the title retains the complete path, and
-    WebKit draws the whole path a row says while the keyboard stands on it."""
+    basename remains readable on a phone; the title retains the complete path."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config.md"
     previous = (
         "legacy/worktrunk/skills/worktrunk/reference/original.md" if renamed else path
@@ -2117,9 +2113,6 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         return reading;
     }"""
     )
-    tab_onto(page.locator("lf-diff .lf-diff-head"))
-    expect(page.locator(PREVIEW)).to_be_visible()
-    said = page.locator(PREVIEW).inner_text()
     assert head["height"] == pytest.approx(head["reserved"], abs=0.5), head
     assert [base["text"] for base in head["bases"]] == (
         ["original.md", "config.md"] if renamed else ["config.md"]
@@ -2133,117 +2126,35 @@ def test_a_phone_keeps_the_diff_file_name_and_the_sticky_header_height(
         assert head["arrow"]["right"] < head["path"]["right"], head
     else:
         assert not head["bases"][0]["cut"], head
-    assert said == (f"{previous} → {path}" if renamed else path), said
+    expect(page.locator("lf-diff .lf-diff-head")).to_have_attribute(
+        "title", f"{previous} → {path}" if renamed else path
+    )
 
 
-def test_a_file_row_says_its_whole_path_to_the_keyboard_and_a_held_finger(
-    browser, serve
-):
-    """A file's row gives way from its folders, and says its whole path as its preview:
-    to the keyboard's location on the row, under it, and to a finger held on it, above
-    it, a folded file's too. Releasing the hold leaves the file as it was and the path
-    standing until the next touch, and a tap folds it and reads nothing. A row that shows its whole path at the width it has now
-    previews nothing."""
+def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
+    """A file's row gives way from its folders, and says its whole path as its title. A
+    row that shows its whole path at the width it has now says nothing more."""
     path = "plugins/worktrunk/skills/worktrunk/reference/config/deeply/nested/file.md"
     patch = "".join(
         f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
         "@@ -1 +1 @@\n-old\n+new\n"
         for name in (path, "src/next.rs")
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
     page = open_page(
         browser,
         serve(
             leaf_page(
-                "Phone header",
+                "Cut paths",
                 '<h1>Review</h1><lf-diff id="patch"><pre>' + patch + "</pre></lf-diff>",
             )
         ),
-        context=context,
     )
-    page.wait_for_function("() => document.querySelector('lf-diff[data-lf-rendered]')")
-    head = page.locator("lf-diff .lf-diff-head").first
-    preview = page.locator(PREVIEW)
-    read = """head => {
-        const tip = document.getElementById('lf-preview');
-        const shown = tip.matches(':popover-open');
-        const at = head.getBoundingClientRect();
-        const box = tip.getBoundingClientRect();
-        return {
-            open: head.parentElement.open,
-            word: shown ? tip.innerText : null,
-            below: shown && box.top >= at.bottom,
-            above: shown && box.bottom <= at.top,
-            inside: shown && box.left >= 0 && box.right <= innerWidth,
-        };
-    }"""
-    assert head.evaluate(read)["word"] is None
-
-    # The keyboard steps onto it, the user's own move, so the focus is visible and
-    # reads.
-    tab_onto(head)
-    expect(preview).to_be_visible()
-    focused = head.evaluate(read)
-    assert focused == {
-        "open": True,
-        "word": path,
-        "below": True,
-        "above": False,
-        "inside": True,
-    }, focused
-    page.keyboard.press("Enter")
-    rendered(page)
-    assert head.evaluate(read) == {**focused, "open": False}
-    page.keyboard.press("Enter")
-    head.evaluate("head => head.blur()")
-    expect(preview).to_be_hidden()
-
-    cdp = context.new_cdp_session(page)
-    box = head.bounding_box()
-    point = {"x": round(box["x"] + box["width"] / 2), "y": round(box["y"] + 10)}
-
-    def touch(kind):
-        cdp.send(
-            "Input.dispatchTouchEvent",
-            {"type": kind, "touchPoints": [point] if kind != "touchEnd" else []},
-        )
-
-    touch("touchStart")
-    long_press(page, point)
-    expect(preview).to_be_visible()
-    expect(head).to_have_attribute("data-lf-touch-held", "")
-    held = head.evaluate(read)
-    assert (held["word"], held["open"], held["above"]) == (path, True, True), held
-    touch("touchEnd")
-    rendered(page)
-    assert head.evaluate(read) == held, "the release presses nothing"
-    page.evaluate(RELEASE_FOCUS)
-
-    page.touchscreen.tap(point["x"], point["y"])
-    rendered(page)
-    assert head.evaluate(read)["open"] is False, "a tap folds it"
-    assert head.evaluate(read)["word"] is None, "a tap reads the path"
-    page.evaluate(RELEASE_FOCUS)
-
-    # A row that shows its whole path previews nothing, and what a row previews
-    # follows the width it is given.
-    page.keyboard.press("Shift")
-    short = page.locator("lf-diff .lf-diff-head").nth(1)
-    short.focus()
-    rendered(page)
-    assert short.evaluate(read)["word"] is None, "a short path is said twice"
-    page.set_viewport_size({"width": 1400, "height": 844})
-    rendered(page)
-    head.focus()
-    rendered(page)
-    assert head.evaluate(read)["word"] is None, "a path the row shows whole is said"
-    short.focus()
-    page.set_viewport_size({"width": 390, "height": 844})
-    rendered(page)
-    head.focus()
-    expect(preview).to_have_text(path)
+    resized(page, 390, 844)
+    long, short = (page.locator("lf-diff .lf-diff-head").nth(n) for n in (0, 1))
+    expect(long).to_have_attribute("title", path)
+    assert short.get_attribute("title") is None
+    resized(page, 1400, 844)
+    expect(long).not_to_have_attribute("title", path)
 
 
 def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, serve):

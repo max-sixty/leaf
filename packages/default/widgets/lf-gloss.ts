@@ -7,11 +7,14 @@
  * sentence runs from the phrase straight on to the words after the gloss, and a
  * comment on words in the open card carries no passage.
  *
- * Pointing reads; pressing acts. A pointer resting on the phrase, keyboard focus on it
- * and a finger holding it read the explanation as the phrase's preview (`lfPreview`).
- * A press pins the explanation's own card open, and a second press puts it away. The
- * phrase is the visible affordance; a proxy button (`.lf-gloss-mark`) gives Tab, Enter,
- * and Space their native route, and its description is the card.
+ * Pointing reads; pressing acts. A pointer resting on the phrase and a Tab onto it read
+ * the explanation in the tooltip of the proxy button that stands for the phrase
+ * (`.lf-gloss-mark`, `forParent`), which gives Tab, Enter and Space their native route. A
+ * press pins the explanation's own card open, and a second press puts it away. The
+ * phrase is the visible affordance, and the proxy's description is the card. A press on
+ * the phrase or the card is the gloss's alone, inside a `<label>` too, so it ticks no
+ * field. In a label with no `for`, a gloss stands after its field, since the label names
+ * the first control inside it; one written before reports so as the page's error.
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
  * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
@@ -29,7 +32,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  declare,
   defineWidget,
   drawSource,
   sourceText,
@@ -37,9 +39,11 @@ import {
   type SourceElement,
   type SourceNode,
 } from "/runtime/effect-widget.js";
-import { aimedAt, named, readAtom, says } from "/runtime/widget-api.js";
+import { aimedAt } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
+import { reportFailure } from "/runtime/lib/failure.js";
+import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: { startedOpen: Schema.Boolean },
@@ -98,43 +102,35 @@ export const ToggleCard = Command.make(
 
 const Card = Mount.makeStream(
   "GlossCard",
-  { args: { phrase: Schema.String, words: Schema.String, cardKey: Schema.String } },
+  { args: { cardKey: Schema.String } },
   (mark: HTMLButtonElement, _initial, changes) =>
     Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
         const host = mark.closest<HTMLElement>("lf-gloss")!;
         let controller: AbortController | null = null;
-        let undeclare: (() => void) | null = null;
+        // A gloss before its field in a label with no `for` (the header).
+        if (mark.closest("label")?.control === mark)
+          reportFailure(
+            host,
+            new TypeError(
+              "it stands before its field in a <label> without a for attribute, so the" +
+                " label names the gloss's button rather than the field; put the field" +
+                " first, or set the label's for to the field's id",
+            ),
+          );
         const release = () => {
           controller?.abort();
           controller = null;
-          undeclare?.();
-          undeclare = null;
-          mark.ariaControlsElements = mark.ariaDescribedByElements = null;
+          mark.ariaControlsElements = null;
         };
         yield* Effect.addFinalizer(() => Effect.sync(release));
-        const bind = ({ phrase, words }: { phrase: string; words: string }) => {
+        const bind = () => {
           const card = cardBeside(mark);
           if (!card) return release();
-          mark.ariaControlsElements = mark.ariaDescribedByElements = [card];
-          const previousController = controller;
-          const previousUndeclare = undeclare;
-          const nextController = new AbortController();
-          const { signal } = nextController;
-          controller = nextController;
-          // Install the replacement before withdrawing the previous call so
-          // `lfPreview` never drops across a popover swap.
-          undeclare = declare(mark, {
-            lfPreview: () =>
-              openCard(card)
-                ? false
-                : {
-                    name: named(readAtom, host) || phrase,
-                    detail: [says(readAtom, card) || words],
-                  },
-          });
-          previousController?.abort();
-          previousUndeclare?.();
+          mark.ariaControlsElements = [card];
+          controller?.abort();
+          controller = new AbortController();
+          const { signal } = controller;
           // Each pointer type has its own primary gesture. A touch can begin while
           // the mouse is down, and each click needs its own starting state.
           const pressedOpen = new Map<string, number>();
@@ -156,9 +152,11 @@ const Card = Mount.makeStream(
               if (startedOpen) pressedOpen.delete(event.pointerType);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
-              if ((at !== host && at !== mark) || event.composedPath().includes(card))
-                return;
+              if (at !== host && at !== mark) return;
+              // A press on the card's own words acts on nothing, not even on the field
+              // a label around the gloss names.
               event.preventDefault();
+              if (event.composedPath().includes(card)) return;
               Queue.offerUnsafe(queue, Message.Pressed({ startedOpen }));
             },
             { signal },
@@ -178,10 +176,6 @@ const Card = Mount.makeStream(
           const reportCard = () => {
             const open = openCard(card);
             Queue.offerUnsafe(queue, Message.CardChanged({ open }));
-            if (open)
-              host.dispatchEvent(
-                new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-              );
             if (!sight) return;
             if (open) sight.observe(host);
             else {
@@ -192,7 +186,7 @@ const Card = Mount.makeStream(
           card.addEventListener("toggle", reportCard, { signal });
           reportCard();
         };
-        yield* Stream.runForEach(changes, (next) => Effect.sync(() => bind(next)));
+        yield* Stream.runForEach(changes, () => Effect.sync(bind));
       }),
     ),
 );
@@ -207,6 +201,7 @@ const cardClass = (existing: string | undefined) => {
 export const Gloss = Html.component({
   name: "Gloss",
   props: Schema.Struct(widgetProps),
+  // Whether its card stands pinned, and whether the phrase is out of view meanwhile.
   model: Schema.Struct({ open: Schema.Boolean, away: Schema.Boolean }),
   message: Message,
 }).make({
@@ -222,10 +217,12 @@ export const Gloss = Html.component({
   view: (h, { open, away }) => {
     const children = h.props.children ?? [];
     const { card, phrase, words } = parseGloss(children);
+    const cardId = card?.attrs.id ?? `lf-gloss${h.id("card")}`;
     const rendered = children.map((node) => {
       if (node === card) {
         return drawSource(h, node, {
           attrs: {
+            id: cardId,
             class: cardClass(node.attrs.class),
             role: node.attrs.role ?? "note",
             "data-lf-away": away ? "" : undefined,
@@ -234,15 +231,22 @@ export const Gloss = Html.component({
       }
       return drawSource(h, node);
     });
+    if (!card || words === null) return contents(h, rendered);
     return contents(h, [
-      card && words !== null
-        ? h.button
-            .ref(MarkRef)
-            .attrs(pressAttributes("proxy", "lf-gloss-mark"))
-            .attr("aria-label", `Explain “${phrase}”`)
-            .attr("aria-expanded", open ? "true" : "false")
-            .onMount(Card({ phrase, words, cardKey: card.key }))
-        : null,
+      tooltip(
+        h,
+        h.button
+          .ref(MarkRef)
+          .attrs(pressAttributes("proxy", "lf-gloss-mark"))
+          .attr("aria-label", `Explain “${phrase}”`)
+          .attr("aria-expanded", open ? "true" : "false")
+          .attr("aria-describedby", cardId)
+          .onMount(Card({ cardKey: card.key })),
+        // Nothing more to say while its card stands open.
+        open
+          ? { key: "mark" }
+          : { key: "mark", forParent: true, name: phrase, detail: [words] },
+      ),
       ...rendered,
     ]);
   },

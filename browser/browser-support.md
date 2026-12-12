@@ -790,11 +790,10 @@ card's `.lf-page-thread` matches `:focus-visible`.
 ### A keyboard caret in Safari
 
 Safari has no caret browsing, so a keyboard user there can't put the caret on words
-that take no focus. `K` (`annotations/preview.ts`, `here`) can't read at a caret there, and the
-keyboard can't select words to comment on (`browser.caret` in `panel/page-keys/page.ts`).
+that take no focus, and the keyboard can't select words to comment on (`browser.caret` in `panel/page-keys/page.ts`).
 Safari's Tab, as Playwright WebKit runs it, stops only at text fields and elements with
 their own `tabindex`, so Leaf's own keys move a keyboard user there: walks, Go-to and
-arrows in the panel's lists. A pointer and a finger's hold read every preview.
+arrows in the panel's lists.
 
 These reach an age's clock time without a caret, the same in every engine:
 
@@ -802,17 +801,12 @@ These reach an age's clock time without a caret, the same in every engine:
   its time (`go-to-sequence.ts`, `pageAges`). An age a widget wrote takes none, so
   three in the examples have no keyboard route in Safari: the command hub's atlas
   tree and each of its workers' "Last heard", and the PR walkthrough's brief.
-- A row of Threads or of an On list, reached by arrows, names its age's time in the
-  preview `K` reads there (`panel/threads-controller.ts`, `ageLine`).
-- An activity row's target previews its row's time. Safari's Tab reaches the target
-  only with Option+Tab or "Press Tab to highlight each item", and Go-to presses it
+- An activity row's target says its row's time in its tooltip. Safari's Tab reaches the
+  target only with Option+Tab or "Press Tab to highlight each item", and Go-to presses it
   rather than landing on it.
-- A message a walk lands on (`m`, on a message that asks something) previews when it
-  was said.
 
-A message that asks nothing has no keyboard route to its time in Safari: no key
-walks a thread's messages, and one would need new keys in the thread's scope for a
-path few take. Nor does a plan step's running time, which stands in no row.
+A message has no keyboard route to its time in Safari, and neither does a row of
+Threads or of an On list reached by arrows, or a plan step's running time.
 
 On 2026-11-24, in Playwright WebKit 27.2 (build 2388), F7, ArrowRight and
 Shift+ArrowRight each left a collapsed caret where a script had put it in a
@@ -1346,85 +1340,6 @@ again only those threads' ranges. Recheck by timing
 covering box; once its cost holds still and every engine names nothing under a cover,
 `markHit` can ask it instead of keeping its own index.
 
-### A popover's implicit anchor after a hide and show in one task in Firefox
-
-Firefox bug. On 2026-11-05, Playwright Firefox 157 (build 1555, macOS), in a fresh
-context with no Leaf code, stood a popover by the source it was last shown with when it
-was hidden and shown again by another source in one task
-(`showPopover({source: b})`): it stood by `a`. A frame between the hide and the show
-stood it by `b`, as did any change to the popover itself before the show, such as its
-words. Chromium 156.0.8078.4 (headless shell build 1248) stood it by `b` every time. On
-this page the manual and auto popovers stand 380 px off and the hint one, there, did not;
-on a Leaf page the hint one does:
-
-```html
-<style>
-  .tip {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-    position-anchor: auto;
-    position-area: block-end span-inline-end;
-  }
-  button {
-    position: fixed;
-  }
-</style>
-<button id="a" style="left: 20px; top: 20px">A</button>
-<button id="b" style="left: 400px; top: 200px">B</button>
-<div class="tip" popover="manual">Words</div>
-<script type="module">
-  const tip = document.querySelector(".tip");
-  tip.showPopover({ source: a });
-  await new Promise(requestAnimationFrame);
-  tip.hidePopover();
-  tip.showPopover({ source: b }); // with a frame before this line, it stands by B
-  await new Promise(requestAnimationFrame);
-  console.log(tip.getBoundingClientRect().left - b.getBoundingClientRect().left);
-</script>
-```
-
-The preview (`browser/runtime/annotations/preview.ts`, `open`) is one popover a warm switch hides
-and shows again by its next target in one task, so two targets with the same words in
-turn would stand the second preview by the first. Where a new source comes with the
-words the last one had, it moves the preview to the other side of a sibling, its
-stage's mark, which re-lays it out and which the page's write watch reads as a change,
-as a re-insertion at the same place it would not.
-
-On 2026-11-20 the page above logged 0 in Playwright Firefox 159.0 (build 1572) when it
-ran more than a few frames after load, but holding the first show for half a second
-before the hide and show, as a preview is held, still stood the popover 380 px off by
-`a`, a second after load and with or without a read of its box between; Chromium
-159.0.8154.6 and WebKit 27.2 stood it by `b`. To recheck, run the page a second after
-load with `await new Promise((r) => setTimeout(r, 500))` in place of the first frame;
-once Firefox logs 0, drop the move in `open`.
-
-### A touch long press in WebKit
-
-WebKit gap. A WebKit touch engine, iOS and iPadOS Safari and every iOS browser, sends no
-event as a touch press becomes a long press: no `contextmenu`
-([WebKit bug 213953](https://bugs.webkit.org/show_bug.cgi?id=213953), open, its last
-comment 2026-03-28), where Chromium on Android sends one at the long-press timeout the
-user set and Gecko on Android one at its own. Read in WebKit's source at main 58fe6ea4b
-(2026-11-05), `Source/WebKit/UIProcess/ios/WKContentViewInteraction.mm`: the long press
-WebKit recognizes is UIKit's, at 0.12 s for its highlight (`highlightDelay`, line 539)
-and 0.75 s for its sheet (`tapAndHoldDelay`, line 540), and neither reaches the page as
-an event. The highlight one, enabled only where an app uses no context menus or allows no
-link previews (line 1849), sends a click when the touch ends, however long it was held
-(lines 3787–3790), unless a touch event the page cancelled cleared it (lines
-2496–2502). Safari uses context menus, so its click after a long hold is UIKit's tap
-recognizer's to give, which WebKit sets no duration on.
-
-So a held finger reads a preview (`browser/runtime/annotations/preview.ts`, the hold) at
-`contextmenu` where the engine sends it, and after 500 ms, UIKit's default for a long
-press, where `GestureEvent` says the engine is WebKit, which exposes it in desktop
-Safari too, where only a touch starts a hold and no touch comes; the touch's end is
-cancelled there as everywhere, which stops WebKit's own click. The cost: on iOS a press
-held past 500 ms reads rather than presses whatever the user set in Touch
-Accommodations, which no page can read. To recheck, hold a finger on an element with a
-`contextmenu` listener in Safari on an iPhone or the simulator; once it logs, drop the
-timer and `holdsUntold` in `annotations/preview.ts`.
-
 ### Two spellings of position-visibility
 
 Firefox gap. The CSS working group renamed `position-visibility: anchors-visible` to
@@ -1487,9 +1402,8 @@ before 163 (`drawsHiddenTopLayer` in `packages/default/widgets/lf-gloss.ts`), fr
 IntersectionObserver of the phrase. The card changes when the observer next reports:
 in a Firefox 159 scroll, it hid one frame after the phrase left and showed one frame
 after the phrase returned. The observer misses a phrase that a `position: fixed`
-scrolling box hides, so there the card stays drawn beside the box. The playground's
-detail card and a side list's drawer declare fallbacks too, so they likely stay pinned
-in those releases (not checked). `test_an_open_card_leaves_the_window_with_its_phrase`
+scrolling box hides, so there the card stays drawn beside the box. A side list's drawer
+declares fallbacks too, so it likely stays pinned in those releases (not checked). `test_an_open_card_leaves_the_window_with_its_phrase`
 fails in Firefox 159 without the correction. Once release Firefox and Playwright's
 Firefox are both 163 or later, delete `drawsHiddenTopLayer`, its observer and the
 `data-lf-away` rule in `gloss.css`, and check that the test still passes.
@@ -1522,6 +1436,55 @@ both answered `CSS.supports("text-wrap-style", "pretty")` with false, and the
 word. Left as it is: nothing breaks, and Firefox takes the value once it ships it.
 Recheck with `uv run leaf-dev probe review-a-plan --browser firefox --viewport
 desktop --js "CSS.supports('text-wrap-style', 'pretty')"`.
+
+### A hanging indent in a box sized to its content in Firefox
+
+Firefox measures how wide a block's content needs to be (its min-content and
+max-content widths) from the rows its last layout drew. For each row after a soft
+wrap it adds a `hanging` text-indent, and it adds them all to one line
+(`nsBlockFrame::MinISize`, `TextIndentAppliesTo`). So a hung line that has wrapped,
+and whose text or style then changes, as when syntax colours arrive, asks a box sized
+to its content for its rows times its hang. In a file editor 414px wide, a long line
+indented 30 columns held CodeMirror's content, a flex item, at 1343px, and the
+editor's long lines ran off its side. A code block in a grid or flex item or a table
+cell widened its column past the page.
+
+On 2026-12-12 this page reported 300px and then 386px in the installed Firefox 162.0
+and in Playwright Firefox 159.0 (build 1572), and 300px twice in Playwright Chromium
+159.0.8154.6 (build 1255) and WebKit 27.2 (build 2388):
+
+```html
+<div style="display: flex; width: 300px; font: 16px monospace">
+  <div style="flex: 1 1 auto">
+    <div id="line" style="text-indent: 10ch hanging">
+      word word word word word word word word word word word word word word word word
+      word word word word
+    </div>
+  </div>
+</div>
+<script>
+  const item = line.parentElement;
+  console.log(item.getBoundingClientRect().width);
+  line.style.paddingRight = "1px";
+  console.log(item.getBoundingClientRect().width);
+</script>
+```
+
+Mozilla's [1915452](https://bugzilla.mozilla.org/show_bug.cgi?id=1915452) reports the
+same code miscounting a hanging indent after forced breaks; the soft-wrap case isn't
+filed.
+
+Leaf writes every hanging indent as `min(<hang>, 100%)` (`browser/runtime/marks.css`,
+`[data-lf-pre-line]`). CSS Text counts a percentage indent as 0 when it measures a
+line's width, and resolves it against the line's width in layout, so the hang draws
+as before and adds no width in any engine. Chromium and WebKit counted one hang in
+the min-content width of a code line, which wraps anywhere, and now count none, as
+Firefox does when it first measures a line. So a code block in a table cell beside
+prose takes a narrower column in Chromium than it did (381px rather than 465px in an
+884px table), the column Firefox gives it.
+`test_a_file_editor_wraps_a_long_indented_line_inside_it` holds the file editor to
+this in Firefox. Recheck with the page above in Firefox; once it reports 300px twice,
+a hang no longer needs the `min()`.
 
 ### Shared constructed stylesheets in shadow roots in Chromium
 

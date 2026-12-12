@@ -76,19 +76,9 @@ export function voiceOf(words       )               {
   return voices.size === 1 ? voice : null;
 }
 
-/** The run's lines, split where a part is a line break ("\n"), for a seat that draws
- * each line as its own. */
-export function linesOf(words       )               {
-  const lines               = [[]];
-  for (const part of runOf(words))
-    if (part === "\n") lines.push([]);
-    else lines[lines.length - 1]?.push(part);
-  return lines;
-}
-
 /** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`.
  * Seats that draw inline keycaps render `KeyPart` with `KeySequence`
- * (panel/panel-helpers.js, `statusNodes`; annotations/preview-face.js); here a `KeyPart`
+ * (panel/panel-helpers.js, `statusNodes`); here a `KeyPart`
  * falls back to its spaced keys so `base/` stays below `dom/`. */
 export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>

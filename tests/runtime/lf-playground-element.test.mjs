@@ -348,18 +348,18 @@ test("an instruction update reaches the output when page-authored buttons sit in
   }
 });
 
-test("same-named button does not shadow a field, clearing instruction restores authored output, and candidate body works with Details", async () => {
+test("same-named button does not shadow a field, clearing instruction restores authored output, and an explained candidate selects from its body", async () => {
   const pg = await playground(
     "parsimony-fixes",
     `
-    <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
+    <form method="dialog"><label>Local <input name="local-x" value="1"></label> <output for="tone">stale</output></form>
     <aside>
       <button type="button" name="tone" value="noise">Noise</button>
       <label>Tone <input name="tone" value="calm"></label>
     </aside>
     <div id="cand-list">
       <article id="cand-a">
-        <label><input type="radio" name="design" value="a" checked> A <div popover><p>Detail A</p></div></label>
+        <label><input type="radio" name="design" value="a" checked> <lf-gloss>A<span popover>Detail A</span></lf-gloss></label>
         <p id="cand-a-body">Body A</p>
       </article>
       <article id="cand-b">
@@ -385,13 +385,14 @@ test("same-named button does not shadow a field, clearing instruction restores a
     assert.equal(pg.probe().values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
-    // Popover moved beside a label inside `<form method="dialog">` stays in that form.
+    // An `<output for>` in the local form is the form's own: the playground writes no
+    // reading into it.
     assert.equal(
       pg.host.querySelector('form[method="dialog"] output[for="tone"]')?.textContent,
       "stale",
     );
 
-    // #2: clicking candidate body still selects radio when Details wraps its label.
+    // #2: clicking a candidate's body selects its radio, a gloss on its name included.
     /** @type {HTMLElement} */ (pg.host.querySelector("#cand-b-body")).click();
     await settled();
     assert.equal(pg.probe().values.design, "b");

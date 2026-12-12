@@ -3,7 +3,9 @@
    module looks up (anchor-resolution.js, `elementNamed`); and find what a widget's seat
    drew from the widget's identity, whose scope names one drawing of a message where
    several stand. */
-import { MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { isWidgetHost, MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { drawingWidget } from "../base/widget-roots.js";
+import { closestAcross } from "../lib/shadow-tree.js";
 import { readAtom } from "../base/state-atom.js";
 import { registry } from "../state/registry.js";
 import {
@@ -15,6 +17,7 @@ import {
   PAGE_OUTPUT_SCOPE,
   sourceKeysOf,
   type OutputScope,
+  type SourceElement,
 } from "../state/page-source.js";
 import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passages.js";
 
@@ -57,6 +60,25 @@ export const drawnWidget = ({
   scope,
 }: Pick<WidgetIdentity, "id" | "scope">): Element | null =>
   id ? elementById(id, drawingOf(scope)) : null;
+
+/** The widget at or around `node`, as `drawnWidget` names it: its id and the drawing it
+ *  stands in; null where it has no id. */
+export function widgetAround(
+  node: Element,
+): Pick<WidgetIdentity, "id" | "scope"> | null {
+  const host = isWidgetHost(node) ? node : drawingWidget(node);
+  const source = (host as { lfSourceNode?: SourceElement } | null)?.lfSourceNode;
+  const id = source?.attrs.id;
+  if (!host || !id) return null;
+  const scope = source.scope ?? PAGE_OUTPUT_SCOPE;
+  const drawing = closestAcross(host, `[${MESSAGE_DRAWING}]`)?.getAttribute(
+    MESSAGE_DRAWING,
+  );
+  return {
+    id,
+    scope: scope.kind === "message" && drawing ? { ...scope, drawing } : scope,
+  };
+}
 
 type SourceWithAttrs = { readonly attrs: Readonly<Record<string, string>> };
 

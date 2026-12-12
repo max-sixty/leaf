@@ -44,7 +44,7 @@ def _reports(projection) -> list[dict]:
         if event["kind"] == "report"
     }
     reports = []
-    for _coordinate, (event, spec) in projection.classified.values():
+    for _coordinate, (event, _spec) in projection.classified.values():
         if event["kind"] != "report":
             continue
         reports.append(
@@ -54,7 +54,7 @@ def _reports(projection) -> list[dict]:
                 "source": "report",
                 "action": event["action"],
                 "detail": event["detail"],
-                "text": event["detail"]["text"] if spec.get("text") else None,
+                "text": event["detail"].get("text"),
                 "ts": event["ts"],
                 "revision": event["revision"],
                 "seq": event["seq"],

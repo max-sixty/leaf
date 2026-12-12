@@ -1363,7 +1363,7 @@
 
   /* A list's rows lay out as every list's do (controls.css, `.lf-rows`). A row's words
      stand on one line, cut with an ellipsis where the panel's width runs out, and its
-     hover reads them whole (annotations/preview.js). So a menu row with long words, such as Undo
+     tooltip reads them whole (runtime/lib/tooltip.js). So a menu row with long words, such as Undo
      naming the gesture it would take back, stands as tall as the rows around it. The
      user chose that over wrapping such a row's words to a second line, which pushed
      every row below it down. */
@@ -2032,7 +2032,7 @@
   }
 
   /* The folded leaf's passing notices, since there is no field to show them; its status
-     is its preview (runtime/annotations/preview.js). */
+     is in its tooltip. */
   .lf-fp-leaf {
     anchor-name: --lf-fp-leaf;
   }

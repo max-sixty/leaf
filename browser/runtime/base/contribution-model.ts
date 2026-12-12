@@ -49,11 +49,12 @@ export type EntryInput = {
   activation?: string | null;
   title?: string | null;
   /** The command of its source's question it answers, and the keys that run that
-   *  command where the user is now, which it names and, while the page shows keys,
-   *  wears; Leaf's own contributors give them from the reading their view draws
-   *  (`withKeys`' `keys`). */
+   *  command where the user is now, which it names, and wears where `showsKeys` says
+   *  the page shows keys; Leaf's own contributors give them from the reading their view
+   *  draws (`withKeys`' `keys`, dom/keyboard/shown-keys.ts `AdvertisesKeys`). */
   command?: string | null;
   keys?: readonly string[];
+  showsKeys?: boolean;
 };
 export type ContributionEntry = ReturnType<typeof contributionEntry>;
 type BrandedEntry = ContributionEntry & { owner?: string };
@@ -108,6 +109,7 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "title",
   "command",
   "keys",
+  "showsKeys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -285,6 +287,7 @@ export function contributionEntry(offered: EntryInput) {
     title = null,
     command = null,
     keys = [],
+    showsKeys = false,
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -330,6 +333,7 @@ export function contributionEntry(offered: EntryInput) {
     title: text(title) || null,
     command: text(command) || null,
     keys: Object.freeze([...keys]),
+    showsKeys: Boolean(showsKeys),
   };
   const record =
     behavior === "status"

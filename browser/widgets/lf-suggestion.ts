@@ -48,6 +48,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
@@ -252,8 +253,10 @@ const SuggestionMountArgs = Schema.Struct({
   exhibit: Schema.Boolean,
   children: SourceNodes,
   asked: Asked,
-  // The keys that run each answer where the user is now, which its margin entry wears.
+  // The keys that run each answer where the user is now, which its margin entry names,
+  // and whether the page shows keys, as its entry then wears them too.
   keys: Schema.Record(AnswerSchema, Schema.Array(Schema.String)),
+  showsKeys: Schema.Boolean,
 });
 type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
@@ -333,6 +336,7 @@ const SuggestionMount = Mount.makeStream(
             activation: "undo",
             command: commandOf("undo"),
             keys: current.keys.undo,
+            showsKeys: current.showsKeys,
           });
           const decisionEntry = (kind: Outcome): EntryInput => ({
             key: kind,
@@ -343,6 +347,7 @@ const SuggestionMount = Mount.makeStream(
             activation: kind,
             command: commandOf(kind),
             keys: current.keys[kind],
+            showsKeys: current.showsKeys,
           });
           return offered().map((key) =>
             key === "undo" ? undoEntry() : decisionEntry(key),
@@ -544,6 +549,7 @@ export const Suggestion = Html.component({
   props: SuggestionProps,
   model: Schema.Struct({ asked: Asked }),
   message: SuggestionMessage,
+  reads: { showsKeys: AdvertisesKeys },
 }).make({
   init: () => ({ asked: null }),
   update: {
@@ -606,6 +612,7 @@ export const Suggestion = Html.component({
               reject: keys.keys(commandOf("reject")),
               undo: keys.keys(commandOf("undo")),
             },
+            showsKeys: h.reads.showsKeys,
           }),
         )
         .children(

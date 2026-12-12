@@ -79,6 +79,7 @@ const STATE_PRIORITY = Object.freeze({ idle: 3, engaged: 2, busy: 1, failed: 0 }
 
 
 
+
 const entryRecords                  = new WeakSet();
 export const isContributionEntry = (
   entry                                            ,
@@ -108,6 +109,7 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "title",
   "command",
   "keys",
+  "showsKeys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -285,6 +287,7 @@ export function contributionEntry(offered            ) {
     title = null,
     command = null,
     keys = [],
+    showsKeys = false,
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -330,6 +333,7 @@ export function contributionEntry(offered            ) {
     title: text(title) || null,
     command: text(command) || null,
     keys: Object.freeze([...keys]),
+    showsKeys: Boolean(showsKeys),
   };
   const record =
     behavior === "status"

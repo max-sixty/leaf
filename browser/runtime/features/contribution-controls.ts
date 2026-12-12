@@ -23,7 +23,6 @@ import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
-import { coarsePointer } from "../base/pointer.js";
 import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/obligations/source.js";
 import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
@@ -389,16 +388,13 @@ function paintFace(
   if (counted) keepsText(face.count, record.count);
   const { badges, key, dot, count } = face;
   // An entry that answers a question names the command, and wears the key that runs it
-  // where the user is now in Leaf's key face, empty where none does, as a widget's own
-  // answer does (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`), and empty on a
-  // touch screen, which has no keys to press; its `aria-keyshortcuts` keeps them
-  // (`presentContributionHost`) for a keyboard someone attaches. Its keys are its
-  // question's, which leave the reading as keyboard focus leaves the document, so of
-  // what `advertisesKeys` asks only the pointer is left to ask here, and a pointer that
-  // changes shows at the margin's next pass.
+  // where the user is now in Leaf's key face, empty where none does or where the page
+  // shows no keys (`showsKeys`), as a widget's own answer does
+  // (dom/keyboard/shown-keys.ts, `ScopeKeys`' `badge`). Its `aria-keyshortcuts` keeps
+  // them (`presentContributionHost`) for a keyboard someone attaches.
   const { command } = record;
   if (command) {
-    const [binding] = coarsePointer.matches ? [] : record.keys;
+    const [binding] = record.showsKeys ? record.keys : [];
     keepsText(key, binding === undefined ? "" : spell(binding));
     keeps(key, "data-lf-key-for", command);
   }

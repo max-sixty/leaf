@@ -248,7 +248,10 @@ export type WidgetKeys = ScopeKeysParts & {
 };
 
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<EntryInput, "activation" | "command" | "keys"> & {
+  entries?: readonly (Omit<
+    EntryInput,
+    "activation" | "command" | "keys" | "showsKeys"
+  > & {
     message?: Msg;
   })[];
   readings?: readonly (Omit<

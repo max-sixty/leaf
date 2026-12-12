@@ -130,6 +130,30 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
 MARGIN_PLACEMENT_WIDTHS = [1440, 700, 390]
 
 
+def test_a_touch_screen_names_the_answers_keys_and_wears_none(browser, serve):
+    """A phone has no keys to press, so a suggestion's margin answers wear no key face,
+    while each still names its digit for a keyboard someone attaches."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 900},
+        has_touch=True,
+        is_mobile=True,
+        reduced_motion="reduce",
+    )
+    page = open_page(
+        browser,
+        serve(MARGIN_ACTIONS_PAGE, website_publication={"agent": "Leaf guide"}),
+        context=context,
+    )
+    page.keyboard.press("m")
+    expect(page.locator("#s-replace")).to_be_focused()
+    item = page.locator('[data-lf-margin-for="s-replace"]')
+    for answer, digit in (("Accept", "1"), ("Reject", "2")):
+        expect(
+            item.locator(".lf-margin-entry[aria-label^='%s the ']" % answer)
+        ).to_have_attribute("aria-keyshortcuts", digit)
+    expect(item.locator(".lf-margin-entry .lf-key-badge:not(:empty)")).to_have_count(0)
+
+
 def test_suggestion_actions_stay_reachable_through_a_decision_and_its_undo(
     browser, serve
 ):

@@ -20,9 +20,10 @@
         grid-column: 1 / -1;
       }
       #hub-record {
-        margin-inline: calc(-1 * var(--lf-focus-region-room));
+        margin: var(--lf-sp-4) calc(-1 * var(--lf-focus-region-room)) 0;
         padding: var(--lf-focus-region-room);
         overflow: auto;
+        --lf-block-frame: trim;
       }
       @media screen and (width >= 50rem) {
         main {

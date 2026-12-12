@@ -349,10 +349,12 @@ export function createBoxMotionController({
         });
         if (anim) innerMotions.push(anim);
       };
-      // The shell clips the view as it opens. Lay its contents out at their
+      // A widening shell clips the view as it opens. Lay its contents out at their
       // destination width throughout, so a card keeps the height of its answers
-      // in the open panel, even when mounted inside the folded leaf.
-      if (widthChanged && toBox) {
+      // in the open panel, even when mounted inside the folded leaf. A narrowing
+      // shell clips nothing, and holding its contents at the narrower width would
+      // jump its end-aligned controls, such as Close, to their destination at once.
+      if (fromBox && toBox && toBox.width > fromBox.width) {
         const width = `${toBox.width}px`;
         hold(host.querySelector(".lf-fp-opened"), [{ width }, { width }]);
       }

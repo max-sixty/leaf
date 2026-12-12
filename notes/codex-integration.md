@@ -58,12 +58,19 @@ closes still takes the adapter.
 
 ## Delivery without user messages
 
-A desktop chat no window has opened since the app launched still takes Leaf input
-through `codex queue` as a user message
-([#4051](https://github.com/max-sixty/leaf/issues/4051)); `codex_desktop.py` and
-`codex_adapter.py` hold the routes Leaf runs. Ending that case needs an app that gives
-a chat an owner without a window, or a queue that takes non-user input
-(`thread/queue/add` takes only `UserInput`).
+The desktop adapter needs either access to the chat's App Server or a queue that
+takes non-user input ([#4051](https://github.com/max-sixty/leaf/issues/4051)).
+Desktop 26.1209.22210 refused the connection to `$CODEX_HOME/ipc/ipc.sock`.
+Neither app bundle (`app.asar` or `webview.asar`) contained the router methods
+`thread-owner-discovery` and `thread-follower-start-turn`. The desktop App Server
+held the open chat's writer lock. The local daemon returned an empty
+`thread/loaded/list` and read the same chat as `notLoaded`.
+
+In the bundled Codex 0.177.1 schema (`codex app-server generate-json-schema
+--experimental`), `turn/start` takes `toolOutput`, but `thread/queue/add` takes
+only `UserInput`. A queued message reaches an idle chat as the user's own.
+The desktop renderer recognizes `<external_event>` only for a subscription from
+the `codex_apps` MCP server. Leaf has no such subscription.
 
 What running each route on 4 November 2026 showed, with the desktop app at
 26.1029.61003, its bundled Codex at 0.166.0-alpha.6 and the daemon at 0.166.0:
@@ -154,11 +161,6 @@ jq -c 'select(.type == "event_msg" and .payload.type == "item_completed"
 
 The home needs no login. Codex writes the tool output's record before it calls the
 model, and the turn then retries the model's `401`; `turn/interrupt` ends it.
-
-The app's transcript also hides or restyles a user message by its shape, which could
-quiet the queue route: a text that parses as `<external_event …>` draws as an activity
-row, and one whose `text_elements` carry the placeholder `aeon-continuation` isn't
-drawn. This comes from reading the bundle and hasn't been run.
 
 ## Typed operations
 

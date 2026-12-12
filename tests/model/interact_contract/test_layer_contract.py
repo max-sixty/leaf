@@ -1029,7 +1029,7 @@ def test_each_route_hands_the_agent_what_the_snapshot_shows(
                 },
                 "Codex queue": {
                     "codex queue --message": Prose(
-                        pin(delivery_model.pointer_context(queued.payload))
+                        pin(delivery_model.delivery_read_command(queued.payload["id"]))
                     ),
                     "leaf delivery read 22222222": readable(read),
                 },

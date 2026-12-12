@@ -275,6 +275,43 @@ def test_a_press_on_a_scroll_box_tab_reached_leaves_it_a_tab_stop(browser, serve
         expect(box).not_to_have_attribute("tabindex", re.compile(".*"))
 
 
+def test_a_press_after_one_focus_never_reached_keeps_the_box_stop_as_it_stands(
+    browser, serve
+):
+    """A press focus never reaches, as a scripted press's, is over only as the next
+    press begins. A next press on the same box keeps the stop the first one lent rather
+    than taking it back and lending it again in one script, which the write watch
+    reports, and the stop goes once that press is over too."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Box",
+                '<h1>Box</h1><div id="box" style="height:6em;overflow:auto">'
+                '<p id="words">Words to press.</p>'
+                + "<p>More words below.</p>" * 30
+                + "</div>",
+            )
+        ),
+    )
+    # Each press in a task of its own, as a user's are; the write watch judges each.
+    page.evaluate("""async () => {
+        const words = document.getElementById('words');
+        const at = {bubbles: true, composed: true, isPrimary: true, pointerId: 1,
+                    button: 0};
+        for (let i = 0; i < 2; i++) {
+            words.dispatchEvent(new PointerEvent('pointerdown', {...at, buttons: 1}));
+            words.dispatchEvent(new PointerEvent('pointerup', at));
+            await new Promise((r) => setTimeout(r));
+        }
+    }""")
+    box = page.locator("#box")
+    # The second press, not yet over, still holds the stop it took over.
+    expect(box).to_have_attribute("tabindex", "-1")
+    page.locator("h1").click()
+    expect(box).not_to_have_attribute("tabindex", re.compile(".*"))
+
+
 def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, serve):
     """Putting On Me away hands the user back the page, however they opened it.
 

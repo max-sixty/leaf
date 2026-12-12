@@ -29,7 +29,6 @@ import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
 import {
   closedOver,
   closestAcross,
-  composedParentNode,
   shadowHost,
   under,
   upFrom,
@@ -61,6 +60,7 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
+  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -70,6 +70,7 @@ import {
   pageDocument,
   pageQueryAll,
   settledAway,
+  widgetData,
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
@@ -125,58 +126,16 @@ export function setAnchoringReady(ready: boolean) {
 export const sectionOf = (anchor: { section?: string | null } | null | undefined) =>
   anchor?.section ? elementById(anchor.section) : null;
 
-/** The widget whose data `node` is part of: the nearest element up the composed tree,
- *  `node` aside, whose tag declares bound data (records/projection/data.js). */
-export const dataOwner = (node: Element) => {
-  for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (at instanceof Element && registry[at.localName]?.inputs) return at;
-  return null;
-};
-
-// The data a widget drew, by key and by identity, read from the widget as it stands, so
-// a reader in the task that drew it reads what it drew.
-type DrawnData = {
-  byKey: Map<string, Element[]>;
-  byIdentity: Map<string, Element[]>;
-};
-const drawnData = (source: Element): DrawnData => {
-  const byKey = new Map<string, Element[]>();
-  const byIdentity = new Map<string, Element[]>();
-  const file = (
-    index: Map<string, Element[]>,
-    value: string | null,
-    datum: Element,
-  ) => {
-    if (value === null) return;
-    const filed = index.get(value);
-    if (filed) filed.push(datum);
-    else index.set(value, [datum]);
-  };
-  for (const datum of queryAllUnder(source, DATUM))
-    if (dataOwner(datum) === source) {
-      file(byKey, datum.getAttribute("data-lf-datum"), datum);
-      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
-    }
-  return { byKey, byIdentity };
-};
-
 /** What one pass over many anchors reads once for all of them, as placement places
- *  every thread (records/thread/anchor-placement.js): each widget's drawn data and each
- *  datum's words, as the page stands while the pass runs, read as first asked and gone
- *  with the pass. A reader of one anchor takes a pass of its own. */
+ *  every thread (records/thread/anchor-placement.js): each datum's words, as the page
+ *  stands while the pass runs, read as first asked and gone with the pass. A reader of
+ *  one anchor takes a pass of its own. */
 export type ReadingPass = {
-  readonly data: (source: Element) => DrawnData;
   readonly words: (datum: Element) => PageReading;
 };
 export function readingPass(): ReadingPass {
-  const data = new Map<Element, DrawnData>();
   const words = new Map<Element, PageReading>();
   return {
-    data: (source) => {
-      let read = data.get(source);
-      if (!read) data.set(source, (read = drawnData(source)));
-      return read;
-    },
     words: (datum) => {
       let read = words.get(datum);
       if (!read) words.set(datum, (read = pageText(datum)));
@@ -193,7 +152,7 @@ export function readingPass(): ReadingPass {
  *  (`anchorForDatum`). */
 export function dataRefusal(source: Element) {
   const who = `<${source.localName} id=${source.id}>`;
-  const { byKey, byIdentity } = drawnData(source);
+  const { byKey, byIdentity } = widgetData(source);
   if (!source.id && byKey.size)
     return `<${source.localName}> needs an id to name its drawn data`;
   for (const [name, index] of [
@@ -214,10 +173,9 @@ function currentDatums(
   key: string,
   identity: string | null = null,
   dataSource: string | null = null,
-  pass: ReadingPass = readingPass(),
 ) {
   if (!source?.id) return [];
-  const { byKey, byIdentity } = pass.data(source);
+  const { byKey, byIdentity } = widgetData(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
   return dataSource === null
     ? drawn
@@ -231,10 +189,10 @@ function currentDatums(
 // judged by the first datum it holds, as a diff offers a closed file for a line in it
 // and the file's head names the revision it shows. Another item the widget drew says
 // nothing of the datum's own revision.
-function undrawnBasis(source: Element | null, anchor: Anchor, pass: ReadingPass) {
+function undrawnBasis(source: Element | null, anchor: Anchor) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
-    ? currentDatums(source, anchor.datum, null, anchor.source ?? null, pass)
+    ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
     : [];
   const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
   const offered =
@@ -247,12 +205,8 @@ function undrawnBasis(source: Element | null, anchor: Anchor, pass: ReadingPass)
     : null;
 }
 
-export const projectedDatum = (
-  source: Element | null,
-  key: string,
-  pass: ReadingPass = readingPass(),
-) => {
-  const matches = currentDatums(source, key, null, null, pass);
+export const projectedDatum = (source: Element | null, key: string) => {
+  const matches = currentDatums(source, key);
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
@@ -1122,13 +1076,8 @@ export function aimTargets(options: AimOptions = {}): AimTarget[] {
 
 // The datum a passage across data starts in: the one drawn for `key` from the value
 // `last` was drawn from, or null where none or several are.
-function runStart(
-  source: Element | null,
-  key: string,
-  last: Element,
-  pass: ReadingPass,
-) {
-  const first = projectedDatum(source, key, pass);
+function runStart(source: Element | null, key: string, last: Element) {
+  const first = projectedDatum(source, key);
   return first && first !== last && drawnTogether(first, last) ? first : null;
 }
 
@@ -1207,7 +1156,6 @@ export function resolveAnchor(
       anchor.datum,
       anchor.identity ?? null,
       anchor.source ?? null,
-      pass,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a diff line), so those are held to the
@@ -1215,8 +1163,7 @@ export function resolveAnchor(
     const anchoredToData = typeof anchor.source === "string";
     // A datum the widget hasn't drawn is judged by the item it offers for the key
     // (`undrawnBasis`), and by nothing where it offers none.
-    const basis =
-      datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor, pass) : null);
+    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
     const basisMatches =
       !anchoredToData ||
       basis === null ||
@@ -1282,7 +1229,7 @@ export function resolveAnchor(
     // one, the last. While its widget hasn't drawn its first datum, as in a file the
     // user closed, the passage stands on its last, as a datum not drawn stands on its
     // widget; once that datum is gone, the passage is too.
-    const start = anchor.from ? runStart(source, anchor.from, datum, pass) : datum;
+    const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
     if (!start) {
       const virtual = anchor.from ? source?.lfDataDatum?.(anchor.from) : null;
       if (!(virtual instanceof Element) || !under(virtual, source)) return null;

@@ -1674,6 +1674,40 @@ const authorsHere = (element: Node) =>
 const some = (nodes: NodeList, test: (node: Node) => boolean) =>
   Array.prototype.some.call(nodes, test);
 
+/** The widget whose data `node` is part of: the nearest element up the composed tree,
+ *  `node` aside, whose tag declares bound data (records/projection/data.js). */
+export const dataOwner = (node: Element) => {
+  for (let at = composedParentNode(node); at; at = composedParentNode(at))
+    if (isElement(at) && registry[at.localName]?.inputs) return at;
+  return null;
+};
+/** The data a widget drew, by key and by identity. */
+export type DrawnData = {
+  byKey: Map<string, Element[]>;
+  byIdentity: Map<string, Element[]>;
+};
+// The data `source` draws as it stands, found in one search of the widget.
+function drawnData(source: Element): DrawnData {
+  const byKey = new Map<string, Element[]>();
+  const byIdentity = new Map<string, Element[]>();
+  const file = (
+    index: Map<string, Element[]>,
+    value: string | null,
+    datum: Element,
+  ) => {
+    if (value === null) return;
+    const filed = index.get(value);
+    if (filed) filed.push(datum);
+    else index.set(value, [datum]);
+  };
+  for (const datum of queryAllUnder(source, DATUM))
+    if (dataOwner(datum) === source) {
+      file(byKey, datum.getAttribute("data-lf-datum"), datum);
+      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
+    }
+  return { byKey, byIdentity };
+}
+
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a
  * record of where things stand in the page's words (`PageWalk`, `changes`), as anchor
  * placement keeps where each anchor stands (records/thread/anchor-placement.js): what
@@ -1714,7 +1748,8 @@ type PageState = {
   elements: Map<string, Element[]>;
 };
 // One walk of the document, which its Layer holds (`PageWalk`): the observer of the
-// page's words, the page's reading while it stands (`page`), the vocabulary and
+// page's words, the page's reading while it stands (`page`), the data each widget drew
+// while no item of any changes (`data`), the vocabulary and
 // settlements the reading was made under, the declared roots it watches, the refusals it
 // has reported, the element each reading it made is of (`pieces`), and the quotes anchor
 // placement keeps (`quotes`).
@@ -1722,6 +1757,7 @@ type Walk = {
   readonly observer: MutationObserver;
   readonly changes: PubSub.PubSub<WordsChange>;
   page: PageState | null;
+  readonly data: Map<Element, DrawnData>;
   vocabulary: string | undefined;
   holders: Settlements | null;
   readonly watched: WeakSet<ShadowRoot>;
@@ -1730,9 +1766,10 @@ type Walk = {
   quotes: ReturnType<typeof createQuoteIndex<Segment>> | null;
 };
 
-// Forgets the page's reading and what readings made of it.
+// Forgets the page's reading, what readings made of it and the data widgets drew.
 function forgetPage(walker: Walk) {
   walker.page = null;
+  walker.data.clear();
 }
 // What the walk heard in a batch of the page's records: the page's reading forgotten
 // where a record moves what it reads, and what changed told to whoever keeps a record of
@@ -1840,6 +1877,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
     for (const node of batch) if (!covered(node)) idsUnder(node);
   }
   if (moved) forgetPage(walker);
+  else if (data.size) walker.data.clear();
   // The page changed what its filings read: every reader of the document reads it again
   // in the next pass, once however many changes that pass takes, a presentation already
   // claimed included. The claim writes nothing a reading reads until the pass paints, so
@@ -1916,6 +1954,8 @@ export type PageWalkService = {
   readonly page: () => PageState;
   /** The words under `within`, read now, or the frame's, kept with the page's reading. */
   readonly text: (within: Element | null) => PageReading;
+  /** The data `source` draws, kept until the page's words or any widget's data change. */
+  readonly data: (source: Element) => DrawnData;
   /** Watches a declared shadow root the walk crosses into, as its document's words; true
    * where it wasn't yet watched. */
   readonly watchRoot: (root: ShadowRoot) => boolean;
@@ -1957,6 +1997,7 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
         page: null,
+        data: new Map(),
         vocabulary: undefined,
         holders: null,
         watched: new WeakSet(),
@@ -1990,6 +2031,12 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         drain: () => drain(walker),
         page: () => pageState(walker),
         text: (within) => textOf(walker, within),
+        data: (source) => {
+          drain(walker);
+          let drawn = walker.data.get(source);
+          if (!drawn) walker.data.set(source, (drawn = drawnData(source)));
+          return drawn;
+        },
         watchRoot: (root) => {
           if (walker.watched.has(root)) return false;
           walker.watched.add(root);
@@ -2025,6 +2072,10 @@ const pageWalk = () => getService(PageWalk);
 /** Takes the changes the browser holds unreported, for a reader in the task that made
  * them (`PageWalk`, `drain`). */
 export const drainReading = () => pageWalk().drain();
+/** The data a widget drew, by key and by identity, which every reader shares while no
+ * item of any widget's data and none of the page's words changes (`PageWalk`, `data`),
+ * the changes in the task that drew it taken first. */
+export const widgetData = (source: Element) => pageWalk().data(source);
 
 // A declared shadow stage is part of its document's words — `textNodesUnder` walks into
 // one at its host's place in the string — and no observer crosses the boundary on its

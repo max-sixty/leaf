@@ -575,7 +575,7 @@ change no module in common.
     names and deletes the code whose last consumer it moves. B can start at once,
     C waits on item 7 apart from its association of each drawn occurrence with its
     source, which item 4 builds, and D waits on B and C, though not on the retirement of the
-    datum index read from the page (`drawnData`), which follows item 4.
+    datum index read from the page (`widgetData`), which follows item 4.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
@@ -607,7 +607,7 @@ change no module in common.
       has, as it knows what stands in for one it hasn't drawn; a cache of the rows the
       page once drew is ruled out, as a second copy of the widget's state that goes
       stale with the next value. Readers still find a widget's datums in
-      the page as they ask (`drawnData`), and a widget still says what stands in for a
+      the page through its walk (`widgetData`), and a widget still says what stands in for a
       datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
       until item 4's readings take that index and DOM invalidation. What remains: a
       walking widget applies a walk-stop part to its stop, with the place as its prop,

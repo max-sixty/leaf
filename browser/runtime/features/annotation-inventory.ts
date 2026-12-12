@@ -32,13 +32,13 @@ import { livePoint } from "../readings/pointed-place.js";
 import { agoAt, namesMoment } from "../state/presence.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
+  dataOwner,
   DATUM,
   elementById,
   findEach,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { dataOwner } from "../readings/anchor-resolution.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";

@@ -16,6 +16,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import "./boot.mjs";
 
 import { fragmentKey, fragmentUrl } from "/runtime/base/anchor-coordinate.js";
 import { readAtom } from "/runtime/base/state-atom.js";

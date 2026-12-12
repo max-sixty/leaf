@@ -786,6 +786,7 @@ test("a row moved into wrappers nested in one task tells the places it came from
     projectedDatum(widget, "a");
     // What the page held before the move, heard apart from it.
     drainReading();
+    places.clear();
     const plain = document.querySelector("#plain");
     let inner = plain;
     for (let at = 0; at < n; at += 1)
@@ -794,7 +795,6 @@ test("a row moved into wrappers nested in one task tells the places it came from
     assert.equal(projectedDatum(widget, "a"), null);
     // What the walk told of the move, as whoever keeps a record of the page's words
     // hears it.
-    places.clear();
     drainReading();
     return [...places].map((place) => place.id || place.localName);
   };

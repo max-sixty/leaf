@@ -25,7 +25,7 @@
      and an item that gives none shows the whole of its reading's value.
 
    An item belongs to the nearest element up the composed tree whose tag declares bound
-   data (`dataOwner`, readings/anchor-resolution.js), so a widget drawn inside another
+   data (`dataOwner`, readings/passages.js), so a widget drawn inside another
    marks only its own. A widget that shows values of several readings at once, such as
    a diff whose files finish parsing at different times, draws each item with the
    digest of what the item shows, and a widget that draws a value later than it receives
@@ -73,10 +73,10 @@
    preserves the same readable words. Neither medium claims that the snapshot remains
    live.
 
-   Until the readings of item 4 index a widget's data, readers find it in the page as
-   they ask (readings/anchor-resolution.js, `drawnData`), so one in the task that drew
-   the data finds it as it now stands, as travel to a datum a widget has just revealed
-   does. The page's walk tells where an item changed (readings/passages.js,
+   Readers find a widget's data through the page's walk, which keeps each widget's until
+   an item of any changes (readings/passages.js, `widgetData`), taking the changes in the
+   task that drew it first, so one in that task finds it as it now stands, as travel to
+   a datum a widget has just revealed does. The page's walk tells where an item changed (readings/passages.js,
    `PageWalk`, `changes`): one of its marks, or an item coming or going, in the light
    tree or a declared shadow stage. Each such change asks for the page to be presented
    again once it has presented, batched until the next microtask. A draw whose items
@@ -101,9 +101,9 @@
 
 import { closedOver } from "../../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
-import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
+import { dataRefusal } from "../../readings/anchor-resolution.js";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
-import { PageWalk } from "../../readings/passages.js";
+import { dataOwner, PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
 import { registry } from "../../state/registry.js";
 

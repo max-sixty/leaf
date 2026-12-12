@@ -467,11 +467,11 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   }
 });
 
-// A pass of placement reads one widget's data once however many threads stand on its
-// rows, and a datum's words once however many quotes stand in it, besides each quote's
-// own line (readings/anchor-resolution.js, `readingPass`), so placing a thread on each
-// of a widget's rows costs what the widget holds rather than its rows times its
-// threads.
+// Placement reads one widget's data at most once however many threads stand on its rows
+// (readings/passages.js, `widgetData`), and a datum's words once a pass however many
+// quotes stand in it, besides each quote's own line (readings/anchor-resolution.js,
+// `readingPass`), so placing a thread on each of a widget's rows costs what the widget
+// holds rather than its rows times its threads.
 test("placing many threads on one widget reads its data and a datum's words once a pass", async () => {
   const { DATUM } = await import("/runtime/readings/passages.js");
   Object.assign(registry, {
@@ -555,8 +555,8 @@ test("placing many threads on one widget reads its data and a datum's words once
   };
   try {
     const [few, many] = [placing(8), placing(rows)];
-    assert.equal(few.searches, 1, "the widget's data searched once for 8 threads");
-    assert.equal(many.searches, 1, "the widget's data searched once for 32 threads");
+    assert.ok(few.searches <= 1, `the widget's data searched ${few.searches} times`);
+    assert.equal(many.searches, few.searches, "as often for 32 threads as for 8");
     assert.ok(
       many.words < 2 * few.words,
       `${few.words} reads of the document's lines for 8 quotes, ${many.words} for 32`,

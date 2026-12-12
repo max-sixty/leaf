@@ -791,7 +791,8 @@ def test_a_pages_row_names_the_rows_on_me_holds():
     of On Me's rows beside its count, in On Me's order, as the panel's cards head
     them: a widget's question by the name its group declares, and a question in a
     thread by the thread's title, never by the Markdown it was asked in, and by none
-    while the thread has no title."""
+    while the thread has no title. A name goes whole, for the band to cut at its own
+    width."""
     asked = [
         {"kind": "comment", "id": "t", "author": "user", "text": "Why poll?"},
         {
@@ -823,6 +824,11 @@ def test_a_pages_row_names_the_rows_on_me_holds():
         ["Which route?", "Poll interval"],
     )
     assert on_me(plain, []) == (0, [])
+    long = (
+        "Which route should the nightly export take " + "past the archive " * 8 + "now?"
+    )
+    document = page(context="route").replace("Which route?", long)
+    assert on_me(document, []) == (1, [long])
 
 
 FRAMED = model.leaf_page(

@@ -50,9 +50,6 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
-import type { Scope } from "../dom/keyboard/bindings.js";
-import { pruneScopedElements } from "../dom/keyboard/scopes.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -130,7 +127,6 @@ import {
   stamped,
   versionPicker,
   versionsAtom,
-  versionsOffered,
   versionToken,
 } from "./version-picker.js";
 import type { ComparisonBase } from "./version-picker.js";
@@ -716,8 +712,8 @@ export function createVersionController({
   patchLocations,
   captureObligationCurrentLocation,
   restoreObligationCurrentLocation,
-  // The chrome's Versions, which `g V` opens or puts away (panel/floating-panel.js, `doors`).
-  versions,
+  // Whether the chrome's Versions stands open (panel/floating-panel.js, `doors`).
+  versionsShown,
 }: {
   initialDocument: NonNullable<ReturnType<typeof takeInitialDocument>>;
   openThread: Parameters<typeof replyDestination>[1];
@@ -731,9 +727,9 @@ export function createVersionController({
   patchLocations: readonly LocationKeeper[];
   captureObligationCurrentLocation: () => string | null;
   restoreObligationCurrentLocation: (currentLocation: string | null) => void;
-  versions: { press: () => void; shows: (get: AtomRead) => boolean; scope: Scope };
+  versionsShown: (get: AtomRead) => boolean;
 }) {
-  bindVersionsShown(versions.shows);
+  bindVersionsShown(versionsShown);
   // `authoredSource` is the showing version's `<body>` as authored, in a document of its
   // own whose `<html>` holds that version's attributes too.
   let { authoredHeadNodes, source: authoredSource } = initialDocument;
@@ -756,20 +752,6 @@ export function createVersionController({
     setPendingComparison: (base) => setDiff(false, null, base),
     showComparison,
   });
-
-  // g V names the versions, and what each one changed: the chrome's Versions, which the
-  // press opens or puts away, as its menu row does.
-  const PICKER = {
-    id: "version.open",
-    ready: savedReadingSettled,
-    keys: ["Shift+v"],
-    title: (get: AtomRead) => (versions.shows(get) ? "close Versions" : "Versions"),
-    run: () => versions.press(),
-    opens: () => versions.scope,
-    // The same predicate the menu's Escape stands on, so the key cannot open a layer the
-    // way out is not live over. The walk being empty is the menu's business, not this key's.
-    when: versionsOffered,
-  };
 
   // A stamped version is historical and always pins. The active working document owns
   // the live root, whether or not that revision has already received a stamp.
@@ -895,7 +877,6 @@ export function createVersionController({
           carry.held,
           currentIntent.handoff,
         );
-        pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;
       },
@@ -1059,7 +1040,6 @@ export function createVersionController({
   }
 
   return {
-    PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
     captureControls: () => documentState(carriedAcross(pageDocument(), authoredSource)),

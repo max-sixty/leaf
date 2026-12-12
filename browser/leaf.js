@@ -101,7 +101,6 @@ import { nativeLayers } from "./runtime/dom/layer-stack.js";
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed in `mountApplication`.
-import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
@@ -265,13 +264,8 @@ async function boot() {
     let chrome                                     ;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
-    // on screen. Declared beside the let-go that uses it, for the same reason: the owner
-    // stands by now and nothing has read the register yet.
+    // on screen: the owner stands by now and nothing has landed yet.
     declareReading(landingPlace);
-
-    // The let-go's external readings stand by now, so the scope is declared before anything
-    // reads the register.
-    declareCurrentLocation({ pageState: app.hasPageState });
 
     // The sample host binds to this child's owners, rather than importing another
     // window's runtime. This capability is ready before the child presents.

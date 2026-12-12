@@ -256,7 +256,9 @@ change no module in common.
    Only the places the reader is in report, so moving focus doesn't redraw every thread.
    A field keeps its keys from the document so that a page's own shortcuts don't take
    them (`base/field-keys.ts`), so the field itself answers the keys it owns, such as
-   Escape in a reply. Go-to keeps a Model of its own and its current rows, since a timed
+   Escape in a reply. `body` holds Leaf's chrome, so a key pressed while focus is in the
+   chrome is Leaf's before any page listener on `body`, after the control's own handling.
+   Go-to keeps a Model of its own and its current rows, since a timed
    key sequence would change how it works.
 
    _The cutover_ moves the state, every reader and every declaration together, the close

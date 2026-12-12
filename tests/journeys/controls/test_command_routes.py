@@ -5,17 +5,79 @@ offered native controls get."""
 import re
 
 import pytest
-from browser.controls.test_command_routes import (
-    CONTEXT_COMMAND_MODULE,
-    KEYBOARD_HINT_REGISTRY,
-)
 from playwright.sync_api import expect
+from render_cases_interaction import KEYBOARD_HINT_REGISTRY
 from render_cases_navigation import go_to_address
 from render_harness import TEST_KEYS, available_commands, leaf_page, open_page
 
 from leaf.source.render_checks import rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+# A widget that asks a question with twelve answers, each a button: the first nine answer
+# by their digit wherever the user is in the question, the tenth by F10, the eleventh by
+# no key, and the twelfth by F12 where the widget's own keys stand. Replace answers swaps
+# them for one answer by 2.
+CONTEXT_COMMAND_MODULE = """\
+import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { offerAttributes } from '/runtime/lib/controls.js';
+
+const Message = UiSchema.TaggedEnum({
+  Applied: { action: Schema.String },
+  Replaced: {},
+});
+const ACTIONS = Array.from({ length: 12 }, (_, at) => at + 1);
+
+const ContextCommandProbe = Html.component({
+  name: 'ContextCommandProbe',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ output: Schema.String, replaced: Schema.Boolean }),
+  message: Message,
+}).make({
+  init: () => ({ output: 'No action', replaced: false }),
+  update: {
+    Applied: ($, { action }) => $.evolve({ output: `${action} applied` }),
+    Replaced: ($) => $.evolve({ replaced: true }),
+  },
+  view: (h, model) =>
+    withKeys(
+      h,
+      {
+        title: 'In explicit actions',
+        rows: model.replaced
+          ? [{ id: 'probe.replacement', title: 'Replacement', decision: true,
+              contextKeys: ['2'], message: Message.Applied({ action: 'Replacement' }) }]
+          : ACTIONS.map((index) => ({
+              id: `probe.action-${index}`,
+              title: `Action ${index}`,
+              decision: true,
+              ...(index <= 9 && { contextKeys: [String(index)] }),
+              ...(index === 10 && { contextKeys: ['F10'] }),
+              ...(index === 12 && { keys: ['F12'] }),
+              message: Message.Applied({ action: `Action ${index}` }),
+            })),
+      },
+      (keys) =>
+        keys.scope(h.div.style({ display: 'contents' })).children(
+          ...ACTIONS.map((index) =>
+            h.button
+              .attrs(offerAttributes('button', ''))
+              .on('click', Message.Applied({ action: `Action ${index}` }))
+              .children(`Action ${index}`),
+          ),
+          h.output.attrs(offerAttributes('output', '')).children(model.output),
+          h.button
+            .attrs(offerAttributes('button', ''))
+            .on('click', Message.Replaced())
+            .children('Replace answers'),
+        ),
+    ),
+});
+
+export default defineWidget('lf-keyboard-probe', ContextCommandProbe);
+"""
 
 
 def _keyboard_probe_module(*, decision: bool) -> str:

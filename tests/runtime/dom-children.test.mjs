@@ -306,6 +306,14 @@ test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten w
   // A paragraph that goes takes only itself.
   draw("<p>First, grown.</p>\n<p>Third.</p>");
   assert.deepEqual([...words.children], [first, third]);
+  // A link keeps its node as the words around it change, and is another one once it
+  // leads elsewhere, so a press on a focused link never follows a new address.
+  draw('<p>See <a href="/b">Guide</a>.</p>');
+  const link = words.querySelector("a");
+  draw('<p>Now see <a href="/b">Guide</a>.</p>');
+  assert.equal(words.querySelector("a"), link);
+  draw('<p>Now see <a href="/c">Guide</a>.</p>');
+  assert.notEqual(words.querySelector("a"), link);
 });
 
 test("rendered markup whose every paragraph changed keeps each paragraph by its place", () => {

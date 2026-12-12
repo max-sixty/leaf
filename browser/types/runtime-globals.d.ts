@@ -13,6 +13,12 @@ interface DocumentInputs {
   holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
+  /** The controls the user has changed in this document (base/document-inputs.js). */
+  readonly changed: WeakSet<Element>;
+  /** Whether a field has held a password, whose words nothing carries or records. */
+  secret(node: EventTarget | null | undefined): boolean;
+  /** The words `records` carry, each after its control's label. */
+  wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;
   readonly away: number;
   readonly entered: number;
@@ -106,13 +112,8 @@ interface Window {
     tabStore: LeafStore;
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
     readonly handoff: object | null;
-    /** The carried record of the control of the page's own the handoff puts focus back
-     * in (prepaint.js). */
-    readonly handedFocus: {
-      id: string;
-      state?: { value?: string };
-      caret?: [number, number, ...unknown[]];
-    } | null;
+    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
+    readonly handedFocus: boolean;
     /** Whether the handoff puts the user back where they were, here (prepaint.js). */
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */

@@ -1579,6 +1579,12 @@ export default [
     },
   },
   {
+    // The bootstrap runs before the module graph, where the roles' faces live, and draws
+    // its Reload on a page whose graph failed to load.
+    files: ["browser/runtime/bootstrap.ts"],
+    rules: { "architecture/press-role": "off" },
+  },
+  {
     // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
     // suppressions, no `as any` or undocumented `as unknown as` double assertions,
     // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only

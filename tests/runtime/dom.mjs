@@ -200,10 +200,11 @@ for (const [name, read] of Object.entries({
   Object.defineProperty(viewport, name, { configurable: true, get: read });
 window.visualViewport ??= viewport;
 // Nor does it have the Navigation API, whose current entry a dialog that belongs to the
-// place it opened on reads (records/dialog-opening.js). This world stands on one entry and
+// place it opened on reads (records/dialog-opening.js), and whose state a page that can't
+// start does (prepaint.js). This world stands on one entry, which holds no state, and
 // never moves.
 window.navigation ??= Object.assign(new window.EventTarget(), {
-  currentEntry: { key: "only", url: location.href },
+  currentEntry: { key: "only", url: location.href, getState: () => undefined },
 });
 // Nor does it answer `reportError`, which every engine ships and the runtime calls where
 // one reader's failure must not stop the rest. As in a browser, it fires a cancelable

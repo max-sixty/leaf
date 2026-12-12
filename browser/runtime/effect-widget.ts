@@ -1,6 +1,7 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`, `PageSearch`, and Leaf
+   Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
   type AtomRegistry,
@@ -59,7 +60,8 @@ import {
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
-import type { WidgetState } from "../types/domain.js";
+import type { DataOrigin, WidgetState } from "../types/domain.js";
+import type { InputReading as Reading } from "./host/data.js";
 
 export {
   Announce,
@@ -81,6 +83,9 @@ export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
+export type { DataOrigin };
+
+export { datumMarks } from "./records/projection/data.js";
 export { sourceDataBody, sourceText };
 export type { WidgetState };
 
@@ -107,6 +112,16 @@ export const widgetProps = {
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
 };
+
+/** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
+ *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
+ *  item it shows from the value (`datumMarks`). */
+export type InputReading<T = unknown> = Reading<T>;
+export const InputReading = <T = unknown>() =>
+  strictRef(
+    (reading: unknown): reading is Reading<T> =>
+      isRecord(reading) && "value" in reading && "origin" in reading,
+  );
 
 /** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
  *  widgets do not repeat `data-lf-authored` wrappers by hand. */

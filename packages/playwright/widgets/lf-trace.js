@@ -107,13 +107,16 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  datumMarks,
   declare,
   defineWidget,
   Contribute,
   HoldPresentation,
+  InputReading,
   Kept,
   asReadingRegion,
   widgetProps,
+
 
 
 
@@ -874,10 +877,7 @@ const Model = Schema.Struct({
 
 
 const Itself = strictRef((_value         )                    => true);
-const Delivery = strictRef(
-  (value         )                     =>
-    typeof value === "object" && value !== null && "archive" in value,
-);
+
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.NullOr(Schema.String),
@@ -891,9 +891,10 @@ const BookmarkSchema = Schema.Struct({
 
 const Props = Schema.Struct({
   ...widgetProps,
-  // The recording, set by whoever hosts the widget: Leaf from the bound source (the
-  // registry's `inputs.trace.property`), or null while that source has none.
-  value: Schema.optional(Schema.NullOr(Delivery)),
+  // The recording's reading, set by whoever hosts the widget: Leaf from the bound
+  // source (the registry's `inputs.trace.property`), its value null while that source
+  // has none.
+  value: Schema.optional(InputReading           ()),
   bookmarks: Schema.optional(Schema.Array(BookmarkSchema)),
 });
 
@@ -1003,7 +1004,7 @@ const withHere = (model       , view                    )        => ({
 
 
 const contextOf = (props       )          => {
-  const index = props.value ? indexOf(props.value) : null;
+  const index = props.value?.value ? indexOf(props.value.value) : null;
   const bookmarks = bookmarksOf(props);
   return { props, index, bookmarks, moments: index ? momentsOf(index, bookmarks) : [] };
 };
@@ -1587,17 +1588,9 @@ const holdsFocus = (box         ) => {
   );
 };
 
-const Marks = Schema.Struct({
-  datum: Schema.String,
-  label: Schema.String,
-  path: Schema.String,
-});
-const MARKS = [
-  "data-lf-datum",
-  "data-lf-identity",
-  "data-lf-datum-label",
-  "data-lf-origin-path",
-];
+// A part's datum marks (`marks`), which Viewer's image takes while it is on screen.
+const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
+const MARKS = Object.keys(datumMarks("", null));
 
 // One capture's Viewer, on the surface the view draws for it. It prepares once the
 // canvas has room, with `HoldPresentation` holding readiness until the source decodes,
@@ -1686,10 +1679,7 @@ const ViewPicture = Mount.makeStream(
             for (const name of MARKS) image.removeAttribute(name);
             return;
           }
-          keeps(image, "data-lf-datum", marks.datum);
-          keeps(image, "data-lf-identity", marks.datum);
-          keeps(image, "data-lf-datum-label", marks.label);
-          keeps(image, "data-lf-origin-path", marks.path);
+          for (const name of MARKS) keeps(image, name, marks[name] ?? null);
           keeps(image, "width", String(args.width));
           keeps(image, "height", String(args.height));
         };
@@ -1971,7 +1961,7 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
 // and revealed from the index; and, once each draw that changes the drawn data commits,
-// the value it shows (`drawn`) and the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
+// the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
 // for stands in the page, as Viewer's image does once its pixels commit, or once the
 // point it names is drawn with no capture pending and nothing will mark the datum, as
 // where its image failed to load. A later reveal, a playhead that moves on from the
@@ -2071,9 +2061,6 @@ const ConnectTrace = Mount.makeStream(
             previous.marked === shown.marked
           )
             return;
-          host.dispatchEvent(
-            new CustomEvent("drawn", { detail: { value: shown.value ?? null } }),
-          );
           host.dispatchEvent(
             new CustomEvent("lf-layout", { bubbles: true, composed: true }),
           );
@@ -2343,13 +2330,14 @@ function inputRelation(image            , action             ) {
   return "during";
 }
 
-// The marks that make a drawn part a datum on a Leaf page.
-const marks = (datum        , label        , path                     ) => ({
-  "data-lf-datum": datum,
-  "data-lf-identity": datum,
-  "data-lf-datum-label": label,
-  "data-lf-origin-path": JSON.stringify(path),
-});
+// The marks that make a drawn part a datum on a Leaf page, at its place in the
+// recording `origin` names.
+const marks = (
+  datum        ,
+  label        ,
+  place                     ,
+  origin                   ,
+) => datumMarks(datum, origin, { label, identity: datum, place });
 
 // The saved tree's rows, each a datum while the tree is open, drawn again only when
 // the checkpoint or the disclosure changes.
@@ -2358,6 +2346,7 @@ function TreeRows(
   at                    ,
   index              ,
   open         ,
+  origin                   ,
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
@@ -2370,15 +2359,20 @@ function TreeRows(
             .class("lf-trace-node")
             .attrs(
               open
-                ? marks(datum, index.targets.get(datum)?.label ?? datum, [
-                    "actions",
-                    index.places.get(at.action) ?? -1,
-                    "phases",
-                    at.phase,
-                    "tree",
-                    "nodes",
-                    place,
-                  ])
+                ? marks(
+                    datum,
+                    index.targets.get(datum)?.label ?? datum,
+                    [
+                      "actions",
+                      index.places.get(at.action) ?? -1,
+                      "phases",
+                      at.phase,
+                      "tree",
+                      "nodes",
+                      place,
+                    ],
+                    origin,
+                  )
                 : {},
             )
             .children(
@@ -2486,6 +2480,8 @@ function draw(
   compare                          ,
 ) {
   const id = traceIdOf(props);
+  // Where the recording came from, which every part drawn from it names.
+  const dataOrigin = props.value?.origin ?? null;
   const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
   const model = settle(ctx, stored);
@@ -2589,7 +2585,7 @@ function draw(
     pointAction && index ? idOf(index, "action", pointAction.id) : null;
   const actionMarks =
     pointAction && actionDatum
-      ? marks(actionDatum, pointAction.title, ["actions", actionPlace])
+      ? marks(actionDatum, pointAction.title, ["actions", actionPlace], dataOrigin)
       : {};
   const phaseDatum =
     pointAction && point?.phase && index
@@ -2603,6 +2599,7 @@ function draw(
           checkpointOf(pointAction, point.phase)
             ? ["actions", actionPlace, "phases", point.phase]
             : ["actions", actionPlace],
+          dataOrigin,
         )
       : {};
   // Comments name the image on screen, during playback too: the frame's canvas is the
@@ -2612,8 +2609,12 @@ function draw(
     const datum = idOf(index, "image", image.id);
     return {
       datum,
-      label: index.targets.get(datum)?.label ?? datum,
-      path: JSON.stringify(["images", index.places.get(image) ?? -1]),
+      attrs: marks(
+        datum,
+        index.targets.get(datum)?.label ?? datum,
+        ["images", index.places.get(image) ?? -1],
+        dataOrigin,
+      ),
     };
   };
   const frameMarks = picture.frame && viewed ? imageMarks(picture.frame) : null;
@@ -2643,14 +2644,7 @@ function draw(
         role: "group",
         "aria-label":
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
-        ...(standing && frameMarks
-          ? {
-              "data-lf-datum": frameMarks.datum,
-              "data-lf-identity": frameMarks.datum,
-              "data-lf-datum-label": frameMarks.label,
-              "data-lf-origin-path": frameMarks.path,
-            }
-          : {}),
+        ...(standing && frameMarks ? frameMarks.attrs : {}),
       });
     const keyed =
       standing && !quoted
@@ -2695,7 +2689,7 @@ function draw(
           width: image.width,
           height: image.height,
           view: imageView,
-          marks: standing ? viewerMarks : null,
+          marks: standing && viewerMarks ? viewerMarks.attrs : null,
           playing: model.playing,
         }),
       )
@@ -2879,7 +2873,7 @@ function draw(
           .attr("data-lf-ready", trace ? "" : undefined)
           .onMount(
             ConnectTrace({
-              value: props.value ?? null,
+              value: props.value?.value ?? null,
               selected: here(model).selected,
               marked,
               pending: !!picture.pending,
@@ -3266,7 +3260,7 @@ function draw(
                       ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
                       : "No accessibility tree was saved at this point.",
                   ),
-                h.lazy(TreeRows, treePoint, index, model.treeOpen),
+                h.lazy(TreeRows, treePoint, index, model.treeOpen, dataOrigin),
               ),
             h.p
               .class("lf-trace-readout")

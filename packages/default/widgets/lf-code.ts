@@ -31,6 +31,7 @@ import {
   drawSource,
   HoldPresentation,
   Contribute,
+  InputReading,
   Kept,
   ReadingRegions,
   type DrawnRow,
@@ -166,7 +167,7 @@ const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
-  playhead: Playhead,
+  playhead: Schema.optional(InputReading<string>()),
 });
 const Model = Schema.Struct({
   wrap: Schema.NullOr(Schema.Boolean),
@@ -449,7 +450,7 @@ export const Code = Html.component({
     const lines = props.attrs?.lines ?? null;
     const hi = props.attrs?.hi ?? null;
     const notes = notesOf(props.children);
-    const playhead = props.playhead;
+    const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
     const hold = colored.waiting && HoldPresentation(h, {});
     if (language && AsyncResult.isInitial(colored)) {

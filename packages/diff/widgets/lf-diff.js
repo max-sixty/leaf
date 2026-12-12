@@ -124,6 +124,7 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   Contribute,
+  datumMarks,
   declare,
   defineWidget,
   drawSource,
@@ -133,7 +134,9 @@ import {
   SourceNodes,
   WidgetOutput,
   asReadingRegion,
+  InputReading,
   widgetProps,
+
 
 
 
@@ -326,15 +329,38 @@ const parses = new Map                                                          
 
 
 
+/** Where the texts of a source came from: a patch's, or each compared text's. A removed
+ *  line shows the earlier text, so it names `before` where two texts are compared. */
+
+
+
+
+
 /** The source the props hold: two compared texts while both stand, else `value`. */
 function sourceOf({ value, beforeText, afterText }             ) {
-  if (beforeText != null && afterText != null)
+  if (beforeText?.value != null && afterText?.value != null)
     return {
-      key: afterText,
-      before: beforeText,
-      source: { before: beforeText, after: afterText },
+      key: afterText.value,
+      before: beforeText.value,
+      source: { before: beforeText.value, after: afterText.value },
     };
-  return value == null ? null : { key: value, before: undefined, source: value };
+  return value?.value == null
+    ? null
+    : { key: value.value, before: undefined, source: value.value };
+}
+
+/** Whether the props hold a manifest of files, whose datums name each file's place. */
+function isManifest(props             ) {
+  const held = sourceOf(props);
+  return held !== null && held.before === undefined && isObject(held.source);
+}
+
+/** Where the texts the props hold came from now, read from their readings, which a
+ *  parse of the same text read through another source leaves as they are. */
+function originsOf({ value, beforeText, afterText }             )          {
+  return beforeText?.value != null && afterText?.value != null
+    ? { before: beforeText.origin, after: afterText.origin }
+    : { before: null, after: value?.origin ?? null };
 }
 
 /** The files of the source the props hold, or null while there is none. */
@@ -348,10 +374,7 @@ function recordsOf(props             )                 {
   try {
     records = { files: sourceFiles(held.source) };
   } catch (error) {
-    records = {
-      error,
-      text: typeof held.source === "string" ? held.source : null,
-    };
+    records = { error, text: typeof held.source === "string" ? held.source : null };
   }
   if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
     const oldest = parses.keys().next().value;
@@ -872,6 +895,12 @@ export function expansionForLine(
 
 
 
+
+
+/** Where a file's rows were drawn from: the texts' origins, and the file's place among
+ *  a manifest's files, which the rows' datums name with them. */
+
+
 const OPTIONS                                     = Object.freeze({
   diffStyle: "unified",
   diffIndicators: "classic",
@@ -1105,13 +1134,11 @@ async function renderFile(
 
 const isObject = (value         )                  =>
   typeof value === "object" && value !== null;
-const UnifiedDiff = Schema.declare(
-  (value)                           => typeof value === "string" || isObject(value),
-);
-const TextDocument = Schema.declare(
-  (value)                            => typeof value === "string" || isObject(value),
-);
 const RenderingSchema = strictRef((value)                     => isObject(value));
+// An origin compared as itself: a reading keeps one (`InputReading`).
+const OriginRef = Schema.NullOr(
+  strictRef((value)                      => isObject(value)),
+);
 // An authored note's address, its `SourceElement`, and its index in `props.children`.
 const Note = Schema.Struct({
   place: Schema.Number,
@@ -1134,9 +1161,9 @@ const DiffProps = Schema.Struct({
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
   notes: Schema.Array(Note),
-  value: Schema.optional(Schema.NullOr(UnifiedDiff)),
-  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+  value: Schema.optional(InputReading                 ()),
+  beforeText: Schema.optional(InputReading                  ()),
+  afterText: Schema.optional(InputReading                  ()),
 });
 
 
@@ -1267,6 +1294,8 @@ export const DiffMessage = UiSchema.TaggedEnum({
 // ---------------------------------------------------------------------------
 // What the props and the Model say about each file
 // ---------------------------------------------------------------------------
+
+
 
 
 
@@ -1455,6 +1484,7 @@ function derive(props           , model           )          {
   });
   const derived = {
     records,
+    origins: originsOf(props),
     entries,
     shown: entries.filter((entry) => !entry.filtered),
     active,
@@ -2119,14 +2149,9 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path             ) => {
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-/** A value compared as itself: a source by its identity, a text by its words. */
-const Itself = strictRef((_value)                    => true);
-// What Leaf hears of a drawing it can't read itself, once the draw has committed:
-// each new failure as the element's `error`, and the value the datums were drawn from
-// (`drawn`, extending-leaf.md, "Verbs, `state`, obligations, and bound data"), said only
-// once every wanted file is drawn from its current parse (`marked`), so Leaf stamps the
-// marks with the value they show. `Seat` owns `data-lf-rendered` and `data-lf-failed`
-// on `<lf-diff>`.
+// What Leaf hears of a drawing it can't read itself, once the draw has committed: each
+// new failure as the element's `error`. `Seat` owns `data-lf-rendered` and
+// `data-lf-failed` on `<lf-diff>`.
 const Refusal = Schema.Struct({
   key: Schema.String,
   message: Schema.String,
@@ -2138,9 +2163,6 @@ const Present = Mount.makeStream(
     args: {
       refusal: Schema.NullOr(Refusal),
       failures: Schema.Array(Failure),
-      marked: Schema.NullOr(Schema.String),
-      value: Itself,
-      compared: Schema.Boolean,
     },
   },
   (foot                , args, changes) =>
@@ -2158,17 +2180,6 @@ const Present = Mount.makeStream(
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
-          if (
-            next.marked !== null &&
-            (previous?.marked !== next.marked || previous.value !== next.value)
-          )
-            host.dispatchEvent(
-              new CustomEvent("drawn", {
-                detail: next.compared
-                  ? { afterText: next.value }
-                  : { value: next.value ?? null },
-              }),
-            );
           previous = next;
         };
         show(args);
@@ -2183,15 +2194,6 @@ const Present = Mount.makeStream(
 // ---------------------------------------------------------------------------
 // The view
 // ---------------------------------------------------------------------------
-
-// The marks that make a drawn file row or line a datum on a Leaf page
-// (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"). A manifest names the field each datum came
-// from; a patch text's datums take the whole delivery's origin.
-const marks = (key        , label        , origin               )             => ({
-  "data-lf-datum": key,
-  "data-lf-datum-label": label,
-  ...(origin !== null && { "data-lf-origin-path": origin }),
-});
 
 // A path separates ancestors, the immediate parent, and the basename. A narrow row
 // elides ancestors first so repeated basenames keep their distinguishing parent; a
@@ -2268,13 +2270,15 @@ function gutter(h   , row         , coordinate                , opener         )
     .children(cells);
 }
 
-// A source line's row: its numbers, and the line Pierre highlighted, which is the datum.
+// A source line's row: its numbers, and the line Pierre highlighted, which is the datum,
+// drawn from the text `origin` names, at the manifest's file `patch` where there is one.
 function lineRow(
   h   ,
   row         ,
   path        ,
   opener         ,
-  origin               ,
+  patch               ,
+  origin                   ,
 ) {
   const coordinate                 = {
     path,
@@ -2293,7 +2297,10 @@ function lineRow(
         .attrs({
           ...row.attrs,
           "data-lf-line": row.key,
-          ...marks(row.key, lineLabel(coordinate), origin),
+          ...datumMarks(row.key, origin, {
+            label: lineLabel(coordinate),
+            place: patch === null ? undefined : ["files", patch, "patch"],
+          }),
           ...(row.head && { "data-lf-hunk-head": "" }),
         })
         .prop("innerHTML", row.html),
@@ -2421,7 +2428,7 @@ function fileRows(
   rendering           ,
   path        ,
   opener         ,
-  origin               ,
+  from           ,
   seats        ,
   notes        ,
   children                                   ,
@@ -2440,7 +2447,14 @@ function fileRows(
       ];
     const seat = seated.has(row.key);
     return [
-      h.lazy(lineRow, row, path, opener, origin),
+      h.lazy(
+        lineRow,
+        row,
+        path,
+        opener,
+        from.place,
+        row.side === "old" && from.before ? from.before : from.after,
+      ),
       ...(under.get(row.key) ?? []).map(([place = ""]) => {
         const node = noteNodeAt(children, Number(place));
         return node ? noteOutlet(h, node) : null;
@@ -2502,6 +2516,9 @@ function fileEntry(h   , props           ) {
     source,
     index,
     rendering,
+    before,
+    after,
+    current,
     error,
     openAtFirst,
     filtered,
@@ -2517,11 +2534,10 @@ function fileEntry(h   , props           ) {
   const { path } = source;
   const summary              = "file" in source ? source.file.record : { path };
   const verified = error === null;
-  const head = marks(
-    fileKey(path),
-    fileLabel({ path }),
-    manifest ? JSON.stringify(["files", index, "path"]) : null,
-  );
+  const head = datumMarks(fileKey(path), after, {
+    label: fileLabel({ path }),
+    place: manifest ? ["files", index, "path"] : undefined,
+  });
   const fileSeat = fileKey(path);
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;
@@ -2566,7 +2582,13 @@ function fileEntry(h   , props           ) {
                   rendering,
                   path,
                   opener,
-                  manifest ? JSON.stringify(["files", index, "patch"]) : null,
+                  // Rows of an earlier parse, which stand while the current one draws,
+                  // name the reading and the file place they were last shown with.
+                  (!current && rendering.drawnFrom) || {
+                    before,
+                    after,
+                    place: manifest ? index : null,
+                  },
                   lineSeats,
                   lineNotes,
                   children,
@@ -2718,8 +2740,7 @@ function files(
   derived         ,
   places                      ,
 ) {
-  const held = sourceOf(props);
-  const manifest = held !== null && held.before === undefined && isObject(held.source);
+  const manifest = isManifest(props);
   const seats = Map.groupBy(
     (props.seatDatums ?? []).flatMap((key) => {
       const path = readDiffCoordinate(key)?.path;
@@ -2751,6 +2772,9 @@ function files(
         source: entry.source,
         index: entry.index,
         rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
+        before: derived.origins.before,
+        after: derived.origins.after,
+        current: entry.current,
         error: entry.error,
         openAtFirst: entry.openAtFirst,
         filtered: entry.filtered,
@@ -2785,6 +2809,11 @@ const FileProps = Schema.Struct({
   source: Schema.declare((value)                      => isObject(value)),
   index: Schema.Number,
   rendering: Schema.NullOr(RenderingSchema),
+  // Where the texts the props hold came from now.
+  before: OriginRef,
+  after: OriginRef,
+  // Whether the rows stand for the file's current parse.
+  current: Schema.Boolean,
   error: Schema.NullOr(Schema.String),
   openAtFirst: Schema.Boolean,
   filtered: Schema.Boolean,
@@ -3072,8 +3101,6 @@ function view(h   , props           , model           ) {
             derived.tools ? tools(h, derived, model.query) : null,
             files(h, props, model, derived, places),
           );
-  const held = sourceOf(props);
-  const compared = held !== null && held.before !== undefined;
   return h.div
     .attr("data-lf-gen", "1")
     .style({ display: "contents" })
@@ -3099,16 +3126,6 @@ function view(h   , props           , model           ) {
                     }
                   : null,
                 failures: failed ? [] : failuresOf(props, derived),
-                marked: derived.settled
-                  ? joined(
-                      derived.entries.map(
-                        ({ path, source, current, expandedKey: expKey }) =>
-                          `${path}\t${current && "serial" in source ? `${source.serial}\t${expKey}` : ""}`,
-                      ),
-                    )
-                  : null,
-                value: compared ? props.afterText : (props.value ?? null),
-                compared,
               }),
             )
             .children(
@@ -3124,25 +3141,32 @@ function view(h   , props           , model           ) {
 // The component
 // ---------------------------------------------------------------------------
 
-// A file's rows, drawn by Pierre while the file is wanted and its rows of its current
-// parse and expansion state are missing. The Subscription is named by that parse and
-// expansion, so a revision or expansion closes an older drawing before it lands.
+const sameFrom = (was                       , now           ) =>
+  was?.before === now.before && was.after === now.after && was.place === now.place;
+
+// A file's rows completing under the reading `drawnFrom`, which they keep once a later
+// parse of the file replaces theirs and they stand while it draws: drawn by Pierre
+// while the file is wanted and its rows of its current parse and expansion state are
+// missing, in a Subscription named by that parse and expansion, so a revision or
+// expansion closes an older drawing before it lands; or the rows it has, where they
+// stand for its current parse under another reading or manifest place than they
+// recorded, in one named by that reading, which they show from the props until then.
 const renderOne = (
+  key        ,
   source              ,
-  overflow          ,
-  expanded               ,
-  expKey        ,
+  rows                                                      ,
+  drawnFrom           ,
 ) =>
   Subscription.make(
-    `render:${source.path}:${overflow}:${source.serial}:${expKey}`,
+    key,
     Stream.fromEffect(
-      Effect.tryPromise({
-        try: () => renderFile(source, overflow, expanded),
-        catch: (error) => error,
-      }).pipe(
+      rows.pipe(
         Effect.match({
           onSuccess: (rendering) =>
-            DiffMessage.RenderedFile({ path: source.path, rendering }),
+            DiffMessage.RenderedFile({
+              path: source.path,
+              rendering: { ...rendering, drawnFrom },
+            }),
           onFailure: (error) =>
             DiffMessage.FailedRenderFile({
               path: source.path,
@@ -3298,14 +3322,37 @@ export const Diff = Html.component({
   },
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
+    const manifest = isManifest($.props);
     return [
       ...retainThreadExpansions($.props, $.model, derived),
-      ...derived.entries.flatMap(
-        ({ source, overflow, expanded, expandedKey: expKey, wanted, current }) =>
-          "file" in source && wanted && !current
-            ? [renderOne(source, overflow, expanded, expKey)]
-            : [],
-      ),
+      ...derived.entries.flatMap((entry) => {
+        const { source, index, overflow, expanded, expandedKey, rendering } = entry;
+        if (!("file" in source)) return [];
+        const from = { ...derived.origins, place: manifest ? index : null };
+        const { path, serial } = source;
+        return entry.wanted && !entry.current
+          ? [
+              renderOne(
+                `render:${path}:${overflow}:${serial}:${expandedKey}`,
+                source,
+                Effect.tryPromise({
+                  try: () => renderFile(source, overflow, expanded),
+                  catch: (error) => error,
+                }),
+                from,
+              ),
+            ]
+          : entry.current && rendering && !sameFrom(rendering.drawnFrom, from)
+            ? [
+                renderOne(
+                  `shown:${path}:${JSON.stringify(from)}`,
+                  source,
+                  Effect.succeed(rendering),
+                  from,
+                ),
+              ]
+            : [];
+      }),
       ...stepSubscriptions("step", stepReady($.model.step, derived)),
       ...stepSubscriptions("press", pressReady($.model.pressed, derived)),
     ];
@@ -3558,9 +3605,9 @@ const authoredNotesOf = (
 
 const DiffHostProps = Schema.Struct({
   ...widgetProps,
-  value: Schema.optional(Schema.NullOr(UnifiedDiff)),
-  beforeText: Schema.optional(Schema.NullOr(TextDocument)),
-  afterText: Schema.optional(Schema.NullOr(TextDocument)),
+  value: Schema.optional(InputReading                 ()),
+  beforeText: Schema.optional(InputReading                  ()),
+  afterText: Schema.optional(InputReading                  ()),
 });
 
 const DiffHost = Html.component({

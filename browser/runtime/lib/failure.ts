@@ -31,8 +31,8 @@ type FailureRecord = { element: Element; reason: unknown };
 export const failureMessage = (tag: string, err: unknown) =>
   `<${tag}> failed: ${describeFailure(err)}`;
 
-/** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
-export const failureDetails = (
+/** Plain failure data for `el`, which a placer or a fallback DOM box shows. */
+const failureDetails = (
   el: Element,
   err: unknown,
   source?: string,

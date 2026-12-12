@@ -1,71 +1,63 @@
-/* Native details owns disclosure. The component draws the worktree snapshot and
- * datum marks together, then reports the exact supplied snapshot after commit so
- * Leaf can stamp its provenance. `HoldReading` keeps visible evidence in place until
- * its reader scrolls away or asks the plan to show the latest. */
+/* Native details owns disclosure. The component draws the worktree snapshot and its
+ * datum marks together, the marks naming where the snapshot came from. `HoldReading`
+ * keeps the visible reading, its evidence and that origin, in place until its reader
+ * scrolls away or asks the plan to show the latest. */
+import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Effect,
-  Equivalence,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
+  datumMarks,
+  defineWidget,
+  HoldReading,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
-const Worktree = Schema.Struct({
-  branch: Schema.String,
-  base: Schema.String,
-  head: Schema.String,
-  ahead: Schema.Number,
-  behind: Schema.Number,
-  additions: Schema.Number,
-  deletions: Schema.Number,
-  commits: Schema.Number,
-  tests: Schema.String,
-  observedAt: Schema.String,
-  files: Schema.optional(Schema.String),
-  diff: Schema.optional(Schema.String),
-});
-const Snapshot = Schema.NullOr(Schema.Record(Schema.String, Worktree));
-const SnapshotIdentity = Snapshot.pipe(
-  Schema.overrideToEquivalence(Equivalence.strictEqual),
-);
-/** @param {typeof Snapshot.Type} value @param {string} id */
+/** The worktrees' snapshot, by worktree id (the `atlas-worktrees` contract).
+ * @typedef {Record<string, {
+ *   branch: string, base: string, head: string, ahead: number, behind: number,
+ *   additions: number, deletions: number, commits: number, tests: string,
+ *   observedAt: string, files?: string, diff?: string,
+ * }>} Snapshot */
+// A reading of the snapshot, compared as itself.
+const Reading = InputReading();
+/** @type {import("/runtime/effect-widget.js").InputReading<Snapshot>} */
+const NO_READING = Object.freeze({ value: null, origin: null });
+/** @param {Snapshot | null} value @param {string} id */
 const worktree = (value, id) =>
   value && Object.hasOwn(value, id) ? (value[id] ?? null) : null;
 
 const Message = UiSchema.TaggedEnum({
-  SnapshotRead: { value: Snapshot, pending: Schema.Boolean },
+  SnapshotRead: { value: Reading, pending: Schema.Boolean },
   ShowLatest: {},
 });
 
 const HoldSnapshot = HoldReading(
-  { id: Schema.String, value: SnapshotIdentity, release: Schema.Number },
+  { id: Schema.String, value: Reading, release: Schema.Number },
   {
     current: ({ value }) => value,
     release: ({ release }) => release,
     // A shared source can change other worktrees without moving this one.
     moves: (shown, current, { id }) =>
-      JSON.stringify(worktree(shown, id)) !== JSON.stringify(worktree(current, id)),
+      JSON.stringify(worktree(shown.value, id)) !==
+      JSON.stringify(worktree(current.value, id)),
   },
 );
 
-const ReportDrawn = Mount.makeStream(
-  "ReportAtlasWorktree",
+// Tells the plan the worktree's reading changed, and hears its request to show the
+// latest.
+const SyncWorktree = Mount.makeStream(
+  "SyncAtlasWorktree",
   {
     args: {
       id: Schema.String,
-      value: SnapshotIdentity,
+      value: Reading,
       pending: Schema.Boolean,
     },
   },
   (summary, _args, changes) => {
     const host = /** @type {HTMLElement} */ (summary.closest("lf-atlas-tree"));
     const reports = changes.pipe(
-      Stream.tap(({ value }) =>
+      Stream.tap(() =>
         Effect.sync(() => {
-          host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
           host.dispatchEvent(new Event("atlas-reading", { bubbles: true }));
         }),
       ),
@@ -83,16 +75,16 @@ export const AtlasTree = Html.component({
   props: Schema.Struct({
     ...widgetProps,
     id: Schema.String,
-    value: Schema.optional(Snapshot),
+    value: Schema.optional(Reading),
   }),
   model: Schema.Struct({
-    value: Snapshot,
+    value: Reading,
     pending: Schema.Boolean,
     release: Schema.Number,
   }),
   message: Message,
 }).make({
-  init: ($) => ({ value: $.props.value ?? null, pending: false, release: 0 }),
+  init: ($) => ({ value: $.props.value ?? NO_READING, pending: false, release: 0 }),
   update: {
     SnapshotRead: ($, { value, pending }) =>
       $.evolve({ value: pending ? $.model.value : value, pending }),
@@ -100,15 +92,18 @@ export const AtlasTree = Html.component({
   },
   view: (h, { value, pending, release }) => {
     const { id } = h.props;
-    const record = worktree(value, id);
+    const record = worktree(value.value, id);
     return h.details
       .class("atlas-tree")
-      .attr("data-lf-datum", id)
-      .attr("data-lf-identity", record ? id : undefined)
-      .attr("data-lf-origin-path", record ? JSON.stringify([id]) : undefined)
+      .attrs(
+        datumMarks(id, value.origin, {
+          identity: record ? id : undefined,
+          place: record ? [id] : undefined,
+        }),
+      )
       .attr("data-atlas-pending", pending ? "" : undefined)
       .onMount(
-        HoldSnapshot({ id, value: h.props.value ?? null, release }).pipe(
+        HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(
           Mount.map(({ shown, pending }) =>
             Message.SnapshotRead({ value: shown, pending }),
           ),
@@ -116,7 +111,7 @@ export const AtlasTree = Html.component({
       )
       .children(
         h.summary
-          .onMount(ReportDrawn({ id, value, pending }))
+          .onMount(SyncWorktree({ id, value, pending }))
           .children("Worktree evidence"),
         record
           ? [

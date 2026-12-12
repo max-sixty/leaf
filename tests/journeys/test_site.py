@@ -1439,7 +1439,7 @@ def test_an_example_paints_while_site_state_is_held(served_example, browser):
     expect(page.locator("#pr-exact-patch details").first).to_be_visible()
     wait_until_ready(page)
     expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
-        "data-lf-projection", "pr-reviewed-request"
+        "data-lf-projection", ""
     )
     presented_shell = {
         key: page.locator("body > main").bounding_box()[key] for key in mounted_shell

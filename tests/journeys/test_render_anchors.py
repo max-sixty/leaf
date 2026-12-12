@@ -739,7 +739,7 @@ diff --git a/README.md b/README.md
     expect(deleted).to_have_count(1)
     expect(added).to_have_count(1)
     expect(deleted).to_have_attribute("data-lf-datum-label", "app.py · old line 2")
-    assert added.get_attribute("data-lf-projection") == "patch"
+    assert added.get_attribute("data-lf-projection") == ""
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")

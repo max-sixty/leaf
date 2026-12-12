@@ -443,7 +443,7 @@ change no module in common.
     events page scripts hear on them, in one change. Each step proves the cases it
     names and deletes the code whose last consumer it moves. A and B can start at once,
     C waits on item 7, and D waits on A to C, though not on the retirement of the
-    provenance scan, which follows item 4.
+    datum index read from the page (`drawnData`), which follows item 4.
 
     - **A. Delivery and output.** Leaf's services that need only the widget's identity
       come from above the lazy child, and a soft failure (`failSoft`) reaches the seat
@@ -461,17 +461,21 @@ change no module in common.
       publication bound to the element, the render check's lookup of a seat by element,
       the seat's `watchOwner` of its element, and a claim's read of
       `bound.host.isConnected` as it settles.
-    - **B. Drawn data and physical targets.** Each widget that reports what it drew
-      (`lf-diff`, `lf-call-diff`, `lf-prose-diff`, `lf-text-document`, `lf-trace`)
-      reads its inputs' per-key readings (`host/data.ts`) once it is ported, and draws a
-      datum's provenance with its value (#9237). `Seat`'s value history retires with
-      the last of them, and so does the scan that stamps provenance after paint
-      (`records/projection/data.ts`), once item 4's readings take its anchor index and
-      DOM invalidation. A comment on a datum is outdated only when the value at its
-      place changed, not when its source moved on, which keeps a comment exact across
-      polls of other keys and across a reload. The mechanism is open: a digest per
-      place that the server also computes, or placement that compares the value at the
-      path; this item's builder chooses, with the cost of each. Leaf's services that act
+    - **B. Drawn data and physical targets.** Each declared input reaches its widget
+      as one reading, its value and origin together (`host/data.ts`, `InputReading`),
+      and the component that decides what is visible keeps the reading whole. A widget
+      draws each datum's provenance where it draws the datum, in the same `.attrs()` as
+      its key (`datumMarks`, `records/projection/data.ts`), and an imperative writer
+      applies the same marks as it commits its nodes; a key drawn twice on rows no
+      identity tells apart detaches both copies and leaves the other rows their
+      provenance (#9237). Readers find a widget's datums in the page (`drawnData`),
+      read again once the page's reader hears one change (`readsData`), until item
+      4's readings take that index and DOM invalidation. A comment on a datum is
+      outdated only when the value at its place changed, not when its source moved on,
+      which keeps a comment exact across polls of other keys and across a reload. The
+      mechanism is open: a digest per place that the server also computes, or
+      placement that compares the value at the path; this item's builder chooses, with
+      the cost of each. Leaf's services that act
       on a drawn target find the caller's exact drawing from the seat's identity and
       drawing rather than from the widget's element: a comment on the whole widget, a
       reference scoped to a message drawn twice, and an obligation opened from the

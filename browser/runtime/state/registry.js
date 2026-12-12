@@ -113,9 +113,8 @@ export const declarationFor = (
  *  does), its contract, and, for an input `Seat` delivers as a prop, the place in that
  *  value the widget's module selects from them (`select`, `[]` for the whole value); or
  *  null where markup binds it to nothing. Delivery and readiness (`host/data.ts`),
- *  revision matching (`records/source-revision.ts`, `drawnAnew`), version comparison
- *  (`features/version-comparison.ts`) and the stamp of what a widget drew
- *  (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
+ *  revision matching (`records/source-revision.ts`, `drawnAnew`) and version comparison
+ *  (`features/version-comparison.ts`) all read this one answer. */
 
 
 

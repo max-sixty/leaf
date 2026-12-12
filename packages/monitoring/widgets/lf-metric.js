@@ -29,11 +29,16 @@
  *   either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
- *   (`records/projection/data.js`, `projectMarked`), which would ask an id of every
+ *   (`readings/anchor-resolution.js`, `dataOwner`), which would ask an id of every
  *   metric on a dashboard. A datum anchored in the nearest section with an id would let
  *   the figure carry its key and follow the reading across polls. */
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-import { Clock, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  Clock,
+  defineWidget,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 
 
@@ -47,7 +52,7 @@ const Reading = Schema.Struct({
 const MetricProps = Schema.Struct({
   ...widgetProps,
   // The reading under the element's key, or for an age the poll's `at` (`select`).
-  reading: Schema.optional(Schema.NullOr(Schema.Union([Reading, Schema.String]))),
+  reading: Schema.optional(InputReading                              ()),
 });
 
 const NONE = "no data";
@@ -197,7 +202,7 @@ export const Metric = Html.component({
   update: {},
   view: (h) => {
     const attrs = h.props.attrs ?? {};
-    const shown = h.props.reading ?? null;
+    const shown = h.props.reading?.value ?? null;
     if (typeof shown === "string")
       return ReadingsAge(h, {
         key: "age",

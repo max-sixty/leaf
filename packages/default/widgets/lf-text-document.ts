@@ -45,22 +45,25 @@
  * selects no word, so in that preview a reader selects words to comment on by
  * dragging. The reader reaches the same caret in the editor itself, so the
  * double-click needs no keyboard or touch route of its own. HTML lives in a separate
- * frame so its styles and scripts cannot access Leaf’s document. Source provenance is
- * stamped with its text before awaiting the frame's presentation.
+ * frame so its styles and scripts cannot access Leaf’s document. Each reading's datum
+ * marks name the value's origin with its text, before awaiting the frame's
+ * presentation.
  *
  * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
  * defineWidget's box, before the `<pre>` the page wrote, which the stylesheet hides
  * once the document has drawn: the figure and its caption, the lf-tabs set and its two
  * panels, the listing's `pre` and `code`, an HTML preview's frame and the text it
  * loads, and the press under the readings with its count, from the Model. The Model
- * holds the value the readings last drew (`drawn`), what the reader did and what the
+ * holds the input's reading the readings last drew (`drawn`), its value and where the
+ * value came from, what the reader did and what the
  * page measured of what they see: whether they asked for the whole document (`all`),
  * whether the reading shown runs past its bound (`overflows`), and the height the
  * Source tab keeps (`previewBlock`). Leaf requires the words a widget shows and the
  * marks naming their value to change together (records/projection/data.js), and a new
  * value's rows are ready only once the readings have loaded its grammar and rendered
- * its preview. So the caption, the count, the marks and the frame's text are the drawn
- * value's: once its rows are ready, the readings say the value (`Drew`), and write the
+ * its preview. So the caption, the count, the marks and the origin they name and the
+ * frame's text are the drawn reading's: once its rows are ready, the readings say the
+ * reading (`Drew`), and write the
  * rows in the draw that names it (`follow`), before the browser paints. One Mount on
  * the figure (`Readings`) does the rest, since what it writes the renderer can't draw:
  *
@@ -77,8 +80,8 @@
  *   measures it tells `update`, which the view draws.
  *
  * It also tracks once the first drawing stands (`Seat` owns `data-lf-rendered` on the
- * host), says each drawing once the view names it (`drawn`, `settle`), waits for the
- * frame to load each text (`followFrame`), and declares the parts a link reaches
+ * host), measures each drawing once the view names it (`settle`), waits for the frame
+ * to load each text (`followFrame`), and declares the parts a link reaches
  * (`lfElementsFor`). */
 import {
   Command,
@@ -96,6 +99,7 @@ import {
 import {
   asReadingRegion,
   Contribute,
+  datumMarks,
   declare,
   defineWidget,
   drawSource,
@@ -103,7 +107,9 @@ import {
   Navigate,
   ReadingRegions,
   viewsOf,
+  InputReading,
   widgetProps,
+  type DataOrigin,
   type DrawnKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -117,7 +123,7 @@ import {
   boundFile,
   readAtom,
 } from "/runtime/widget-api.js";
-import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { failSoft } from "/runtime/lib/failure.js";
 import {
   offerAttributes,
@@ -169,26 +175,29 @@ const BLOCKS =
 // also its identity (records/projection/data.js), with the file's where the value names
 // one, since one document can show several files in turn, as an editor's open file. A
 // comment on a passage then follows the passage's words across replacements, stays
-// marked while they still stand, and stays with the file it was made on.
-const marks = (key: string, file: string | null) => ({
-  "data-lf-datum": key,
-  "data-lf-identity": file ? `${key}:${file}` : key,
-});
+// marked while they still stand, and stays with the file it was made on. The marks name
+// where the text came from (`origin`).
+const marks = (key: string, file: string | null, origin: DataOrigin | null) =>
+  datumMarks(key, origin, { identity: file ? `${key}:${file}` : key });
 
 // Each picture of the Markdown preview is a datum of its own, keyed by the path the
 // file gives it, with a count after a path an earlier picture took. A picture has no
 // words for a comment to quote, so a comment on the README's chart names the chart,
 // and follows it by its path across new texts, where it would otherwise name the whole
 // preview.
-function markPictures(content: ParentNode, file: string | null) {
+function markPictures(
+  content: ParentNode,
+  file: string | null,
+  origin: DataOrigin | null,
+) {
   const taken = new Map<string, number>();
   for (const picture of content.querySelectorAll("img[src]")) {
     const path = picture.getAttribute("src") ?? "";
     const count = (taken.get(path) ?? 0) + 1;
     taken.set(path, count);
     const key = `picture:${path}${count > 1 ? `#${count}` : ""}`;
-    for (const [name, value] of Object.entries(marks(key, file)))
-      picture.setAttribute(name, value);
+    for (const [name, value] of Object.entries(marks(key, file, origin)))
+      if (value !== undefined) picture.setAttribute(name, value);
   }
 }
 
@@ -975,19 +984,18 @@ function drawLater(readings: Readings, args: ReadingArgs, rendering: number) {
   });
 }
 
-// What the drawing reads: the value to draw, compared as itself, since Leaf names the
-// snapshot that supplied a drawing by the value it set (`drawn`); the value the view
-// names now, which the Model holds, undefined until the first draw (`Drew`); the
-// preview's kind; the language the source is coloured in; the element's id, which the
-// preview's links to its places name; and whether `for` names a widget whose file the
-// preview may edit.
-const Value = strictRef(
-  (value: unknown): value is DocumentValue =>
-    typeof value === "string" || (typeof value === "object" && value !== null),
-);
-const Drawn = Schema.UndefinedOr(Schema.NullOr(Value));
+// What the drawing reads: the input's reading to draw, its value and where the value
+// came from, compared as itself; the reading the view names now, which the Model holds,
+// undefined until the first draw (`Drew`); the preview's kind; the language the source
+// is coloured in; the element's id, which the preview's links to its places name; and
+// whether `for` names a widget whose file the preview may edit.
+const Value = InputReading<DocumentValue>();
+type Shown = InputReading<DocumentValue>;
+// The reading of a document no source supplies.
+const NO_VALUE: Shown = Object.freeze({ value: null, origin: null });
+const Drawn = Schema.UndefinedOr(Value);
 const ReadingArgs = Schema.Struct({
-  value: Schema.NullOr(Value),
+  value: Value,
   drawn: Drawn,
   preview: Schema.NullOr(Schema.String),
   language: Schema.NullOr(Schema.String),
@@ -1001,8 +1009,8 @@ const TabKey = Schema.Literals(["preview", "source"]);
 type TabKey = typeof TabKey.Type;
 
 export const TextDocumentMessage = UiSchema.TaggedEnum({
-  Drew: { value: Schema.NullOr(Value) },
-  Settled: { value: Schema.NullOr(Value) },
+  Drew: { value: Value },
+  Settled: { value: Value },
   PressedMore: {},
   HeldSource: { block: Schema.String },
   Overflowed: { overflows: Schema.Boolean },
@@ -1058,7 +1066,7 @@ class Readings {
   // it, and its wait, which `settle` ends once that draw has committed.
   named: DrawnValue = undefined;
   #waiting: {
-    value: DocumentValue | null;
+    value: Shown;
     write: () => void;
     done: () => void;
   } | null = null;
@@ -1375,6 +1383,7 @@ class Readings {
   async preparePreview(
     source: string,
     file: string | null,
+    origin: DataOrigin | null,
     binding: string | null,
     rendering: number,
   ) {
@@ -1387,7 +1396,7 @@ class Readings {
     }
     for (const block of content.querySelectorAll(BLOCKS))
       block.setAttribute("data-lf-passage", "");
-    markPictures(content, file);
+    markPictures(content, file, origin);
     const places = filePlaces(content);
     const { id } = this.args;
     for (const link of content.querySelectorAll('a[href^="#"]')) {
@@ -1494,7 +1503,7 @@ class Readings {
         try {
           this.#waiting.write();
         } catch (error) {
-          failSoft(this.host, error, textOf(drawn ?? null));
+          failSoft(this.host, error, textOf(drawn?.value ?? null));
         }
       this.followFrame(drawn);
       if (!first) this.settle(drawn);
@@ -1504,13 +1513,11 @@ class Readings {
   }
   seen: ReadingArgs | null = null;
 
-  // The view names the value `show` drew, in the task that drew it: Leaf stamps its
-  // marks with that value's revision (`drawn`), in the turn its marks name it, and the
-  // drawing is measured with its caption and count in place (`measure`). The `show`
-  // waiting for that value is done.
+  // The view names the reading `show` drew, in the task that drew it, with its marks
+  // and the origin they name, and the drawing is measured with its caption and count
+  // in place (`measure`). The `show` waiting for that reading is done.
   settle(value: DrawnValue) {
     if (value === undefined || this.signal.aborted) return;
-    this.host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
     this.measure();
     if (this.#waiting?.value === value) {
       this.#waiting.done();
@@ -1532,7 +1539,7 @@ class Readings {
   // after the draw that wrote it, so the wait for that load starts in the draw's task.
   followFrame(value: DrawnValue) {
     const frame = this.preview;
-    const source = textOf(value ?? null);
+    const source = textOf(value?.value ?? null);
     if (!(frame instanceof HTMLIFrameElement) || source === this.frameText) return;
     this.frameText = source;
     this.finishFrame?.();
@@ -1553,7 +1560,8 @@ class Readings {
     this.args = args;
     const rendering = this.rendering + 1;
     this.rendering = rendering;
-    const { value, preview, language } = args;
+    const { value: shown, preview, language } = args;
+    const { value, origin } = shown;
     const { host } = this;
     const source = textOf(value);
     const file = fileOf(value);
@@ -1578,7 +1586,7 @@ class Readings {
       // change together in one draw (`preparePreview`, `write`).
       const blocks =
         preview === "markdown"
-          ? await this.preparePreview(source, file, binding, rendering)
+          ? await this.preparePreview(source, file, origin, binding, rendering)
           : null;
       if (rendering !== this.rendering) return;
       // The rows, the preview and the marks naming their value commit together, in the
@@ -1590,15 +1598,15 @@ class Readings {
       const write = () => {
         dressed = this.write(value, blocks, language);
       };
-      if (value === this.named) {
+      if (shown === this.named) {
         write();
         this.measure();
       } else {
         const named = new Promise<void>((done) => {
           this.#waiting?.done();
-          this.#waiting = { value, write, done };
+          this.#waiting = { value: shown, write, done };
         });
-        this.send(TextDocumentMessage.Drew({ value }));
+        this.send(TextDocumentMessage.Drew({ value: shown }));
         await named;
       }
       if (rendering !== this.rendering) return;
@@ -1609,7 +1617,7 @@ class Readings {
       failSoft(host, error, source);
     } finally {
       if (rendering === this.rendering)
-        this.send(TextDocumentMessage.Settled({ value }));
+        this.send(TextDocumentMessage.Settled({ value: shown }));
     }
   }
 
@@ -1873,7 +1881,7 @@ export const TextDocument = Html.component({
   name: "TextDocument",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.NullOr(Value)),
+    value: Schema.optional(Value),
   }),
   model: Schema.Struct({
     drawn: Drawn,
@@ -1941,8 +1949,9 @@ export const TextDocument = Html.component({
     const namedLang = sourceCodeLanguage(attrs, h.props.children);
     const language = namedLang === undefined ? preview : namedLang;
     const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
-    const value = h.props.value ?? null;
-    const shownValue = drawn ?? null;
+    const value = h.props.value ?? NO_VALUE;
+    const shownValue = drawn?.value ?? null;
+    const origin = drawn?.origin ?? null;
     const source = textOf(shownValue);
     const file = fileOf(shownValue);
     const named = label ?? nameOf(shownValue) ?? sourceAttr ?? reference ?? "";
@@ -1958,7 +1967,7 @@ export const TextDocument = Html.component({
           .attrs({
             tabindex: "0",
             "data-lf-copy": "code",
-            ...(preview ? marks("source", file) : { "data-lf-bound-box": "" }),
+            ...(preview ? marks("source", file, origin) : { "data-lf-bound-box": "" }),
           })
           .pipe(asReadingRegion({ name: "" }))
           .prop("lfCopy", () => source)
@@ -1974,7 +1983,7 @@ export const TextDocument = Html.component({
           .on("click", TextDocumentMessage.PressedMore())
           .children(`Show all ${count} lines`),
       );
-    const shown = marks("preview", file);
+    const shown = marks("preview", file, origin);
     const previewId = `${id}--preview`;
     const sourceId = `${id}--source`;
     const previewTabId = `lf-tab-${previewId}`;
@@ -2091,7 +2100,7 @@ export const TextDocument = Html.component({
       .attr("data-lf-gen", "1")
       .attr("hidden", drawn === undefined ? "" : undefined)
       .attr("data-lf-all", all ? "" : undefined)
-      .attrs(preview ? {} : marks("document", file))
+      .attrs(preview ? {} : marks("document", file, origin))
       .onMount(
         ReadingsMount({
           value,

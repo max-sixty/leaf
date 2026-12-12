@@ -73,10 +73,14 @@ const withMounted = async (application, run) => {
 
 test("ThreadAction routes each mutation with its exact arguments and delivery", async () => {
   const calls = [];
-  const host = document.createElement("div");
+  // A widget whose tag declares bound data, and the datum a thread starts on, drawn as
+  // its projection draws it.
+  adoptRegistry({
+    "lf-box": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  const host = document.createElement("lf-box");
   host.id = "box";
-  // The datum a thread starts on, drawn as a widget's projection draws it.
-  host.innerHTML = '<div data-lf-projection="box" data-lf-datum="row:1">Row 1</div>';
+  host.innerHTML = '<div data-lf-projection data-lf-datum="row:1">Row 1</div>';
   document.body.append(host);
 
   const application = {

@@ -30,6 +30,7 @@ import {
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { servedThread } from "../served.mjs";
+import { adoptRegistry } from "/runtime/state/registry.js";
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
 // composing-input.test.mjs covers.
@@ -301,12 +302,16 @@ test("the thread the user is at follows each seat drawn beside them after they l
 });
 
 test("composeThread opens on an addressed owner or datum and declines unaddressed ones", () => {
+  // A widget whose tag declares bound data, and a datum it draws.
+  adoptRegistry({
+    "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
   const unaddressed = document.createElement("section");
-  const owner = document.createElement("section");
+  const owner = document.createElement("lf-owner");
   owner.id = "addressed-owner";
   const row = document.createElement("div");
   row.setAttribute("data-lf-datum", "case-1");
-  row.setAttribute("data-lf-projection", owner.id);
+  row.setAttribute("data-lf-projection", "");
   owner.append(row);
   document.body.append(unaddressed, owner);
   /** @type {unknown[]} */

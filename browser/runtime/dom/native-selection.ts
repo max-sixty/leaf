@@ -4,6 +4,7 @@
  * where the page draws it (`drawnEnds`). None reads Chromium's retargeted light-DOM
  * endpoints as the selected words. */
 import { declaredRoot } from "./shadow.js";
+import { focused } from "./focus.js";
 import {
   eventInvalidation,
   invalidate,
@@ -189,13 +190,15 @@ function letterAt(node: Node, offset: number) {
 // task late, and the keys, which read where the user is at once, would run what the old
 // selection offered for a key pressed before it arrives. So the atom moves too as the
 // changes Leaf knows of happen: Leaf's own write (`selectEnds`), as Restore selection
-// makes, and each focus move, which takes the selection into the box focus lands in.
+// makes, and each focus move, which takes the selection into the box focus lands in
+// (focus.ts, `focused`, the one reader of where the user is).
 const selectionChanges = eventInvalidation(document, "selectionchange");
-const focusMoves = eventInvalidation(document, "focusin");
 const written = invalidation();
-export const selectionAtom = Atom.make(
-  (get) => get(selectionChanges) + get(focusMoves) + get(written),
-);
+export const selectionAtom = Atom.make((get) => [
+  get(selectionChanges),
+  get(written),
+  focused(get),
+]);
 // Whether the page holds a selection that selects nothing, a caret.
 export const selectionCollapsed = (get: AtomRead) => {
   get(selectionAtom);

@@ -743,7 +743,7 @@ const Tab = (
   return h.span
     .key(`tab:${panel.id}`)
     .ref(TabRef.at(panel.id))
-    .attrs(selectableAttributes("tab", "lf-tab-btn"))
+    .attrs(selectableAttributes("tab", "lf-tab-btn", side ? "row" : undefined))
     .attr("id", tabId(panel.id))
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)

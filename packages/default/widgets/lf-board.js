@@ -1026,10 +1026,10 @@ export const Board = Html.component({
                   .attr("aria-hidden", "true")
                   .attr("inert", "")
                   .style({
-                    left: `${pointer.at.x - pointer.hand.offset.x}px`,
-                    top: `${pointer.at.y - pointer.hand.offset.y}px`,
-                    width: `${pointer.hand.width}px`,
-                    height: `${pointer.hand.height}px`,
+                    "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
+                    "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
+                    "--lf-drag-width": `${pointer.hand.width}px`,
+                    "--lf-drag-height": `${pointer.hand.height}px`,
                   })
                   .children(titleOf(cards, pointer.card))
               : null,

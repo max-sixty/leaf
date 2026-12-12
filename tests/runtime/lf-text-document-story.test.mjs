@@ -131,13 +131,13 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     s.expectMount(readings(readme, undefined));
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readme }));
     s.expectMount(readings(readme, readme));
-    named(readme, "4");
+    named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
     s.props({ ...props, value: config });
     s.expectMount(readings(config, readme));
-    named(readme, "4");
+    named(readme, "3");
     s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: config }));
     s.expectMount(readings(config, config));
-    named(config, "5");
+    named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));

@@ -2146,10 +2146,10 @@ input[data-lf-voice="leaf"]::placeholder {
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
    so a list's own tint shows through it; a listbox's selected option is the keys'
-   target, as in the command reference. The row the list stands on, `aria-current`,
-   wears the accent's tint and a stripe at its start. Every row keeps the stripe's
-   room as a transparent border, so marking the current row moves no words, and the
-   wash, an image under the border, never hides the stripe. A row is square in every
+   target, as in the command reference. The row the list stands on (the selected tab
+   in a tablist, `aria-current` elsewhere) wears the accent's tint and a stripe at
+   its start. Every row keeps the stripe's room as a transparent border, so marking
+   the current row moves no words. The wash under the border never hides the stripe. A row is square in every
    state, as the striped box must be, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
    one over six ways of drawing rows, two hovers and four current rows (weight in
@@ -2170,6 +2170,13 @@ input[data-lf-voice="leaf"]::placeholder {
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
+/* Forced colours paint a transparent border in the text colour, which would
+   mark every row as current. Keep the unused stripe on the canvas. */
+@media (forced-colors: active) {
+  .lf-row {
+    border-inline-start-color: Canvas;
+  }
+}
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
 .lf-row:hover {
@@ -2177,7 +2184,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
     [data-lf-focus-visible],
-    [aria-selected="true"]
+    [role="option"][aria-selected="true"]
   ) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
 }
@@ -2199,7 +2206,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row[data-lf-band] {
   color: inherit;
 }
-.lf-row[aria-current]:not([aria-current="false"]) {
+.lf-row:is(
+  [aria-current]:not([aria-current="false"]),
+  [role="tab"][aria-selected="true"]
+) {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);

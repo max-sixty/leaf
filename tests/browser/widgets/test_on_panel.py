@@ -41,6 +41,7 @@ from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import open_on_me as open_on_me_by_pointer
 from leaf_dev.browser import panel_tab
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -379,6 +380,25 @@ def test_an_answered_boxless_obligation_is_taken_back_from_its_card(browser, ser
     round_trip(page)
     expect(page.locator("#sug-delete")).to_be_visible()
     expect_obligations_answered(page, "0/4")
+
+
+def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together(
+    browser, serve
+):
+    """Opening directly from the leaf, a card holds its height at the open width.
+    A height measured at the leaf's width puts the answers far below the question."""
+    page = open_page(browser, serve(named_source("alert-review")))
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+m")
+    panel_settled(page, view="queue")
+    cards = page.locator(f"{ON_ME} .lf-fp-on-item")
+    expect(cards.first).to_be_in_viewport(ratio=1)
+    next_top = cards.nth(1).bounding_box()["y"]
+    cards.first.locator(".lf-fp-answer").first.click()
+    round_trip(page)
+    expect(cards.first.get_by_role("button", name="Undo")).to_be_visible()
+    assert cards.nth(1).bounding_box()["y"] == pytest.approx(next_top, abs=1)
 
 
 def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):

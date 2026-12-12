@@ -57,7 +57,7 @@ lf-code > pre > code {
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a
-   highlighted line's tint. Each line hangs its wrapped rows from its own indent
+   line's words as they scroll past. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
    the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
    crisp in scroll mode while the trailing edge fades. */
@@ -81,8 +81,7 @@ lf-code > pre > code {
   --lf-code-gutter-dir: right;
   background-image: linear-gradient(
     to var(--lf-code-gutter-dir),
-    var(--lf-code-chrome) calc(var(--lf-code-gutter) - 1px),
-    var(--lf-code-border) calc(var(--lf-code-gutter) - 1px) var(--lf-code-gutter),
+    var(--lf-code-chrome) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
@@ -118,7 +117,6 @@ lf-code > pre > code {
   margin-inline-end: var(--lf-code-gap);
   padding-inline-end: 10px;
   box-sizing: border-box;
-  border-inline-end: 1px solid var(--lf-code-border);
   background: var(--lf-code-chrome);
   text-align: end;
   color: var(--lf-code-muted);
@@ -180,7 +178,9 @@ lf-code > pre > code {
   background: var(--lf-hi-tint);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-hi]::before {
-  border-inline-end-color: var(--lf-warn);
+  background: inherit;
+  color: var(--lf-code-ink);
+  font-weight: 600;
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   box-shadow: inset 3px 0 0 var(--lf-accent);

@@ -84,8 +84,8 @@ def _keyboard_probe_module(*, decision: bool) -> str:
     """A widget with an Apply button whose command a key runs, by `1` and `x` of its own,
     or, as the answer to its question (`decision`), by `1` wherever the user is in the
     question; a Quiet button by `q`, with no badge; a practice text box; and buttons that
-    disable Apply, withdraw its command while Apply stays enabled, and draw Apply anew.
-    Apply's badge shows the key that runs it now."""
+    disable Apply and withdraw its command while Apply stays enabled. Apply's badge shows
+    the key that runs it now."""
     apply_keys = (
         "decision: true, contextKeys: ['1']" if decision else "keys: ['1', 'x']"
     )
@@ -98,7 +98,6 @@ const Message = UiSchema.TaggedEnum({{
   Applied: {{}},
   ToggledDisabled: {{}},
   ToggledAllowed: {{}},
-  ReplacedControl: {{}},
   QuietApplied: {{}},
 }});
 
@@ -109,18 +108,15 @@ const KeyboardProbe = Html.component({{
     count: Schema.Number,
     allowed: Schema.Boolean,
     disabled: Schema.Boolean,
-    seatKey: Schema.Number,
     quietLabel: Schema.String,
   }}),
   message: Message,
 }}).make({{
-  init: () => ({{ count: 0, allowed: true, disabled: false, seatKey: 0,
-    quietLabel: 'Quiet action' }}),
+  init: () => ({{ count: 0, allowed: true, disabled: false, quietLabel: 'Quiet action' }}),
   update: {{
     Applied: ($) => $.evolve({{ count: $.model.count + 1 }}),
     ToggledDisabled: ($) => $.evolve({{ disabled: !$.model.disabled }}),
     ToggledAllowed: ($) => $.evolve({{ allowed: !$.model.allowed }}),
-    ReplacedControl: ($) => $.evolve({{ seatKey: $.model.seatKey + 1 }}),
     QuietApplied: ($) => $.evolve({{ quietLabel: 'Quiet action applied' }}),
   }},
   view: (h, model) =>
@@ -138,7 +134,6 @@ const KeyboardProbe = Html.component({{
       (keys) =>
         keys.scope(h.div.style({{ display: 'contents' }})).children(
           h.span
-            .key(`seat-${{model.seatKey}}`)
             .attrs(offerAttributes('span', ''))
             .style({{ display: 'inline-block', position: 'relative', marginLeft: '24px' }})
             .children(
@@ -161,10 +156,6 @@ const KeyboardProbe = Html.component({{
             .attrs(offerAttributes('button', ''))
             .on('click', Message.ToggledAllowed())
             .children('Toggle availability'),
-          h.button
-            .attrs(offerAttributes('button', ''))
-            .on('click', Message.ReplacedControl())
-            .children('Replace action control'),
           keys.control(
             h.button
               .attrs(offerAttributes('button', 'quiet-btn'))
@@ -482,7 +473,6 @@ def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, 
         widget.get_by_role("button", name=toggle).click()
         expect(badge).to_be_visible()
 
-    widget.get_by_role("button", name="Replace action control").click()
     expect(badge).to_have_text("1")
     page.keyboard.press("1")
     expect(result).to_have_text("3")

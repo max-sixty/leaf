@@ -1518,8 +1518,7 @@ export function createResponseSurface({
   // at the median, and they backed out of 4 presses in 7 (panel/page-keys/controller.js lets go
   // of it on any key).
   // A reading through `get` follows the judgement of whether focus is in sight
-  // (`focusOutOfSight`) and the current target; a paint or a press as it runs (`now`)
-  // asks both of the page then.
+  // (`focusOutOfSight`); a paint or a press as it runs (`now`) asks it of the page then.
   function focusedPlace(get: AtomRead, now: boolean) {
     const at = focused(get);
     const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
@@ -1528,7 +1527,7 @@ export function createResponseSurface({
     const inline = threadHere(get);
     const inlineBox = inline && threadInput(inline);
     return {
-      here: currentTarget(get, now),
+      here: currentTarget(get),
       threadId: threadAtCurrentLocation(get),
       said:
         currentLocationThread(get) ??

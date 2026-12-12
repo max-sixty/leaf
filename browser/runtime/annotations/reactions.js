@@ -361,11 +361,9 @@ export function createReactionController({
   const pickerFor = (surface                                       ) =>
     surface instanceof Element ? surfaces.get(surface) : undefined;
 
-  // What `e` opens on from where the user is, asked of the page as a press runs (`now`,
-  // composing/current-target.ts).
+  // What `e` opens on from where the user is.
   function reactionTarget(
     get          ,
-    now = false,
   )
 
 
@@ -376,7 +374,7 @@ export function createReactionController({
       return { kind: "reply", held: said.held };
     if (fabAnchorAt(get)) return { kind: "anchor" };
     if (hasPageSelectionTarget(get)) return { kind: "selection" };
-    const target = currentTarget(get, now);
+    const target = currentTarget(get);
     return target ? { kind: "target", target } : null;
   }
   // Whether words stand selected on the page, read again as the selection moves.
@@ -478,7 +476,7 @@ export function createReactionController({
     openLayer(reactLayer);
     if (surface) reactSurface.set(surface);
     else {
-      const target = reactionTarget(readAtom, true);
+      const target = reactionTarget(readAtom);
       const strip = target?.kind === "reply" ? latestAgentStrip(target.held) : null;
       if (strip) reactSurface.set(strip);
       else if (target?.kind === "anchor" || target?.kind === "target") {

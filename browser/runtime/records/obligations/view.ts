@@ -37,7 +37,7 @@ import { elementById } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { askFor } from "../../dom/keyboard/outside-keys.js";
+import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { TEXT_BLOCK } from "../../state/kernel-facts.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
@@ -284,7 +284,7 @@ export function createObligationView({
           commits: Boolean(row.commits),
           chosen: Boolean(row.chosen),
           to,
-          press: () => askFor(to),
+          press: () => askKey(to),
         });
       });
   }

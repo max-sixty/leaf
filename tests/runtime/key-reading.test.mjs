@@ -255,3 +255,59 @@ test("a scope that claims every key names what a printed key no row binds asks f
   assert.equal(runs(reading).t, undefined);
   assert.equal(read(at([null]), [shared]).misses, null);
 });
+
+test("the innermost mode standing names its words and its way out, in the order of places", () => {
+  /** @param {string} place @param {string} says @param {any} [facts] @returns {any} */
+  const mode = (place, says, facts = {}) => ({
+    ...around(place, [row(`${place}.exit`, ["Escape"], facts)]),
+    stands: place === "go to" ? "over" : "page",
+    stance: { says, exit: `${place}.exit` },
+  });
+  const draw = mode("draw mode", "Draw");
+  const goTo = mode("go to", "Go to", { does: "unavailable" });
+  assert.deepEqual(read(at([null]), [draw, goTo, shared]).stance, {
+    says: "Go to",
+    exit: { scope: "go to", command: "go to.exit" },
+    runs: false,
+  });
+  assert.equal(read(at([null]), [draw]).stance?.says, "Draw");
+  assert.equal(read(at([null]), [shared]).stance, null);
+  assert.throws(
+    () => checkedScope({ ...draw, stance: { says: "Draw", exit: "draw.leave" } }),
+    /no row for/,
+  );
+});
+
+test("the page's controls list the rows a finger reaches, the nearer first, once each", () => {
+  const near = around("near", [
+    row("a.draw", ["w"], { touch: { words: "Draw on the page", group: "annotate" } }),
+    row("a.undo", ["z"], {
+      touch: { words: "Undo", group: "page", retains: true },
+      does: "unavailable",
+    }),
+  ]);
+  const far = page(
+    row("a.draw", ["Shift+w"], { touch: { words: "Draw", group: "annotate" } }),
+    row("a.back", ["Mod+["], {
+      touch: { words: "Back", group: "page" },
+      does: "browser",
+    }),
+    row("a.walk", ["t"]),
+  );
+  assert.deepEqual(read(at(["near"]), [far, near]).touch, [
+    {
+      at: { scope: "near", command: "a.draw" },
+      words: "Draw on the page",
+      group: "annotate",
+      retains: false,
+      runs: true,
+    },
+    {
+      at: { scope: "near", command: "a.undo" },
+      words: "Undo",
+      group: "page",
+      retains: true,
+      runs: false,
+    },
+  ]);
+});

@@ -2,13 +2,12 @@
  * Alignment reads the browser's current selection/focus and the owning reading region;
  * it changes only vertical scroll, retaining focus, selection and browser history. */
 import { userCaret, pageRange } from "../dom/native-selection.js";
-import {
-  cycledRow,
-  savedReadingSettled,
-  type Command,
-  type Step,
-} from "../dom/keyboard/bindings.js";
-import { pageCommand } from "../dom/keyboard/register.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
+import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { GO_TO_OPEN } from "./panel-routes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sampleNotice } from "../host/sample-child.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -483,64 +482,95 @@ export function createNavigation({
   };
   // Like page scrolling, alignment stays offered at the edge of its useful range.
   // Resolve the current reading only when invoked, not on every controls repaint.
-  const alignTop = {
-    id: "reading.align.top",
-    keys: ["z"],
-    title: "Align current item at top",
-    touch: "Align current item at top",
-    menu: "keys",
-    retainCurrentLocation: true,
-    travels: true,
-    run: () => {
-      const item = currentItem();
-      if (!item) return;
-      for (const box of scrollersOf(item)) stopGlide(box);
-      scrollIntoView(item, {
-        block: "start",
-        behavior: scrollBehavior(),
-        sideways: false,
-      });
-    },
-  } satisfies Command;
+  const alignTop = () => {
+    const item = currentItem();
+    if (!item) return;
+    for (const box of scrollersOf(item)) stopGlide(box);
+    scrollIntoView(item, {
+      block: "start",
+      behavior: scrollBehavior(),
+      sideways: false,
+    });
+  };
   const move = stepReading;
-
-  // Travel's own page keys.
-  pageCommand({
-    id: "thread.walk",
-    // A walk needs a visible destination, not the complete saved inventory: local
-    // sends, and the drafts the document was served with, are usable destinations while
-    // the first reading is still loading.
-    ready: (get) =>
-      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0,
-    touch: false,
-    // A walk's letter names its category; Shift reverses it. The page's walks therefore
-    // share one compact, repeatable grammar.
-    keys: THREAD_WALK_KEYS,
-    routes: [
-      {
-        id: "thread.next",
-        binding: "t",
-        title: "Next thread or draft",
-      },
-      {
-        id: "thread.previous",
-        binding: "Shift+t",
-        title: "Previous thread or draft",
-      },
-    ],
-    title: "threads and drafts",
-    repeat: true,
+  // Align at top is reached through Go-to, `g z`, and by a finger from the menu, from
+  // where the reader stands.
+  const alignTopRow: KeyRow = {
+    command: "reading.align.top",
+    title: "Align current item at top",
+    keys: [],
+    through: { command: GO_TO_OPEN, binding: "z" },
+    does: "runs",
     travels: true,
-    // The walk moves the user laterally: it is the surface it reaches through, rather
-    // than the walk, that Escape takes off. It stands them on a thread a widget seats on
-    // the page, or opens the margin's thread view, or the floating panel's, for a thread
-    // with no seat, and that view's own step dismisses it, as a comment's box does.
-    runKey: (binding) =>
-      stepThread(binding === "t" ? 1 : -1, {
-        destinations: threadDestinations,
-        showDraft,
-      }),
-  });
+    touch: { words: "Align current item at top", group: "keys", retains: true },
+  };
+
+  // Travel's own page keys. A walk's letter names its category and Shift reverses it,
+  // so the page's walks share one compact, repeatable grammar. The thread walk needs a
+  // visible destination, not the complete saved inventory: local sends, and the drafts
+  // the document was served with, are usable destinations while the first reading is
+  // still loading. The walk moves the user laterally: it is the surface it reaches
+  // through, rather than the walk, that Escape takes off. It stands them on a thread a
+  // widget seats on the page, or opens the margin's thread view, or the floating
+  // panel's, for a thread with no seat, and that view's own step dismisses it, as a
+  // comment's box does.
+  const WALKS = [
+    { command: "thread.next", key: "t", title: "Next thread or draft" },
+    { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
+    { command: "page.down", key: "d", title: "page down" },
+    { command: "page.up", key: "u", title: "page up" },
+    { command: "scroll.down", key: "j", title: "scroll down" },
+    { command: "scroll.up", key: "k", title: "scroll up" },
+  ] as const;
+  const walk = (command: string) => {
+    switch (command) {
+      case "thread.next":
+      case "thread.previous":
+        return stepThread(command === "thread.next" ? 1 : -1, {
+          destinations: threadDestinations,
+          showDraft,
+        });
+      case "page.down":
+      case "page.up":
+        return move(command === "page.down" ? 0.6 : -0.6, "page");
+      case "scroll.down":
+      case "scroll.up":
+        return move(command === "scroll.down" ? 60 : -60, "pixel");
+      case "reading.align.top":
+        return alignTop();
+    }
+  };
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      const threadsReady =
+        savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+      return [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [
+            ...WALKS.map(({ command, key, title }) => ({
+              command,
+              title,
+              keys: [key],
+              does:
+                command.startsWith("thread.") && !threadsReady
+                  ? ("pending" as const)
+                  : ("runs" as const),
+              repeat: true,
+              travels: true,
+            })),
+            alignTopRow,
+          ],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      walk(row.command);
+    },
+  );
   // A sample's spent step arrives at its frame (host/sample.js). It goes on only while the
   // user is still in that frame: one that lands after they have left was not theirs to
   // finish. The child's scripts are the page author's, like the page's own, so the
@@ -549,48 +579,6 @@ export function createNavigation({
     const frame = event.composedPath()[0];
     if (frame instanceof Element && focused(readAtom) === frame)
       stepAlong(frame, event.detail.amount, event.detail.unit);
-  });
-  pageCommand({
-    id: "page.move",
-    touch: false,
-    keys: ["d", "u"],
-    routes: [
-      {
-        id: "page.down",
-        binding: "d",
-        title: "page down",
-      },
-      {
-        id: "page.up",
-        binding: "u",
-        title: "page up",
-      },
-    ],
-    title: "page down / up",
-    repeat: true,
-    travels: true,
-    runKey: (binding) => move(binding === "d" ? 0.6 : -0.6, "page"),
-  });
-  pageCommand({
-    id: "scroll.move",
-    touch: false,
-    keys: ["j", "k"],
-    routes: [
-      {
-        id: "scroll.down",
-        binding: "j",
-        title: "scroll down",
-      },
-      {
-        id: "scroll.up",
-        binding: "k",
-        title: "scroll up",
-      },
-    ],
-    title: "scroll down / up",
-    repeat: true,
-    travels: true,
-    runKey: (binding) => move(binding === "j" ? 60 : -60, "pixel"),
   });
 
   // The queue walk's way onto one thread it names by id: the t/T walk's own arrival,
@@ -606,7 +594,7 @@ export function createNavigation({
       : arriveAtThread(id, threadDestinations, retainUserIntent());
 
   return {
-    alignTop,
+    alignTopRow,
     arriveAtThread: arriveAtThreadById,
     stepReading: move,
   };

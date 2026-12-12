@@ -81,8 +81,6 @@ import { createMarginBars } from "./features/margin-bars.js";
 import { createAnchorTravel } from "./features/anchor-travel.js";
 import {
   createVersionController,
-  openedChangeAtom,
-  selectedBaseAtom,
 
 } from "./features/version.js";
 import { createEngagement } from "./annotations/composing/engagement.js";
@@ -360,13 +358,7 @@ function createApplication({
     captureObligationCurrentLocation: () => items.captureCurrentLocation(),
     restoreObligationCurrentLocation: (currentLocation) =>
       items.restoreCurrentLocation(currentLocation),
-    versions: {
-      press: () => floatingPanel.doors.versions.press(),
-      shows: (get) => floatingPanel.doors.versions.shows(get),
-      get scope() {
-        return floatingPanel.doors.versions.scope;
-      },
-    },
+    versionsShown: (get) => floatingPanel.doors.versions.shows(get),
   });
 
   engagement = createEngagement({
@@ -896,16 +888,6 @@ function createApplication({
 
   let goToSequence                                       ;
 
-  const hasPageState = (get          ) =>
-    Boolean(
-      responseSurface?.fabAnchorAt(get) ||
-      designMode.active(get) ||
-      drawing?.drawModeActive(get) ||
-      get(openedChangeAtom) ||
-      get(selectedBaseAtom) ||
-      overlay?.optionsRung(get),
-    );
-
   // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
   // `mountDocument` has published the document's complete service context once.
   function mountChrome() {
@@ -1017,18 +999,16 @@ function createApplication({
       arriveEditor: anchorTravel.arriveEditor,
     });
     goToSequence = createGoToSequence({
-      doors: floatingPanel.doors,
-      heldByStance: floatingPanel.heldByStance,
-      openPageMap,
-      directDestinations: () => [
+      destinations: (get) => [navigation.alignTopRow, ...get(floatingPanel.doorRows)],
+      unportedDestinations: () => [
         writingResume.command,
         passageSelection.command,
-        navigation.alignTop,
         read.firstUnreadCommand,
-        version.PICKER,
         ANNOTATIONS_TOGGLE,
         responseSurface.pageCommentCommand,
       ],
+      heldByStance: floatingPanel.heldByStance,
+      openPageMap,
       marginEntries: overlay ?? null,
       stepReading: navigation.stepReading,
     });
@@ -1144,7 +1124,6 @@ function createApplication({
     designMode,
     drawingPaint,
     anchorTravel,
-    hasPageState,
     mountChrome,
   };
 }

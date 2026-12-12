@@ -1771,6 +1771,8 @@ def _picture_pages(test, pages, when):
             if view is not None:
                 page.set_viewport_size(view)
             page.emulate_media(color_scheme="dark" if dark else "light")
+            # The scheme's colours land through transitions, as the sweep's did.
+            render_checks_model.evaluate_probe(page, "finishMoving")
             if _picture_element(page, element, path):
                 saved.append((path, said))
         except PlaywrightError:

@@ -2043,7 +2043,7 @@ only
     # the key names, a run of elided lines included.
     addressed = """async (key) => {
       const { askWidget } = await window.__lfCheckApi();
-      return askWidget(document.querySelector('#walk'), key);
+      return askWidget({ id: 'walk', scope: { kind: 'page' } }, key);
     }"""
     assert page.evaluate(addressed, "1507-1550") == "1507"
     assert page.evaluate(addressed, "1520") == "1508-1549"

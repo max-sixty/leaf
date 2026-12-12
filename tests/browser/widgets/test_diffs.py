@@ -2365,7 +2365,7 @@ def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
           const diff = document.querySelector('#patch');
           const revealed = [];
           for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
-            const at = await askWidget(diff, key);
+            const at = await askWidget({ id: 'patch', scope: { kind: 'page' } }, key);
             revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
           }
           return revealed;

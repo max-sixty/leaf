@@ -215,13 +215,13 @@ once why it failed), and `origin` is where the value came from. Every widget bou
 value shares it, so Leaf freezes it: derive from it rather than change it.
 
 For bound structured data, key projected rows with `.key(id)` and spread
-`datumMarks(key, origin, { label, identity, value })` into the same `.attrs()`, before
-any `aria-description` of the row's own, which takes precedence over the label. `origin`
-is the reading's, or `null` for rows no bound value supplied; `identity` is a subject
-that lasts across new values; `value` names the part of the reading's value the row
-shows, where that is less than the whole: its digest (`valueDigest`,
-`/runtime/lib/digest.js`), taken as the value arrives, in `update` or a derivation the
-Model keeps, rather than in `view`. The marks make the row data a thread, a link or
+`datumMarks(key, origin, { label, identity })` into the same `.attrs()`, before any
+`aria-description` of the row's own, which takes precedence over the label. `origin` is
+the reading's, or `null` for rows no bound value supplied; where a row shows less than
+the whole value, it is `{ source, value }`, with the reading's `source` and the digest of
+the part the row shows as `value` (`valueDigest`, `/runtime/lib/digest.js`), taken as the
+value arrives, in `update` or a derivation the Model keeps, rather than in `view`.
+`identity` is a subject that lasts across new values. The marks make the row data a thread, a link or
 `ComposeThread({ datum })` finds. A comment on a row with an identity follows the
 subject; a comment on any other row says it is about earlier data only once the row at
 its key shows another value, so a poll that changes other rows, or a reload, leaves it
@@ -241,16 +241,21 @@ reads: {
     provider: WidgetReveal,
     optional: true,
     onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-    report: (model) => model.shown,
+    report: () => null,
   },
 },
+// in update:
+Asked: ($, { id, key }) =>
+  $.evolve({ open: key }).send(WidgetReveal, { _tag: "Answered", id, at: key }),
 ```
 
-A trip is `{ id, key }`. `update` draws the place the key names and keeps `{ id, at }`
-in the Model, where `at` is the key of the datum that shows the place, or the
+A trip is `{ id, key }`. `update` draws the place the key names and answers once with
+`Answered`, where `at` is the key of the datum that shows the place, or the
 `data-lf-address` of the element that does, or null where the widget has no such
-place; Leaf waits for that answer, then lands there. A place that isn't a datum, such as
-a heading of a rendered file, wears its key as `data-lf-address`.
+place; Leaf waits for that answer, then lands there. Where the answer follows from what
+the widget draws now, as which file stands open, `report` gives it as `{ id, at }`
+instead, and null while it draws no answer. A place that isn't a datum, such as a
+heading of a rendered file, wears its key as `data-lf-address`.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

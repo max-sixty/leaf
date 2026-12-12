@@ -82,6 +82,7 @@ import {
   revealAddressed,
 } from "../readings/anchor-resolution.js";
 import type { Shown } from "../readings/widget-reveals.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
   focusInPage,
@@ -1126,7 +1127,12 @@ export function createVersionContinuity({
         !drawing &&
         (aimedAt || !closedOver(address.element))
       ) {
-        const trip = revealAddressed(address.element, address.key, intent);
+        const trip = revealAddressed(
+          address.element,
+          { id: address.id, scope: PAGE_OUTPUT_SCOPE },
+          address.key,
+          intent,
+        );
         if (trip)
           drawing = deferredArrival(
             trip.then((at) => {

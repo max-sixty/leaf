@@ -11,7 +11,11 @@ import {
   sourceNodeById,
 
 } from "../state/widget-output.js";
-import { sourceKeysOf,                  } from "../state/page-source.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceKeysOf,
+
+} from "../state/page-source.js";
 import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passages.js";
 
 // Package code names in `Navigate` the `refers` attribute to follow, so an
@@ -56,21 +60,36 @@ export const drawnWidget = ({
 
 
 
-/** The element `attribute` on the widget `caller` names, read from `Source` (by scoped
- *  `id`, or by Seat `key` for un-id'd widgets) and found in the caller's own drawing
- *  first; null once that drawing has gone. */
-export function referencedElement(
+/** The widget `attribute` on the widget `caller` names, read from `Source` (by scoped
+ *  `id`, or by Seat `key` for un-id'd widgets): in the caller's own drawing where the
+ *  caller's message holds the id, and otherwise on the page. */
+export function referencedWidget(
   caller                ,
   attribute        ,
-)                 {
+)                                              {
+  const own = readSourceIndex(readAtom, caller.scope);
   const source = (
     caller.id
       ? sourceNodeById(readAtom, caller.id, caller.scope)
       : caller.key
-        ? sourceKeysOf(readSourceIndex(readAtom, caller.scope)).get(caller.key)
+        ? sourceKeysOf(own).get(caller.key)
         : undefined
   )                               ;
-  const targetId = source?.attrs[attribute] ?? null;
-  const drawing = drawingOf(caller.scope);
-  return targetId && drawing ? authoredElement(targetId, drawing) : null;
+  const id = source?.attrs[attribute];
+  if (!id) return null;
+  return {
+    id,
+    scope:
+      caller.scope.kind === "message" && own.has(id) ? caller.scope : PAGE_OUTPUT_SCOPE,
+  };
 }
+
+/** The element drawn for the widget `attribute` on `caller` names (`referencedWidget`);
+ *  null once its drawing has gone. */
+export const referencedElement = (
+  caller                ,
+  attribute        ,
+)                 => {
+  const widget = referencedWidget(caller, attribute);
+  return widget && drawnWidget(widget);
+};

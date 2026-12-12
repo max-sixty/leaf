@@ -837,7 +837,9 @@ def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
         """async (trace, key) => {
           const { askWidget } = await window.__lfCheckApi();
           window.revealed = "waiting";
-          askWidget(trace, key).then(() => { window.revealed = "settled"; });
+          askWidget({ id: trace.id, scope: { kind: "page" } }, key).then(() => {
+            window.revealed = "settled";
+          });
         }""",
         key,
     )

@@ -82,11 +82,13 @@ test("a reference resolves from Source in its own drawing of its message before 
   const pageDriverNodes = (id, refers) => [
     { tag: "lf-driver", key: `id:${id}`, attrs: { id, for: refers }, children: [] },
   ];
+  // The message's Source holds the `code` both its drawings draw.
   const setMessageFor = (id, refers) =>
     setSourceIndex(
       msgScope,
       new Map([
         [id, { tag: "lf-driver", key: `id:${id}`, attrs: { id, for: refers } }],
+        ["code", { tag: "lf-target", key: "id:code", attrs: { id: "code" } }],
       ]),
     );
 

@@ -2230,9 +2230,8 @@ function lineRow(
         .attrs({
           ...row.attrs,
           "data-lf-line": row.key,
-          ...datumMarks(row.key, source === null ? null : { source }, {
+          ...datumMarks(row.key, source === null ? null : { source, value }, {
             label: lineLabel(coordinate),
-            value,
           }),
           ...(row.head && { "data-lf-hunk-head": "" }),
         })
@@ -2465,10 +2464,11 @@ function fileEntry(h: H, props: FileProps) {
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
   const verified = error === null;
-  const head = datumMarks(fileKey(path), after === null ? null : { source: after }, {
-    label: fileLabel({ path }),
-    value: source.shown.after,
-  });
+  const head = datumMarks(
+    fileKey(path),
+    after === null ? null : { source: after, value: source.shown.after },
+    { label: fileLabel({ path }) },
+  );
   const fileSeat = fileKey(path);
   const lineSeats = joined(listed(seats).filter((key) => key !== fileSeat));
   const counted = verified;

@@ -867,10 +867,6 @@ const Model = Schema.Struct({
   pendingInspection: Schema.NullOr(Schema.Struct({ view: Schema.NullOr(ImageView) })),
   appliedPairSeq: Schema.Number,
   trip: Schema.NullOr(Trip),
-  // What the last trip came to.
-  answered: Schema.NullOr(
-    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
-  ),
   appliedInspectionSeq: Schema.Number,
   // A moment the Moments list chose, whose evidence comes into view once it stands,
   // with the visit that chose it, so a later visit replaces it.
@@ -3303,7 +3299,6 @@ const initialModel = (props       )        => {
     pendingInspection: null,
     appliedPairSeq: 0,
     trip: null,
-    answered: null,
     appliedInspectionSeq: 0,
     travel: null,
     viewportWidth: -1,
@@ -3335,7 +3330,8 @@ export const Trace = Html.component({
       optional: true,
       onChange: (trip) =>
         trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
-      report: (model) => model.answered,
+      // Each trip is answered once the playhead has reached its point (`Reached`).
+      report: () => null,
     },
   },
 }).make({
@@ -3578,7 +3574,7 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const selected = ctx.index && destinationOf(ctx.index, id);
       if (trip !== undefined && !selected)
-        return $.evolve({ answered: () => ({ id: trip, at: null }) });
+        return $.send(WidgetReveal, { _tag: "Answered", id: trip, at: null });
       const model = reveal(ctx, settle(ctx, $.model), id);
       return commit(
         $,
@@ -3587,7 +3583,7 @@ export const Trace = Html.component({
           : { ...model, trip: { id: trip, key: id, selected } },
       );
     },
-    Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
+    Reached: ($, { id, at }) => $.send(WidgetReveal, { _tag: "Answered", id, at }),
     // A pairing lands once this recording's data holds its target (`settle`); `null`
     // clears it.
     Paired: ($, { key }) => {

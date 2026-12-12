@@ -25,16 +25,12 @@ const Msg = UiSchema.TaggedEnum({
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
-// What the last trip Leaf made to a query here came to (`WidgetReveal`).
-const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
-
 const Props = Schema.Struct({ ...widgetProps, log: Schema.optional(Delivered) });
 const Model = Schema.Struct({
   view: Schema.String,
   client: Schema.String,
   shard: Schema.String,
   open: Schema.Array(Schema.String),
-  shown: Schema.NullOr(Shown),
 });
 
 const HEAD = {
@@ -86,7 +82,8 @@ const Log = Html.component({
       provider: WidgetReveal,
       optional: true,
       onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      // Each trip is answered as it arrives (`Travelled`).
+      report: () => null,
     },
   },
 }).make({
@@ -95,7 +92,6 @@ const Log = Html.component({
     client: kept(props, "client", ""),
     shard: kept(props, "shard", ""),
     open: kept(props, "open", []),
-    shown: null,
   }),
   update: {
     Chose: ($, { field, value }) =>
@@ -123,18 +119,18 @@ const Log = Html.component({
       const query = ($.props.log?.value?.rows ?? []).find(
         (r) => r.kind !== "control" && `q-${r.id}` === key,
       );
-      if (!query) return $.evolve({ shown: () => ({ id, at: null }) });
+      const answered = (at) => $.send(WidgetReveal, { _tag: "Answered", id, at });
+      if (!query) return answered(null);
       const { view, client, shard } = $.model;
-      const shown = () => ({ id, at: key });
       if (
         view !== "sql" &&
         (!client || query.client === client) &&
         (!shard || query.shard === shard)
       )
-        return $.evolve({ shown });
+        return answered(key);
       const row = `q:${query.id}`;
       const open = $.model.open.includes(row) ? $.model.open : [...$.model.open, row];
-      return $.evolve({ view: "time", client: "", shard: "", open, shown });
+      return answered(key).evolve({ view: "time", client: "", shard: "", open });
     },
   },
   view: (h, model) => {

@@ -109,22 +109,20 @@ import { registry } from "../../state/registry.js";
 
 /** The attributes that make an element a widget draws an item of its data: `key`, the
  *  item's key; `origin`, where the value it shows came from, as the input's reading
- *  carries it, or null for words no page source supplied; and optionally the item's
- *  `label`, its `identity`, and `value`, the digest of the part of the value it shows
- *  (lib/digest.js), where it shows less than the whole. Spread them in the same
- *  `.attrs()` as the item's other attributes, before any `aria-description` the item
- *  gives itself, which takes precedence over the label's. */
+ *  carries it, or with the digest of the part it shows as `value` (lib/digest.js) where
+ *  it shows less than the whole, or null for words no page source supplied; and
+ *  optionally the item's `label` and its `identity`. Spread them in the same `.attrs()`
+ *  as the item's other attributes, before any `aria-description` the item gives itself,
+ *  which takes precedence over the label's. */
 export function datumMarks(
   key: string,
   origin: (Pick<DataOrigin, "source"> & Partial<DataOrigin>) | null,
   {
     label,
     identity,
-    value = origin?.value,
   }: {
     readonly label?: string | undefined;
     readonly identity?: string | undefined;
-    readonly value?: string | undefined;
   } = {},
 ): Readonly<Record<string, string | undefined>> {
   return {
@@ -136,7 +134,7 @@ export function datumMarks(
     [PAGE_PAINT_ATTRIBUTE.source]: origin?.source,
     [PAGE_PAINT_ATTRIBUTE.sourceRevision]:
       origin && identity ? origin.revision : undefined,
-    [PAGE_PAINT_ATTRIBUTE.drawnValue]: origin && !identity ? value : undefined,
+    [PAGE_PAINT_ATTRIBUTE.drawnValue]: identity ? undefined : origin?.value,
   };
 }
 

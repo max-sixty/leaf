@@ -188,7 +188,7 @@ atom-read	browser/runtime/readings/passages.ts	drainReading	1
 atom-read	browser/runtime/readings/passages.ts	namesSettlement	1
 atom-read	browser/runtime/readings/passages.ts	retiredSlot	1
 atom-read	browser/runtime/readings/reading-place.ts	focusedPlace	1
-atom-read	browser/runtime/readings/references.ts	referencedElement	2
+atom-read	browser/runtime/readings/references.ts	referencedWidget	2
 atom-read	browser/runtime/readings/user-place.ts	focusPlace	1
 atom-read	browser/runtime/readings/user-place.ts	holdUserPlace	3
 atom-read	browser/runtime/records/carry.ts	captureCarry	1
@@ -308,6 +308,7 @@ atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandRefer
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
+atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
@@ -387,7 +388,7 @@ dom-read	packages/default/widgets/lf-tabs.ts	createPanelSearchIndex	5
 dom-read	packages/default/widgets/lf-tabs.ts	showTab	2
 dom-read	packages/default/widgets/lf-text-document.ts	Readings	24
 dom-read	packages/default/widgets/lf-text-document.ts	RunColours	2
-dom-read	packages/default/widgets/lf-text-document.ts	addressPlaces	5
+dom-read	packages/default/widgets/lf-text-document.ts	addressPlaces	4
 dom-read	packages/default/widgets/lf-text-document.ts	drawnMarkup	1
 dom-read	packages/default/widgets/lf-text-document.ts	fill	1
 dom-read	packages/default/widgets/lf-text-document.ts	headingSlugs	1
@@ -1176,7 +1177,6 @@ module-state	browser/runtime/readings/target-paint.ts	aimed	1
 module-state	browser/runtime/readings/target-paint.ts	refreshFrame	1
 module-state	browser/runtime/readings/user-place.ts	standing	1
 module-state	browser/runtime/readings/widget-primitives.ts	nextDrawing	1
-module-state	browser/runtime/readings/widget-reveals.ts	doors	1
 module-state	browser/runtime/records/block-controls.ts	cuts	1
 module-state	browser/runtime/records/block-controls.ts	footprints	1
 module-state	browser/runtime/records/block-controls.ts	home	1

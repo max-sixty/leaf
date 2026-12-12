@@ -1310,6 +1310,7 @@ test("a trip to a widget's place ends at its answer to that trip, at a newer tri
      export default Shelf;`,
   );
   const id = `shelf-${tags}`;
+  const shelf = { id, scope: PAGE_OUTPUT_SCOPE };
   const tree = mountMarkup(`<${tag} id="${id}"></${tag}>`, {
     onError: (/** @type {Event} */ event) => event.stopPropagation(),
   });
@@ -1321,7 +1322,7 @@ test("a trip to a widget's place ends at its answer to that trip, at a newer tri
   /** @type {Map<string, unknown>} */
   const ended = new Map();
   const ask = (/** @type {string} */ name, /** @type {string} */ key) =>
-    void askWidget(widget(), key)?.then((at) => ended.set(name, at));
+    void askWidget(shelf, key)?.then((at) => ended.set(name, at));
   try {
     await settled();
     ask("while loading", "a");
@@ -1362,7 +1363,7 @@ test("a trip to a widget's place ends at its answer to that trip, at a newer tri
   try {
     await whenApplicationPresented();
     await settled();
-    const trip = askWidget(closing.host.querySelector(tag), "c");
+    const trip = askWidget(shelf, "c");
     assert.ok(trip);
     closing.close();
     assert.equal(await trip, undefined, "a seat that closes ends the trip");

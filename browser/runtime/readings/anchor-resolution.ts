@@ -15,6 +15,7 @@ import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js
 import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { keptEach } from "../state/kept.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   resolvedElement,
   resolvedPassage,
@@ -77,7 +78,7 @@ import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget, type Shown } from "./widget-reveals.js";
+import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -284,22 +285,21 @@ export const addressedFocus = (source: Element, key: string) =>
 // once its pixels commit.
 export function revealAddressed(
   source: Element,
+  widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
 ): Promise<Shown> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const trip = askWidget(source, key);
-  if (trip) {
-    const release = holdRendering();
-    void trip.then(() => release());
-  }
+  const trip = askWidget(widget, key);
+  const release = holdRendering();
+  void trip.then(() => release());
   return trip;
 }
 
-// The same for each part of a widget an anchor names: its visual part, or each datum,
-// the one a passage across data starts in (`from`) and then `datum`, one trip after the
-// other, since a newer trip to a widget ends the one under way.
+// The same for each part of a page widget an anchor names: its visual part, or each
+// datum, the one a passage across data starts in (`from`) and then `datum`, one trip
+// after the other, since a newer trip to a widget ends the one under way.
 export function revealAnchor(
   source: Element,
   anchor: Anchor,
@@ -308,9 +308,10 @@ export function revealAnchor(
   const keys = [anchor.visual, anchor.from, anchor.datum].filter(
     (key) => key !== undefined,
   );
+  const widget = { id: anchor.section ?? "", scope: PAGE_OUTPUT_SCOPE };
   const from = (at: number): Promise<unknown> | null => {
     for (const [i, key] of [...keys.entries()].slice(at)) {
-      const trip = revealAddressed(source, key, mayReveal);
+      const trip = revealAddressed(source, widget, key, mayReveal);
       if (trip) return trip.then(() => (mayReveal() ? from(i + 1) : null));
     }
     return null;
@@ -1372,14 +1373,16 @@ export function fragmentAddress(
     named = pageElement,
     shown,
   }: { named?: (id: string) => Element | null; shown?: Shown } = {},
-): { element: Element; key: string | null; place: Element | null } | null {
+): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
-  const whole = named(fragmentId(fragment));
-  if (whole) return { element: whole, key: null, place: whole };
+  const id = fragmentId(fragment);
+  const whole = named(id);
+  if (whole) return { id, element: whole, key: null, place: whole };
   const keyed = fragmentKey(fragment);
   const element = keyed && named(keyed.id);
   if (!keyed || !element) return null;
   return {
+    id: keyed.id,
     element,
     key: keyed.key,
     place: shown === null ? null : addressedElement(element, shown ?? keyed.key),

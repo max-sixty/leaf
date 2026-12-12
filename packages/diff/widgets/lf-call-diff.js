@@ -371,10 +371,13 @@ export const CallDiff = Html.component({
       "data-lf-status": record.status,
       ...(record.root && { "data-lf-root": "" }),
       ...(record.meta && { "data-lf-meta": "" }),
-      ...datumMarks(record.key, origin, {
-        label: labelOf(record),
-        value: record.value,
-      }),
+      ...datumMarks(
+        record.key,
+        origin && { source: origin.source, value: record.value },
+        {
+          label: labelOf(record),
+        },
+      ),
     });
     const words = (record            , count                = null) => [
       h.span

@@ -261,24 +261,28 @@ function srcsetCandidates(srcset: string) {
   return candidates;
 }
 
-// The places in a rendered file a link can name, each by the name GitHub's rendering
-// answers it: each heading by its address (`headingSlugs`), and each other element the
-// file names by `id` or `name`, as `<a name="top">`, whose name a heading's address
-// takes first. The preview draws each one's address (`data-lf-address`); the file's own
-// ids go, since the page's ids are the page's. A heading the file also names by an `id`
-// is reached by its address alone, since an element wears one.
+// The address of each name a link in a rendered file can give a place of it, as GitHub's
+// rendering answers it: each heading by its address (`headingSlugs`), and each element
+// the file names by `id` or `name`, as `<a name="top">`, whose name a heading's address
+// takes first. The preview draws each place's first name as its address
+// (`data-lf-address`), so a heading the file also names by an `id` wears its own
+// address, and a link to the `id` names that address (`preparePreview`). The file's own
+// ids go, since the page's ids are the page's.
 function addressPlaces(content: ParentNode) {
   const places = headingSlugs(content.querySelectorAll("h1, h2, h3, h4, h5, h6"));
   for (const element of content.querySelectorAll("[id], a[name]")) {
     const name = element.getAttribute("id") ?? element.getAttribute("name") ?? "";
     element.removeAttribute("id");
     element.removeAttribute("name");
-    if (!places.has(name) && !element.matches("h1, h2, h3, h4, h5, h6"))
-      places.set(name, element);
+    if (!places.has(name)) places.set(name, element);
   }
+  const addresses = new Map<Element, string>();
   for (const [name, element] of places)
-    element.setAttribute("data-lf-address", `${PLACE}${name}`);
-  return places;
+    if (!addresses.has(element)) {
+      addresses.set(element, `${PLACE}${name}`);
+      element.setAttribute("data-lf-address", `${PLACE}${name}`);
+    }
+  return new Map([...places].map(([name, element]) => [name, addresses.get(element)]));
 }
 
 // Rows per run: several times the lines a document's box shows, so the runs in view
@@ -1389,8 +1393,10 @@ class Readings {
     const { id } = this.args;
     for (const link of content.querySelectorAll('a[href^="#"]')) {
       const name = (link.getAttribute("href") ?? "").slice(1);
-      if (id && name && places.has(slugWords(name)))
-        link.setAttribute("href", `#${id}:${PLACE}${name}`);
+      const address = name ? places.get(slugWords(name)) : undefined;
+      // Spelled as a widget's fragment is (`fragmentUrl`): each `%` kept.
+      if (id && address)
+        link.setAttribute("href", `#${id}:${address.replaceAll("%", "%25")}`);
     }
     const files = binding ? boundFile(readAtom, binding) : null;
     if (files) {

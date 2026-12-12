@@ -522,12 +522,19 @@ change no module in common.
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets**: done but the walk stop.
-      `records/projection/data.ts` holds what a datum's marks say and when a comment
-      on it is outdated, by the digest of what its row shows, which the widget takes as
-      the value arrives; `readings/references.ts` how a service finds its caller's own
-      drawing from the seat's identity; `readings/widget-reveals.ts` how travel asks a
-      widget to draw a place (`WidgetReveal`). Readers still find a widget's datums in
+    - **B. Drawn data and physical targets**: done but a missing row and the walk
+      stop. `records/projection/data.ts` holds what a datum's marks say and when a
+      comment on it is outdated, by the digest of what its row shows, which the widget
+      takes as the value arrives; `readings/references.ts` how a service finds its
+      caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
+      travel asks a widget to draw a place: a trip in the widget's member of a document
+      atom family, keyed by its identity and drawing, which its seat's `WidgetReveal`
+      shares. Open: a comment on a row the widget has removed and one on a key it has
+      never drawn both resolve to `fallback` on the widget (`resolveAnchor`), on main
+      and since. Telling them apart is the widget's, since it knows which keys it still
+      has, as it knows what stands in for one it hasn't drawn; a cache of the rows the
+      page once drew is ruled out, as a second copy of the widget's state that goes
+      stale with the next value. Readers still find a widget's datums in
       the page (`drawnData`, `readsData`), and a widget still says what stands in for a
       datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
       until item 4's readings take that index and DOM invalidation. What remains: a
@@ -555,7 +562,9 @@ change no module in common.
       by keyboard; a widget with its own bound; nested widgets; a revision of a widget
       without an `id`; the same message drawn twice; a focused row that changes parent.
       Retires the seat's region and source registrations, and its highlight cleanup
-      once the Mount that paints highlights releases them.
+      once the Mount that paints highlights releases them. Each diff's parse moves into
+      its Model, which retires `lf-diff`'s module cache of parses (`MAX_PARSES`): past
+      64 diffs on a page it parses each source again on every draw.
     - **D. The tags.** In one change, each widget, its loading view and its failure
       view draw their own `<tag>` with what the authored renderer computes for it once:
       the attributes (the authored ones, recorded values and Leaf's marks, with the

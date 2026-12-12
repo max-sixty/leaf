@@ -47,7 +47,13 @@ import type { EditorDestination } from "../records/draft-editors.js";
 
 import { selectEnds } from "../dom/native-selection.js";
 import { focusElement } from "../dom/focus-targets.js";
-import { referencedElement, requireReference } from "../readings/references.js";
+import {
+  drawnWidget,
+  referencedElement,
+  referencedWidget,
+  requireReference,
+} from "../readings/references.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
 import {
@@ -508,7 +514,12 @@ export function createAnchorTravel({
       const trip =
         named?.key == null
           ? null
-          : revealAddressed(named.element, named.key, mayArrive);
+          : revealAddressed(
+              named.element,
+              { id: named.id, scope: PAGE_OUTPUT_SCOPE },
+              named.key,
+              mayArrive,
+            );
       const shown = trip ? await trip : undefined;
       if (!mayArrive()) return false;
       const destination = () => fragmentAddress(url.hash, { shown });
@@ -553,8 +564,9 @@ export function createAnchorTravel({
     requireReference(caller.tag, attribute);
     if (typeof key !== "string" || !key)
       throw new TypeError("navigateToDatum key must be a non-empty string");
-    let source = referencedElement(caller, attribute);
-    if (!source) {
+    const widget = referencedWidget(caller, attribute);
+    let source = widget && drawnWidget(widget);
+    if (!widget || !source) {
       if (missing) getService(Notifications).notice(missing);
       return false;
     }
@@ -565,7 +577,7 @@ export function createAnchorTravel({
 
     // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
     // make the key reachable before interpreting DOM presence.
-    const trip = revealAddressed(source, key, mayArrive);
+    const trip = revealAddressed(source, widget, key, mayArrive);
     const shown = trip ? await trip : undefined;
     if (!mayArrive()) return false;
     source = referencedElement(caller, attribute);

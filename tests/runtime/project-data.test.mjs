@@ -83,14 +83,14 @@ test("a datum's marks name its key, its label and its source, with the revision 
       (name) => marks[name],
     );
   // A datum with no identity is held to the part of the value it shows, or to the whole.
-  assert.deepEqual(provenance(datumMarks("api", origin, { value: "part" })), [
+  assert.deepEqual(provenance(datumMarks("api", { source: "rows", value: "part" })), [
     "rows",
     undefined,
     "part",
   ]);
   assert.deepEqual(provenance(datumMarks("api", origin)), ["rows", undefined, "v1"]);
   // Words no page source supplied carry no source.
-  assert.deepEqual(provenance(datumMarks("api", null, { value: "part" })), [
+  assert.deepEqual(provenance(datumMarks("api", null)), [
     undefined,
     undefined,
     undefined,
@@ -881,9 +881,13 @@ const adoptRecords = ({ delivered = true } = {}) => {
         return h.div.children(
           h.p
             .attrs(
-              datumMarks("label", origin, {
-                value: valueDigest(h.props.record?.value?.label),
-              }),
+              datumMarks(
+                "label",
+                origin && {
+                  source: origin.source,
+                  value: valueDigest(h.props.record?.value?.label),
+                },
+              ),
             )
             .children(h.props.record?.value?.label ?? ""),
           h.p.attrs(datumMarks("whole", origin)).children("whole"),
@@ -1156,9 +1160,12 @@ const adoptRows = () => {
             h.p
               .key(String(at))
               .attrs(
-                datumMarks(row.id, h.props.value?.origin ?? null, {
-                  value: valueDigest(row),
-                }),
+                datumMarks(
+                  row.id,
+                  h.props.value?.origin
+                    ? { source: h.props.value.origin.source, value: valueDigest(row) }
+                    : null,
+                ),
               )
               .children(row.text),
           ),

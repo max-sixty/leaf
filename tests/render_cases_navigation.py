@@ -1056,7 +1056,7 @@ const Feed = Html.component({
         ...rows.map(({ key, value: words }) =>
           h.p
             .key(key)
-            .attrs(datumMarks(key, h.props.value?.origin ?? null, { value: valueDigest(words) }))
+            .attrs(datumMarks(key, h.props.value?.origin ? { source: h.props.value.origin.source, value: valueDigest(words) } : null))
             .children(
               words,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),

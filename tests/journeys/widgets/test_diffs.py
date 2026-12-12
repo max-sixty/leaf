@@ -199,7 +199,7 @@ def test_hidden_lines_expand_persist_and_reveal_in_a_hydrated_diff(browser, serv
     revealed = fresh.evaluate("""async () => {
       const { askWidget } = await window.__lfCheckApi();
       const d = document.querySelector('#patch');
-      await askWidget(d, '["app.py","both",2,2]');
+      await askWidget({ id: 'patch', scope: { kind: 'page' } }, '["app.py","both",2,2]');
       return Boolean(d.lfDataDatum('["app.py","both",2,2]')?.matches?.('[data-line]'));
     }""")
     assert revealed is True

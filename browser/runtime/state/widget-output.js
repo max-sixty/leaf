@@ -34,7 +34,8 @@ import { settlementOf } from "./widget-reading.js";
 export const scopeKeyOf = (scope             )         =>
   scope.kind === "page" ? "page" : `msg:${scope.thread}:${scope.message}`;
 
-const scopedOutputKey = (scope             , id        )         =>
+/** The key of the widget `id` of `scope`, one for each drawing of a message. */
+export const widgetKey = (scope             , id        )         =>
   scope.kind === "message" && scope.drawing
     ? `${scopeKeyOf(scope)}#${scope.drawing}:${id}`
     : `${scopeKeyOf(scope)}:${id}`;
@@ -72,7 +73,7 @@ export const outputProducer = ({
   Effect.map(
     Effect.acquireRelease(
       Effect.sync(() => {
-        const key = scopedOutputKey(scope, id);
+        const key = widgetKey(scope, id);
         const atom = outputAtom(key);
         return {
           atom,
@@ -144,11 +145,11 @@ export function readWidgetOutput(
   const local =
     scope.kind === "message" &&
     (readSourceIndex(get, scope).has(producerId) ||
-      get(outputAtom(scopedOutputKey(scope, producerId))) !== null);
+      get(outputAtom(widgetKey(scope, producerId))) !== null);
   const at = local ? scope : PAGE_OUTPUT_SCOPE;
   return retired(get, at, producerId)
     ? null
-    : get(outputAtom(scopedOutputKey(at, producerId)));
+    : get(outputAtom(widgetKey(at, producerId)));
 }
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's

@@ -33,12 +33,19 @@ import {
   visualParts,
 } from "/runtime/readings/anchor-resolution.js";
 import { targetElement } from "/runtime/readings/resolved-target.js";
+import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { registry } from "/runtime/state/registry.js";
 import { visualPartProblems } from "/runtime/state/visual-parts.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { kept } from "/runtime/state/kept.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { handBack } from "/runtime/dom/focus-layers.js";
+
+// A page widget as travel names it.
+const widgetOf = (/** @type {Element} */ element) => ({
+  id: element.id,
+  scope: PAGE_OUTPUT_SCOPE,
+});
 
 beforeEach(() => {
   for (const tag of Object.keys(registry)) delete registry[tag];
@@ -78,22 +85,22 @@ const film = () => {
 const frame = (element, key) =>
   addressedElement(element, `frame:${key}`)?.dataset.frame ?? null;
 
-test("a part a visual draws in another state is drawn before travel reads it", () => {
+test("a part a visual draws in another state is drawn before travel reads it", async () => {
   document.body.innerHTML = "<main></main>";
   const source = film();
   document.querySelector("main").append(source);
 
   assert.equal(frame(source, "two"), null, "the film opens on its first frame");
   assert.equal(
-    revealAddressed(source, "frame:two", () => true),
+    revealAddressed(source, widgetOf(source), "frame:two", () => true),
     null,
     "a visual draws synchronously",
   );
   assert.equal(frame(source, "two"), "two");
   assert.equal(
-    revealAddressed(source, "three", () => true),
-    null,
-    "an unadmitted part is not drawn",
+    await revealAddressed(source, widgetOf(source), "three", () => true),
+    undefined,
+    "an unadmitted part is asked of the widget, which no seat stands for here",
   );
   assert.equal(frame(source, "two"), "two");
 });
@@ -117,7 +124,7 @@ test("travel settles a visible part before a pending replacement can retire it",
     if (replacing) shown = "two";
   });
 
-  revealAddressed(source, "frame:one", () => true);
+  revealAddressed(source, widgetOf(source), "frame:one", () => true);
   await replacement;
   assert.equal(shown, "one", "the requested destination remains the drawn part");
 });
@@ -164,12 +171,13 @@ test("a fragment names an element by its id first, else a widget's key", () => {
   assert.equal(fragmentTarget("#a:b"), document.getElementById("a:b"));
   // A key the widget has not drawn names the widget until travel draws it.
   assert.deepEqual(fragmentAddress("#film:frame:two"), {
+    id: "film",
     element: source,
     key: "frame:two",
     place: null,
   });
   assert.equal(fragmentTarget("#film:frame:two"), source);
-  revealAddressed(source, "frame:two", () => true);
+  revealAddressed(source, widgetOf(source), "frame:two", () => true);
   assert.equal(fragmentTarget("#film:frame:two")?.dataset.frame, "two");
   assert.equal(fragmentTarget("#missing:frame:two"), null);
 });

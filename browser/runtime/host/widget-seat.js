@@ -35,9 +35,10 @@
      (`failureBeside`): one the widget's view states (`MarkHost`), as it states its marks,
      or rows no comment can name one of, which the reader of the drawn rows tells the seat
      of (`refuseData`) and `SeatRoot` keeps in its Model until they recover.
-   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; holds the
-     trips Leaf makes to the widget's places (readings/widget-reveals.js), which its
-     `WidgetReveal` shares with the widget; gives the events the widget emits the element
+   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; stands at
+     the trips Leaf makes to the widget's places for as long as its scope does
+     (readings/widget-reveals.js, `seatTripsLayer`), which its `WidgetReveal` shares with the
+     widget; gives the events the widget emits the element
      they are dispatched on from the post-commit `SeatHostMount`; notifies
      `decl.visual` widgets with `lf-layout` after commit; and preserves `[data-lf-datum]`
      focus deepest-first through one tree-level `Renderer.onFlush` hook (`SeatFlush`).
@@ -92,12 +93,7 @@ import { afterDraw } from "../readings/effect-root.js";
 import { SeatFeature, SeatFlush,                    } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
 import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
-import {
-  openDoor,
-  SeatTrips,
-  seatTripsLayer,
-  WidgetReveal,
-} from "../readings/widget-reveals.js";
+import { seatTripsLayer, WidgetReveal } from "../readings/widget-reveals.js";
 import {
   DispatchWidgetEvent,
   DrawingScope,
@@ -141,6 +137,7 @@ import { readKeptMembers } from "../state/tab-store.js";
 import {
   outputProducer,
   scopeKeyOf,
+  widgetKey,
   widgetMetaAtom,
 
 
@@ -606,7 +603,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
         );
       }),
     ),
-    seatTripsLayer,
+    seatTripsLayer(identity),
   ).pipe(Layer.provideMerge(Layer.effect(SeatHost, seatHost)));
 };
 
@@ -719,7 +716,7 @@ const SeatHostMount = Mount.makeStream(
     },
   },
   (hostNode         , initial, changes) =>
-    Stream.callback                                                  ((queue) =>
+    Stream.callback                                      ((queue) =>
       Effect.gen(function* () {
         const seatHost = yield* SeatHost;
         const host = hostNode           ;
@@ -745,7 +742,6 @@ const SeatHostMount = Mount.makeStream(
               clearHighlights(host);
             }),
         );
-        yield* openDoor(host);
         // Notify layout and presentation once the seat reaches `rendered`, since initially
         // held widgets mount `settled` while still showing placeholders.
         yield* Stream.runForEach(changes, (next) =>
@@ -1199,9 +1195,10 @@ const SeatRoot = Html.component({
       attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
     }
     const mount = SeatHostMount({ ext, externalAtom, status });
+    const { scope, id } = seatIdentity(node, drawing);
     const inner = WidgetReveal(h, {
       key: "reveal",
-      props: { phase: box },
+      props: { phase: box, widget: widgetKey(scope, id) },
       view: () =>
         SeatInner(h, {
           key: "inner",

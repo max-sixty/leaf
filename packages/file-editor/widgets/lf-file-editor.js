@@ -184,9 +184,8 @@ const Props = Schema.Struct({
   kept: widgetProps.kept,
 });
 
-// A trip to a file, and to a line of it (`WidgetReveal`), and the trip's answer.
+// A trip to a file, and to a line of it (`WidgetReveal`).
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
-const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
   open: OpenFile,
   closed: Schema.Record(Schema.String, OpenFile),
@@ -194,7 +193,6 @@ const Model = Schema.Struct({
   initialRead: Schema.Literals(["waiting", "loading", "done"]),
   adoptions: Schema.Record(Schema.String, Adoption),
   jump: Schema.NullOr(Jump),
-  shown: Schema.NullOr(Shown),
   sequence: Schema.Number,
   typing: Schema.Boolean,
   heldText: Schema.NullOr(Schema.String),
@@ -676,7 +674,8 @@ export const FileEditor = Html.component({
       provider: WidgetReveal,
       optional: true,
       onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      // Each trip is answered once its file stands open (`Jumped`).
+      report: () => null,
     },
   },
 }).make({
@@ -692,7 +691,6 @@ export const FileEditor = Html.component({
       opening: true,
       initialRead: "waiting",
       jump: null,
-      shown: null,
       sequence: 0,
       typing: false,
       heldText: drafts[binding]?.text ?? null,
@@ -791,13 +789,13 @@ export const FileEditor = Html.component({
     },
     Jumped: ($, { id }) =>
       $.model.jump?.id === id
-        ? $.evolve({ shown: () => ({ id, at: $.model.open.binding }) })
+        ? $.send(WidgetReveal, { _tag: "Answered", id, at: $.model.open.binding })
         : $,
     Asked: ($, { id, key }) => {
       const { model, props } = $;
       const [binding = "", line] = key.split(":");
       const file = fileFor(model, binding);
-      if (!file) return $.evolve({ shown: () => ({ id, at: null }) });
+      if (!file) return $.send(WidgetReveal, { _tag: "Answered", id, at: null });
       const jump = { id, line: Number(line) || null };
       if (file === model.open) return $.evolve({ jump });
       const { [binding]: _opening, ...closed } = model.closed;

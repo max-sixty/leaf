@@ -5,32 +5,38 @@
    only the widget knows which of its states shows it: a file folded away, a line not yet
    highlighted, a checkpoint in a recording.
 
-   A question is a trip: an address and a number, so a second trip to one address, made
-   once the reader has folded the place away again, is a new question, and an answer to
-   an earlier trip ends no later one. Each seat hosts one `WidgetReveal`, which shares the
-   trip under way with the widget once the widget stands drawn; how a widget reads it and
+   A question is a trip: a key and a number, so a second trip to one key, made once the
+   reader has folded the place away again, is a new question, and an answer to an earlier
+   trip ends no later one. The trips to one widget live in the document's registry, in a
+   member of `tripsAtom` keyed by the widget's identity and drawing (`widgetKey`). Travel
+   writes a trip there with the promise of what it comes to (`askWidget`), and the
+   widget's seat, which stands at the key for as long as its scope does
+   (`seatTripsLayer`), hosts one `WidgetReveal` that reads the member and shares the trip
+   under way with the widget once the widget stands drawn. How a widget reads it and
    answers is the package contract's (extending-leaf.md, "Verbs, `state`, obligations,
-   and bound data"). The answer is the trip's number and where the widget drew the place,
-   and the provider takes the one whose number is the trip's.
+   and bound data"): with what it draws now (`report`), or once with `Answered`. Each
+   member's own write takes every move, so one rule decides which trip a move ends and
+   settles its promise (`moved`).
 
    A trip ends at the widget's answer, at a newer trip to the widget, or as the widget
    fails or its seat closes; a widget whose code or data is still arriving hasn't
-   answered yet. A widget that reads no trips shows what it shows, so the trip ends at
-   once. There is no deadline, since travel itself ends as soon as the reader acts again
-   (dom/user-intent.js). */
+   answered yet. A widget that reads no trips, or that no seat stands for, shows what it
+   shows, so the trip ends at once. There is no deadline, since travel itself ends as
+   soon as the reader acts again (dom/user-intent.js). Travel goes on as the promise
+   settles, a microtask that runs once the draw the answer came with has committed
+   (readings/effect-root.js). */
 import {
-  Command,
-  Context,
+  Atom,
+  AtomRegistry,
   Effect,
   Html,
   Layer,
-  Queue,
-  Renderer,
   Schema,
-  Stream,
-  Subscription,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { widgetKey, type WidgetIdentity } from "../state/widget-output.js";
 
 const Trip = Schema.Struct({ id: Schema.Number, key: Schema.String });
 type Trip = typeof Trip.Type;
@@ -40,130 +46,143 @@ const Answer = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.Strin
  *  no such place, or undefined where it ended with no answer. */
 export type Shown = string | null | undefined;
 
-// The door each seat's widget element opens onto its seat's trips, for as long as the
-// seat's Mount on the element stands. Travel finds a widget by its element, as a link or
-// a `refers` attribute names it, and lives outside the tree that draws the seat, so it
-// asks through this.
-const doors = new WeakMap<Element, (key: string) => Promise<Shown>>();
+/** A widget as travel names it: its id in its scope, and the drawing a message's scope
+ *  names. */
+export type TravelledWidget = Pick<WidgetIdentity, "id" | "scope">;
 
-/** Ask `widget` to draw the place `key` names, and wait for what the trip comes to;
- *  null where no seat draws the widget, which then shows all it has. */
-export const askWidget = (widget: Element, key: string): Promise<Shown> | null =>
-  doors.get(widget)?.(key) ?? null;
+type Settle = (shown: Shown) => void;
 
-// The trips made to a seat's widget: those asked, a new one, and what ends one.
-export class SeatTrips extends Context.Service<
-  SeatTrips,
-  {
-    readonly asked: Stream.Stream<Trip>;
-    readonly ask: (key: string) => Promise<Shown>;
-    readonly end: (id: number, at: Shown) => void;
+// The trips to one widget: the seat standing for it, how many trips it has been asked,
+// and the one under way, with what settles its promise.
+type Trips = Readonly<{
+  seat: symbol | null;
+  asked: number;
+  trip: Trip | null;
+  settle: Settle | null;
+}>;
+type Move = Readonly<
+  | { seat: symbol }
+  | { unseat: symbol }
+  | { ask: string; settle: Settle }
+  | { end: number; at: Shown }
+>;
+
+const UNSEATED: Trips = { seat: null, asked: 0, trip: null, settle: null };
+
+// An end ends only the trip it names, with its answer. A new seat, the seat's closing
+// and a new trip end the trip under way with none; a trip asked of a widget no seat
+// stands for ends at once.
+const moved = (trips: Trips, move: Move): Trips => {
+  if ("end" in move) {
+    if (trips.trip?.id !== move.end) return trips;
+    trips.settle?.(move.at);
+    return { ...trips, trip: null, settle: null };
   }
->()("leaf/SeatTrips") {}
+  if ("unseat" in move && trips.seat !== move.unseat) return trips;
+  if ("ask" in move && !trips.seat) {
+    move.settle(undefined);
+    return trips;
+  }
+  trips.settle?.(undefined);
+  if ("seat" in move) return { ...trips, seat: move.seat, trip: null, settle: null };
+  if ("unseat" in move) return { ...trips, seat: null, trip: null, settle: null };
+  const asked = trips.asked + 1;
+  return { ...trips, asked, trip: { id: asked, key: move.ask }, settle: move.settle };
+};
 
-/** Open `widget`'s door onto its seat's trips until the scope closes. */
-export const openDoor = (widget: Element) =>
-  Effect.flatMap(SeatTrips, ({ ask }) =>
-    Effect.acquireRelease(
-      Effect.sync(() => doors.set(widget, ask)),
-      () =>
-        Effect.sync(() => {
-          if (doors.get(widget) === ask) doors.delete(widget);
-        }),
-    ),
+const tripsAtom = Atom.family((_widget: string) => {
+  const trips: Atom.Writable<Trips, Move> = Atom.writable(
+    () => UNSEATED,
+    (ctx, move) => ctx.setSelf(moved(ctx.get(trips), move)),
   );
-
-class EndTrip extends Command.Service<EndTrip>()("leaf/EndTrip", {
-  args: {
-    id: Schema.Number,
-    at: Schema.Union([Schema.NullOr(Schema.String), Schema.Undefined]),
-  },
-}) {}
-
-// `lookup` waits for the draw that issued the Command to commit, so the place a trip's
-// answer names stands drawn as the trip ends.
-const Committed = Renderer.ref<Element>("leaf/WidgetReveal.committed");
-
-// A trip ends with the seat, as with a newer trip.
-const seatTrips = Effect.gen(function* () {
-  const asked = yield* Queue.unbounded<Trip>();
-  let under: { id: number; end: (at: Shown) => void } | null = null;
-  let trips = 0;
-  const end = (at: Shown) => {
-    under?.end(at);
-    under = null;
-  };
-  yield* Effect.addFinalizer(() => Effect.sync(() => end(undefined)));
-  return SeatTrips.of({
-    asked: Stream.fromQueue(asked),
-    ask: (key) => {
-      end(undefined);
-      const { promise, resolve } = Promise.withResolvers<Shown>();
-      under = { id: ++trips, end: resolve };
-      Queue.offerUnsafe(asked, { id: trips, key });
-      return promise;
-    },
-    end: (id, at) => {
-      if (under?.id === id) end(at);
-    },
-  });
+  return trips;
 });
 
-/** What a seat provides its `WidgetReveal`: the trips made to its widget, for as long
- *  as the seat stands. */
-export const seatTripsLayer = EndTrip.toLayer(
-  Effect.map(
-    SeatTrips,
-    ({ end }) =>
-      ({ id, at }) =>
-        Effect.gen(function* () {
-          yield* (yield* Renderer.Refs).lookup(Committed);
-          end(id, at);
+const TripsFamily = UiAtom.family(tripsAtom, { name: "leaf/Trips" });
+
+/** Ask `widget` to draw the place `key` names, and wait for what the trip comes to. */
+export const askWidget = (widget: TravelledWidget, key: string): Promise<Shown> => {
+  const { promise, resolve } = Promise.withResolvers<Shown>();
+  documentRuntime.registry.set(tripsAtom(widgetKey(widget.scope, widget.id)), {
+    ask: key,
+    settle: resolve,
+  });
+  return promise;
+};
+
+/** What a seat provides: it stands at the trips made to `widget` for as long as the
+ *  seat does. */
+export const seatTripsLayer = ({ id, scope }: TravelledWidget) =>
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      if (!id) return;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const trips = tripsAtom(widgetKey(scope, id));
+      const seat = Symbol(id);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const unmount = registry.mount(trips);
+          registry.set(trips, { seat });
+          return unmount;
         }),
-  ),
-).pipe(Layer.provideMerge(Layer.effect(SeatTrips, seatTrips)));
+        (unmount) =>
+          Effect.sync(() => {
+            registry.set(trips, { unseat: seat });
+            unmount();
+          }),
+      );
+    }),
+  );
 
 const RevealMessage = UiSchema.TaggedEnum({
-  // A new trip, or a move in what the one under way waits on: where the widget stands,
-  // or what it reports.
-  Moved: { trip: Schema.optional(Trip) },
+  // The trip under way, where the widget stands, or what it reports moved.
+  Moved: {},
+  // The widget's answer to trip `id`: where it drew the place, or null where it has none.
+  Answered: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
 });
 
 /** Share provider each seat mounts around its widget, which tells the widget of the trip
- *  under way (the module header). `phase` is where the widget stands in its seat. */
+ *  under way (the module header). `phase` is where the widget stands in its seat, and
+ *  `widget` the key of its trips (`widgetKey`). */
 export const WidgetReveal = Html.component({
   name: "leaf/WidgetReveal",
-  props: Schema.Struct({ phase: Schema.Literals(["loading", "settled", "failed"]) }),
-  model: Schema.NullOr(Trip),
+  props: Schema.Struct({
+    phase: Schema.Literals(["loading", "settled", "failed"]),
+    widget: Schema.String,
+  }),
+  model: Schema.Null,
   message: RevealMessage,
   shares: {
-    value: ({ model, props }) => (props.phase === "settled" ? model : null),
+    value: ({ props, reads }) => (props.phase === "settled" ? reads.trips.trip : null),
     schema: Schema.NullOr(Trip),
+    receives: ["Answered"],
     collects: {
       schema: Schema.NullOr(Answer),
-      onChange: () => RevealMessage.Moved({}),
+      onChange: () => RevealMessage.Moved(),
+    },
+  },
+  reads: {
+    trips: {
+      provider: TripsFamily,
+      select: (_model, props) => props.widget,
+      onChange: () => RevealMessage.Moved(),
     },
   },
 }).make({
   init: () => null,
-  onPropsChange: () => RevealMessage.Moved({}),
+  onPropsChange: () => RevealMessage.Moved(),
   update: {
-    Moved: ($, { trip = $.model }) => {
-      const { phase } = $.props;
-      if (!trip || phase === "loading") return $.set(trip);
+    Moved: ($) => {
+      const { trip } = $.reads.trips;
+      const { phase, widget } = $.props;
+      if (!trip || phase === "loading") return $.model;
       const answer = $.collected.find((report) => report?.id === trip.id);
       return phase === "failed" || answer || $.collected.length === 0
-        ? $.set(null).run(EndTrip.make({ id: trip.id, at: answer?.at }))
-        : $.set(trip);
+        ? $.run(TripsFamily.set(widget, { end: trip.id, at: answer?.at }))
+        : $.model;
     },
+    Answered: ($, { id, at }) =>
+      $.run(TripsFamily.set($.props.widget, { end: id, at })),
   },
-  subscriptions: () => [
-    Subscription.make(
-      "leaf/Trips",
-      Stream.unwrap(Effect.map(SeatTrips, ({ asked }) => asked)).pipe(
-        Stream.map((trip) => RevealMessage.Moved({ trip })),
-      ),
-    ),
-  ],
   parts: () => ({}),
 });

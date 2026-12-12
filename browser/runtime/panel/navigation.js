@@ -40,6 +40,7 @@ import {
   unconcealedReadingRegions,
   userReadingRegion,
   readingRegionFor,
+
 } from "../readings/reading-regions.js";
 import { scrollChainOf, scrollersOf } from "../readings/scroll-containers.js";
 import {
@@ -282,10 +283,11 @@ export function placeThreadEdge(thread                , edge                    
 //
 // Reading-page keys follow the region the user is working in (`userReadingRegion`), so
 // `d` after a click in a pane scrolls that pane as PageDown does. Focus can put them in
-// a panel or anchored thread beside the page. Focus in a box that page or region CSS
-// makes scroll, such as a checklist inside a pane or a region's own apparatus, moves that
-// box, and so do the presses after its scroll carries the focused control out of view
-// (`readingNode`); otherwise the region's reading body takes the step. The step then
+// a panel or anchored thread beside the page. Where the user stands or last acted
+// (`readingNode`) in a box that page or region CSS makes scroll, such as a checklist
+// inside a pane or a region's own apparatus, the step moves that box, the presses after
+// its scroll carries a focused control out of view included; otherwise the region's
+// reading body takes it. The step then
 // walks that box's scroll chain (`stepAlong`), where a box outside the visible band
 // passes it on as a spent one does, so a floating thread scrolled off screen still
 // pages its document. Neither changes which region the user is reading.
@@ -326,15 +328,11 @@ const readingStep = (box         , clips           ) => {
   const { top, bottom } = intersect(shown, band, { y: true });
   return bottom > top ? { box, shown, height: bottom - top } : null;
 };
-const stepStart = (region                                      ) => {
+const stepStart = (region               ) => {
   const at = readingNode();
-  if (region && under(at, region.host)) {
+  if (under(at, region.host)) {
     const containing = scrollChainOf(at).next().value;
-    if (
-      containing &&
-      under(containing, region.host) &&
-      readingStep(containing, new Map())
-    )
+    if (under(containing, region.host) && readingStep(containing, new Map()))
       return containing;
   }
   return effectiveScroller(region);

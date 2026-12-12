@@ -1329,8 +1329,9 @@ flowchart TD
               body keeps the browser’s margin, and prose runs the full width of its grid
               track unless the page sets <code>--lf-measure</code>, as the sample does.
               An aside taller than the window scrolls inside it. A revision that adds
-              rows above the one being read leaves that row in place, and after a press
-              in the aside the reading keys scroll the aside. Under a page tab strip,
+              rows above the one being read leaves that row in place, unless it changes a
+              script, which reloads the page. After a press or a wheel in the aside the
+              reading keys scroll the aside. Under a page tab strip,
               such as this page’s, <code>--lf-top</code> is the height of the headers
               stuck at the window’s top: add it to the aside’s <code>top</code> and take
               it off its <code>max-block-size</code>.

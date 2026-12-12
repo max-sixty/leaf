@@ -20,7 +20,7 @@
 import { inputs } from "../base/inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
-import { userScrollport } from "../lib/scroll-range.js";
+import { userScrollsDown } from "../lib/scroll-range.js";
 import { anchorHolder, anchorNamed } from "../dom/css-anchors.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import {
@@ -132,7 +132,7 @@ function* carrying(node: Element | null, own = false): Generator<Carrying> {
 export function* scrollChainOf(node: Element | null): Generator<Element> {
   for (let at = node; at && at !== pageScroller;) {
     const style = getComputedStyle(at);
-    if (userScrollport(style.overflowY) && at.scrollHeight > at.clientHeight) yield at;
+    if (userScrollsDown(at, style)) yield at;
     const placer = placedBy(at, style);
     at = placer === undefined ? renderedParent(at) : placer;
   }

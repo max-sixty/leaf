@@ -3213,9 +3213,9 @@ def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
 ):
     """An aside that page CSS alone sticks beside the body and scrolls behaves as the
     page around it does. A revision that adds checks above the line the reader is on
-    keeps that line where it was, and after a press on a control in the aside `k` and
-    `u` scroll the aside, as Page Up does, rather than the page, the presses after the
-    control has left its view included."""
+    keeps that line where it was. After a press on words or a control in the aside, or a
+    wheel there, `k` and `u` scroll the aside rather than the page, the presses after the
+    control has left its view included, until the reader wheels the page."""
     checks = "".join(
         f"<li id='c{n}'>Check {n} <button>Done</button></li>" for n in range(60)
     )
@@ -3243,14 +3243,32 @@ def test_an_aside_the_page_scrolls_keeps_the_readers_place_and_takes_their_keys(
     scroll_settled(page)
     assert page.evaluate(read) == pytest.approx(before, abs=2)
 
+    page.locator("#c40").click(position={"x": 4, "y": 4})
     window = page.evaluate("scrollY")
+
+    def steps_up(*keys):
+        for key in keys:
+            stood = aside.evaluate("node => node.scrollTop")
+            page.keyboard.press(key)
+            scroll_settled(page)
+            assert aside.evaluate("node => node.scrollTop") < stood, key
+        assert page.evaluate("scrollY") == window
+
+    steps_up("k")
     page.locator("#c40 button").click()
-    for key in ("k", "u", "u"):
-        stood = aside.evaluate("node => node.scrollTop")
-        page.keyboard.press(key)
-        scroll_settled(page)
-        assert aside.evaluate("node => node.scrollTop") < stood, key
-    assert page.evaluate("scrollY") == window
+    steps_up("k", "u", "u")
+    page.mouse.wheel(0, -40)
+    scroll_settled(page)
+    steps_up("k")
+
+    page.mouse.move(100, 300)
+    page.mouse.wheel(0, 100)
+    scroll_settled(page)
+    kept, window = aside.evaluate("node => node.scrollTop"), page.evaluate("scrollY")
+    page.keyboard.press("j")
+    scroll_settled(page)
+    assert page.evaluate("scrollY") > window
+    assert aside.evaluate("node => node.scrollTop") == kept
 
 
 def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve):

@@ -15,8 +15,8 @@
    neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
    scroll anchoring keeps the user's line in it through a revision that updates the page
-   in place; one that reloads it keeps the box's offset (records/carry.js), so rows added
-   above move that line. The reading keys and the wheel find the box through CSS
+   in place; one that reloads it keeps the offset of a box with an id (records/carry.js),
+   so rows added above move that line. The reading keys and the wheel find the box through CSS
    (`scrollChainOf`, scroll-containers.js), and a landing in it brings its target into
    view.
    Containment follows the rendered tree, including assigned slots: a native message
@@ -303,15 +303,15 @@ const readingInput = (node: Node) => {
 // The region the reading keys chose, until the user next acts anywhere
 // (`chooseReadingRegion`).
 let chosenRegionId: string | null = null;
-// The node a key let go of, as a control its own step carried out of view, until the
-// user next acts anywhere: no region names a box page CSS makes scroll, so this is what
-// says they still read there.
-let leftAt: WeakRef<Element> | null = null;
+// The element the user last acted on, by the same rule: no region names a box page CSS
+// makes scroll, so this says which one they read. A let-go lands on a block they see,
+// which may stand outside the box, so it names what they let go of instead.
+let actedOn: WeakRef<Element> | null = null;
 onLetGo((from) => {
-  leftAt = new WeakRef(from);
+  actedOn = new WeakRef(from);
 });
-const actedAt = (at: Node, arriving: boolean) => {
-  chosenRegionId = leftAt = null;
+const actedAt = (at: Element, arriving: boolean) => {
+  chosenRegionId = null;
   const region = readingRegionFor(at);
   if (region) {
     recentRegionId = region.id;
@@ -321,13 +321,15 @@ const actedAt = (at: Node, arriving: boolean) => {
     !(arriving && at === document.body && pressing()?.released === false)
   )
     recentRegionId = pageRegionId = null;
+  else return;
+  actedOn = new WeakRef(at);
 };
 for (const type of ["pointerdown", "wheel", "touchstart", "click"])
   addEventListener(
     type,
     (event) => {
       const at = event.composedPath()[0];
-      if (!(at instanceof Node)) return;
+      if (!(at instanceof Element)) return;
       if (type !== "click") actedAt(at, false);
       else if (event.isTrusted && event instanceof MouseEvent && event.button === 0)
         readingInput(at);
@@ -356,6 +358,7 @@ const shown = (region: ReadingRegion | undefined) =>
 export const chooseReadingRegion = (region: ReadingRegion) => {
   actedAt(region.host, false);
   chosenRegionId = region.id;
+  actedOn = null;
 };
 export const chosenReadingRegion = () => shown(readingRegion(chosenRegionId));
 export const pageReadingRegion = () => {
@@ -370,11 +373,11 @@ export const userReadingRegion = () => {
   return shown(recentReadingRegion()) ?? pageReadingRegion();
 };
 
-// The node the reading keys start from: the one holding focus, or while the user is at
-// nothing the one a key let go of.
+// The element the reading keys start from: the one holding focus, or while the user is at
+// nothing the one they last acted on.
 export const readingNode = () => {
   const at = deepFocus();
-  return at && at !== document.body ? at : (leftAt?.deref() ?? null);
+  return at && at !== document.body ? at : (actedOn?.deref() ?? null);
 };
 
 // The deepest region whose body actually contains this node. A region's host includes

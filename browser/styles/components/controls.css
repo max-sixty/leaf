@@ -539,7 +539,10 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* The key that answers a margin entry's question with it where the user is
    (features/contribution-controls.js, `paintFace`) stands first, centred on the dots'
-   corner as the count is on its own, in the key face every key wears (surfaces.css). */
+   corner as the count is on its own, in the key face every key wears (surfaces.css).
+   A key is wider than the gap between two entries, so its edge may lie over the corner
+   of the entry before it while its centre stays on its own; standing it inside its
+   entry instead covers the entry's symbol. */
 .lf-badges > .lf-key-badge {
   --lf-badge-key-reach: calc((var(--lf-key-badge-size) - var(--lf-badge-dot)) / 2);
   margin: calc(-1 * var(--lf-badge-key-reach)) 0 0 calc(-1 * var(--lf-badge-key-reach));

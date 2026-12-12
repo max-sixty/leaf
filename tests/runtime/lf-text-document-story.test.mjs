@@ -10,7 +10,7 @@ import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
 import { MarkHost, Navigate } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ReadingsMount,
@@ -114,6 +114,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     const s = yield* Scene.make(TextDocument, props);
     s.shared(InKeyScope, false);
     s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, true);
     s.expectMount(SyncPreviewTabs);
     // Each tab's panel scrolls within the document's bound, and the listing scrolls.
     for (const tab of ["Preview", "Source"])

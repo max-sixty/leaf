@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { View } from "effect/ui";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, HoldPresentation } from "/runtime/effect-widget.js";
@@ -456,7 +456,7 @@ const landing = (command) =>
 const none = Object.assign(() => [], { *[Symbol.iterator]() {} });
 const same = (/** @type {any} */ element) => element;
 const PARTS = new Proxy(
-  { keys: none, scope: same, control: same },
+  { keys: none, scope: same, control: same, badge: same },
   { get: (parts, name) => (name === "keys" ? none : (parts[name] ?? same)) },
 );
 /** The element keyed `key` in a drawn view, or the child component keyed `key` where
@@ -669,6 +669,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   const scene = Scene.start(Diff, { ...props, value: reading });
   scene.shared(InKeyScope, false);
   scene.shared(ScopeBindings, {});
+  scene.shared(AdvertisesKeys, true);
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);

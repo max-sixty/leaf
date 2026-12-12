@@ -49,8 +49,9 @@ export type EntryInput = {
   activation?: string | null;
   title?: string | null;
   /** The command of its source's question it answers, and the keys that run that
-   *  command where the user is now, which it wears; Leaf's own contributors give them
-   *  from the reading their view draws (`withKeys`' `keys`). */
+   *  command where the user is now, which it names and, while the page shows keys,
+   *  wears; Leaf's own contributors give them from the reading their view draws
+   *  (`withKeys`' `keys`). */
   command?: string | null;
   keys?: readonly string[];
 };

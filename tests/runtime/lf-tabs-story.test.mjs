@@ -7,7 +7,7 @@ import test from "node:test";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { Locator, Story } from "effect/ui/testing";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
@@ -408,6 +408,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.shared(InKeyScope, false);
     scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     for (const id of ["one", "two", "three"])

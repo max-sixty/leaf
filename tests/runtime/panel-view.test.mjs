@@ -22,7 +22,7 @@ import {
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { PressNews } from "/runtime/records/thread/held-news.js";
-import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -61,6 +61,7 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(DocumentHoldsKeys, true);
     s.shared(ScopeBindings, {});
+    s.shared(AdvertisesKeys, true);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =

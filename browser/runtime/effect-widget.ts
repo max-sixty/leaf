@@ -39,7 +39,7 @@ import {
   SourceNodes,
   sourceText,
 } from "./readings/authored-tree.js";
-import { ariaKeys, spell } from "./dom/keyboard/bindings.js";
+import { ariaKeys } from "./dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
@@ -238,16 +238,13 @@ export type DrawnKeys<Msg> = {
 /** The parts a view draws its keys with (`withKeys`): `scope` marks the element where
  *  they work, `control` puts the keys that run its commands on a control as
  *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
- *  runs a command now in Leaf's key face, or nothing where none does, naming the command
- *  (`data-lf-key-for`). `field` is the attributes of an element the keys work in that the
- *  view doesn't draw, such as an editor or a library's tree its mount creates: the
- *  scope's name, so the keys stand on it, and the keys that run there now. */
+ *  runs a command now in Leaf's key face, or nothing where none does or the page shows
+ *  no keys, naming the command (`data-lf-key-for`). `field` is the attributes of an
+ *  element the keys work in that the view doesn't draw, such as an editor or a library's
+ *  tree its mount creates: the scope's name, so the keys stand on it, and the keys that
+ *  run there now. */
 export type WidgetKeys = ScopeKeysParts & {
   readonly field: Readonly<Record<string, string>>;
-  readonly badge: <E extends Html.Element<any, any, any, any, any>>(
-    element: E,
-    command: string,
-  ) => E;
 };
 
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
@@ -391,20 +388,6 @@ export function withKeys<Msg>(
             name,
             rows.flatMap(({ id }) => keys.keys(id)),
           ),
-          badge: (element, command) => {
-            const [binding] = keys.keys(command);
-            return (
-              element
-                .class("lf-key-badge", "lf-binding-seat")
-                .attr("aria-hidden", "true")
-                // Which command's key it shows, for the render check that every answer
-                // a question takes from elsewhere is shown (`unshownContextKeys`).
-                .attr("data-lf-key-for", command)
-                .children(
-                  binding === undefined ? null : spell(binding),
-                ) as typeof element
-            );
-          },
         }),
       ]),
   });

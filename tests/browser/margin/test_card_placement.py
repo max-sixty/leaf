@@ -607,9 +607,9 @@ QUOTED_ON_OBLIGATION = {
 
 
 def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
-    """A fallback chip for an option the focused discussion covers stays behind it.
+    """An option's digit the focused discussion covers stays behind it.
     The test carries the card by its grip until it stands over the first option's
-    hint, so the overlap doesn't hang on where placement first stands the card, which
+    digit, so the overlap doesn't hang on where placement first stands the card, which
     each change to the options' or the card's height moves."""
     page = open_page(browser, serve(named_source("thread-choice-hints")))
     resized(page, 1100, 900)
@@ -618,9 +618,12 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     card = page.locator(".lf-margin-preview .lf-page-thread")
     expect(card).to_be_focused()
     rendered(page)
-    # Carry the card by its top rim until its top stands just above the first
-    # option's hint; a press on the grip takes no focus, so the thread keeps it.
-    face = page.locator("#immersion .lf-key-badge").bounding_box()
+    # The thread is on the question, so the option's digit shows while the user is in
+    # it, in the option's own face. Carry the card by its top rim until its top stands
+    # just above that digit; a press on the grip takes no focus, so the thread keeps it.
+    digit = page.locator("#immersion .lf-key-badge")
+    expect(digit).to_have_text("1")
+    face = digit.bounding_box()
     grip = page.locator(".lf-margin-preview .lf-surface-grip").bounding_box()
     x, y = grip["x"] + grip["width"] / 2, grip["y"] + 2
     page.mouse.move(x, y)
@@ -628,24 +631,23 @@ def test_a_focused_thread_covers_the_pages_choice_hints(browser, serve):
     page.mouse.move(x, y + face["y"] - grip["y"] - 20, steps=8)
     page.mouse.up()
     expect(card).to_be_focused()
-    chip = page.locator(".lf-command-binding-badge").filter(has_text=re.compile("^1$"))
-    expect(chip).to_have_count(1)
+    expect(digit).to_have_text("1")
     rendered(page)
-    paint = chip.evaluate(
-        """chip => {
+    paint = digit.evaluate(
+        """digit => {
           const card = document.querySelector('.lf-margin-preview');
-          const box = chip.getBoundingClientRect();
+          const box = digit.getBoundingClientRect();
           const frame = card.getBoundingClientRect();
           const left = Math.max(box.left, frame.left);
           const right = Math.min(box.right, frame.right);
           const top = Math.max(box.top, frame.top);
           const bottom = Math.min(box.bottom, frame.bottom);
           if (right - left < 2 || bottom - top < 2) return {overlaps: false};
-          // The hint is normally pointer-transparent. Include it in the browser's
-          // hit test to read its paint order against the thread without moving it.
-          chip.style.pointerEvents = 'auto';
+          // The digit takes no pointer. Include it in the browser's hit test to
+          // read its paint order against the thread without moving it.
+          digit.style.pointerEvents = 'auto';
           const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-          chip.style.removeProperty('pointer-events');
+          digit.style.removeProperty('pointer-events');
           return {overlaps: true, covered: card.contains(hit)};
         }"""
     )

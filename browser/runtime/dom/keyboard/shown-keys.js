@@ -12,6 +12,7 @@ import {
   ariaKeys,
   parsed,
   quickShortcutsAtom,
+  spell,
   spokenBinding,
 } from "./bindings.js";
 import { KEY_SCOPE, keyLocation } from "./key-location.js";
@@ -122,10 +123,20 @@ const scopeBindings = Atom.family(({ scope, of, answers }         ) =>
 /** One member for each scope, so a move redraws only what shows a key it changed. */
 export const ScopeBindings = UiAtom.family(scopeBindings, { name: "ScopeBindings" });
 
+/** Whether a key face shows its key now (`advertisesKeys`), so a face empties as keyboard
+ *  focus leaves the document and fills again as it comes back. */
+export const AdvertisesKeys = UiAtom.share(
+  Atom.make((get) => advertisesKeys(get)),
+  { name: "AdvertisesKeys" },
+);
+
 /** The keys a scope's elements show. `scope` names the scope on the element its commands
  *  work in; `control` says on an element which keys run `commands` there, or any of the
  *  scope's where it names none, and which command it is where it names one; `keys` gives
- *  a command's keys for a badge or a tooltip.
+ *  a command's keys for a tooltip or a control's `aria-keyshortcuts`; `badge` draws the
+ *  key that runs a command now in Leaf's key face, naming the command
+ *  (`data-lf-key-for`), and draws it empty where none does or the page advertises no
+ *  keys, as on a touch screen.
  *  `answers` is the address of the question its owner asks, whose commands' keys these
  *  give too (state/obligations/source.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
@@ -133,7 +144,10 @@ export const ScopeKeys = Html.component({
   props: ScopeAt,
   model: Schema.Null,
   message: Schema.Never,
-  reads: { bindings: { provider: ScopeBindings, select: (_model, at) => at } },
+  reads: {
+    bindings: { provider: ScopeBindings, select: (_model, at) => at },
+    advertises: AdvertisesKeys,
+  },
 }).make({
   init: () => null,
   update: {},
@@ -149,6 +163,18 @@ export const ScopeKeys = Html.component({
         return element
           .attr("aria-keyshortcuts", ariaKeys(shown.flatMap(keys)))
           .attr("data-lf-command", commands.length === 1 ? commands[0] : undefined);
+      }),
+      badge: p.part("span", (element, command        ) => {
+        const [binding] = p.reads.advertises ? keys(command) : [];
+        return (
+          element
+            .class("lf-key-badge", "lf-binding-seat")
+            .attr("aria-hidden", "true")
+            // Which command's key it shows, for the render check that every answer a
+            // question takes from elsewhere is shown (`unshownContextKeys`).
+            .attr("data-lf-key-for", command)
+            .children(binding === undefined ? null : spell(binding))
+        );
       }),
     };
   },

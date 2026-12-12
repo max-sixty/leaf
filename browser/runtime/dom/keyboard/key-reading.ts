@@ -196,6 +196,9 @@ export function checkedScope(scope: KeyScope): KeyScope {
  *  item by name, the keys that step its value, and the presses that activate it. */
 const KeyControl = Schema.Struct({
   types: Schema.Boolean,
+  // The keys its typing gives up to the scopes around it now (text-entry.ts,
+  // `yieldedKeys`).
+  yields: Schema.Array(Schema.String),
   names: Schema.Boolean,
   steps: Schema.Array(Schema.String),
   presses: Schema.Array(Schema.String),
@@ -288,6 +291,7 @@ export type KeyReading = typeof KeyReading.Type;
 
 const EDITING = new Set(["Enter", "Backspace", "Delete", ...CARET_KEYS]);
 const controlKeeps = (control: KeyLocation["control"], binding: string) => {
+  if (control.yields.includes(binding)) return false;
   const { key, mods } = parsed(binding);
   if (control.types && ([...key].length === 1 || EDITING.has(key))) return true;
   if (control.steps.includes(key)) return true;

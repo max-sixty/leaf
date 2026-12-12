@@ -92,8 +92,6 @@ import {
 } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
-import { askKey } from "../../dom/keyboard/outside-keys.js";
-import { restoresDiscardIn } from "../../records/draft-delivery.js";
 import {
   readAttachedMedia,
   scopedMediaUrl,
@@ -511,13 +509,11 @@ export function wireInput(
       ? sharedDictationAtom(dictationKey)
       : makeDictationAtom();
   const dictationPhase = () => readAtom(dictationAtom).phase;
-  // What the box's keys say (`boxKeys`): Send's word, whether ⌘Z would take back the
-  // discard this box was reopened on, and the caller's rows. A caller's row may read
-  // the box itself, which every paint's ask moves (`boxMoved`), so only a change to
-  // what they say asks for another.
+  // What the box's keys say (`boxKeys`): Send's word and the caller's rows. A caller's
+  // row may read the box itself, which every paint's ask moves (`boxMoved`), so only a
+  // change to what they say asks for another.
   const keyInputsAtom = Atom.make((get) => ({
     sends: typeof sends === "function" ? sends(get) : sends,
-    restoresDiscard: restoresDiscardIn(get, ta),
     rows: callerKeys?.rows(get, sync) ?? [],
   })).pipe(Atom.withEquality(Equal.equals));
   const boxInputsAtom = Atom.make((get) => {
@@ -1078,10 +1074,11 @@ export function wireInput(
   // of them. The sentence is the same in every box, so the reference names the key once
   // however many boxes the page holds; the word is this box's, because what the press
   // does here is what the line is for: a composer in suggestion mode and a thread's
-  // reply are one key doing two things. ⌘Z stays the field's own undo, but in a box
-  // reopened on words a Discard just threw away, untouched since, where it takes the
-  // discard back as the page's undo does (records/undo.js). Then come the caller's rows,
-  // as a reply's ↑ from an empty box to the user's last message.
+  // reply are one key doing two things. Then come the caller's rows, as a reply's ↑ from
+  // an empty box to the user's last message. ⌘Z stays the field's own undo, but in a box
+  // reopened on words a Discard just threw away, untouched since, where the field yields
+  // it to the page's undo, which takes the discard back (dom/keyboard/text-entry.js,
+  // `yieldedKeys`).
   //
   // The frame itself answers while the user stands on it rather than in its words, as a
   // walk's stop at a kept comment leaves them (features/anchor-travel.js, `onFrame`):
@@ -1097,11 +1094,9 @@ export function wireInput(
   ta.setAttribute(KEY_SCOPE, boxScope);
   const boxKeys = ({
     sends: word,
-    restoresDiscard,
     rows,
   }: {
     sends: string;
-    restoresDiscard: boolean;
     rows: readonly KeyRow[];
   }) => ({
     scope: boxScope,
@@ -1116,19 +1111,10 @@ export function wireInput(
         does: "runs" as const,
       },
       ...rows,
-      {
-        command: "text.discard.undo",
-        title: "undo discard",
-        keys: ["Mod+z"],
-        does: restoresDiscard ? ("runs" as const) : ("unavailable" as const),
-      },
     ],
   });
   const pressedKey = (command: string) => {
     if (command === "text.send") return pressed();
-    // The same undo the page's ⌘Z runs, which takes the newest discard back.
-    if (command === "text.discard.undo")
-      return askKey({ scope: "page", command: "history.undo" });
     callerKeys?.press(command);
   };
   // While a dictation finishes, a send or an upload runs or the box is held, a press

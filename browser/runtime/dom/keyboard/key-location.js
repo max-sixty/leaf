@@ -13,9 +13,11 @@
 
    A page's own controls carry no name, so what a focused one keeps for itself, and
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
-   the platform gives it. Between focus moves, only a change to what the climb read can
-   move the reading, so while it stands it watches those elements' attributes and no
-   others, the <details> a focused summary opens among them.
+   the platform gives it, apart from the keys a box yields while it has nothing of the
+   user's to take back, which the page's undo reads through `get`. Between focus moves,
+   only a change to what the climb read can move the reading, so while it stands it
+   watches those elements' attributes and no others, the <details> a focused summary
+   opens among them.
 
    A native layer the climb passes through, a popover or a modal dialog the user is in,
    is around them where it stands, as the browser holds it, whoever opened it. One they
@@ -30,7 +32,12 @@ import { nativeLayers } from "../layer-stack.js";
 import { nativeLayerKind, renderedParent } from "../../lib/shadow-tree.js";
 
 import { KeyLocation } from "./key-reading.js";
-import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
+import {
+  disclosureOpen,
+  nativeActivationKeys,
+  typesAhead,
+  yieldedKeys,
+} from "./text-entry.js";
 
 export const KEY_SCOPE = "data-lf-key-scope";
 /** The scope of the document itself, around a user who is on something in it. */
@@ -47,8 +54,9 @@ export const nameKeyScopes = (names       ) => {
   unportedNames = names;
 };
 
-const controlOf = (control                )                         => ({
+const controlOf = (get          , control                )                         => ({
   types: takesLetters(control),
+  yields: yieldedKeys(get, control),
   names: typesAhead(control),
   steps: controlNavigationKeys(control),
   presses: nativeActivationKeys(control),
@@ -97,7 +105,7 @@ export const keyLocation                         = Atom.make((get)              
     .map(({ kind }) => ({ layer: kind }));
   return {
     on: here.filter((scope) => !scope.endsWith(ALIASES)),
-    control: controlOf(on),
+    control: controlOf(get, on),
     around: [
       ...apart,
       ...here.filter((scope) => scope.endsWith(ALIASES)).map((scope) => ({ scope })),

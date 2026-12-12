@@ -11,7 +11,7 @@ import {
   rewriteContext,
   saveDraft,
 } from "/runtime/records/drafts.js";
-import { restoresDiscardIn } from "/runtime/records/draft-delivery.js";
+import { yieldedKeys } from "/runtime/dom/keyboard/text-entry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
@@ -165,6 +165,7 @@ test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched
 
   // Reopening an untouched editor for the newest discard yields ⌘Z to undo; typing
   // reclaims ⌘Z, and a different editor never yields it.
+  const yieldsUndo = (input) => yieldedKeys(readAtom, input).includes("Mod+z");
   const openEditor = (id) => {
     const node = document.createElement("div");
     const actions = document.createElement("span");
@@ -186,11 +187,11 @@ test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched
   const reopenedSecond = openEditor("second");
   const reopenedFirst = openEditor("first");
   try {
-    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), true);
-    assert.equal(restoresDiscardIn(readAtom, reopenedFirst.input), false);
+    assert.equal(yieldsUndo(reopenedSecond.input), true);
+    assert.equal(yieldsUndo(reopenedFirst.input), false);
     reopenedSecond.input.value = "Fresh typing";
     reopenedSecond.input.dispatchEvent(new Event("input", { bubbles: true }));
-    assert.equal(restoresDiscardIn(readAtom, reopenedSecond.input), false);
+    assert.equal(yieldsUndo(reopenedSecond.input), false);
   } finally {
     reopenedSecond.dispose();
     reopenedFirst.dispose();
@@ -207,9 +208,9 @@ test("discarded edits stack in LIFO order and yield ⌘Z in a reopened untouched
   // "between" stands ahead of "second" and "first" until taken back.
   const blocked = openEditor("second");
   try {
-    assert.equal(restoresDiscardIn(readAtom, blocked.input), false);
+    assert.equal(yieldsUndo(blocked.input), false);
     applicationState.adopt(reading(["base"]));
-    assert.equal(restoresDiscardIn(readAtom, blocked.input), true);
+    assert.equal(yieldsUndo(blocked.input), true);
   } finally {
     blocked.dispose();
   }

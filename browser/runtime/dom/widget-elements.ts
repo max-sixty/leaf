@@ -99,13 +99,6 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
   walk: for (const [at, a] of chain.entries()) {
     if (!mayReveal()) break;
     if (swapped.get(a) === inputCount()) replacedView = true;
-    // A widget whose loading view stands is inert and busy (host/widget-seat.js), so
-    // nothing in it takes focus until it draws, and the draw replaces what stood there.
-    // Its seat owes the page's presentation that draw, so the reveal is ready once the
-    // page is presented, and an arrival focuses what the widget drew. A widget that
-    // makes a part of itself inert, as a deck its leaving card, is not loading.
-    if (isWidgetHost(a) && (a as HTMLElement).inert && a.ariaBusy === "true")
-      settling.add(whenApplicationPresented());
     for (const closing of closings(a)) {
       if (closing === "details") (a as HTMLDetailsElement).open = true;
       else if (closing === "popover")

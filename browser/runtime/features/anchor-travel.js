@@ -240,11 +240,14 @@ export function scrollToPassage(
 
 
 
+
+
 export function createAnchorTravel({
   refreshThread,
   focusForNavigation,
   threadFocusTarget,
   clearFor,
+  onceDrawn,
 }               ) {
   let travelIntent = 0;
   const retainTravel = (retained = retainUserIntent()) => {
@@ -292,6 +295,20 @@ export function createAnchorTravel({
       ...(first.reveal ?? []),
     ].map((target) => reveal(target, intent));
     const replacedView = disclosures.some((disclosure) => disclosure.replacedView);
+    // A widget's `<tag>` takes no focus while its loading view stands, so where the
+    // destination stands in one, its seat puts the user there once the widget draws
+    // (host/widget-seat.js, `onceDrawn`), while the gesture is still theirs.
+    const focusOn = ({ focus, caret }         ) => {
+      if (!focus) return;
+      if (focusForNavigation(focus, "move", caret === undefined ? {} : { caret }))
+        return;
+      onceDrawn(focusElement(focus), () =>
+        intent.handoff(() => {
+          const drawn = resolve();
+          if (drawn?.where) focusOn(drawn);
+        }),
+      );
+    };
     const place = (complete = false) => {
       let completed = false;
       intent.handoff(() => {
@@ -301,12 +318,7 @@ export function createAnchorTravel({
           destination,
           destination.scroll.length ? landedBox(destination.where) : null,
         );
-        if (destination.focus)
-          focusForNavigation(
-            destination.focus,
-            "move",
-            destination.caret === undefined ? {} : { caret: destination.caret },
-          );
+        focusOn(destination);
         const current = resolve();
         if (!current?.where) return;
         if (complete) departure?.commit();

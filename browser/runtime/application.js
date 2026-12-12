@@ -40,7 +40,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
-import { refuseData } from "./host/widget-seat.js";
+import { onceDrawn, refuseData } from "./host/widget-seat.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -311,6 +311,7 @@ function createApplication({
       threadDestinations.threadFocusTarget(id, options),
     clearFor: (destination, landed) =>
       floatingPanel.clearFor(destination, landed) ?? null,
+    onceDrawn,
   });
   declareThreadKeys((get) => threadDestinations.threadHere(get) ?? null);
   const anchorControls = createAnchorControls({

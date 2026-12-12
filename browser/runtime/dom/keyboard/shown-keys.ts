@@ -98,12 +98,18 @@ const ScopeAt = Schema.Struct({
   answers: Schema.optional(KeyScopeAddress),
 });
 type ScopeAt = typeof ScopeAt.Type;
+// The keys that run something where the user is, apart from the rest of the reading, so a
+// reading that changes only what `?` lists, as a row's title does, moves no member below.
+const keyBindings = Atom.map(
+  keyboardWritable,
+  (mirrored): KeyReading["bindings"] => mirrored?.reading.bindings ?? [],
+).pipe(Atom.withEquality(Equal.equals));
 const scopeBindings = Atom.family(({ scope, of, answers }: ScopeAt) =>
   Atom.make((get): ScopeBindings => {
     const keys: Record<string, string[]> = {};
     const at = (to: KeyScopeAddress, address: KeyScopeAddress) =>
       to.scope === address.scope && to.of === address.of;
-    for (const { binding, to } of keyReading(get)?.reading.bindings ?? [])
+    for (const { binding, to } of get(keyBindings))
       if (at(to, { scope, of }) || (answers && at(to, answers)))
         (keys[to.command] ??= []).push(binding);
     return keys;

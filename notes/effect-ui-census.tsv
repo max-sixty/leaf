@@ -1198,7 +1198,7 @@ module-state	packages/default/widgets/lf-code.ts	gestures	1
 module-state	packages/default/widgets/lf-code.ts	hands	1
 module-state	packages/default/widgets/lf-code.ts	initialWrapTitleCallbacks	1
 module-state	packages/default/widgets/lf-code.ts	mountedPreByKey	1
-module-state	packages/default/widgets/lf-draft.ts	DraftEditing	13
+module-state	packages/default/widgets/lf-draft.ts	DraftEditing	12
 module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 module-state	packages/default/widgets/lf-options.ts	GroupLight	1
 module-state	packages/default/widgets/lf-tabs.ts	factsKeyCache	1

@@ -243,12 +243,15 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(WireSearch({ selected: null, caret: null }));
     s.expectMount(PlaceWalk({ ids, chosen: null, walked: 0 }));
-    // Each command the words show stands in a group of its own.
     const rows = () =>
-      s.all(Locator.attr("role", "group")).map((/** @type {any} */ group) => {
-        const [row] = group.children;
-        return [row.attrs["data-lf-command"], row.attrs.tabindex ?? null];
-      });
+      s
+        .all(Locator.attr("role", "option"))
+        // The row that says nothing matched names no command.
+        .filter((/** @type {any} */ row) => row.attrs["data-lf-command"])
+        .map((/** @type {any} */ row) => [
+          row.attrs["data-lf-command"],
+          row.attrs.tabindex ?? null,
+        ]);
     const empty = () =>
       s.get(Locator.className("lf-rows-empty")).attrs.hidden === undefined;
     assert.deepEqual(rows(), [

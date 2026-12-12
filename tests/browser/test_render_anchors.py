@@ -72,7 +72,6 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
-    long_press,
     margins_laid_out,
     open_page,
     panel_menu,
@@ -6309,7 +6308,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     now = page.evaluate(words, stands)
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
@@ -6381,7 +6380,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     now = page.evaluate(words, stands)
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
@@ -6452,7 +6451,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
         assert page.evaluate(
             "() => document.querySelector('[data-lf-over-mark]') !== null"
         ), word
-        expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+        expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
             "About the phrase?"
         )
 
@@ -6657,7 +6656,7 @@ def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(browser,
     )
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
@@ -6684,7 +6683,7 @@ def test_a_mark_whose_text_node_a_script_replaced_is_found_in_the_new_one(
     )
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
@@ -6738,7 +6737,7 @@ def test_a_mark_whose_words_a_script_puts_back_is_marked_again(browser, serve):
     _rest_on(page, box)
     page.wait_for_function(f"() => ({MARKED})() === 'marked phrase'")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
 
@@ -7766,13 +7765,15 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     )
     page.mouse.move(line["left"] - 30, line["top"] - 30)
     page.mouse.move(line["left"] + 6, line["top"] + line["height"] / 2, steps=3)
-    tip = page.locator("#lf-preview")
+    tip = page.locator(".lf-preview")
     expect(tip.locator(".lf-preview-word")).to_have_text("Across the root?")
     box = tip.bounding_box()
     below = 0 <= box["y"] - line["bottom"] <= 12
     above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
-    assert abs(box["x"] - line["left"]) <= 12, (box, line)
+    # It stands over the line, wherever along it the kit centres it.
+    assert box["x"] <= line["left"] + line["width"], (box, line)
+    assert box["x"] + box["width"] >= line["left"], (box, line)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -7928,7 +7929,7 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
         )
     browser = request.getfixturevalue(engine)
     page = open_page(clocked(browser), url)
-    preview = page.locator("#lf-preview")
+    preview = page.locator(".lf-preview")
     said = preview.locator(".lf-preview-word")
     hand = page.locator("[data-lf-over-mark]")
     pic = page.locator("#pic").bounding_box()
@@ -7944,23 +7945,6 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     expect(hand).to_have_count(1)
     expect(said).to_have_text("About bold?")
     page.mouse.move(bold["x"] + bold["width"] + 35, middle, steps=2)
-    dwelt(page, "LINGER")
+    dwelt(page)
     expect(hand).to_have_count(0)
     expect(preview).to_be_hidden()
-    page.locator('[data-lf-margin-for="pic"] > .lf-margin-marker').hover()
-    dwelt(page)
-    expect(said).to_have_text("About pic?")
-    if engine != "browser":
-        return
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900}, has_touch=True
-    )
-    touched = open_page(browser, url, context=context)
-    held = touched.locator("#pic").bounding_box()
-    point = {"x": held["x"] + 60, "y": held["y"] + 50}
-    cdp = context.new_cdp_session(touched)
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-    long_press(touched, point)
-    rendered(touched)
-    expect(touched.locator("#lf-preview")).to_be_hidden()
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})

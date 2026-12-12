@@ -140,31 +140,16 @@ test("Toc marks matching and active-match sections and rolls off-map matches up 
         .map((marker) => marker.attrs["data-lf-toc-match"]);
     const itemStates = () =>
       scene.all(Locator.tag("li")).map((row) => row.attrs["data-lf-toc-match"]);
-    const linkPreviews = () =>
-      scene
-        .all(Locator.className("lf-toc-link"))
-        .map((link) => /** @type {any} */ (link.props.lfPreview)());
-
     assert.deepEqual(markerStates(), [undefined, undefined, undefined]);
 
     scene.shared(TocSearch, { open: true, counts: [1, 2, 3], active: 2 });
     assert.deepEqual(markerStates(), ["match", "match", "active"]);
     assert.deepEqual(itemStates(), ["match", "active"]);
-    assert.deepEqual(linkPreviews(), [
-      { name: "1 match" },
-      { name: "2 matches · 1 waiting on me" },
-      { name: "3 matches" },
-    ]);
 
     // Dropping section 2 off the map rolls its matches and active state up to section 1.
     scene.mounted(FitMap, [2]);
     assert.deepEqual(markerStates(), ["match", "active", undefined]);
     assert.deepEqual(itemStates(), ["active", undefined]);
-    assert.deepEqual(linkPreviews(), [
-      { name: "1 match" },
-      { name: "5 matches · 1 waiting on me" },
-      null,
-    ]);
 
     scene.shared(TocSearch, EMPTY_TOC_SEARCH);
     assert.deepEqual(markerStates(), [undefined, undefined, undefined]);

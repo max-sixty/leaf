@@ -654,6 +654,12 @@ lf-tabs[data-lf-views] > lf-tab {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* Reached by the keyboard, the tab says the outcome it cuts whole, where a resting
+     * pointer reads it in the tab's title (lf-tabs.js, `TitleWhereCut`). */
+    lf-tabs[list="side"] > .lf-tabstrip [data-lf-focus-visible] .lf-tab-answer-words {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     /* A summary is what the reader chooses an item by, read down the list, so it is set
    * on the rung between the name's size and the label size of "To answer" beside it. */
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-summary {

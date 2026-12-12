@@ -113,11 +113,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
-import {
-  actionPress,
-  offerAttributes,
-  pressAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
@@ -373,19 +369,6 @@ const keptDrafts = (props: Props) =>
 
 const announce = (words: string) => Announce.make({ words }).pipe(Command.asNoop);
 
-const Status = Html.ref("FileEditor.status", "span");
-export const SayPreview = Command.make("RefreshFileStatusPreview", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const status = Option.getOrNull(yield* refs.lookup(Status));
-    if (typeof status?.dispatchEvent === "function")
-      status.dispatchEvent(
-        new CustomEvent("lf-preview", { bubbles: true, composed: true }),
-      );
-    return Component.noop;
-  }),
-);
-
 export const WaitForFile = Command.make(
   "WaitForFile",
   {
@@ -428,11 +411,7 @@ const saveFile = (
     onFailure: failed(binding, returnFocus),
   });
 type FileCommand = ReturnType<
-  | typeof announce
-  | typeof SayPreview.make
-  | typeof WaitForFile.make
-  | typeof readFile
-  | typeof saveFile
+  typeof announce | typeof WaitForFile.make | typeof readFile | typeof saveFile
 >;
 
 function begin(
@@ -567,9 +546,6 @@ function ended(
       ),
     );
   }
-  if (open && file.failure?.message !== settled.failure?.message)
-    commands.push(SayPreview.make());
-
   let updated = withFile(model, settled);
   if (adoption)
     updated = {
@@ -824,7 +800,6 @@ export const FileEditor = Html.component({
         ...opened.commands,
         ...keepDrafts(model, final, props),
         CloseChoices.make({ restore: false }),
-        SayPreview.make(),
       );
     },
     Read: ($, { binding, current, returnFocus }) => {
@@ -978,7 +953,6 @@ export const FileEditor = Html.component({
         : { model, commands: [] };
       return $.set(next.model).run(
         CloseChoices.make({ restore: false }),
-        SayPreview.make(),
         ...next.commands,
         ...keepDrafts($.model, next.model, $.props),
       );
@@ -1164,34 +1138,46 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .attr("data-lf-said", "")
           .children(name),
         h.span
-          .ref(Status)
           .attrs(offerAttributes("span", "lf-file-editor-status"))
-          .prop("lfPreview", () => (failure ? { detail: [failure.message] } : null))
+          .attr("title", failure?.message)
           .children(
             status,
             retryable ? "\u00a0" : "",
-            actionPress(h, "symbol", "lf-file-editor-retry", undefined, {
-              action: "retry",
-            })
-              .attr("hidden", retryable ? undefined : "")
-              .attr("aria-description", failure?.message)
-              .attr("aria-disabled", busy ? "true" : undefined)
-              .on("click", Msg.RetryPressed()),
-            h.button
-              .attrs(pressAttributes("inline", "lf-file-editor-conflict"))
-              .ref(Conflict)
-              .attr("data-lf-tone", "warn")
-              .attr("hidden", latest ? undefined : "")
-              .attr("aria-description", failure?.message)
-              .attr("popovertarget", choicesId)
-              .attr("aria-haspopup", "menu")
-              // Leaf's native layer stack updates this attribute with the popover.
-              .attr("aria-expanded", "false")
-              .attr("tabindex", menuOpen ? "-1" : undefined)
-              .children(
-                failure ? "Not saved" : "Changed on disk",
-                iconSvg(h, "down", "lf-file-editor-icon"),
-              ),
+            actionPress(
+              h,
+              "symbol",
+              "lf-file-editor-retry",
+              undefined,
+              { key: "retry", action: "retry", detail: [failure?.message] },
+              (press) =>
+                press
+                  .attr("hidden", retryable ? undefined : "")
+                  .attr("aria-description", failure?.message)
+                  .attr("aria-disabled", busy ? "true" : undefined)
+                  .on("click", Msg.RetryPressed()),
+            ),
+            actionPress(
+              h,
+              "inline",
+              "lf-file-editor-conflict",
+              undefined,
+              { key: "conflict", detail: [failure?.message] },
+              (press) =>
+                press
+                  .ref(Conflict)
+                  .attr("data-lf-tone", "warn")
+                  .attr("hidden", latest ? undefined : "")
+                  .attr("aria-description", failure?.message)
+                  .attr("popovertarget", choicesId)
+                  .attr("aria-haspopup", "menu")
+                  // Leaf's native layer stack updates this attribute with the popover.
+                  .attr("aria-expanded", "false")
+                  .attr("tabindex", menuOpen ? "-1" : undefined)
+                  .children(
+                    failure ? "Not saved" : "Changed on disk",
+                    iconSvg(h, "down", "lf-file-editor-icon"),
+                  ),
+            ),
           ),
       ),
       h.div
@@ -1240,20 +1226,21 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
         )
         .children(
           MENU_CHOICES.map(({ label, message }, index) =>
-            h.button
-              .attrs(pressAttributes("word"))
-              .ref(Choice.at(String(index)))
-              .attr("tabindex", choice === index ? "0" : "-1")
-              .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
-              .attr(
-                "aria-checked",
-                index === 0 ? (comparing ? "true" : "false") : undefined,
-              )
-              .attr("aria-controls", index === 0 ? comparedId : undefined)
-              .attr("aria-disabled", index && busy ? "true" : undefined)
-              .on("focus", Msg.ChoiceFocused({ index }))
-              .on("click", message)
-              .children(label),
+            actionPress(h, "word", "", undefined, { key: `choice:${index}` }, (press) =>
+              press
+                .ref(Choice.at(String(index)))
+                .attr("tabindex", choice === index ? "0" : "-1")
+                .attr("role", index === 0 ? "menuitemcheckbox" : "menuitem")
+                .attr(
+                  "aria-checked",
+                  index === 0 ? (comparing ? "true" : "false") : undefined,
+                )
+                .attr("aria-controls", index === 0 ? comparedId : undefined)
+                .attr("aria-disabled", index && busy ? "true" : undefined)
+                .on("focus", Msg.ChoiceFocused({ index }))
+                .on("click", message)
+                .children(label),
+            ),
           ),
         ),
       h.div

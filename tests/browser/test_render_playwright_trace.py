@@ -149,25 +149,6 @@ def test_trace_parts_carry_the_recording_and_place_they_were_drawn_from(browser,
     assert [{**part, "revision": rerun} for part in first] == stamps()
 
 
-# The marks under `[data-test-tip]` the preview covers, each by where the timeline's
-# scroller shows it, since one scrolled out of the band stands under nothing: whether it
-# covers `pointed`, and which others. Two boxes at one edge can report a hair apart, so
-# an overlap thinner than half a layout unit is none.
-COVERED_MARKS = """([timeline, pointed]) => {
-  const tip = document.getElementById('lf-preview').getBoundingClientRect();
-  const over = (a, b) => b - a > 1 / 128;
-  const covered = [...timeline.querySelectorAll('[data-test-tip]')].filter((mark) => {
-    const box = mark.getBoundingClientRect();
-    const band = mark.closest('.lf-trace-scroller').getBoundingClientRect();
-    const left = Math.max(box.left, band.left), right = Math.min(box.right, band.right);
-    return box.width > 0 && over(left, right) && over(left, tip.right)
-      && over(tip.left, right) && over(box.top, tip.bottom) && over(tip.top, box.bottom);
-  });
-  return {own: covered.includes(pointed),
-    others: covered.filter((mark) => mark !== pointed).map((mark) => mark.className)};
-}"""
-
-
 def stop_time(record, checkpoint):
     """A checkpoint's stop: its image's capture time, or else its DOM snapshot's."""
     if checkpoint.get("imageId"):

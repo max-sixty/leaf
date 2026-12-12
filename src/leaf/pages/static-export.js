@@ -31,8 +31,8 @@
    become spans (`markHighlights`).
 
    An age (`lf-age`, browser/runtime/age.js) can't tick in a file that runs no script,
-   so the file says when instead: the time its author wrote in it, else the clock time
-   the age previews, which names its zone. The age the element drew is left out.
+   so the file says when instead: the time its author wrote in it, else its clock time,
+   which names its zone. The age the element drew is left out.
 
    `:state()` holds only for a custom element a script defined (such as `leaf-text`), and
    none runs in the file. So each element matching any `:state()` named in the file's CSS
@@ -196,6 +196,8 @@
   }
 
   async function staticDocument() {
+    // The page's runtime module, by the name the export's import map gives it.
+    const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
     for (const node of document.querySelectorAll(".lf-chrome, body [data-lf-runtime]"))
       node.remove();
     markHighlights();
@@ -204,9 +206,8 @@
     );
     for (const tree of shown) {
       for (const age of tree.querySelectorAll("lf-age")) {
-        if (age.textContent.trim()) continue;
-        const said = age.lfPreview?.("pointer");
-        if (said && typeof said.name === "string") age.textContent = said.name;
+        if (!age.textContent.trim())
+          age.textContent = clockTime(age.getAttribute("datetime"));
       }
       for (const node of tree.querySelectorAll(
         "script, noscript, link[rel~=modulepreload]",

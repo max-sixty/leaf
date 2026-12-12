@@ -100,6 +100,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "../lib/controls.js";
+import { tooltip } from "../lib/tooltip.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import {
@@ -760,19 +761,22 @@ const rowFace = (h   , action        , heading                     ) => [
 ];
 
 const itemRow = (h   , action            , heading                     ) =>
-  h.button
-    .key(action.key)
-    .ref(RowRef.at(action.key))
-    .attrs(pressAttributes("row", "lf-page-map-action"))
-    .attr("data-lf-map-key", action.key)
-    .attr("data-lf-map-item", action.item.id)
-    .attr(
-      "aria-label",
-      [action.label, wordsText(action.context ?? "")].filter(Boolean).join(", "),
-    )
-    .on("click", PageMapMessage.Pressed({ key: action.key }))
-    .onMount(PresentRow({ action, related: [] }))
-    .children(rowFace(h, action, heading));
+  tooltip(
+    h,
+    h.button
+      .ref(RowRef.at(action.key))
+      .attrs(pressAttributes("row", "lf-page-map-action"))
+      .attr("data-lf-map-key", action.key)
+      .attr("data-lf-map-item", action.item.id)
+      .attr(
+        "aria-label",
+        [action.label, wordsText(action.context ?? "")].filter(Boolean).join(", "),
+      )
+      .on("click", PageMapMessage.Pressed({ key: action.key }))
+      .onMount(PresentRow({ action, related: [] }))
+      .children(rowFace(h, action, heading)),
+    { key: action.key, side: "inline-end" },
+  );
 
 // The ids of the controls a disclosure owns, which its `aria-controls` names.
 const relatedControlIds = (action               , actions                   ) => {
@@ -802,14 +806,17 @@ const controlRow = (h   , action               , actions                   ) => 
         .attrs(marks)
         .onMount(present)
         .children(face)
-    : h.button
-        .key(action.key)
-        .ref(RowRef.at(action.key))
-        .attrs(pressAttributes("row", "lf-page-map-action"))
-        .attrs(marks)
-        .on("click", PageMapMessage.Pressed({ key: action.key }))
-        .onMount(present)
-        .children(face);
+    : tooltip(
+        h,
+        h.button
+          .ref(RowRef.at(action.key))
+          .attrs(pressAttributes("row", "lf-page-map-action"))
+          .attrs(marks)
+          .on("click", PageMapMessage.Pressed({ key: action.key }))
+          .onMount(present)
+          .children(face),
+        { key: action.key, side: "inline-end" },
+      );
 };
 
 // A group's rows depend on the group and the headings alone, which the sheet replaces
@@ -1028,9 +1035,15 @@ export const PageMap = Html.component({
               .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
               .children(
                 h.strong.class("lf-dialog-title").children("Page Map"),
-                actionPress(h, "symbol", "", "Close Page Map", { action: "close" })
-                  .ref(CloseRef)
-                  .on("click", PageMapMessage.Dismissed()),
+                actionPress(
+                  h,
+                  "symbol",
+                  "",
+                  "Close Page Map",
+                  { key: "close", action: "close" },
+                  (press) =>
+                    press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
+                ),
               ),
             searchView(h, model.query, stops[0], h.props.opening.caret),
             // The list scrolls a reading region hosted by `dialog`.

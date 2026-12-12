@@ -125,8 +125,8 @@ import {
 } from "/runtime/widget-api.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import {
+  actionPress,
   offerAttributes,
-  pressAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { sizeObserver, nextFrame } from "/runtime/lib/frame-pass.js";
@@ -1977,10 +1977,17 @@ export const TextDocument = Html.component({
       .attrs(offerAttributes("div", "lf-text-document-foot"))
       .attr("hidden", all || !overflows ? "" : undefined)
       .children(
-        h.button
-          .attrs(pressAttributes("inline", "lf-text-document-more"))
-          .on("click", TextDocumentMessage.PressedMore())
-          .children(`Show all ${count} lines`),
+        actionPress(
+          h,
+          "inline",
+          "lf-text-document-more",
+          undefined,
+          { key: "lf-text-document-more" },
+          (press) =>
+            press
+              .on("click", TextDocumentMessage.PressedMore())
+              .children(`Show all ${count} lines`),
+        ),
       );
     const shown = marks("preview", file, origin);
     const previewId = `${id}--preview`;

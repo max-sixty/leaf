@@ -70,7 +70,7 @@ where a package answers with the browser's own call instead.
 | Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
-| The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options   | `annotations/preview.js` `labelText`                                                   |
+| The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options   | `dom/control-labels.js` `labelText`                                                    |
 | The keys that would make a command's press now, as a chip shows them                                  | `dom/keyboard/control-keys.js` `commandKeysNow`                                        |
 | A hint map's walk and choose rows                                                                     | `readings/key-badges/hints.js` `createHintSession`                                     |
 | Whether focus is where the user is: seen where the glides leave it, or a slide taking them to it      | `readings/user-place.js` `focusPlace`                                                  |
@@ -157,10 +157,12 @@ where a package answers with the browser's own call instead.
 | Whose turn a thread is, where it stands and its attention word                                        | `records/thread/workflow.js` `threadAttention`                                         |
 | A thread's word, which Threads states as its status                                                   | `records/thread/workflow.js` `threadWord`                                              |
 | What a thread's margin entry and Page Map row say of it: its line, turn and receipt                   | `features/margin-model.js` `threadMarks`                                               |
-| What an element (its `lfPreview`), control or range says when pointed at, on every route              | `annotations/preview.js` `pointRange`                                                  |
-| What a place on the page shows as a preview, and the place a link into the page names                 | `annotations/place-preview.js` `placePreview`, `linkedPlace`                           |
-| What a thread says when pointed at, on its passage mark and its margin entry                          | `records/thread/messages.js` `threadPreview`                                           |
-| The clock time behind an age, and what an age previews                                                | `state/presence.js` `clockTime`, `agePreview`                                          |
+| A tooltip's face, place and waits, and the words a control's box cuts short                           | `lib/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
+| What a tooltip asks of the page: whether it may open, and the keys that press its control             | `lib/tooltip.js` `TooltipReading`                                                      |
+| The place a link into the page names, and what the card it opens shows                                | `annotations/place-preview.js` `linkedPlace`, `readPlace`                              |
+| What a thread says when pointed at, on its commented words and its rows                               | `records/thread/messages.js` `ThreadsSay`                                              |
+| The clock time behind an age                                                                          | `lib/clock-time.js` `clockTime`                                                        |
+| A time whose tooltip says its clock time                                                              | `state/clock-words.js` `clockWords`                                                    |
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                 | `age.js`                                                                               |
 | When a message was said: how long ago within the hour, then its time and day                          | `state/presence.js` `Said`                                                             |
 | A time of day as the reader's platform writes it                                                      | `state/presence.js` `timeOfDay`                                                        |

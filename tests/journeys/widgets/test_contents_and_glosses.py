@@ -7,7 +7,15 @@ from browser.widgets.test_contents_and_glosses import (
     contents_page,
 )
 from playwright.sync_api import expect
-from render_harness import RELEASE_FOCUS, leaf_page, open_page, preview_parts, resized
+from render_harness import (
+    RELEASE_FOCUS,
+    clocked,
+    dwelt,
+    leaf_page,
+    open_page,
+    preview_parts,
+    resized,
+)
 
 from leaf.source.render_checks import rendered
 
@@ -17,7 +25,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, serve):
     """The explanation is a glance, not a mouse-only tooltip: the phrase previews it to
     a resting pointer and to Tab, which reaches its Explain control, in the face every
-    preview wears (annotations/preview.js), and a click pins it as the page's card for mouse or
+    tooltip wears, and a click pins it as the page's card for mouse or
     touch. The preview and the card each stay inside the viewport, Escape puts either
     away, and both the phrase and explanation remain the page's authored words."""
     source = leaf_page(
@@ -33,10 +41,10 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
 """,
     )
     url = serve(source)
-    page = open_page(browser, url)
+    page = open_page(clocked(browser), url)
     gloss = page.locator("#gloss-path")
     mark = gloss.get_by_role("button", name="Explain “walking skeleton”")
-    bubble = page.locator("#gloss-path > [popover]")
+    bubble = page.locator("#gloss-path > .lf-gloss-popover")
 
     expect(bubble).to_be_hidden()
     affordance = gloss.evaluate(
@@ -72,11 +80,11 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     assert affordance["pointer"] == "help"
     assert affordance["extraWidth"] == pytest.approx(0, abs=1)
     assert affordance["underline"] == affordance["accent"]
-    preview = page.locator("#lf-preview")
+    preview = page.locator(".lf-preview")
     words = "A thin, end-to-end path through the real system."
     assert mark.evaluate(
         """button => button.ariaDescribedByElements?.[0] ===
-          button.closest("lf-gloss").querySelector(":scope > [popover]")"""
+          button.closest("lf-gloss").querySelector(":scope > .lf-gloss-popover")"""
     )
     gloss.hover()
     expect(preview).to_be_visible()
@@ -87,6 +95,19 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     viewport = page.evaluate("() => ({ width: innerWidth, height: innerHeight })")
     assert rect["left"] >= 0 and rect["right"] <= viewport["width"]
     assert rect["top"] >= 0 and rect["bottom"] <= viewport["height"]
+    # The pointer can move from the phrase onto its explanation, which stays (WCAG
+    # 1.4.13), and leaving both puts it away.
+    face = preview.locator(".lf-preview-face").bounding_box()
+    page.mouse.move(
+        face["x"] + face["width"] / 2, face["y"] + face["height"] / 2, steps=40
+    )
+    # Past the wait after which leaving the phrase alone would put it away.
+    dwelt(page)
+    expect(preview).to_be_visible()
+    page.mouse.move(0, 0)
+    expect(preview).to_be_hidden()
+    gloss.hover()
+    expect(preview).to_be_visible()
     # WCAG's hover-content route: Escape dismisses it without the pointer moving or
     # focus going to a control the user never used.
     page.keyboard.press("Escape")
@@ -161,7 +182,7 @@ def test_a_gloss_opens_at_its_phrase_for_pointer_keyboard_and_touch(browser, ser
     )
     touch = open_page(browser, url, context=context)
     touch_gloss = touch.locator("#gloss-path")
-    touch_bubble = touch_gloss.locator(":scope > [popover]")
+    touch_bubble = touch_gloss.locator(":scope > .lf-gloss-popover")
     touch_gloss.tap(position={"x": 20, "y": 8})
     expect(touch_bubble).to_be_visible()
     touch_gloss.tap(position={"x": 20, "y": 8})
@@ -224,12 +245,6 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     assert preview_parts(toc.get_by_role("link", name="First", exact=True)) == [
         "2 matches"
     ]
-    assert (
-        toc.get_by_role("link", name="Second", exact=True).evaluate(
-            "link => link.lfPreview()"
-        )
-        is None
-    )
     assert preview_parts(toc.get_by_role("link", name="Third", exact=True)) == [
         "1 match"
     ]

@@ -4,6 +4,7 @@
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
@@ -407,6 +408,8 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
     // In a side list each panel is a reading region, and so is the list once it holds
     // more tabs than it shows.
     for (const id of ["one", "two", "three"])

@@ -17,9 +17,9 @@
      it stands at the end of its answers. Chosen over the end of a card's answers, where
      under a long message it stood far from the question it showed.
    - Told choice layout: a choice with a description or recommendation stands on its own
-     line with those words under its name (two lines at most, shown whole on hover via
-     `lfPreview` on the description span rather than the button so assistive tech does
-     not read it twice). A commit action wears its widget's commit face and carries its
+     line with those words under its name (two lines at most, shown whole on hover by the
+     description's `title`, on the span rather than the button so assistive tech does not
+     read it twice). A commit action wears its widget's commit face and carries its
      description as a tooltip so it never reads as one more choice. Rejected: rendering
      the option's whole card (tags and picture let one choice fill a phone screen) and
      showing the name alone (left the user picking blind on a phone).
@@ -43,6 +43,7 @@ import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
+import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
@@ -298,12 +299,22 @@ const planStepView = <Msg>(
         .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
       h.span.class("lf-fp-plan-title").children(step.title),
       step.onUser
-        ? h.button
-            .attrs(pressAttributes("inline", "lf-fp-plan-tag"))
-            .on("click", onEvent(QueueViewEvents.PressedPlanOnMe()))
-            .children("On Me")
+        ? actionPress(
+            h,
+            "inline",
+            "lf-fp-plan-tag",
+            undefined,
+            { key: `plan:${step.title}` },
+            (press) =>
+              press
+                .on("click", onEvent(QueueViewEvents.PressedPlanOnMe()))
+                .children("On Me"),
+          )
         : step.runningAge
-          ? PanelAge(h, step.runningAge, { face: "lf-fp-plan-time" })
+          ? PanelAge(h, step.runningAge, {
+              key: `plan:${step.title}`,
+              face: "lf-fp-plan-time",
+            })
           : null,
       step.runningText !== null
         ? h.span
@@ -355,7 +366,9 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
             `Working on ${summary.inHandCount}${summary.longest ? ", the longest for " : ""}`,
           ),
         ),
-        ...(summary.longest ? [PanelAge(h, summary.longest, { spoken: true })] : []),
+        ...(summary.longest
+          ? [PanelAge(h, summary.longest, { key: "longest", spoken: true })]
+          : []),
         ...voicedNodes(h, leafSays(summary.owed ? `; ${summary.owed}.` : ".")),
       ]
     : voicedNodes(
@@ -364,54 +377,63 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummaryProps) => {
           summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do right now.",
         ),
       );
-  return h.div
-    .class("lf-fp-work-summary")
-    .children(
-      h.p.children(
-        first,
-        summary.now
-          ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
-          : [],
-      ),
-      summary.progress
-        ? h.p.children(
-            voicedNodes(
-              h,
-              leafSays(
-                `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
-              ),
+  return h.div.class("lf-fp-work-summary").children(
+    h.p.children(
+      first,
+      summary.now
+        ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
+        : [],
+    ),
+    summary.progress
+      ? h.p.children(
+          voicedNodes(
+            h,
+            leafSays(
+              `Plan: ${summary.progress.done} of ${summary.progress.total} steps.`,
             ),
-          )
-        : null,
-      summary.lastDone
-        ? h.p.children(
-            voicedNodes(h, [
-              leafSays("Last done: "),
-              agentSays(summary.lastDone.title),
-            ]),
-            summary.lastDone.ended
-              ? [
-                  ...voicedNodes(h, leafSays(", ")),
-                  PanelAge(h, summary.lastDone.ended, { spoken: true }),
-                ]
-              : [],
-            voicedNodes(h, leafSays(".")),
-          )
-        : null,
-    );
+          ),
+        )
+      : null,
+    summary.lastDone
+      ? h.p.children(
+          voicedNodes(h, [leafSays("Last done: "), agentSays(summary.lastDone.title)]),
+          summary.lastDone.ended
+            ? [
+                ...voicedNodes(h, leafSays(", ")),
+                PanelAge(h, summary.lastDone.ended, {
+                  key: "last-done",
+                  spoken: true,
+                }),
+              ]
+            : [],
+          voicedNodes(h, leafSays(".")),
+        )
+      : null,
+  );
 };
 
 const showButton = <Msg>(h: Html.H<Msg>, key: string, onEvent: Emit<Msg>) =>
-  actionPress(h, "symbol", "lf-fp-show", undefined, { action: "show" })
-    .key("show")
-    .on("click", onEvent(QueueViewEvents.PressedShow({ key })));
+  actionPress(
+    h,
+    "symbol",
+    "lf-fp-show",
+    undefined,
+    { action: "show", key: `show:${key}` },
+    (press) => press.on("click", onEvent(QueueViewEvents.PressedShow({ key }))),
+  );
 
 const discussButton = <Msg>(h: Html.H<Msg>, threadKey: string, onEvent: Emit<Msg>) =>
-  h.button
-    .key("discuss")
-    .attrs(pressAttributes("word", "lf-fp-discuss"))
-    .on("click", onEvent(QueueViewEvents.PressedDiscuss({ threadKey })))
-    .children("Discuss");
+  actionPress(
+    h,
+    "word",
+    "lf-fp-discuss",
+    undefined,
+    { key: `discuss:${threadKey}` },
+    (press) =>
+      press
+        .on("click", onEvent(QueueViewEvents.PressedDiscuss({ threadKey })))
+        .children("Discuss"),
+  );
 
 const answersNodes = <Msg>(
   h: Html.H<Msg>,
@@ -427,102 +449,143 @@ const answersNodes = <Msg>(
         .class("lf-fp-said")
         .children(
           voicedNodes(h, answers.outcome),
-          answers.ended ? [" ", PanelAge(h, answers.ended, { face: null })] : [],
+          answers.ended
+            ? [
+                " ",
+                PanelAge(h, answers.ended, { key: `ended:${item.key}`, face: null }),
+              ]
+            : [],
         ),
     ];
-  if (answers.kind === "answered")
+  if (answers.kind === "answered") {
+    const waiting = answers.waitingThreadKey;
     return [
       h.span.key("said").class("lf-fp-said").children(voicedNodes(h, answers.ending)),
       ...(answers.canUndo
         ? [
-            actionPress(h, "symbol", "", undefined, { action: "undo" })
-              .key("undo")
-              .on("click", onEvent(QueueViewEvents.PressedUndo({ key: item.key }))),
+            actionPress(
+              h,
+              "symbol",
+              "",
+              undefined,
+              { action: "undo", key: `undo:${item.key}` },
+              (press) =>
+                press.on(
+                  "click",
+                  onEvent(QueueViewEvents.PressedUndo({ key: item.key })),
+                ),
+            ),
           ]
         : []),
-      ...(answers.waitingThreadKey
+      ...(waiting
         ? [
-            h.button
-              .key("reply")
-              .attrs(pressAttributes("word", "lf-fp-reply"))
-              .on(
-                "click",
-                onEvent(
-                  QueueViewEvents.PressedDiscuss({
-                    threadKey: answers.waitingThreadKey,
-                  }),
-                ),
-              )
-              .children("Reply"),
+            actionPress(
+              h,
+              "word",
+              "lf-fp-reply",
+              undefined,
+              { key: `reply:${item.key}` },
+              (press) =>
+                press
+                  .on(
+                    "click",
+                    onEvent(
+                      QueueViewEvents.PressedDiscuss({
+                        threadKey: waiting,
+                      }),
+                    ),
+                  )
+                  .children("Reply"),
+            ),
           ]
         : []),
     ];
+  }
   if (answers.kind === "choices") {
     const obligationKey = item.obligationId ?? item.key;
     return answers.choices.map((choice) => {
       if (choice.commits)
-        return h.button
-          .key(choice.key)
-          .attrs(pressAttributes("commit", "lf-fp-commit"))
-          .attr("aria-pressed", choice.chosen ? "true" : "false")
-          .prop(
-            "lfPreview",
-            choice.description ? () => ({ detail: [choice.description] }) : null,
-          )
-          .on(
-            "click",
-            onEvent(
-              QueueViewEvents.PressedChoice({
-                key: obligationKey,
-                choiceKey: choice.key,
-              }),
-            ),
-          )
-          .children(capitalized(choice.label));
-      const told = Boolean(choice.description || choice.recommended);
-      return h.button
-        .key(choice.key)
-        .attrs(pressAttributes("answer", "lf-fp-answer"))
-        .attr("data-lf-told", told ? "" : undefined)
-        .attr("aria-pressed", choice.chosen ? "true" : "false")
-        .on(
-          "click",
-          onEvent(
-            QueueViewEvents.PressedChoice({
-              key: obligationKey,
-              choiceKey: choice.key,
-            }),
-          ),
-        )
-        .children(
-          told
-            ? [
-                h.span.class("lf-fp-choice-name").children(capitalized(choice.label)),
-                ...(choice.recommended
-                  ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
-                  : []),
-                ...(choice.description
-                  ? [
-                      h.span
-                        .class("lf-fp-choice-says")
-                        .prop("lfPreview", () => ({ name: choice.description }))
-                        .children(choice.description),
-                    ]
-                  : []),
-              ]
-            : [capitalized(choice.label)],
+        return actionPress(
+          h,
+          "commit",
+          "lf-fp-commit",
+          undefined,
+          {
+            key: `choice:${obligationKey}:${choice.key}`,
+            detail: [choice.description],
+          },
+          (press) =>
+            press
+              .attr("aria-pressed", choice.chosen ? "true" : "false")
+              .on(
+                "click",
+                onEvent(
+                  QueueViewEvents.PressedChoice({
+                    key: obligationKey,
+                    choiceKey: choice.key,
+                  }),
+                ),
+              )
+              .children(capitalized(choice.label)),
         );
+      const told = Boolean(choice.description || choice.recommended);
+      return actionPress(
+        h,
+        "answer",
+        "lf-fp-answer",
+        undefined,
+        { key: `choice:${obligationKey}:${choice.key}` },
+        (press) =>
+          press
+            .attr("data-lf-told", told ? "" : undefined)
+            .attr("aria-pressed", choice.chosen ? "true" : "false")
+            .on(
+              "click",
+              onEvent(
+                QueueViewEvents.PressedChoice({
+                  key: obligationKey,
+                  choiceKey: choice.key,
+                }),
+              ),
+            )
+            .children(
+              told
+                ? [
+                    h.span
+                      .class("lf-fp-choice-name")
+                      .children(capitalized(choice.label)),
+                    ...(choice.recommended
+                      ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
+                      : []),
+                    ...(choice.description
+                      ? [
+                          h.span
+                            .class("lf-fp-choice-says")
+                            .attr("title", choice.description)
+                            .children(choice.description),
+                        ]
+                      : []),
+                  ]
+                : [capitalized(choice.label)],
+            ),
+      );
     });
   }
   return [
-    h.button
-      .key("reply")
-      .attrs(pressAttributes("word", "lf-fp-reply"))
-      .on(
-        "click",
-        onEvent(QueueViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
-      )
-      .children("Reply"),
+    actionPress(
+      h,
+      "word",
+      "lf-fp-reply",
+      undefined,
+      { key: `reply:${item.key}` },
+      (press) =>
+        press
+          .on(
+            "click",
+            onEvent(QueueViewEvents.PressedDiscuss({ threadKey: answers.threadKey })),
+          )
+          .children("Reply"),
+    ),
   ];
 };
 
@@ -669,23 +732,18 @@ const queueItemView = <Msg>(
   const carded =
     item.opened &&
     Boolean(item.message || item.prompt || answers.length || discuss || show);
-  const previewAt = item.previewAt;
-  const previewWords = item.end.kind === "words" ? item.end.words : null;
-  const linePreview =
-    previewAt && previewWords
-      ? () => ({
-          name:
-            item.name.kind === "text"
-              ? item.name.text
-              : (ph: Html.H<never>) =>
-                  threadHeadingNodes(ph, {
-                    pending: item.name.kind === "thread" ? item.name.pending : false,
-                    name: item.name.kind === "thread" ? item.name.name : "",
-                    titled: false,
-                  }),
-          detail: [[...previewWords, ` ${previewAt}`]],
-        })
-      : null;
+  // The line's tooltip says its name whole, and when its status began or ended, which the
+  // line gives only as an age.
+  const { previewAt } = item;
+  const lineWords =
+    previewAt && item.end.kind === "words"
+      ? {
+          name: h.span.children(headingNodes(h, item.name)),
+          detail: [
+            h.span.children(voicedNodes(h, [...item.end.words, ` ${previewAt}`])),
+          ],
+        }
+      : {};
   const section = h.section
     .key(item.key)
     .class("lf-fp-on-item")
@@ -695,30 +753,32 @@ const queueItemView = <Msg>(
     .attr("data-lf-open", item.opened ? "" : undefined)
     .attr("data-lf-walked", item.walked ? "" : undefined)
     .children(
-      h.button
-        .key("line")
-        .ref(PanelRowRef.at(`line:${item.key}`))
-        .attrs(pressAttributes("row", "lf-fp-item lf-fp-on-line"))
-        .attr("data-lf-walk-key", `line:${item.key}`)
-        .attr("aria-expanded", item.opened ? "true" : "false")
-        .attr(
-          "data-lf-resolved",
-          !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
-        )
-        .prop("lfPreview", linePreview)
-        .on("click", onEvent(QueueViewEvents.ToggledItem({ key: item.key })))
-        .children(
-          h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
-          h.span
-            .class("lf-fp-on-says lf-row-main")
-            .children(
-              h.span.class("lf-fp-label").children(headingNodes(h, item.name)),
-              end,
-            ),
-          item.runningLine
-            ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
-            : null,
-        ),
+      tooltip(
+        h,
+        h.button
+          .ref(PanelRowRef.at(`line:${item.key}`))
+          .attrs(pressAttributes("row", "lf-fp-item lf-fp-on-line"))
+          .attr("data-lf-walk-key", `line:${item.key}`)
+          .attr("aria-expanded", item.opened ? "true" : "false")
+          .attr(
+            "data-lf-resolved",
+            !item.opened && (item.list === "done" || item.answered) ? "" : undefined,
+          )
+          .on("click", onEvent(QueueViewEvents.ToggledItem({ key: item.key })))
+          .children(
+            h.span.class("lf-fp-value lf-fp-on-noun lf-row-lead").children(item.kind),
+            h.span
+              .class("lf-fp-on-says lf-row-main")
+              .children(
+                h.span.class("lf-fp-label").children(headingNodes(h, item.name)),
+                end,
+              ),
+            item.runningLine
+              ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
+              : null,
+          ),
+        { key: `line:${item.key}`, side: "inline-end", ...lineWords },
+      ),
       carded
         ? h.div
             .key("body")

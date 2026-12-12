@@ -15,7 +15,6 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_harness import (
-    PREVIEW,
     RELEASE_FOCUS,
     _traffic,
     _until,
@@ -25,7 +24,6 @@ from render_harness import (
     margins_laid_out,
     open_page,
     panel_field,
-    put_preview_away,
     resized,
     round_trip,
     sending,
@@ -444,10 +442,7 @@ def test_keyboard_arrival_at_a_cluster_shows_all_its_entries_for_the_keys_to_wal
     expect(reject).to_be_focused()
     expect(more).to_be_hidden()
 
-    # The Tab showed Reject's preview, which the first Escape puts away; the second
-    # folds the cluster onto its toggle.
-    put_preview_away(page)
-    expect(reject).to_be_focused()
+    # Escape folds the cluster onto its toggle.
     page.keyboard.press("Escape")
     expect(more).to_be_focused()
     page.keyboard.press("Shift+Tab")
@@ -543,7 +538,6 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     expect(more).to_be_visible()
     for button in (suggestion_item.locator("[data-lf-margin-entry-key=accept]"), more):
         expect(button).to_have_class(re.compile(r"lf-margin-entry"))
-    expect(page.locator(PREVIEW)).to_be_hidden()
     expect(
         suggestion_item.locator("[data-lf-margin-entry-key=accept]")
     ).to_have_attribute("data-lf-behavior", "action")
@@ -584,7 +578,6 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     expect(more).to_be_focused()
 
     accept = suggestion.locator("[data-lf-margin-entry-key=accept]")
-    expect(page.locator(".lf-margin-entry[title]")).to_have_count(0)
     page.mouse.move(0, 0)
     page.evaluate("() => document.activeElement.blur()")
     expect(accept).to_have_attribute("data-lf-tone", "positive")
@@ -624,12 +617,8 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
 
     before_hover = more.bounding_box()
     more.hover()
-    expect(page.locator(PREVIEW)).to_be_visible()
-    assert more.bounding_box() == before_hover, (
-        "the transient label moved its margin entry"
-    )
+    assert more.bounding_box() == before_hover, "the hover moved its margin entry"
     page.mouse.move(0, 0)
-    expect(page.locator(PREVIEW)).to_be_hidden()
 
     # In the rail; a pin's entries are smaller, since a pin covers what it stands on.
     shapes = page.locator(
@@ -682,16 +671,10 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
         "e did not expand the target's canonical margin entry options"
     )
 
-    # Labels remain transient even with abundant room; options never widen the rail.
+    # Options never widen the rail, even with abundant room.
     resized(page, 2400, 900)
     page.mouse.move(0, 0)
     page.evaluate("() => document.activeElement.blur()")
-    expect(page.locator(PREVIEW)).to_be_hidden()
-    accept.hover()
-    expect(page.locator(PREVIEW)).to_be_visible()
-    page.mouse.move(0, 0)
-    expect(page.locator(PREVIEW)).to_be_hidden()
-    page.mouse.move(0, 0)
     accept.focus()
     page.keyboard.press("e")
     expect(suggestion_item.locator(".lf-margin-entry:visible")).to_have_count(6)
@@ -964,11 +947,6 @@ def test_margin_entry_order_and_page_map_actions_are_stable_at_both_widths(
         expect(primary).to_be_focused()
         expect(page.locator(f"#{target}")).to_have_attribute("data-lf-traced", "")
         primary.hover()
-        label = page.locator(PREVIEW)
-        expect(label).to_be_visible()
-        box = label.bounding_box()
-        assert box["x"] >= 0 and box["x"] + box["width"] <= width
-        assert label.evaluate("label => label.scrollWidth <= label.clientWidth")
         page.keyboard.press("g")
         page.keyboard.press("Shift+p")
         dialog = page.locator(".lf-page-map-dialog")

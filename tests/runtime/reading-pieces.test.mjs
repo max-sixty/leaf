@@ -1230,6 +1230,25 @@ test("rewriting text no reading reads leaves the page's reading standing", () =>
   assert.match(pageText().raw, /Renamed/);
 });
 
+// A thread a widget seats beside its lines is a Leaf surface (`data-lf-runtime`), which
+// no reading reads, so seating one or taking it out keeps the page's reading: a page
+// whose widgets seat many threads walks its words once, not once for each seat.
+test("a Leaf surface seated in the page or taken out leaves the page's reading standing", () => {
+  freshVocabulary();
+  document.body.innerHTML = '<main><p>Words</p><lf-w id="w"><p>Line</p></lf-w></main>';
+  const reading = pageText();
+  const card = Object.assign(document.createElement("div"), {
+    textContent: "A thread",
+  });
+  card.setAttribute("data-lf-runtime", "");
+  by("w").append(card);
+  assert.equal(pageText(), reading, "a surface seated");
+  card.remove();
+  assert.equal(pageText(), reading, "a surface taken out");
+  by("w").append(Object.assign(document.createElement("p"), { textContent: "More" }));
+  assert.notEqual(pageText(), reading, "the page's own words still move it");
+});
+
 // The document's <head> holds no words of the page: a tab's title, the page's status
 // icon and the scripts Leaf runs are written there as the page works.
 test("a write to the document's head leaves the page's reading standing", () => {

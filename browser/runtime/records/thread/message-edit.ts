@@ -118,7 +118,7 @@ import {
 import { discardDraft, sendDraft } from "../draft-delivery.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { messageWithId } from "./selectors.js";
-import { fieldCaret, readCaret } from "../../dom/focus-targets.js";
+import { caretAtKey, fieldCaret, readCaret } from "../../dom/focus-targets.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { seenRect } from "../../dom/geometry.js";
 import { revealEditor } from "./reply-landing.js";
@@ -555,15 +555,16 @@ export function attachRewriteEditor(
       if (sent) forgetWritingPlace(ctx);
     },
     // ↑ walks to the message before while the box is unchanged and the caret stands at
-    // its start, as it stood before the key: words the user changed hold ↑ for the
-    // caret, as a reply box holding words does, until Save or Escape. Escape closes the
-    // editor, keeping an edit, ahead of the way back to the thread that every box in
-    // one offers (field-frame.js, `frameScope`). A reading through `get` follows the
-    // field's words and caret.
+    // its start, as it stood before the key, ahead of the field's own ↑ that takes it to
+    // the start of a first line (`caretAtKey`); a held ↑'s repeats run no row. Words the
+    // user changed hold ↑ for the caret, as a reply box holding words does, until Save or
+    // Escape. Escape closes the editor, keeping an edit, ahead of the way back to the
+    // thread that every box in one offers (field-frame.js, `frameScope`). A reading
+    // through `get` follows the field's words and caret.
     keys: {
       rows: (get) => {
         fieldCaret(get, input);
-        const caret = readCaret(input);
+        const caret = caretAtKey(get, input) ?? readCaret(input);
         const walks =
           caret?.[0] === 0 && caret[1] === 0 && unchanged() && Boolean(previous());
         return [

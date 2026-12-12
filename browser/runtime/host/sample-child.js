@@ -64,14 +64,17 @@ if (child)
 if (child) {
   let upgraded = false;
   let arriving = false;
-  // A parent cannot inspect focus in this opaque document. Report whether a
-  // control holds it, and retain its node while a parent control borrows focus.
+  // A parent cannot inspect focus in this opaque document. Report whether it holds a
+  // control to return the user to: the last one they were on, while it stays in the
+  // document. A parent control borrowing focus leaves this document on its body, which
+  // is no leaving of that control: reported as one, the parent's next press would read
+  // a stale `false` until the return's report crossed the port, and keep focus.
   let currentLocation                 = null;
   onCurrentLocation((node) => {
     if (node && node !== document.body) currentLocation = node;
     sampleNotice({
       type: "current-location",
-      detail: { focused: Boolean(node && node !== document.body) },
+      detail: { focused: Boolean(currentLocation?.isConnected) },
     });
   });
   // The reader's own input here goes to the containing page by its event type, for its

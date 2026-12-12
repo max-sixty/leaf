@@ -15,12 +15,13 @@ lf-code {
 }
 /* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
    typography as the rendered source whatever theme the page takes (`ui`, `reading`
-   or none), so upgrade keeps the block's height steady. */
+   or none), so upgrade keeps the block's height steady. Its hang is at most its width
+   (`.lf-code-line`). */
 lf-code > pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-indent: 2ch hanging each-line;
+  text-indent: min(2ch, 100%) hanging each-line;
   background: var(--lf-pre-bg);
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
@@ -96,15 +97,17 @@ lf-code > pre > code {
    wrapped line with the number on its first row, and the rows after it hang two
    characters past the line's own indent, up to 24 (`--lf-code-hang`, which the module
    sets from the line), so they read as the same line and keep its place in the code's
-   structure. A line that fits keeps its columns. `anywhere` because what runs
-   long is paths, URLs and hashes, none of which offer the line box a break. */
+   structure. The hang is at most the line's width, as a code block's line's is
+   (marks.css, `[data-lf-pre-line]`, says why). A line that fits keeps its columns.
+   `anywhere` because what runs long is paths, URLs and hashes, none of which offer the
+   line box a break. */
 .lf-code-line {
   display: block;
   position: relative;
   padding-block: 0;
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  text-indent: calc(var(--lf-code-hang) * 1ch) hanging;
+  text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

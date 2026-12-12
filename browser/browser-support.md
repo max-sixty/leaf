@@ -1437,6 +1437,55 @@ word. Left as it is: nothing breaks, and Firefox takes the value once it ships i
 Recheck with `uv run leaf-dev probe review-a-plan --browser firefox --viewport
 desktop --js "CSS.supports('text-wrap-style', 'pretty')"`.
 
+### A hanging indent in a box sized to its content in Firefox
+
+Firefox measures how wide a block's content needs to be (its min-content and
+max-content widths) from the rows its last layout drew. For each row after a soft
+wrap it adds a `hanging` text-indent, and it adds them all to one line
+(`nsBlockFrame::MinISize`, `TextIndentAppliesTo`). So a hung line that has wrapped,
+and whose text or style then changes, as when syntax colours arrive, asks a box sized
+to its content for its rows times its hang. In a file editor 414px wide, a long line
+indented 30 columns held CodeMirror's content, a flex item, at 1343px, and the
+editor's long lines ran off its side. A code block in a grid or flex item or a table
+cell widened its column past the page.
+
+On 2026-12-12 this page reported 300px and then 386px in the installed Firefox 162.0
+and in Playwright Firefox 159.0 (build 1572), and 300px twice in Playwright Chromium
+159.0.8154.6 (build 1255) and WebKit 27.2 (build 2388):
+
+```html
+<div style="display: flex; width: 300px; font: 16px monospace">
+  <div style="flex: 1 1 auto">
+    <div id="line" style="text-indent: 10ch hanging">
+      word word word word word word word word word word word word word word word word
+      word word word word
+    </div>
+  </div>
+</div>
+<script>
+  const item = line.parentElement;
+  console.log(item.getBoundingClientRect().width);
+  line.style.paddingRight = "1px";
+  console.log(item.getBoundingClientRect().width);
+</script>
+```
+
+Mozilla's [1915452](https://bugzilla.mozilla.org/show_bug.cgi?id=1915452) reports the
+same code miscounting a hanging indent after forced breaks; the soft-wrap case isn't
+filed.
+
+Leaf writes every hanging indent as `min(<hang>, 100%)` (`browser/runtime/marks.css`,
+`[data-lf-pre-line]`). CSS Text counts a percentage indent as 0 when it measures a
+line's width, and resolves it against the line's width in layout, so the hang draws
+as before and adds no width in any engine. Chromium and WebKit counted one hang in
+the min-content width of a code line, which wraps anywhere, and now count none, as
+Firefox does when it first measures a line. So a code block in a table cell beside
+prose takes a narrower column in Chromium than it did (381px rather than 465px in an
+884px table), the column Firefox gives it.
+`test_a_file_editor_wraps_a_long_indented_line_inside_it` holds the file editor to
+this in Firefox. Recheck with the page above in Firefox; once it reports 300px twice,
+a hang no longer needs the `min()`.
+
 ### Shared constructed stylesheets in shadow roots in Chromium
 
 In Blink (`third_party/blink/renderer/core/css/resolver/scoped_style_resolver.cc:153-165`),

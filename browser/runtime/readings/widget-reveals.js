@@ -8,21 +8,10 @@
    A question is a trip: an address and a number, so a second trip to one address, made
    once the reader has folded the place away again, is a new question, and an answer to
    an earlier trip ends no later one. Each seat hosts one `WidgetReveal`, which shares the
-   trip under way with the widget once the widget stands drawn. A widget that draws some
-   places only in some states reads it:
-
-       reads: {
-         reveal: {
-           provider: WidgetReveal,
-           optional: true,
-           onChange: (trip) => (trip ? Msg.Asked({ trip }) : undefined),
-           report: (model) => model.shown,
-         },
-       }
-
-   Its `update` draws the place, and its report answers `{ id, at }`: the trip's number,
-   and the key of the datum, or the `data-lf-address`, the widget drew the place under,
-   or null for `at` where it has no such place. Until then it reports null.
+   trip under way with the widget once the widget stands drawn; how a widget reads it and
+   answers is the package contract's (extending-leaf.md, "Verbs, `state`, obligations,
+   and bound data"). The answer is the trip's number and where the widget drew the place,
+   and the provider takes the one whose number is the trip's.
 
    A trip ends at the widget's answer, at a newer trip to the widget, or as the widget
    fails or its seat closes; a widget whose code or data is still arriving hasn't

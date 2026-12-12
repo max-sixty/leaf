@@ -164,7 +164,7 @@ export const ScopeKeys = Html.component({
           .attr("aria-keyshortcuts", ariaKeys(shown.flatMap(keys)))
           .attr("data-lf-command", commands.length === 1 ? commands[0] : undefined);
       }),
-      badge: p.part("span", (element, command        ) => {
+      badge: p.part(["span", "kbd"], (element, command        ) => {
         const [binding] = p.reads.advertises ? keys(command) : [];
         return (
           element

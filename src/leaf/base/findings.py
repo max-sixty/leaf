@@ -827,11 +827,6 @@ _TEXT = {
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
     ),
-    "authored-dom-mutation": lambda at, v: (
-        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
-        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
-        " or an undeclared custom element (`customElements.define`)"
-    ),
     "settlement-mark": _fails(
         _STATE,
         lambda at, v: (

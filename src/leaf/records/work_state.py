@@ -46,29 +46,35 @@ class WorkState(NamedTuple):
         return {**self.presence, "activity": self.activity}
 
 
-def lined(threads: dict[str, dict]) -> frozenset[str]:
+def lined(threads: dict[str, dict]) -> dict[str, str]:
     """The user's turns the agent owes an answer in `threads` (`events.owed_turns`)
     that a progress message of the agent's came after, as the line a line fork posts
-    (`forks.py`): those older than the newest the agent hasn't taken back in their
-    thread, until the agent answers them. `activity` reads each as at work while its
-    delivery stands."""
-    found: set[str] = set()
+    (`forks.py`), each with when the newest such line was said: those older than the
+    newest the agent hasn't taken back in their thread, until the agent answers them.
+    `activity` reads each as at work while its delivery stands, dated by that line."""
+    found: dict[str, str] = {}
     for thread in threads.values():
         owed = owed_turns(thread)
         if not owed:
             continue
         working = max(
             (
-                message["seq"]
+                message
                 for message in thread["msgs"]
                 if message["author"] == "agent"
                 and message.get("ephemeral")
                 and "withdrawn" not in message
             ),
-            default=0,
+            key=lambda message: message["seq"],
+            default=None,
         )
-        found.update(turn["id"] for turn in owed if turn["seq"] < working)
-    return frozenset(found)
+        if working is not None:
+            found.update(
+                (turn["id"], working["ts"])
+                for turn in owed
+                if turn["seq"] < working["seq"]
+            )
+    return found
 
 
 def served_workflows(
@@ -124,7 +130,7 @@ def work_state(
         # (Max, work-state-check page).
         on_it=lined(durable.threads)
         if source and present["session_alive"] is True
-        else frozenset(),
+        else {},
     )
     workflows = (
         served_workflows(activity["workflows"], durable.thread, durable.updates)

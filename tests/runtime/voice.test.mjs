@@ -3,6 +3,7 @@ import test from "node:test";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import {
+  ageSince,
   agentSays,
   keyWords,
   leafSays,
@@ -55,6 +56,34 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
   // The interface's own words are said by no one, and empty words don't count.
   assert.equal(voiceOf("Reply"), null);
   assert.equal(voiceOf(["", leafSays("Delivered")]), "leaf");
+});
+
+// An On it carries the age of the agent's last word on its item, which a seat draws as
+// Leaf's ticking age (`lf-age`) and a reading as one line leaves out.
+test("an age in a run draws as Leaf's ticking age and stays out of its one line", async (t) => {
+  const since = "2026-12-12T10:00:00.000Z";
+  const run = [agentSays("On it"), ageSince(since)];
+  const Seat = Html.component({
+    name: "AgeSeat",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(voicedNodes(h, run)),
+  });
+  const host = document.createElement("div");
+  const root = mountChrome(Seat, host, Atom.make({}));
+  t.after(() => root.close());
+  const age = host.querySelector("lf-age");
+  assert.ok(age);
+  assert.equal(age.getAttribute("datetime"), since);
+  assert.equal(host.firstElementChild?.textContent?.startsWith("On it · "), true);
+  // A one-line reading, such as an accessible label, says the word alone.
+  assert.equal(wordsText(run), "On it");
+  // An age is said by no one, so it leaves a run's one voice as it was.
+  assert.equal(voiceOf([agentSays("On it"), ageSince(since)]), "agent");
 });
 
 test("inline key sequences draw as standard keycaps in panel status seats without breaking voice or plain text", async (t) => {

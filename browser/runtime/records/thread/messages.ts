@@ -48,6 +48,7 @@ import {
   workflowWord,
 } from "./workflow.js";
 import {
+  ageSince,
   agentSays,
   leafSays,
   runOf,
@@ -95,7 +96,7 @@ import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
-import type { Said, Words } from "../../base/voice.js";
+import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
 import type { createReadTracking } from "./read.js";
 import type { WireInput } from "../composition-input.js";
@@ -302,20 +303,24 @@ function threadStands(
   const agent = get(agentAtom);
   const attention = threadAttention(thread, agent);
   const word = threadWord(thread, agent);
+  const since = thread.resolved ? null : (attention?.since ?? null);
   const detail = attention?.turn === "agent" ? attention.workflow?.detail : null;
   const unread = thread.unread.length;
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
+  const parts = [
+    ...(word ? [word] : []),
+    ...(detail ? [agentSays(labelWords(detail))] : []),
+    ...(unread ? [leafSays(`${unread} unread`)] : []),
+    ...(hasDraft ? [leafSays("Draft")] : []),
+    leafSays(counted(turns(thread).length, "message")),
+  ].filter((part) => !saidParts.has(wordsText(part)));
+  // The age an On it carries follows its word, where the line says the word at all.
+  const dated = since && word && parts[0] === word;
   return {
     turn: attention?.turn === "user" ? "user" : null,
-    words: [
-      ...(word ? [word] : []),
-      ...(detail ? [agentSays(labelWords(detail))] : []),
-      ...(unread ? [leafSays(`${unread} unread`)] : []),
-      ...(hasDraft ? [leafSays("Draft")] : []),
-      leafSays(counted(turns(thread).length, "message")),
-    ]
-      .filter((part) => !saidParts.has(wordsText(part)))
-      .flatMap((part, at) => (at ? [" · ", part] : [part])),
+    words: parts.flatMap((part, at): WordPart[] =>
+      at ? [" · ", part] : dated ? [part, ageSince(since)] : [part],
+    ),
   };
 }
 

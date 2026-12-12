@@ -32,7 +32,11 @@ export type Voice = "agent" | "leaf";
 export type Said = { readonly text: string; readonly voice: Voice };
 /** A key sequence shown inline as standard keycaps (`KeySequence`). */
 export type KeyPart = { readonly keys: readonly string[] };
-export type WordPart = string | Said | KeyPart;
+/** How long ago a moment was, which a seat draws after the word it dates, set off by a
+ * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
+ * as one line leaves out whole. */
+export type AgePart = { readonly since: string };
+export type WordPart = string | Said | KeyPart | AgePart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 export type Words = WordPart | readonly WordPart[];
 
@@ -42,6 +46,7 @@ export const agentSays = (text: string) => saidBy("agent", text);
 export const leafSays = (text: string) => saidBy("leaf", text);
 export const keyWords = (keys: readonly string[]): KeyPart =>
   Object.freeze({ keys: Object.freeze([...keys]) });
+export const ageSince = (since: string): AgePart => Object.freeze({ since });
 
 const isWordList = (words: Words): words is readonly WordPart[] => Array.isArray(words);
 export const runOf = (words: Words): readonly WordPart[] =>
@@ -56,7 +61,9 @@ export const wordsText = (words: Words) =>
         ? part
         : "keys" in part
           ? part.keys.join(" ")
-          : part.text,
+          : "since" in part
+            ? ""
+            : part.text,
     )
     .join("");
 
@@ -68,9 +75,17 @@ export function voiceOf(words: Words): Voice | null {
   const voices = new Set(
     runOf(words)
       .filter((part) =>
-        typeof part === "string" ? part : "keys" in part ? "" : part.text,
+        typeof part === "string"
+          ? part
+          : "keys" in part || "since" in part
+            ? ""
+            : part.text,
       )
-      .map((part) => (typeof part === "string" || "keys" in part ? null : part.voice)),
+      .map((part) =>
+        typeof part === "string" || "keys" in part || "since" in part
+          ? null
+          : part.voice,
+      ),
   );
   const [voice = null] = voices;
   return voices.size === 1 ? voice : null;
@@ -86,5 +101,7 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
       ? part
       : "keys" in part
         ? part.keys.join(" ")
-        : h.span.attr("data-lf-voice", part.voice).children(part.text),
+        : "since" in part
+          ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
+          : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

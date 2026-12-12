@@ -21,6 +21,7 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
+  runOf,
   saidBy,
   voiceOf,
   voicedNodes,
@@ -67,7 +68,7 @@ import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
-import { RESOLVED } from "../records/thread/workflow.js";
+import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
@@ -537,10 +538,14 @@ export function createFieldController({
     // thread's turn.
     const away = Boolean(position) && !currentLocationIn(readAtom, host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
-    const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
+    const word = away
+      ? null
+      : drawn.resolved
+        ? settled
+        : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
     const lead = !word
       ? position && leafSays(position)
-      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
+      : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
     return lead ? hint(leadNodes, lead) : null;
   }
 

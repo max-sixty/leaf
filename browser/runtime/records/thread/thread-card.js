@@ -405,8 +405,11 @@ function workingMessage(
   const progress =
     !work && (running || (!todo && !stopped && !stoppedTodo)) ? pending.at(-1) : null;
   // Date the words being shown, rather than another message or the workflow's
-  // liveness condition. A to-do line has no dated source in the thread reading.
-  const timestamp = work?.ts ?? progress?.timestamp ?? null;
+  // liveness condition: the agent's last word on the item, its start's moment where a
+  // to-do's start is the line. So the open thread dates On it here, once, and the words
+  // On it stands beside there carry no age of their own (`workflow.datedWords`).
+  const timestamp =
+    work?.ts ?? progress?.timestamp ?? (!running && todo ? todo.ts : null);
   const feedback                             = work?.input
     ? {
         input_id: work.input,

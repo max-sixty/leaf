@@ -3316,6 +3316,8 @@ def test_floating_menu_tracks_stalled_detail_hidden_by_a_draft(browser, serve, r
         ts="2020-01-01T00:00:00+00:00",
         agent="Codex",
         session="codex-thread",
+        # A turn before this generation began, so the start no longer holds.
+        turn="turn-before-this-generation",
     )
     told(page)
 
@@ -4607,8 +4609,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     )
     tidied = task("create", str(page_dir), "page", "--title", "Tidy the wording")
     task("status", str(page_dir), tidied["id"], "done")
-    # Start `stalled` in a previous closed turn so it lands in the `Stalled` band,
-    # then open a fresh turn for `drafting` so it lands in `Running`.
+    # A start holds while the generation that wrote it lives, so start `stalled` in a
+    # generation that then ends, and `drafting` in the one that takes the claim up
+    # after: `stalled` lands in the `Stalled` band and `drafting` in `Running`.
     task(
         "status",
         str(page_dir),
@@ -4617,8 +4620,8 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "--text",
         "Replaying the trace",
     )
-    sessions_model.close_session_turn(claim["id"])
-    sessions_model.open_session_turn(claim["id"])
+    sessions_model.end_session(claim["id"])
+    record_claim(page_dir, turn="turn-after-restart")
     task(
         "status",
         str(page_dir),

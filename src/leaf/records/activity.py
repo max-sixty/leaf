@@ -524,7 +524,7 @@ def _stand_workflows(
     held: bool,
     turn: Turn,
     owed: set[str],
-    on_it: frozenset[str],
+    on_it: dict[str, str],
 ) -> tuple[list[dict], dict[str, tuple[dict, bool, bool]], list[str]]:
     """Say where each workflow stands (`standing`) from its delivery evidence and the
     claimant's turn. Returned beside them: for each update a start holds, that start
@@ -540,7 +540,8 @@ def _stand_workflows(
     any other turn, `quiet`. One no harness has carried is `undelivered` past the
     pickup grace. One a harness gave up on stands `waiting` with reason `handed_back`
     on the user. A waiting update a progress message of the agent's came after
-    (`on_it`, `work_state.lined`), as the line a line fork posts, is at work.
+    (`on_it`, `work_state.lined`), as the line a line fork posts, is at work, dated
+    by that message, as a start dates an update it holds.
     Nobody holding the page has nothing in hand, so an unheld page's updates read from
     their delivery alone.
 
@@ -588,7 +589,7 @@ def _stand_workflows(
                 if _quiet(item["ts"], now, PICKUP_GRACE):
                     state, reason = "stalled", "undelivered"
             if state == "waiting" and item["input"] in on_it:
-                state = "running"
+                state, item["ts"] = "running", on_it[item["input"]]
         item.update(
             state=state,
             reason=reason,
@@ -671,7 +672,7 @@ def canonical_activity(
     *,
     todo_reading=None,
     updates: dict,
-    on_it: frozenset[str] = frozenset(),
+    on_it: dict[str, str] | None = None,
 ) -> dict:
     """Return the one current reading of agent activity for a page snapshot.
 
@@ -687,7 +688,7 @@ def canonical_activity(
     operation that answers it (`obligations.response_address`) with what its workflow
     gives it: the markup a stamped version must hold, and its receipt's `ref`
     (`_answer_bindings`). `on_it` are the waiting turns a progress message of the
-    agent's came after (`work_state.lined`).
+    agent's came after, each with when that message was said (`work_state.lined`).
 
     `counts` are the answers owed, each counted once: as `unseen` where no turn has
     taken its update in and nothing is at work on it, so one a line fork's line stands
@@ -739,7 +740,7 @@ def canonical_activity(
         held=held,
         turn=turn,
         owed=owed,
-        on_it=on_it,
+        on_it=on_it or {},
     )
     todos, todo_aging = _stand_todos(log.owed, present, now, held=held)
     bindings = _answer_bindings(workflows, present)

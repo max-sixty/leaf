@@ -4,6 +4,7 @@ while the round it answers still awaits a line (`forks.py`)."""
 
 import json
 import os
+from datetime import datetime, timedelta
 
 import pytest
 from interact_support import (
@@ -189,7 +190,9 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         )
     sessions_model.close_session_turn(claim["id"])
     again = said(claimed, "And why not a watch?", asked["id"])
-    append_carried_log_record(
+    # Said a minute after the message, so the line's moment is its own.
+    later = datetime.fromisoformat(again["ts"]) + timedelta(minutes=1)
+    line = append_carried_log_record(
         claimed,
         {
             "kind": "reply",
@@ -197,6 +200,7 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
             "author": "agent",
             "text": "checking why the poll is 2 s",
             "ephemeral": True,
+            "ts": later.isoformat(timespec="milliseconds"),
         },
     )
 
@@ -207,6 +211,9 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         asked["id"]: ("stalled", "stopped"),
         again["id"]: ("running", None),
     }
+    # Its On it is dated by the line, as a start dates the update it holds.
+    [running] = [item for item in work.workflows if item["input"] == again["id"]]
+    assert running["ts"] == line["ts"] != again["ts"]
 
 
 @pytest.mark.parametrize("joins", ["reply", "edit"])

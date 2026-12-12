@@ -51,7 +51,9 @@ const ThreadRowProps = Schema.Struct({
   resolved: Schema.Boolean,
   userTurn: Schema.Boolean,
   status: Schema.NullOr(SaidPart),
-  resolvedAge: Schema.NullOr(AgeProps),
+  // How old the status is, beside it: when the thread was resolved, or since when the
+  // agent's On it has stood (`workflow.workflowSince`).
+  age: Schema.NullOr(AgeProps),
 });
 
 
@@ -124,8 +126,8 @@ const ThreadRowView =      (
   userTurn         ,
   statusText               ,
   statusVoice                         ,
-  resolvedAt               ,
-  resolvedAgo               ,
+  ageAt               ,
+  ageText               ,
   onEvent                                   ,
   combobox         ,
   selected         ,
@@ -159,9 +161,9 @@ const ThreadRowView =      (
             statusText !== null && statusVoice !== null
               ? voicedNodes(h, { text: statusText, voice: statusVoice })
               : null,
-            resolvedAt !== null && resolvedAgo !== null ? " " : null,
-            resolvedAt !== null && resolvedAgo !== null
-              ? PanelAge(h, { datetime: resolvedAt, text: resolvedAgo })
+            ageAt !== null && ageText !== null ? " " : null,
+            ageAt !== null && ageText !== null
+              ? PanelAge(h, { datetime: ageAt, text: ageText })
               : null,
           ),
       ),
@@ -264,8 +266,8 @@ export const threadsListView =      (
       row.userTurn,
       row.status?.text ?? null,
       row.status?.voice ?? null,
-      row.resolvedAge?.datetime ?? null,
-      row.resolvedAge?.text ?? null,
+      row.age?.datetime ?? null,
+      row.age?.text ?? null,
       onEvent,
       asOption,
       asOption && row.key === selectedKey,

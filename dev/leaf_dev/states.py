@@ -1425,12 +1425,9 @@ def card_reply_photo(page: Page) -> None:
     )
 
 
-def card_aging(page: Page) -> None:
-    """An open card follows the clock while its reply is being drafted."""
-    card_reply(page)
-    timestamp = page.locator(".lf-margin-preview time").first.get_attribute("datetime")
-    assert timestamp is not None
-    now = datetime.fromisoformat(timestamp) + timedelta(seconds=30)
+def clock_at(page: Page, now: datetime) -> None:
+    """Move the page's clock, the server's word on it included, to `now`, and wait for
+    the tick that redraws what follows it."""
 
     def aged_state(route):
         response = route.fetch()
@@ -1439,19 +1436,26 @@ def card_aging(page: Page) -> None:
         route.fulfill(response=response, json=state)
 
     page.route("**/api/state*", aged_state)
+    page.clock.set_fixed_time(now)
+    page.evaluate(f"""async () => {{
+      window.__lfStillTicked = false;
+      const {{ onClockTick }} = await {CHECK_API};
+      const stop = onClockTick(() => {{
+        stop();
+        window.__lfStillTicked = true;
+      }});
+    }}""")
+    page.wait_for_function("() => window.__lfStillTicked")
+    settle(page)
+
+
+def card_aging(page: Page) -> None:
+    """An open card follows the clock while its reply is being drafted."""
+    card_reply(page)
+    timestamp = page.locator(".lf-margin-preview time").first.get_attribute("datetime")
+    assert timestamp is not None
     for seconds in (30, 60):
-        now = datetime.fromisoformat(timestamp) + timedelta(seconds=seconds)
-        page.clock.set_fixed_time(now)
-        page.evaluate(f"""async () => {{
-          window.__lfStillTicked = false;
-          const {{ onClockTick }} = await {CHECK_API};
-          const stop = onClockTick(() => {{
-            stop();
-            window.__lfStillTicked = true;
-          }});
-        }}""")
-        page.wait_for_function("() => window.__lfStillTicked")
-        settle(page)
+        clock_at(page, datetime.fromisoformat(timestamp) + timedelta(seconds=seconds))
 
 
 def card_reply_large(page: Page) -> None:
@@ -1960,9 +1964,10 @@ def on_agent_running(page: Page) -> None:
         )
         return json.loads(made.stdout.strip().splitlines()[-1])["id"]
 
+    client = watched()
     fixing = todo("Fix the repeated option cards")
     todo("Check the rollout")
-    asked = PageClient(served.address).post(
+    asked = client.post(
         {
             "kind": "comment",
             "attempt": "stills-on-agent-running",
@@ -1985,8 +1990,91 @@ def on_agent_running(page: Page) -> None:
         "--text",
         "Cutting the install section",
     )
-    wait_until_ready(page, PageClient(served.address).state())
+    wait_until_ready(page, client.state())
     on_agent(page)
+
+
+# Wait leases a state holds for as long as this process runs, so its page reads held.
+_watching: list = []
+
+ASKED_README = "Can you tidy the README before the release?"
+
+
+def watched() -> PageClient:
+    """The served page, held by this process's wait lease. Only a page something holds
+    reads a start as standing (`activity.canonical_activity`), and the served page has
+    no session."""
+    from leaf.base.leases import take_wait_lease, waiter_lease_path
+
+    served = served_page.get()
+    lease_path = waiter_lease_path(served.directory, None)
+    assert lease_path is not None
+    lease = take_wait_lease(lease_path)
+    assert lease
+    _watching.append(lease)
+    return PageClient(served.address)
+
+
+def on_it_aged(page: Page) -> None:
+    """The page 40 minutes after the agent said it was on an item."""
+    clock_at(page, datetime.now().astimezone() + timedelta(minutes=40))
+
+
+def agent_on_a_comment(page: Page) -> None:
+    """A comment the user posts on a watched page, which the agent starts and then
+    restates, so its line is the agent's newest word."""
+    client = watched()
+    asked = client.post(
+        {"kind": "comment", "attempt": "stills-on-it-comment-1", "text": ASKED_README}
+    )
+    for line in ("Reading the README", "Cutting the install section"):
+        as_agent("task", "status", asked["id"], "running", "--text", line)
+    wait_until_ready(page, client.state(), through="state")
+
+
+def thread_on_it(page: Page) -> None:
+    """A comment the agent is on, opened from Threads 40 minutes after it last said so:
+    the agent's line under it says its newest word with its time, and the comment's On
+    it, beside that, says no age of its own."""
+    agent_on_a_comment(page)
+    choose_threads_in_panel(page)
+    go_to_threads(page)
+    page.locator(".lf-fp-thread", has_text=ASKED_README).click()
+    expect(page.locator(f"{panel_view('thread')} .lf-msg").first).to_be_visible()
+    on_it_aged(page)
+
+
+def thread_todo_on_it(page: Page) -> None:
+    """The agent's answer in a thread, which opened a to-do it has running and has since
+    restated, 40 minutes on: the to-do's line under the answer says the agent's newest
+    word, with its time."""
+    client = watched()
+    served = served_page.get()
+    replied = served.leaf(
+        "thread",
+        "reply",
+        str(served.directory),
+        "7b3e0a41",
+        "--text",
+        "Rerunning the stall test before the release.",
+        "--todo",
+        "Rerun the stall test",
+        "--running",
+        "Forcing 500 stalls on the patched build",
+    )
+    todo = json.loads(replied.stdout.strip().splitlines()[-1])["id"]
+    as_agent("task", "status", todo, "running", "--text", "Comparing the stall counts")
+    wait_until_ready(page, client.state(), through="state")
+    open_thread(page, "7b3e0a41")
+    on_it_aged(page)
+
+
+def threads_on_it(page: Page) -> None:
+    """Threads 40 minutes after the agent said it was on a comment: the thread's row
+    says On it with that age, as a resolved row gives when it was resolved."""
+    agent_on_a_comment(page)
+    go_to_threads(page)
+    on_it_aged(page)
 
 
 def threads_scrolled(page: Page) -> None:
@@ -3937,6 +4025,11 @@ STATES = (
         region=".lf-floating-panel",
     ),
     State("floating-thread", "ship-review", floating_thread, region=".lf-fp-opened"),
+    State("thread-on-it", "ship-review", thread_on_it, region=".lf-fp-opened"),
+    State(
+        "thread-todo-on-it", "ship-review", thread_todo_on_it, region=".lf-fp-opened"
+    ),
+    State("threads-on-it", "ship-review", threads_on_it, region=".lf-fp-opened"),
     State(
         "floating-thread-expanded",
         "ship-review",

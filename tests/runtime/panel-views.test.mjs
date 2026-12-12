@@ -408,7 +408,7 @@ const threadRow = (key, overrides = {}) => ({
   resolved: false,
   userTurn: false,
   status: null,
-  resolvedAge: null,
+  age: null,
   ...overrides,
 });
 
@@ -455,7 +455,7 @@ test("ThreadsList renders drafts, open threads, and folded resolved disclosure",
     threadRow("t-3", {
       resolved: true,
       status: { text: "Resolved", voice: "leaf" },
-      resolvedAge: { datetime: "2026-11-30T17:00:00.000Z", text: "5m" },
+      age: { datetime: "2026-11-30T17:00:00.000Z", text: "5m" },
     }),
   ];
 

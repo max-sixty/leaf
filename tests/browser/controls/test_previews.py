@@ -7,7 +7,7 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, declare_work, record_claim
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_layout import solid_png
@@ -497,6 +497,24 @@ def test_a_threads_row_says_its_thread(browser, serve):
         assert parts[0] == name, parts
         assert parts[1].startswith("Me · "), parts
         assert parts[-1] == "1 message", parts
+
+
+def test_a_threads_row_on_it_leaves_its_age_to_the_row(browser, serve):
+    """A row whose thread the agent is on ends in On it and its age, so the preview it
+    opens leaves both out of where the thread stands, rather than opening that line
+    with an age that says nothing of what it dates."""
+    url = serve(PANEL_PAGE)
+    asked = panel_comment(serve.page_dir, "Question on the lede?", {"section": "lede"})
+    record_claim(serve.page_dir, id="s")
+    declare_work(serve.page_dir, "Reading the lede", item=asked, session="s")
+    page = open_page(browser, url)
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+T")
+    row = page.locator(".lf-fp-thread[data-lf-key]").first
+    expect(row).to_be_focused()
+    expect(row).to_contain_text("On it")
+    parts = preview_parts(row, route="focus")
+    assert parts[-1] == "Reading the lede · 1 message", parts
 
 
 AGE_IN_PROSE = leaf_page(

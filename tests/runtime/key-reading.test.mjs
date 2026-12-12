@@ -186,6 +186,27 @@ test("Escape takes what stands over the user, then their own scopes, then what i
   assert.equal(closes(at([null]), [{ ...panel, stands: "around" }, shared]), null);
 });
 
+test("a step the browser answers takes Escape from Leaf, and is listed where it does", () => {
+  const dialog = around("dialog", [row("dismiss", ["Escape"], { does: "browser" })]);
+  /** @param {any} location */
+  const listed = (location) =>
+    read(location, [panel, dialog]).commands.map(
+      (/** @type {any} */ { at: { command }, keys, runs: can }) => [command, keys, can],
+    );
+  const inDialog = at([null, "dialog", "modal", "panel"]);
+  assert.equal(read(inDialog, [panel, dialog]).closes, null);
+  assert.deepEqual(listed(inDialog), [["dismiss", ["Escape"], false]]);
+  // A nearer step Leaf runs closes first, and the browser's isn't listed for Escape.
+  const inReply = at([null, "reply", "dialog", "modal", "panel"], TYPING);
+  assert.equal(read(inReply, [panel, dialog, reply]).closes?.command, "leave");
+  assert.deepEqual(
+    read(inReply, [panel, dialog, reply]).commands.map(
+      (/** @type {any} */ { at: { command } }) => command,
+    ),
+    ["leave"],
+  );
+});
+
 test("the list is what works here, each command once, innermost scope first", () => {
   const goTo = page(
     row("go", ["g"]),

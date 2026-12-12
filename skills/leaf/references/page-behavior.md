@@ -21,30 +21,23 @@ resetting module memory).
 
 ## A page script
 
-A page script is ordinary JavaScript over the page's DOM. It can listen, fill, add and
-change elements, draw on a canvas or in SVG, animate, and use a library. What it does stays
-on the page when a revision changes something else. A revision that changes only content
-doesn't run the script again, which is worth planning for:
+A page script is ordinary JavaScript, and can add to and change the page as on any web
+page.
 
-- **Where the script draws.** Give what it draws an element of its own that your markup
-  leaves empty, such as a `<tbody>` it fills. When a revision edits content the script has
-  also rewritten, the user can see a mix of the two, and when Leaf can't place the edit, the
-  page reloads.
-- **What the user can comment on.** Give each row or item the script draws an `id`, so that
-  a comment on it stays with it through redraws.
+Give what a script draws an element of its own that your markup leaves empty, such as a
+`<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
+can show a mix of the two after a revision. Give each row or item the script draws an `id`,
+so a comment on it stays with it through redraws.
 
 Two other forms suit a larger part:
 
-- **A custom element you define (`customElements.define`)** keeps the part's code together
-  and sets itself up wherever the tag stands, a revision that adds one included. Use any
-  hyphenated tag that doesn't start with `lf-` (for example `<spring-demo>`). Leaf sets the
-  markup you wrote inside it once and never changes it again, and the user can comment on
-  the words it draws outside a shadow root. When drawing runs asynchronously, dispatch a
-  `PendingTaskEvent` (`pending-task`) so readiness and static export wait for it.
-- **A page widget (`page/widgets/<tag>.js`)** is a component in Leaf's framework, for a part
-  that records the user's answer or follows a `data/` source. Declare its tag in
-  `page/registry.json` and export it as `extending-leaf.md`, "Widget components and
-  lifecycle", says.
+- **A custom element** (`customElements.define`, with any hyphenated tag that doesn't start
+  with `lf-`) keeps the part's code together, and Leaf leaves what is inside it alone. When
+  it draws asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and
+  static export wait for it.
+- **A page widget** (`page/widgets/<tag>.js`) is a component in Leaf's framework, for a part
+  that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
+  components and lifecycle").
 
 Leaf asks four things of page code:
 

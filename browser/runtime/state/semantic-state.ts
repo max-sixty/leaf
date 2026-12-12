@@ -3,7 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { type AtomRead, invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -16,8 +16,7 @@ import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) =>
-    documentRuntime.reportDefect(reason, "Presentation failed"),
+  reportFailure: (cause) => reportFault("Presentation failed", cause),
 });
 presentation.seal(presentation.begin());
 

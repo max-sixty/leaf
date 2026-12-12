@@ -1,6 +1,8 @@
 """Shared navigation browser-integration cases and readings."""
 
+import hashlib
 import json
+import re
 from contextlib import contextmanager
 
 from click.testing import CliRunner
@@ -151,9 +153,19 @@ OVER_WORDS = """(el, id) => {
 # the chip belongs is a relation rather than a pinned number. A compact row keeps its
 # binding badge before that opening; a titled card puts it after the opening in the trailing
 # header-state slot. Both keep it inside the cell and off the authored words.
+#
+# `first` is the chip's middle against the middle of the first rendered line of the
+# option's own words, which is where a card centres its digit: level with its title.
 INSIDE_ITS_OPTION = """el => {
     const option = el.closest('lf-option');
     const chip = el.getBoundingClientRect();
+    const walk = document.createTreeWalker(option, NodeFilter.SHOW_TEXT);
+    let text = walk.nextNode();
+    while (text && (!text.textContent.trim() || text.parentElement.closest('.lf-ui')))
+      text = walk.nextNode();
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    const line = range.getClientRects()[0];
     const opt = option.getBoundingClientRect();
     const s = getComputedStyle(option);
     const top = opt.y + parseFloat(s.borderTopWidth);
@@ -165,6 +177,7 @@ INSIDE_ITS_OPTION = """el => {
             width: opt.right - parseFloat(s.borderRightWidth) - left,
             y: chip.y - top, past: chip.bottom - bottom,
             level: (chip.y + chip.height / 2) - words,
+            first: (chip.y + chip.height / 2) - (line.y + line.height / 2),
             opens: parseFloat(s.paddingInlineStart)};
 }"""
 
@@ -1000,6 +1013,7 @@ DATA_PROJECTION_MODULE = """
 import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
 import { datumMarks, defineWidget, MarkHost, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
+import { valueDigest } from '/runtime/lib/digest.js';
 
 const tokens = new WeakMap();
 const tokenFor = (value) => {
@@ -1050,10 +1064,10 @@ const Feed = Html.component({
       .onMount(ShowFeed({ token }))
       .children(
         failed?.token === token && MarkHost(h, { props: { failure: { reason: failed.reason } } }),
-        ...rows.map(({ key, value: words }, index) =>
+        ...rows.map(({ key, value: words }) =>
           h.p
             .key(key)
-            .attrs(datumMarks(key, h.props.value?.origin ?? null, { place: [index, 'value'] }))
+            .attrs(datumMarks(key, h.props.value?.origin ? { source: h.props.value.origin.source, value: valueDigest(words) } : null))
             .children(
               words,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
@@ -1067,10 +1081,42 @@ export default defineWidget('lf-feed', Feed);
 """
 
 
-def source_revision(page_dir, source):
-    """The revision a reader of `source` receives now, as an anchor records it."""
+def _source_reading(page_dir, source):
     registry = read_page_registry(page_dir).registry
-    return data_model.read_data(page_dir, registry)["sources"][source]["revision"]
+    return data_model.read_data(page_dir, registry)["sources"][source]
+
+
+def source_revision(page_dir, source):
+    """The revision a reader of `source` receives now, as a comment on a datum with an
+    identity records it."""
+    return _source_reading(page_dir, source)["revision"]
+
+
+def value_digest(value):
+    """What a widget names a part of its data by (`runtime/lib/digest.js`)."""
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.md5(encoded.encode()).hexdigest()[:16]
+
+
+def patch_value(page_dir, source, datum=None):
+    """What a comment on `datum`, a line or file of the patch `source`, records the
+    patch holds now: the digest of its file's patch, or of the only file's."""
+    path = json.loads(datum)[0] if datum else None
+    value = _source_reading(page_dir, source)["value"]
+    if isinstance(value, dict):
+        [shown] = [
+            [file["patch"], file["before"]] if "before" in file else file["patch"]
+            for file in value["files"]
+            if path in (None, file["path"])
+        ]
+    else:
+        [shown] = [
+            section
+            for section in re.split(r"(?m)^(?=diff --git )", value)
+            if section.startswith("diff --git ")
+            and (path is None or section.split("\n", 1)[0].endswith(f" b/{path}"))
+        ]
+    return value_digest(shown)
 
 
 def data_projection_page(serve):

@@ -98,8 +98,8 @@ export function findDiffFile<
 export function findDiffLine<
   Line extends {
     side: string;
-    oldLine?: number | undefined;
-    newLine?: number | undefined;
+    oldLine?: number | null | undefined;
+    newLine?: number | null | undefined;
   },
 >(lines: readonly Line[], coordinate: DiffCoordinate | null) {
   if (!coordinate) return null;

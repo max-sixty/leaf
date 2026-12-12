@@ -971,8 +971,8 @@ def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):
 
 
 def test_a_widget_in_a_message_keeps_a_key_it_answers(browser, serve):
-    """A message's markup is a document its writer authored, though the panel showing
-    it stands outside `body`, so a widget there keeps a key its own listener answers
+    """A message's markup is a document its writer authored, though the panel shows
+    it in Leaf's chrome, so a widget there keeps a key its own listener answers
     and prevents, as it would on the page, and Leaf's command for the key doesn't act
     beside it. Where the key was aimed is read as it is pressed, so the widget keeps it
     even where its answer redraws the element the key was aimed at."""

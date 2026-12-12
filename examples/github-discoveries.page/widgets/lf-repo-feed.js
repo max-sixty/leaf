@@ -33,7 +33,7 @@ import {
   InputReading,
   Kept,
   WidgetOutput,
-  declare,
+  WidgetReveal,
   defineWidget,
   widgetProps,
   FetchFromConnection,
@@ -85,7 +85,7 @@ const Filters = { distance: Schema.String, topic: Schema.String };
 const ReadingChoice = Schema.Struct({ shown: Stories, pending: Reading });
 const RepoFeedMessage = UiSchema.TaggedEnum({
   ReadFeed: ReadingChoice.fields,
-  RequestedReveal: { key: Schema.String },
+  RequestedReveal: { id: Schema.Number, key: Schema.String },
   ChoseFilter: { field: Filter, value: Schema.String },
   ClickedRefresh: {},
   ClickedMore: {},
@@ -122,6 +122,8 @@ const RepoFeedModel = Schema.Struct({
   exhausted: Schema.Boolean,
   scan: Scan,
   opened: Schema.Array(Schema.String),
+  // The last trip Leaf made to a story here (`WidgetReveal`).
+  trip: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
   release: Schema.Number,
 });
 
@@ -139,6 +141,21 @@ const filtered = (value, { distance, topic }) =>
       (distance === "all" || item.distance === distance) &&
       (topic === "all" || item.topic === topic),
   ) ?? [];
+
+// What the last trip to a story came to: the story, once the cards the feed shows hold
+// it; nothing, where the feed holds no such story; or no answer yet.
+const tripShown = (model) => {
+  const { trip, reading, limit } = model;
+  if (!trip) return null;
+  const { id, key } = trip;
+  if (!reading.shown.value?.items.some((item) => item.id === key))
+    return { id, at: null };
+  return filtered(reading.shown.value, model)
+    .slice(0, limit)
+    .some((item) => item.id === key)
+    ? { id, at: key }
+    : null;
+};
 
 /** @type {Readonly<Record<string, string>>} */
 const EMPTY_AGES = Object.freeze({});
@@ -212,64 +229,6 @@ const HoldFeed = HoldReading(
       return !prefix.every((item, index) => item.id === incoming[index]?.id);
     },
   },
-);
-
-const PresentFeed = Mount.makeStream(
-  "PresentFeed",
-  {
-    args: {
-      shown: Reading,
-      visible: Schema.Array(Schema.String),
-      opened: Schema.Array(Schema.String),
-    },
-  },
-  (/** @type {HTMLElement} */ node, initial, changes) =>
-    Stream.callback(
-      (
-        /** @type {Queue.Queue<typeof RepoFeedMessage.Type, import("/vendor/effect-ui.js").Cause.Done>} */ queue,
-      ) =>
-        Effect.gen(function* () {
-          let current = initial;
-          /** @type {Map<string, PromiseWithResolvers<void>>} */
-          const reveals = new Map();
-          yield* Effect.addFinalizer(() =>
-            Effect.sync(() => {
-              for (const reveal of reveals.values()) reveal.resolve();
-            }),
-          );
-          declare(node, {
-            lfRevealDatum: (key) => {
-              if (
-                current.visible.includes(key) ||
-                !current.shown?.items.some((item) => item.id === key)
-              )
-                return null;
-              const pending = reveals.get(key);
-              if (pending) return pending.promise;
-              const reveal = Promise.withResolvers();
-              reveals.set(key, reveal);
-              Queue.offerUnsafe(queue, M.RequestedReveal({ key }));
-              return reveal.promise;
-            },
-          });
-
-          yield* Stream.runForEach(changes, (args) =>
-            Effect.sync(() => {
-              current = args;
-              const { shown, visible } = args;
-              for (const [key, reveal] of reveals) {
-                if (
-                  visible.includes(key) ||
-                  !shown?.items.some((item) => item.id === key)
-                ) {
-                  reveal.resolve();
-                  reveals.delete(key);
-                }
-              }
-            }),
-          );
-        }),
-    ),
 );
 
 const ObserveMore = Mount.makeStream(
@@ -431,6 +390,12 @@ export const RepoFeed = Html.component({
         stories: reading.shown.value,
       }),
     },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? M.RequestedReveal(trip) : undefined),
+      report: tripShown,
+    },
   },
 }).make({
   init: ($) =>
@@ -449,6 +414,7 @@ export const RepoFeed = Html.component({
       scan: initialScan,
       opened: [],
       release: 0,
+      trip: null,
     }),
   update: {
     ReadFeed: ($, { shown, pending }) => {
@@ -457,11 +423,14 @@ export const RepoFeed = Html.component({
         ? $
         : $.evolve({ reading: { shown, pending } });
     },
-    RequestedReveal: ($, { key }) => {
+    RequestedReveal: ($, { id, key }) => {
+      const trip = () => ({ id, key });
       const index =
         $.model.reading.shown.value?.items.findIndex((item) => item.id === key) ?? -1;
-      if (index < 0) return $;
+      if (index < 0 || tripShown({ ...$.model, trip: trip() }))
+        return $.evolve({ trip });
       const step = $.evolve({
+        trip,
         distance: "all",
         topic: "all",
         limit: Math.max($.model.limit, index + 1),
@@ -572,18 +541,7 @@ export const RepoFeed = Html.component({
             ),
           ),
         )
-        .children(
-          h.div
-            .style({ display: "contents" })
-            .onMount(
-              PresentFeed({
-                shown,
-                visible: visible.map((item) => item.id),
-                opened,
-              }),
-            )
-            .children(child),
-        );
+        .children(child);
     if (!shown)
       return content(
         h.p
@@ -592,9 +550,9 @@ export const RepoFeed = Html.component({
             "The stream is waiting for its first collection of repository changes.",
           ),
       );
-    const indices = new Map(shown.items.map((item, index) => [item.id, index]));
+    const known = new Set(shown.items.map((item) => item.id));
     const freshCount = pending
-      ? pending.items.filter((item) => !indices.has(item.id)).length
+      ? pending.items.filter((item) => !known.has(item.id)).length
       : 0;
     const expanded = new Set(opened);
     return content(
@@ -613,7 +571,6 @@ export const RepoFeed = Html.component({
                     card(
                       h,
                       item,
-                      indices.get(item.id),
                       expanded.has(item.id),
                       h.reads.ages[item.at],
                       Boolean(h.props.exhibit),
@@ -854,10 +811,10 @@ const externalLink = (h, href) =>
   h.a.attr("href", href).attr("target", "_blank").attr("rel", "noreferrer");
 
 /** @param {FeedView} h
- *  @param {number | undefined} index @param {boolean} opened
+ *  @param {boolean} opened
  *  @param {string | undefined} age @param {boolean} exhibit
  *  @param {import("/runtime/effect-widget.js").DataOrigin | null} origin */
-function card(h, item, index, opened, age, exhibit, origin) {
+function card(h, item, opened, age, exhibit, origin) {
   const project = item.kind === "project";
   const repository = `https://github.com/${item.repo}`;
   const mark = item.repo
@@ -878,7 +835,6 @@ function card(h, item, index, opened, age, exhibit, origin) {
       datumMarks(item.id, origin, {
         label: item.headline,
         identity: item.id,
-        place: index === undefined ? undefined : ["items", index],
       }),
     )
     .children(

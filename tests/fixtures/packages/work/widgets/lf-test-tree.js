@@ -29,7 +29,6 @@ const TestTree = Html.component({
       .attrs(
         datumMarks(id, h.props.value?.origin ?? null, {
           identity: present ? id : undefined,
-          place: present ? [id] : undefined,
         }),
       )
       .children(

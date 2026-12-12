@@ -25,7 +25,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
+import { pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -91,7 +91,7 @@ import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
 import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
-import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
+import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
@@ -162,7 +162,8 @@ async function boot() {
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-    if (!(await prepareDocument(initialDocument, layerClient))) return;
+    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
+      return;
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -314,13 +315,9 @@ async function boot() {
       marksSheet,
     ];
 
-    // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
-    // and form controls stand on first draw) and start preloading its widget modules.
+    // Publish the initial page before `mountDocument` draws it into `<body>` (so `#fragment`
+    // targets and form controls stand on first draw) and start preloading its widget modules.
     warmWidgetModules(initialDocument.fragment);
-    documentRuntime.registry.set(
-      pageBodyAttributesAtom,
-      sourceAttributes(initialDocument.source),
-    );
     documentRuntime.registry.set(
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),
@@ -336,7 +333,7 @@ async function boot() {
         fabBar,
         chromeForeground,
       );
-      // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
+      // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
       const {
@@ -586,7 +583,7 @@ async function boot() {
         }),
         offlineInteractive
           ? Promise.resolve()
-          : loadIcon().catch((error) =>
+          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
               layerClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);

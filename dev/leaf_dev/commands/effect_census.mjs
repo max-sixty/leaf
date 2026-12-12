@@ -743,11 +743,6 @@ for (const file of modules) {
         ? canonical(node.callee)
         : null;
     const receiver = member ? node.callee.object : null;
-    const runtime =
-      receiver &&
-      (canonical(receiver) === "documentRuntime" ||
-        (receiver.type === "CallExpression" &&
-          canonical(receiver.callee) === "documentRuntimeFor"));
     if (name === "mountChrome") add("chrome-root", node);
     else if (
       DRAW_WAITS.has(name) ||
@@ -757,8 +752,7 @@ for (const file of modules) {
       add("draw-wait", node);
     else if (
       canonical(node.callee) === "Scope.makeUnsafe" ||
-      RUNS.test(canonical(node.callee)) ||
-      (runtime && (name === "fork" || name === "makeHandle"))
+      RUNS.test(canonical(node.callee))
     )
       add("hand-runtime", node);
     else if (

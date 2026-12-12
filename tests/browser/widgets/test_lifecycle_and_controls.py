@@ -3,13 +3,15 @@ offers."""
 
 import pytest
 from playwright.sync_api import expect
-from render_cases_interaction import CHIP_PAGE
+from render_cases_interaction import CHIP_PAGE, live_url
 from render_harness import (
     consume_browser_errors,
     hold_routes,
     holding,
     leaf_page,
     open_page,
+    panel_field,
+    told,
 )
 
 from leaf.source.render_checks import wait_until_ready
@@ -214,11 +216,10 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
     browser, serve
 ):
     """A failed widget shows its authored words, link, field and code block for as long
-    as the failure lasts, readable and announced, and its link usable, but nothing in it
-    takes input that the widget's recovery would throw away: not its loose words or its
-    alert where the page around it is editable, its field, a box or code block its
-    author made editable, a field inside a code block, nor anything drawn where Leaf
-    can't see inside: a custom element, a shadow root or a frame."""
+    as the failure lasts, readable and announced, and its link usable, but none of it
+    takes typing: not its loose words or its alert where the page around it is editable,
+    its field, a box or code block its author made editable, nor a frame, whose words its
+    recovery would lose."""
     url = serve(
         leaf_page(
             "Failed widget",
@@ -228,17 +229,8 @@ def test_a_failed_widget_s_authored_words_stay_usable_and_take_no_typing(
             "<textarea>notes</textarea>"
             '<div class="box" contenteditable="true">box words</div>'
             '<pre class="editable" contenteditable="true">pre words</pre>'
-            '<pre class="holding">code <input value="in pre"></pre>'
-            '<x-panel><input value="opaque"></x-panel>'
-            "<x-shadowed></x-shadowed>"
-            '<div class="declared"><template shadowrootmode="open">'
-            '<input value="declared"></template></div>'
             '<iframe srcdoc="<input value=framed>"></iframe>'
-            '</lf-broken-view></div><h2 id="evidence">Evidence</h2>'
-            "<script>customElements.define('x-shadowed', class extends HTMLElement {"
-            " connectedCallback() { if (!this.shadowRoot)"
-            " this.attachShadow({ mode: 'open' }).innerHTML ="
-            " '<input value=\"shadowed\">'; } });</script>",
+            '</lf-broken-view></div><h2 id="evidence">Evidence</h2>',
         ),
         layer_registry={
             "lf-broken-view": {
@@ -302,15 +294,10 @@ export default defineWidget('lf-broken-view', BrokenView);
     # The fields as the browser draws them, wherever they stand.
     fields = """el => [
       el.querySelector('textarea'),
-      el.querySelector('pre.holding input'),
-      el.querySelector('x-panel input'),
-      el.querySelector('x-shadowed').shadowRoot.querySelector('input'),
-      el.querySelector('.declared').shadowRoot.querySelector('input'),
       el.querySelector('iframe').contentDocument.querySelector('input'),
     ]"""
-    page.wait_for_function("document.querySelector('x-shadowed').shadowRoot")
     values = broken.evaluate(f"el => ({fields})(el).map((field) => field.value)")
-    assert values == ["notes", "in pre", "opaque", "shadowed", "declared", "framed"]
+    assert values == ["notes", "framed"]
     for index in range(len(values)):
         box = broken.evaluate(
             f"""el => {{
@@ -330,6 +317,101 @@ export default defineWidget('lf-broken-view', BrokenView);
     )
     broken.get_by_role("link", name="evidence").click()
     assert page.evaluate("location.hash") == "#evidence"
+
+
+def test_words_typed_in_a_widget_outlast_its_failure_and_its_recovery(browser, serve):
+    """Words typed in the fields and boxes an author put in a widget survive the widget
+    failing and recovering, whatever drew their field: those in a field with an id stay in
+    that field through both, and the others join the page's own draft, once."""
+    source = leaf_page(
+        "Trip",
+        '<h1>Trip</h1><lf-trip-view id="trip" mode="whole">'
+        '<p><label>City <input id="city" autocomplete="off"></label></p>'
+        '<p><label>Stay <input autocomplete="off"></label></p>'
+        '<pre>code <input aria-label="Code" autocomplete="off"></pre>'
+        '<div class="declared"><template shadowrootmode="open">'
+        '<input aria-label="Shade" autocomplete="off"></template></div>'
+        '<div class="scripted"></div>'
+        "</lf-trip-view>",
+    )
+    url = serve(
+        source,
+        layer_registry={
+            "lf-trip-view": {
+                "description": "A view that draws its children unless told to fail.",
+                "attributes": {
+                    "properties": {"mode": {"type": "string"}},
+                    "required": ["id"],
+                },
+                "content": "markup",
+            }
+        },
+        layer_widgets={
+            "lf-trip-view.js": """
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+const TripView = Html.component({
+  name: 'TripView',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    if (h.props.attrs.mode === 'broken') throw new Error('cannot draw the trip');
+    return h.div.children(drawSource(h, h.props.children ?? []));
+  },
+});
+export default defineWidget('lf-trip-view', TripView);
+"""
+        },
+    )
+    page = open_page(browser, live_url(url))
+    trip = page.locator("#trip")
+    draft = panel_field(page)
+
+    def turn(mode):
+        (serve.page_dir / "index.html").write_text(
+            source.replace('mode="whole"', f'mode="{mode}"')
+        )
+        told(page)
+
+    def write_in(field, words):
+        field.click()
+        page.keyboard.type(words)
+        page.evaluate("document.activeElement.blur()")
+
+    write_in(page.get_by_label("City"), "Paris")
+    write_in(page.get_by_label("Stay"), "two nights")
+    turn("broken")
+    expect(trip).to_have_attribute("data-lf-failed", "")
+    expect(page.get_by_label("City")).to_have_value("Paris")
+    expect(draft).to_have_js_property("value", "Stay: two nights")
+
+    # What a failure view doesn't switch off: a field in a code block, one in a shadow
+    # root, and a box a page script adds.
+    trip.locator(".scripted").evaluate(
+        "el => { const box = document.createElement('div');"
+        " box.contentEditable = 'true'; box.ariaLabel = 'Notes'; box.style.height = '2em';"
+        " el.append(box); }"
+    )
+    write_in(page.get_by_label("Code"), "print")
+    write_in(page.get_by_label("Shade"), "awning")
+    write_in(page.get_by_label("Notes"), "bring maps")
+    turn("whole")
+    expect(trip).to_have_attribute("data-lf-rendered", "")
+    expect(page.get_by_label("City")).to_have_value("Paris")
+    expect(page.get_by_label("City")).to_be_enabled()
+    for label in ("Stay", "Code", "Shade"):
+        expect(page.get_by_label(label)).to_have_value("")
+    expect(draft).to_have_js_property(
+        "value",
+        "Stay: two nights\n\nCode: print\n\nShade: awning\n\nNotes: bring maps",
+    )
+    # The draft holds words after their field's label, where the words watch doesn't follow
+    # them.
+    consume_browser_errors(page, "cannot draw the trip", {"code": "words-left-screen"})
 
 
 def open_failed_note(browser, serve, authored):

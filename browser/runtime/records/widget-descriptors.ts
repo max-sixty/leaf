@@ -12,6 +12,7 @@
 import { runtime } from "../state/context.js";
 import { declaredElements, exhibits } from "../state/registry.js";
 import { isElementName } from "../state/registry-contract.js";
+import { inPage } from "../readings/passages.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
@@ -80,7 +81,7 @@ export const drawDescriptors = (descriptors: ReadonlyMap<string, WidgetDescripto
  *  which its state follows, stays; that adopted one where no page tree draws the element. */
 export function drawnDescriptor(owner: Element) {
   const staged = owner.id ? drawn.get(owner.id) : undefined;
-  return staged && staged.tag === owner.localName && document.body.contains(owner)
+  return staged && staged.tag === owner.localName && inPage(owner)
     ? staged
     : widgetDescriptorFor({ id: owner.id, tag: owner.localName });
 }

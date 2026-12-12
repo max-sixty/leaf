@@ -19,6 +19,7 @@ import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { valueDigest } from "../lib/digest.js";
 import { runtime } from "../state/context.js";
 import {
   inputBinding,
@@ -119,8 +120,10 @@ export function awaitsDataAttrs(
 
 /** What an input reads, and what a widget receives under the input's property: the
  *  value, `null` where there is none, and where it came from (`DataOrigin`), `null`
- *  where no source or output supplied it. One reading is one object, so a widget can
- *  compare readings as themselves. */
+ *  where no page source supplied it: the source, the revision of it that was read, and
+ *  `value`, which names the value the reading holds whatever else in the source moves
+ *  (lib/digest.js). One reading is one object, so a widget can compare readings as
+ *  themselves. */
 
 
 
@@ -128,11 +131,8 @@ export function awaitsDataAttrs(
 
 
 
-/** The reading of an input no source or output supplies. */
+/** The reading of an input nothing supplies. */
 export const NO_READING               = immutable({ value: null, origin: null });
-
-// The place a binding names, as an origin carries it.
-const at = (path          ) => (path.length > 0 ? { path } : {});
 
 const valueAt = (value         , path          ) => {
   let at = value;
@@ -143,26 +143,18 @@ const valueAt = (value         , path          ) => {
   return at ?? null;
 };
 
-// A source's revision names its value, so readings of one revision hold equal values,
-// and a reading from a source equals none from a source that holds no value.
-const sameReading = (a               , b               ) => {
-  if (!AsyncResult.isSuccess(a) || !AsyncResult.isSuccess(b)) return Equal.equals(a, b);
-  const [was, now] = [a.value.origin, b.value.origin];
-  return (
-    a.waiting === b.waiting &&
-    (was === null || now === null
-      ? was === now
-      : "revision" in was &&
-        "revision" in now &&
-        (was.revision === now.revision || Equal.equals(a.value.value, b.value.value)))
-  );
-};
+// Two readings of one place in a source are one where they hold the same value, and a
+// reading from a source equals none from a source that holds no value.
+const sameReading = (a               , b               ) =>
+  AsyncResult.isSuccess(a) && AsyncResult.isSuccess(b)
+    ? a.waiting === b.waiting && a.value.origin?.value === b.value.origin?.value
+    : Equal.equals(a, b);
 
 // The reading of one place in a page source, shared by every input that names it. It
 // derives in one step from the delivered data, so a delivery reaches each place once.
-// A delivery that leaves the place's value as it was keeps its reading and its
-// revision, so the widgets reading it draw nothing and the comments on what they drew
-// stay placed (`resolveAnchor` compares the revision a comment names). It
+// A delivery that leaves the place's value as it was keeps its reading, so the widgets
+// reading it draw nothing. The server's revision of a source names the source's whole
+// value; a narrower place takes a digest of its own. It
 // waits until the page has read its data, and a source that fails, by its own error
 // or by holding another contract, keeps the last reading as the failure's previous
 // success. The delivered data is already frozen (`base/snapshot.ts`).
@@ -180,10 +172,16 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
       return reading.error === undefined
         ? Effect.succeed(NO_READING)
         : failed(`data source ${source}: ${reading.error}`);
+    const { revision } = reading;
+    const value = valueAt(reading.value, path);
     return Effect.succeed(
       immutable({
-        value: valueAt(reading.value, path),
-        origin: { source, contract, revision: reading.revision, ...at(path) },
+        value,
+        origin: {
+          source,
+          revision,
+          value: path.length === 0 ? revision : valueDigest(value),
+        },
       }),
     );
   }).pipe(Atom.withEquality(sameReading)),
@@ -231,7 +229,7 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
         );
       }
       read = value;
-      copied = immutable({ value: copy, origin: { derived: [{ widget }] } });
+      copied = immutable({ value: copy, origin: null });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
@@ -241,9 +239,9 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
 const outputPlaceAtom = Atom.family(
   ({ path, ...output }                                         ) =>
     Atom.map(outputAtom(output), (result) =>
-      AsyncResult.map(result, ({ value, origin }) => ({
+      AsyncResult.map(result, ({ value }) => ({
         value: valueAt(value, path),
-        origin: origin && { ...origin, ...at(path) },
+        origin: null,
       })),
     ).pipe(Atom.withEquality(Equal.equals)),
 );

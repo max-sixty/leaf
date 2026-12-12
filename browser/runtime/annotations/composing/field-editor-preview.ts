@@ -12,7 +12,7 @@
  * item holding it and the item's bullet inside the quote. Each quote and list item is a
  * ranked `BlockWrapper` box instead.
  */
-import { indentColumns } from "../../readings/code-lines.js";
+import { indentColumns } from "../../lib/syntax-tokens.js";
 import {
   formulaElement,
   formulasReady,

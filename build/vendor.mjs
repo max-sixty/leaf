@@ -148,13 +148,9 @@ const codemirrorAdaptations = (fullViewport = false) => [
   // the page stays still under every editor in Leaf's chrome, each of which stands
   // in one. A fixed box whose containing block is an ancestor, as a transform or
   // paint containment makes one, has that ancestor for its `offsetParent` and
-  // moves with that ancestor's scrollers, so the walk passes it. Walking on from
-  // the chrome, which stands after `body` (runtime/base/chrome.js), the walk would reach
-  // the root, whose own box moves up as the page scrolls: a press whose pointer
-  // drifted a pixel would read the pointer as far below that box and scroll the
-  // page to its end. Ending the walk at the root would give these editors the
-  // window, which a drag at the window's foot would scroll, and which the measure
-  // would scroll by the height a draft gives up at the page's end.
+  // moves with that ancestor's scrollers, so the walk passes it. Walking on, it would
+  // give these editors the window, which a drag at the window's foot would scroll, and
+  // which the measure would scroll by the height a draft gives up at the page's end.
   // CodeMirror 6.44.2.
   {
     file: /@codemirror\/view\/dist\/index\.js$/,

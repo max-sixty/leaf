@@ -145,6 +145,12 @@ lifetime.abort();
 frame.remove();
 ```
 
+To style a preview from the embedding widget, call
+`host.setAppearance({ attributes, properties })` as soon as the host arrives, before
+awaiting `host.ready`. The two maps set attributes and CSS custom properties on the
+child document's root, including after Reset. Each call replaces the previous set.
+Pass `undefined` to clear it.
+
 The host gives the frame the sample's height, and holds a resize the user didn't ask
 for while it would move what they are reading, so set no height on the frame. The
 source uses the layer the parent's revision selects and its captured files. Leaf checks it as an ordinary

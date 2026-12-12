@@ -49,11 +49,7 @@ import {
   coreServicesLayer,
   mountDocument,
 } from "/runtime/document-root.js";
-import {
-  pageBodyAttributesAtom,
-  pageSourceAtom,
-  sealed,
-} from "/runtime/state/page-source.js";
+import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
@@ -767,14 +763,15 @@ test("a gesture's Commands run in the task that handles it", async (t) => {
   assert.deepEqual(events, ["command-sync", "after-click", "command-yielded"]);
 });
 
-test("mountDocument replaces parsed body, binds document context, and wires ReportAboutError to Errors", async (t) => {
+test("mountDocument draws the page and then the chrome into the parsed body, binds document context, and wires ReportAboutError to Errors", async (t) => {
   let closeDocument = () => Promise.resolve();
   t.after(() => closeDocument());
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-  const staleBody = document.body;
-  staleBody.innerHTML = "<p>Stale pre-upgrade body</p>";
-  documentRuntime.registry.set(pageBodyAttributesAtom, { "data-page-body": "live" });
+  const { body } = document;
+  body.innerHTML = '\n<template id="lf-source"><p>Page source</p></template>\n';
+  body.setAttribute("data-page-body", "live");
+  t.after(() => body.removeAttribute("data-page-body"));
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Rendered body"] }),
   ]);
@@ -794,10 +791,12 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   );
   closeDocument = await mountDocument(rootLayer);
 
-  assert.equal(staleBody.isConnected, false);
-  assert.equal(document.body.getAttribute("data-page-body"), "live");
-  assert.match(document.body.textContent ?? "", /Rendered body/);
-  assert.ok(document.documentElement.querySelector(":scope > .lf-chrome"));
+  assert.equal(document.body, body);
+  assert.equal(body.getAttribute("data-page-body"), "live");
+  const [drawn, chrome, ...rest] = body.childNodes;
+  assert.equal(drawn?.textContent, "Rendered body");
+  assert.ok(chrome instanceof Element && chrome.matches("div.lf-chrome"));
+  assert.deepEqual(rest, []);
 
   const errors = getService(Errors);
   const raised = errors.raiseError("composition error");
@@ -839,21 +838,17 @@ test("mountDocument replaces parsed body, binds document context, and wires Repo
   getService(Errors).dismissErrors();
 });
 
-test("mountDocument acquires async DevTools in the mounting Effect environment and awaits it before removing parsed body", async (t) => {
+test("mountDocument acquires async DevTools in the mounting Effect environment and awaits it before drawing over the parsed page", async (t) => {
   let closeDocument = () => Promise.resolve();
   /** @type {unknown} */
   let pendingMount;
   t.after(async () => {
     if (typeof pendingMount === "function") await pendingMount();
     await closeDocument();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  staleBody.innerHTML = "<p>Stale pre-upgrade body</p>";
-  documentRuntime.registry.set(pageBodyAttributesAtom, { "data-page-body": "live" });
+  document.body.innerHTML = '<p id="parsed">Parsed page</p>';
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Rendered body"] }),
   ]);
@@ -921,8 +916,8 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     return mountDocument(rootLayer, scope, memoMap);
   })();
   await Promise.resolve();
-  // While DevTools iframe load is pending, the parsed body stays connected so the iframe stays live.
-  assert.equal(staleBody.isConnected, true);
+  // While the DevTools iframe loads, the parsed page stands.
+  assert.ok(document.getElementById("parsed"));
   assert.ok(
     frame?.isConnected,
     "DevTools iframe appends into live body while awaiting load",
@@ -931,7 +926,7 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   frameLoaded.resolve();
   closeDocument = await pendingMount;
 
-  assert.equal(staleBody.isConnected, false);
+  assert.equal(document.getElementById("parsed"), null);
   assert.equal(
     document.documentElement.querySelector(":scope > iframe[data-effect-ui-devtools]"),
     frame,
@@ -975,13 +970,9 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   let closeDocument = () => Promise.resolve();
   t.after(async () => {
     await closeDocument();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  documentRuntime.registry.set(pageBodyAttributesAtom, {});
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
@@ -1117,7 +1108,6 @@ test("deferred document-entry work rejects after root close without creating an 
   t.after(async () => {
     await closeB();
     await closeA();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   const fetchedUrls = [];
@@ -1134,9 +1124,6 @@ test("deferred document-entry work rejects after root close without creating an 
   t.after(() => canonical.remove());
 
   const resetBody = () => {
-    const staleBody = document.body ?? document.createElement("body");
-    if (!staleBody.isConnected) document.documentElement.append(staleBody);
-    documentRuntime.registry.set(pageBodyAttributesAtom, {});
     documentRuntime.registry.set(pageSourceAtom, [
       sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
     ]);
@@ -1218,7 +1205,6 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   let closeDocument = () => Promise.resolve();
   t.after(async () => {
     await closeDocument();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   const logged = [];
@@ -1238,9 +1224,6 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  documentRuntime.registry.set(pageBodyAttributesAtom, {});
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
@@ -1276,7 +1259,6 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   const reportedLine = await reportedError.promise;
   assert.equal(seenErrors.length, 1);
   assert.match(seenErrors[0].message, /devtools init failed/);
-  assert.equal(staleBody.isConnected, false);
   assert.match(document.body.textContent ?? "", /Body/);
   assert.equal(typeof getService(LayerClient).reportPageError, "function");
   assert.match(
@@ -1289,13 +1271,9 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
   let closeDocument = () => Promise.resolve();
   t.after(async () => {
     await closeDocument();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  documentRuntime.registry.set(pageBodyAttributesAtom, {});
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
@@ -1377,7 +1355,6 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   t.after(async () => {
     await closeB();
     await Effect.runPromise(Scope.close(scopeA, Exit.void)).catch(() => {});
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
@@ -1390,9 +1367,6 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   t.after(() => canonical.remove());
 
   const resetBody = () => {
-    const staleBody = document.body ?? document.createElement("body");
-    if (!staleBody.isConnected) document.documentElement.append(staleBody);
-    documentRuntime.registry.set(pageBodyAttributesAtom, {});
     documentRuntime.registry.set(pageSourceAtom, [
       sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
     ]);
@@ -1460,7 +1434,6 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   t.after(async () => {
     releaseFinalizer.resolve();
     await closeA();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   const fetchedUrls = [];
@@ -1476,9 +1449,6 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  documentRuntime.registry.set(pageBodyAttributesAtom, {});
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
@@ -1556,7 +1526,6 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
     await closeDocument();
     chromeForeground.replaceChildren();
     chromeRoot.replaceChildren();
-    if (!document.body) document.documentElement.append(document.createElement("body"));
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
@@ -1568,9 +1537,6 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
   document.head.append(canonical);
   t.after(() => canonical.remove());
 
-  const staleBody = document.body ?? document.createElement("body");
-  if (!staleBody.isConnected) document.documentElement.append(staleBody);
-  documentRuntime.registry.set(pageBodyAttributesAtom, {});
   documentRuntime.registry.set(pageSourceAtom, [
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);

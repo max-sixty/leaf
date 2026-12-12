@@ -16,7 +16,7 @@
      `unfolded` Set on change, advancing `openingId` iff the top route key changes, and
      resetting opening-scoped fields when `openingId` advances.
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
-     inside `documentRuntimeFor(doc).registry` (so `documentRuntime.close()` resets it
+     inside `documentRuntimeFor(doc).registry` (so resetting the registry resets it
      cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";

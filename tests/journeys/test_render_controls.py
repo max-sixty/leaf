@@ -317,7 +317,6 @@ RING_CASES = (
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
-                ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
                 ("main p[data-lf-marked]", "[data-lf-mark]"),
@@ -2389,7 +2388,7 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
 
     # A failed presentation is retired too; Reset can then start a healthy child. The
     # child's page script declares the failure, and page scripts run as the child's
-    # startup ends (records/leaf-root.js, `runPageScripts`), so its report can land
+    # startup ends (records/leaf-root.js, `runHeadScripts`), so its report can land
     # once `ready` has resolved: the owner follows `ready` through `loading`, as the
     # widget does.
     page.route(re.compile(r"/api/samples/[^/]+/$"), fail_sample_startup)

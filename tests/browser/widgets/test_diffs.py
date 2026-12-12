@@ -147,8 +147,8 @@ def _patch_file(path, start, lines):
 FIRST_PAINT_PAGE = leaf_page(
     "Diff first paint",
     "<h1>Diffs</h1>"
-    # Code scrolls: a hunk below the first line draws a separator, and four-digit line
-    # numbers widen the gutter.
+    # A hunk below the first line draws a separator, and four-digit line numbers widen
+    # the gutter.
     + '<lf-diff id="code"><pre>'
     + _patch_file("src/app.py", 1200, ["x = 1", "y = 2"])
     + _patch_file("src/util.py", 1, ["z = 3"])
@@ -188,7 +188,7 @@ FIRST_PAINT_PAGE = leaf_page(
     + '<lf-diff id="file-view" view="file" collapsed><pre>'
     + _patch_file("docs/first.md", 1, ["The first file remains readable. " * 12])
     + "diff --git a/later.txt b/later.txt\nold mode 100644\nnew mode 100755\n"
-    + '</pre></lf-diff><lf-diff id="relative-font" style="--lf-code-size:1em" overflow="wrap"><pre>'
+    + '</pre></lf-diff><lf-diff id="relative-font" style="--lf-code-size:1em"><pre>'
     + _patch_file(
         "docs/font.md", 1, ["A wrapped row uses its inherited code font. " * 12]
     )
@@ -259,14 +259,18 @@ def test_an_inline_patch_stays_readable_until_its_drawing_arrives(
     assert sizes["relative"] == sizes["text"] != sizes["theme"], sizes
 
 
-def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve):
+def test_diff_wraps_long_lines_under_their_indent_unless_told_to_scroll(browser, serve):
+    """A code file's long lines draw whole and wrap inside the diff, as every file's
+    do, and the rows after a line's first hang two characters past the line's own
+    indent, as an lf-code block's do. `overflow="scroll"` keeps each line on one row
+    and scrolls the file sideways instead."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
-    paragraph = "A changed paragraph should stay within the reader's width. " * 20
+    line = "    " + "A changed line should stay within the reader's width. " * 20
 
     def patch(path):
         return (
             f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
-            f"@@ -1 +1 @@\n-old\n+{paragraph}\n"
+            f"@@ -1 +1 @@\n-old\n+{line}\n"
         )
 
     page = open_page(
@@ -277,11 +281,8 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
                 "".join(
                     f'<lf-diff id="{name}"{attribute}><pre>{patch(path)}</pre></lf-diff>'
                     for name, path, attribute in (
-                        ("prose", "README.md", ""),
-                        ("plain-text", "notes.txt", ""),
                         ("code", "src/app.py", ""),
-                        ("forced-wrap", "src/long.py", ' overflow="wrap"'),
-                        ("forced-scroll", "notes.md", ' overflow="scroll"'),
+                        ("scroll", "src/app.py", ' overflow="scroll"'),
                     )
                 ),
             )
@@ -289,28 +290,44 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
     )
     resized(page, 800, 900)
     page.wait_for_function(
-        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 5"
+        "() => document.querySelectorAll('lf-diff[data-lf-rendered]').length === 2"
     )
     added = page.evaluate("""() => [...document.querySelectorAll('lf-diff')].map(
       diff => diff.querySelector('[data-line][data-line-type="change-addition"]')
         .textContent)""")
-    assert added == [paragraph] * 5, [len(line) for line in added]
+    assert added == [line] * 2, [len(text) for text in added]
     modes = page.evaluate("""() => Object.fromEntries(
       [...document.querySelectorAll('lf-diff')].map(diff => {
         const code = diff.querySelector('code[data-code]');
         return [diff.id, code.scrollWidth > code.clientWidth + 1];
       })
     )""")
-    assert modes == {
-        "prose": False,
-        "plain-text": False,
-        "code": True,
-        "forced-wrap": False,
-        "forced-scroll": True,
-    }, modes
+    assert modes == {"code": False, "scroll": True}, modes
+    # Each row's first painted glyph, in characters from the line's first.
+    rows = page.locator('#code [data-line][data-line-type="change-addition"]').evaluate("""(line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const starts = new Map();
+      for (const r of range.getClientRects()) {
+        if (!r.width || !r.height) continue;
+        const top = Math.round(r.top);
+        starts.set(top, Math.min(starts.get(top) ?? Infinity, r.left));
+      }
+      const glyph = document.createRange();
+      const text = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
+      glyph.setStart(text, 0);
+      glyph.setEnd(text, 1);
+      const ch = glyph.getBoundingClientRect().width;
+      const lefts = [...starts].sort(([a], [b]) => a - b).map(([, left]) => left);
+      return lefts.map((left) => Math.round((left - lefts[0]) / ch));
+    }""")
+    # The line's four leading spaces are text, so its first row starts at the code's
+    # edge, and the rows after it six characters in.
+    assert rows[0] == 0 and len(rows) > 1, rows
+    assert set(rows[1:]) == {6}, rows
     for medium in ("screen", "print"):
         page.emulate_media(media=medium)
-        alignment = page.locator("#prose .lf-diff-line-comment").evaluate_all(
+        alignment = page.locator("#code .lf-diff-line-comment").evaluate_all(
             """buttons => buttons.map(button => {
               const source = button.nextElementSibling;
               // The number's ink: its cells' text, not their line-high boxes.
@@ -334,9 +351,9 @@ def test_diff_draws_long_lines_whole_and_wraps_prose_unless_told(browser, serve)
             for row in alignment
         ), (medium, alignment)
     page.emulate_media(media="screen")
-    prose_line = page.locator('lf-diff#prose [data-lf-datum=\'["README.md","new",1]\']')
-    prose_line.hover()
-    page.locator("lf-diff#prose .lf-diff-line-comment").last.click()
+    code_line = page.locator('lf-diff#code [data-lf-datum=\'["src/app.py","new",1]\']')
+    code_line.hover()
+    page.locator("lf-diff#code .lf-diff-line-comment").last.click()
     expect(page.locator(".lf-composer")).to_be_visible()
 
 
@@ -784,8 +801,8 @@ def two_diff_page(serve):
     page."""
     return serve(
         LONG_LINE_DIFF_PAGE.replace(
-            '<lf-diff id="patch" source="review-patch"></lf-diff>',
-            '<lf-diff id="patch" source="review-patch"></lf-diff>'
+            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>',
+            '<lf-diff id="patch" source="review-patch" overflow="scroll"></lf-diff>'
             '<lf-diff id="manifest-patch" source="review-manifest"></lf-diff>',
         )
     )
@@ -1936,7 +1953,7 @@ def test_horizontal_wheel_reaches_the_diff_reader(
         "<h1>Review</h1>"
         + "".join(
             f'<div id="reader-{host}" class="reader">'
-            f'<lf-diff id="patch-{host}"><pre>{patch}</pre></lf-diff></div>'
+            f'<lf-diff id="patch-{host}" overflow="scroll"><pre>{patch}</pre></lf-diff></div>'
             for host in hosts
         ),
         head="<style>.reader { width: 500px; overflow: auto; }"
@@ -2326,9 +2343,9 @@ def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, 
     expect(note).to_be_visible()
 
 
-def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
-    """Revealing lines in two gaps of one hydrated file in the same task, as Leaf does
-    for threads there, draws both lines and settles both reveals."""
+def test_trips_to_lines_in_two_gaps_draw_each_line(browser, serve):
+    """A trip to a line in each of two gaps of one hydrated file draws the line and
+    answers with it, the second keeping what the first expanded."""
     before = "".join(f"line_{n} = {n}\n" for n in range(1, 66))
 
     def hunk(at):
@@ -2357,27 +2374,20 @@ def test_two_reveals_in_one_task_draw_both_hidden_lines(browser, serve):
     )
     page = open_page(browser, url)
     expect(page.locator("#patch [data-separator]").first).to_be_attached()
-    # Each reveal waits on its line, and the line stands as its promise settles.
-    page.evaluate(
-        """() => {
+    # Each trip to a line hidden in a gap waits on the line, which stands as the diff
+    # answers with it.
+    assert page.evaluate(
+        """async () => {
+          const { askWidget } = await window.__lfCheckApi();
           const diff = document.querySelector('#patch');
-          const keys = ['["app.py","both",2,2]', '["app.py","both",40,40]'];
-          window.revealed = [];
-          for (const key of keys) {
-            const waits = diff.lfRevealDatum(key);
-            if (typeof waits?.then !== 'function') window.revealed.push([key, 'no wait']);
-            else
-              waits.then(() =>
-                window.revealed.push([
-                  key,
-                  Boolean(diff.querySelector(`[data-lf-datum='${key}']`)),
-                ]),
-              );
+          const revealed = [];
+          for (const key of ['["app.py","both",2,2]', '["app.py","both",40,40]']) {
+            const at = await askWidget({ id: 'patch', scope: { kind: 'page' } }, key);
+            revealed.push([at, Boolean(diff.querySelector(`[data-lf-datum='${key}']`))]);
           }
+          return revealed;
         }"""
-    )
-    page.wait_for_function("() => window.revealed.length === 2")
-    assert sorted(page.evaluate("window.revealed")) == [
+    ) == [
         ['["app.py","both",2,2]', True],
         ['["app.py","both",40,40]', True],
     ]

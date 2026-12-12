@@ -1,7 +1,7 @@
 /* CSS-anchor carriers, lanes and cut frames for margin rows.
 
    Rows follow scrolled content as every such box does (dom/css-anchors.js): the root lane is
-   a zero-size box at the document origin, so the root scroll carries its rows; a row
+   a zero-size box in the chrome's root, so the page's scroll carries its rows; a row
    whose target scrolls inside a box short of the document, or stands under a sticky,
    fixed or absolute box, stands in a carrier anchored to what that box's scroll carries
    beside the target, or to the target itself, so the browser carries it through those

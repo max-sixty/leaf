@@ -167,12 +167,20 @@ def test_a_let_go_keeps_the_user_in_the_pane_they_read(browser, serve):
     resized(page, 1440, 900)
     split = page.locator("#reading-split")
     page.locator("#left-start").click()
-    for _ in range(12):
+    # Each `d` moves the split on until it rests at its bottom, which no glide can
+    # pass. A press that finds it there already settles at once.
+    remaining = "box => box.scrollHeight - box.clientHeight - box.scrollTop"
+    while split.evaluate(remaining) >= 1:
+        before = split.evaluate("box => box.scrollTop")
         page.keyboard.press("d")
-        page.wait_for_timeout(200)
-    assert (
-        split.evaluate("box => box.scrollHeight - box.clientHeight - box.scrollTop") < 2
-    )
+        page.wait_for_function(
+            """before => {
+              const box = document.querySelector('#reading-split');
+              return box.scrollTop > before
+                || box.scrollHeight - box.clientHeight - box.scrollTop < 1;
+            }""",
+            arg=before,
+        )
     # The pane it remembers has scrolled out of view, so a landing reads the body
     # carrying it, which shows the other pane, rather than going back for the first.
     bottom = split.evaluate("box => box.scrollTop")
@@ -1852,7 +1860,7 @@ def test_the_pr_walkthrough_exercises_an_inline_diff_thread(browser, serve):
                 "section": "pr-exact-patch",
                 "datum": target.get_attribute("data-lf-datum"),
                 "source": target.get_attribute("data-lf-source"),
-                "source_revision": target.get_attribute("data-lf-source-revision"),
+                "value": target.get_attribute("data-lf-value"),
             },
         },
     )

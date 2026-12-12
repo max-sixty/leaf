@@ -4,9 +4,9 @@ Every document selects its captured registry, layer, and authored resources, and
 runs the publishing Leaf's runtime (`runtime_selection`), which each revision's
 tree holds beside them: a release names the runtime it was built with, so its
 addresses never need the runtime's identity. Revision resource trees share the same
-logical URLs as HTTP delivery, including widget aliases resolved through
-implementation provenance. Mutable
-candidate inputs never participate in publishing. Content-addressed media is written
+logical URLs as HTTP delivery, including the widget aliases the revision's
+vocabulary names (`RevisionArtifact.widget_aliases`). Mutable candidate inputs never
+participate in publishing. Content-addressed media is written
 at the page root, where every document, message, and card addresses it.
 """
 

@@ -120,6 +120,7 @@ import {
   type DrawnKeys,
   type DrawnRow,
   type SourceNode,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import {
   alreadyShown,
@@ -313,9 +314,6 @@ type Index = {
   readonly trace: Recording;
   readonly origins: Map<string, { start: number; recordedStart: number | null }>;
   readonly images: Map<string, TraceImage>;
-  // Each action's and image's place in the archive's arrays, which a datum's origin
-  // names.
-  readonly places: Map<TraceAction | TraceImage, number>;
   readonly sizes: Map<string | null, { width: number; height: number }>;
   readonly targets: Map<string, TraceTarget>;
   readonly choices: [string, string][];
@@ -369,10 +367,6 @@ function indexOf(trace: Recording): Index {
       [...origins].filter(([, origin]) => Number.isFinite(origin.start)),
     ),
     images: new Map(trace.images.map((image) => [image.id, image])),
-    places: new Map<TraceAction | TraceImage, number>([
-      ...trace.actions.map((action, at): [TraceAction, number] => [action, at]),
-      ...trace.images.map((image, at): [TraceImage, number] => [image, at]),
-    ]),
     sizes,
     targets: new Map(),
     choices: [],
@@ -820,6 +814,14 @@ type ScopeView = typeof ScopeView.Type;
 const Pace = Schema.Literals(["recorded", "review"]);
 const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
 
+// A trip to a datum of the recording (`WidgetReveal`), with the point that shows it.
+const Trip = Schema.Struct({
+  id: Schema.Number,
+  key: Schema.String,
+  selected: Schema.String,
+});
+type Trip = typeof Trip.Type;
+
 // How the user looks at the recording, which the tab keeps.
 const KeptView = Schema.Struct({
   archive: Schema.NullOr(Schema.String),
@@ -864,6 +866,11 @@ const Model = Schema.Struct({
   pairing: Schema.NullOr(Schema.String),
   pendingInspection: Schema.NullOr(Schema.Struct({ view: Schema.NullOr(ImageView) })),
   appliedPairSeq: Schema.Number,
+  trip: Schema.NullOr(Trip),
+  // What the last trip came to.
+  answered: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
   appliedInspectionSeq: Schema.Number,
   // A moment the Moments list chose, whose evidence comes into view once it stands,
   // with the visit that chose it, so a later visit replaces it.
@@ -972,7 +979,9 @@ const Message = UiSchema.TaggedEnum({
   Played: {},
   PausedForReading: {},
   InspectedEvidence: {},
-  Revealed: { id: Schema.String },
+  // A part Leaf asks to see, on a trip of its own (`WidgetReveal`) where `trip` names one.
+  Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
+  Reached: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
   Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
   SyncedComparison: { shared: TraceCompareState },
@@ -1961,11 +1970,11 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
 // and revealed from the index; and, once each draw that changes the drawn data commits,
-// the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
-// for stands in the page, as Viewer's image does once its pixels commit, or once the
-// point it names is drawn with no capture pending and nothing will mark the datum, as
-// where its image failed to load. A later reveal, a playhead that moves on from the
-// point, and a delivery without the key settle it too. `marked`
+// the parts' new places (`lf-layout`). It says what a trip to a datum comes to (`trip`),
+// since only the page shows when Viewer's image has committed its pixels: the datum,
+// once it stands; or nothing, once the point that shows it is drawn with no capture
+// pending and nothing will mark it, as where its image failed to load, once the playhead
+// moves on from that point, or once a delivery lacks the key. `marked`
 // says which datums the draw marks, as one key, and `viewer` the one Viewer's image
 // will carry.
 const ConnectTrace = Mount.makeStream(
@@ -1978,6 +1987,7 @@ const ConnectTrace = Mount.makeStream(
       pending: Schema.Boolean,
       viewer: Schema.NullOr(Schema.String),
       compare: Schema.NullOr(TraceCompareState),
+      trip: Schema.NullOr(Trip),
     },
   },
   (stage: HTMLElement, initial, changes) =>
@@ -1995,27 +2005,25 @@ const ConnectTrace = Mount.makeStream(
           [...root.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
             (element) => element.dataset.lfDatum === key,
           );
-        let asked: {
-          key: string;
-          selected: string;
-          reached: boolean;
-          done: () => void;
-        } | null = null;
-        const settle = (done = true) => {
-          const ask = asked;
-          if (!ask || !done) return;
-          asked = null;
-          ask.done();
-        };
+        // The trip under way, whether the playhead has reached its point, and whether
+        // the trip has been answered.
+        let asked: { trip: Trip; reached: boolean; answered: boolean } | null = null;
         const check = () => {
-          if (!asked) return;
-          const at = args.selected === asked.selected;
+          if (args.trip && args.trip.id !== asked?.trip.id)
+            asked = { trip: args.trip, reached: false, answered: false };
+          if (!asked || asked.answered) return;
+          const { id, key, selected } = asked.trip;
+          const at = args.selected === selected;
           asked.reached ||= at;
-          settle(
-            stands(asked.key) ||
-              !index()?.targets.has(asked.key) ||
-              (asked.reached && (!at || (!args.pending && args.viewer !== asked.key))),
-          );
+          const drawn = stands(key);
+          if (
+            !drawn &&
+            index()?.targets.has(key) &&
+            (!asked.reached || (at && (args.pending || args.viewer === key)))
+          )
+            return;
+          asked.answered = true;
+          send(Message.Reached({ id, at: drawn ? key : null }));
         };
         const marks = new MutationObserver(check);
         marks.observe(root, {
@@ -2041,17 +2049,6 @@ const ConnectTrace = Mount.makeStream(
             label: (id: string) => index()?.targets.get(id)?.label ?? null,
             reveal: (id: string) => send(Message.Revealed({ id })),
           },
-          lfRevealDatum: (key: string) => {
-            const at = index();
-            const selected = at ? destinationOf(at, key) : null;
-            if (!selected) return null;
-            settle();
-            send(Message.Revealed({ id: key }));
-            if (stands(key)) return null;
-            return new Promise<void>((done) => {
-              asked = { key, selected, reached: false, done };
-            });
-          },
         });
         const show = (shown: typeof args, previous: typeof args | null) => {
           check();
@@ -2068,7 +2065,6 @@ const ConnectTrace = Mount.makeStream(
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             marks.disconnect();
-            settle();
           }),
         );
         show(args, null);
@@ -2330,14 +2326,10 @@ function inputRelation(image: TraceImage, action: TraceAction) {
   return "during";
 }
 
-// The marks that make a drawn part a datum on a Leaf page, at its place in the
-// recording `origin` names.
-const marks = (
-  datum: string,
-  label: string,
-  place: (string | number)[],
-  origin: DataOrigin | null,
-) => datumMarks(datum, origin, { label, identity: datum, place });
+// The marks that make a drawn part a datum on a Leaf page, of the recording `origin`
+// names.
+const marks = (datum: string, label: string, origin: DataOrigin | null) =>
+  datumMarks(datum, origin, { label, identity: datum });
 
 // The saved tree's rows, each a datum while the tree is open, drawn again only when
 // the checkpoint or the disclosure changes.
@@ -2351,7 +2343,7 @@ function TreeRows(
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
     index && at && tree
-      ? tree.nodes.map((node, place) => {
+      ? tree.nodes.map((node) => {
           const datum = nodeId(index, at.action, at.phase, node);
           return h.li
             .key(node.path)
@@ -2359,20 +2351,7 @@ function TreeRows(
             .class("lf-trace-node")
             .attrs(
               open
-                ? marks(
-                    datum,
-                    index.targets.get(datum)?.label ?? datum,
-                    [
-                      "actions",
-                      index.places.get(at.action) ?? -1,
-                      "phases",
-                      at.phase,
-                      "tree",
-                      "nodes",
-                      place,
-                    ],
-                    origin,
-                  )
+                ? marks(datum, index.targets.get(datum)?.label ?? datum, origin)
                 : {},
             )
             .children(
@@ -2580,27 +2559,17 @@ function draw(
   // Hidden parts keep their archive coordinate in the parts reader's label and reveal
   // routes, not in a second semantic fold.
   const pointAction = point?.action;
-  const actionPlace = pointAction ? (index?.places.get(pointAction) ?? -1) : -1;
   const actionDatum =
     pointAction && index ? idOf(index, "action", pointAction.id) : null;
   const actionMarks =
-    pointAction && actionDatum
-      ? marks(actionDatum, pointAction.title, ["actions", actionPlace], dataOrigin)
-      : {};
+    pointAction && actionDatum ? marks(actionDatum, pointAction.title, dataOrigin) : {};
   const phaseDatum =
     pointAction && point?.phase && index
       ? phaseId(index, pointAction, point.phase)
       : null;
   const phaseMarks =
     pointAction && point?.phase && phaseDatum
-      ? marks(
-          phaseDatum,
-          `${pointAction.title} · ${PHASES[point.phase]}`,
-          checkpointOf(pointAction, point.phase)
-            ? ["actions", actionPlace, "phases", point.phase]
-            : ["actions", actionPlace],
-          dataOrigin,
-        )
+      ? marks(phaseDatum, `${pointAction.title} · ${PHASES[point.phase]}`, dataOrigin)
       : {};
   // Comments name the image on screen, during playback too: the frame's canvas is the
   // part there, with the frame its surface.
@@ -2609,12 +2578,7 @@ function draw(
     const datum = idOf(index, "image", image.id);
     return {
       datum,
-      attrs: marks(
-        datum,
-        index.targets.get(datum)?.label ?? datum,
-        ["images", index.places.get(image) ?? -1],
-        dataOrigin,
-      ),
+      attrs: marks(datum, index.targets.get(datum)?.label ?? datum, dataOrigin),
     };
   };
   const frameMarks = picture.frame && viewed ? imageMarks(picture.frame) : null;
@@ -2879,6 +2843,7 @@ function draw(
               pending: !!picture.pending,
               viewer: viewerMarks?.datum ?? null,
               compare,
+              trip: model.trip,
             }),
           )
           .children(
@@ -3337,6 +3302,8 @@ const initialModel = (props: Props): Model => {
     pairing: null,
     pendingInspection: null,
     appliedPairSeq: 0,
+    trip: null,
+    answered: null,
     appliedInspectionSeq: 0,
     travel: null,
     viewportWidth: -1,
@@ -3362,6 +3329,13 @@ export const Trace = Html.component({
           : here(model).image,
       }),
       onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
+    },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) =>
+        trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
+      report: (model) => model.answered,
     },
   },
 }).make({
@@ -3600,11 +3574,20 @@ export const Trace = Html.component({
             viewportWidth: width,
           })
         : $.evolve({ viewportWidth: width }),
-    Revealed: ($, { id }) => {
+    Revealed: ($, { id, trip }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      return commit($, reveal(ctx, model, id));
+      const selected = ctx.index && destinationOf(ctx.index, id);
+      if (trip !== undefined && !selected)
+        return $.evolve({ answered: () => ({ id: trip, at: null }) });
+      const model = reveal(ctx, settle(ctx, $.model), id);
+      return commit(
+        $,
+        trip === undefined || !selected
+          ? model
+          : { ...model, trip: { id: trip, key: id, selected } },
+      );
     },
+    Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
     // A pairing lands once this recording's data holds its target (`settle`); `null`
     // clears it.
     Paired: ($, { key }) => {

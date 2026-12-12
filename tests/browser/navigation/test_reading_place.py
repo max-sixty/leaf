@@ -594,9 +594,10 @@ def test_history_returns_a_widgets_named_control_across_a_revision(
 
 # A widget that draws one item at a time, as one fetching each item when it is picked
 # does, so a part of another item is in no element until its item is drawn, and every
-# item's parts would share their ids. It answers keys such as `b/3`, part 3 of item b,
-# through the hooks every route reads (readings/anchor-resolution.js, `revealAddressed` and
-# `addressedElements`); a referrer travels to one with `Navigate`.
+# item's parts would share their ids. It draws a trip's item and answers keys such as
+# `b/3`, part 3 of item b (`WidgetReveal`), and every part wears its address, which
+# every route reads (readings/anchor-resolution.js, `revealAddressed` and
+# `addressedElement`); a referrer travels to one with `Navigate`.
 ITEMS_LAYER = {
     "lf-items": {
         "description": "Items drawn one at a time, each part addressed by item/part.",
@@ -623,73 +624,71 @@ ITEMS_LAYER = {
 }
 ITEMS_WIDGETS = {
     "lf-items.js": """
-import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { declare, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Command, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
+import { defineWidget, widgetProps, WidgetReveal } from '/runtime/effect-widget.js';
 
-const ItemsMsg = UiSchema.TaggedEnum({ Show: { item: Schema.String } });
+const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
+const ItemsMsg = UiSchema.TaggedEnum({
+  Asked: { id: Schema.Number, key: Schema.String },
+  Show: { item: Schema.String, shown: Schema.NullOr(Shown) },
+});
 
-const ItemsHost = Mount.makeStream(
-  'test/ItemsHost',
-  { args: { item: Schema.String } },
-  (node, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        let current = initial.item;
-        let waiting = null;
-        const release = declare(node, {
-          lfRevealDatum(key) {
-            const [item] = key.split('/');
-            if (!['a', 'b'].includes(item) || item === current) return null;
-            return new Promise((resolve) => setTimeout(resolve, 50)).then(
-              () =>
-                new Promise((resolve) => {
-                  waiting = resolve;
-                  Queue.offerUnsafe(queue, ItemsMsg.Show({ item }));
-                }),
-            );
-          },
-          lfElementsFor(key) {
-            const [item, part] = key.split('/');
-            return item === current ? [...node.querySelectorAll(`[data-part="${part}"]`)] : [];
-          },
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(release));
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ item }) =>
-          Effect.sync(() => {
-            current = item;
-            const done = waiting;
-            waiting = null;
-            done?.();
-          }),
-        );
-      }),
+// An item other than the one drawn arrives a moment after it is asked for.
+const Fetch = Command.make(
+  'test/FetchItem',
+  { args: { item: Schema.String, shown: Shown } },
+  ({ item, shown }) =>
+    Effect.as(
+      Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50))),
+      ItemsMsg.Show({ item, shown }),
     ),
 );
 
 const Items = Html.component({
   name: 'Items',
   props: Schema.Struct(widgetProps),
-  model: Schema.Struct({ item: Schema.String }),
+  model: Schema.Struct({ item: Schema.String, shown: Schema.NullOr(Shown) }),
   message: ItemsMsg,
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? ItemsMsg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
-  init: () => ({ item: 'a' }),
+  init: () => ({ item: 'a', shown: null }),
   update: {
-    Show: ($, { item }) => $.evolve({ item }),
+    Asked: ($, { id, key }) => {
+      const [item] = key.split('/');
+      if (!['a', 'b'].includes(item)) return $.evolve({ shown: () => ({ id, at: null }) });
+      const shown = { id, at: key };
+      return item === $.model.item
+        ? $.evolve({ shown: () => shown })
+        : $.run(Fetch.make({ item, shown }));
+    },
+    Show: ($, { item, shown }) => $.evolve({ item, shown: () => shown }),
   },
   view: (h, model) =>
-    h.div
-      .style({ display: 'contents' })
-      .onMount(ItemsHost({ item: model.item }))
-      .children(
-        ...[1, 2, 3, 4].map((part) =>
-          h.p
-            .key(`${model.item}-${part}`)
-            .attr('data-item', model.item)
-            .attr('data-part', String(part))
-            .style({ minHeight: '400px' })
-            .children(`Item ${model.item}, part ${part}.`),
-        ),
+    h.div.style({ display: 'contents' }).children(
+      ...['a', 'b'].map((item) =>
+        h.button
+          .key(`show-${item}`)
+          .attr('data-show', item)
+          .on('click', ItemsMsg.Show({ item, shown: null }))
+          .children(`Item ${item}`),
       ),
+      ...[1, 2, 3, 4].map((part) =>
+        h.p
+          .key(`${model.item}-${part}`)
+          .attr('data-item', model.item)
+          .attr('data-part', String(part))
+          .attr('data-lf-address', `${model.item}/${part}`)
+          .style({ minHeight: '400px' })
+          .children(`Item ${model.item}, part ${part}.`),
+      ),
+    ),
 });
 
 export default defineWidget('lf-items', Items);
@@ -926,7 +925,7 @@ def test_back_across_root_tabs_draws_the_key_the_entry_names(serve, browser):
     page.locator("#to-part").click()
     expect(b3).to_be_in_viewport()
     # The user picks another item inside the widget, which leaves the URL alone.
-    page.locator("#items").evaluate("items => items.lfRevealDatum('a/1')")
+    page.locator('#items [data-show="a"]').click()
     expect(b3).to_have_count(0)
     page.locator("#views").get_by_role("tab", name="Second", exact=True).click()
     page.wait_for_url(re.compile(r"#second$"))

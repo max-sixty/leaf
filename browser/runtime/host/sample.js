@@ -109,7 +109,6 @@ import {
 import { DocumentConfig, runtime } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
 import { LayerClient, RequestError } from "../transport/layer-client.js";
-import { dressFor, registerSampleDress } from "../dom/dress.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
 import {
   frameView,
@@ -133,6 +132,7 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
+
 
 
 
@@ -310,6 +310,7 @@ export class SampleRuntime extends Context.Service
           throw new Error(
             "a sample needs either an authored template id or source document",
           );
+        let appearance                              ;
         // A template is declared in the document of the revision the page last drew it
         // from or in a message's markup, which the server reads from the log beside the
         // current revision.
@@ -766,7 +767,7 @@ export class SampleRuntime extends Context.Service
             {
               sample: data.sample,
               nonce,
-              settings: { window: asWindow, dress: dressFor(frame) ?? undefined },
+              settings: { window: asWindow, appearance },
             },
             "*",
             [pair.port2],
@@ -787,9 +788,6 @@ export class SampleRuntime extends Context.Service
         const nativeTransition = () => nextRender(visibility);
         document.addEventListener("beforetoggle", nativeTransition, true);
         const unwatch = onFrameVisibility(visibility);
-        const undress = registerSampleDress(frame, (dress) =>
-          activePort()?.postMessage({ type: "dress", detail: dress }),
-        );
 
         // What a pending call rejects with: the failure that retires the allocation, or
         // else the owner's cancellation.
@@ -966,6 +964,13 @@ export class SampleRuntime extends Context.Service
         });
         const host             = {
           ready: replace(),
+          setAppearance(next) {
+            appearance = next;
+            const update = { type: "appearance", detail: next }         ;
+            activePort()?.postMessage(update);
+            // A document offered a port already has its initial settings in transit.
+            for (const port of active?.candidates ?? []) port.postMessage(update);
+          },
           reset,
           // Full view keeps the realm, log and native editor; only its allocation changes.
           // A frame that becomes a block again takes the height it last had as one, at once,
@@ -1019,7 +1024,6 @@ export class SampleRuntime extends Context.Service
             size.disconnect();
             document.removeEventListener("beforetoggle", nativeTransition, true);
             unwatch();
-            undress();
             near.stop();
             const priorReleases = [...releasing].map((release) =>
               release.catch(() => {}),

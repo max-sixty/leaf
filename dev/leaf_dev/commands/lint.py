@@ -200,7 +200,6 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                         CssLintOptions(
                             disallow_media_width=rel == "browser/layouts.css",
                             is_layouts_css=rel == "browser/layouts.css",
-                            is_elements_css=rel == "browser/elements.css",
                             check_selector_subject_key=path in browser_page_side,
                             motion_vars=motion_vars,
                         ),

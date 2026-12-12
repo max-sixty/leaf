@@ -21,7 +21,7 @@ from render_cases_layout import (
     toggle_queue,
     with_one_obligation,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
@@ -692,12 +692,9 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     often does, starts a drag selection in the editor and leaves the page where it was,
     as does dragging on to the window's foot. The boxes are the comment box beside a
     passage, a thread card's reply and the panel's field. Each stands in a box fixed to
-    the window, in the chrome after `body`, and CodeMirror's drag selection scrolls
-    only boxes inside it (build/vendor.mjs, "CodeMirror scroll walk"). Taking the root's own box for its
-    scrollport, which moves up as the page scrolls, it would scroll the page to its end
-    at the drift once the page is scrolled further than the window's height less the
-    pointer's height in it, so the page here is scrolled more than a window down.
-    Taking the window, it would scroll the page at the window's foot."""
+    the window, in the chrome, and CodeMirror's drag selection scrolls only boxes inside
+    it (build/vendor.mjs, "CodeMirror scroll walk"). Taking the window for its scrollport,
+    it would scroll the page at the window's foot."""
     url = serve(LONG_PAGE)
     if surface == "card":
         panel_comment(
@@ -1434,8 +1431,8 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
     browser, serve
 ):
     """A box the page writes stacks beneath every surface Leaf lifts over the page,
-    whatever its z-index: Leaf's chrome follows `body` at the largest z-index and wins
-    the tie in tree order, so the panel with Threads open paints over a page overlay
+    whatever its z-index: Leaf's chrome stands last in `body` at the largest z-index and
+    wins the tie in tree order, so the panel with Threads open paints over a page overlay
     beside `main` at the largest z-index there is, and `stackLevel`, which paint, chips
     and landings ask where a node stacks, reads the overlay beneath the panel. The page's way over Leaf is the top layer: its own modal
     dialog paints over the panel, and reads above it."""
@@ -1446,7 +1443,8 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
         """async () => {
           const { stackLevel } = await window.__lfCheckApi();
           const main = document.querySelector('main');
-          const overlay = document.body.appendChild(document.createElement('header'));
+          const overlay = document.createElement('header');
+          main.after(overlay);
           overlay.id = 'page-overlay';
           overlay.style.cssText = `position: fixed; inset: 0; z-index: 2147483647;
             background: rgb(255 0 0 / 0.3);`;
@@ -1481,6 +1479,48 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
         "dialog": True,
         "dialogAbove": True,
     }
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
+    engine, request, serve
+):
+    """Leaf's chrome stands last in `body`, and the page's styles end at its root. A page
+    that positions and moves its body, sets its type there and dresses the body's last
+    child leaves a comment's marker where it stood beside its paragraph, and the panel's
+    words at their place and in their face."""
+    styled = LONG_PAGE.replace(
+        "</head>",
+        "<style>body { position: relative; top: 24px; left: 16px; text-align: center;"
+        " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }"
+        " body > :last-child { border: 6px solid red; margin: 3rem; }</style></head>",
+    )
+
+    def chrome(source):
+        url = serve(source)
+        panel_comment(serve.page_dir, "Beside its paragraph.", {"section": "p2"})
+        page = open_page(request.getfixturevalue(engine), url)
+        marker = page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')
+        expect(marker).to_be_visible()
+        return page.evaluate(
+            """() => {
+              const box = (at) => document.querySelector(at).getBoundingClientRect();
+              const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
+              const paragraph = box('#p2');
+              const placeholder = '.lf-floating-panel .lf-compose-placeholder-words';
+              const { x, y, width } = box(placeholder);
+              const { textAlign, textIndent, textShadow, letterSpacing } =
+                getComputedStyle(document.querySelector(placeholder));
+              return {
+                marker: [marker.left - paragraph.left, marker.top - paragraph.top]
+                  .map(Math.round),
+                words: [x, y, width].map(Math.round),
+                face: [textAlign, textIndent, textShadow, letterSpacing],
+              };
+            }"""
+        )
+
+    assert chrome(styled) == chrome(LONG_PAGE)
 
 
 def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):
@@ -1793,7 +1833,7 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
             "section": "patch",
             "datum": '["app.py","new",1]',
             "source": "review-patch",
-            "source_revision": source_revision(serve.page_dir, "review-patch"),
+            "value": patch_value(serve.page_dir, "review-patch", '["app.py","new",1]'),
         }
     else:
         url = serve(LONG_PAGE)

@@ -282,7 +282,9 @@ def test_playground_joins_initial_widget_settlement(browser, serve):
     playground.get_by_role("button", name="Needs attention").click()
     compact = playground.get_by_role("switch", name="Compact spacing")
     expect(compact).to_be_checked()
-    expect(playground).to_have_attribute("data-playground-format", "status strip")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-format", "status strip"
+    )
 
     held.pop(0).continue_()
     wait_until_ready(page)

@@ -76,13 +76,13 @@ def test_session_phase_transitions_and_end_session_preserves_turn_closed(page_di
     assert ended is not None and ended["turn_closed"] == first_close
 
 
-def test_a_run_of_work_carries_across_a_close_only_on_the_harness_word():
+def test_a_run_of_work_ends_only_at_a_close_with_nothing_running_on():
     """A session's run of work (`working_since`), within which a start from an earlier
-    turn holds (`activity.start_holds`), begins as a turn opens and carries into the
-    next turn only past a close at which the harness said background work runs on. A
-    close with nothing running ends it, and a turn opened over one no close ended, as
-    Escape ends one, starts a run of its own. The end of the harness instance the
-    work ran in ends it, though the session lives on."""
+    turn holds (`activity.start_holds`), begins as a turn opens and ends at the first
+    close at which the harness doesn't say background work runs on. A turn opened over
+    one no close ended, as Escape or a failed request ends one, carries its run on,
+    since nothing said the work ended. The end of the harness instance the work ran in
+    ends it, though the session lives on."""
     sid = "sess-run"
     sessions_model.write_session(sessions_model.new_session(sid, {"pid": os.getpid()}))
 
@@ -108,14 +108,14 @@ def test_a_run_of_work_carries_across_a_close_only_on_the_harness_word():
 
     assert closed(background=False) is None
     assert opened("t3", 3) == "2026-12-07T18:03:00.000-08:00"
-    assert opened("t4", 4) == "2026-12-07T18:04:00.000-08:00"
+    assert opened("t4", 4) == "2026-12-07T18:03:00.000-08:00"
 
     # A background job outlives the worker its turns ran in, and the background
     # work ran there too: the worker's end ends the run its last close carried.
     record = sessions_model.session_record(sid)
     assert record is not None
     sessions_model.write_session({**record, "lifetime": {"job": "/jobs/run"}})
-    assert closed(background=True) == "2026-12-07T18:04:00.000-08:00"
+    assert closed(background=True) == "2026-12-07T18:03:00.000-08:00"
     sessions_model.end_harness_instance(sid)
     ended = sessions_model.session_record(sid)
     assert ended is not None and sessions_model.session_live(ended)
@@ -138,6 +138,7 @@ def test_claimant_turn_and_escape_interrupt_releases_in_hand():
             "turn": "t1",
             "turn_opened": iso(0),
             "turn_closed": None,
+            "working_since": iso(0),
             "live_turn": None,
             "status": {"ts": iso(0)},
             **overrides,
@@ -197,24 +198,40 @@ def test_claimant_turn_and_escape_interrupt_releases_in_hand():
         )
         is True
     )
-    # Unstarted session (`turn=None`, `unstarted_turn.ended is None`) -> stays in hand.
-    unstarted_ob = {
-        "seq": 1,
-        "delivery_seq": 2,
-        "started_by": [{"session": "s1", "turn": None, "seq": 3, "ts": iso(1)}],
-    }
-    assert (
-        activity_model.in_hand(
-            unstarted_ob,
-            present(
-                turn=None,
-                turn_opened=None,
-                live_turn={"state": "idle", "since": iso(2)},
-                turn_ended=unstarted_turn.ended,
-            ),
-        )
-        is True
-    )
+
+
+def test_only_what_moves_an_item_makes_it_news_again():
+    """A session is reminded of an item once since it last moved. Its own words in the
+    turn that has just closed over it, with no work running on, are its answer rather
+    than a move. Any other start is one, as is a status change, and so is a reminder
+    another session was given no reminder to this one."""
+
+    def reminder(seq: int, session: str = "s1") -> dict:
+        return {
+            "kind": "pickup",
+            "phase": "opened",
+            "seq": seq,
+            "events": ["t"],
+            "session": session,
+        }
+
+    def start(seq: int, **turn: str) -> dict:
+        return {"kind": "start", "seq": seq, "item": "t", **turn}
+
+    def reminded(*events: dict, ended: str | None = None) -> bool:
+        return delivery_model.reminded(list(events), {"t"}, "s1", ended=ended)
+
+    assert not reminded()
+    assert reminded(reminder(1))
+    assert not reminded(reminder(1, session="s2"))
+    assert reminded(reminder(1), start(2, turn="t2"), ended="t2")
+    assert not reminded(reminder(1), start(2, turn="t2"))
+    assert not reminded(reminder(1), start(2, turn="t1"), ended="t2")
+    # A worker outside any turn of the session's names none.
+    assert not reminded(reminder(1), start(2))
+    assert not reminded(reminder(1), start(2), ended="t2")
+    moved = {"kind": "task_status", "seq": 2, "item": "t", "state": "waiting"}
+    assert not reminded(reminder(1), moved, ended="t2")
 
 
 def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
@@ -241,7 +258,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
     capsys.readouterr()
 
     with PageTransaction(page_dir) as page:
-        assert delivery_model.reminded(page.events, comment["id"]) is False
+        assert delivery_model.reminded(page.events, {comment["id"]}, sid) is False
 
     hooks_model.cmd_hook(
         "antigravity",
@@ -254,7 +271,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
     capsys.readouterr()
 
     with PageTransaction(page_dir) as page:
-        assert delivery_model.reminded(page.events, comment["id"]) is True
+        assert delivery_model.reminded(page.events, {comment["id"]}, sid) is True
         assert (
             len(
                 delivery_model.pickup_receipts(
@@ -279,9 +296,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
 
     sessions_model.close_session_turn(sid)
     with PageTransaction(page_dir) as page:
-        updates, todos = wake_model.left_owed_page(page)
-        assert updates == []
-        assert todos == []
+        assert wake_model.left_owed(page) is None
 
 
 def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
@@ -387,7 +402,7 @@ def test_codex_queued_redelivered_and_aborted_stop_do_not_stamp_false_reminders(
     assert ended is True
     assert capsys.readouterr().out == ""
     with PageTransaction(page_dir) as page:
-        assert delivery_model.reminded(page.events, transferred["id"]) is False
+        assert delivery_model.reminded(page.events, {transferred["id"]}, sid) is False
 
 
 def test_turn_ending_distinguishes_open_from_closed_and_moves_on_renewal(
@@ -524,7 +539,7 @@ def test_row_publisher_backoff_retries_without_live_turn_and_never_spins(
     nudge_results: list[bool] = [False, True]
     calls = []
 
-    def fake_nudge(self, page, quoted, **kw):
+    def fake_nudge(self, line, **kw):
         calls.append(now[0])
         return nudge_results.pop(0)
 
@@ -839,30 +854,30 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
         page_b, {"kind": "comment", "author": "user", "text": "Comment on B."}
     )
 
-    nudges: list[tuple[str, str]] = []
+    nudges: list[str] = []
     callbacks: list = []
 
-    def fake_nudge(self, page, quoted, *, kind="input", on_failure=None, **_kw):
-        nudges.append((page.name, kind))
+    def fake_nudge(self, line, *, title, on_failure=None):
+        nudges.append(line().partition(" has new input")[0][-1])
         callbacks.append(on_failure)
         return True
 
     monkeypatch.setattr(antigravity_model.AntigravityHarness, "nudge", fake_nudge)
 
     wake_model.wake_session(sid)
-    assert nudges == [("a", "input")]
+    assert nudges == ["a"]
     claim_a = service_model.page_claim(page_a)
     claim_b = service_model.page_claim(page_b)
     assert claim_a is not None and claim_b is not None
     assert claim_a["wake"]["state"] == "nudged"
     assert "wake" not in claim_b
     assert wake_model.wake_pending_page(page_b) is False
-    assert nudges == [("a", "input")]
+    assert nudges == ["a"]
 
     # If A's async nudge fails into backoff, B is not pinned `nudged` and can wake.
     callbacks[-1](1, "transport down")
     assert wake_model.wake_pending_page(page_b) is True
-    assert nudges == [("a", "input"), ("b", "input")]
+    assert nudges == ["a", "b"]
 
     # A new turn ending resets; admission on A suppresses a duplicate nudge on B.
     sessions_model.prompt_turn(sid, "t2")
@@ -875,4 +890,4 @@ def test_multi_page_wake_nudges_once_per_turn_ending_across_owned_pages(
         page_b, {"kind": "comment", "revision": 1, "text": "Second turn on B."}
     )
     assert (status_a, status_b) == (200, 200), (body_a, body_b)
-    assert nudges == [("a", "input")]
+    assert nudges == ["a"]

@@ -895,7 +895,7 @@ def test_nothing_the_check_finds_wakes_the_agent(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
     page = claimed.resolve()
     hook(capsys, "UserPromptSubmit")

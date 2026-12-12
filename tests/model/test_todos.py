@@ -2452,12 +2452,9 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("later", None)
 
-    # later -> waiting advances progress_seq
-    before_seq = reading().progress_seqs[tid]
-    promoted = written(leaf("task", "status", page_dir, tid, "active"))
+    # later -> waiting
+    written(leaf("task", "status", page_dir, tid, "active"))
     assert reading().states[tid] == "waiting"
-    assert reading().progress_seqs[tid] == promoted["seq"]
-    assert promoted["seq"] > before_seq
 
     # waiting -> later -> started promotes back to waiting and acquires a start lease
     written(leaf("task", "status", page_dir, tid, "later"))

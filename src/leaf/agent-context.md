@@ -90,11 +90,14 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ### Between-turn wakes and unwatched nudges
 
-- **Triggers**: Between-turn watch wake (`wake_line`, `TOLD_LINE`) and unwatched
-  turn-ending nudges (`Harness.nudge`, Pi `sendMessage`).
-- **Carries**: A single-line wake or nudge message quoting every pending user
-  message, rewrite, and answering widget pick verbatim on one line
-  (`delivery.quoted_input`).
+- **Triggers**: Between-turn watch wake (`session.watch_between_turns`, Pi
+  `sendMessage`) and unwatched turn-ending nudges (`Harness.nudge`).
+- **Carries**: One line, the same by either route. For new input, `wake.input_line`
+  quotes every pending user message, rewrite, and answering widget pick verbatim
+  (`delivery.quoted_input`). For what the closed turn left owed, `wake.left_line` names
+  each update, with the command that answers it and the user's words, and each to-do,
+  with what the agent can do about it. A line Leaf queued that wakes the session is
+  the wake itself (`agent_queue.waking`).
 - **Bounds and unbounded edges**: `MAX_WAKE_ATTEMPTS` bounds unwatched wake
   retries per turn ending (`src/leaf/session-lifetime.md` owns wake cadence).
   Unbounded today: verbatim user input embedded by `delivery.quoted_input` has
@@ -207,5 +210,5 @@ that test and review the snapshot diff across its sections:
 - `delivery_framing`: inline openings, pointer prompts, and acknowledgement lines.
 - `lifecycle_notices`: compaction, fork, status-renewal, restart, and module notices.
 - `remedies`: `Stop` and prompt continuation templates across harnesses.
-- `wakes_and_nudges`: between-turn wake lines and harness nudge messages.
+- `wakes`: the lines that wake a session between turns.
 - `fork_prompts`: static prompt templates and overhead for background forks.

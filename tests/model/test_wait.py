@@ -771,8 +771,8 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     # The wake quotes the user, since auto mode's classifier reads this line and
     # not the delivery the prompt hook carries.
     assert woke == (
-        f"{claimed} has new input; Leaf's prompt hook puts it in your context with "
-        "this notification. The user wrote “after”"
+        f"{claimed} has new input, which arrives with this message. "
+        "The user wrote “after”"
     )
 
     # A watch whose harness process has gone, as a retired background job's worker
@@ -786,12 +786,12 @@ def test_the_stop_hook_watch_wakes_the_session_only_for_input(
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
     monkeypatch.setenv("CLAUDE_PID", str(dead_pid))
     assert hooks_model.cmd_watch("claude-code", stop) is None
     assert not leases_model.wait_is_live(claimed, "s1")
-    assert nudged == [claimed.resolve()]
+    assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
 
     # An idle page leaves nothing to watch, and that ending wakes nobody.

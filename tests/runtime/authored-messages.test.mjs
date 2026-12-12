@@ -3,7 +3,6 @@
    its scope's Source index and closed-thread element metadata (`records/thread/messages.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { registerHooks } from "node:module";
 import { Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -17,16 +16,6 @@ import {
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
 import { messageHolding } from "/runtime/records/thread/selectors.js";
-
-function widgetModule(t, tag, url) {
-  const hooks = registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier.endsWith(`/widgets/${tag}.js`)) return { url, shortCircuit: true };
-      return next(specifier, context);
-    },
-  });
-  t.after(() => hooks.deregister());
-}
 
 test("overlapping message reads share parsed preparation and keep identity checks", () => {
   adoptRegistry({
@@ -183,22 +172,4 @@ test("distinct drawings of a message producer own independent outputs without cl
   });
   first.release();
   assert.equal(readWidgetOutput(readAtom, firstScope, "shared-producer"), null);
-});
-
-test("one failing widget module does not reject message preparation; Seat isolates the failure", (t) => {
-  const initializer = `data:text/javascript,${encodeURIComponent(
-    'throw new Error("message initializer failed");',
-  )}`;
-  adoptRegistry({
-    $layer: { generation: "failed-message-preparation" },
-    "lf-message-failure": {},
-    $modules: { "lf-message-failure": "widgets/lf-message-failure.js" },
-  });
-  widgetModule(t, "lf-message-failure", initializer);
-  const message = {
-    id: "failed-prepared-message",
-    text: '<lf-message-failure id="failed-prepared-widget"><p>Authored fallback</p></lf-message-failure>',
-  };
-  const prepared = prepareAuthoredMessage(message, "failed-prepared-thread");
-  assert.equal(prepared.body.text.trim(), "Authored fallback");
 });

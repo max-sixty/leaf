@@ -70,7 +70,7 @@ export const queryAllUnder = <E extends Element = Element>(
 // The layer's rules for shadow trees: every root's shadow.css, above adopted defaults,
 // followed by semantic state.css (layer.py's `composed_sheets`). Read from the layer
 // rather than written here so a project override travels with the widget, and fetched
-// during upgrade so the stage below stays synchronous for its callers.
+// with the widget module so shadowStage stays synchronous.
 export let shadowRules = "";
 // The first widget that needs the sheet starts it. Others share the same read.
 let loading: Promise<void> | null = null;

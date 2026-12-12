@@ -1,6 +1,5 @@
-/* The widget modules an authored scope uses, for the browser and website preload
-   hints alike. Composition lists only declared elements with a module in $modules.
-   The scope itself may be a widget. Inert template contents stay inert. */
+/* Tags in this scope with an entry in $modules, for the browser and website preload
+   hints alike. Include the scope itself and skip the contents of templates. */
 import { isElement } from "../lib/shadow-tree.js";
 
 export function widgetImports(

@@ -1740,6 +1740,32 @@ const Unstartable = Html.component({
   view: (h) => h.output.children("started"),
 });
 
+test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
+  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { shadow: true },
+  });
+  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
+  });
+  const other = registerWidget(`lf-effect-${++tags}`, Verdict);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const tree = mountMarkup(
+    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    { onError: (/** @type {Event} */ event) => event.stopPropagation() },
+  );
+  try {
+    await whenApplicationPresented();
+    assert.match(
+      tree.host.querySelector("#garden .lf-error")?.textContent ?? "",
+      /shadow\.css failed to load/,
+    );
+    assert.equal(tree.host.querySelector("#garden p")?.textContent, "A seedling");
+    assert.ok(tree.host.querySelector("#other[data-lf-rendered]"));
+  } finally {
+    tree.close();
+  }
+});
+
 test("each widget of a tag reports the new failure when another seat's mount loads its module again", async () => {
   const tag = registerWidget(
     `lf-effect-${++tags}`,

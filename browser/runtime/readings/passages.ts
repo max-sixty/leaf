@@ -37,10 +37,11 @@
    The page's words are one walk (`PageWalk`), which a scoped Layer of the document's
    core services builds once per document and closes with it. It keeps the page's
    reading, the frame's walk with a mark where each part stands, where prose stands
-   (`pageText()`), and what readings make of it, such as the outline and the runs of
-   blocks, until it hears a change to what they are read from. A reading of one element,
-   a part's included (`pageText(part)`, `elementReading`), walks that element as it is
-   asked. The document reports its own changes, so anything else the reading is built
+   (`pageText()`), and four readings made of it as first asked: the runs of its blocks
+   (`pageRuns`), the outline (`documentOutline`), the roots of its parts
+   (`readingParts`) and the elements found by tag (`readingElements`), until it hears a
+   change to what they are read from. A reading of one element, a part's included
+   (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry generation and the settlements, which the walk asks
    for as it drains (`drainReading`). A mounted widget fences by its declaration
@@ -124,7 +125,6 @@
    content. */
 
 import { Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
-import { LAYOUT } from "../lib/widget-events.js";
 import {
   alongClimb,
   closestAcross,
@@ -1714,15 +1714,14 @@ type PageState = {
   elements: Map<string, Element[]>;
 };
 // One walk of the document, which its Layer holds (`PageWalk`): the observer of the
-// page's words, the page's reading while it stands (`page`), what a reader keeps beside
-// it (`kept`), the vocabulary and settlements the reading was made under, the declared
-// roots it watches, the refusals it has reported, the element each reading it made is
-// of (`pieces`), and the quotes anchor placement keeps (`quotes`).
+// page's words, the page's reading while it stands (`page`), the vocabulary and
+// settlements the reading was made under, the declared roots it watches, the refusals it
+// has reported, the element each reading it made is of (`pieces`), and the quotes anchor
+// placement keeps (`quotes`).
 type Walk = {
   readonly observer: MutationObserver;
   readonly changes: PubSub.PubSub<WordsChange>;
   page: PageState | null;
-  readonly kept: Map<object, unknown>;
   vocabulary: string | undefined;
   holders: Settlements | null;
   readonly watched: WeakSet<ShadowRoot>;
@@ -1731,20 +1730,19 @@ type Walk = {
   quotes: ReturnType<typeof createQuoteIndex<Segment>> | null;
 };
 
-// Forgets the page's reading, and what readers kept beside it.
+// Forgets the page's reading and what readings made of it.
 function forgetPage(walker: Walk) {
   walker.page = null;
-  walker.kept.clear();
 }
 // What the walk heard in a batch of the page's records: the page's reading forgotten
 // where a record moves what it reads, and what changed told to whoever keeps a record of
-// the page's words (`WordsChange`), and returned. A record in a message's body, a Leaf
+// the page's words (`WordsChange`). A record in a message's body, a Leaf
 // surface or what has since left the page forgets nothing where it lands: no reading of
 // a message is kept, chrome is in no document's reading, and the record of what left
 // the page forgets where it stood. The changes still hear the text such a record took
 // out, which may stand elsewhere in the page now (`written`).
-function hear(walker: Walk, records: readonly MutationRecord[]): WordsChange | null {
-  if (!records.length) return null;
+function hear(walker: Walk, records: readonly MutationRecord[]) {
+  if (!records.length) return false;
   const page = pageDocument();
   let moved = false;
   const written = new Set<Node>();
@@ -1848,31 +1846,33 @@ function hear(walker: Walk, records: readonly MutationRecord[]): WordsChange | n
   // a reading that drains the changes itself may make it. Before the page first
   // presents, its first presentation reads it all.
   if (refiled && pagePresented()) void presentDocumentReaders();
-  if (!moved && !ids.size && !data.size) return null;
-  return tell(walker, { written, ids, renamed, data });
+  if (!moved && !ids.size && !data.size) return false;
+  tell(walker, { written, ids, renamed, data });
+  return true;
 }
 // Tells whoever keeps a record of the page's words what changed (`changes`), the index
 // of quotes first, which counts the text nodes a change rewrote changed wherever they
-// stand (readings/quote-search.js, `carry`).
+// stand (readings/quote-search.js, `carry`). A subscriber waiting on the Stream hears
+// it before the publication returns, so one that drains the walk in the task that made
+// a change has heard it by the time the drain returns.
 function tell(walker: Walk, change: WordsChange) {
   walker.quotes?.markRewritten(change.written);
   PubSub.publishUnsafe(walker.changes, change);
-  return change;
 }
 // Takes the changes the browser holds unreported, and forgets the page's reading where
 // the vocabulary or a settlement moved since it was made, for a reading in the task
-// that made a change, before the browser reports it. What it heard, or null.
-function drain(walker: Walk): WordsChange | null {
+// that made a change, before the browser reports it.
+function drain(walker: Walk) {
   const heard = hear(walker, walker.observer.takeRecords());
   const vocabulary = registry.$layer?.generation;
   // Read once: the reading depends on the settlements in force as it was made, which a
   // moved settlement forgets, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
-  if (vocabulary === walker.vocabulary && holders === walker.holders) return heard;
+  if (vocabulary === walker.vocabulary && holders === walker.holders) return;
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
-  return heard ?? tell(walker, NOTHING_CHANGED);
+  if (!heard) tell(walker, NOTHING_CHANGED);
 }
 // The page's reading as it stands, the changes not yet reported taken first: kept, or
 // made by one walk of the page where a change forgot it.
@@ -1910,16 +1910,12 @@ export type PageWalkService = {
    * Subscription, a Layer or Mount with the Stream itself. */
   readonly changes: Stream.Stream<WordsChange>;
   /** Takes the changes the browser holds unreported, for a reader in the task that made
-   * them; what it heard, or null. Each change is told on `changes` too. */
-  readonly drain: () => WordsChange | null;
+   * them, and tells each on `changes` before it returns. */
+  readonly drain: () => void;
   /** The page's reading as it stands, the changes not yet reported taken first. */
   readonly page: () => PageState;
   /** The words under `within`, read now, or the frame's, kept with the page's reading. */
   readonly text: (within: Element | null) => PageReading;
-  /** What `make` makes, kept beside the page's reading under `key` until a change to the
-   * page or a widget's layout (`LAYOUT`) forgets it, as where the page's blocks stand on
-   * screen is (readings/reading-place.js). */
-  readonly kept: <T>(key: object, make: () => T) => T;
   /** Watches a declared shadow root the walk crosses into, as its document's words; true
    * where it wasn't yet watched. */
   readonly watchRoot: (root: ShadowRoot) => boolean;
@@ -1936,12 +1932,12 @@ export type PageWalkService = {
  * document's core services builds (document-root.js, `coreServicesLayer`) and closes
  * with the document's scope. It holds the MutationObserver over the body and each
  * declared shadow root the walk crosses into, the page's reading while no change has
- * moved it, and what readers keep beside it, and tells what changed on `changes`. A
- * reading of one element walks that element whenever it is asked
- * (`textNodesUnder`, `collect`); only the page's reading and what is derived from it
- * are kept, until the walk hears a change to the page's words or what they are read
- * through. Code outside Effect reaches it through passages' functions, which look it
- * up in the document's context (`pageWalk`).
+ * moved it, with the runs of its blocks, its outline, the roots of its parts and the
+ * elements found by tag as each is first asked (`PageState`), and tells what changed on
+ * `changes`. A reading of one element walks that element whenever it is asked
+ * (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a change to the
+ * page's words or what they are read through. Code outside Effect reaches it through
+ * passages' functions, which look it up in the document's context (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
  * made one takes the records first (`drain`), in the one place every reading of the page
@@ -1960,7 +1956,6 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
         page: null,
-        kept: new Map(),
         vocabulary: undefined,
         holders: null,
         watched: new WeakSet(),
@@ -1969,17 +1964,7 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         quotes: null,
       };
       walker.observer.observe(document.body, WATCH_READING);
-      // A widget's notice that its layout changed moves what it draws where the page's
-      // reading doesn't hear, so it forgets what readers kept beside the reading. It is
-      // heard as the event starts down from the window, before any listener it reaches.
-      const laidOut = () => walker.kept.clear();
-      window.addEventListener(LAYOUT, laidOut, { capture: true });
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          walker.observer.disconnect();
-          window.removeEventListener(LAYOUT, laidOut, { capture: true });
-        }),
-      );
+      yield* Effect.addFinalizer(() => Effect.sync(() => walker.observer.disconnect()));
       const quotes = createQuoteIndex<Segment>({
         pieceKey: (text) => walker.pieces.get(text),
         // The reading its element has now: the frame's for the page's body, else the
@@ -2004,11 +1989,6 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         drain: () => drain(walker),
         page: () => pageState(walker),
         text: (within) => textOf(walker, within),
-        kept: <T>(key: object, make: () => T) => {
-          drain(walker);
-          if (!walker.kept.has(key)) walker.kept.set(key, make());
-          return walker.kept.get(key) as T;
-        },
         watchRoot: (root) => {
           if (walker.watched.has(root)) return false;
           walker.watched.add(root);
@@ -2042,11 +2022,8 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
 const pageWalk = () => getService(PageWalk);
 
 /** Takes the changes the browser holds unreported, for a reader in the task that made
- * them, and says what the walk heard (`PageWalk`, `drain`). */
+ * them (`PageWalk`, `drain`). */
 export const drainReading = () => pageWalk().drain();
-/** What `make` makes, kept beside the page's reading under `key` (`PageWalk`, `kept`). */
-export const keptWithReading = <T>(key: object, make: () => T) =>
-  pageWalk().kept(key, make);
 
 // A declared shadow stage is part of its document's words — `textNodesUnder` walks into
 // one at its host's place in the string — and no observer crosses the boundary on its
@@ -2380,24 +2357,20 @@ function outlineReading(root: Element): OutlineReading {
 // with the headings of each part holding one spliced in at its mark. What stood over an
 // element in a part is the part's own walk's record of it under what stood over the
 // part's root in the frame (`joined`), so a part is walked for its outline only where it
-// holds a heading or someone asks what stands over an element in it, and each part once
-// for the outline. A part's headings head nothing outside it, since no part is a heading
-// or a header (`PART`), and none outside it stands in a container inside it, so the
-// walks record what one walk of the page would.
+// holds a heading, as the outline is put together, or as someone asks what stands over
+// an element in it. A part's headings head nothing outside it, since no part is a
+// heading or a header (`PART`), and none outside it stands in a container inside it, so
+// the walks record what one walk of the page would.
 function wholeOutline(frame: Collected): OutlineReading {
-  const walked = new Map<Element, Collected>();
-  const partWalk = (root: Element) => {
-    let collected = walked.get(root);
-    if (!collected) walked.set(root, (collected = collect(root, false)));
-    return collected;
-  };
+  const partWalk = (root: Element) => collect(root, false);
   const outline: Element[] = [];
   let from = 0;
   for (const { root, heading } of frame.marks) {
-    if (!partHeaded(root, partWalk)) continue;
+    const walked = headedWalk(root);
+    if (!walked) continue;
     outline.push(...frame.outline.outline.slice(from, heading));
     from = heading;
-    outline.push(...partWalk(root).outline.outline);
+    outline.push(...walked.outline.outline);
   }
   outline.push(...frame.outline.outline.slice(from));
   const spliced = outline.length > frame.outline.outline.length;
@@ -2437,10 +2410,11 @@ const joined = (
     ...state,
     up: state.container === root ? top : (joined(state.up, root, top) ?? null),
   };
-// Whether a part holds a heading of the page's outline: not where no heading stands in it,
-// in a declared shadow tree under it, or among what a slot in either shows, as in most
-// parts of data, which then need no walk for the outline; otherwise as its walk recorded.
-function partHeaded(root: Element, partWalk: (root: Element) => Collected) {
+// A part's walk where it holds a heading of the page's outline, else null: not where no
+// heading stands in it, in a declared shadow tree under it, or among what a slot in
+// either shows, as in most parts of data, which then need no walk for the outline;
+// otherwise as its walk recorded.
+function headedWalk(root: Element) {
   const heading = (element: Element) =>
     element.matches(HEADING) || element.querySelector(HEADING);
   const holds = (scope: Element | ShadowRoot) =>
@@ -2448,7 +2422,9 @@ function partHeaded(root: Element, partWalk: (root: Element) => Collected) {
     [...scope.querySelectorAll("slot")].some((slot) =>
       slot.assignedElements({ flatten: true }).some(heading),
     );
-  return partScopes(root).some(holds) && partWalk(root).outline.outline.length > 0;
+  if (!partScopes(root).some(holds)) return null;
+  const walked = collect(root, false);
+  return walked.outline.outline.length ? walked : null;
 }
 // The trees a part's words stand in, found natively rather than walked: the part's own
 // and each declared shadow tree under it. What a slot in either shows belongs to the part

@@ -47,8 +47,7 @@
    - for an agent's quote found in a widget's data (readings/anchor-resolution.js,
      `quoteInData`), which datums its section holds and whether a closed box hides
      each: a datum drawn or replaced reaches placement as above, and a box opened or
-     closed doesn't at all, so the thread keeps the copy it was found at until the
-     next presentation after the page's words change.
+     closed reaches it at the next placement, which finds the copy now open.
    A change that wrote or took out the text a placed passage stands in, or put in or
    took out an element whose id an anchor's section names, is settled after its script
    as well, since no reader draws the page's marks: the browser paints their live
@@ -58,13 +57,18 @@
    (`placedAt`), so they read no change to the page themselves. A change elsewhere, as a
    counter a widget redraws each frame, places no thread again, and reads the page again
    only once something asks. */
-import { anchoringIsReady, resolveAnchor } from "../../readings/anchor-resolution.js";
+import {
+  anchoringIsReady,
+  readingPass,
+  resolveAnchor,
+  type ReadingPass,
+} from "../../readings/anchor-resolution.js";
 import {
   resolvedInMessage,
   sameSegments,
   targetElement,
 } from "../../readings/resolved-target.js";
-import { Effect, Layer, Scheduler, Stream } from "/vendor/effect-ui.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import {
   drainReading,
   PageWalk,
@@ -85,7 +89,6 @@ import {
   type Invalidation,
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { syncScheduler } from "../../base/effect-runtime.js";
 
 import type { threadList } from "./state.js";
 import type { CompleteUnion } from "../../../types/contract.js";
@@ -241,10 +244,9 @@ export function createAnchorPlacement() {
   // it does first (`placedAt`, `pendingAt`, the hit test, a presentation). Changes then
   // cost one comparison of the readings however many come first, as a counter redrawn
   // each frame does. A change to what a placed thread's marks stand on is settled after
-  // its script too (above). Placement hears each change the walk tells (`layer`), and a
-  // change its own settle drains in the task that made it at once (`settle`), which the
-  // walk tells again after; hearing one twice places again only the threads in its
-  // renamed sections.
+  // its script too (above). Placement hears each change as the walk tells it (`layer`),
+  // so a settle that drains the walk in the task that made a change has heard it before
+  // it goes on (`settle`).
   function hear({ written, ids, renamed }: WordsChange) {
     if (bySection.size) for (const id of ids) renamedIds.add(id);
     if (inNode.size) for (const element of renamed) renamedElements.add(element);
@@ -259,13 +261,15 @@ export function createAnchorPlacement() {
   // A thread's or a saved draft's placement, as its anchor resolves now: in the message
   // holding the element it names where the page doesn't hold it, and over its passage
   // the ranges `was` had where they still stand; a pointed row (`placePoints`) is a
-  // presentation's to give.
+  // presentation's to give. Each pass that places many anchors reads each widget's data
+  // and each datum's words once for all of them (`pass`).
   function place(
     anchor: Anchor,
     was: Placement | undefined,
-    keepsPoint: boolean = false,
+    keepsPoint: boolean,
+    pass: ReadingPass,
   ): Placement | undefined {
-    const found = resolveAnchor(anchor);
+    const found = resolveAnchor(anchor, pass);
     const held = found && !inChrome(found.place) ? null : heldIn(anchor, threads);
     const resolved = !held
       ? found
@@ -286,8 +290,8 @@ export function createAnchorPlacement() {
   // The draft's anchor as it resolves now, a passage over the ranges `was` had where
   // they still stand, as a thread's is (`place`), so the anchor paint marks the draft's
   // words from ranges a reading that moves nothing keeps, as it marks a thread's.
-  function placePending(was: ReturnType<typeof resolveAnchor>) {
-    const resolved = pendingAnchor ? resolveAnchor(pendingAnchor) : null;
+  function placePending(was: ReturnType<typeof resolveAnchor>, pass: ReadingPass) {
+    const resolved = pendingAnchor ? resolveAnchor(pendingAnchor, pass) : null;
     if (resolved?.kind === "passage")
       resolved.ranges = liveRanges(was, resolved.segments);
     return resolved;
@@ -309,6 +313,7 @@ export function createAnchorPlacement() {
   }): PlacementReading | null {
     if (!anchoringIsReady()) return null;
     drainReading();
+    const pass = readingPass();
     const before = new Map(placed);
     placed.clear();
     // Names for the threads this read placed, so `placedAt` answers from the same
@@ -336,7 +341,7 @@ export function createAnchorPlacement() {
     const pointable = [];
     for (const thread of all) {
       if (!thread.anchor) continue;
-      const placement = place(thread.anchor, before.get(thread.id));
+      const placement = place(thread.anchor, before.get(thread.id), false, pass);
       if (!placement) continue;
       const target = targetElement(placement) ?? placement.place;
       placed.set(thread.id, placement);
@@ -345,7 +350,7 @@ export function createAnchorPlacement() {
       if (!thread.resolved && !thread.anchor.visual && target)
         pointable.push({ id: thread.id, key: threadKey(thread), target, placement });
     }
-    const pointed = placePoints(pointable, new Set(all.map(threadKey)));
+    const pointed = placePoints(pointable, new Set(all.map(threadKey)), pass);
     for (const { placement, key } of pointable) {
       const point = pointed.get(key);
       if (point)
@@ -358,12 +363,12 @@ export function createAnchorPlacement() {
     // A saved draft is placed as a thread is, so a picture drawing its part again, or
     // anything else that moves a thread, moves the draft's entry too.
     for (const [id, anchor] of savedAnchors) {
-      const placement = place(anchor, before.get(id));
+      const placement = place(anchor, before.get(id), false, pass);
       if (!placement) continue;
       placed.set(id, placement);
       note(id, placement, true);
     }
-    const resolvedDraft = placePending(pendingPlaced);
+    const resolvedDraft = placePending(pendingPlaced, pass);
     const pendingChanged = !samePlacement(
       pendingPlaced ?? undefined,
       resolvedDraft ?? undefined,
@@ -371,7 +376,7 @@ export function createAnchorPlacement() {
     pendingPlaced = resolvedDraft;
     note(DRAFT, resolvedDraft, true);
     const active = draft.open ? null : actionAnchor;
-    const action = active && !active.quote ? resolveAnchor(active) : null;
+    const action = active && !active.quote ? resolveAnchor(active, pass) : null;
     // This reading placed every anchor, those changes touched before it included.
     seen = quotesChanged(seen).version;
     renamedIds.clear();
@@ -395,10 +400,10 @@ export function createAnchorPlacement() {
   // is a view reading placement as it draws (`placedAt`), so a draw changes nothing
   // another draw has read.
   function settle(heardNow: boolean = true) {
-    const heard = drainReading();
-    if (heard) hear(heard);
+    drainReading();
     if (stale && anchoringIsReady()) {
       stale = false;
+      const pass = readingPass();
       const ids = new Set<string>();
       const changed = quotesChanged(seen);
       seen = changed.version;
@@ -415,7 +420,7 @@ export function createAnchorPlacement() {
         if (id === DRAFT) {
           const was = pendingPlaced;
           note(DRAFT, was, false);
-          pendingPlaced = placePending(was);
+          pendingPlaced = placePending(was, pass);
           note(DRAFT, pendingPlaced, true);
           if (!samePlacement(was ?? undefined, pendingPlaced ?? undefined))
             unheard.add(DRAFT);
@@ -425,7 +430,7 @@ export function createAnchorPlacement() {
         if (!anchor) continue;
         const was = placed.get(id);
         note(id, was, false);
-        const placement = place(anchor, was, !anchor.quote);
+        const placement = place(anchor, was, !anchor.quote, pass);
         if (placement) placed.set(id, placement);
         else placed.delete(id);
         note(id, placement, true);
@@ -470,18 +475,13 @@ export function createAnchorPlacement() {
     return pendingPlaced;
   }
   // Placement's hearing of the page's words, through the document's walk
-  // (readings/passages.js, `PageWalk`): each change the walk tells reaches placement in
-  // the microtask after the walk hears it, on the scheduler Leaf's roots draw with, so
-  // no frame paints placement older than a change the browser has reported.
+  // (readings/passages.js, `PageWalk`), which tells each change as it hears it.
   const layer = Layer.effectDiscard(
     Effect.gen(function* () {
       const walk = yield* PageWalk;
       yield* Stream.runForEach(walk.changes, (change) =>
         Effect.sync(() => hear(change)),
-      ).pipe(
-        Effect.provideService(Scheduler.Scheduler, syncScheduler),
-        Effect.forkScoped({ startImmediately: true }),
-      );
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
     }),
   );
   return Object.freeze({

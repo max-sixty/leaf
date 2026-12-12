@@ -5,6 +5,7 @@ import {
   Effect,
   Exit,
   Html,
+  Layer,
   Mount,
   Schema,
   Scope,
@@ -16,7 +17,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { drainReading, elementReading } from "/runtime/readings/passages.js";
+import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
@@ -36,9 +37,8 @@ const { datumAimTarget, projectedDatum, resolveAnchor } =
 await import("/runtime/stage-integration.js");
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
-const hearTheWalk = (
-  /** @type {import("/vendor/effect-ui.js").Layer.Layer<never, never, import("/runtime/readings/passages.js").PageWalk>} */ layer,
-) => void provideDocumentLayer(document, layer);
+const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
+  void provideDocumentLayer(document, layer);
 const { shadowStage } = await import("/runtime/dom/shadow-stage.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -758,6 +758,19 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
 // walk under the outermost doesn't cover, so the places heard, each of which the
 // projection climbs from to its widget, don't grow with the wrappers.
 test("a row moved into wrappers nested in one task tells the places it came from and the outermost", () => {
+  /** @type {Set<Element>} */
+  const places = new Set();
+  const unheard = provideDocumentLayer(
+    document,
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        yield* Stream.runForEach(walk.changes, ({ data }) =>
+          Effect.sync(() => data.forEach((place) => places.add(place))),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+      }),
+    ),
+  );
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -779,16 +792,15 @@ test("a row moved into wrappers nested in one task tells the places it came from
       inner = inner.appendChild(document.createElement("div"));
     inner.append(row);
     assert.equal(projectedDatum(widget, "a"), null);
-    // What the walk heard of the move, which it tells whoever keeps a record of the
-    // page's words.
-    const heard = drainReading();
-    return [...(heard?.data ?? [])].map(
-      (place) =>
-        /** @type {Element} */ (place).id || /** @type {Element} */ (place).localName,
-    );
+    // What the walk told of the move, as whoever keeps a record of the page's words
+    // hears it.
+    places.clear();
+    drainReading();
+    return [...places].map((place) => place.id || place.localName);
   };
   assert.deepEqual(heard(8), heard(32));
   assert.deepEqual(heard(8).sort(), ["nest", "plain"]);
+  unheard();
   document.body.replaceChildren();
 });
 

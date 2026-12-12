@@ -68,6 +68,9 @@
  * where it is headed, and leaves what a captured place records where it stands, since a
  * restore puts the page back from where it is.
  */
+import { Context, Effect, Layer } from "/vendor/effect-ui.js";
+import { LAYOUT } from "../lib/widget-events.js";
+import { getService } from "../base/document-context.js";
 import { setScroll } from "../dom/arrivals.js";
 import {
   clippedContents,
@@ -104,8 +107,8 @@ import {
   inPage,
   layoutBox,
   pageDocument,
-  keptWithReading,
   pageRuns,
+  pageText,
   readingFrom,
   readingParts,
 } from "./passages.js";
@@ -151,7 +154,7 @@ import {
 import { shifted, union } from "../lib/rect.js";
 import { pointerAt } from "../base/pointer.js";
 import { objectIds } from "../base/ids.js";
-import type { BlockRun, Segment } from "./passages.js";
+import type { BlockRun, PageReading, Segment } from "./passages.js";
 import type { ReadingRegion } from "./reading-regions.js";
 import type { Box } from "../base/box.js";
 import type { UserIntent } from "../dom/user-intent.js";
@@ -279,7 +282,7 @@ const textEnvelope = (
 //
 // A frame's layout stands while the page's words, the parts drawn, the window, and the
 // frame's size, scroll axes and skipping are as they were, until a widget says its
-// layout changed (`kept`), and while every entry a reading
+// layout changed (`ReadingGeometry`), and while every entry a reading
 // finds in its band, and the first past it, stands where the layout has it: a change in
 // flow at or above the band's foot moves one of those. A box moved by none of these, such
 // as a paragraph a script transforms or one an anchor places, stays where the layout has
@@ -298,22 +301,48 @@ type BlockIndex = {
   holdsBlocks: WeakSet<Element>;
   holding: WeakSet<Element>;
 };
-type Kept = {
+type Geometry = {
   frames: WeakMap<Element, Frame>;
   shown: ShownRuns | null;
   index: BlockIndex | null;
 };
-// The layout, the runs shown and their blocks hold the page's nodes, so they are kept with
-// the page's reading (passages.js, `keptWithReading`) and go with it: a revision that
-// removes a block leaves none of them holding it. A widget's notice that its layout
-// changed forgets them too, so every frame is laid out again.
-const KEPT = Object.freeze({});
-const kept = () =>
-  keptWithReading(KEPT, (): Kept => ({
-    frames: new WeakMap(),
-    shown: null,
-    index: null,
-  }));
+/** Where the page's blocks stand on screen, as reading places read it: the layout, the
+ *  runs shown and their blocks, which hold the page's nodes, so they are kept with the
+ *  page's reading (passages.js, `pageText`) and go with it, and a revision that removes
+ *  a block leaves none of them holding it. A widget's notice that its layout changed
+ *  (`LAYOUT`) forgets them too, so every frame is laid out again. One for each document,
+ *  which a scoped Layer of its core services builds (document-root.js). */
+export class ReadingGeometry extends Context.Service<
+  ReadingGeometry,
+  { readonly of: (reading: PageReading) => Geometry }
+>()("leaf/ReadingGeometry") {
+  static readonly layer = Layer.effect(
+    ReadingGeometry,
+    Effect.gen(function* () {
+      let held: { reading: PageReading; geometry: Geometry } | null = null;
+      const laidOut = () => void (held = null);
+      window.addEventListener(LAYOUT, laidOut, { capture: true });
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() =>
+          window.removeEventListener(LAYOUT, laidOut, { capture: true }),
+        ),
+      );
+      return ReadingGeometry.of({
+        of: (reading) => {
+          if (held?.reading !== reading)
+            held = {
+              reading,
+              geometry: { frames: new WeakMap(), shown: null, index: null },
+            };
+          return held.geometry;
+        },
+      });
+    }),
+  );
+}
+// The geometry of the page's reading as it stands, for code outside Effect: the one
+// lookup of it in the document's context.
+const geometry = () => getService(ReadingGeometry).of(pageText());
 const idOf = objectIds();
 // How a box frames what it holds wherever it is placed (`frameOf` adds a box placed from
 // outside): `sticky` in the block it moves within, `flow` where it scrolls what it holds
@@ -446,20 +475,20 @@ function lastHeld(segments: readonly Segment[], at: number, box: Element) {
 function shownRuns(): ShownRuns {
   const parts = readingParts().filter(showsWords);
   const key = parts.map(idOf).join(" ");
-  const keeping = kept();
-  if (keeping.shown?.key !== key) {
+  const kept = geometry();
+  if (kept.shown?.key !== key) {
     const showing = new Set(parts);
-    keeping.shown = { key, runs: pageRuns((part) => showing.has(part)) };
+    kept.shown = { key, runs: pageRuns((part) => showing.has(part)) };
   }
-  return keeping.shown;
+  return kept.shown;
 }
 // The blocks of those runs, every element holding one (`holdsBlocks`), and every element
 // holding one or a part of the page's reading (`holding`), read once for each reading of
 // the page and parts shown, so a question about one node asks no list of the page.
 function blockIndex(): BlockIndex {
   const { runs, key } = shownRuns();
-  const keeping = kept();
-  if (keeping.index?.key === key) return keeping.index;
+  const kept = geometry();
+  if (kept.index?.key === key) return kept.index;
   const blocks = new Set<Element>();
   const holdsBlocks = new WeakSet<Element>();
   const holding = new WeakSet<Element>();
@@ -477,7 +506,7 @@ function blockIndex(): BlockIndex {
       hold(block, holdsBlocks, holding);
     }
   for (const part of readingParts()) hold(part, holding);
-  return (keeping.index = { key, blocks, holdsBlocks, holding });
+  return (kept.index = { key, blocks, holdsBlocks, holding });
 }
 // The runs whose words stood in `band` where the page was last laid out for `box`, in
 // reading order, laying out again each frame that no longer stands. A box scrolling in
@@ -489,13 +518,13 @@ function runsIn(
   range: Range,
 ) {
   const { key, runs } = shownRuns();
-  let frame = kept().frames.get(box);
+  let frame = geometry().frames.get(box);
   if (frame?.source !== key) {
     const members: Member[] = [];
     runs.forEach((run, order) => {
       if (run.block && under(run.block, box)) members.push({ run, order });
     });
-    kept().frames.set(box, (frame = { source: key, members, layout: null }));
+    geometry().frames.set(box, (frame = { source: key, members, layout: null }));
   }
   const found: Member[] = [];
   const page = [key, innerWidth, innerHeight].join(" ");
@@ -591,7 +620,7 @@ function readInner(
   range: Range,
   found: Member[],
 ) {
-  const frame = kept().frames.get(box);
+  const frame = geometry().frames.get(box);
   if (!frame) return;
   if (scrollsBy(getComputedStyle(box))) {
     const { top, bottom, left, right } = box.getBoundingClientRect();
@@ -690,7 +719,7 @@ function layOut(
   }
   const held: Element[] = [];
   for (const [holder, members] of inner) {
-    kept().frames.set(holder, { source: frame.source, members, layout: null });
+    geometry().frames.set(holder, { source: frame.source, members, layout: null });
     const at = placed.has(holder)
       ? box
       : kinds.get(holder) === "sticky"

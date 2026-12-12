@@ -135,7 +135,11 @@ export const dataOwner = (node         ) => {
 
 // The data a widget drew, by key and by identity, read from the widget as it stands, so
 // a reader in the task that drew it reads what it drew.
-const drawnData = (source         ) => {
+
+
+
+
+const drawnData = (source         )            => {
   const byKey = new Map                   ();
   const byIdentity = new Map                   ();
   const file = (
@@ -155,6 +159,31 @@ const drawnData = (source         ) => {
     }
   return { byKey, byIdentity };
 };
+
+/** What one pass over many anchors reads once for all of them, as placement places
+ *  every thread (records/thread/anchor-placement.js): each widget's drawn data and each
+ *  datum's words, as the page stands while the pass runs, read as first asked and gone
+ *  with the pass. A reader of one anchor takes a pass of its own. */
+
+
+
+
+export function readingPass()              {
+  const data = new Map                    ();
+  const words = new Map                      ();
+  return {
+    data: (source) => {
+      let read = data.get(source);
+      if (!read) data.set(source, (read = drawnData(source)));
+      return read;
+    },
+    words: (datum) => {
+      let read = words.get(datum);
+      if (!read) words.set(datum, (read = pageText(datum)));
+      return read;
+    },
+  };
+}
 
 /** What is wrong with the data `source` draws, as placement groups it: data drawn by a
  *  widget with no id, which a comment names a datum by, a key or an identity it draws
@@ -185,9 +214,10 @@ function currentDatums(
   key        ,
   identity                = null,
   dataSource                = null,
+  pass              = readingPass(),
 ) {
   if (!source?.id) return [];
-  const { byKey, byIdentity } = drawnData(source);
+  const { byKey, byIdentity } = pass.data(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
   return dataSource === null
     ? drawn
@@ -201,10 +231,10 @@ function currentDatums(
 // judged by the first datum it holds, as a diff offers a closed file for a line in it
 // and the file's head names the revision it shows. Another item the widget drew says
 // nothing of the datum's own revision.
-function undrawnBasis(source                , anchor        ) {
+function undrawnBasis(source                , anchor        , pass             ) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
-    ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
+    ? currentDatums(source, anchor.datum, null, anchor.source ?? null, pass)
     : [];
   const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
   const offered =
@@ -217,8 +247,12 @@ function undrawnBasis(source                , anchor        ) {
     : null;
 }
 
-export const projectedDatum = (source                , key        ) => {
-  const matches = currentDatums(source, key);
+export const projectedDatum = (
+  source                ,
+  key        ,
+  pass              = readingPass(),
+) => {
+  const matches = currentDatums(source, key, null, null, pass);
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
@@ -1088,8 +1122,13 @@ export function aimTargets(options             = {})              {
 
 // The datum a passage across data starts in: the one drawn for `key` from the value
 // `last` was drawn from, or null where none or several are.
-function runStart(source                , key        , last         ) {
-  const first = projectedDatum(source, key);
+function runStart(
+  source                ,
+  key        ,
+  last         ,
+  pass             ,
+) {
+  const first = projectedDatum(source, key, pass);
   return first && first !== last && drawnTogether(first, last) ? first : null;
 }
 
@@ -1119,12 +1158,12 @@ function inSecondaryGeneratedView(part         , section         )          {
 // as many as a long diff's lines, each time placement places the thread, so opening or
 // closing a box moves the thread to the copy now open, and travel to it opens the box
 // again.
-const quotedDatum = (quote        , section         ) => {
+const quotedDatum = (quote        , section         , pass             ) => {
   // The datum of each copy, by whether a closed box hides it.
   const open            = [];
   const closed            = [];
   for (const part of partsUnder(section)) {
-    const copies = quoteCopies(pageText(part), quote);
+    const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
   }
@@ -1136,12 +1175,13 @@ function quoteInData(
   quote        ,
   anchor        ,
   section         ,
+  pass             ,
 )                       {
   if (anchor.prefix !== undefined || anchor.suffix !== undefined) return null;
   if (quoteCopies(pageText(), quote, section)) return null;
-  const datum = quotedDatum(quote, section);
+  const datum = quotedDatum(quote, section, pass);
   if (!datum) return null;
-  const segments = findQuote(pageText(datum), quote, anchor, datum);
+  const segments = findQuote(pass.words(datum), quote, anchor, datum);
   const [first] = segments;
   return first
     ? {
@@ -1151,7 +1191,12 @@ function quoteInData(
     : null;
 }
 
-export function resolveAnchor(anchor        )                                       {
+/** Where `anchor` stands on the page now. `pass` shares what it reads with the other
+ *  anchors a pass places (`readingPass`). */
+export function resolveAnchor(
+  anchor        ,
+  pass              = readingPass(),
+)                                       {
   // Capture exhausted the selected occurrence's real fences without identifying it.
   // Later uniqueness cannot prove that the survivor was the user's occurrence.
   if (anchor.detached) return null;
@@ -1162,6 +1207,7 @@ export function resolveAnchor(anchor        )                                   
       anchor.datum,
       anchor.identity ?? null,
       anchor.source ?? null,
+      pass,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
     // name a location within one value (such as a diff line), so those are held to the
@@ -1169,7 +1215,8 @@ export function resolveAnchor(anchor        )                                   
     const anchoredToData = typeof anchor.source === "string";
     // A datum the widget hasn't drawn is judged by the item it offers for the key
     // (`undrawnBasis`), and by nothing where it offers none.
-    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
+    const basis =
+      datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor, pass) : null);
     const basisMatches =
       !anchoredToData ||
       basis === null ||
@@ -1235,7 +1282,7 @@ export function resolveAnchor(anchor        )                                   
     // one, the last. While its widget hasn't drawn its first datum, as in a file the
     // user closed, the passage stands on its last, as a datum not drawn stands on its
     // widget; once that datum is gone, the passage is too.
-    const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
+    const start = anchor.from ? runStart(source, anchor.from, datum, pass) : datum;
     if (!start) {
       const virtual = anchor.from ? source?.lfDataDatum?.(anchor.from) : null;
       if (!(virtual instanceof Element) || !under(virtual, source)) return null;
@@ -1248,7 +1295,7 @@ export function resolveAnchor(anchor        )                                   
     }
     const segments =
       start === datum
-        ? findQuote(pageText(datum), anchor.quote, anchor, datum)
+        ? findQuote(pass.words(datum), anchor.quote, anchor, datum)
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
     if (!first && (anchor.prefix || anchor.suffix)) return null;
@@ -1326,7 +1373,7 @@ export function resolveAnchor(anchor        )                                   
   // not at all. A quote with no section has nowhere to stand.
   if (!first)
     return section && !settledAway(readAtom, section)
-      ? (quoteInData(anchor.quote, anchor, section) ?? {
+      ? (quoteInData(anchor.quote, anchor, section, pass) ?? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),

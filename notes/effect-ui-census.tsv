@@ -1451,6 +1451,7 @@ service-bridge	browser/runtime/readings/formulas.ts	loadFormulas	1
 service-bridge	browser/runtime/readings/formulas.ts	typesetFormulas	1
 service-bridge	browser/runtime/readings/key-badges/hints.ts	createHintSession	5
 service-bridge	browser/runtime/readings/passages.ts	pageWalk	1
+service-bridge	browser/runtime/readings/reading-place.ts	geometry	1
 service-bridge	browser/runtime/readings/syntax.ts	highlightBlocks	1
 service-bridge	browser/runtime/records/current-target.ts	stepWalk	1
 service-bridge	browser/runtime/records/draft-delivery.ts	sendDraft	2

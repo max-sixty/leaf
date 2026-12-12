@@ -502,6 +502,8 @@ function changedSpan                      (
 
 
 
+
+
 // The quotes anchor placement keeps (`trackQuotes`), each with every copy it has in each
 // current reading a search asks for it (`current`): the frame's, where a quote in prose
 // stands, and a datum's own, where a quote in that datum stands (`pageText`), whether
@@ -623,12 +625,17 @@ export function createQuoteIndex                      (host                   ) 
   }
 
   // Keep the index for these quotes, each quote anchor placement's threads name: a quote it
-  // names no longer is let go.
+  // names no longer is let go, and a reading none of those left was asked of with it.
   function trackQuotes(quotes                  ) {
     index.quotes = new Set(quotes);
-    for (const piece of index.pieces.values())
+    for (const [key, piece] of index.pieces) {
       for (const quote of piece.entries.keys())
         if (!index.quotes.has(quote)) piece.entries.delete(quote);
+      for (const quote of piece.asked)
+        if (!index.quotes.has(quote)) piece.asked.delete(quote);
+      // A reading no kept quote was asked of is read again by no change.
+      if (!piece.asked.size) index.pieces.delete(key);
+    }
   }
 
   // Each indexed reading brought to the one its element has now; one the page reads no
@@ -672,11 +679,13 @@ export function createQuoteIndex                      (host                   ) 
           (piece = {
             reading: text,
             entries: new Map(),
+            asked: new Set(),
             automaton: null,
             rewritten: new Set(),
           }),
         );
       carry(piece, text);
+      piece.asked.add(quote);
       const { entries } = piece;
       if (!entries.has(quote))
         addQuotes(

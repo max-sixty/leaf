@@ -246,11 +246,15 @@ function queueItemPagePlace(get: AtomRead, item: CurrentQueueItem): Element | nu
   return resolveThreadPlace(get, threadNamed(item.thread, get(threadStateAtom)));
 }
 
-// Each region's live page-widget list is handed to every reader of the region, frozen,
-// filed once per inventory + page source across DOM Nodes, SourceElements, and ids.
-const filedOnPage = pageFiling((get) => {
+const NONE: readonly ObligationRecord[] = Object.freeze([]);
+
+// The page's filing of its obligations, once per presentation for every region: the
+// inventory's live page widgets (`widgets`), filed across DOM Nodes, SourceElements and
+// ids, and the authored-page actionable On Me obligations (`regions`) with one page-wide
+// `places` map (O(items) map entries), derived from the queue's `on_user`.
+const filedObligations = pageFiling((get) => {
   const sourceIndex = readPageSourceIndex(get);
-  return filedForRegions(
+  const widgets = filedForRegions(
     get(obligationsAtom).liveWidgets.onPage,
     obligationSource,
     (item) =>
@@ -259,13 +263,6 @@ const filedOnPage = pageFiling((get) => {
         : null,
     sourceParentsOf(sourceIndex),
   );
-});
-const NONE: readonly ObligationRecord[] = Object.freeze([]);
-
-// Each region's authored-page actionable On Me obligations and one page-wide `places`
-// map (O(items) map entries), derived from the queue's `on_user` once per reading.
-const filedOnUser = pageFiling((get) => {
-  const sourceIndex = readPageSourceIndex(get);
   const places = new Map<string, Element>();
   const sourceIds = new Map<string, string>();
   const placedItems: ObligationRecord[] = [];
@@ -300,7 +297,7 @@ const filedOnUser = pageFiling((get) => {
     },
     sourceParentsOf(sourceIndex),
   );
-  return { regions, places };
+  return { widgets, regions, places };
 });
 
 const regionNode = (region: ThreadRegion): Element | Document | null => {
@@ -342,7 +339,7 @@ function userBy(
   readonly pagePlaces: ReadonlyMap<string, Element>;
   readonly livePlaces: ReadonlyMap<string, Element> | null;
 } {
-  const { regions, places: pagePlaces } = get(filedOnUser);
+  const { regions, places: pagePlaces } = get(filedObligations);
   const onPage = lookupRegion(regions, region, NONE);
   const queue = get(queuesAtom).on_user;
   const inMessages: { obligation: ObligationRecord; place: Element }[] = [];
@@ -375,7 +372,7 @@ function heldBy(
   root: Element | Document | null,
 ) {
   const { all, liveWidgets } = page;
-  const onPage = lookupRegion(get(filedOnPage), region, NONE);
+  const onPage = lookupRegion(get(filedObligations).widgets, region, NONE);
   const inMessages = liveWidgets.inMessages.filter((item) =>
     Boolean(messageElementIn(item.source.id, region, root)),
   );

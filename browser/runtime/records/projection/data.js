@@ -102,8 +102,7 @@
 import { closedOver } from "../../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
 import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
-import { Effect, Layer, Scheduler, Stream } from "/vendor/effect-ui.js";
-import { syncScheduler } from "../../base/effect-runtime.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
 import { registry } from "../../state/registry.js";
@@ -150,8 +149,7 @@ const ownerAt = (node      ) =>
       : dataOwner(node);
 
 /** The data projection's hearing of the page's walk (readings/passages.js,
- *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed, in the
- *  microtask after the walk hears it, on the scheduler Leaf's roots draw with. */
+ *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed. */
 export function createDataProjection({
   invalidateDom,
   refuse,
@@ -197,10 +195,7 @@ export function createDataProjection({
             if (owner) present(owner);
           }
         }),
-      ).pipe(
-        Effect.provideService(Scheduler.Scheduler, syncScheduler),
-        Effect.forkScoped({ startImmediately: true }),
-      );
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
     }),
   );
 }

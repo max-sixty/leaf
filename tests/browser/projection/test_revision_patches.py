@@ -114,7 +114,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     page.keyboard.press("Tab")
     expect(page.locator("#name")).to_be_focused()
     page.locator("#name").fill("Maximilian")
-    page.evaluate("window.heldChrome = document.querySelector(':root > .lf-chrome')")
+    page.evaluate("window.heldChrome = document.querySelector('body > div.lf-chrome')")
     origin = page.evaluate("performance.timeOrigin")
     second = (
         first.replace("Sibling first", "Sibling second")
@@ -135,7 +135,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     assert page.evaluate("performance.timeOrigin") == origin
     assert page.evaluate(
-        "window.heldChrome === document.querySelector(':root > .lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
     )
     # Removal and insertion at the shared body boundary must leave the runtime intact.
     third = second.replace(
@@ -148,7 +148,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("#site-footer")).to_have_count(0)
     expect(page.locator("#next")).to_have_text("Next release")
     assert page.evaluate(
-        "window.heldChrome === document.querySelector(':root > .lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
     )
 
 

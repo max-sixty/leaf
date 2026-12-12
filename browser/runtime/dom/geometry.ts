@@ -1765,8 +1765,8 @@ export const clippedPlace = (
 // Where a box stacks among the page's root-level layers: the z-index of its outermost
 // positioned ancestor that sets one, and above all of them in the top layer. Both are
 // read up the tree as rendered, where a slotted box stacks inside its slot's ancestors.
-// The chrome's root follows `body` at the largest z-index and wins every tie by tree
-// order (elements.css, `:root > .lf-chrome`), so a chrome box reads its own rung above every
+// The chrome's root stands last in `body` at the largest z-index and wins every tie by tree
+// order (chrome.css, `body > div:scope`), so a chrome box reads its own rung above every
 // level a page box can read, whatever z-index the page sets.
 export const CHROME_LEVEL = 2 ** 31;
 export function stackLevel(node: Element) {
@@ -1774,7 +1774,7 @@ export function stackLevel(node: Element) {
   let a: Element | null = node;
   for (; a; a = renderedParent(a)) {
     if (isNativeLayer(a)) return Infinity;
-    if (a.matches(":root > .lf-chrome")) return CHROME_LEVEL + level;
+    if (a.matches("body > div.lf-chrome")) return CHROME_LEVEL + level;
     const { position, zIndex } = getComputedStyle(a);
     if (position !== "static" && zIndex !== "auto") level = Number(zIndex);
   }

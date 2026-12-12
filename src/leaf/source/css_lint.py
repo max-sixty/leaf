@@ -710,7 +710,6 @@ class CssLintOptions:
     disallow_media_width: bool = False
     is_package: bool = False
     is_layouts_css: bool = False
-    is_elements_css: bool = False
     check_selector_subject_key: bool = False
     check_widget_shadow_scoped: bool = False
     only_rules: frozenset[str] | None = None
@@ -1065,16 +1064,11 @@ def lint_css(
                 if len(meaningful) == 1 and meaningful[0].type == "number":
                     n = meaningful[0].value
                     if not (-1 <= n <= 5):
-                        if not (
-                            opts.is_elements_css
-                            and selectors
-                            and all(s == ":root > .lf-chrome" for s in selectors)
-                        ):
-                            add(
-                                "css-page-layer-z-index",
-                                decl.source_line,
-                                value=meaningful[0].representation,
-                            )
+                        add(
+                            "css-page-layer-z-index",
+                            decl.source_line,
+                            value=meaningful[0].representation,
+                        )
             if opts.is_layouts_css and want("css-layout-isolation"):
                 if prop.startswith("font") or prop in ("letter-spacing", "line-height"):
                     add(

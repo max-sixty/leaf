@@ -214,7 +214,7 @@ lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match="match"]::after 
 lf-toc :is(.lf-toc-start, li, .lf-toc-toggle)[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
-:root:has(> .lf-chrome[data-lf-annotations-hidden])
+body:has(> .lf-chrome[data-lf-annotations-hidden])
   lf-toc
   :is(.lf-toc-start, li, .lf-toc-toggle, .lf-toc-marker)[data-lf-toc-changed]::after {
   background: transparent;

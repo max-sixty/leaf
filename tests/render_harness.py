@@ -973,7 +973,7 @@ def long_press(page, point):
 DESIGN_LEGEND = ".lf-legend-box"
 # The chrome's root, after `body` (base/chrome.js), which holds what the runtime states for
 # its own stylesheets, such as the annotation layer hidden (`g H`, annotations/annotation-layer.js).
-CHROME_ROOT = "html > .lf-chrome"
+CHROME_ROOT = "body > div.lf-chrome"
 
 
 def expect_design_mode(page, on=True):

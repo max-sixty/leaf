@@ -5,9 +5,9 @@
    constructed sheet, so it stands in no head node and a version activation's head
    reconciliation never meets it. */
 /* `.lf-chrome` scopes runtime surfaces: the floating panel, composer, floating comment
-   control, live region, help, inspection paint, legend and Go-to hints. Its permanent
-   home stands after the document and takes no room there; a modal opened from an
-   authored popover carries this scope with it (dom/layer-stack.js).
+   control, live region, help, inspection paint, legend and Go-to hints. Its root stands
+   last in `body` and takes no room there (below); a modal opened from an authored
+   popover carries this scope with it (dom/layer-stack.js).
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 
@@ -31,13 +31,13 @@
    choice (the response face, controls.css) stand on one baseline with one type,
    border, corner and elevation; the bar keeps its DOM owner and accessible name while
    its contents change. */
-/* Page-attached chrome is absolute against the chrome's root, which stands at the
-   initial containing block's origin and takes no room (base.css), so its coordinates
-   are the document's, not body's. Body is the page shell and may move or narrow, as
-   margin content moves it; the document coordinate system does neither, and root
-   scrolling still carries absolute chrome with the passage it stands beside. Chrome
-   placed with CSS anchors on page content is fixed instead, since an anchor outside
-   the root cannot place a box the root contains (integration.css, `.lf-block-controls`). */
+/* Page-attached chrome is absolute against the chrome's root, so the page's scroll
+   carries it with the passage it stands beside. The root stands at the document's
+   corner, or at the body's where the page positions the body, so a surface reads where
+   it stands from the box that holds it (margin-layout.js, `lane`), never from the
+   window's scroll alone. Chrome placed with CSS anchors on page content is fixed
+   instead, since an anchor outside the root cannot place a box the root contains
+   (integration.css, `.lf-block-controls`). */
 /* Shared vocabulary. This sheet is adopted after the theme and every package, so a
    shared face stated here would outrank each component's own rule. The vocabulary's
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
@@ -135,6 +135,30 @@ html[data-lf-draw-mode] {
 }
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
+  /* The chrome's root, last in `body` (document-root.js). The page's styles end here:
+     `all` drops every property the chrome would inherit from `body`, and every one a rule
+     for the body's children (`body > :last-child`) sets here, which outweighs the guard
+     (chrome-guard.css). The root still takes the page's colour scheme, its text direction,
+     which `all` leaves, and its language, whose glyphs a message in that language draws
+     with. Its tokens inherit, as custom properties do.
+
+     The root is an empty box that takes no room, and a stacking context at the largest
+     z-index there is. A box the page draws can at most tie with it, and a tie paints in
+     tree order, where none of them follows it; so it paints over every page box, whatever
+     stacking contexts the page makes, and the page rises over Leaf only through the top
+     layer (the ladder, styles/tokens.css). */
+  body > div:scope {
+    all: initial;
+    color-scheme: inherit;
+    -webkit-locale: inherit;
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: calc(infinity);
+    width: 0;
+    height: 0;
+    overflow-wrap: break-word;
+  }
   /* The duration floating box container transitions travel on (panel, margin card, and
      sent message entry), on the theme's curve (`--lf-motion-ease`, tokens.css). */
   :scope {
@@ -172,7 +196,8 @@ html[data-lf-draw-mode] {
 
   /* The layer is the runtime's, not the document's, so it never prints. */
   @media print {
-    :scope {
+    :scope,
+    body > div:scope {
       display: none;
     }
   }
@@ -184,22 +209,23 @@ html[data-lf-draw-mode] {
     top: 0;
     left: 0;
   }
-  /* What the layer would inherit from the document, answered at its root:
-     position, so a page's broad positioning cannot make the wrapper or the legend's
-     paint host a containing block for document-attached floats, except the root after
-     `body`, which stands at the origin to stack over the page (base.css); cursor,
-     which a page may state on the body; the whole face, since the guard keeps light page rules
-     off the chrome (chrome-guard.css) but inheritance still reaches it; and user-select, because a
+  /* What each layer of this scope answers at its top, the root and one an authored popover
+     carries alike: position, so a page's broad positioning cannot make the wrapper or the
+     legend's paint host a containing block for document-attached floats, except the root;
+     cursor, which a page may state on what holds the layer; the whole face, since the
+     guard keeps light page rules off the chrome (chrome-guard.css) but a layer in the
+     page's content inherits from it; and user-select, because a
      drag that reaches any selectable part of the chrome extends the range through
-     everything between, so the root answers for every surface and what may still be
+     everything between, so the top answers for every surface and what may still be
      copied says so itself (.lf-thread-quote, .lf-msg-body). */
-  :scope:not(:root > *),
+  :scope:not(body > div),
   .lf-legend {
     position: static;
   }
   /* The mark's box, at the root because two surfaces draw the same mark: the panel's
      leaf and a row per live page in All pages. */
-  :scope {
+  :scope,
+  body > div:scope {
     cursor: auto;
     user-select: none;
     -webkit-user-select: none;

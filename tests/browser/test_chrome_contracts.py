@@ -692,7 +692,7 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     often does, starts a drag selection in the editor and leaves the page where it was,
     as does dragging on to the window's foot. The boxes are the comment box beside a
     passage, a thread card's reply and the panel's field. Each stands in a box fixed to
-    the window, in the chrome after `body`, and CodeMirror's drag selection scrolls
+    the window, in the chrome, and CodeMirror's drag selection scrolls
     only boxes inside it (build/vendor.mjs, "CodeMirror scroll walk"). Taking the root's own box for its
     scrollport, which moves up as the page scrolls, it would scroll the page to its end
     at the drift once the page is scrolled further than the window's height less the
@@ -1434,8 +1434,8 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
     browser, serve
 ):
     """A box the page writes stacks beneath every surface Leaf lifts over the page,
-    whatever its z-index: Leaf's chrome follows `body` at the largest z-index and wins
-    the tie in tree order, so the panel with Threads open paints over a page overlay
+    whatever its z-index: Leaf's chrome stands last in `body` at the largest z-index and
+    wins the tie in tree order, so the panel with Threads open paints over a page overlay
     beside `main` at the largest z-index there is, and `stackLevel`, which paint, chips
     and landings ask where a node stacks, reads the overlay beneath the panel. The page's way over Leaf is the top layer: its own modal
     dialog paints over the panel, and reads above it."""

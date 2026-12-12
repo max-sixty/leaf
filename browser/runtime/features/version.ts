@@ -61,7 +61,6 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
-  pageBodyAttributesAtom,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -154,7 +153,7 @@ function authoredAttributes(root: Element) {
   return attributes;
 }
 
-export function sourceAttributes(root: Element): Readonly<Record<string, string>> {
+function sourceAttributes(root: Element): Readonly<Record<string, string>> {
   const attributes: [string, string][] = [];
   for (const { name, value } of root.attributes) {
     if (!name.startsWith("data-lf-")) attributes.push([name, value]);
@@ -213,6 +212,7 @@ function captureInitialDocument() {
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     authoredHtmlAttributes: authoredAttributes(document.documentElement),
+    authoredBodyAttributes: authoredAttributes(body),
     source,
     fragment,
     scripts,
@@ -744,6 +744,7 @@ export function createVersionController({
   let {
     authoredHeadNodes,
     authoredHtmlAttributes,
+    authoredBodyAttributes,
     source: authoredSource,
   } = initialDocument;
   // The delivery root removed when comparing this revision with the next.
@@ -881,6 +882,11 @@ export function createVersionController({
           doc.documentElement,
           authoredHtmlAttributes,
         );
+        authoredBodyAttributes = replaceAuthoredAttributes(
+          document.body,
+          source,
+          authoredBodyAttributes,
+        );
         keeps(
           document.documentElement,
           "data-lf-layout",
@@ -890,10 +896,6 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
-          documentRuntime.registry.set(
-            pageBodyAttributesAtom,
-            sourceAttributes(source),
-          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);

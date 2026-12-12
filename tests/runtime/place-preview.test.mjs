@@ -64,7 +64,7 @@ function previewed(markup, { message = false } = {}) {
     chrome.className = "lf-chrome";
     chrome.innerHTML = `<div class="lf-msg lf-ui" data-lf-gen="1"><div class="lf-msg-body">
       <div class="lf-msg-text"><p>The reply's words.</p></div>${markup}</div></div>`;
-    document.documentElement.append(chrome);
+    document.body.append(chrome);
   }
   const preview = placePreview(document.getElementById("it"));
   if (!preview) return null;
@@ -267,7 +267,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   chrome.className = "lf-chrome";
   chrome.innerHTML = `<div class="lf-msg lf-ui" data-lf-gen="1"><div class="lf-msg-body">
     <lf-staged id="widget"></lf-staged></div></div>`;
-  document.documentElement.append(chrome);
+  document.body.append(chrome);
   const sections = document.createElement("template");
   sections.innerHTML = `<section><h2 id="it">First section</h2><p>First paragraph.</p>
     </section><section><h2>Second section</h2><p>Second paragraph.</p></section>`;

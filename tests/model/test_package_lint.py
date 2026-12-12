@@ -88,7 +88,6 @@ def test_css_layout_isolation_and_z_index():
     assert [f.code for f in _css(".sci { z-index: 1e1; }")] == [
         "css-page-layer-z-index"
     ]
-    assert _css(":root > .lf-chrome { z-index: 1000; }", is_elements_css=True) == []
 
 
 def test_css_hover_media_rule():

@@ -171,7 +171,7 @@ import {
   pagePresented,
   pageUpgraded,
 } from "../base/page-paint.js";
-import { LayerClient, type LayerClientService } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {
@@ -1721,7 +1721,6 @@ type PageState = {
 type Walk = {
   readonly observer: MutationObserver;
   readonly changes: PubSub.PubSub<WordsChange>;
-  readonly layerClient: LayerClientService;
   page: PageState | null;
   readonly kept: Map<object, unknown>;
   vocabulary: string | undefined;
@@ -1960,7 +1959,6 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
       const walker: Walk = {
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
-        layerClient,
         page: null,
         kept: new Map(),
         vocabulary: undefined,
@@ -2025,7 +2023,7 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           forgetPage(walker);
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
-          walker.layerClient.reportPageError(refusal);
+          layerClient.reportPageError(refusal);
           if (!pageUpgraded())
             window.dispatchEvent(
               new CustomEvent("lf-startup-failed", {

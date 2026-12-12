@@ -171,7 +171,7 @@ import {
   pagePresented,
   pageUpgraded,
 } from "../base/page-paint.js";
-import { LayerClient,                         } from "../transport/layer-client.js";
+import { LayerClient } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
 import { drawsUnder } from "../dom/widget-elements.js";
 import {
@@ -1731,7 +1731,6 @@ const NOTHING_CHANGED              = Object.freeze({
 
 
 
-
 // Forgets the page's reading, and what readers kept beside it.
 function forgetPage(walker      ) {
   walker.page = null;
@@ -1960,7 +1959,6 @@ export class PageWalk extends Context.Service                           ()(
       const walker       = {
         observer: new MutationObserver((records) => void hear(walker, records)),
         changes,
-        layerClient,
         page: null,
         kept: new Map(),
         vocabulary: undefined,
@@ -2025,7 +2023,7 @@ export class PageWalk extends Context.Service                           ()(
           forgetPage(walker);
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
-          walker.layerClient.reportPageError(refusal);
+          layerClient.reportPageError(refusal);
           if (!pageUpgraded())
             window.dispatchEvent(
               new CustomEvent("lf-startup-failed", {

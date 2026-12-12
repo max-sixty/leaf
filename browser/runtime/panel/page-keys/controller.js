@@ -1,5 +1,6 @@
-/* Compiled from controller.ts by build/typescript.mjs; edit that file. */ /* Browser input lifecycle. The dispatcher resolves declarations; this owner applies
-   page policy around a real input (transient modes).
+/* Compiled from controller.ts by build/typescript.mjs; edit that file. */ /* Browser input lifecycle. The keyboard's reading says what each key runs
+   (dom/keyboard/key-reading.ts); this owner applies page policy around a real input
+   (transient modes) and hands each key to the keyboard (key-events.ts, `hearKey`).
 
    Focus stays on a control the user has scrolled out of sight, but they are reading
    something else (readings/user-place.js, `focusPlace`), so a key they press there lets go of it
@@ -13,8 +14,9 @@
    (browser/browser-support.md), so those are withheld, and that arrow scrolls nothing. The
    key stops at the document once it lets go, so no listener on the control or a widget
    around it hears it, and a page's own listener on the document or window hears it only
-   in capture. Leaf's own command for the key still runs, and the browser's default runs
-   from where focus landed unless that command prevents it. Escape takes its own
+   in capture. Leaf's command for the key where the let-go leaves the user runs
+   (`actHere`), and the browser's default runs from where focus landed unless that
+   command prevents it. Escape takes its own
    step, a key typed into a text field keeps the field, since typing brings its box back
    (readings/off-flow.js), and a modifier alone is half a press. Tab types nothing, so it goes on
    from what they read. A select's letters let go, since
@@ -24,7 +26,9 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { hearKey } from "../../dom/keyboard/key-events.js";
 import { declarePageKeys } from "./page.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
-import { quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
+import { answers, quickShortcutsAtom } from "../../dom/keyboard/bindings.js";
+import { askKey } from "../../dom/keyboard/outside-keys.js";
+import { keysHere } from "../../dom/keyboard/shown-keys.js";
 import {
   controlNavigationKeys,
   takesLetters,
@@ -75,6 +79,17 @@ export function mountKeyboard({
       run(ev);
     }
   };
+  // A key that let go acts from where that leaves the user, as the keyboard reads it once
+  // the move has drawn: the listener still holds the reading from before it.
+  const actHere = (ev               ) => {
+    if (ev.repeat) return;
+    const bound = keysHere(readAtom)?.reading.bindings.find(
+      ({ binding, last }) => !last && answers(binding, ev),
+    );
+    if (!bound) return;
+    if (!bound.native) ev.preventDefault();
+    askKey(bound.to, bound.binding);
+  };
   // Whether `ev` lets go of focus the user can't see (see the header).
   const letsGo = (ev               ) => {
     if (ev.isComposing || ev.key === "Escape" || MODIFIER_KEYS.includes(ev.key))
@@ -108,7 +123,10 @@ export function mountKeyboard({
       // where the page stands, so the glides under way land first (dom/scrolling.js,
       // `landForKey`), once the let-go has read where they were headed.
       landForKey(ev);
-      if (away || ev.target === document.body) press(ev);
+      if (away) {
+        if (armed() && !MODIFIER_KEYS.includes(ev.key)) disarm();
+        actHere(ev);
+      } else if (ev.target === document.body) press(ev);
       else if (armed() && !ev.isComposing) {
         if (run(ev)) ev.stopPropagation();
         else if (!MODIFIER_KEYS.includes(ev.key)) disarm();

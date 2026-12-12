@@ -1993,39 +1993,25 @@ def on_agent_running(page: Page) -> None:
     on_agent(page)
 
 
-def agent_on_a_comment(*, todo: bool = False) -> str:
-    """A comment the user posts, which the agent starts, or with `todo` answers with
-    a to-do it has running; the comment's id, which keys its thread."""
-    client = PageClient(served_page.get().address)
-    asked = client.post(
-        {
-            "kind": "comment",
-            "attempt": "stills-on-it",
-            "text": "Can you tidy the README before the release?",
-        }
-    )
-    if todo:
-        as_agent(
-            "thread",
-            "reply",
-            asked["id"],
-            "--text",
-            "Tidying it; the install section goes first.",
-            "--todo",
-            "Tidy the README",
-            "--running",
-            "Cutting the install section",
-        )
-    else:
-        as_agent(
-            "task",
-            "status",
-            asked["id"],
-            "running",
-            "--text",
-            "Cutting the install section",
-        )
-    return asked["id"]
+# Wait leases a state holds for as long as this process runs, so its page reads held.
+_watching: list = []
+
+ASKED_README = "Can you tidy the README before the release?"
+
+
+def watched() -> PageClient:
+    """The served page, held by this process's wait lease. Only a page something holds
+    reads a start as standing (`activity.canonical_activity`), and the served page has
+    no session."""
+    from leaf.base.leases import take_wait_lease, waiter_lease_path
+
+    served = served_page.get()
+    lease_path = waiter_lease_path(served.directory, None)
+    assert lease_path is not None
+    lease = take_wait_lease(lease_path)
+    assert lease
+    _watching.append(lease)
+    return PageClient(served.address)
 
 
 def on_it_aged(page: Page) -> None:
@@ -2033,35 +2019,58 @@ def on_it_aged(page: Page) -> None:
     clock_at(page, datetime.now().astimezone() + timedelta(minutes=40))
 
 
+def agent_on_a_comment(page: Page) -> None:
+    """A comment the user posts on a watched page, which the agent starts."""
+    client = watched()
+    asked = client.post(
+        {"kind": "comment", "attempt": "stills-on-it-comment-1", "text": ASKED_README}
+    )
+    as_agent(
+        "task",
+        "status",
+        asked["id"],
+        "running",
+        "--text",
+        "Cutting the install section",
+    )
+    wait_until_ready(page, client.state(), through="state")
+
+
 def thread_on_it(page: Page) -> None:
     """A comment the agent is on, opened from Threads 40 minutes after it said so: its
     On it gives how long the agent's word has stood."""
-    key = agent_on_a_comment()
-    wait_until_ready(
-        page, PageClient(served_page.get().address).state(), through="state"
-    )
-    open_thread(page, key)
+    agent_on_a_comment(page)
+    choose_threads_in_panel(page)
+    go_to_threads(page)
+    page.locator(".lf-fp-thread", has_text=ASKED_README).click()
+    expect(page.locator(f"{panel_view('thread')} .lf-msg").first).to_be_visible()
     on_it_aged(page)
 
 
 def thread_todo_on_it(page: Page) -> None:
-    """The agent's answer to a comment, which opened a to-do it has running, 40 minutes
+    """The agent's answer in a thread, which opened a to-do it has running, 40 minutes
     on: the to-do's On it under the answer gives its age."""
-    key = agent_on_a_comment(todo=True)
-    wait_until_ready(
-        page, PageClient(served_page.get().address).state(), through="state"
+    client = watched()
+    as_agent(
+        "thread",
+        "reply",
+        "7b3e0a41",
+        "--text",
+        "Rerunning the stall test before the release.",
+        "--todo",
+        "Rerun the stall test",
+        "--running",
+        "Forcing 500 stalls on the patched build",
     )
-    open_thread(page, key)
+    wait_until_ready(page, client.state(), through="state")
+    open_thread(page, "7b3e0a41")
     on_it_aged(page)
 
 
 def threads_on_it(page: Page) -> None:
     """Threads 40 minutes after the agent said it was on a comment: the thread's row
     says On it with that age, as a resolved row gives when it was resolved."""
-    agent_on_a_comment()
-    wait_until_ready(
-        page, PageClient(served_page.get().address).state(), through="state"
-    )
+    agent_on_a_comment(page)
     go_to_threads(page)
     on_it_aged(page)
 

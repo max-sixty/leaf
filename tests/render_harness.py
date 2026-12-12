@@ -1705,34 +1705,22 @@ PICTURE_ROOM = 120
 
 
 def picture_flagged(page, element, said):
-    """Keep a picture of `element`, which a check has just flagged, as `page` draws it
-    now, named `said` with the window's width and colour scheme: a sweep goes on to
-    other widths and schemes before it asserts, and a picture taken at the failure
-    would show the last of them, which may have passed. The window is left as it is,
-    since the test goes on reading it, so an element outside the window has no picture
-    of its own and the page's picture stands for it. Only a failing test writes the
-    pictures out (`_picture_pages`)."""
+    """Note `element`, which a check has just flagged on `page`, with the window's size
+    and colour scheme, for a picture if the test fails (`_picture_pages`). Taking the
+    picture now would move the window to an element below it and disturb what the test
+    reads next; noting the state lets the picture show the width and scheme the sweep
+    flagged it in, where a sweep across several would otherwise be pictured in the last
+    of them, which may have passed."""
     test = _TEST
-    box = element.bounding_box() if test is not None else None
-    if test is None or box is None:
+    if test is None:
         return
-    width, height, scale, dark = page.evaluate(
-        "() => [innerWidth, innerHeight, devicePixelRatio,"
-        " matchMedia('(prefers-color-scheme: dark)').matches]"
+    width, dark = page.evaluate(
+        "() => [innerWidth, matchMedia('(prefers-color-scheme: dark)').matches]"
     )
-    seen = gallery.frame([gallery.edges(box)], 0, width, height)
-    if seen[2] <= seen[0] or seen[3] <= seen[1]:
-        return
-    top = max(0, box["y"] - PICTURE_ROOM)
-    bottom = min(height, box["y"] + box["height"] + PICTURE_ROOM)
-    capture = page.screenshot(
-        clip={"x": 0, "y": top, "width": width, "height": bottom - top},
-        timeout=render_checks_model.SERVED_TIMEOUT_MS,
-    )
-    outline = gallery.edges({**box, "y": box["y"] - top})
+    said = f"{said} ({width}px, {'dark' if dark else 'light'})"
     test.lf_flagged = [
         *getattr(test, "lf_flagged", ()),
-        (f"{said} ({width}px, {'dark' if dark else 'light'})", capture, outline, scale),
+        (page, element, page.viewport_size, dark, said),
     ]
 
 
@@ -1748,18 +1736,19 @@ def picture_failure(test):
 
 def _picture_pages(test, pages, when):
     """Save what each page of a failing test shows under `.tmp/test-results/screens/`,
-    which CI uploads with the junit results, beside the picture of each element its
-    checks flagged (`picture_flagged`), outlined: an assertion names only what it read,
-    and the picture shows the rest, such as a widget drawn without its styles. The
-    files are listed in the test's report for the phase `when`, as pytest's "Captured
-    pictures" section, each beside its page's address or its element's name. A page
-    that can't answer leaves no picture, since the test's own failure is the one to
-    report. The node id is cut to fit a file name, and its hash keeps cut names apart."""
+    which CI uploads with the junit results, then a picture of each element its checks
+    flagged (`picture_flagged`), outlined, in the window size and colour scheme it was
+    flagged in: an assertion names only what it read, and the picture shows the rest,
+    such as a widget drawn without its styles. The files are listed in the test's
+    report for the phase `when`, as pytest's "Captured pictures" section, each beside
+    its page's address or its element's name. A page that can't answer leaves no
+    picture, since the test's own failure is the one to report. The node id is cut to
+    fit a file name, and its hash keeps cut names apart."""
     stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
     name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
     screens = ROOT / ".tmp/test-results/screens"
     screens.mkdir(parents=True, exist_ok=True)
-    saved = []
+    saved, answered = [], set()
     for n, page in enumerate(pages):
         if page.is_closed():
             continue
@@ -1770,24 +1759,58 @@ def _picture_pages(test, pages, when):
             )
         except PlaywrightError:
             continue
+        answered.add(page)
         saved.append((screens / f"{name}-{n}.png", page.url))
-    for m, (said, capture, outline, scale) in enumerate(
+    for m, (page, element, view, dark, said) in enumerate(
         getattr(test, "lf_flagged", ()), 1
     ):
+        if page not in answered:
+            continue
         path = screens / f"{name}-flagged-{m}.png"
-        gallery.marked(
-            Image.open(io.BytesIO(capture)),
-            (229, 72, 77),
-            outlined=[outline],
-            scale=scale,
-        ).save(path)
-        saved.append((path, said))
+        try:
+            if view is not None:
+                page.set_viewport_size(view)
+            page.emulate_media(color_scheme="dark" if dark else "light")
+            if _picture_element(page, element, path):
+                saved.append((path, said))
+        except PlaywrightError:
+            continue
     if saved:
         test.add_report_section(
             when,
             "pictures",
             "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
         )
+
+
+def _picture_element(page, element, path):
+    """Picture the band of the window `element` stands in (`PICTURE_ROOM`), the element
+    outlined as `leaf-dev stills` outlines its crops, and say whether it was drawn: one
+    that isn't, or is no longer in its document, shows nothing to picture."""
+    if not element.is_visible():
+        return False
+    element.scroll_into_view_if_needed(timeout=render_checks_model.SERVED_TIMEOUT_MS)
+    box = element.bounding_box()
+    if box is None:
+        return False
+    width, height, scale = page.evaluate(
+        "() => [innerWidth, innerHeight, devicePixelRatio]"
+    )
+    top = max(0, box["y"] - PICTURE_ROOM)
+    bottom = min(height, box["y"] + box["height"] + PICTURE_ROOM)
+    if bottom <= top:
+        return False
+    capture = page.screenshot(
+        clip={"x": 0, "y": top, "width": width, "height": bottom - top},
+        timeout=render_checks_model.SERVED_TIMEOUT_MS,
+    )
+    gallery.marked(
+        Image.open(io.BytesIO(capture)),
+        (229, 72, 77),
+        outlined=[gallery.edges({**box, "y": box["y"] - top})],
+        scale=scale,
+    ).save(path)
+    return True
 
 
 def judge_watches():

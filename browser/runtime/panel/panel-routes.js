@@ -4,7 +4,6 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
-
 import { threadName } from "../records/thread/messages.js";
 
 
@@ -53,6 +52,9 @@ export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
+// Go-to's way in, which a destination the page reaches through it names as its door
+// (`through`, dom/keyboard/key-reading.ts), so `?` writes `g T` for Threads.
+export const GO_TO_OPEN = "navigation.go-to.open";
 export const HELD_ELSEWHERE                    = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
@@ -105,8 +107,6 @@ export function pathToRoute(route            )                        {
   const [over] = panelRouteOver(route) ?? [];
   return over ? [{ view: over }, route] : [route];
 }
-
-
 
 
 

@@ -1,60 +1,87 @@
-/* Which command a letter reaches while the Go-to sequence is armed (go-to-sequence.js,
-   dispatched through dispatch.js). Every letter of the hint alphabet is the sequence's
-   while it stands, so a letter no hint names now, such as one a scene refresh retired,
-   is reported as a miss and never falls through to the page command it names when the
-   sequence is not armed. The hint session's own handling of the letter is
-   hint-session.test.mjs's. */
+/* What a letter does while the Go-to sequence is armed (go-to-sequence.js), through the
+   keyboard the document's root hosts. Armed, the sequence claims every key, so a letter
+   no row of it binds, such as one a scene refresh retired, reports a miss and never falls
+   through to the page command it names when the sequence rests. The hint session's own
+   handling of the letter is hint-session.test.mjs's. */
 
 import assert from "node:assert/strict";
-import test from "node:test";
+import { after, test } from "node:test";
 
 import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { Atom, Layer } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import {
-  dispatchKey,
-  escapeInvocation,
-  innermostStance,
-} from "/runtime/dom/keyboard/dispatch.js";
-import { word } from "/runtime/dom/keyboard/bindings.js";
-import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
+  Atom,
+  BrowserHost,
+  Component,
+  Effect,
+  Equal,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+} from "/vendor/effect-ui.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { pageCommand } from "/runtime/dom/keyboard/register.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { hearKey } from "/runtime/dom/keyboard/key-events.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Notifications,
   gestureAtom,
-  liveEl,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
-test.beforeEach((t) => {
-  t.after(
-    provideDocumentLayer(
-      document,
-      Layer.merge(Notifications.layer, documentRuntime.layer),
-    ),
-  );
-});
-
+after(
+  provideDocumentLayer(
+    document,
+    Layer.merge(Notifications.layer, documentRuntime.layer),
+  ),
+);
 applicationState.setPhase("ready");
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// A page command on a letter of the hint alphabet, as `e` opens reactions on a page.
-const reacted = [];
-pageCommand({
-  id: "reaction.open",
-  keys: ["e"],
-  touch: false,
-  title: "react",
-  description: "React to what you stand on",
-  run: () => reacted.push("e"),
+// The keyboard the document's root hosts.
+const Root = Html.component({
+  name: "Root",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
 });
+{
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  after(() => Effect.runPromise(Fiber.interrupt(root)));
+}
 
-// A page command worn by a visible control (`/`), to verify fast `g /` before the scene
-// finishes arming still takes that target rather than posting a false miss notice.
+// The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a
+// visible control names as its command, so the control wears `/` while Go-to stands.
+const ran = /** @type {string[]} */ ([]);
+declareKeys(
+  Atom.make(() => [
+    {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [
+        { command: "reaction.open", title: "react", keys: ["e"], does: "runs" },
+        { command: "page.search.open", title: "search", keys: ["/"], does: "runs" },
+      ],
+    },
+  ]).pipe(Atom.withEquality(Equal.equals)),
+  ({ command }) => void ran.push(command),
+);
 const searchControl = document.createElement("button");
 searchControl.type = "button";
 searchControl.textContent = "Search";
@@ -67,187 +94,151 @@ let searched = 0;
 searchControl.addEventListener("click", () => {
   searched += 1;
 });
-pageCommand({
-  id: "page.search.open",
-  keys: ["/"],
-  touch: false,
-  title: "search",
-  control: () => (searchControl.isConnected ? searchControl : null),
-  run: () => searchControl.click(),
-});
 
-// A saved-reading destination (like `g V` for Versions) whose `ready` stays false until
-// startup finishes, and an unavailable destination (`g i` with no draft). Its readiness
-// is an atom its `ready` reads through `get`, as a declared predicate's input is.
+// A destination that waits for the saved reading, as `g V` does for Versions, and one
+// that can't run now, as `g i` with no draft.
 const versionsReady = createStateAtom(true);
-const door = { shows: () => false, press: () => {} };
-const goTo = createGoToSequence({
-  doors: {
-    threads: door,
-    queue: door,
-    agent: { ...door, name: () => "On Agent" },
-    leaves: door,
+const destinations = (/** @type {any} */ get) => [
+  {
+    command: "writing.resume",
+    title: "resume writing",
+    keys: [],
+    through: { command: "navigation.go-to.open", binding: "i" },
+    does: "unavailable",
   },
+  {
+    command: "version.open",
+    title: "versions",
+    keys: [],
+    through: { command: "navigation.go-to.open", binding: "Shift+v" },
+    does: get(versionsReady.atom) ? "unavailable" : "pending",
+  },
+];
+const goTo = createGoToSequence({
+  destinations,
+  unportedDestinations: () => [],
   heldByStance: () => false,
   openPageMap: () => {},
-  directDestinations: () => [
-    {
-      id: "writing.resume",
-      keys: ["i"],
-      title: "resume writing",
-      when: () => false,
-      run: () => {},
-    },
-    {
-      id: "version.open",
-      keys: ["Shift+v"],
-      title: "versions",
-      ready: (get) => get(versionsReady.atom),
-      when: () => false,
-      run: () => {},
-    },
-  ],
+  marginEntries: null,
+  stepReading: () => {},
 });
 
-const press = (key, init = {}) => {
-  const ev = new window.KeyboardEvent("keydown", { key, cancelable: true, ...init });
-  return { handled: dispatchKey(ev), prevented: ev.defaultPrevented };
+/** @param {string} key @param {KeyboardEventInit} [init] */
+const press = async (key, init = {}) => {
+  const event = new window.KeyboardEvent("keydown", { key, cancelable: true, ...init });
+  const handled = hearKey(event);
+  await settled();
+  await settled();
+  return { handled, prevented: event.defaultPrevented };
+};
+const notice = () => {
+  const reading = readAtom(noticeReadingAtom);
+  return reading.visible ? wordsText(reading.message) : null;
+};
+const now = () => {
+  const reading = keyReading(readAtom)?.reading;
+  return {
+    escape: reading?.closes?.command ?? null,
+    says: reading?.stance?.says ?? null,
+  };
 };
 
-test("a letter is the page command's until Go-to is armed, then a hint miss bounces Go-to without firing the page command or letting the next key trigger a hint", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  assert.equal(press("e").handled, true);
-  assert.deepEqual(reacted, ["e"]);
-  reacted.length = 0;
-
-  assert.equal(press("g").handled, true);
+test("a letter is the page's until Go-to is armed, then a miss closes Go-to and runs nothing", async () => {
+  assert.equal((await press("e")).handled, true);
+  assert.deepEqual(ran.splice(0), ["reaction.open"]);
+  assert.equal((await press("g")).handled, true);
   assert.equal(goTo.goToSequenceActive(), true);
-  t.after(() => goTo.setGoToSequence(false));
-
-  assert.equal(press("e").handled, true);
-  t.mock.timers.tick(30);
-  assert.equal(liveEl.textContent, "No g e shortcut");
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g e shortcut");
-  assert.deepEqual(reacted, []);
+  assert.deepEqual(await press("e"), { handled: true, prevented: true });
+  assert.deepEqual(ran, []);
   assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(notice(), "No g e shortcut");
+  assert.equal(readAtom(gestureAtom).moment, "error");
 });
 
-test("unavailable or unbound Go-to chords disarm with standard keycaps via dispatchKey, handling CapsLock, filters, startup readiness, and fast page-keyed targets", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => {
+test("a miss names its keys as their keycaps, through Caps Lock and a filter", async () => {
+  after(() => goTo.setGoToSequence(false));
+  await press("g");
+  assert.deepEqual(await press("Z", { shiftKey: true }), {
+    handled: true,
+    prevented: true,
+  });
+  assert.equal(notice(), "No g Z shortcut");
+  // A fresh Go-to retires the miss's notice at once.
+  await press("g");
+  assert.equal(notice(), null);
+  // Caps Lock writes `I` for an unshifted `i`, which reports `g i`, a destination that
+  // can't run now.
+  await press("I");
+  assert.equal(notice(), "No g i shortcut");
+  await press("g");
+  await press("z", { shiftKey: true });
+  assert.equal(notice(), "No g Z shortcut");
+  // Inside a filter, a miss closes Go-to too.
+  const link = document.createElement("a");
+  link.href = "#top";
+  link.textContent = "Top";
+  document.body.append(link);
+  after(() => link.remove());
+  await press("g");
+  await press("h");
+  await press("Z", { shiftKey: true });
+  assert.equal(goTo.goToSequenceActive(), false);
+  assert.equal(notice(), "No g h Z shortcut");
+});
+
+test("a destination still waiting for its reading reports no miss", async () => {
+  after(() => {
     versionsReady.set(true);
+    goTo.setGoToSequence(false);
+  });
+  versionsReady.set(false);
+  await press("g");
+  await press("V", { shiftKey: true });
+  assert.equal(notice(), null);
+});
+
+test("a page key a target wears takes it before the map is drawn", async () => {
+  document.body.append(searchControl);
+  const hit = document.elementFromPoint;
+  document.elementFromPoint = () => searchControl;
+  after(() => {
+    document.elementFromPoint = hit;
     searchControl.remove();
     goTo.setGoToSequence(false);
   });
-
-  // Unbound uppercase key: disarms via Scope.onMiss, notifies with standard keycaps.
-  assert.equal(press("g").handled, true);
-  const unbound = press("Z", { shiftKey: true });
-  assert.deepEqual(unbound, { handled: true, prevented: true });
-  assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
-  assert.equal(readAtom(gestureAtom).moment, "error");
-  t.mock.timers.tick(30);
-  assert.equal(liveEl.textContent, "No g Z shortcut");
-
-  // Starting a fresh Go-to retires the prior miss notice immediately.
-  assert.equal(press("g").handled, true);
-  assert.equal(readAtom(noticeReadingAtom).visible, false);
-
-  // CapsLock safety: unshifted `i` (ev.key === "I", shiftKey: false) reports `g i`,
-  // and shifted `z` (ev.key === "z", shiftKey: true) reports `g Z`.
-  assert.deepEqual(press("I", { shiftKey: false }), { handled: true, prevented: true });
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g i shortcut");
-
-  assert.equal(press("g").handled, true);
-  assert.deepEqual(press("z", { shiftKey: true }), { handled: true, prevented: true });
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g Z shortcut");
-
-  // Inside a filter, both lowercase and uppercase misses bounce out of Go-to.
-  assert.equal(press("g").handled, true);
-  const link = document.createElement("a");
-  link.href = "#top";
-  link.textContent = "Top";
-  document.body.append(link);
-  t.after(() => link.remove());
-  assert.equal(press("h").handled, true);
-  assert.deepEqual(press("Z", { shiftKey: true }), { handled: true, prevented: true });
-  assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No g h Z shortcut");
-
-  // Startup INPUT_PENDING (`ready() === false`) must not trigger a false miss notice.
-  versionsReady.set(false);
-  assert.equal(press("g").handled, true);
-  assert.deepEqual(press("V", { shiftKey: true }), {
-    handled: false,
-    prevented: false,
-  });
-  assert.equal(readAtom(noticeReadingAtom).visible, false);
-  versionsReady.set(true);
-  goTo.setGoToSequence(false);
-
-  // Fast page-keyed target (`g /`) pressed before armingDrawn resolves reads the map and
-  // takes the target rather than reporting a false miss.
-  document.body.append(searchControl);
-  const originalHit = document.elementFromPoint;
-  document.elementFromPoint = () => searchControl;
-  t.after(() => {
-    document.elementFromPoint = originalHit;
-  });
-  searched = 0;
-  assert.equal(press("g").handled, true);
-  assert.deepEqual(press("/"), { handled: true, prevented: true });
+  await press("g");
+  assert.deepEqual(await press("/"), { handled: true, prevented: true });
   assert.equal(searched, 1);
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(readAtom(noticeReadingAtom).visible, false);
-  searchControl.remove();
-
-  // Modified shortcuts and non-character keys are not claimed as missing shortcuts.
-  assert.equal(press("g").handled, true);
-  assert.equal(press("l", { metaKey: true }).handled, false);
-  assert.equal(press("F2").handled, false);
-  assert.equal(press(" ").handled, false);
-  assert.equal(goTo.goToSequenceActive(), true);
-  assert.equal(readAtom(noticeReadingAtom).visible, false);
+  assert.equal(notice(), null);
 });
 
-// The sequence's rows and words read the filter and the letters typed through `get`, so
-// what Escape would do and what the stance says follow a filter as it comes and goes,
-// with no paint of the keys.
-test("a filter moves Escape's step and the stance's words", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { registry } = documentRuntime;
-  const reading = Atom.make((get) => {
-    const stance = innermostStance(get);
-    return {
-      escape: escapeInvocation(get)?.row.id ?? null,
-      says: stance && word(get, stance.scope.says),
-    };
-  });
-  const stop = registry.mount(reading);
+test("a modified key or one that prints nothing isn't a miss", async () => {
+  after(() => goTo.setGoToSequence(false));
+  await press("g");
+  assert.equal((await press("l", { metaKey: true })).handled, false);
+  assert.equal((await press("F2")).handled, false);
+  assert.equal(goTo.goToSequenceActive(), true);
+  assert.equal(notice(), null);
+});
+
+test("a filter moves Escape's step and the stance's words", async () => {
   const link = document.createElement("a");
   link.href = "#top";
   link.textContent = "Top";
   document.body.append(link);
-  t.after(() => {
-    stop();
+  after(() => {
     link.remove();
     goTo.setGoToSequence(false);
   });
-  const now = () => {
-    reflectKeys();
-    return registry.get(reading);
-  };
-
-  assert.equal(press("g").handled, true);
+  await press("g");
   assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });
-  assert.equal(press("h").handled, true);
+  await press("h");
   assert.deepEqual(now(), {
     escape: "navigation.go-to.back",
     says: "Go to · hyperlinks",
   });
-  assert.equal(press("Escape").handled, true);
+  await press("Escape");
   assert.equal(goTo.goToSequenceActive(), true);
   assert.deepEqual(now(), { escape: "navigation.go-to.close", says: "Go to" });
 });

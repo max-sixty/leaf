@@ -10,13 +10,11 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { DocumentHoldsKeys } from "/runtime/dom/focus-targets.js";
-import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
-  EDITOR_LEAVE_KEYS,
   FloatingPanelView,
-  PanelKeys,
+  PanelFocus,
   PanelSearchField,
   PanelWalk,
   PresentView,
@@ -24,6 +22,7 @@ import {
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
 import { PressNews } from "/runtime/records/thread/held-news.js";
+import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
@@ -61,9 +60,8 @@ const scene = (props, steps) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(DocumentHoldsKeys, true);
+    s.shared(ScopeBindings, {});
     const walkModel = panelWalkModel(props.stage, props.searchMode);
-    const listed = walkModel.stops.length > 0;
-    const hasTabs = (props.controls?.tabs.length ?? 0) > 0;
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"
@@ -76,13 +74,7 @@ const scene = (props, steps) =>
           : [];
     const activeKey =
       listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
-    s.expectMount(
-      PanelKeys({
-        listed,
-        tabs: hasTabs,
-        comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
-      }),
-    );
+    s.expectMount(PanelFocus({}));
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,
@@ -93,17 +85,7 @@ const scene = (props, steps) =>
         walk: null,
       }),
     );
-    s.expectMount(
-      PanelSearchField({
-        listSearching,
-        hasStops: optionKeys.length > 0,
-        activeKey,
-        canTurnTabs: listSearching && hasTabs && props.query === "",
-      }),
-    );
-    if (props.stage !== null) {
-      s.expectMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }));
-    }
+    s.expectMount(PanelSearchField({ listSearching, activeKey }));
     // The row of filters scrolls sideways.
     if (props.controls) s.expectMount(ReadingRegion({ name: "" }));
     return steps(s);

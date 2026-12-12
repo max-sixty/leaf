@@ -4,7 +4,6 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
-import type { Command } from "../dom/keyboard/bindings.js";
 import { threadName } from "../records/thread/messages.js";
 import type {
   NominationParts,
@@ -53,6 +52,9 @@ export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
+// Go-to's way in, which a destination the page reaches through it names as its door
+// (`through`, dom/keyboard/key-reading.ts), so `?` writes `g T` for Threads.
+export const GO_TO_OPEN = "navigation.go-to.open";
 export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
@@ -118,8 +120,6 @@ export interface PanelView<R extends PanelRoute> {
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;
   launcher?: boolean;
-  keys?: readonly Command[];
-  claims?: (binding: string) => boolean;
 }
 
 export type PanelViews = { [K in PanelRoute["view"]]: PanelView<RouteFor<K>> };

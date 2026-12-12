@@ -76,7 +76,10 @@ export const sayRan = (row        , binding               ) =>
       },
     }),
   );
-const SayRan = Command.make(
+/** Say that a view's command ran, as its press reaches the view (keyboard.ts,
+ *  `PressedKeys`): said there rather than by the view, since a press that takes the user
+ *  out of the view's scope ends the view's reporter in the same flush. */
+export const SayRan = Command.make(
   "Keyboard.ran",
   { args: { row: KeyRow, binding: Schema.NullOr(Schema.String) } },
   ({ row, binding }) =>
@@ -120,9 +123,7 @@ export const KeyScopeRows = Html.component({
       const row = pressedRow(press, $.props.scope);
       if (!row) return $.model;
       const { command } = row;
-      return $.run(SayRan.make({ row, binding: press.binding })).emit(
-        KeyScopeEvents.Pressed({ command, binding: press.binding }),
-      );
+      return $.emit(KeyScopeEvents.Pressed({ command, binding: press.binding }));
     },
   },
   view: (h) => contents(h, []),

@@ -25,6 +25,7 @@
  * read, so an Effect atom reading them follows their state atoms.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
  * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
+import { Schema } from "/vendor/effect-ui.js";
 import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
 import { afterScript } from "./rendering.js";
 import type { WorkingPlace } from "./held-place.js";
@@ -52,7 +53,14 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   exit: 120,
 });
 
-export type PageControlGroup = "page" | "navigate" | "annotate" | "keys" | "about";
+export const PageControlGroup = Schema.Literals([
+  "page",
+  "navigate",
+  "annotate",
+  "keys",
+  "about",
+]);
+export type PageControlGroup = typeof PageControlGroup.Type;
 
 // What a row is about, which decides where a menu built from rows puts it: on the menu
 // itself (`page`), behind its Navigate or Annotations entry, or, for a keyboard's

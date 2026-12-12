@@ -148,8 +148,13 @@ import {
   whenDocumentPresented,
 } from "../state/semantic-state.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
-import { pageCommand } from "../dom/keyboard/register.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import { sameAddress, type KeyScope } from "../dom/keyboard/key-reading.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { askKey, declareKeys } from "../dom/keyboard/outside-keys.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabel } from "../readings/addressable-names.js";
@@ -819,39 +824,75 @@ export function createUndo({
   // page's history arrives isn't held for it (bootstrap.js) and does nothing. The word is
   // "undo" and never the verb it is about to state — `move` is one widget's word, and a
   // line that said it would be naming a member where the mechanism is what holds.
-  pageCommand({
-    id: "history.undo",
-    ready: savedReadingSettled,
-    keys: UNDO_KEYS,
-    // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
-    // reading being applied leaves the words standing while it holds the press back.
-    // The menu's row cuts long words, so it says the age at its end rather than after
-    // them.
-    description: (get) => {
+  // Dead while the page holds a gesture no log read accounts for, other than an action
+  // it can take by its attempt now, this one's own send included. The line drops the
+  // chip for as long as that is true rather than promising a press that would undo the
+  // wrong thing or only say to wait.
+  const available = (get: AtomRead) => {
+    const held = local(get);
+    return held
+      ? held.kind === "discard" || withdrawable(get, held)
+      : !unaccountedGesture(get) && Boolean(undoable(get));
+  };
+  const UNDO = { scope: "page", command: "history.undo" } as const;
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
+      // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
+      // reading being applied leaves the words standing while it holds the press back.
       const event = next(get);
-      return event ? `Undo: ${takes(get, event)}` : "Undo the latest update";
+      return [
+        {
+          scope: UNDO.scope,
+          stands: "page",
+          title: null,
+          rows: [
+            {
+              command: UNDO.command,
+              title: "undo",
+              description: event
+                ? `Undo: ${takes(get, event)}`
+                : "Undo the latest update",
+              keys: UNDO_KEYS,
+              does: !savedReadingSettled(get)
+                ? "pending"
+                : available(get)
+                  ? "runs"
+                  : "unavailable",
+            },
+          ],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      undoLast();
     },
-    title: "undo",
-    touch: (get) => {
+  );
+  // Its row among the page's controls says how long ago the gesture it takes was made,
+  // read where the menu paints, so it follows the clock; the menu's row cuts long words,
+  // so the age stands at its end rather than after them.
+  registerPageControl({
+    key: `command:${UNDO.command}`,
+    rank: PAGE_CONTROL_RANK.commands,
+    command: UNDO.command,
+    label: (get) => {
       const event = next(get);
       return event ? `Undo: ${said(event)}` : "Undo";
     },
-    touchValue: (get) => {
+    value: (get) => {
       const event = next(get);
       return event ? ago(get, event.ts) : "";
     },
-    menu: "page",
-    // Dead while the page holds a gesture no log read accounts for, other than an
-    // action it can take by its attempt now, this one's own send included. The line
-    // drops the chip for as long as that is true rather than promising a press that
-    // would undo the wrong thing or only say to wait.
-    when: (get) => {
-      const held = local(get);
-      return held
-        ? held.kind === "discard" || withdrawable(get, held)
-        : !unaccountedGesture(get) && Boolean(undoable(get));
-    },
-    run: (...args: Parameters<typeof undoLast>) => undoLast(...args),
+    // The key that runs it now, as every page command's row shows its own.
+    shortcut: (get) =>
+      (keyReading(get)?.reading.bindings ?? [])
+        .filter(({ to }) => sameAddress(to, UNDO))
+        .slice(0, 1)
+        .map(({ binding }) => spell(binding)),
+    group: "page",
+    offered: () => true,
+    disabled: (get) => !savedReadingSettled(get) || !available(get),
+    press: () => askKey(UNDO),
   });
 
   return {

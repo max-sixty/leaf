@@ -7,14 +7,15 @@
 
    `floating-panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, derives one reactive props atom (`panelPropsAtom`), and handles the
-   domain events this view emits. This component owns the view-local keyboard scopes (on host,
-   search input and editor seat), list walk over the drawn rows (`PanelRowAnyRef`, `walkTarget`,
-   `landOn`), Versions column stepping, combobox selection for Menu and Threads search
-   (`ariaActiveDescendantElement`, `aria-selected`), tab focus (`TabRef`, `HtmlCommand.focus`),
-   and comment-field Escape. What those scopes' rows read of the drawn view, such as the stops
-   it lists, reaches them as their Mounts' args (`standOverFacts`). The panel draws one native
-   search field for every scope. Native comment editors retain their caret, words and undo
-   history in an `Adopt` seat. */
+   domain events this view emits. This component owns the view-local key scopes (on host,
+   search input and editor seat): the list walk over the drawn rows (`PanelRowAnyRef`,
+   `walkTarget`, `landOn`), Versions' keys and column stepping, the views' own `/`,
+   combobox selection for Menu and Threads search (`ariaActiveDescendantElement`,
+   `aria-selected`), tab focus (`TabRef`, `HtmlCommand.focus`), and comment-field Escape.
+   Each scope's rows come from the props and the Model, the row or tab the user is on
+   among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
+   native search field for every scope. Native comment editors retain their caret, words
+   and undo history in an `Adopt` seat. */
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -23,7 +24,6 @@ import {
   DrawnThreadHead,
 } from "../records/thread/thread-head.js";
 import {
-  Atom,
   AtomRegistry,
   Command,
   Component,
@@ -49,14 +49,9 @@ import {
   onCurrentLocation,
 } from "../dom/focus.js";
 import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
-import { createStateAtom, readAtom,               } from "../base/state-atom.js";
-import { cycledRow } from "../dom/keyboard/bindings.js";
-import {
-  DeclareKeys,
-
-
-  standKeys,
-} from "../dom/keyboard/scopes.js";
+import { readAtom,               } from "../base/state-atom.js";
+import { ariaBindings, cycledRow } from "../dom/keyboard/bindings.js";
+import { ScopeBindings, ScopeKeys } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
 import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -73,14 +68,14 @@ import {
 } from "../records/thread/landing.js";
 import { threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
-import { rowArrows } from "../lib/keys.js";
+import { arrowsFor } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
+import { LATEST_VERSION_COMMAND } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
-import { agentName } from "../state/semantic-state.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
@@ -331,6 +326,8 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedLeaf: {},
   PressedMinimize: {},
   PressedTab: { tab: TabId },
+  // `/` in Menu or Threads: search the menu, or find a thread.
+  PressedFind: {},
   TurnedTab: { tab: TabId, fromStrip: Schema.Boolean },
   SelectedArrangement: { value: Schema.String },
   ToggledFind: {},
@@ -349,6 +346,18 @@ const WalkStep = Schema.Struct({
 });
 
 
+// Where the user is in the panel, as `update` reads it for the panel's keys: the walk key
+// of the row they are on, the tab they are on, whether they are on the open view itself,
+// and whether the words there run right to left, which swaps the arrows' back and ahead.
+const PanelFocusFacts = Schema.Struct({
+  row: Schema.NullOr(Schema.String),
+  tab: Schema.NullOr(TabId),
+  view: Schema.Boolean,
+  rtl: Schema.Boolean,
+});
+
+const NOWHERE                  = { row: null, tab: null, view: false, rtl: false };
+
 const SearchSelection = Schema.Struct({
   key: Schema.String,
   mode: Schema.String,
@@ -360,6 +369,7 @@ const SearchSelection = Schema.Struct({
 const FloatingPanelModel = Schema.Struct({
   walk: Schema.NullOr(WalkStep),
   searchSelection: Schema.NullOr(SearchSelection),
+  focus: PanelFocusFacts,
 });
 
 
@@ -379,6 +389,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   LeftField: {},
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
+  // Where the user is in the panel (`PanelFocus`).
+  Focused: { at: PanelFocusFacts },
+  // Enter in Menu's or Threads' search, which opens the match it names.
+  OpenedMatch: {},
 });
 
 
@@ -456,36 +470,41 @@ export function isInPanelList(
   );
 }
 
-// Stands the keys `declared` gives on `node` over what each draw tells its Mount it drew
-// (`facts`), kept in a state atom the rows read through `get` and set as each draw
-// commits, so a draw that moves none of the facts reads no key again. The scope and the
-// atom go with the node.
-function standOverFacts        (
-  node             ,
-  initial   ,
-  changes                  ,
-  declared                                            ,
-)                     {
-  return Stream.callback     ((queue) =>
-    Effect.gen(function* () {
-      const facts = createStateAtom(initial, { equals: Equal.equals });
-      const withdraw = standKeys(
-        node,
-        declared(facts.atom),
-        (message) => void Queue.offerUnsafe(queue, message),
-      );
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          withdraw();
-          facts.dispose();
-        }),
-      );
-      yield* Stream.runForEach(changes, (next) =>
-        Effect.sync(() => void facts.set(next)),
-      );
-    }),
-  );
-}
+// Tells `update` where the user is in the panel each time focus moves, from the node
+// focus lands on (`Focused`).
+export const PanelFocus = Mount.makeStream(
+  "FloatingPanel.focus",
+  { args: {} },
+  (host         )                                      =>
+    isHTML(host)
+      ? Stream.callback                      ((queue) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              const tell = (node                ) => {
+                const at = isHTML(node) && host.contains(node) ? node : null;
+                const tab = at?.closest             ("[data-lf-tab]")?.dataset.lfTab;
+                Queue.offerUnsafe(
+                  queue,
+                  FloatingPanelMessage.Focused({
+                    at: at
+                      ? {
+                          row: at.dataset.lfWalkKey ?? null,
+                          tab: (tab ?? null)                ,
+                          view: at.classList.contains("lf-fp-view"),
+                          rtl: at.matches(":dir(rtl)"),
+                        }
+                      : NOWHERE,
+                  }),
+                );
+              };
+              tell(focused(readAtom));
+              return onCurrentLocation((node) => tell(node));
+            }),
+            (stop) => Effect.sync(stop),
+          ),
+        )
+      : Stream.empty,
+);
 
 // Leaving the comment field while a view stands open returns focus to the leaf beside it
 // with cause `"return"` rather than `"move"`.
@@ -496,6 +515,19 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
     if (leaf) focusDestination(leaf, "return");
     return Component.noop;
   }),
+);
+
+// Enter in a list's search opens the match the combobox names, as a click on it does: the
+// option's own press, in the key's gesture, so its command attributes to Enter.
+const OpenMatch = Command.make(
+  "FloatingPanel.openMatch",
+  { args: { key: Schema.String } },
+  ({ key }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)))?.click();
+      return Component.noop;
+    }),
 );
 
 const isListSearch = (mode        ) => mode === "menu" || mode === "threads";
@@ -526,23 +558,21 @@ const activeSearchKey = (
   return props.query.trim() !== "" ? (stops[0] ?? null) : null;
 };
 
-const focusedWalkKey = (get          , within         )                => {
-  const at = focused(get);
-  return isHTML(at) && within.contains(at) ? (at.dataset.lfWalkKey ?? null) : null;
-};
-
 // The caret in the field is the innermost thing open, so while a view is open Escape
 // leaves the field first and leaves the view standing; the next Escape puts the view
-// away. Mounted on `.lf-fp-editors` only while a view stands open.
-export const EDITOR_LEAVE_KEYS                                   = {
+// away. It stands on `.lf-fp-editors` only while a view stands open.
+const FIELD_SCOPE = "panel.field";
+const fieldScope           = {
+  scope: FIELD_SCOPE,
   title: "In the comment field",
+  stands: "around",
   rows: [
     {
-      id: "panel.floating.leave",
-      keys: ["Escape"],
-      description: "The view above stays open",
+      command: "panel.floating.leave",
       title: "leave field",
-      message: FloatingPanelMessage.LeftField(),
+      description: "The view above stays open",
+      keys: ["Escape"],
+      does: "runs",
     },
   ],
 };
@@ -637,106 +667,200 @@ const ShowNews = Command.make(
     }),
 );
 
-// What the panel's own scope reads of the drawn view: whether the open view lists a
-// stop, whether the On tabs stand, and the stops that switch between a version and its
-// Compare (`panelWalkModel`).
-const PanelFacts = {
-  listed: Schema.Boolean,
-  tabs: Schema.Boolean,
-  comparable: Schema.Array(Schema.String),
+// The list walk's rows, as every list walk names them (records/walk-position.ts).
+const WALK_ROWS                    = walkKeys({
+  id: "panel.floating.rows",
+  noun: "Row",
+  plural: "rows of the open view",
+}).flatMap(({ routes, repeat, travels }) =>
+  routes.map(({ id, binding, title }) => ({
+    command: id,
+    title,
+    keys: [binding],
+    does: "runs"         ,
+    ...(repeat && { repeat }),
+    ...(travels && { travels }),
+  })),
+);
+const PANEL_SCOPE = "panel";
+const VERSIONS_COMPARE = "panel.floating.versions.compare";
+const VERSIONS_PICK = "panel.floating.versions.pick";
+const there = (live         )                 => (live ? "runs" : "unavailable");
+// The keys that run a scope's commands now, as `aria-keyshortcuts` spells them.
+const ariaKeys = (bindings                                             ) =>
+  Object.values(bindings).flat().flatMap(ariaBindings).join(" ") || undefined;
+// Versions' rows the digits show, 1 to 9, in their order.
+const numbered = (versions                   ) =>
+  versions.rows
+    .filter(({ version }) => version !== null && version >= 1 && version <= 9)
+    .toSorted((a, b) => (a.version ?? 0) - (b.version ?? 0));
+// The version `v` compares with: the row the user is on, its version or its Compare,
+// else the one Versions opened at.
+const comparedRow = (versions                   , { row }                 ) => {
+  const key = row?.startsWith("compare:") ? row.slice("compare:".length) : row;
+  return (
+    versions.rows.find((one) => one.key === key) ??
+    versions.rows.find(({ at }) => at) ??
+    null
+  );
 };
 
-
-// Stands `"In the floating panel"` on `<leaf-floating-panel>`:
-// list walk, On tab turning, and Versions column switching.
-const panelKeys =
-  (facts                       )                                     =>
-  (host, send) => {
-    const viewElement = () => host.querySelector             (".lf-fp-view");
-    const atView = (get          ) => {
-      const at = focused(get);
-      return isHTML(at) && host.contains(at) && at.classList.contains("lf-fp-view");
-    };
-    const inList = (get          ) => isInPanelList(get, host, () => get(facts).listed);
-    const tabAt = (get          )                                        => {
-      const el = focused(get)?.closest             ("[data-lf-tab]") ?? null;
-      const id = el && host.contains(el) ? (el.dataset.lfTab         ) : null;
-      return id !== null ? { el: el , id } : null;
-    };
-    const atTabs = (get          ) => {
-      if (tabAt(get) === null && !inList(get) && !atView(get)) return false;
-      return get(facts).tabs;
-    };
-
-    return {
-      at: host,
-      title: "In the floating panel",
-      rows: [
-        ...walkKeys({
-          id: "panel.floating.rows",
-          noun: "Row",
-          plural: "rows of the open view",
-        }).map((row) => ({
-          ...row,
-          when: inList,
-          runKey: (binding        ) =>
-            send(
-              FloatingPanelMessage.Walked({
-                binding,
-                from: focusedWalkKey(readAtom, host),
-              }),
-            ),
-        })),
-        {
-          id: "panel.floating.tabs",
-          keys: ["ArrowLeft", "ArrowRight"],
-          title: "move through the tabs",
-          description: (get) => `Menu, On Me, On ${agentName(get)} and Threads`,
-          travels: true,
-          when: atTabs,
-          runKey: (binding) => {
-            const strip = tabAt(readAtom);
-            const goBack = binding === rowArrows(strip?.el ?? host)[0];
-            send(
-              FloatingPanelMessage.SteppedTab({
-                direction: goBack ? -1 : 1,
-                fromTab: strip?.id ?? null,
-              }),
-            );
-          },
-        },
-        {
-          id: "panel.floating.versions.column",
-          keys: ["ArrowLeft", "ArrowRight"],
-          title: "switch between version and Compare",
-          touch: false,
-          travels: true,
-          when: (get) => {
-            const key = focusedWalkKey(get, host);
-            return key !== null && get(facts).comparable.includes(key);
-          },
-          runKey: (binding) => {
-            const key = focusedWalkKey(readAtom, host);
-            if (!key) return;
-            const [goBack, forward] = rowArrows(viewElement() ?? host);
-            if (binding !== goBack && binding !== forward) return;
-            send(
-              FloatingPanelMessage.SwitchedVersionColumn({
-                direction: binding === forward ? "forward" : "back",
-                from: key,
-              }),
-            );
-          },
-        },
-      ],
-    };
+// The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
+// walk through the open view's rows, the On tabs, Versions' column and keys, and the
+// views' own `/`. Versions is a list for choosing, so a digit shows that version pinned,
+// `l` opens the live latest version and `v` compares with the version the user is on;
+// the page's other keys answer there as they do in Threads.
+const panelScope = (
+  props                    ,
+  { focus }                    ,
+)           => {
+  const { stage, controls } = props;
+  const { stops, compareFor, versionFor } = panelWalkModel(stage, props.searchMode);
+  const inList = stops.length > 0 && (focus.row !== null || focus.view);
+  const tabs = controls?.tabs ?? [];
+  const column =
+    focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
+  const atTabs = tabs.length > 0 && (focus.tab !== null || inList) && !column;
+  const names = tabs.map(({ label }) => label);
+  const versions = stage?.body.kind === "versions" ? stage.body.props : null;
+  const view = stage?.body.kind;
+  const digits = versions ? numbered(versions) : [];
+  const top = digits.at(-1)?.version ?? null;
+  return {
+    scope: PANEL_SCOPE,
+    title: "In the floating panel",
+    stands: "around",
+    rows: [
+      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
+      {
+        command: "panel.floating.tabs",
+        title: "move through the tabs",
+        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(atTabs),
+        travels: true,
+      },
+      {
+        command: "panel.floating.versions.column",
+        title: "switch between version and Compare",
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(column),
+        travels: true,
+      },
+      ...(view === "menu"
+        ? [
+            {
+              command: "panel.floating.menu.find",
+              title: "search the menu",
+              keys: ["/"],
+              does: "runs"         ,
+            },
+          ]
+        : view === "threads"
+          ? [
+              {
+                command: "panel.floating.threads.find",
+                title: "find a thread",
+                keys: ["/"],
+                does: "runs"         ,
+              },
+            ]
+          : []),
+      ...(versions
+        ? [
+            {
+              command: VERSIONS_PICK,
+              title: "show version",
+              keys: digits.map(({ version }) => String(version)),
+              label: top !== null && top > 1 ? `1–${top}` : "1",
+              does: there(digits.length > 0),
+              // Each digit names its version, so `?` lists the keys alone.
+              listed: "keys"         ,
+            },
+            {
+              command: LATEST_VERSION_COMMAND,
+              title: "latest version",
+              keys: ["l"],
+              does: there(versions.latest),
+            },
+            {
+              command: VERSIONS_COMPARE,
+              title: "compare",
+              keys: ["v"],
+              does: there(Boolean(comparedRow(versions, focus)?.comparable)),
+            },
+          ]
+        : []),
+    ],
   };
-export const PanelKeys = Mount.makeStream(
-  "FloatingPanel.keys",
-  { args: PanelFacts },
-  (node         , args            , changes                           ) =>
-    isHTML(node) ? standOverFacts(node, args, changes, panelKeys) : Stream.empty,
-);
+};
+
+// What a press of one of the panel's own keys sends: the message the control it stands for
+// sends, as a version's row or its Compare does when clicked, or nothing where what it
+// names has gone since the keys were read.
+const panelPressed =
+  (props                    , { focus }                    ) =>
+  ({
+    command,
+    binding,
+  }
+
+
+   )                                   => {
+    const [back, ahead] = arrowsFor(focus.rtl);
+    const walk = WALK_ROWS.find((row) => row.command === command);
+    if (walk?.keys[0])
+      return FloatingPanelMessage.Walked({ binding: walk.keys[0], from: focus.row });
+    const versions =
+      props.stage?.body.kind === "versions" ? props.stage.body.props : null;
+    switch (command) {
+      case "panel.floating.tabs":
+      case "panel.floating.search.tabs":
+        return FloatingPanelMessage.SteppedTab({
+          direction: binding === back ? -1 : 1,
+          fromTab: command === "panel.floating.tabs" ? focus.tab : null,
+        });
+      case "panel.floating.versions.column":
+        return focus.row === null
+          ? undefined
+          : FloatingPanelMessage.SwitchedVersionColumn({
+              direction: binding === ahead ? "forward" : "back",
+              from: focus.row,
+            });
+      case "panel.floating.search.step":
+        return FloatingPanelMessage.SteppedSearch({
+          direction: binding === "ArrowUp" ? -1 : 1,
+        });
+      case "panel.floating.search.open":
+        return FloatingPanelMessage.OpenedMatch();
+      case "panel.floating.menu.find":
+      case "panel.floating.threads.find":
+        return emit(FloatingPanelEvents.PressedFind());
+      case LATEST_VERSION_COMMAND:
+        return onVersionsEvent(VersionsListEvents.RequestedLatest());
+      case VERSIONS_COMPARE: {
+        const row = versions && comparedRow(versions, focus);
+        return row?.comparable
+          ? onVersionsEvent(
+              VersionsListEvents.RequestedCompare({ version: row.version }),
+            )
+          : undefined;
+      }
+      case VERSIONS_PICK: {
+        const row = versions?.rows.find(({ version }) => String(version) === binding);
+        return row
+          ? onVersionsEvent(
+              VersionsListEvents.RequestedShow({
+                version: row.version,
+                current: row.current,
+                active: row.active,
+              }),
+            )
+          : undefined;
+      }
+    }
+    return undefined;
+  };
 
 // Binds view-scoped setup (thread parts, reading region, foot scroll, resize fit, and
 // `opening.drawn`) to the view element's mount lifetime.
@@ -915,35 +1039,27 @@ export const PanelWalk = Mount.make(
     }),
 );
 
-// What the panel's search keys read of the drawn panel: whether Menu or Threads search
-// holds the field, whether it lists a match, the match the combobox names, and whether
-// empty search can turn panel tabs with ArrowLeft/ArrowRight.
+// What the panel's search field names of the drawn panel: whether Menu or Threads search
+// holds it, and the match the combobox names.
 const SearchFacts = {
   listSearching: Schema.Boolean,
-  hasStops: Schema.Boolean,
   activeKey: Schema.NullOr(Schema.String),
-  canTurnTabs: Schema.Boolean,
 };
 
 
-// Keeps field keys on the panel's native search input and runs Menu and Threads search
-// as a combobox while focus stays in the input: ArrowDown and ArrowUp cycle the active
-// option (`ariaControlsElements` + `ariaActiveDescendantElement`, with `aria-selected`
-// drawn declaratively by `menuView`/`threadsListView`), ArrowLeft and ArrowRight turn
-// panel tabs while the field is empty, typing keeps refining live, and Enter clicks the
-// active option synchronously in the key's gesture so its command attributes to Enter.
+// Keeps field keys on the panel's native search input and names, while Menu or Threads
+// search holds it, the option the combobox stands on (`ariaControlsElements` +
+// `ariaActiveDescendantElement`, with `aria-selected` drawn declaratively by
+// `menuView`/`threadsListView`), so typing keeps refining live while focus stays in the
+// input. Its keys are `searchScope`'s.
 export const PanelSearchField = Mount.makeStream(
   "FloatingPanel.searchField",
   { args: SearchFacts },
-  (input                  , args             , changes                            ) =>
+  (input                  , _args             , changes                            ) =>
     Stream.unwrap(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         keepFieldKeys(input);
-        const activeOption = () => {
-          const el = input.ariaActiveDescendantElement;
-          return el instanceof HTMLElement && el.isConnected ? el : null;
-        };
         // The option the field names and the list it controls, as each draw tells it.
         const describe = (next             ) =>
           Effect.gen(function* () {
@@ -961,77 +1077,62 @@ export const PanelSearchField = Mount.makeStream(
             if ((input.ariaControlsElements?.[0] ?? null) !== controls)
               input.ariaControlsElements = controls ? [controls] : null;
           });
-        return standOverFacts(
-          input,
-          args,
-          changes.pipe(
-            Stream.tap(describe),
-            Stream.ensuring(
-              Effect.sync(() => {
-                if (input.ariaActiveDescendantElement !== null)
-                  input.ariaActiveDescendantElement = null;
-                if (input.ariaControlsElements !== null)
-                  input.ariaControlsElements = null;
-              }),
-            ),
+        return changes.pipe(
+          Stream.tap(describe),
+          Stream.ensuring(
+            Effect.sync(() => {
+              if (input.ariaActiveDescendantElement !== null)
+                input.ariaActiveDescendantElement = null;
+              if (input.ariaControlsElements !== null)
+                input.ariaControlsElements = null;
+            }),
           ),
-          (facts)                                     => {
-            // Read apart from the other facts, so the scopes the user is in are read
-            // again only as a list's search comes or goes, not as its match moves.
-            const searching = Atom.make((get) => get(facts).listSearching);
-            return (_node, send) => ({
-              at: input,
-              title: "In the panel's search",
-              when: (get) => get(searching),
-              rows: [
-                {
-                  id: "panel.floating.search.open",
-                  keys: ["Enter"],
-                  title: "open selected match",
-                  touch: false,
-                  when: (get) => get(facts).activeKey !== null,
-                  run: () => activeOption()?.click(),
-                },
-                {
-                  id: "panel.floating.search.step",
-                  keys: ["ArrowDown", "ArrowUp"],
-                  title: "choose match",
-                  touch: false,
-                  repeat: true,
-                  travels: true,
-                  when: (get) => get(facts).hasStops,
-                  runKey: (binding) =>
-                    send(
-                      FloatingPanelMessage.SteppedSearch({
-                        direction: binding === "ArrowUp" ? -1 : 1,
-                      }),
-                    ),
-                },
-                {
-                  id: "panel.floating.search.tabs",
-                  keys: ["ArrowLeft", "ArrowRight"],
-                  title: "move through the tabs",
-                  description: (get) => `Menu, On Me, On ${agentName(get)} and Threads`,
-                  touch: false,
-                  travels: true,
-                  when: (get) => get(facts).canTurnTabs,
-                  runKey: (binding) => {
-                    const goBack = binding === rowArrows(input)[0];
-                    send(
-                      FloatingPanelMessage.SteppedTab({
-                        direction: goBack ? -1 : 1,
-                        fromTab: null,
-                      }),
-                    );
-                  },
-                },
-              ],
-            });
-          },
+          Stream.drain,
         );
       }),
     ),
 );
+
+// The search field's own keys while Menu or Threads search holds it, ahead of what the
+// field keeps for its words: Enter opens the match the combobox names, ArrowDown and
+// ArrowUp choose one, and, while the field is empty, ArrowLeft and ArrowRight turn the
+// panel's tabs.
+const SEARCH_SCOPE = "panel.search";
+const searchScope = (
+  { searchMode, query, controls }                    ,
+  activeKey               ,
+  optionKeys                   ,
+)                  =>
+  isListSearch(searchMode)
+    ? {
+        scope: SEARCH_SCOPE,
+        title: "In the panel's search",
+        stands: "around",
+        rows: [
+          {
+            command: "panel.floating.search.open",
+            title: "open selected match",
+            keys: ["Enter"],
+            does: there(activeKey !== null),
+          },
+          {
+            command: "panel.floating.search.step",
+            title: "choose match",
+            keys: ["ArrowDown", "ArrowUp"],
+            does: there(optionKeys.length > 0),
+            repeat: true,
+            travels: true,
+          },
+          {
+            command: "panel.floating.search.tabs",
+            title: "move through the tabs",
+            keys: ["ArrowLeft", "ArrowRight"],
+            does: there(Boolean(controls?.tabs.length) && query === ""),
+            travels: true,
+          },
+        ],
+      }
+    : null;
 
 const viewCloseButton = (h   , unoffered         ) =>
   actionPress(
@@ -1381,9 +1482,14 @@ export const FloatingPanelView = Html.component({
   model: FloatingPanelModel,
   message: FloatingPanelMessage,
   events: FloatingPanelEvents,
-  reads: { holdsKeys: DocumentHoldsKeys },
+  reads: {
+    holdsKeys: DocumentHoldsKeys,
+    // The keys that run the panel's own commands now, which it names to assistive
+    // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
+    panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
+  },
 }).make({
-  init: () => ({ walk: null, searchSelection: null }),
+  init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
   update: {
     Emit: ($, { event }) =>
       event._tag === "QueueEvent" && event.event._tag === "PressedPlanOnMe"
@@ -1454,6 +1560,13 @@ export const FloatingPanelView = Html.component({
       );
     },
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
+    Focused: ($, { at }) =>
+      Equal.equals(at, $.model.focus) ? $.model : $.evolve({ focus: () => at }),
+    OpenedMatch: ($) => {
+      const stops = searchOptionKeys($.props.stage, $.props.searchMode);
+      const active = activeSearchKey($.props, $.model, stops);
+      return active === null ? $.model : $.run(OpenMatch.make({ key: active }));
+    },
     AskedOfThread: ($, { command }) => {
       const { threadHead } = $.props.head ?? {};
       const settlement = threadHead?.settlement;
@@ -1499,8 +1612,6 @@ export const FloatingPanelView = Html.component({
     const searchLabel = `Search ${searchMode}`;
     const roomLabel = expanded ? "Less room to write" : "More room to write";
     const walkModel = panelWalkModel(stage, searchMode);
-    const listed = walkModel.stops.length > 0;
-    const hasTabs = (controls?.tabs.length ?? 0) > 0;
     const menuSearching = searchMode === "menu";
     const listSearching = isListSearch(searchMode);
     const pageSearching = searchMode === "page";
@@ -1534,17 +1645,15 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .on("input", ({ value }) => FloatingPanelMessage.UpdatedQuery({ value }))
-      .onMount(
-        PanelSearchField({
-          listSearching,
-          hasStops: optionKeys.length > 0,
-          activeKey,
-          canTurnTabs: listSearching && hasTabs && query === "",
-        }),
-      );
+      .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
+      .onMount(PanelSearchField({ listSearching, activeKey }));
     // The picker takes edits as they are typed. Its published search query is trimmed
     // for matching, so writing it back would erase a space before the next word.
-    const searchField = pageSearching ? field : field.value(query);
+    const searchField = ScopeKeys(h, {
+      key: "search",
+      props: { scope: SEARCH_SCOPE },
+      view: (keys) => keys.control(pageSearching ? field : field.value(query)),
+    });
 
     const stageEl = h.div.class("lf-fp-stage").children(
       stage
@@ -1562,6 +1671,7 @@ export const FloatingPanelView = Html.component({
         : null,
     );
     const thread = threadScope(props);
+    const search = searchScope(props, activeKey, optionKeys);
     const asked = {
       Pressed: ({ command }                     ) =>
         FloatingPanelMessage.AskedOfThread({ command }),
@@ -1569,7 +1679,7 @@ export const FloatingPanelView = Html.component({
     const editors = h.div
       .class("lf-fp-editors")
       .ref(EditorsRef)
-      .attr(KEY_SCOPE, thread ? REPLY_SCOPE : undefined)
+      .attr(KEY_SCOPE, thread ? REPLY_SCOPE : stage !== null ? FIELD_SCOPE : undefined)
       .children(
         props.activeEditor
           ? h.div
@@ -1596,14 +1706,9 @@ export const FloatingPanelView = Html.component({
         "data-lf-corner": props.corner ? "" : undefined,
         "data-lf-keys-away": h.reads.holdsKeys ? undefined : "",
         [KEY_SCOPE]: "panel",
+        "aria-keyshortcuts": ariaKeys(h.reads.panelKeys),
       })
-      .onMount(
-        PanelKeys({
-          listed,
-          tabs: hasTabs,
-          comparable: [...walkModel.compareFor.keys(), ...walkModel.versionFor.keys()],
-        }),
-      )
+      .onMount(PanelFocus({}))
       .children(
         h.div
           .key("card")
@@ -1668,9 +1773,7 @@ export const FloatingPanelView = Html.component({
                   .key("field")
                   .class("lf-fp-field")
                   .children(
-                    stage !== null && !thread
-                      ? editors.onMount(DeclareKeys({ keys: EDITOR_LEAVE_KEYS }))
-                      : editors,
+                    editors,
                     h.div
                       .class(
                         `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
@@ -1812,6 +1915,25 @@ export const FloatingPanelView = Html.component({
               .attr("tabindex", "-1")
               .on("click", emit(FloatingPanelEvents.PressedMinimize())),
         ),
+        KeyScopeRows(h, {
+          key: "keys:panel",
+          props: { scope: panelScope(props, model) },
+          onEmit: { Pressed: panelPressed(props, model) },
+        }),
+        search
+          ? KeyScopeRows(h, {
+              key: "keys:search",
+              props: { scope: search },
+              onEmit: { Pressed: panelPressed(props, model) },
+            })
+          : null,
+        stage !== null && !thread
+          ? KeyScopeRows(h, {
+              key: "keys:field",
+              props: { scope: fieldScope },
+              onEmit: { Pressed: () => FloatingPanelMessage.LeftField() },
+            })
+          : null,
         thread
           ? KeyScopeRows(h, {
               key: "keys:thread",

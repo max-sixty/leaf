@@ -156,7 +156,7 @@ import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
 import { heldObligation } from "../../records/current-target.js";
-import { focusOutOfSight } from "../../readings/user-place.js";
+import { focusOutOfSight, focusPlace } from "../../readings/user-place.js";
 
 import {
   coarsePointer,
@@ -1522,9 +1522,12 @@ export function createResponseSurface({
   // taking them back to it: a walk's stop scrolled away from took the page back 1949 px
   // at the median, and they backed out of 4 presses in 7 (panel/page-keys/controller.js lets go
   // of it on any key).
-  function focusedPlace(get: AtomRead) {
+  // A reading through `get` follows the judgement of whether focus is in sight
+  // (`focusOutOfSight`); a paint or a press as it runs (`now`) asks it of the page then.
+  function focusedPlace(get: AtomRead, now: boolean) {
     const at = focused(get);
-    if (at && at !== document.body && focusOutOfSight(get, at))
+    const away = now ? focusPlace() === null : at && focusOutOfSight(get, at);
+    if (at && at !== document.body && away)
       return { here: null, threadId: null, said: null };
     const inline = threadHere(get);
     const inlineBox = inline && threadInput(inline);
@@ -1539,7 +1542,10 @@ export function createResponseSurface({
   // `onWords` marks a destination where c puts the caret in the words its box holds now.
   // The comment box moved to where the user stands is no such place: it opens on that
   // place's own draft, whatever words the box holds.
-  function commentDestination(get: AtomRead): {
+  function commentDestination(
+    get: AtomRead,
+    now = false,
+  ): {
     title: string;
     box: Element | null;
     onWords?: boolean;
@@ -1569,7 +1575,7 @@ export function createResponseSurface({
           commentOnSelection(selectedWords());
         },
       };
-    const { here, threadId, said } = focusedPlace(get);
+    const { here, threadId, said } = focusedPlace(get, now);
     // The thread drawn with the user's place (`threadHere`), such as the card beside it,
     // is one place with it, so its reply box is where c writes, even where the thread is
     // about a block enclosing what they stand on: the box they see is the one c names,
@@ -1693,7 +1699,7 @@ export function createResponseSurface({
   // The destination's box is the identity chrome uses to place a contextual binding badge,
   // and the label is the keys that make the press from here.
   const commentHint = () => {
-    const { box } = commentDestination(readAtom);
+    const { box } = commentDestination(readAtom, true);
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
@@ -1716,7 +1722,7 @@ export function createResponseSurface({
       readAtom(openedChangeAtom)
     )
       return null;
-    const { rest } = commentDestination(readAtom);
+    const { rest } = commentDestination(readAtom, true);
     return rest && seenRect(rest.element, new Map()) ? rest : null;
   };
   // A move to another target places the box afresh and keeps whether it waits for room,
@@ -1803,7 +1809,7 @@ export function createResponseSurface({
       ];
     }).pipe(Atom.withEquality(Equal.equals)),
     (row, _scope, binding) => {
-      void commentDestination(readAtom).go();
+      void commentDestination(readAtom, true).go();
       sayRan(row, binding);
     },
   );

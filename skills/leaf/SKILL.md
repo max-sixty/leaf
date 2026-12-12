@@ -19,7 +19,7 @@ $ARGUMENTS
 ### A good web page
 
 Make the best web page you can for this user. Its design is yours, and it follows from
-what the user came to see, decide or do (`references/page-authoring.md`, "Design").
+what the user came to see, decide or do (`references/page-authoring.md`).
 
 ### What Leaf gives you
 

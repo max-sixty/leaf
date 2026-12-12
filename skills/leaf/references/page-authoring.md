@@ -1,22 +1,5 @@
 # Page authoring
 
-## Design
-
-What the user came to see, decide or do settles what stands out first, what stays quiet,
-what waits behind a press, and how the page is arranged. Leaf's checks find faults in a
-page; whether it is good is your judgment on looking at it. Some things to weigh:
-
-- Your skills for visual design, charts and writing apply here as they would to the same
-  page in plain HTML.
-- Leaf's widgets, Layouts and themes, and any the user installed, are worth looking
-  through before you build a part yourself (`leaf package list`). Where none fits the
-  design, your own HTML and CSS are better than one bent to it.
-- A screenshot, an earlier version or an example shows what the page has to hold. Its
-  arrangement and style may be what the user wants improved, so keep them where you would
-  choose them again or the user asks for them.
-- Every control costs the user attention. Remove one that gives them little before making
-  it quieter.
-
 ## Show the subject
 
 Before writing prose, decide what the view should show directly instead of asking the
@@ -39,9 +22,8 @@ reader to picture or piece it together:
 - **Wording being judged** (code, commands, messages): show the text itself. When the
   point is what code does, show its effect beside the code.
 
-The page's vocabulary ("Read the registry") and other packages have widgets for many of
-these forms, and the user can comment on the parts a widget draws. Draw your own where the
-design needs something the widget can't show.
+Use the widget the page's vocabulary provides for each form ("Read the registry"), or
+select the package that adds it (`leaf package list`).
 
 Add a drawing or chart only when geometry makes a relationship or pattern clearer than
 words or a table: grouped boxes with no spatial meaning show less than a grouped table,
@@ -142,15 +124,14 @@ Comment markers appear in the margin or over their targets; the reader toggles t
 Leaf bundles two themes (see `SKILL.md`, "Author the page"): `ui` for operational pages
 (neutral canvas, 14 px sans, compact spacing, ruled tables, themed controls, and
 `.reading-prose` for opt-in editorial blocks) and `reading` for long-form writing (warm
-paper, 17 px serif). A theme's type, colour and spacing already work together, and Leaf
-styles its class idioms (such as `.lf-callout`) on every page, so a page of ordinary
-content can look right with no CSS of its own. Write ordinary CSS wherever the design
-wants something else, such as its own arrangement, emphasis or look. For a wholly custom
-design, omit both themes so the page starts from browser defaults (Leaf's widgets, idioms,
-threads, and panel keep their own styling); `leaf package list` lists other installed
-themes. Page CSS overrides theme rules without `!important`, replacing only the properties
-it sets on elements like `table`, `code`, or `blockquote`. Avoid wrapping already-styled
-elements in decorative cards without a grouping or interaction role.
+paper, 17 px serif). Leaf styles its class idioms (such as `.lf-callout`) on every page,
+so ordinary content needs no page CSS. Write ordinary CSS only for a custom instrument,
+arrangement, or requested look. For a wholly custom site or mockup, omit both themes so
+the page starts from browser defaults (Leaf's widgets, idioms, threads, and panel keep
+their own styling); `leaf package list` lists other installed themes. Page CSS overrides
+theme rules without `!important`, replacing only the properties it sets on elements like
+`table`, `code`, or `blockquote`. Avoid wrapping already-styled elements in decorative
+cards without a grouping or interaction role.
 
 Restyle a themed page through `:root` tokens rather than rules on `body`, so Leaf's
 widgets, threads, and panel follow the page: `--lf-paper` (ground), `--lf-ink` (text),

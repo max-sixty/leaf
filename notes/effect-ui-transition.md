@@ -281,7 +281,9 @@ change no module in common.
    `h.dialog.modal(open)`, the guide's form where the browser owns modality, and its
    popovers become the kit's `Popover`. The kit's `Dialog` is a manual popover, which
    every engine makes inert while a page's own modal is open, so a dialog drawn with it
-   couldn't be used over one. One Mount on each root, the document's and
+   couldn't be used over one. The kit's `Popover`, `Tooltip` and `PreviewCard` are
+   manual popovers too and share that limit, as all of Leaf's chrome outside a page's
+   open modal does; no page in the corpus opens one. One Mount on each root, the document's and
    each shadow root Leaf enrolls, hears the page's own layers and reports them to the
    same provider, and `dom/layer-stack.ts`'s `showModal` and `showPopover` wrappers go
    (the maintainer's 12 Dec choice). The old register's

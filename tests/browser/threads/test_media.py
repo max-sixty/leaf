@@ -6,6 +6,7 @@ import re
 from itertools import combinations
 
 import pytest
+from interact_support import wait_for
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import live_url, panel_comment
@@ -745,6 +746,41 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
     expect(attachment).to_be_visible()
     image = Image.open(serve.page_dir / attachment.get_attribute("src").lstrip("/"))
     assert image.size == (400, 240)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_capture_s_keys_claim_the_page_until_escape_puts_it_away(
+    request, serve, engine
+):
+    """Capture area opens from the command reference too, and while it stands its keys
+    are the page's only ones: an arrow draws the preset area and Shift with an arrow
+    resizes it, a page letter does nothing, and Escape puts capture away, after which
+    the page's keys answer again."""
+    page = capture_page(request.getfixturevalue(engine), serve)
+    page.keyboard.press("?")
+    page.locator(
+        '.lf-command-reference [role=option][data-lf-command="capture.region.open"]'
+    ).click()
+    surface = page.get_by_role("region", name="Capture area", exact=True)
+    expect(surface).to_be_visible()
+    area = surface.locator(".lf-region-selection")
+    expect(area).to_be_hidden()
+    page.keyboard.press("ArrowLeft")
+    expect(area).to_be_visible()
+    width = area.bounding_box()["width"]
+    page.keyboard.press("Shift+ArrowRight")
+    wait_for(
+        lambda: area.bounding_box()["width"],
+        lambda wider: wider > width,
+        failure="Shift with an arrow resizes the area",
+    )
+    mode = page.locator("html")
+    page.keyboard.press("w")
+    expect(mode).not_to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("Escape")
+    expect(surface).to_be_hidden()
+    page.keyboard.press("w")
+    expect(mode).to_have_attribute("data-lf-draw-mode", "")
 
 
 def test_capture_replaces_draw_mode_and_owns_page_input(browser, serve):

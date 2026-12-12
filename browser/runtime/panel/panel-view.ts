@@ -678,10 +678,11 @@ const comparedRow = (versions: VersionsListProps, { row }: PanelFocusFacts) => {
 };
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// walk through the open view's rows, the On tabs, Versions' column and keys, and the
-// views' own `/`. Versions is a list for choosing, so a digit shows that version pinned,
-// `l` opens the live latest version and `v` compares with the version the user is on;
-// the page's other keys answer there as they do in Threads.
+// views' own `/`, the walk through the open view's rows, the On tabs from the open view,
+// a row of it or a tab, and Versions' column and keys. Versions is a list for choosing,
+// so a digit shows that version pinned, `l` opens the live latest version and `v`
+// compares with the version the user is on; the page's other keys answer there as they
+// do in Threads.
 const panelScope = (
   props: FloatingPanelProps,
   { focus }: FloatingPanelModel,
@@ -692,7 +693,8 @@ const panelScope = (
   const tabs = controls?.tabs ?? [];
   const column =
     focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
-  const atTabs = tabs.length > 0 && (focus.tab !== null || inList) && !column;
+  const atTabs =
+    tabs.length > 0 && (focus.tab !== null || focus.view || inList) && !column;
   const names = tabs.map(({ label }) => label);
   const versions = stage?.body.kind === "versions" ? stage.body.props : null;
   const view = stage?.body.kind;
@@ -703,22 +705,6 @@ const panelScope = (
     title: "In the floating panel",
     stands: "around",
     rows: [
-      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
-      {
-        command: "panel.floating.tabs",
-        title: "move through the tabs",
-        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
-        keys: ["ArrowLeft", "ArrowRight"],
-        does: there(atTabs),
-        travels: true,
-      },
-      {
-        command: "panel.floating.versions.column",
-        title: "switch between version and Compare",
-        keys: ["ArrowLeft", "ArrowRight"],
-        does: there(column),
-        travels: true,
-      },
       ...(view === "menu"
         ? [
             {
@@ -738,6 +724,22 @@ const panelScope = (
               },
             ]
           : []),
+      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
+      {
+        command: "panel.floating.tabs",
+        title: "move through the tabs",
+        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(atTabs),
+        travels: true,
+      },
+      {
+        command: "panel.floating.versions.column",
+        title: "switch between version and Compare",
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(column),
+        travels: true,
+      },
       ...(versions
         ? [
             {

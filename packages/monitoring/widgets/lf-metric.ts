@@ -29,7 +29,7 @@
  *   either side keep their places in time.
  * - The figure is no datum, so a reader comments on the words around it rather than on
  *   the figure. Leaf names a datum by the id of the widget that drew it
- *   (`readings/anchor-resolution.js`, `dataOwner`), which would ask an id of every
+ *   (`readings/passages.js`, `dataOwner`), which would ask an id of every
  *   metric on a dashboard. A datum anchored in the nearest section with an id would let
  *   the figure carry its key and follow the reading across polls. */
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";

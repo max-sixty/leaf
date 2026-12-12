@@ -3,7 +3,7 @@
    made or taken away, ids swapped and renamed, text wrapped in a section of its own,
    moved to another or replaced by the same words, and a declared shadow stage replaced
    by another holding the same ids, filled in place or before it is put there. After
-   each change, in the task that made it as well as after the watcher delivers it, on
+   each change, in the task that made it as well as after the walk tells it, on
    pages with threads and on pages holding only a draft, every thread's placement, the
    draft's and a saved draft's, stands
    where a resolution of its anchor read afresh puts it: no reader reads placement older
@@ -12,11 +12,13 @@
    A fresh resolution names the quote
    with a space before it, which the page's index of quotes doesn't keep, so it reads
    the page by a pass of its own (readings/quote-search.js, `copiesOf`). */
-// Stages watched as the page's are, which the reading watcher hears inside.
+// Stages watched as the page's are, which the page's walk hears inside.
 import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
 import { createAnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { Atom } from "/vendor/effect-ui.js";
@@ -110,6 +112,8 @@ test("placement stands where a fresh resolution does, after every change", async
       root: {},
     }));
     const placement = createAnchorPlacement();
+    // It hears the walk as the page's placement does (`layer`).
+    const unheard = provideDocumentLayer(document, placement.layer);
     placement.read({
       threads,
       draft: { open: true, anchor: drafted, about: null, drawing: null },
@@ -208,7 +212,7 @@ test("placement stands where a fresh resolution does, after every change", async
     for (let step = 0; step < 400; step++) {
       const kind = /** @type {keyof typeof changes} */ (pick(kinds));
       changes[kind]();
-      // Read in the task that made the change, or after the watcher delivered it.
+      // Read in the task that made the change, or after the walk told it.
       if (next() < 0.5) await new Promise((done) => setTimeout(done, 0));
       for (const [at, thread] of threads.entries())
         assert.deepEqual(
@@ -234,6 +238,7 @@ test("placement stands where a fresh resolution does, after every change", async
       );
     }
     unfollow();
+    unheard();
   }
   document.body.replaceChildren();
 });
@@ -249,6 +254,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
     '<p id="b">Both exports run side by side each morning.</p></main>';
   setAnchoringReady(true);
   const placement = createAnchorPlacement();
+  const unheard = provideDocumentLayer(document, placement.layer);
   const thread = {
     id: "t",
     key: "t",
@@ -282,6 +288,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   words.data = "Both exports run.";
   assert.equal(placement.pendingAt(readAtom)?.status, "fallback");
   assert.equal(placement.pendingAt(readAtom)?.place, document.getElementById("b"));
+  unheard();
   document.body.replaceChildren();
 });
 
@@ -335,6 +342,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
   setAnchoringReady(true);
   const placement = createAnchorPlacement();
+  const unheard = provideDocumentLayer(document, placement.layer);
   /** @type {string[]} */
   const heard = [];
   placement.hearPlaced((change) => heard.push(...change.threads));
@@ -355,6 +363,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     await new Promise((done) => setTimeout(done, 0));
     assert.deepEqual(heard, []);
   } finally {
+    unheard();
     document.body.replaceChildren();
   }
 });
@@ -456,4 +465,168 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     });
     document.body.replaceChildren();
   }
+});
+
+// Placement reads one widget's data at most once however many threads stand on its rows
+// (readings/passages.js, `widgetData`), and a datum's words once a pass however many
+// quotes stand in it, besides each quote's own line (readings/anchor-resolution.js,
+// `readingPass`), so placing a thread on each of a widget's rows costs what the widget
+// holds rather than its rows times its threads.
+test("placing many threads on one widget reads its data and a datum's words once a pass", async () => {
+  const { DATUM } = await import("/runtime/readings/passages.js");
+  Object.assign(registry, {
+    "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
+    $layer: { generation: "placement-one-widget" },
+  });
+  const rows = 32;
+  const datum = (key, inner) =>
+    `<div data-lf-projection data-lf-datum="${key}">${inner}</div>`;
+  /** The widget's data searches and reads of the document's words as placement places
+   *  `n` threads on rows and `n` on lines of the document a second time.
+   *  @param {number} n */
+  const placing = (n) => {
+    document.body.innerHTML =
+      '<main><lf-w id="w">' +
+      Array.from({ length: rows }, (_, i) => datum(`r${i}`, `Row ${i}`)).join("") +
+      datum(
+        "doc",
+        Array.from({ length: rows }, (_, i) => `<p>Line ${i} of the notes</p>`).join(
+          "",
+        ),
+      ) +
+      "</lf-w></main>";
+    setAnchoringReady(true);
+    const doc = /** @type {Element} */ (
+      document.querySelector('[data-lf-datum="doc"]')
+    );
+    const threads = [
+      ...Array.from({ length: n }, (_, i) => ({ section: "w", datum: `r${i}` })),
+      ...Array.from({ length: n }, (_, i) => ({
+        section: "w",
+        datum: "doc",
+        quote: `Line ${i} of the notes`,
+      })),
+    ].map((anchor, at) => ({
+      id: `t${at}`,
+      key: `t${at}`,
+      anchor,
+      msgs: [],
+      resolved: false,
+      root: {},
+    }));
+    const placement = createAnchorPlacement();
+    const read = () =>
+      placement.read({
+        threads,
+        draft: { open: false, anchor: null, about: null, drawing: null },
+        actionAnchor: null,
+        saved: [],
+      });
+    read();
+    const { querySelectorAll } = Element.prototype;
+    let owner = Text.prototype;
+    while (!Object.getOwnPropertyDescriptor(owner, "data"))
+      owner = Object.getPrototypeOf(owner);
+    const data = /** @type {PropertyDescriptor} */ (
+      Object.getOwnPropertyDescriptor(owner, "data")
+    );
+    let searches = 0;
+    let words = 0;
+    Element.prototype.querySelectorAll = function (/** @type {string} */ selector) {
+      if (selector === DATUM) searches += 1;
+      return querySelectorAll.call(this, selector);
+    };
+    Object.defineProperty(owner, "data", {
+      ...data,
+      get() {
+        if (doc.contains(this)) words += 1;
+        return data.get?.call(this);
+      },
+    });
+    try {
+      read();
+    } finally {
+      Element.prototype.querySelectorAll = querySelectorAll;
+      Object.defineProperty(owner, "data", data);
+    }
+    for (const { id } of threads)
+      assert.equal(placement.placedAt(readAtom, id)?.status, "exact", id);
+    return { searches, words };
+  };
+  try {
+    const [few, many] = [placing(8), placing(rows)];
+    assert.ok(few.searches <= 1, `the widget's data searched ${few.searches} times`);
+    assert.equal(many.searches, few.searches, "as often for 32 threads as for 8");
+    assert.ok(
+      many.words < 2 * few.words,
+      `${few.words} reads of the document's lines for 8 quotes, ${many.words} for 32`,
+    );
+  } finally {
+    delete registry["lf-w"];
+    document.body.replaceChildren();
+  }
+});
+
+// The index of quotes keeps a datum's reading only while a thread quotes it, so once the
+// last thread on a document goes, placing the rest reads none of its words.
+test("a datum no thread quotes any longer is read by no later placement", () => {
+  Object.assign(registry, {
+    "lf-w": { inputs: { rows: { contract: "rows", source: "source" } } },
+    $layer: { generation: "placement-forgets-a-datum" },
+  });
+  document.body.innerHTML =
+    '<main><p id="prose">Prose the other thread names.</p><lf-w id="w">' +
+    '<div data-lf-projection data-lf-datum="doc">' +
+    Array.from({ length: 50 }, (_, i) => `<p>Paragraph ${i} of the notes</p>`).join(
+      "",
+    ) +
+    "</div></lf-w></main>";
+  setAnchoringReady(true);
+  const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
+  const thread = (id, anchor) => ({
+    id,
+    key: id,
+    anchor,
+    msgs: [],
+    resolved: false,
+    root: {},
+  });
+  const onProse = thread("prose", { section: "prose", quote: "the other thread" });
+  const onDoc = thread("doc", {
+    section: "w",
+    datum: "doc",
+    quote: "Paragraph 7 of the notes",
+  });
+  const placement = createAnchorPlacement();
+  const read = (threads) =>
+    placement.read({
+      threads,
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
+  read([onProse, onDoc]);
+  read([onProse]);
+  let owner = Text.prototype;
+  while (!Object.getOwnPropertyDescriptor(owner, "data"))
+    owner = Object.getPrototypeOf(owner);
+  const data = /** @type {PropertyDescriptor} */ (
+    Object.getOwnPropertyDescriptor(owner, "data")
+  );
+  let words = 0;
+  Object.defineProperty(owner, "data", {
+    ...data,
+    get() {
+      if (doc.contains(this)) words += 1;
+      return data.get?.call(this);
+    },
+  });
+  try {
+    read([onProse]);
+  } finally {
+    Object.defineProperty(owner, "data", data);
+  }
+  assert.equal(words, 0, `${words} reads of the document no thread quotes`);
+  delete registry["lf-w"];
+  document.body.replaceChildren();
 });

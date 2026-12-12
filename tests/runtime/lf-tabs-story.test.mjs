@@ -449,7 +449,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     );
 
     // Chips stay mounted with no children so updates touch only attributes (never
-    // bumping pageReadingVersion() via childList/characterData mutations).
+    // changing the page's words via childList/characterData mutations).
     const chips = () =>
       scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
         hidden: chip.attrs["aria-hidden"],

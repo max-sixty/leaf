@@ -15,6 +15,7 @@ export * as FiberSet from "effect/FiberSet";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
+export * as PubSub from "effect/PubSub";
 export * as Queue from "effect/Queue";
 export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 export * as Schedule from "effect/Schedule";

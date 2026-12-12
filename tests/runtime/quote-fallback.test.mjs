@@ -8,6 +8,7 @@ import "/runtime/stage-integration.js";
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 
 import { quoteRepeats, resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { registry } from "/runtime/state/registry.js";

@@ -180,7 +180,7 @@ atom-read	browser/runtime/readings/key-badges/command-hints.ts	createCommandHint
 atom-read	browser/runtime/readings/key-badges/command-hints.ts	drawnKeys	1
 atom-read	browser/runtime/readings/key-badges/command-hints.ts	hintRoutes	4
 atom-read	browser/runtime/readings/key-badges/hints.ts	createHintSession	2
-atom-read	browser/runtime/readings/passages.ts	drainReading	1
+atom-read	browser/runtime/readings/passages.ts	drain	1
 atom-read	browser/runtime/readings/passages.ts	namesSettlement	1
 atom-read	browser/runtime/readings/passages.ts	retiredSlot	1
 atom-read	browser/runtime/readings/reading-place.ts	focusedPlace	1
@@ -631,7 +631,6 @@ listener-set	browser/runtime/host/sample-child.ts	observers	1
 listener-set	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1
 listener-set	browser/runtime/lib/frame-pass.ts	observers	1
 listener-set	browser/runtime/lib/queued-work.ts	jobObservers	1
-listener-set	browser/runtime/readings/passages.ts	hearers	1
 listener-set	browser/runtime/readings/presentation.ts	askingAllNear	1
 listener-set	browser/runtime/readings/presentation.ts	nearing	1
 listener-set	browser/runtime/readings/reading-regions.ts	transitionWatchers	1
@@ -1042,21 +1041,6 @@ module-state	browser/runtime/readings/key-badges/hints.ts	chipMarks	1
 module-state	browser/runtime/readings/key-badges/key-badge-placement.ts	seatedCorner	1
 module-state	browser/runtime/readings/landing-scroll.ts	arrival	1
 module-state	browser/runtime/readings/off-flow.ts	surfaces	1
-module-state	browser/runtime/readings/passages.ts	documents	1
-module-state	browser/runtime/readings/passages.ts	flat	1
-module-state	browser/runtime/readings/passages.ts	frame	1
-module-state	browser/runtime/readings/passages.ts	hearers	1
-module-state	browser/runtime/readings/passages.ts	overSlots	1
-module-state	browser/runtime/readings/passages.ts	partRoots	1
-module-state	browser/runtime/readings/passages.ts	parts	1
-module-state	browser/runtime/readings/passages.ts	pieceVersions	1
-module-state	browser/runtime/readings/passages.ts	readingHolders	1
-module-state	browser/runtime/readings/passages.ts	readingPieces	1
-module-state	browser/runtime/readings/passages.ts	readingVocabulary	1
-module-state	browser/runtime/readings/passages.ts	refusals	1
-module-state	browser/runtime/readings/passages.ts	stretches	1
-module-state	browser/runtime/readings/passages.ts	watchedRoots	1
-module-state	browser/runtime/readings/passages.ts	watcher	1
 module-state	browser/runtime/readings/pointed-place.ts	handed	1
 module-state	browser/runtime/readings/pointed-place.ts	points	1
 module-state	browser/runtime/readings/presentation.ts	allNear	1
@@ -1183,10 +1167,6 @@ module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
 module-state	browser/runtime/stage-integration.ts	styles	1
-module-state	browser/runtime/state/kept.ts	caughtUp	1
-module-state	browser/runtime/state/kept.ts	depth	1
-module-state	browser/runtime/state/kept.ts	making	1
-module-state	browser/runtime/state/kept.ts	moves	1
 module-state	browser/runtime/state/page-source.ts	indexKeys	1
 module-state	browser/runtime/state/page-source.ts	indexParents	1
 module-state	browser/runtime/state/presence.ts	clock	1
@@ -1197,7 +1177,6 @@ module-state	browser/runtime/state/storage.ts	userStore	1
 module-state	browser/runtime/state/tab-store.ts	keptAtoms	1
 module-state	browser/runtime/state/tab-store.ts	tabStore	1
 module-state	browser/runtime/state/tab-store.ts	tagByWidgetKey	1
-module-state	browser/runtime/state/visual-parts.ts	drawings	1
 module-state	browser/runtime/state/visual-parts.ts	isVisual	1
 module-state	browser/runtime/state/widget-output.ts	outputObservers	1
 module-state	browser/runtime/state/widget-output.ts	scopeMounts	1
@@ -1418,9 +1397,6 @@ named	browser/runtime/state/context.ts	PAGE_ROOT	1
 named	browser/runtime/state/context.ts	SHARE_ROOT	1
 named	browser/runtime/state/context.ts	annotationMode	1
 named	browser/runtime/state/context.ts	offlineInteractive	1
-named	browser/runtime/state/kept.ts	kept	1
-named	browser/runtime/state/kept.ts	keptEach	1
-named	browser/runtime/state/kept.ts	version	1
 named	browser/runtime/state/registry.ts	adoptRegistry	1
 named	browser/runtime/state/semantic-application.ts	createSemanticApplication.publishFold	1
 named	browser/runtime/state/semantic-state.ts	documentChangesAtom	1
@@ -1474,7 +1450,8 @@ service-bridge	browser/runtime/readings/effect-root.ts	mountRoot	1
 service-bridge	browser/runtime/readings/formulas.ts	loadFormulas	1
 service-bridge	browser/runtime/readings/formulas.ts	typesetFormulas	1
 service-bridge	browser/runtime/readings/key-badges/hints.ts	createHintSession	5
-service-bridge	browser/runtime/readings/passages.ts	refusesBareText	1
+service-bridge	browser/runtime/readings/passages.ts	pageWalk	1
+service-bridge	browser/runtime/readings/reading-place.ts	geometry	1
 service-bridge	browser/runtime/readings/syntax.ts	highlightBlocks	1
 service-bridge	browser/runtime/records/current-target.ts	stepWalk	1
 service-bridge	browser/runtime/records/draft-delivery.ts	sendDraft	2

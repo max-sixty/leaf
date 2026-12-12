@@ -5,6 +5,7 @@ import {
   Effect,
   Exit,
   Html,
+  Layer,
   Mount,
   Schema,
   Scope,
@@ -16,7 +17,8 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { elementReading, hearPageWords } from "/runtime/readings/passages.js";
+import { drainReading, elementReading, PageWalk } from "/runtime/readings/passages.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { drawNodes, walkSource } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
@@ -31,8 +33,12 @@ const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
-// Leaf's own shadow stages, which the page's reader watches as the page does.
+// Leaf's own shadow stages, which the page's walk watches as the page does.
 await import("/runtime/stage-integration.js");
+// A data projection hears the page's walk while its Layer stands, as the application's
+// does (application.js).
+const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
+  void provideDocumentLayer(document, layer);
 const { shadowStage } = await import("/runtime/dom/shadow-stage.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -515,10 +521,12 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
 const hearRefusals = () => {
   /** @type {Map<Element, string | null>} */
   const refused = new Map();
-  createDataProjection({
-    invalidateDom: () => {},
-    refuse: (widget, reason) => refused.set(widget, reason),
-  });
+  hearTheWalk(
+    createDataProjection({
+      invalidateDom: () => {},
+      refuse: (widget, reason) => refused.set(widget, reason),
+    }),
+  );
   return refused;
 };
 
@@ -614,12 +622,14 @@ test("a row moved out of its widget in one step presents the widget again", asyn
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   let presented = 0;
-  createDataProjection({
-    invalidateDom() {
-      presented += 1;
-    },
-    refuse: () => {},
-  });
+  hearTheWalk(
+    createDataProjection({
+      invalidateDom() {
+        presented += 1;
+      },
+      refuse: () => {},
+    }),
+  );
   document.body.innerHTML =
     '<main><lf-marked id="left"></lf-marked><div id="plain"></div></main>';
   const widget = document.querySelector("#left");
@@ -696,12 +706,14 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   let presented = 0;
-  createDataProjection({
-    invalidateDom() {
-      presented += 1;
-    },
-    refuse: () => {},
-  });
+  hearTheWalk(
+    createDataProjection({
+      invalidateDom() {
+        presented += 1;
+      },
+      refuse: () => {},
+    }),
+  );
   const tick = () => new Promise((resolve) => setTimeout(resolve));
   for (const into of ["standing", "made"]) {
     document.body.innerHTML =
@@ -746,6 +758,19 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
 // walk under the outermost doesn't cover, so the places heard, each of which the
 // projection climbs from to its widget, don't grow with the wrappers.
 test("a row moved into wrappers nested in one task tells the places it came from and the outermost", () => {
+  /** @type {Set<Element>} */
+  const places = new Set();
+  const unheard = provideDocumentLayer(
+    document,
+    Layer.effectDiscard(
+      Effect.gen(function* () {
+        const walk = yield* PageWalk;
+        yield* Stream.runForEach(walk.changes, ({ data }) =>
+          Effect.sync(() => data.forEach((place) => places.add(place))),
+        ).pipe(Effect.forkScoped({ startImmediately: true }));
+      }),
+    ),
+  );
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -759,24 +784,23 @@ test("a row moved into wrappers nested in one task tells the places it came from
     mark(row, datumMarks("a", null));
     widget.append(row);
     projectedDatum(widget, "a");
+    // What the page held before the move, heard apart from it.
+    drainReading();
+    places.clear();
     const plain = document.querySelector("#plain");
     let inner = plain;
     for (let at = 0; at < n; at += 1)
       inner = inner.appendChild(document.createElement("div"));
     inner.append(row);
-    const places = new Set();
-    const stop = hearPageWords(({ data }) =>
-      data.forEach((place) => places.add(place)),
-    );
-    try {
-      assert.equal(projectedDatum(widget, "a"), null);
-    } finally {
-      stop();
-    }
+    assert.equal(projectedDatum(widget, "a"), null);
+    // What the walk told of the move, as whoever keeps a record of the page's words
+    // hears it.
+    drainReading();
     return [...places].map((place) => place.id || place.localName);
   };
   assert.deepEqual(heard(8), heard(32));
   assert.deepEqual(heard(8).sort(), ["nest", "plain"]);
+  unheard();
   document.body.replaceChildren();
 });
 
@@ -790,13 +814,15 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
   });
   const presented = [];
   let finishPresenting = () => {};
-  createDataProjection({
-    invalidateDom() {
-      presented.push(presented.length);
-      return new Promise((resolve) => (finishPresenting = resolve));
-    },
-    refuse: () => {},
-  });
+  hearTheWalk(
+    createDataProjection({
+      invalidateDom() {
+        presented.push(presented.length);
+        return new Promise((resolve) => (finishPresenting = resolve));
+      },
+      refuse: () => {},
+    }),
+  );
   const row = '<p data-lf-projection data-lf-datum="a">A</p>';
   document.body.innerHTML = `<main>
       <details><summary>One</summary><lf-marked id="one">${row}</lf-marked></details>

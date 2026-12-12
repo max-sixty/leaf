@@ -46,7 +46,6 @@ const applicationState = [
   "state/projection/model.js",
   "state/thread/model.js",
   "state/thread/identity.js",
-  "state/kept.js",
   "state/kernel-facts.js",
   "state/registry-contract.js",
   "base/anchor-coordinate.js",

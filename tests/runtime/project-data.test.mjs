@@ -455,6 +455,12 @@ test("an undrawn datum is judged by the item its widget offers for it alone", ()
   // The widget offers the head of the line's file, drawn from the later revision.
   widget.lfDataDatum = (key) => (key === "line" ? head : null);
   assert.equal(resolveAnchor(anchor)?.status, "outdated");
+  // Or it offers the closed file itself, judged by the head it holds.
+  const file = document.createElement("section");
+  head.replaceWith(file);
+  file.append(head);
+  widget.lfDataDatum = (key) => (key === "line" ? file : null);
+  assert.equal(resolveAnchor(anchor)?.status, "outdated");
   document.body.replaceChildren();
 });
 

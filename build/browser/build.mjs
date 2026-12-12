@@ -36,33 +36,20 @@ import {
   DIVERGED_MESSAGE,
   compiledModule,
   compiledOutputProblems,
+  sourceRoots,
   staleCompiledModules,
   typescriptOutputs,
 } from "../typescript.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const assets = "browser";
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
 const compilerPathsFile = `${typeRoot}/tsconfig.paths.json`;
-const packageRoot = "packages";
-
-/** Package directories in deterministic order, shared by paths and build ownership. */
-async function packageDirectories(directory) {
-  return (
-    await readdir(path.join(directory, packageRoot), { withFileTypes: true }).catch(
-      missing,
-    )
-  )
-    .filter((entry) => entry.isDirectory())
-    .map(({ name }) => `${packageRoot}/${name}`)
-    .sort();
-}
 
 /** Compiler paths for the rooted URLs the layer serves, with the framework's bundles
  * typed from the packages they bundle. */
 export async function compilerPaths(directory = root) {
-  const roots = [assets, ...(await packageDirectories(directory))];
+  const roots = await sourceRoots(directory);
   const paths = {
     ...Object.fromEntries(
       Object.entries(await vendorTypePaths()).map(([name, entries]) => [
@@ -76,7 +63,7 @@ export async function compilerPaths(directory = root) {
         roots.map((base) => path.posix.relative(typeRoot, `${base}/${kind}/*`)),
       ]),
     ),
-    "/runtime/*": [path.posix.relative(typeRoot, `${assets}/runtime/*`)],
+    "/runtime/*": [path.posix.relative(typeRoot, "browser/runtime/*")],
     "/checks/*": ["../../src/leaf/source/render-checks/*"],
   };
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
@@ -133,7 +120,7 @@ function typecheck() {
   );
 }
 
-export async function buildOutputs() {
+async function buildOutputs() {
   const paths = await compilerPaths();
   if (!(await readFile(path.join(root, compilerPathsFile))).equals(paths))
     throw new Error("Stale compiler paths; run pnpm run build:browser");
@@ -162,10 +149,7 @@ const missing = (error) => {
  * Every file in them is an output, so one the build no longer writes is stale.
  */
 async function ownedDirectories(directory) {
-  return [
-    `${assets}/vendor`,
-    ...(await packageDirectories(directory)).map((base) => `${base}/vendor`),
-  ];
+  return (await sourceRoots(directory)).map((base) => `${base}/vendor`);
 }
 
 export async function checkOutputs(outputs, directory = root) {

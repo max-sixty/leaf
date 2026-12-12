@@ -37,10 +37,10 @@
    The page's words are one walk (`PageWalk`), which a scoped Layer of the document's
    core services builds once per document and closes with it. It keeps the page's
    reading, the frame's walk with a mark where each part stands, where prose stands
-   (`pageText()`), and four readings made of it as first asked: the runs of its blocks
-   (`pageRuns`), the outline (`documentOutline`), the roots of its parts
-   (`readingParts`) and the elements found by tag (`readingElements`), until it hears a
-   change to what they are read from. A reading of one element, a part's included
+   (`pageText()`), and what readings make of it as first asked: the runs of its blocks
+   (`pageRuns`), the outline (`documentOutline`) with the walks of the parts the outline
+   was asked about, the roots of its parts (`readingParts`) and the elements found by tag
+   (`readingElements`), until it hears a change to what they are read from. A reading of one element, a part's included
    (`pageText(part)`, `elementReading`), walks that element as it is asked. The document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry generation and the settlements, which the walk asks
@@ -1932,11 +1932,12 @@ export type PageWalkService = {
  * document's core services builds (document-root.js, `coreServicesLayer`) and closes
  * with the document's scope. It holds the MutationObserver over the body and each
  * declared shadow root the walk crosses into, the page's reading while no change has
- * moved it, with the runs of its blocks, its outline, the roots of its parts and the
- * elements found by tag as each is first asked (`PageState`), and tells what changed on
- * `changes`. A reading of one element walks that element whenever it is asked
- * (`textNodesUnder`, `collect`). What it keeps goes when the walk hears a change to the
- * page's words or what they are read through. Code outside Effect reaches it through
+ * moved it, with the runs of its blocks, its outline and the walks of the parts the
+ * outline was asked about, the roots of its parts and the elements found by tag as each
+ * is first asked (`PageState`), and tells what changed on `changes`. A reading of one
+ * element walks that element whenever it is asked (`textNodesUnder`, `collect`). What
+ * it keeps goes when the walk hears a change to the page's words or what they are read
+ * through. Code outside Effect reaches it through
  * passages' functions, which look it up in the document's context (`pageWalk`).
  *
  * The browser tells the walk of a change a microtask late, so a reading in the task that
@@ -2357,20 +2358,27 @@ function outlineReading(root: Element): OutlineReading {
 // with the headings of each part holding one spliced in at its mark. What stood over an
 // element in a part is the part's own walk's record of it under what stood over the
 // part's root in the frame (`joined`), so a part is walked for its outline only where it
-// holds a heading, as the outline is put together, or as someone asks what stands over
-// an element in it. A part's headings head nothing outside it, since no part is a
-// heading or a header (`PART`), and none outside it stands in a container inside it, so
-// the walks record what one walk of the page would.
+// holds a heading or someone asks what stands over an element in it, and at most once
+// for the outline, which keeps each part's walk with it (`walked`). A part's headings
+// head nothing outside it, since no part is a heading or a header (`PART`), and none
+// outside it stands in a container inside it, so the walks record what one walk of the
+// page would.
 function wholeOutline(frame: Collected): OutlineReading {
-  const partWalk = (root: Element) => collect(root, false);
+  const walked = new Map<Element, Collected>();
+  const partWalk = (root: Element) => {
+    let part = walked.get(root);
+    if (!part) walked.set(root, (part = collect(root, false)));
+    return part;
+  };
   const outline: Element[] = [];
   let from = 0;
   for (const { root, heading } of frame.marks) {
-    const walked = headedWalk(root);
-    if (!walked) continue;
+    if (!holdsHeading(root)) continue;
+    const headings = partWalk(root).outline.outline;
+    if (!headings.length) continue;
     outline.push(...frame.outline.outline.slice(from, heading));
     from = heading;
-    outline.push(...walked.outline.outline);
+    outline.push(...headings);
   }
   outline.push(...frame.outline.outline.slice(from));
   const spliced = outline.length > frame.outline.outline.length;
@@ -2410,11 +2418,10 @@ const joined = (
     ...state,
     up: state.container === root ? top : (joined(state.up, root, top) ?? null),
   };
-// A part's walk where it holds a heading of the page's outline, else null: not where no
-// heading stands in it, in a declared shadow tree under it, or among what a slot in
-// either shows, as in most parts of data, which then need no walk for the outline;
-// otherwise as its walk recorded.
-function headedWalk(root: Element) {
+// Whether a heading stands in a part, in a declared shadow tree under it, or among what a
+// slot in either shows, found natively: most parts of data hold none, and need no walk
+// for the outline. One that does holds a heading of the outline as its walk records.
+function holdsHeading(root: Element) {
   const heading = (element: Element) =>
     element.matches(HEADING) || element.querySelector(HEADING);
   const holds = (scope: Element | ShadowRoot) =>
@@ -2422,9 +2429,7 @@ function headedWalk(root: Element) {
     [...scope.querySelectorAll("slot")].some((slot) =>
       slot.assignedElements({ flatten: true }).some(heading),
     );
-  if (!partScopes(root).some(holds)) return null;
-  const walked = collect(root, false);
-  return walked.outline.outline.length ? walked : null;
+  return partScopes(root).some(holds);
 }
 // The trees a part's words stand in, found natively rather than walked: the part's own
 // and each declared shadow tree under it. What a slot in either shows belongs to the part

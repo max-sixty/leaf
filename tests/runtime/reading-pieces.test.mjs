@@ -1355,3 +1355,54 @@ test("only a change to what the page's filings read presents the document's read
     document.body.innerHTML = "";
   }
 });
+
+// What stands over an element in a part is read off the part's walk, which the page's
+// outline keeps once the outline is asked about the part, so asking it of every line
+// of a long part, as On Me asks of each item on each presentation, walks the part once
+// however many lines are asked about.
+test("asking what stands over many elements of one part walks the part once", () => {
+  freshVocabulary();
+  const lines = 64;
+  document.body.innerHTML =
+    "<main><h1>Title</h1>" +
+    datum(
+      "doc",
+      Array.from({ length: lines }, (_, i) => `<p id="l${i}">Line ${i}</p>`).join(""),
+    ) +
+    "</main>";
+  const doc = by("doc");
+  documentOutline(document.body);
+  /** The reads of the part's words as the outline is asked about `n` of its lines.
+   *  @param {number} n */
+  const reads = (n) => {
+    freshVocabulary();
+    documentOutline(document.body);
+    let owner = Text.prototype;
+    while (!Object.getOwnPropertyDescriptor(owner, "data"))
+      owner = Object.getPrototypeOf(owner);
+    const data = /** @type {PropertyDescriptor} */ (
+      Object.getOwnPropertyDescriptor(owner, "data")
+    );
+    let read = 0;
+    Object.defineProperty(owner, "data", {
+      ...data,
+      get() {
+        if (doc.contains(this)) read += 1;
+        return data.get?.call(this);
+      },
+    });
+    try {
+      const { over } = documentOutline(document.body);
+      for (let i = 0; i < n; i++) {
+        const state = over.get(by(`l${i}`));
+        assert.equal(state?.container, doc, `line ${i} stands in the part`);
+      }
+    } finally {
+      Object.defineProperty(owner, "data", data);
+    }
+    return read;
+  };
+  const [few, many] = [reads(4), reads(lines)];
+  assert.ok(few > 0, "the part is walked as the outline is asked about it");
+  assert.equal(many, few, `${few} reads for 4 lines asked about, ${many} for ${lines}`);
+});

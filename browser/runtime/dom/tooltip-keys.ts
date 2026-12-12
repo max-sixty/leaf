@@ -6,16 +6,18 @@
    one does. While one stands anywhere, the document's root draws `HintKeys`, which offers
    putting them away at the keyboard's `hint` place, ahead of every other step, and Escape
    does nothing else (browser/AGENTS.md, "Pointing reads; pressing acts"); while none
-   does, nothing of theirs reports to the keyboard or hears a press. A press of it counts
-   one more putting away at each root where a tooltip stands, and every tooltip standing
-   there then closes, so the kit's own Escape never meets one: the keyboard takes the key
-   first. */
+   does, nothing of theirs reports to the keyboard. A press of it counts one more putting
+   away at each root where a tooltip stands, and every tooltip standing there then
+   closes, so the kit's own Escape never meets one: the keyboard takes the key first. So
+   does a pointer's press anywhere but on a tooltip, one Leaf takes for its own included,
+   as Alt and a click that comments, which no tooltip's own trigger hears. */
 import {
   Atom,
   Command,
   Component,
   Effect,
   Html,
+  Queue,
   Schema,
   Stream,
   Subscription,
@@ -26,8 +28,10 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { contents } from "../lib/effect-helpers.js";
 import { StandingTooltips } from "../lib/tooltip.js";
+import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";
+import { onPress } from "./press.js";
 
 const HINT: KeyScope = {
   scope: "hint",
@@ -114,7 +118,27 @@ export const TooltipDismissal = Component.define({
 });
 
 const HintMessage = UiSchema.TaggedEnum({ Pressed: {} });
-/** Escape's step that puts the standing tooltips away, while one stands. */
+// Whether a press starts on a tooltip's box (lib/tooltip.js, `tooltipBox`), which the
+// pointer can cross onto; a press anywhere else puts the standing ones away (the header).
+const onTooltip = (path: readonly EventTarget[]) =>
+  path.some(
+    (node) => node instanceof Element && node.getAttribute(KEY_SCOPE) === HINT.scope,
+  );
+const PressAway = Subscription.make("press-away", null, () =>
+  Stream.callback<typeof HintMessage.Type>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() =>
+        onPress((_start, path) => {
+          if (standing.peek().size && !onTooltip(path))
+            Queue.offerUnsafe(queue, HintMessage.Pressed());
+        }),
+      ),
+      (stop) => Effect.sync(() => void stop()),
+    ),
+  ),
+);
+/** Escape's step that puts the standing tooltips away, while one stands, and a press
+ *  off them. */
 export const HintKeys = Html.component({
   name: "HintKeys",
   model: Schema.Null,
@@ -123,6 +147,7 @@ export const HintKeys = Html.component({
 }).make({
   init: () => null,
   update: { Pressed: ($) => $.run(PutAway.make()) },
+  subscriptions: () => [PressAway],
   view: (h) =>
     contents(h, [
       h.reads.standing

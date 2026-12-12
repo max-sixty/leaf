@@ -106,13 +106,11 @@ import { readAtom,               } from "../../base/state-atom.js";
 // `setRenderedChildren`): an edit keeps every node it leaves alone and rewrites a changed
 // paragraph's words in place, so the browser's scroll anchoring still holds the
 // paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
-// every one, and neither engine anchors again on a node that replaces its anchor. An
-// edit rewriting nearly every paragraph of a long message is drawn whole again
-// (`bounded`), as `innerHTML` drew it, rather than diffed at the square of its length.
+// every one, and neither engine anchors again on a node that replaces its anchor.
 export function drawWords(element         , markup        ) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
-  setRenderedChildren(element, parsed.content.childNodes, { bounded: true });
+  setRenderedChildren(element, parsed.content.childNodes);
 }
 
 

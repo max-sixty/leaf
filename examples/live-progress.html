@@ -20,19 +20,16 @@
       main > header {
         grid-column: 1 / -1;
       }
-      #lp-rollback-region {
-        --lf-bound: none;
-      }
       @media screen and (width >= 50rem) {
         main {
           grid-template-columns: minmax(0, 1fr) 20rem;
         }
         #lp-rail {
           position: sticky;
-          top: calc(var(--lf-top) + var(--lf-sp-4));
+          top: var(--lf-sp-4);
           display: flex;
           flex-direction: column;
-          max-block-size: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
+          max-block-size: calc(100dvh - 2 * var(--lf-sp-4));
         }
       }
 
@@ -218,6 +215,7 @@
       }
 
       #lp-rollback-region {
+        overflow: auto;
         padding: var(--lf-sp-3);
         border: 1px solid var(--lf-border);
         border-radius: var(--lf-r);
@@ -636,7 +634,7 @@
       </div>
 
       <aside id="lp-rail">
-        <lf-group id="lp-rollback-region" data-bound="start">
+        <lf-group id="lp-rollback-region">
           <h2>Roll back now, or hold for Ledger’s trace?</h2>
           <p>
             Customer guardrails are green at 25% canary (0.08% errors, 184 ms p95),

@@ -3,11 +3,8 @@
    at their source owner in Node; optional physical geometry lives in the overlay's
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
-export { declarationFor, registry, upgrades } from "./state/registry.js";
+export { declarationFor, registry } from "./state/registry.js";
 export { observePublishedOutputs } from "./state/widget-output.js";
-export { readPageSource } from "./state/page-source.js";
-export { isPagePaint } from "./readings/declared-marks.js";
-export { RUNTIME_PROJECTED_ATTRIBUTE } from "./base/page-paint.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).

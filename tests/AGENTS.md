@@ -97,11 +97,11 @@ needs no rerun: name it in the pull request as inherited, check that someone is 
 it (`/developing-leaf`, "Land a change"), and land through the pull request, since
 `wt merge` refuses on any failure.
 
-Both gates leave most of `browser/` and `journeys/` to main's own runs. The user decided
-this deliberately, because running every test on each change costs far too much. They
-also chose not to make `test` a required check on `main`. So a pull request may land
-green and break a test it never ran, and a red main is no reason to widen a change, its
-tests or what the gates run.
+Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
+decided this deliberately, because running every test on each change costs far too much.
+They also chose not to make `test` a required check on `main`. So a pull request may
+land green and break a test it never ran, and a red main is no reason to widen a change,
+its tests or what the gates run.
 
 ## Put each assertion at the boundary that owns it
 

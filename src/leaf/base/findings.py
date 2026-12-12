@@ -844,12 +844,6 @@ _TEXT = {
             " widget's own styles or module must be showing it"
         ),
     ),
-    "render-threw": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} threw when its complete state was set a second time: {v['error']}"
-        ),
-    ),
     "relative-render": _fails(
         _STATE,
         lambda at, v: (

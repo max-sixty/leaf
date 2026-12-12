@@ -1383,20 +1383,13 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
     page = open_page(browser, data_projection_page(serve))
     page.evaluate("""async () => {
       const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const {failSoft} = await window.__lfLibImport('failure.js');
       const widget = document.querySelector('lf-feed');
       window.beforeDataVersion = document.body.dataset.lfDataVersion;
       window.mountDeliveries = 0;
-      const failing = (error) => {
-        const work = Promise.reject(error);
-        work.catch(() => {});
-        return work.then(() => undefined, (caught) => failSoft(widget, caught));
-      };
-      window.failing = failing;
       window.PendingTaskEvent = PendingTaskEvent;
       widget.show = () => {
         mountDeliveries += 1;
-        widget.dispatchEvent(new PendingTaskEvent(failing(new Error('mount projection failed'))));
+        widget.dispatchEvent(new PendingTaskEvent(Promise.reject(new Error('mount projection failed'))));
       };
       widget.show();
     }""")
@@ -1414,7 +1407,7 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
                 draws[failure] = (draws[failure] ?? 0) + 1;
                 const error = new Error(`${failure} projection failed`);
                 if (failure === 'update')
-                  widget.dispatchEvent(new PendingTaskEvent(failing(error)));
+                  widget.dispatchEvent(new PendingTaskEvent(Promise.reject(error)));
                 else throw error;
               };
             }""",
@@ -1462,15 +1455,16 @@ def test_widget_errors_keep_exception_evidence(browser, serve):
     throw site."""
     page = open_page(browser, data_projection_page(serve))
     page.evaluate(
-        """async () => {
-          const {failSoft} = await window.__lfLibImport('failure.js');
+        """() => {
           const widget = document.querySelector('lf-feed');
           function widgetProjection() { throw new TypeError('projection rejected'); }
-          let error;
-          try { widgetProjection(); } catch (caught) { error = caught; }
-          failSoft(widget, error);
+          widget.show = (value) => value[0].value === 'Broken' && widgetProjection();
         }"""
     )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Broken"}]
+    )
+    told(page)
     expect(page.locator("lf-feed .lf-error")).to_have_text(
         "<lf-feed> failed: projection rejected"
     )

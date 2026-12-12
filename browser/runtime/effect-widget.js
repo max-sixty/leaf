@@ -1,7 +1,7 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
-   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`, `PageSearch`, and Leaf
-   Command services). Leaf's `Seat`
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
 
@@ -499,9 +499,14 @@ export const Contribute = ContributeMount
 
                                                                 ;
 
-/** Place in a widget's `view` (at most once per widget) to set widget-owned
- *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without
- *  wrapping authored children. */
+/** Place in a widget's `view` (at most once per widget) to say what stands of the widget
+ *  as a whole: widget-owned `data-<tag>-*` attributes (`attrs`) and `--<tag>-*` custom
+ *  properties (`style`), which Leaf sets on `<tag>` without wrapping authored children,
+ *  and a `failure` while the widget can't draw what it was given. Leaf shows the failure's
+ *  `reason` in an error box after what the view draws, with `source`, the text it failed
+ *  on, beneath it, marks the widget failed, and tells the agent once for as long as the
+ *  failure stands. The view decides how long that is, so work that began on an earlier
+ *  value than the view now draws has no failure to state. */
 export const MarkHost = Component.define({
   name: "MarkHost",
   props: HostReport,

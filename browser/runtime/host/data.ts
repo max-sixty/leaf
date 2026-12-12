@@ -19,7 +19,6 @@ import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { settledAway } from "../readings/passages.js";
 import { runtime } from "../state/context.js";
 import {
   inputBinding,
@@ -38,8 +37,14 @@ import type { DataOrigin, SourceReading } from "../../types/domain.js";
 
 // The regions that hold the data version until they have drawn a delivery, one entry
 // for each registration, so one that retires as another of the same region joins
-// leaves the other standing.
-const joined = new Set<readonly string[]>();
+// leaves the other standing. A delivery waits on the regions standing at each step of its
+// wait, so it takes in work that begins as the delivery is drawn.
+const joined = new Set<{ readonly region: string }>();
+const joinedRegions = {
+  *[Symbol.iterator]() {
+    for (const { region } of joined) yield region;
+  },
+};
 // Single writer-owned atom for the last delivered data; every reading and
 // `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom<typeof runtime.data>(runtime.data);
@@ -51,10 +56,11 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-export function joinDataDelivery(...regions: string[]) {
-  joined.add(regions);
+export function joinDataDelivery(region: string) {
+  const registration = { region };
+  joined.add(registration);
   return () => {
-    joined.delete(regions);
+    joined.delete(registration);
   };
 }
 
@@ -63,7 +69,7 @@ export async function notifyDataSubscribers() {
   const version = snapshot.version;
   deliveredData.set(snapshot);
   await whenApplicationRegionsPresented(
-    [...joined].flat(),
+    joinedRegions,
     () => runtime.data.version === version,
   );
   if (version !== null && runtime.data.version === version)
@@ -190,7 +196,7 @@ type OutputKey = {
 };
 
 // The output of `contract` a producer widget publishes, read from `Output(scopedId)`
-// atoms (message-first, page-second), skipping settled producers. Its consumers in one
+// atoms (message-first, page-second). Its consumers in one
 // scope share one frozen copy of each value the producer publishes, which keeps the
 // producer's own value out of their hands.
 const outputAtom = Atom.family(({ scope, widget, contract }: OutputKey) => {
@@ -203,10 +209,7 @@ const outputAtom = Atom.family(({ scope, widget, contract }: OutputKey) => {
     const name = Object.keys(outputs).find(
       (key) => outputs[key]?.contract === contract,
     );
-    const value =
-      !published || !name || (published.host && settledAway(get, published.host))
-        ? null
-        : published.outputs[name];
+    const value = published && name ? published.outputs[name] : null;
     if (value === null || value === undefined) {
       // A value withdrawn and published again is copied again, changed or not.
       read = undefined;

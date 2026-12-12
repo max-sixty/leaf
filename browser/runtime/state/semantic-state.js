@@ -3,7 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import { documentRuntime } from "../base/effect-runtime.js";
 import {                invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -15,15 +15,9 @@ export { widgetReadingIn } from "./semantic-application.js";
 import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 
-export function reportPresentationError(
-  reason         ,
-  doc           = document,
-)       {
-  documentRuntimeFor(doc).reportDefect(reason, "Presentation failed");
-}
-
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) => reportPresentationError(reason),
+  reportFailure: (reason) =>
+    documentRuntime.reportDefect(reason, "Presentation failed"),
 });
 presentation.seal(presentation.begin());
 
@@ -213,7 +207,7 @@ export const whenWidgetsPresented = (widgets                   ) =>
     widgets.map((widget) => widgetRegion(widget)),
   );
 export const whenApplicationRegionsPresented = (
-  regions                   ,
+  regions                  ,
   current                ,
 ) => presentation.whenCurrentRegionsPresented(regions, current);
 export const applicationRegionsPresented = (regions                   ) =>

@@ -15,7 +15,7 @@
    blank, and says so only in an Error-level log with the failure's Cause. The
    runtime's layer, which every root in the document stands on (readings/effect-root.ts),
    adds a logger that hands each such log to the same reporter, a task later: a widget
-   that shows and reports its own failure (host/widget-seat.ts, `handleFailure`;
+   that shows and reports its own failure (host/widget-seat.ts, `ReportFailure`;
    lib/failure.js, `reportFailure`) does so in a microtask, so by then the logger finds
    it reported. */
 import {

@@ -107,6 +107,14 @@ const HostStyleValue = Schema.NullOr(
   Schema.Union([Schema.String, Schema.Literal(false)]),
 );
 
+/** A failure that stands beside what a widget draws: what went wrong, and the text it
+ *  went wrong on, where that helps the reader. */
+const FailureBeside = Schema.Struct({
+  reason: Schema.Defect({ includeStack: true }),
+  source: Schema.optional(Schema.String),
+});
+
+
 export const HostReport = Schema.Struct({
   attrs: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostAttrValue)),
@@ -114,13 +122,15 @@ export const HostReport = Schema.Struct({
   style: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostStyleValue)),
   ),
+  failure: Schema.optional(FailureBeside),
 });
 
 
 const ResolvedHostReport = Schema.Struct({
   attrs: Schema.Record(Schema.String, Schema.String),
   style: Schema.String,
-  error: Schema.NullOr(Schema.String),
+  // The failure the widget states, or a mark of its that Leaf refuses.
+  failure: Schema.NullOr(FailureBeside),
 });
 
 
@@ -132,13 +142,16 @@ const mergeHostReports = (
   const stylePrefix = `--${tag}-`;
   const attrs                         = {};
   const styleEntries                         = {};
-  let error                = null;
+  let failure                       = null;
   for (const report of collected) {
     if (!report) continue;
+    failure ??= report.failure ?? null;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
         if (!name.startsWith(attrPrefix)) {
-          error ??= `MarkHost: host attribute "${name}" must match ${attrPrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host attribute "${name}" must match ${attrPrefix}*`,
+          };
           continue;
         }
         if (value === false || value === null || value === undefined)
@@ -149,7 +162,9 @@ const mergeHostReports = (
     if (report.style) {
       for (const [prop, value] of Object.entries(report.style)) {
         if (!prop.startsWith(stylePrefix)) {
-          error ??= `MarkHost: host style property "${prop}" must match ${stylePrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host style property "${prop}" must match ${stylePrefix}*`,
+          };
           continue;
         }
         if (!value) delete styleEntries[prop];
@@ -160,11 +175,12 @@ const mergeHostReports = (
   const declarations = Object.entries(styleEntries).map(
     ([prop, value]) => `${prop}:${value}`,
   );
-  return { attrs, style: declarations.join(";"), error };
+  return { attrs, style: declarations.join(";"), failure };
 };
 
-/** Share provider mounted by `Seat` collecting widget-owned `data-<tag>-*` attributes
- *  and `--<tag>-*` custom properties reported via `MarkHost` onto `<tag>`. */
+/** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
+ *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
+ *  failure of the widget's drawing. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
   props: Schema.Struct({ tag: Schema.String }),

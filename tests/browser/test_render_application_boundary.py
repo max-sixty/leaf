@@ -22,7 +22,6 @@ from render_harness import (
     expect_preview_words,
     holding,
     http_error_console,
-    is_problem,
     issue,
     leaf_page,
     open_latest,
@@ -37,7 +36,6 @@ from render_harness import (
     round_trip,
     sending,
     stamp_page,
-    take_browser_errors,
     told,
     wait_for_revision,
     write,
@@ -363,7 +361,8 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
             "The roof comes first."
         )
     assert page.evaluate("""async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending.includes('widget:timing-local:render')""")
+        .readApplicationPresentation().pending
+        .some((region) => region.startsWith('widget:timing-local:render'))""")
     page.evaluate("releaseTimingPreparation()")
     rendered(page)
     trace = interaction_model.read_interactions(serve.page_dir)
@@ -992,8 +991,8 @@ export default defineWidget('lf-controller-stage', ControllerStage);
         }"""
     )
 
-    # Several children prepared inside one owner are one requirement. A later one for
-    # the same reading joins the earlier promise rather than superseding it.
+    # Each piece of work said from inside one widget holds the page, so a later one
+    # joins the earlier rather than superseding it.
     pending = page.evaluate(
         """async () => {
           const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
@@ -1009,16 +1008,17 @@ export default defineWidget('lf-controller-stage', ControllerStage);
           return readLeafPresentation().pending;
         }"""
     )
-    assert pending == ["widget:page-local:render"]
+    assert len(pending) == 2 and all(
+        region.startswith("widget:page-local:render:") for region in pending
+    ), pending
     page.evaluate("firstPreparation.release('first')")
     assert page.evaluate("preparationReady") is False
     page.evaluate("secondPreparation.release('second')")
     page.wait_for_function("preparationReady")
 
-    # A removed owner pauses its one retained subscription and retires both regions.
-    # Reconnecting the same instance catches up once and reattaches
-    # its still-pending preparation without a new publication, so an already resolved
-    # readiness call cannot be reused as proof for the replacement renderer.
+    # An element that leaves gives up the work it said it had under way, and its return
+    # takes none of it up again. The widget itself runs on while it is out, and stands
+    # with what it read meanwhile once it is back.
     # Leave the widget by a real gesture before probing its lifetime: removing a
     # focused control would also change shortcut context without user input.
     page.locator("#live-title").click()
@@ -1064,24 +1064,12 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     page.evaluate(
         """() => {
           localLifetimeParent.append(localLifetimeOwner);
-          window.reconnectedReady = false;
-          whenLeafPresented().then(() => { reconnectedReady = true; });
-          return true;
         }"""
     )
-    assert page.evaluate("reconnectedReady") is False
-    assert (
-        page.evaluate(
-            "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-        )
-        is False
-    )
     expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
-    assert page.evaluate("readLeafPresentation().pending") == [
-        "widget:page-local:render"
-    ]
+    rendered(page)
+    assert page.evaluate("readLeafPresentation().pending") == []
     page.evaluate("reconnectPreparation.release('reconnected')")
-    page.wait_for_function("reconnectedReady")
     append_command(
         serve.page_dir,
         {"kind": "undo", "author": "user", "undoes": detached_edit["id"]},
@@ -1123,12 +1111,10 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     reported_browser_errors(page, failure)
 
 
-@pytest.mark.parametrize("mode", ["siblings", "superseded", "reconnected"])
-def test_preparation_waits_for_all_capable_work(browser, serve, mode):
-    """Failures and reconnects retain every producer that can still commit DOM. A
-    widget says its preparation with `pending-task`, which is heard only while the
-    widget stands in the page, so work said there is held through the widget's leaving
-    and return."""
+def test_preparation_waits_for_each_piece_of_work(browser, serve):
+    """Work said with `pending-task` from inside a widget holds the page until it lands,
+    whatever became of other work said there: one that fails is reported, and the rest
+    still hold."""
     page = open_page(
         browser,
         serve(
@@ -1147,61 +1133,22 @@ def test_preparation_waits_for_all_capable_work(browser, serve, mode):
       // Said from inside the widget, the work is its preparation.
       window.prepare = promise =>
         owner.querySelector('button').dispatchEvent(new PendingTaskEvent(promise));
-      window.preparationOwner = owner;
-      window.preparationParent = owner.parentNode;
+      prepare(new Promise((_, fail) => { window.rejectPreparation = fail; }));
     }""")
-    page.evaluate("""() => {
-      const owner = preparationOwner;
-      const first = new Promise((done, fail) => {
-        window.finishPreparation = done;
-        window.rejectPreparation = fail;
-      });
-      prepare(first.then(() => { owner.dataset.late = 'committed'; }));
-    }""")
-    if mode != "siblings":
-        page.get_by_role("button", name="Choose", exact=True).click()
-        expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
+    page.get_by_role("button", name="Choose", exact=True).click()
+    expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
     page.evaluate("""() => {
       prepare(new Promise(done => { window.releaseSibling = done; }));
     }""")
-    if mode == "reconnected":
-        page.get_by_role("heading", name="Preparation", exact=True).click()
-        page.evaluate("preparationOwner.remove()")
-        rendered(page)
-        page.evaluate("preparationParent.append(preparationOwner)")
-    if mode != "siblings":
-        page.evaluate("releaseSibling()")
-    else:
-        page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
-        expect(page.locator("#page-local .lf-error")).to_contain_text(
-            "deliberate preparation failure"
-        )
+    page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
     one_frame(page)
     assert not page.evaluate(
         "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
     )
-    if mode == "reconnected":
-        page.evaluate("finishPreparation()")
-        rendered(page)
-        expect(page.locator("#page-local")).to_have_attribute("data-late", "committed")
-        return
-    if mode == "superseded":
-        # The sibling, prepared under the reading Choose made, holds the region's
-        # latest claim, so the first preparation's failure is reported but shows no
-        # box beside the widget's later drawing.
-        page.evaluate("rejectPreparation(new Error('deliberate preparation failure'))")
-        rendered(page)
-        expect(page.locator("#page-local .lf-error")).to_have_count(0)
-    else:
-        expect(page.locator("#page-local .lf-error")).to_contain_text(
-            "deliberate preparation failure"
-        )
-    errors = take_browser_errors(page)
-    assert errors and all(
-        is_problem(error, "deliberate preparation failure") for error in errors
-    )
     page.evaluate("releaseSibling()")
     rendered(page)
+    consume_browser_errors(page, "deliberate preparation failure")
+    expect(page.locator("#page-local").get_by_role("status")).to_have_text("chosen")
 
 
 def long_thread(page_dir, thread_id, text):

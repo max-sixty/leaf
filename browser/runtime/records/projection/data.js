@@ -75,9 +75,11 @@
    takes the changes the reader holds first, so one in the task that drew the data
    finds it as it now stands, as travel to a datum a widget has just revealed does.
    Each such change asks for the page to be presented again once it has presented,
-   batched until the next microtask, and a draw whose items can't each anchor a comment
-   to one datum, as placement groups them (`dataRefusal`), fails its widget softly, once
-   for each reason. The application constructs this owner with its semantic
+   batched until the next microtask. A draw whose items can't each anchor a comment to
+   one datum, as placement groups them (`dataRefusal`), fails its widget softly for as
+   long as its data stands that way: the seat that drew it is told why, or that each item
+   can be named, as each change is read (`refuse`), and it shows the failure and tells
+   the agent. The application constructs this owner with its semantic
    invalidation command; the renderer never imports application coordination to
    discover how a changed datum is presented.
 
@@ -94,7 +96,6 @@
 
 
 import { closedOver } from "../../lib/shadow-tree.js";
-import { failSoft } from "../../lib/failure.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
 import { dataOwner, dataRefusal } from "../../readings/anchor-resolution.js";
 import { hearPageWords } from "../../readings/passages.js";
@@ -146,13 +147,17 @@ const ownerAt = (node      ) =>
       ? node
       : dataOwner(node);
 
-export function createDataProjection({ invalidateDom }                               ) {
+export function createDataProjection({
+  invalidateDom,
+  refuse,
+}
+
+
+ ) {
   let dataPaintQueued = false;
   const changedRoots = new Set         ();
   // Whether a presentation waits for the page's arrivals (the header's last paragraph).
   let closedPaintOwed = false;
-  // The reason each widget's data was last refused for, which it is told once.
-  const refused = new WeakMap                 ();
   function present(root         ) {
     changedRoots.add(root);
     if (dataPaintQueued) return;
@@ -163,11 +168,7 @@ export function createDataProjection({ invalidateDom }                          
       changedRoots.clear();
       for (const changed of roots) {
         if (!changed.isConnected) continue;
-        const reason = dataRefusal(changed);
-        if (reason !== null && reason !== refused.get(changed))
-          failSoft(changed, new Error(reason));
-        if (reason === null) refused.delete(changed);
-        else refused.set(changed, reason);
+        refuse(changed, dataRefusal(changed));
       }
       // The page's first presentation reads every widget's data as it then stands.
       if (!pagePresented()) return;

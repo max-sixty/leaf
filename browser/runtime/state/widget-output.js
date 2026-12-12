@@ -1,19 +1,24 @@
 /* Compiled from widget-output.ts by build/typescript.mjs; edit that file. */ /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
    (`answerWords`, `answered`, `kept`), and canonical `Source` index by id.
 
-   Every widget producer `Seat` mounts its own `Output` atom for its lifetime and
-   unmounts/clears it on departure, so late consumers see live outputs and departing
-   producers leave no stale output. Consumers resolve references message-first, then
-   page-second, matching `readings/references.ts`. */
-import { Atom } from "/vendor/effect-ui.js";
+   A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
+   consumers see live outputs and a producer that goes leaves none behind. A producer a
+   decision took off the page still stands and reports, and reads as publishing nothing
+   until the decision is taken back (`readWidgetOutput`). Consumers resolve references
+   message-first, then page-second, matching `readings/references.ts`. */
+import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
 import {
   PAGE_OUTPUT_SCOPE,
   pageSourceIndexAtom,
+  sourceParentsOf,
+
 
 
 } from "./page-source.js";
+import { emptied } from "./registry.js";
+import { settlementOf } from "./widget-reading.js";
 
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
@@ -41,7 +46,6 @@ const scopedOutputKey = (scope             , id        )         =>
 
 
 
-
 const outputAtom = Atom.family((_key        ) =>
   Atom.make                        (null),
 );
@@ -58,57 +62,93 @@ export function observePublishedOutputs(
   };
 }
 
-/** Mount one producer's `Output` atom for its `Seat` lifetime. */
-export function mountOutputProducer(
-  scope             ,
-  id        ,
-  tag        ,
-  host          ,
-) {
-  const key = scopedOutputKey(scope, id);
-  const atom = outputAtom(key);
-  const token = Symbol(key);
-  const unmount = documentRuntime.registry.mount(atom);
-  let released = false;
-  return {
-    publish(outputs                                          ) {
-      if (released) return;
-      const next = outputs
-        ? Object.freeze({ widget: id, tag, outputs, token, ...(host ? { host } : {}) })
-        : null;
-      documentRuntime.registry.set(atom, next);
-      if (next) {
-        for (const listener of outputObservers) listener(next);
-      }
-    },
-    release() {
-      if (released) return;
-      released = true;
-      const current = documentRuntime.registry.get(atom);
-      if (current?.token === token) documentRuntime.registry.set(atom, null);
-      unmount();
-    },
-  };
-}
+/** A producer's `Output` atom, its own from now until the scope closes. What it gives
+ *  publishes `outputs` and says whether they differ from the last it published. */
+export const outputProducer = ({
+  id,
+  tag,
+  scope,
+}                                              ) =>
+  Effect.map(
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const key = scopedOutputKey(scope, id);
+        const atom = outputAtom(key);
+        return {
+          atom,
+          token: Symbol(key),
+          unmount: documentRuntime.registry.mount(atom),
+        };
+      }),
+      ({ atom, token, unmount }) =>
+        Effect.sync(() => {
+          // A producer that took this one's place keeps what it published.
+          documentRuntime.registry.update(atom, (published) =>
+            published?.token === token ? null : published,
+          );
+          unmount();
+        }),
+    ),
+    ({ atom, token }) =>
+      (outputs                                   )          => {
+        const published = Object.freeze({ widget: id, tag, outputs, token });
+        const changed = documentRuntime.registry.modify(atom, (last) =>
+          last?.token === token && Equal.equals(last.outputs, outputs)
+            ? [false, last]
+            : [true, published],
+        );
+        if (changed) for (const listener of outputObservers) listener(published);
+        return changed;
+      },
+  );
+
+// Whether a decision in force took the producer `id` of `scope` off the page: the holder
+// of a slot it stands in retires the slot, or its own decision leaves it none of its
+// children. Its seat draws those slots from the same settlements (`settlementOf`).
+const retired = (get          , scope             , id        )          => {
+  const index = readSourceIndex(get, scope);
+  const producer = index.get(id)                             ;
+  if (!producer) return false;
+  const parents = sourceParentsOf(index);
+  for (
+    let slot = producer, holder = parents.get(slot);
+    holder;
+    slot = holder, holder = parents.get(slot)
+  )
+    if (settlementOf(get, holder)?.retires.includes(slot.tag)) return true;
+  const own = settlementOf(get, producer)?.retires;
+  return (
+    own !== undefined &&
+    emptied(producer.children, (child) =>
+      typeof child === "string"
+        ? child.trim()
+          ? "stands"
+          : "blank"
+        : own.includes(child.tag)
+          ? "retired"
+          : "stands",
+    )
+  );
+};
 
 /** Read a producer's published outputs by id: message-local first, then page-level.
  *  When `scope` is a message whose authored `Source` defines `producerId`, wait for
  *  the message-local producer rather than leaking a same-id page producer before it
- *  publishes. */
+ *  publishes. A retired producer publishes nothing. */
 export function readWidgetOutput(
   get          ,
   scope             ,
   producerId        ,
 )                         {
   if (!producerId) return null;
-  if (scope.kind === "message") {
-    const localIndex = readScopeIndex(get, scopeKeyOf(scope));
-    if (localIndex.has(producerId))
-      return get(outputAtom(scopedOutputKey(scope, producerId)));
-    const local = get(outputAtom(scopedOutputKey(scope, producerId)));
-    if (local) return local;
-  }
-  return get(outputAtom(scopedOutputKey(PAGE_OUTPUT_SCOPE, producerId)));
+  const local =
+    scope.kind === "message" &&
+    (readSourceIndex(get, scope).has(producerId) ||
+      get(outputAtom(scopedOutputKey(scope, producerId))) !== null);
+  const at = local ? scope : PAGE_OUTPUT_SCOPE;
+  return retired(get, at, producerId)
+    ? null
+    : get(outputAtom(scopedOutputKey(at, producerId)));
 }
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's

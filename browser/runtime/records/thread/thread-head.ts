@@ -119,7 +119,7 @@ export const Settlement = Html.component({
     const { reopen, label } = h.props;
     const keys = h.reads.keys;
     return settlementButton(h, reopen, label)
-      .attr("aria-keyshortcuts", keys.flatMap(ariaBindings).join(" ") || undefined)
+      .attr("aria-keyshortcuts", [...PRESS, ...keys].flatMap(ariaBindings).join(" "))
       .prop("lfPreview", () =>
         keys.length ? { keys: keys.map((key) => [spell(key)]) } : null,
       )

@@ -6,20 +6,21 @@
    (dom/focus.ts, `focused`), by climbing from the focused element. An element says it is
    a scope by carrying `data-lf-key-scope`, so a focus move costs the climb and tells no
    scope anything, and a thread drawn in the margin, the panel or a widget stands where
-   the document puts it rather than where its view was declared. A scope's name never
-   changes while its element stands, since only a focus move reads it again; what the
-   scope is about, such as which thread a view shows, is the report's `of`. Each scope has
+   the document puts it rather than where its view was declared. What the scope is about,
+   such as which thread a view shows, is the report's `of`. Each scope has
    one owner, since Effect UI promises no order among the reports a provider collects: an
    element two owners give commands carries both names, the nearer first.
 
    A page's own controls carry no name, so what a focused one keeps for itself is read
-   off the element (text-entry.ts), as the platform gives it. */
+   off the element (text-entry.ts), as the platform gives it. Between focus moves, only a
+   change to what the climb read can move the reading, so while it stands it watches those
+   elements' attributes and no others. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
 import { nativeModes } from "../layer-stack.js";
 import { renderedParent } from "../../lib/shadow-tree.js";
-import { invalidation, type Invalidation } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import { KeyLocation } from "./key-reading.js";
 import { nativeActivationKeys, typesAhead } from "./text-entry.js";
 
@@ -29,19 +30,13 @@ export const DOCUMENT = "document";
 
 // The elements the old register's declarations stand on carry no name of their own
 // (unported-keys.ts), so it gives them one here until they move.
-let unported: { moved: Invalidation; on: (element: Element) => readonly string[] } = {
-  moved: invalidation(),
-  on: () => [],
-};
-export const nameKeyScopes = (
-  moved: Invalidation,
-  on: (element: Element) => readonly string[],
-) => {
-  unported = { moved, on };
-};
-const scopesOn = (element: Element) => {
-  const named = element.getAttribute(KEY_SCOPE);
-  return [...(named ? named.split(" ") : []), ...unported.on(element)];
+// A name ending in `ALIASES` is a scope's answers forwarded to where the user is, such as a
+// question's digits, which come after what a control there keeps for itself.
+const ALIASES = ".aliases";
+type Names = (get: AtomRead, on: Element | null) => ReadonlyMap<Element, string[]>;
+let unportedNames: Names = () => new Map();
+export const nameKeyScopes = (names: Names) => {
+  unportedNames = names;
 };
 
 const controlOf = (control: Element | null): KeyLocation["control"] => ({
@@ -54,12 +49,23 @@ const controlOf = (control: Element | null): KeyLocation["control"] => ({
 /** Where the user is now, moving only as one of its facts does. */
 export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get): KeyLocation => {
   const on = focused(get);
-  get(unported.moved);
+  const watching = new MutationObserver(() => get.refreshSelf());
+  get.addFinalizer(() => watching.disconnect());
+  const unported = unportedNames(get, on);
+  const scopesOn = (element: Element) => [
+    ...(element.getAttribute(KEY_SCOPE)?.split(" ") ?? []),
+    ...(unported.get(element) ?? []),
+  ];
+  const here = on ? scopesOn(on) : [];
   const layers = new Map(
     nativeModes(get).map(({ root, kind }) => [root as Element, kind]),
   );
   const around: KeyLocation["around"][number][] = [];
   for (let at = on; at; at = renderedParent(at)) {
+    watching.observe(
+      at,
+      at === on ? { attributes: true } : { attributeFilter: [KEY_SCOPE] },
+    );
     if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
     const layer = layers.get(at);
     if (!layer) continue;
@@ -74,9 +80,13 @@ export const keyLocation: Atom.Atom<KeyLocation> = Atom.make((get): KeyLocation 
     layer: layer === "modal" ? ("modal" as const) : ("popover" as const),
   }));
   return {
-    on: on ? scopesOn(on) : [],
+    on: here.filter((scope) => !scope.endsWith(ALIASES)),
     control: controlOf(on),
-    around: [...apart, ...around],
+    around: [
+      ...apart,
+      ...here.filter((scope) => scope.endsWith(ALIASES)).map((scope) => ({ scope })),
+      ...around,
+    ],
   };
 }).pipe(Atom.withEquality(Equal.equals));
 

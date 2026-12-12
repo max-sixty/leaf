@@ -80,7 +80,7 @@ const SayRan = Command.make(
     }),
 );
 
-export const KeyScopeEvents = UiSchema.TaggedEnum({
+const KeyScopeEvents = UiSchema.TaggedEnum({
   /** The user pressed the owner's command, by `binding` or by picking it. */
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
 });

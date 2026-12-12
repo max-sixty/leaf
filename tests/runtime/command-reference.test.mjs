@@ -11,7 +11,7 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 import { Keyboard } from "/runtime/dom/keyboard/keyboard.js";
-import { KeyPresses, KeyReports } from "/runtime/dom/keyboard/key-scopes.js";
+import { KeyPresses } from "/runtime/dom/keyboard/key-scopes.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import {
   CaptureReference,

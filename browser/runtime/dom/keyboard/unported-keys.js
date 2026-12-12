@@ -24,7 +24,7 @@ import {
   readAtom,
 
 } from "../../base/state-atom.js";
-import { excludedByInert, renderedParent } from "../../lib/shadow-tree.js";
+import { excludedByInert } from "../../lib/shadow-tree.js";
 import { focused } from "../focus.js";
 import {
   commandAvailable,
@@ -35,6 +35,8 @@ import {
   contextBindings,
   declaredBindings,
   descriptionOf,
+  referencedCommandEntry,
+  routedCommand,
   scopeAvailable,
   titleOf,
   word,
@@ -53,7 +55,7 @@ import {
 } from "./key-reading.js";
 import { declareKeys, keyReading } from "./outside-keys.js";
 import { BACK_OUT, pageCommandRows, scopesAtPlace } from "./register.js";
-import { invoke, scopesAt, scopesMoved } from "./scopes.js";
+import { invoke, scopesFor, scopesMoved } from "./scopes.js";
 
 // The scopes whose keys the new keyboard answers.
 const MOVED = ["panel.thread", "panel.reply", "command-reference"];
@@ -72,7 +74,8 @@ const HOLDING = [
 ];
 
 // A bundled widget names its scope as its own (effect-widget.ts, `widgetKeys`).
-const hasMoved = (scope        ) => MOVED.includes(scope) || scope.startsWith("widget:");
+const hasMoved = (scope        ) =>
+  MOVED.includes(scope) || scope.startsWith("widget:");
 /** Whether the new keyboard answers a press now, and so the old one doesn't. */
 export const keyboardAnswers                     = Atom.make((get) => {
   const { on, around } = get(keyLocation);
@@ -149,8 +152,19 @@ export function runRow(
   for (const row of declared) {
     const route = commandRoutes(readAtom, row).find(({ id }) => id === command) ?? null;
     if (!route && row.id !== command) continue;
+    // An alias runs the command it names, as its own scope declares it now.
+    const reference = routedCommand(route);
+    const aliased = reference && referencedCommandEntry(readAtom, reference);
     const key = route?.binding ?? binding ?? declaredBindings(readAtom, row)[0] ?? null;
-    const run = commandRun(row, key, commandElement(readAtom, row, route), route);
+    const run = reference
+      ? aliased &&
+        commandRun(
+          reference.row,
+          reference.binding,
+          commandElement(readAtom, reference.row, aliased.route),
+          aliased.route,
+        )
+      : commandRun(row, key, commandElement(readAtom, row, route), route);
     if (run)
       invoke({ id: command, row, entry: { route } }, run, {
         key: binding ?? undefined,
@@ -180,32 +194,43 @@ const nameOf = (element         ) => {
   if (!name) names.set(element, (name = `unported-${(named += 1)}`));
   return name;
 };
-const standing = (element         ) =>
-  scopesAt(element).filter((scope) => !scope.contextual);
-nameKeyScopes(scopesMoved, (element) =>
-  standing(element).length ? [nameOf(element)] : [],
-);
-
-
-const around = (get          )           => {
+const scopeName = ({ el, contextual }       ) =>
+  `${nameOf(el )}${contextual ? ".aliases" : ""}`;
+// The register's element scopes around the user, the ones it forwards to where they are
+// included (scopes.ts, `scopesFor`).
+const standing = (get          , on                ) => {
   get(scopesMoved);
-  const found           = [];
-  for (let at = focused(get); at; at = renderedParent(at))
-    for (const scope of standing(at)) {
-      if (!scopeAvailable(get, scope) || excludedByInert(at)) continue;
-      found.push({
-        scope: {
-          scope: nameOf(at),
-          title: scope.title ?? null,
-          stands: "around",
-          rows: rowsOf(get, scope.rows),
-        },
-        sources: scope.rows,
-        of: scope,
-      });
-    }
-  return found;
+  return scopesFor(get, on).filter(
+    (scope) => scopeAvailable(get, scope) && !excludedByInert(scope.el ?? null),
+  );
 };
+nameKeyScopes((get, on) => {
+  const found = new Map                   ();
+  for (const scope of standing(get, on)) {
+    const names = found.get(scope.el ) ?? [];
+    const name = scopeName(scope);
+    if (!names.includes(name)) found.set(scope.el , [...names, name]);
+  }
+  return found;
+});
+
+
+const place = (
+  get          ,
+  at                                    ,
+  { title = null, rows }                               ,
+)         => ({ scope: { ...at, title, rows: rowsOf(get, rows) }, sources: rows });
+// Page scopes the register stands at the focused element, after every element's own.
+const AT_FOCUS = [
+  "composer",
+  "text entry",
+  "thread",
+  "link",
+  "disclosure",
+  "image",
+  "heading",
+  "current-location",
+];
 // The scope a keyless page command is reached through, as Go-to's destinations are.
 const doorOf = (get          , { command, keys }        )                          => {
   if (keys.length) return {};
@@ -216,73 +241,61 @@ const doorOf = (get          , { command, keys }        )                       
   }
   return {};
 };
-const placed = (get          )           => {
+const placed = Atom.make((get)                    => {
   if (!get(keyboardAnswers)) return [];
+  const { on, around } = get(keyLocation);
+  const inPanel = [
+    ...on,
+    ...around.flatMap((at) => ("scope" in at ? [at.scope] : [])),
+  ].some((scope) => scope.startsWith("panel."));
+  const named = (name        ) =>
+    scopesAtPlace(get, name).filter(
+      (scope) => userIn(get, scope) && scopeAvailable(get, scope),
+    );
   // The page's Escape, the ladder of what stands open on it, is a row of the page's.
-  const page = [...pageCommandRows(get), BACK_OUT];
-  const release = scopesAtPlace(get, "current-location").filter((scope) =>
-    userIn(get, scope),
+  const page = place(
+    get,
+    { scope: "page", stands: "page" },
+    { rows: [...pageCommandRows(get), BACK_OUT] },
   );
-  const previews = scopesAtPlace(get, "preview").filter((scope) => userIn(get, scope));
   return [
-    ...previews.map((scope) => ({
-      scope: {
-        scope: "preview",
-        title: scope.title ?? null,
-        stands: "over"         ,
-        rows: rowsOf(get, scope.rows),
-      },
-      sources: scope.rows,
-      of: scope,
-    })),
-    ...around(get),
-    ...release.map((scope) => ({
-      scope: {
-        scope: DOCUMENT,
-        title: scope.title ?? null,
-        stands: "around"         ,
-        rows: rowsOf(get, scope.rows),
-      },
-      sources: scope.rows,
-      of: scope,
-    })),
+    ...named("preview").map((scope) =>
+      place(get, { scope: "preview", stands: "over" }, scope),
+    ),
+    ...standing(get, focused(get)).map((scope) =>
+      place(get, { scope: scopeName(scope), stands: "around" }, scope),
+    ),
+    ...AT_FOCUS.filter((name) => !inPanel || !["text entry", "thread"].includes(name))
+      .flatMap(named)
+      .map((scope) => place(get, { scope: DOCUMENT, stands: "around" }, scope)),
     {
+      ...page,
       scope: {
-        scope: "page",
-        title: null,
-        stands: "page",
-        rows: rowsOf(get, page).map((row) => ({ ...row, ...doorOf(get, row) })),
+        ...page.scope,
+        rows: page.scope.rows.map((row) => ({ ...row, ...doorOf(get, row) })),
       },
-      sources: page,
-      of: null,
     },
   ];
-};
-
+});
 const unported                                 = Atom.make((get)                      =>
-  placed(get).map(({ scope }) => scope),
+  get(placed).map(({ scope }) => scope),
 ).pipe(Atom.withEquality(Equal.equals));
 
+// The declaration an address names, among the rows as they were reported.
 const sourceOf = (get          , to            )                => {
-  for (const { scope, sources } of placed(get))
+  for (const { scope, sources } of get(placed))
     for (const row of sources) {
-      const route =
-        commandRoutes(get, row).find(({ id }) =>
-          sameAddress(to, { scope: scope.scope, of: scope.of, command: id }),
-        ) ?? null;
-      if (
-        route ||
-        sameAddress(to, { scope: scope.scope, of: scope.of, command: row.id })
-      )
-        return { row, route };
+      const at = (command        ) => sameAddress(to, { scope: scope.scope, command });
+      const route = commandRoutes(get, row).find(({ id }) => at(id)) ?? null;
+      if (route || at(row.id)) return { row, route };
     }
   return null;
 };
 
 /** Offer the old register's commands to the new keyboard. */
 export const mountUnportedKeys = () =>
-  declareKeys(unported, ({ command }, { scope, of }, binding) => {
-    const source = sourceOf(readAtom, { scope, of, command });
+  declareKeys(unported, ({ command }, { scope }, binding) => {
+    const source = sourceOf(readAtom, { scope, command });
     if (source) runRow([source.row], command, binding);
   });
 

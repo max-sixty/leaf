@@ -441,6 +441,25 @@ def test_a_widget_in_the_thread_s_message_answers_there(request, serve, engine):
     assert [kind for kind, _ in settlements(serve)] == ["resolve"]
 
 
+@ENGINES
+def test_a_question_s_digits_answer_it_from_its_thread(request, serve, engine):
+    """A question an answer asks takes its digits wherever the user is in its thread,
+    the thread itself included, since they stand at the question there."""
+    page, view, _ = journey(
+        request,
+        serve,
+        engine,
+        answer='<lf-group id="ask" label="Use this answer?">\n'
+        '<h3 id="ask-h">Use this answer?</h3><lf-options id="choice">'
+        '<lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option>'
+        "</lf-options></lf-group>",
+    )
+    ran(page)
+    page.keyboard.press("2")
+    expect(view.locator("#later")).to_have_attribute("selected", "")
+    assert [binding for _, binding in commands(page)] == ["2"]
+
+
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
     """Moving between two of a page's forty tab strips reports the two strips and no
     other, and draws neither the page's root nor any strip again."""

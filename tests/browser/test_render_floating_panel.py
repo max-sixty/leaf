@@ -6618,7 +6618,7 @@ def test_looking_at_an_attached_image_keeps_the_draft_where_it_stands(browser, s
     corner, so the panel's fold, which a pointer at that corner shows, stands clear of
     the picture, and a pointer on the picture shows no fold."""
     page = floating(browser, serve(LONG_PAGE))
-    viewer = page.locator("dialog.lf-media-viewer")
+    viewer = page.locator(".lf-media-viewer")
 
     def look_at(picture):
         # Its foot's start, clear of the removal mark on its top corner.

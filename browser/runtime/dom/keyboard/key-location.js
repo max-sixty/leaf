@@ -15,12 +15,19 @@
    whether it is a disclosure standing open, is read off the element (text-entry.ts), as
    the platform gives it. Between focus moves, only a change to what the climb read can
    move the reading, so while it stands it watches those elements' attributes and no
-   others, the <details> a focused summary opens among them. */
+   others, the <details> a focused summary opens among them.
+
+   A native layer the climb passes through, a popover or a modal dialog the user is in,
+   is around them where it stands, as the browser holds it, whoever opened it. One they
+   aren't in stands over everything around them where it keeps keys from the page: a
+   modal, or a popover the browser closes on Escape (`auto`); a manual one, such as a
+   hover card, is no layer of theirs. Those are the layers the roots Leaf hears report
+   (../layer-stack.ts, `nativeLayers`), and the reading moves as they open and close. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { focused } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
-import { nativeModes } from "../layer-stack.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { nativeLayers } from "../layer-stack.js";
+import { nativeLayerKind, renderedParent } from "../../lib/shadow-tree.js";
 
 import { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
@@ -62,10 +69,9 @@ export const keyLocation                         = Atom.make((get)              
   const here = on ? scopesOn(on) : [];
   // A summary's <details> holds whether it stands open.
   const details = on?.matches("details > summary") ? on.parentElement : null;
-  const layers = new Map(
-    nativeModes(get).map(({ root, kind }) => [root           , kind]),
-  );
+  const reported = nativeLayers(get);
   const around                                  = [];
+  const climbed = new Set         ();
   for (let at = on; at; at = renderedParent(at)) {
     watching.observe(
       at,
@@ -74,18 +80,21 @@ export const keyLocation                         = Atom.make((get)              
         : { attributeFilter: at === details ? [KEY_SCOPE, "open"] : [KEY_SCOPE] },
     );
     if (at !== on) around.push(...scopesOn(at).map((scope) => ({ scope })));
-    const layer = layers.get(at);
-    if (!layer) continue;
-    around.push({ layer: layer === "modal" ? "modal" : "popover" });
-    layers.delete(at);
+    const layer = nativeLayerKind(at);
+    if (!layer || at.getAttribute("popover") === "hint") continue;
+    around.push({ layer });
+    climbed.add(at);
   }
   // The document is the last thing around a user who is on something in it.
   if (on && on !== on.ownerDocument.body) around.push({ scope: DOCUMENT });
   // A layer the user is not in, such as a menu a page's script opened, stands over
   // everything around them.
-  const apart = [...layers.values()].map((layer) => ({
-    layer: layer === "modal" ? ("modal"         ) : ("popover"         ),
-  }));
+  const apart = reported
+    .filter(
+      ({ root, kind }) =>
+        !climbed.has(root) && (kind === "modal" || root.popover !== "manual"),
+    )
+    .map(({ kind }) => ({ layer: kind }));
   return {
     on: here.filter((scope) => !scope.endsWith(ALIASES)),
     control: controlOf(on),

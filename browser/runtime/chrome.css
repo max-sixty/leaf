@@ -56,10 +56,11 @@
 /* Clearing the UA's face for a form control or a dialog lives in a layer, so any
    unlayered choice of face outranks it whatever its specificity: a control wearing
    .lf-ui takes the chrome face from its own class, and lf-draft's editor states the
-   document's face unlayered and wins. The UA paints a dialog's text CanvasText, black
-   or white, so each dialog the chrome opens takes the chrome's ink here. */
+   document's face unlayered and wins. The chrome's root starts its own ink at the
+   initial CanvasText, black or white, so each dialog the chrome opens takes the
+   chrome's ink here. */
 @layer lf-reset {
-  dialog.lf-ui {
+  [role="dialog"].lf-ui {
     color: var(--lf-ink);
   }
   button.lf-ui {
@@ -408,7 +409,7 @@ html[data-lf-draw-mode] {
       calc(100dvh - var(--lf-command-reference-top) - var(--lf-safe-bottom) - 16px)
     );
     overflow: hidden;
-    display: none;
+    display: flex;
     margin: 0;
     --lf-ground: var(--lf-card);
     background: var(--lf-ground);
@@ -416,34 +417,23 @@ html[data-lf-draw-mode] {
     border-radius: var(--lf-r-l);
     box-shadow: var(--lf-raise-3);
     padding: 14px 18px;
-    /* Its column stands while a closing reference fades out, after `[open]` has gone. */
     flex-direction: column;
   }
-  .lf-command-reference[open] {
-    display: flex;
-  }
-  .lf-command-reference::backdrop {
+  .lf-command-reference-backdrop {
     background: color-mix(in srgb, var(--lf-ink) 24%, transparent);
   }
   /* The reference and the Page Map fade in and out in a disclosure's time, standing
-     where they open. A closed one stays drawn in the top layer while it fades
-     (`overlay`, `display`), taking no presses; a browser that can't transition those
-     hides it at once. */
-  :is(.lf-command-reference, .lf-page-map-dialog),
-  :is(.lf-command-reference, .lf-page-map-dialog)::backdrop {
-    opacity: 0;
-    transition:
-      opacity var(--lf-motion-disclosure) linear,
-      display var(--lf-motion-disclosure) allow-discrete,
-      overlay var(--lf-motion-disclosure) allow-discrete;
-  }
-  :is(.lf-command-reference:not([open]), .lf-page-map-dialog:not([open])) {
-    pointer-events: none;
-  }
-  :is(.lf-command-reference[open], .lf-page-map-dialog[open]),
-  :is(.lf-command-reference[open], .lf-page-map-dialog[open])::backdrop {
-    opacity: 1;
-    @starting-style {
+     where they open. The kit's dialog marks the first frame of an opening and the whole
+     of a closing, and keeps a closing one drawn, taking no presses, until its fade has
+     run. */
+  :is(
+    .lf-command-reference,
+    .lf-page-map-dialog,
+    .lf-command-reference-backdrop,
+    .lf-page-map-backdrop
+  ) {
+    transition: opacity var(--lf-motion-disclosure) linear;
+    &:is([data-starting-style], [data-ending-style]) {
       opacity: 0;
     }
   }
@@ -461,13 +451,8 @@ html[data-lf-draw-mode] {
     background: transparent;
     border: 0;
     border-radius: 0;
-  }
-  .lf-media-viewer[open] {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-  .lf-media-viewer::backdrop {
-    background: transparent;
   }
   .lf-media-viewer-head {
     position: relative;
@@ -772,6 +757,13 @@ html[data-lf-draw-mode] {
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  /* The window behind a dialog the chrome opens, which the kit's dialog draws before
+     the dialog's sheet (records/dialog-opening.js); each sheet's own rule gives it its
+     shade. */
+  .lf-dialog-backdrop {
+    position: fixed;
+    inset: 0;
+  }
   /* A dialog's head holds its title, then its other controls, with Close last. Every
      dialog the chrome opens sets its title in one face, the chrome's sans at weight
      600, as a list's group heading and the floating panel's view title are. Three
@@ -832,18 +824,13 @@ html[data-lf-draw-mode] {
     --lf-ground: var(--lf-paper);
     background: var(--lf-ground);
     box-shadow: var(--lf-raise-3);
-    /* Its column stands while a closing sheet fades out, after [open] has gone. */
+    /* The sheet's one scroller takes the room its head and search leave inside the
+       window bounds. */
+    display: flex;
     flex-direction: column;
   }
-  /* The sheet's one scroller takes the room its head and search leave inside the
-     window bounds. Said on [open] so the author sheet leaves the UA's display:none
-     intact for a dialog that is shut. */
-  .lf-page-map-dialog[open],
-  .lf-inspection-dialog[open] {
-    display: flex;
-  }
-  .lf-page-map-dialog::backdrop,
-  .lf-inspection-dialog::backdrop {
+  .lf-page-map-backdrop,
+  .lf-inspection-backdrop {
     background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
   /* The report scrolls out to the sheet's padding edge and keeps the sheet's padding as

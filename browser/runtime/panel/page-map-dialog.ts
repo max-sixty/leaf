@@ -7,8 +7,9 @@
    only while a map stands open to draw it. An opening is state (`mapOpening`): the
    entry to bring into view, the control that opened it, whether a finger did, the
    place it opened on and the words its search starts on. The document's root draws
-   `PageMap` for each opening (document-root.js), a `<dialog>` that stands open while
-   it is drawn, as the command reference does (panel/page-keys/command-reference.js). It
+   `PageMap` for each opening (document-root.js), the kit's modal `Dialog`, which stands
+   open while it is drawn, as the command reference does
+   (panel/page-keys/command-reference.js, records/dialog-opening.js). It
    draws everything inside it: the head with Close, the search, the groups and their
    rows, and the line standing in their place. Its Model is what the user types into
    the search and where the walk over the rows stands. It filters the groups as the user
@@ -33,15 +34,16 @@
    map. The map belongs to the place it opened on, so a navigation that moves the user
    elsewhere, as the browser's Back, ends the opening as it commits, leaves the user to
    the navigation, and keeps the words typed into the search for the next opening
-   (records/dialog-opening.js). The dialog's `close` event, whether the map closed it or
-   the browser did, ends the opening.
+   (records/dialog-opening.js). The dialog's close, once its fade has run, ends the
+   opening.
 
    Up and Down walk its rows, Down or Enter in the search enters or opens the first
    match, Up on the first row and `/` anywhere in the map return to the search, Escape
    clears a live search before closing the dialog, and a row's Enter is its own press.
-   The view declares these keys on the nodes it draws (dom/keyboard/scopes.ts,
-   `DeclareKeys`), and the rows they reach are the ones the search shows, read from the
-   groups rather than from the list as drawn, so nothing but the search hides a row. A
+   The view reports these keys as two scopes, the map's on its sheet and the search's on
+   its field (dom/keyboard/key-scopes.ts), and the rows they reach are the ones the
+   search shows, read from the groups rather than from the list as drawn, so nothing but
+   the search hides a row. A
    finger opens the map on its first row rather than in the search, since focusing the
    search raises a soft keyboard over the list the finger came to tap. A disclosure's
    deferred child arrival yields to newer input while its revealed choices stay
@@ -51,12 +53,12 @@ import {
   Atom,
   Command as UiCommand,
   Component,
+  Dialog,
   Effect,
   Html,
   HtmlCommand,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -70,22 +72,14 @@ import { nextRender } from "../lib/frame-pass.js";
 import { blockAt, says } from "../readings/passages.js";
 import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { dismissPopovers } from "../dom/layer-stack.js";
 import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
-import {
-  DeclareKeys,
-  standKeys,
-  type DeclaredKeys,
-  type DrawnScope,
-} from "../dom/keyboard/scopes.js";
-import { pressCommand } from "../dom/keyboard/dispatch.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import type { KeyRow, KeyScope } from "../dom/keyboard/key-reading.js";
 import { coarsePointer } from "../base/pointer.js";
-import {
-  landOn,
-  listWalkPosition,
-  walkKeys,
-  walkTarget,
-} from "../records/walk-position.js";
+import { landOn, listWalkPosition, walkTarget } from "../records/walk-position.js";
 import {
   CaretSchema,
   EntryPlaceSchema,
@@ -279,7 +273,7 @@ const openTargetAtom = Atom.make((get) => {
 export const pageMapDialogContains = (candidate: Element | null, node: Node | null) =>
   candidate !== null &&
   documentRuntime.registry.get(openTargetAtom) === candidate &&
-  Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog"));
+  Boolean(node && closestAcross(node, ".lf-page-map-dialog"));
 
 // ---------------------------------------------------------------------------
 // The component
@@ -331,7 +325,7 @@ const PageMapMessage = UiSchema.TaggedEnum({
   Dismissed: {},
   // The entries, or what their rows say, changed.
   Refreshed: {},
-  // The dialog closed: by the map, or by the browser itself.
+  // The dialog has closed, its fade run.
   Closed: {},
 });
 
@@ -340,7 +334,7 @@ const PageMapEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 type Msg = (typeof PageMapMessage)["Type"];
 type H = Html.H<Msg>;
 
-const DialogRef = Html.ref("PageMap.dialog", "dialog");
+const DialogRef = Html.ref("PageMap.dialog", "div");
 const RowRef = Html.ref("PageMap.row", "button");
 const GroupRef = Html.ref("PageMap.group", "section");
 const SearchRef = Html.ref("PageMap.search", "input");
@@ -392,12 +386,15 @@ const openingRow = (
  *  control dismissal hands them back to, which a press names (`invoker`), else the node
  *  they stand on, and the first option of the spill the map opened for. A user working
  *  from the page stands on `body`, which is no place to hand back to: dismissal lands
- *  them where they read (dom/focus-layers.js, `handBack`). */
+ *  them where they read (dom/focus-layers.js, `handBack`). The modal's opening puts away
+ *  the auto popovers standing first, as a native one's does, which hands the user back
+ *  from them. */
 export const CaptureMap = UiCommand.make(
   "PageMap.capture",
   { args: { invoker: Schema.NullOr(ElementRefSchema), focusSpill: Schema.Boolean } },
   ({ invoker, focusSpill }) =>
     Effect.sync(() => {
+      dismissPopovers(invoker ?? focused(readAtom));
       const at = focused(readAtom);
       const opener = invoker ?? (at && at !== document.body ? at : null);
       return PageMapMessage.Captured({
@@ -477,7 +474,7 @@ const PressMapControl = UiCommand.make(
         const refs = yield* Renderer.Refs;
         const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
         const currentIntent = retainUserIntent({
-          available: () => Boolean(dialog?.open),
+          available: () => Boolean(dialog?.isConnected && !dialog.inert),
         });
         offered.source().registration.activate(record.key, { origin: control });
         nextRender(() => {
@@ -574,107 +571,110 @@ function presentRow(control: HTMLElement, action: Action, related: readonly stri
 }
 
 // The first row the search shows, by its key, and whether it presses.
-const FirstSchema = Schema.Struct({ key: Schema.String, available: Schema.Boolean });
-type First = typeof FirstSchema.Type;
+type First = { readonly key: string; readonly available: boolean };
 
 // The search: Leaf's search field (`asSearchField`), starting on the selection the
-// words it opens with had (`caret`), and its keys (`searchKeys`), stood here since its
-// editor takes this one Mount.
-const SearchField = Mount.makeStream(
+// words it opens with had (`caret`).
+const SearchField = Mount.make(
   "PageMap.search",
-  {
-    args: { first: Schema.NullOr(FirstSchema), caret: Schema.NullOr(CaretSchema) },
-  },
-  (
-    field: HTMLInputElement,
-    { caret }: { caret: Caret | null },
-    changes: Stream.Stream<{ first: First | null }>,
-  ) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.gen(function* () {
-        asSearchField(field);
-        if (caret) field.setSelectionRange(...caret);
-        const send = (message: Msg) => void Queue.offerUnsafe(queue, message);
-        let withdraw = () => {};
-        yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
-        yield* Stream.runForEach(changes, ({ first }) =>
-          Effect.sync(() => {
-            withdraw();
-            withdraw = standKeys(field, searchKeys(first), send);
-          }),
-        );
-      }),
-    ),
+  { args: { caret: Schema.NullOr(CaretSchema) } },
+  (field: HTMLInputElement, { caret }: { caret: Caret | null }) =>
+    Effect.sync(() => {
+      asSearchField(field);
+      if (caret) field.setSelectionRange(...caret);
+      return Component.noop;
+    }),
 );
 
-// The search's keys stand on its editor, before its typing, which keeps Down and Enter
+// The search's keys stand on its field, before its typing, which keeps Down and Enter
 // as caret and form keys that do nothing in a one-line box. Down steps into the first
-// row the search shows, and Enter presses it. The first row isn't named as Enter's
-// `control` (extending-leaf.md, "Commands and keyboard routes"), which would give that
-// row Enter as a shortcut of its own (`aria-keyshortcuts`).
-const searchKeys =
-  (first: First | null): DeclaredKeys<Msg> =>
-  (field, send) => ({
-    at: field,
-    title: "In the Page Map's search",
-    rows: [
-      {
-        id: "map.search.enter",
-        keys: ["ArrowDown"],
-        title: "to the entries",
-        when: () => first !== null,
-        run: () => send(PageMapMessage.SteppedIntoRows()),
-      },
-      {
-        id: "map.search.open",
-        keys: ["Enter"],
-        title: "open first",
-        when: () => Boolean(first?.available),
-        run: () => first && send(PageMapMessage.Pressed({ key: first.key })),
-      },
-    ],
-  });
-
-// The map's own scope on the dialog, which answers wherever else the user is in it: the
-// walk over the rows, `/` to return to the search, and Escape, which clears the search's
-// words before it closes the dialog.
-const WALK_ROWS = walkKeys({ id: "map", noun: "Entry", plural: "entries" }).map(
-  (row) => ({
-    ...row,
-    message: (binding: string) => PageMapMessage.Walked({ binding }),
-  }),
-);
-const mapKeys = (query: string): DrawnScope<Msg> => ({
-  title: "In the Page Map",
+// row the search shows, and Enter presses it. The first row doesn't show Enter as a key
+// of its own (`aria-keyshortcuts`), since Enter presses whatever row the user is on.
+const SEARCH_KEYS = "page-map-search";
+const searchKeys = (first: First | null): KeyScope => ({
+  scope: SEARCH_KEYS,
+  stands: "around",
+  title: "In the Page Map's search",
   rows: [
-    ...WALK_ROWS,
     {
-      id: "map.search.focus",
-      keys: ["/"],
-      title: "find in Page Map",
-      message: PageMapMessage.FocusedSearch(),
+      command: "map.search.enter",
+      keys: ["ArrowDown"],
+      title: "to the entries",
+      does: first ? "runs" : "unavailable",
     },
     {
-      id: "map.search.clear",
-      keys: ["Escape"],
-      title: "clear search",
-      when: query !== "",
-      message: PageMapMessage.ClearedSearch(),
-    },
-    {
-      id: "map.close",
-      keys: ["Escape"],
-      title: "close Page Map",
-      when: query === "",
-      message: PageMapMessage.Dismissed(),
+      command: "map.search.open",
+      keys: ["Enter"],
+      title: "open first",
+      does: first?.available ? "runs" : "unavailable",
     },
   ],
 });
+const searchPressed = ({ command }: { command: string }, first: First | null) =>
+  command === "map.search.enter"
+    ? PageMapMessage.SteppedIntoRows()
+    : first
+      ? PageMapMessage.Pressed({ key: first.key })
+      : undefined;
+
+// The map's own scope on its sheet, which answers wherever else the user is in it: the
+// walk over the rows, `/` to return to the search, and Escape, which clears the search's
+// words before it closes the dialog. A modal, so no key reaches the page behind it.
+const MAP_KEYS = "page-map";
+const WALK: readonly (readonly [string, string, string])[] = [
+  ["map.previous", "ArrowUp", "Previous entry"],
+  ["map.next", "ArrowDown", "Next entry"],
+  ["map.first", "Home", "First entry"],
+  ["map.last", "End", "Last entry"],
+];
+const WALK_ROWS: readonly KeyRow[] = WALK.map(([command, key, title]) => ({
+  command,
+  keys: [key],
+  title,
+  does: "runs",
+  travels: true,
+  ...(key.startsWith("Arrow") && { repeat: true }),
+}));
+const mapKeys = (query: string): KeyScope => ({
+  scope: MAP_KEYS,
+  stands: "around",
+  title: "In the Page Map",
+  claims: "all",
+  rows: [
+    ...WALK_ROWS,
+    {
+      command: "map.search.focus",
+      keys: ["/"],
+      title: "find in Page Map",
+      does: "runs",
+    },
+    {
+      command: "map.search.clear",
+      keys: ["Escape"],
+      title: "clear search",
+      does: query ? "runs" : "unavailable",
+    },
+    {
+      command: "map.close",
+      keys: ["Escape"],
+      title: "close Page Map",
+      does: query ? "unavailable" : "runs",
+    },
+  ],
+});
+const mapPressed = ({ command }: { command: string }) => {
+  const step = WALK.find(([walk]) => walk === command);
+  if (step) return PageMapMessage.Walked({ binding: step[1] });
+  return command === "map.search.focus"
+    ? PageMapMessage.FocusedSearch()
+    : command === "map.search.clear"
+      ? PageMapMessage.ClearedSearch()
+      : PageMapMessage.Dismissed();
+};
 
 // The map belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js), keeping the words in its search for the next opening.
 const KeepPlace = keepPlace("PageMap.place", mapOpening, {
-  dialog: DialogRef,
   search: SearchRef,
   place: (current) => current.place,
   end: (current, { query, caret }) =>
@@ -855,32 +855,27 @@ const groupView = (
       h.lazy(groupRows, group, headings),
     );
 
-const searchView = (
-  h: H,
-  value: string,
-  first: Action | undefined,
-  caret: Caret | null,
-) =>
+const searchView = (h: H, value: string, caret: Caret | null) =>
   searchFieldView(h, SEARCH, {
     value,
     input: (field) =>
       field
         .ref(SearchRef)
         .value(value)
+        .attr(KEY_SCOPE, SEARCH_KEYS)
         .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
-        .onMount(
-          SearchField({
-            first: first
-              ? {
-                  key: first.key,
-                  available: !(first.kind === "control" && first.record.disabled),
-                }
-              : null,
-            caret,
-          }),
-        ),
+        .onMount(SearchField({ caret })),
     onClear: PageMapMessage.ClearedSearch(),
   });
+
+// The first row the search shows, which its keys reach.
+const firstOf = (first: Action | undefined): First | null =>
+  first
+    ? {
+        key: first.key,
+        available: !(first.kind === "control" && first.record.disabled),
+      }
+    : null;
 
 export const PageMap = Html.component({
   name: "PageMap",
@@ -1004,8 +999,7 @@ export const PageMap = Html.component({
         ? $.run(HtmlCommand.focus(SearchRef, noop))
         : $.model;
     },
-    // The dialog's `close`, which the map's own close brings, as does the browser
-    // closing it itself, when it hands nobody back: the browser has placed focus.
+    // The dialog's close, once its fade has run.
     Closed: ($) => $.emit(PageMapEvents.RequestedClose()),
   },
   view: (h, model) => {
@@ -1014,54 +1008,83 @@ export const PageMap = Html.component({
     const query = needle(model.query);
     const shown = groups.filter((group) => shows(group, query)).length;
     const stops = stopsOf(groups, query);
-    return h.dialog
-      .ref(DialogRef)
-      .class("lf-ui lf-page-map-dialog")
-      .attr("aria-label", "Page Map")
-      .attr("data-lf-scroll-host", "page-map")
-      .modal(!model.closing)
-      .on("cancel", PageMapMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", PageMapMessage.Closed())
-      .onMount(DeclareKeys({ keys: mapKeys(model.query) }))
-      .children(
-        h.div
-          .class("lf-page-map-body")
-          .onMount(KeepPlace({ key: h.props.opening.key }))
-          .children(
-            // The walk lands rows through their refs, so it stands on the head and
-            // leaves the list's one mount to its reading region.
-            h.div
-              .class("lf-dialog-head")
-              .onMount(Walk({ stops: stops.map(({ key }) => key), walk: model.walk }))
+    const first = firstOf(stops[0]);
+    // A modal, which closes by Escape or Close; a press on the page behind it does
+    // nothing.
+    return Dialog(h, {
+      props: { open: !model.closing, finalFocus: false, disablePointerDismissal: true },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: () => undefined,
+        Settled: ({ open }) => (open ? undefined : PageMapMessage.Closed()),
+      },
+      view: (dialog) =>
+        contents(h, [
+          dialog.portal(h.div)?.children(
+            dialog.backdrop(h.div.class("lf-dialog-backdrop lf-page-map-backdrop")),
+            dialog
+              .popup(h.div)
+              .ref(DialogRef)
+              .class("lf-ui lf-page-map-dialog")
+              .attr("aria-label", "Page Map")
+              .attr("data-lf-scroll-host", "page-map")
+              .attr(KEY_SCOPE, MAP_KEYS)
               .children(
-                h.strong.class("lf-dialog-title").children("Page Map"),
-                actionPress(
-                  h,
-                  "symbol",
-                  "",
-                  "Close Page Map",
-                  { key: "close", action: "close" },
-                  (press) =>
-                    press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
-                ),
-              ),
-            searchView(h, model.query, stops[0], h.props.opening.caret),
-            // The list scrolls a reading region hosted by `dialog`.
-            h.div
-              .class("lf-page-map-list")
-              .pipe(asReadingRegion({ name: "page-map" }))
-              .children(groups.map((group) => groupView(h, group, headings, query))),
-            h.p
-              .class("lf-rows-empty")
-              .attr("role", "status")
-              .attr("hidden", shown ? "" : undefined)
-              .children(
-                query
-                  ? "No matching actions, statuses or locations."
-                  : "No margin controls, status indicators or locations yet.",
+                KeyScopeRows(h, {
+                  key: "keys",
+                  props: { scope: mapKeys(model.query) },
+                  onEmit: { Pressed: mapPressed },
+                }),
+                KeyScopeRows(h, {
+                  key: "search-keys",
+                  props: { scope: searchKeys(first) },
+                  onEmit: { Pressed: (pressed) => searchPressed(pressed, first) },
+                }),
+                h.div
+                  .class("lf-page-map-body")
+                  .onMount(KeepPlace({ key: h.props.opening.key }))
+                  .children(
+                    // The walk lands rows through their refs, so it stands on the head
+                    // and leaves the list's one mount to its reading region.
+                    h.div
+                      .class("lf-dialog-head")
+                      .onMount(
+                        Walk({ stops: stops.map(({ key }) => key), walk: model.walk }),
+                      )
+                      .children(
+                        h.strong.class("lf-dialog-title").children("Page Map"),
+                        actionPress(
+                          h,
+                          "symbol",
+                          "",
+                          "Close Page Map",
+                          { key: "close", action: "close" },
+                          (press) =>
+                            press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
+                        ),
+                      ),
+                    searchView(h, model.query, h.props.opening.caret),
+                    // The list scrolls a reading region hosted by the sheet.
+                    h.div
+                      .class("lf-page-map-list")
+                      .pipe(asReadingRegion({ name: "page-map" }))
+                      .children(
+                        groups.map((group) => groupView(h, group, headings, query)),
+                      ),
+                    h.p
+                      .class("lf-rows-empty")
+                      .attr("role", "status")
+                      .attr("hidden", shown ? "" : undefined)
+                      .children(
+                        query
+                          ? "No matching actions, statuses or locations."
+                          : "No margin controls, status indicators or locations yet.",
+                      ),
+                  ),
               ),
           ),
-      );
+        ]),
+    });
   },
 });
 
@@ -1084,6 +1107,6 @@ export function declarePageMap() {
     command: "navigation.page-map",
     offered: (get) => get(pageMapEntriesAtom).length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
-    press: () => pressCommand("navigation.page-map"),
+    press: () => openPageMap(),
   });
 }

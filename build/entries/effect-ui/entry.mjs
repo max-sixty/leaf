@@ -42,6 +42,7 @@ export {
   HtmlSubscription,
 } from "effect/ui/html";
 export {
+  Dialog,
   Positioning,
   PreviewCard,
   PreviewCardTrigger,

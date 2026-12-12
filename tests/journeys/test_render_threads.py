@@ -284,7 +284,7 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     media_open.click()
     viewer = page.get_by_role("dialog", name="Image preview")
     expect(viewer).to_be_visible()
-    assert viewer.evaluate("dialog => dialog.matches(':modal')")
+    assert viewer.evaluate("dialog => dialog.getAttribute('aria-modal') === 'true'")
     expect(viewer.locator("img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"
     )
@@ -304,22 +304,15 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
         "src", "/media/051bee487bfb5d13.png"
     )
     expect(viewer.locator("img")).to_have_attribute("alt", "Attached image")
-    # Native close notification arrives after its gesture. An image opened before that
-    # notification is a new opening, which keeps both its pixels and focus once the
-    # notification of the closed one arrives.
-    closed = media_open.evaluate(
-        """trigger => new Promise(resolve => {
-          const viewer = document.querySelector('#lf-media-viewer');
-          viewer.addEventListener('close', () => resolve(true), {once: true});
-          // The sensor sees one task ending where it began as an unchanged `open`
-          // write; here the two native transitions deliberately exercise that race.
-          window.lfUnwatched(() => {
-            viewer.close();
-            trigger.click();
-          });
+    # A close ends its opening after its gesture. An image opened before that is a new
+    # opening, which keeps both its pixels and focus once the closed one ends.
+    media_open.evaluate(
+        """trigger => window.lfUnwatched(() => {
+          document.querySelector('#lf-media-viewer [aria-label="Close image preview"]')
+            .click();
+          trigger.click();
         })"""
     )
-    assert closed
     expect(viewer).to_be_visible()
     expect(viewer.locator("img.pswp__img")).to_have_attribute(
         "src", "/media/051bee487bfb5d13.png"

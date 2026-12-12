@@ -1660,18 +1660,8 @@ def test_the_g_chord_reaches_named_surfaces_and_visible_targets(browser, serve):
             "searchbox", name="Find an action, status or location in Page Map"
         )
     ).to_be_focused()
-    page.evaluate(
-        """() => {
-          window.__lfPageMapClosed = false;
-          document.querySelector('dialog.lf-page-map-dialog').addEventListener(
-            'close',
-            () => { window.__lfPageMapClosed = true; },
-            {once: true},
-          );
-        }"""
-    )
     page.keyboard.press("Escape")
-    page.wait_for_function("() => window.__lfPageMapClosed")
+    expect(sheet).to_have_count(0)
     expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

@@ -340,10 +340,11 @@ def test_closing_a_drawing_preview_retires_its_pending_encoding(browser, serve):
     expect(image).to_be_visible()
     previous_url = image.get_attribute("src")
     assert previous_url.startswith("blob:")
-    # Reopen in the same turn as the native close, before its queued notification.
+    # Reopen in the same turn as the close, before the closed opening has ended.
     page.locator("[data-lf-media-canvas]").evaluate(
         """trigger => window.lfUnwatched(() => {
-          document.querySelector('#lf-media-viewer').close();
+          document.querySelector('#lf-media-viewer [aria-label="Close image preview"]')
+            .click();
           trigger.click();
         })"""
     )

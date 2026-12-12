@@ -5,8 +5,7 @@
    its text field, then materializes the same Markdown again when its visible words
    change or Send reads the draft. Each appended block carries its own two-newline
    separator; removing that suffix preserves every newline the user wrote.
-   Draft, sent-message, and authored links to their own image open one native modal
-   viewer. A local drawing supplies its frozen canvas pixels at the press; its
+   Draft, sent-message, and authored links to their own image open one modal viewer. A local drawing supplies its frozen canvas pixels at the press; its
    temporary image URL belongs only to that opening, never to the durable draft.
    An authored figure caption, an inspection link's explicit caption, or a table cell's
    column and row heads stay outside the image in a readable footer; alt text stays with
@@ -17,8 +16,9 @@
 
    An opening is state (`viewerOpening`): the press the image opened from, what it
    shows and the place it opened on. The document's root draws `MediaViewer` for each
-   opening (document-root.js), a `<dialog>` that stands open while it is drawn, as the
-   command reference does (panel/page-keys/command-reference.js). Its Model is the
+   opening (document-root.js), the kit's modal `Dialog`, which stands open while it is
+   drawn, as the command reference does (panel/page-keys/command-reference.js,
+   records/dialog-opening.js). Its Model is the
    image the last press asked for, the image on screen and what the head says of it,
    and the image's zoom. Two Mounts show an image. `Prepare` readies the one asked for
    while the one on screen stands: it encodes a drawing, loads PhotoSwipe, decodes the
@@ -32,13 +32,12 @@
    its shadow, until PhotoSwipe removed it a second later. An image opened from inside a
    popover closes that popover, as any modal dialog's opening does.
 
-   Every way out closes the dialog by its draw. Escape, Close, a press outside the image
-   and the platform's close request, such as Android's back, then return the user to the
-   image on screen (`DismissViewer`). The viewer belongs to the place it opened
-   on, so a navigation that moves the user elsewhere, as the browser's Back, ends the
-   opening as it commits and leaves the user to the navigation (records/dialog-opening.js).
-   The dialog's `close` event, whether the viewer closed it or the browser did, ends the
-   opening.
+   Every way out closes the dialog by its draw. Escape, as its scope's `image.close`,
+   Close, a press outside the image and the platform's close request, such as Android's
+   back, then return the user to the image on screen (`DismissViewer`), and the opening
+   ends with it. The viewer belongs to the place it opened on, so a navigation that
+   moves the user elsewhere, as the browser's Back, ends the opening as it commits and
+   leaves the user to the navigation (records/dialog-opening.js).
 
    Previous and Next step through the images the viewer opens, in reading order and
    wrapping at the ends, and so do Left and Right while the image is at its fit. An
@@ -78,9 +77,13 @@ import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
-import { pageScope } from "../dom/keyboard/register.js";
-import { DeclareKeys, type DrawnScope } from "../dom/keyboard/scopes.js";
-import { nativeLayers } from "../dom/layer-stack.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import type { KeyScope } from "../dom/keyboard/key-reading.js";
+import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
+import { dismissPopovers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
@@ -93,11 +96,12 @@ import { holdRendering } from "../base/rendering.js";
 import { documentChangesAtom } from "../state/semantic-state.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
-import { elementRef, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
 import {
   Atom,
   Command as UiCommand,
   Component,
+  Dialog,
   Effect,
   Exit,
   Html,
@@ -347,12 +351,16 @@ export type ViewerOpening = typeof ViewerOpeningSchema.Type;
 export const viewerOpening = Atom.make<ViewerOpening | null>(null).pipe(Atom.keepAlive);
 
 // Open the viewer on what a press on `from` shows, each opening a viewer of its own.
-const openViewer = (image: Image) =>
+// A modal's opening puts away the auto popovers standing, as a native one's does, the one
+// the image stands in among them.
+const openViewer = (image: Image) => {
+  dismissPopovers(image.from);
   documentRuntime.registry.update(viewerOpening, (current) => ({
     key: (current?.key ?? 0) + 1,
     image,
     place: placeHere(),
   }));
+};
 
 // ---------------------------------------------------------------------------
 // The component
@@ -428,14 +436,14 @@ const MediaViewerMessage = UiSchema.TaggedEnum({
   // Escape, Close, a press outside the image, the platform's close request, or
   // PhotoSwipe's own close.
   Dismissed: {},
-  // The dialog closed: by the viewer, or by the browser itself.
+  // The user is handed back, and the opening ends.
   Closed: {},
 });
 type Msg = (typeof MediaViewerMessage)["Type"];
 
 const MediaViewerEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
 
-const DialogRef = Html.ref("MediaViewer.dialog", "dialog");
+const DialogRef = Html.ref("MediaViewer.dialog", "div");
 const StageRef = Html.ref("MediaViewer.stage", "div");
 const CloseRef = Html.ref("MediaViewer.close", "button");
 const ZoomRef = Html.ref("MediaViewer.zoom", "button");
@@ -463,7 +471,7 @@ const DismissViewer = UiCommand.make(
       readAtom,
       DialogRef,
       layerLanding(() => handBack(land)),
-    ).pipe(Effect.as(Component.noop)),
+    ).pipe(Effect.as(MediaViewerMessage.Closed())),
 );
 
 // What PhotoSwipe's slide says of zoom: whether a press of zoom would change what it
@@ -663,7 +671,7 @@ const Inspect = Mount.makeStream(
                 trapFocus: false,
                 returnFocus: false,
                 escKey: false,
-                // The native dialog owns its opening and closing. Zoom alone animates.
+                // The dialog owns its opening and closing. Zoom alone animates.
                 showHideAnimationType: "none",
                 zoomAnimationDuration: !motionPlays()
                   ? 0
@@ -684,12 +692,12 @@ const Inspect = Mount.makeStream(
         pswp.on("keydown", (event) => {
           // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
           // cancellation and scopes, and Tab stays the browser's. Its document listener
-          // must never act behind a newer layer or reinterpret text typed there.
+          // must never act behind a newer layer, which holds the user, or reinterpret
+          // text typed there.
           const key = event.originalEvent;
           if (
             key.defaultPrevented ||
             !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key.key) ||
-            nativeLayers().at(-1)?.root !== dialog ||
             !(key.target instanceof Node && dialog.contains(key.target))
           )
             event.preventDefault();
@@ -707,7 +715,7 @@ const Inspect = Mount.makeStream(
         };
         pswp.on("zoomPanUpdate", ({ slide }) => tellZoom(slide));
         pswp.init();
-        // Modality belongs to the containing native dialog, not a second ARIA dialog.
+        // Modality belongs to the containing dialog, not a second ARIA dialog.
         pswp.element?.removeAttribute("role");
         pswp.element?.removeAttribute("aria-modal");
         tellZoom(pswp.currSlide);
@@ -726,57 +734,54 @@ const Inspect = Mount.makeStream(
 // The viewer belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js).
 const KeepPlace = keepPlace("MediaViewer.place", viewerOpening, {
-  dialog: DialogRef,
   place: (current) => current.place,
   end: () => null,
 });
 
-// The viewer's keys: Escape closes it, as Close does, `z` zooms, and Left and Right
-// step while the image stands at its fit and pan it once enlarged, which PhotoSwipe
-// does with the native key.
-const viewerKeys = (model: Model, steps: boolean): DrawnScope<Msg> => ({
+// The viewer's keys, on its dialog: Escape closes it, as Close does, `z` zooms, and Left
+// and Right step while the image stands at its fit and pan it once enlarged, which
+// PhotoSwipe does with the native key. A modal, so no key reaches the page behind it.
+const VIEWER_KEYS = "image-preview";
+const viewerKeys = (model: Model, steps: boolean): KeyScope => ({
+  scope: VIEWER_KEYS,
+  stands: "around",
   title: "Image preview",
+  claims: "all",
   rows: [
+    { command: "image.close", keys: ["Escape"], title: "close image", does: "runs" },
     {
-      id: "image.close",
-      keys: ["Escape"],
-      title: "close image",
-      control: CloseRef,
-      message: MediaViewerMessage.Dismissed(),
-    },
-    {
-      id: "image.zoom",
+      command: "image.zoom",
       keys: ["z"],
       title: "zoom / fit",
-      control: ZoomRef,
-      when: model.zoom.zoomable,
-      message: MediaViewerMessage.PressedZoom(),
+      does: model.zoom.zoomable ? "runs" : "unavailable",
     },
     {
-      id: "image.previous",
+      command: "image.previous",
       keys: ["ArrowLeft"],
       title: "previous image",
-      control: PreviousRef,
-      when: steps,
-      message: MediaViewerMessage.Stepped({ by: -1 }),
+      does: steps ? "runs" : "unavailable",
     },
     {
-      id: "image.next",
+      command: "image.next",
       keys: ["ArrowRight"],
       title: "next image",
-      control: NextRef,
-      when: steps,
-      message: MediaViewerMessage.Stepped({ by: 1 }),
+      does: steps ? "runs" : "unavailable",
     },
     {
-      id: "image.pan",
+      command: "image.pan",
       keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
       title: "pan image",
       repeat: true,
-      when: model.zoom.pannable,
+      does: model.zoom.pannable ? "browser" : "unavailable",
     },
   ],
 });
+const viewerPressed = ({ command }: { command: string }) =>
+  command === "image.close"
+    ? MediaViewerMessage.Dismissed()
+    : command === "image.zoom"
+      ? MediaViewerMessage.PressedZoom()
+      : MediaViewerMessage.Stepped({ by: command === "image.previous" ? -1 : 1 });
 
 const placeOf = (gallery: readonly Element[], from: Element) => ({
   at: gallery.indexOf(from) + 1,
@@ -842,90 +847,140 @@ export const MediaViewer = Html.component({
         : $.evolve({ closing: true }).run(
             DismissViewer.make({ land: $.model.shown.image.from }),
           ),
-    // The dialog's `close`, which the viewer's own close brings, as does the browser
-    // closing it itself, when it hands nobody back: the browser has placed focus.
+    // The viewer has handed the user back, and its opening ends.
     Closed: ($) => $.emit(MediaViewerEvents.RequestedClose()),
   },
   view: (h, model) => {
-    const { shown, zoom } = model;
+    const { shown } = model;
     const { at, of } = placeOf(h.reads.gallery, shown.image.from);
     const steps = of > 1;
     const caption =
       shown.failure?.where === "caption" ? shown.failure.words : shown.image.caption;
-    return h.dialog
-      .ref(DialogRef)
-      .attr("id", "lf-media-viewer")
-      .class("lf-ui lf-media-viewer")
-      .attr("closedby", "any")
-      .attr("aria-labelledby", "lf-media-viewer-title")
-      .modal(!model.closing)
-      .on("cancel", MediaViewerMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", MediaViewerMessage.Closed())
-      .onMount(DeclareKeys({ keys: viewerKeys(model, steps && !zoom.pannable) }))
-      .children(
-        h.div.class("lf-media-viewer-head").children(
-          h.strong
-            .attr("id", "lf-media-viewer-title")
-            .class("lf-dialog-title")
-            .children("Image preview"),
-          h.div.class("lf-media-viewer-actions").children(
-            // Where the image stands among those a step reaches, between the presses
-            // that step, while there is more than one. The place holds the room of its
-            // widest count, so neither press moves as the count changes, and says
-            // "2/8", as a thread card's head does, since " of " left a phone's head no
-            // room for its title.
-            h.div
-              .class("lf-media-viewer-steps")
-              .attr("hidden", steps ? undefined : "")
-              .children(
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-media-viewer-step",
-                  "Previous image",
-                  { key: "previous", action: "previous" },
-                  (press) =>
+    // A modal over the whole window, which a press outside the image closes, as
+    // PhotoSwipe hears it.
+    return Dialog(h, {
+      props: { open: !model.closing, finalFocus: false, id: "lf-media-viewer" },
+      onEmit: {
+        RequestedOpen: () => undefined,
+        RequestedClose: ({ reason }) =>
+          reason === "outside-press" ? MediaViewerMessage.Dismissed() : undefined,
+        Settled: () => undefined,
+      },
+      view: (dialog) =>
+        contents(h, [
+          dialog.portal(h.div)?.children(
+            ScopeKeys(h, {
+              key: "keyed",
+              props: { scope: VIEWER_KEYS },
+              view: (keys) =>
+                viewerView(h, dialog.popup(h.div), keys, model, h.props.opening.key, {
+                  at,
+                  of,
+                  steps,
+                  caption,
+                }),
+            }),
+          ),
+        ]),
+    });
+  },
+});
+
+const viewerView = (
+  h: Html.H<Msg>,
+  popup: Html.Element<Msg, never, Html.EventsOf<"div">, HTMLDivElement, "div">,
+  keys: ScopeKeysParts,
+  model: Model,
+  key: number,
+  {
+    at,
+    of,
+    steps,
+    caption,
+  }: { at: number; of: number; steps: boolean; caption: string },
+) => {
+  const { shown, zoom } = model;
+  return popup
+    .ref(DialogRef)
+    .class("lf-ui lf-media-viewer")
+    .attr("aria-labelledby", "lf-media-viewer-title")
+    .attr(KEY_SCOPE, VIEWER_KEYS)
+    .children(
+      KeyScopeRows(h, {
+        key: "keys",
+        props: { scope: viewerKeys(model, steps && !zoom.pannable) },
+        onEmit: { Pressed: viewerPressed },
+      }),
+      h.div.class("lf-media-viewer-head").children(
+        h.strong
+          .attr("id", "lf-media-viewer-title")
+          .class("lf-dialog-title")
+          .children("Image preview"),
+        h.div.class("lf-media-viewer-actions").children(
+          // Where the image stands among those a step reaches, between the presses
+          // that step, while there is more than one. The place holds the room of its
+          // widest count, so neither press moves as the count changes, and says
+          // "2/8", as a thread card's head does, since " of " left a phone's head no
+          // room for its title.
+          h.div
+            .class("lf-media-viewer-steps")
+            .attr("hidden", steps ? undefined : "")
+            .children(
+              actionPress(
+                h,
+                "symbol",
+                "lf-media-viewer-step",
+                "Previous image",
+                { key: "previous", action: "previous" },
+                (press) =>
+                  keys.control(
                     press
                       .ref(PreviousRef)
                       .on("click", MediaViewerMessage.Stepped({ by: -1 })),
-                ),
-                h.span
-                  .class("lf-media-viewer-place")
-                  .attr("data-lf-room", `${of}/${of}`)
-                  .children(h.span.children(at ? `${at}/${of}` : "")),
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-media-viewer-step",
-                  "Next image",
-                  { key: "next", action: "next" },
-                  (press) =>
+                    "image.previous",
+                  ),
+              ),
+              h.span
+                .class("lf-media-viewer-place")
+                .attr("data-lf-room", `${of}/${of}`)
+                .children(h.span.children(at ? `${at}/${of}` : "")),
+              actionPress(
+                h,
+                "symbol",
+                "lf-media-viewer-step",
+                "Next image",
+                { key: "next", action: "next" },
+                (press) =>
+                  keys.control(
                     press
                       .ref(NextRef)
                       .on("click", MediaViewerMessage.Stepped({ by: 1 })),
-                ),
+                    "image.next",
+                  ),
               ),
-            // The file itself, once the viewer has a URL for it: a drawing's once its
-            // pixels are encoded.
-            shown.url !== null
-              ? h.a
-                  .attrs(
-                    offerAttributes("a", "lf-media-viewer-original", {
-                      pressable: true,
-                    }),
-                  )
-                  .attr("href", shown.url)
-                  .attr("target", "_blank")
-                  .attr("rel", "noopener")
-                  .children("Original")
-              : null,
-            actionPress(
-              h,
-              "word",
-              "lf-media-viewer-zoom",
-              undefined,
-              { key: "zoom" },
-              (press) =>
+            ),
+          // The file itself, once the viewer has a URL for it: a drawing's once its
+          // pixels are encoded.
+          shown.url !== null
+            ? h.a
+                .attrs(
+                  offerAttributes("a", "lf-media-viewer-original", {
+                    pressable: true,
+                  }),
+                )
+                .attr("href", shown.url)
+                .attr("target", "_blank")
+                .attr("rel", "noopener")
+                .children("Original")
+            : null,
+          actionPress(
+            h,
+            "word",
+            "lf-media-viewer-zoom",
+            undefined,
+            { key: "zoom" },
+            (press) =>
+              keys.control(
                 press
                   .ref(ZoomRef)
                   .attr(
@@ -935,61 +990,65 @@ export const MediaViewer = Html.component({
                   .attr("aria-disabled", zoom.zoomable ? undefined : "true")
                   .on("click", MediaViewerMessage.PressedZoom())
                   .children(zoom.enlarged ? "Fit" : "100%"),
-            ),
-            actionPress(
-              h,
-              "symbol",
-              "",
-              "Close image preview",
-              { key: "close", action: "close" },
-              (press) =>
+                "image.zoom",
+              ),
+          ),
+          actionPress(
+            h,
+            "symbol",
+            "",
+            "Close image preview",
+            { key: "close", action: "close" },
+            (press) =>
+              keys.control(
                 press.ref(CloseRef).on("click", MediaViewerMessage.Dismissed()),
-            ),
+                "image.close",
+              ),
           ),
         ),
-        // The stage's content box is the image's fit area, which PhotoSwipe's padding
-        // reads. While the first image prepares, it stands in PhotoSwipe's backdrop.
-        h.div
-          .ref(StageRef)
-          .class("lf-media-viewer-stage")
-          .attr("data-lf-preparing", !shown.size && !shown.failure ? "" : undefined)
-          .onMount(KeepPlace({ key: h.props.opening.key }))
-          .children(
-            shown.failure?.where === "stage"
-              ? h.p.children(shown.failure.words)
-              : shown.url === null
-                ? h.p.children("Preparing image…")
-                : null,
-          ),
-        h.p
-          .class("lf-media-viewer-caption")
-          .attr("data-lf-scroll", "")
-          .attr("hidden", caption ? undefined : "")
-          .children(caption),
-        h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
-        // Where the next image decodes, while the one on screen stands.
-        model.closing
-          ? null
-          : h.span
-              .class("lf-media-viewer-probe")
-              .onMount(Prepare({ request: model.asked })),
-        // The image's own PhotoSwipe, which stands over the dialog's box.
-        model.closing || shown.url === null || !shown.size
-          ? null
-          : h.div
-              .key(`image ${shown.step}`)
-              .class("lf-media-viewer-inspect")
-              .onMount(
-                Inspect({
-                  url: shown.url,
-                  alt: shown.image.alt,
-                  size: shown.size,
-                  zoom: zoom.asked,
-                }),
-              ),
-      );
-  },
-});
+      ),
+      // The stage's content box is the image's fit area, which PhotoSwipe's padding
+      // reads. While the first image prepares, it stands in PhotoSwipe's backdrop.
+      h.div
+        .ref(StageRef)
+        .class("lf-media-viewer-stage")
+        .attr("data-lf-preparing", !shown.size && !shown.failure ? "" : undefined)
+        .onMount(KeepPlace({ key }))
+        .children(
+          shown.failure?.where === "stage"
+            ? h.p.children(shown.failure.words)
+            : shown.url === null
+              ? h.p.children("Preparing image…")
+              : null,
+        ),
+      h.p
+        .class("lf-media-viewer-caption")
+        .attr("data-lf-scroll", "")
+        .attr("hidden", caption ? undefined : "")
+        .children(caption),
+      h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
+      // Where the next image decodes, while the one on screen stands.
+      model.closing
+        ? null
+        : h.span
+            .class("lf-media-viewer-probe")
+            .onMount(Prepare({ request: model.asked })),
+      // The image's own PhotoSwipe, which stands over the dialog's box.
+      model.closing || shown.url === null || !shown.size
+        ? null
+        : h.div
+            .key(`image ${shown.step}`)
+            .class("lf-media-viewer-inspect")
+            .onMount(
+              Inspect({
+                url: shown.url,
+                alt: shown.image.alt,
+                size: shown.size,
+                zoom: zoom.asked,
+              }),
+            ),
+    );
+};
 
 // What a listener hears of a step's image: its place and its words.
 const stepSaid = (gallery: readonly Element[], image: Image) => {
@@ -1007,15 +1066,35 @@ const open = (from: Element) => {
   if (image) openViewer(image);
 };
 
+// Enter on an image the viewer opens opens it, as the document's own key around the user
+// on it. Touch taps the image directly.
+const ON_IMAGE: KeyScope = {
+  scope: DOCUMENT,
+  stands: "around",
+  title: "On an image",
+  rows: [
+    {
+      command: "image.open",
+      keys: ["Enter"],
+      title: "open image preview",
+      does: "runs",
+    },
+  ],
+};
+
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
+  // The images the viewer opens, as their arrivals mark them.
+  const zoomable = new WeakSet<Element>();
   const sync = (node: Element) => {
     if (!(node instanceof HTMLImageElement)) return;
     if (isZoomableImage(node)) {
+      zoomable.add(node);
       keeps(node, MEDIA_ZOOM, "");
       claimReachStop(node);
     } else {
+      zoomable.delete(node);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     }
@@ -1024,37 +1103,23 @@ export function watchMediaImages() {
     arrive: sync,
     leave: (node) => {
       if (!(node instanceof HTMLImageElement)) return;
+      zoomable.delete(node);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     },
   });
-  const imageOn = (node: Element | null): HTMLImageElement | null =>
-    isZoomableImage(node) ? node : null;
-  pageScope("image", {
-    title: "On an image",
-    root: (get) => focused(get),
-    at: (get) => {
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
       get(documentChangesAtom);
-      return Boolean(imageOn(focused(get)));
+      return zoomable.has(focused(get) as Element) ? [ON_IMAGE] : [];
+    }),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      // The image the user stands on, which the scope stood for as they pressed.
+      const image = focused(readAtom);
+      if (image && zoomable.has(image)) open(image);
     },
-    when: (get) => {
-      get(documentChangesAtom);
-      return pageQueryAll("img[src]").some(isZoomableImage);
-    },
-    rows: [
-      {
-        id: "image.open",
-        keys: ["Enter"],
-        title: "open image preview",
-        // Touch taps the image directly.
-        touch: false,
-        run: () => {
-          const image = imageOn(focused(readAtom));
-          if (image) open(image);
-        },
-      },
-    ],
-  });
+  );
 }
 
 document.addEventListener("click", (event) => {

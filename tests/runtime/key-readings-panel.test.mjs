@@ -8,7 +8,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { pageScope } from "/runtime/dom/keyboard/register.js";
 import { stack } from "/runtime/dom/keyboard/dispatch.js";
-import { nativeLayers } from "/runtime/dom/layer-stack.js";
+import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
 
 // A reading through `get`, mounted as a reflection or a view is, and what it reads now.
 const follow = (read) => {
@@ -18,7 +18,9 @@ const follow = (read) => {
 };
 const standing = (get, title) => stack(get).some((scope) => scope.title === title);
 
-test("a modal surface's keys stand while it does", () => {
+test("a modal surface's keys stand while it does", async () => {
+  // The document's root hears its layers, and no root stands here.
+  const stopHearing = hearLayers(document);
   const dialog = document.createElement("dialog");
   document.body.append(dialog);
   const withdraw = pageScope("page map", {
@@ -31,6 +33,7 @@ test("a modal surface's keys stand while it does", () => {
   try {
     assert.equal(reading.now(), false);
     dialog.showModal();
+    await Promise.resolve();
     reflectKeys();
     assert.equal(reading.now(), true);
     dialog.close();
@@ -40,6 +43,7 @@ test("a modal surface's keys stand while it does", () => {
   } finally {
     reading.stop();
     withdraw();
+    stopHearing();
     dialog.remove();
   }
 });

@@ -26,7 +26,6 @@ import {
   PageInspectionNoDeps,
   RefetchSource,
   SelectReport,
-  StandLayer,
 } from "/runtime/panel/page-inspection.js";
 import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 
@@ -40,6 +39,7 @@ const view = {
   checks: null,
 };
 const makeOpening = (overrides = {}) => ({
+  returnTo: null,
   identity: [
     { label: "Link", copies: "http://localhost/page?t=x", title: "Grants access." },
   ],
@@ -133,7 +133,6 @@ const scene = (overrides, steps) =>
       )
       .expectExact(HtmlCommand.Focus)
       .resolve(HtmlCommand.Focus, { found: true });
-    s.expectMount(StandLayer({}));
     return steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -151,8 +150,10 @@ test("opening runs CaptureOpening before drawing dialog, focuses Close, and canc
       s.expectMount(link);
       s.loaded("source", source);
       assert.equal(
-        s.get(HtmlLocator.role("dialog", { name: "About this page" })).props?.open,
-        "modal",
+        s.get(HtmlLocator.role("dialog", { name: "About this page" })).attrs[
+          "aria-modal"
+        ],
+        "true",
       );
       copies(s);
     });

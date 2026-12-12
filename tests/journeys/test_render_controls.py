@@ -516,7 +516,7 @@ RING_SCOPE_SURFACE = {
     "a resolved thread": PANEL_THREAD,
     "an inline thread": ".lf-margin-preview:not([hidden])",
     "a thread card": ".lf-margin-preview:not([hidden])",
-    "the Page Map dialog": ".lf-page-map-dialog[open]",
+    "the Page Map dialog": ".lf-page-map-dialog[data-open]",
     "passage search": ".lf-page-search:not([hidden])",
     # The hint the keyboard is browsing, and the field the chosen item's bar opens with.
     # Each is the mode's own state rather than a box that merely exists: the chips are
@@ -528,7 +528,7 @@ RING_SCOPE_SURFACE = {
     "All pages": '.lf-floating-panel[data-lf-open="leaves"]',
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
-    "the command reference": ".lf-command-reference[open]",
+    "the command reference": ".lf-command-reference[data-open]",
     "a reaction palette": ".lf-react-strip:has(> .lf-react-palette:popover-open)",
 }
 

@@ -57,6 +57,7 @@ import {
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
+import { hearLayers } from "../dom/layer-stack.js";
 import {
   SeatFeature,
   SeatFlush,
@@ -526,9 +527,11 @@ const DeclaredShadow = Mount.make(
         // Element cannot host a shadow root or already hosts a closed one.
       }
     }
+    // The layers the page opens in it, which stay in its tree, are heard there.
+    const listening = root ? hearLayers(root) : () => {};
     return Stream.runForEach(changes, ({ markup }) =>
       Effect.sync(() => root?.setHTMLUnsafe(markup)),
-    ).pipe(Effect.as(Component.noop));
+    ).pipe(Effect.ensuring(Effect.sync(listening)), Effect.as(Component.noop));
   },
 );
 

@@ -207,7 +207,7 @@ def where(page):
           const on = document.activeElement;
           return {
             panel: document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null,
-            reference: Boolean(document.querySelector('.lf-command-reference')?.open),
+            reference: document.querySelector('.lf-command-reference[data-open]') !== null,
             hint: document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0,
             on: on?.closest('.lf-command-reference') ? 'reference'
               : on?.closest('.lf-fp-field') ? 'reply'
@@ -257,7 +257,7 @@ def test_escape_and_a_close_request_take_the_same_steps(request, serve, engine, 
         page.wait_for_function(
             """(was) => {
               const shown = document.querySelectorAll('#lf-preview:popover-open, .lf-command-reference-tip:popover-open').length > 0;
-              const open = Boolean(document.querySelector('.lf-command-reference')?.open);
+              const open = document.querySelector('.lf-command-reference[data-open]') !== null;
               const panel = document.querySelector('.lf-floating-panel').dataset.lfOpen ?? null;
               return shown !== was.hint || open !== was.reference || panel !== was.panel;
             }""",
@@ -308,10 +308,10 @@ def test_a_press_draws_its_result_in_its_own_task(request, serve, engine):
         "Escape left the field"
     )
     assert after(
-        "?", "() => Boolean(document.querySelector('.lf-command-reference')?.open)"
+        "?", "() => document.querySelector('.lf-command-reference[data-open]') !== null"
     )
     assert after(
-        "Escape", "() => !document.querySelector('.lf-command-reference')?.open"
+        "Escape", "() => !document.querySelector('.lf-command-reference[data-open]')"
     )
     expect(view).to_be_focused()
     assert after(

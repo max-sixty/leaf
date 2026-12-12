@@ -52,9 +52,10 @@ def test_the_keyboard_reference_is_a_modal_tab_loop_and_returns_to_its_door(
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
-    assert reference.evaluate("el => el.matches(':modal')"), (
-        "the command reference looked modal but left the page interactive behind it"
-    )
+    assert reference.evaluate(
+        "el => el.getAttribute('aria-modal') === 'true'"
+        "   && document.querySelector('main').closest('[inert]') !== null"
+    ), "the command reference looked modal but left the page interactive behind it"
     stops = reference.locator("input, button, [tabindex]:not([tabindex='-1'])")
     assert stops.count() >= 2, "the reference had no meaningful native Tab loop"
     close = reference.locator(".lf-command-reference-close")

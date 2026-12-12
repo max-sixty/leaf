@@ -187,8 +187,8 @@ def test_diagnostics_does_not_navigate_a_new_revision(browser, serve):
     page.keyboard.press("Escape")
 
 
-def test_page_diagnostics_focuses_close_and_handles_scripted_close(browser, serve):
-    """About focuses Close on open and cleans up on scripted `dialog.close()`."""
+def test_page_diagnostics_focuses_close_and_closes_by_close_or_escape(browser, serve):
+    """About focuses Close on open, and Close or Escape takes it away."""
     url = serve(leaf_page("About modal", "<p>Body words.</p>"), packages=())
     attempts = 0
 
@@ -219,7 +219,7 @@ def test_page_diagnostics_focuses_close_and_handles_scripted_close(browser, serv
     panel_control(page, "inspection").click()
     expect(dialog).to_be_visible()
     expect(dialog.get_by_text("Source captured for", exact=False)).to_be_visible()
-    page.evaluate("() => document.querySelector('.lf-inspection-dialog')?.close()")
+    page.keyboard.press("Escape")
     expect(dialog).to_have_count(0)
 
 

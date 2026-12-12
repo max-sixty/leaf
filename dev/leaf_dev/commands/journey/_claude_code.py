@@ -141,7 +141,7 @@ from leaf.agents.delivery import (
     delivery_pointer_xml,
     inline_delivery,
 )
-from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import (
     ClaudeCodeHarness,
     claude_code_live_turn,
@@ -858,7 +858,7 @@ def steps(cc: ClaudeCode, user: User, place: Isolation) -> None:
         replies = answers(page, update)
         require(len(replies) == 1, f"{name}: the message has {len(replies)} answers")
         # The session started the message as it handed it on, so no turn's end left
-        # it owed, and no prompt reminded the session of it (`session.left_owed`).
+        # it owed, and no prompt reminded the session of it (`wake.left_owed`).
         require(
             not any(
                 "with no answer" in content and any(ref in content for ref in refs)
@@ -1002,11 +1002,11 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
     native `records`: a wake (`hooks.json`'s background Stop hook, a task
     notification whose summary the registration names), a nudge through session
     messaging, a notice the hooks module logged, and a hook's error. A wake or
-    nudge that no context of Leaf's prompt or tool-boundary hooks follows before the
+    nudge for new input that no context of Leaf's prompt or tool-boundary hooks follows before the
     next one, or the user's next prompt, also counts as `empty`: a turn opened with
-    nothing for it, such as input another turn had already taken. Leaf's are the
-    session's only hooks to put context there: a delivery, a reminder, or a line
-    telling the session of work it owes. A row counts whether or not the hooks
+    nothing for it, such as input another turn had already taken. Any other wake says
+    itself what it is for (`wake.left_line`). Leaf's are the session's only hooks to put
+    context there. A row counts whether or not the hooks
     module draws it."""
     rows: dict[str, int] = {}
     opened = False
@@ -1034,7 +1034,7 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
             "Stop hook wake"
             if f"<summary>{LEAF_WAKE}</summary>" in text
             else "nudge"
-            if NUDGE_WORDS in text
+            if NUDGE_OPENING in text
             else None
         )
         if kind is not None and (
@@ -1042,7 +1042,7 @@ def leaf_rows(records: list[dict]) -> dict[str, int]:
         ):
             close()
             count(kind)
-            opened = True
+            opened = "has new input, which arrives with this message" in text
         elif record.get("type") == "user" and origin.get("kind") == "composer":
             close()
         elif record.get("type") == "system" and str(record.get("content")).startswith(

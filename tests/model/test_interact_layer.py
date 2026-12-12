@@ -1267,7 +1267,7 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
     assert {name: (authored / name).read_text() for name in files} == files
     assert "lf-local" not in vocabulary_model.load_registry(page)
     composed = vocabulary_model.read_page_registry(page)
-    assert composed.widget_sources["lf-local"] == "page/widgets/lf-local.js"
+    assert composed.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
 
 def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypatch):

@@ -6,8 +6,8 @@ count qualified and at-rules, including nested rules, and declarations include
 custom properties. Files count
 once, even when several documents or widgets use them. Inline CSS belongs to its
 document, with sample children named separately. Selected-layer CSS stays separate
-from page CSS. Page-owned widget implementations are listed from captured
-provenance. JavaScript bytes include executable inline scripts and captured files,
+from page CSS. The vocabulary names the widgets whose modules the page
+supplies. JavaScript bytes include executable inline scripts and captured files,
 including downloads; no byte count implies execution. JavaScript is not parsed for
 strings that might become CSS. Words are the page's text reading
 (`passages.page_passages`), counted in blocks of a sentence or more, so a table
@@ -40,6 +40,7 @@ from leaf.base.refusals import Refused
 from leaf.serving.user_views import read_user_views
 from leaf.source.layer import selected_layer
 from leaf.source.passages import page_passages
+from leaf.source.registry.contract import MODULES
 from leaf.source.resource_urls import resolve_dependency
 from leaf.source.revision_artifact import (
     Resource,
@@ -151,7 +152,8 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
     references = {}
     # The layer the revision selects is the serving Leaf's, not captured, but its
     # files are what the page runs beside its own.
-    running = executing(artifact).resources
+    execution = executing(artifact)
+    running = execution.resources
     resources = {
         **{
             path: running[path]
@@ -237,12 +239,11 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 document=name,
             )
 
-    page_widgets = []
-    for tag, implementation in artifact.implementations.items():
-        if implementation["owner"] == "page":
-            page_widgets.append(
-                {"tag": tag, "path": implementation["path"].lstrip("/")}
-            )
+    page_widgets = [
+        {"tag": tag, "path": path}
+        for tag, path in execution.registry[MODULES].items()
+        if path.startswith("page/")
+    ]
 
     for path, resource in sorted(resources.items()):
         owner = "page" if path.startswith("/page/") else "layer"
@@ -390,13 +391,7 @@ def cmd_inspect(
             vocabulary = read_page_registry(page_dir)
             if vocabulary is None:
                 raise Refused("page has no layer; run `leaf page init` first")
-            artifact = capture_artifact(
-                page_dir,
-                document,
-                vocabulary.registry,
-                declaration_sources=vocabulary.declaration_sources,
-                widget_sources=vocabulary.widget_sources,
-            )
+            artifact = capture_artifact(page_dir, document, vocabulary.registry)
         report = inspect_artifact(artifact, revision)
         report["views"] = inspection_views(page_dir, artifact.digest)
         if compare_to is not None:

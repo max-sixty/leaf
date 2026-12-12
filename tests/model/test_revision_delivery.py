@@ -787,32 +787,20 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
     )
 
 
-def test_widget_aliases_forward_default_and_named_exports(tmp_path):
+def test_widget_aliases_forward_default_and_named_exports(page_dir):
     """Widget aliases re-export both named and default exports from the captured module."""
-    from leaf.source.revision_artifact import RevisionArtifact
+    from leaf.source.vocabulary import read_page_registry
 
-    artifact = RevisionArtifact(
-        html=b"<!doctype html><html><head></head><body></body></html>",
-        manifest=json.dumps(
-            {
-                "entries": [],
-                "implementations": {"lf-local": {"path": "/page/widgets/lf-local.js"}},
-                "declarations": {},
-                "executable": "sha256:test",
-            }
-        ).encode(),
-        resources={
-            "/page/widgets/lf-local.js": Resource(
-                b"export default function Widget() {}\n", "application/javascript"
-            )
-        },
-        page_dir=tmp_path,
-    )
-    res = delivered_resource(artifact, "/widgets/lf-local.js", ADDRESS)
+    widget = page_dir / "page/widgets/lf-options.js"
+    widget.parent.mkdir(parents=True)
+    widget.write_text("export default function Widget() {}\n")
+    registry = read_page_registry(page_dir).registry
+    artifact = capture_artifact(page_dir, SourceDocument(PAGE), registry)
+    res = delivered_resource(artifact, "/widgets/lf-options.js", ADDRESS)
     assert res is not None
     text = res.data.decode()
-    assert f'export * from "{ROOT}/page/widgets/lf-local.js";' in text
-    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-local.js";' in text
+    assert f'export * from "{ROOT}/page/widgets/lf-options.js";' in text
+    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-options.js";' in text
 
 
 def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
@@ -828,7 +816,9 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
         "</head><body><main><h1>Width</h1></main></body></html>"
     )
     doc = SourceDocument(html)
-    artifact = capture_artifact(tmp_path, doc, {})
+    artifact = capture_artifact(
+        tmp_path, doc, {"$layer": {"generation": "g", "packages": []}}
+    )
     assert "/runtime/lib/text-width.js" in artifact.entries
     assert "/runtime/lib/text-width.js" not in artifact.resources
 

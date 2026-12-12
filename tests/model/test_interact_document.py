@@ -320,7 +320,7 @@ def test_a_revision_captures_the_complete_dependency_graph(page_dir):
     assert artifact.resources["/page/inline.svg"].mime == "image/svg+xml"
     assert artifact.resources["/page/app.js"].mime == "application/javascript"
     assert artifact.registry == read_page_registry(page_dir).registry
-    assert artifact.implementations["lf-options"]["path"] == "/widgets/lf-options.js"
+    assert artifact.registry["$modules"]["lf-options"] == "widgets/lf-options.js"
     # The layer and the runtime are the delivering Leaf's, so the revision holds
     # neither, and a document runs with both.
     for supplied in ("/widgets/lf-options.js", "/vendor/plot.LICENSES.txt", "/leaf.js"):
@@ -542,7 +542,7 @@ def _replace_manifest(page_dir, revision):
         files_model.revision_path(page_dir, revision).with_suffix("") / "manifest.json"
     )
     manifest = json.loads(manifest_path.read_text())
-    manifest["implementations"] = {}
+    manifest["executable"] = "Replaced"
     files_model.replace_files(
         [(manifest_path, json.dumps(manifest, sort_keys=True).encode(), False)]
     )

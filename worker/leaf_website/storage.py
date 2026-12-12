@@ -78,7 +78,7 @@ from leaf.source.data import PUBLICATION
 from leaf.source.file_bindings import BINDINGS
 from leaf.source.page_inputs import source_readings
 from leaf.source.revision_artifact import read_revision
-from leaf.source.runtime_selection import executing, execution_identity
+from leaf.source.runtime_selection import executing
 from leaf_website import SITE_MANIFEST
 from leaf_website.server import (
     WebsitePageEndpoint,
@@ -414,11 +414,9 @@ async def _responses(
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
         # (below), never there.
-        artifact = snapshot.artifact(item)
-        served = assets_path(execution_identity(artifact)).lstrip("/")
-        for logical in set(executing(artifact).resources) | set(
-            artifact.widget_aliases
-        ):
+        artifact = executing(snapshot.artifact(item))
+        served = assets_path(artifact.identity).lstrip("/")
+        for logical in artifact.resources.keys() | artifact.widget_aliases.keys():
             if not logical.startswith(f"/{MEDIA_DIR}/"):
                 paths.add(f"{served}{logical}")
     paths.update(

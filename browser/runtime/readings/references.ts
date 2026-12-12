@@ -3,7 +3,7 @@
    module looks up (anchor-resolution.js, `elementNamed`); and find what a widget's seat
    drew from the widget's identity, whose scope names one drawing of a message where
    several stand. */
-import { isWidgetHost, MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { drawnFrom, isWidgetHost, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { closestAcross } from "../lib/shadow-tree.js";
 import { readAtom } from "../base/state-atom.js";
@@ -17,7 +17,6 @@ import {
   PAGE_OUTPUT_SCOPE,
   sourceKeysOf,
   type OutputScope,
-  type SourceElement,
 } from "../state/page-source.js";
 import { authoredScope, elementById, pageDocument, pageQueryAll } from "./passages.js";
 
@@ -67,7 +66,7 @@ export function widgetAround(
   node: Element,
 ): Pick<WidgetIdentity, "id" | "scope"> | null {
   const host = isWidgetHost(node) ? node : drawingWidget(node);
-  const source = (host as { lfSourceNode?: SourceElement } | null)?.lfSourceNode;
+  const source = host && drawnFrom(host);
   const id = source?.attrs.id;
   if (!host || !id) return null;
   const scope = source.scope ?? PAGE_OUTPUT_SCOPE;

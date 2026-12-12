@@ -9,7 +9,7 @@
    A widget's authored children stand inside the `[data-lf-authored]` container its own
    view drew, or directly in `<tag>` where the view places them without one. */
 import { composedParentNode } from "../lib/shadow-tree.js";
-import { AUTHORED, isWidgetHost } from "./ui-marks.js";
+import { AUTHORED, drawnFrom, isWidgetHost } from "./ui-marks.js";
 
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node: Node): Element | null {
@@ -25,11 +25,7 @@ const drawnBy = (container: Element, root: Element): boolean => {
   if (container.classList.contains("lf-ui")) return false;
   for (let at = container.parentElement; at && at !== root; at = at.parentElement) {
     if (at.classList.contains("lf-ui") || isWidgetHost(at)) return false;
-    if (
-      at.parentElement === root &&
-      !at.hasAttribute("data-lf-gen") &&
-      "lfSourceNode" in at
-    )
+    if (at.parentElement === root && !at.hasAttribute("data-lf-gen") && drawnFrom(at))
       return false;
   }
   return true;

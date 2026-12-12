@@ -126,8 +126,10 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** Canonical SourceElement this live element was drawn from (`readings/authored-tree.js`). */
-  lfSourceNode?: unknown;
+  /** The authored `SourceElement` this element was drawn from: every element
+   *  `drawSource` draws, a widget's `<tag>` among them (`readings/authored-tree.js`).
+   *  The runtime reads it through `drawnFrom` (`base/ui-marks.js`). */
+  lfSourceNode?: import("../runtime/state/page-source.js").SourceElement;
   /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
   lfWidgetHost?: boolean;
   cloneNode(deep?: boolean): Element;

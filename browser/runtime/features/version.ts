@@ -49,6 +49,7 @@ import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import { drawnFrom } from "../base/ui-marks.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
 import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import type { Scope } from "../dom/keyboard/bindings.js";
@@ -459,15 +460,14 @@ const comparisonLoad = Atom.fn((base: ComparisonBase, get) => {
 const comparing = (base: ComparisonBase | null) =>
   documentRuntime.registry.set(comparisonLoad, base ?? Atom.Interrupt);
 
-// The live elements this version's source drew (`drawNodes` / `drawSource` stamps
-// `.lfSourceNode` on every drawn authored element, a message's on one of Leaf's surfaces
-// among them).
+// The live elements this version's source drew (`drawnFrom`), a message's on one of
+// Leaf's surfaces among them.
 export function servedElements() {
   const served = new Set<Element>();
   const root = pageDocument();
   served.add(root);
   for (const node of root.querySelectorAll("*")) {
-    if (node.lfSourceNode && !leafSurface(node)) served.add(node);
+    if (drawnFrom(node) && !leafSurface(node)) served.add(node);
   }
   return served;
 }
@@ -644,7 +644,7 @@ bindComparisonSelection({
 });
 
 const underSource = (
-  node: SourceElement | undefined,
+  node: SourceElement | null,
   ancestor: SourceElement,
   parents: ReadonlyMap<SourceElement, SourceElement>,
   strict: boolean,
@@ -669,17 +669,11 @@ export function comparisonChanges(
       : owner;
   if (!src) return [];
   const parents = sourceParentsOf(readPageSourceIndex(get));
-  const hasNode = (el: Element) =>
-    underSource(el.lfSourceNode as SourceElement | undefined, src, parents, true);
+  const hasNode = (el: Element) => underSource(drawnFrom(el), src, parents, true);
   return changes.flatMap((change) => {
     if (!change.blocks.length) {
       const holder = gapHolder(change);
-      return underSource(
-        holder?.lfSourceNode as SourceElement | undefined,
-        src,
-        parents,
-        false,
-      )
+      return underSource(holder ? drawnFrom(holder) : null, src, parents, false)
         ? [change]
         : [];
     }

@@ -72,7 +72,7 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote } from "/runtime/base/ui-marks.js";
+import { authorWrote, drawnFrom } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
@@ -1007,6 +1007,75 @@ test("a widget whose module is still loading shows its authored words inert, and
   } finally {
     mountedTree.close();
     delete globalThis[Symbol.for("leaf.test.heldVerdict")];
+  }
+});
+
+// The passage walk and the page's Source facts meet at the association of each drawn
+// element with the Source it was drawn from (base/ui-marks.js, `drawnFrom`).
+test("each drawn element names the Source it was drawn from: a plain element, a widget's tag while its code loads, once drawn and once failed, and each drawing of a repeated Source", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldSource")] = { held: held.promise, Verdict };
+  const loading = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Verdict } = globalThis[Symbol.for("leaf.test.heldSource")];
+     await held;
+     export default Verdict;`,
+  );
+  const failing = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  const template = document.createElement("template");
+  template.innerHTML =
+    `<section id="plain-${tags}"><p>authored <em>words</em></p></section>` +
+    `<${loading} id="loading-${tags}"><p>held</p></${loading}>` +
+    `<${failing} id="failing-${tags}"><p>broken</p></${failing}>`;
+  const nodes = walkSource(template.content, { keyOf: (el) => el.id || freshKey() });
+  const [section, widget, broken] = nodes;
+  // The same Source drawn twice, as a message is in its card and in the panel.
+  const drawings = [document.createElement("div"), document.createElement("div")];
+  const quiet = (/** @type {Event} */ event) => event.stopPropagation();
+  const trees = drawings.map((host) => {
+    host.addEventListener("error", quiet);
+    document.body.append(host);
+    return mountTree(host, nodes);
+  });
+  const at = (/** @type {Element} */ host, /** @type {string} */ selector) =>
+    /** @type {Element} */ (host.querySelector(selector));
+  try {
+    await settled();
+    for (const host of drawings) {
+      const plain = at(host, `#plain-${tags}`);
+      assert.equal(drawnFrom(plain), section);
+      assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
+      // Words are drawn from no element of their own.
+      assert.equal(drawnFrom(at(plain, "p").firstChild), null);
+      const tag = at(host, loading);
+      assert.equal(tag.hasAttribute("inert"), true);
+      assert.equal(drawnFrom(tag), widget);
+      assert.equal(drawnFrom(at(host, `${failing}[data-lf-failed]`)), broken);
+    }
+    assert.notEqual(
+      at(drawings[0], `#plain-${tags}`),
+      at(drawings[1], `#plain-${tags}`),
+    );
+
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    for (const host of drawings) {
+      const tag = at(host, `${loading}[data-lf-rendered]`);
+      assert.equal(drawnFrom(tag), widget);
+      // What the widget's view draws comes from no Source of the page's.
+      assert.equal(drawnFrom(at(tag, "output")), null);
+    }
+  } finally {
+    for (const tree of trees) tree.close();
+    for (const host of drawings) {
+      host.removeEventListener("error", quiet);
+      host.remove();
+    }
+    delete globalThis[Symbol.for("leaf.test.heldSource")];
   }
 });
 

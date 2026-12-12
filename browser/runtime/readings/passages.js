@@ -141,6 +141,7 @@ import {
 } from "../lib/shadow-tree.js";
 import {
   AUTHORED,
+  drawnFrom,
   frameOf,
   GENERATED,
   generatedNode,
@@ -636,7 +637,7 @@ function enter(
 )                 {
   const marked = el.hasAttributes() && el.matches(MARKS);
   const host = inFrame && isWidgetHost(el);
-  const sourced = "lfSourceNode" in el;
+  const sourced = drawnFrom(el) !== null;
   const explicitOwn = marked && el.matches(OWN);
   const markedGen =
     (!explicitOwn && ctx.markedGen) || (marked && inFrame && el.matches(GENERATED));
@@ -661,7 +662,7 @@ function enter(
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
   // An outlet holding the author's nodes in a widget's generated box (`AUTHORED`) starts
   // the author's words again unless marked generated itself. Inside a mounted widget host,
-  // any descendant neither carrying `lfSourceNode` nor under `AUTHORED` is widget-drawn,
+  // any descendant neither drawn from Source (`drawnFrom`) nor under `AUTHORED` is widget-drawn,
   // matching `generatedOver` even when a widget omits `data-lf-gen`.
   const generated = markedGen || hostGen;
   const explicitGen = marked && el.matches(GEN);

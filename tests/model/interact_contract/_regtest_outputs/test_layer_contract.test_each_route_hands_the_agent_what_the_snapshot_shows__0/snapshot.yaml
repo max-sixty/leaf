@@ -238,8 +238,10 @@ Claude Code hook:
     attention: ""
 
 Codex queue:
-  codex queue --message: >-
-    leaf delivery read 22222222
+  codex queue --message: |-
+    ```xml
+    <leaf-delivery id="22222222" operation="delivery read" />
+    ```
   leaf delivery read 22222222:
     format: leaf-delivery/76
     id: '22222222'

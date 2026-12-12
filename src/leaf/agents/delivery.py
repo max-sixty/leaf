@@ -23,7 +23,7 @@ pointer deliveries without `--no-ack`) present `confirmed` with `acknowledge: nu
 while `leaf wait`, Codex inline hooks, and `leaf delivery read --no-ack` present
 `required` with `acknowledge` naming `leaf delivery ack`. Hooks hand over an inline delivery
 (`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
-pointer's read command. `inline_delivery` reads an inline delivery back from a
+pointer's XML block. `inline_delivery` reads an inline delivery back from a
 harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records

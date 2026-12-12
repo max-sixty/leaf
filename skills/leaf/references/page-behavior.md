@@ -65,7 +65,9 @@ properties (such as `.values`, `.instruction`, or `.renderFrame`), synthetic wid
 events, or `customElements.whenDefined`. Use ancestor Effect UI shares, declared `inputs`
 and `outputs`, or HTML attributes instead.
 
-Avoid depending on Leaf's `data-lf-*` attributes on page elements in page CSS or scripts.
+Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
+document. The others are Leaf's own and change without notice.
+
 See `page-layout.md`, "Space for changing text" for dynamic labels. A page widget showing
 obligations in its own layout reads them with `readObligations(get, regionId)` and issues
 `Navigate` from `update` (`extending-leaf.md`).

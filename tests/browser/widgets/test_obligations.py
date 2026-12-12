@@ -109,24 +109,6 @@ PICTURED_OBLIGATION = """
 """
 
 
-PLATE_PACKAGE = {
-    "lf-plate": {
-        "description": "A project package's picture, under a name the theme never sees.",
-        "attributes": {
-            "properties": {},
-            "required": ["id"],
-        },
-        "content": "markup",
-        "visual": "whole",
-    }
-}
-
-
-PLATED_OPTION = """
-      <lf-option id="plated-{side}" label="{title}">        <strong>{title}</strong> <lf-plate id="plated-{side}-picture"><p>{title} by week</p></lf-plate>
-      </lf-option>"""
-
-
 CAPTURED_OPTION = """
       <lf-option id="captured-{side}" label="{title}">        <strong>{title}</strong> <a href="{src}"><img id="captured-{side}-picture" src="{src}" alt="{title}"></a>
       </lf-option>"""
@@ -146,10 +128,6 @@ PICTURED_OBLIGATION_PAGE = leaf_page(
     + PICTURED_OBLIGATION.format(id="pictured", width="")
     + PICTURED_OBLIGATION.format(id="widened", width=' data-width="wide"')
     + PICTURED_OBLIGATION.format(id="across", width=' data-width="wide" across')
-    + '<lf-group id="plated" label="Which latency?"><h3 id="plated-h">Which latency?</h3><lf-options id="plated-choice">'
-    + PLATED_OPTION.format(side="yes", title="Backend")
-    + PLATED_OPTION.format(side="no", title="Frontend")
-    + "</lf-options></lf-group>"
     + '<lf-group id="captured" label="Which panel?"><h3 id="captured-h">Which panel?</h3><lf-options id="captured-choice">'
     + CAPTURED_OPTION.format(side="yes", title="Both lines", src=SHOT_SRC["before"])
     + CAPTURED_OPTION.format(side="no", title="One line", src=SHOT_SRC["after"])
@@ -165,28 +143,22 @@ PICTURED_OBLIGATION_PAGE = leaf_page(
 )
 
 
-def test_options_holding_pictures_stand_apart(browser, serve):
-    """Joined into one control, a hairline would be the only boundary between one option's
-    picture and the next option's title, so a live group whose options hold a picture
-    draws them as standalone cards a gap apart, each framed, bare rows and the add field
-    as well as titled cards, while a group of words stays one control with hairlines
-    between its cells. A
-    picture is a drawing, a capture or a widget whose entry declares it draws one
-    (`visual`), wrapped in the link that opens it or not.
+def test_titled_options_stand_apart_and_bare_ones_join(browser, serve):
+    """A live group of titled options draws them as standalone cards a gap apart, each
+    framed and the add field too, whatever the cards hold: a drawing, a capture or
+    words alone. A group of bare labels stays one control with
+    hairlines between its cells, even where an option holds a picture.
 
     The cards read down unless the author asks for `across`, so each picture stands at
     the size its author gave it, in the reading column or a group given `data-width`;
     laid across, the cards keep the same gap between them."""
     media = {SHOT_SRC[name]: data for name, data in SHOTS.items()}
-    page = open_page(
-        browser,
-        serve(PICTURED_OBLIGATION_PAGE, layer_registry=PLATE_PACKAGE, media=media),
-    )
+    page = open_page(browser, serve(PICTURED_OBLIGATION_PAGE, media=media))
     resized(page, 1440, 900)
     page.wait_for_function("[...document.images].every((i) => i.complete)")
     at = page.evaluate(
         """() => Object.fromEntries(
-          ['pictured', 'widened', 'across', 'plated', 'captured', 'rowed', 'worded'].map((id) => {
+          ['pictured', 'widened', 'across', 'captured', 'rowed', 'worded'].map((id) => {
             const el = (s) => document.getElementById(`${id}-${s}`);
             const edge = (node) => parseFloat(getComputedStyle(node).borderTopWidth);
             const [yes, no] = ['yes', 'no'].map((s) => el(s).getBoundingClientRect());
@@ -204,13 +176,12 @@ def test_options_holding_pictures_stand_apart(browser, serve):
             }];
           }))"""
     )
-    pictured = ("pictured", "widened", "across", "plated", "captured", "rowed")
-    for id in pictured:
+    for id in ("pictured", "widened", "across", "captured", "worded"):
         assert at[id]["edges"] == {"group": 0, "options": [1, 1], "add": 1}, (id, at)
         assert at[id]["gap"] == at[id]["spacing"], (id, at)
-    assert at["worded"]["edges"] == {"group": 1, "options": [0, 0], "add": 0}, at
-    assert at["worded"]["gap"] == 1, at
-    for id in ("pictured", "widened", "plated", "captured", "rowed", "worded"):
+    assert at["rowed"]["edges"] == {"group": 1, "options": [0, 0], "add": 0}, at
+    assert at["rowed"]["gap"] == 1, at
+    for id in ("pictured", "widened", "captured", "rowed", "worded"):
         assert at[id]["tops"][0] < at[id]["tops"][1], (id, at)
         assert at[id]["lefts"][0] == at[id]["lefts"][1], (id, at)
     assert at["across"]["tops"][0] == at["across"]["tops"][1], at
@@ -218,15 +189,15 @@ def test_options_holding_pictures_stand_apart(browser, serve):
         assert at[id]["pictures"] == [480, 480], at
     assert at["captured"]["pictures"] == [600, 600], at
     # Apart or joined changes only the frame: a pick fills and rings a card as it does
-    # a cell, so it reads among pictures as plainly as among words.
-    for id in ("pictured", "worded"):
-        page.locator(f"#{id}-yes strong").click()
+    # a cell.
+    for id in ("pictured", "rowed"):
+        page.locator(f"#{id}-yes").click(position={"x": 60, "y": 12})
         expect(page.locator(f"#{id}-yes")).to_have_attribute("selected", "")
     page.mouse.move(0, 0)
     face = """el => { const s = getComputedStyle(el);
                       return [s.backgroundColor, s.boxShadow]; }"""
     picked = page.locator("#pictured-yes").evaluate(face)
-    assert picked == page.locator("#worded-yes").evaluate(face), picked
+    assert picked == page.locator("#rowed-yes").evaluate(face), picked
     assert picked != page.locator("#pictured-no").evaluate(face), picked
 
 
@@ -399,9 +370,10 @@ def test_options_laid_across_fill_the_wide_measure_they_ask_for(browser, serve):
     assert at["list"] > 720, at
     assert at["obligation"] >= at["list"], at
     assert len(set(at["tops"])) == 1, at
-    # The group's frame takes 2px of its width, and each hairline between cards 1px.
-    hairlines = len(at["widths"]) - 1
-    assert abs(sum(at["widths"]) - (at["list"] - 2 - hairlines)) <= 2, at
+    # The cards stand apart, so the row runs from the first card's start to the last
+    # card's end, gaps included.
+    span = at["lefts"][-1] + at["widths"][-1] - at["lefts"][0]
+    assert abs(span - at["list"]) <= 2, at
 
 
 def test_ideas_shortlist_survives_revision_and_can_reopen(browser, serve):

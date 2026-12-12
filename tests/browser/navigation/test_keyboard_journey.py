@@ -694,7 +694,7 @@ def test_escape_in_a_page_search_box_takes_one_step_a_press(request, serve, engi
     assert (was["on"], was["words"]) == ("find", "")
     # The browser cleared the box on the user's Escape, which the words watch reads as
     # words gone under a key that typed.
-    consume_browser_errors(page, "typed words left the screen")
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "words"})
     was = escape(page, was)
     assert (was["on"], was["words"]) == ("page", "")
     assert commands(page) == [["navigation.release", None]]

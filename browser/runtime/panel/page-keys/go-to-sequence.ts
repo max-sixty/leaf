@@ -93,7 +93,6 @@ import { Atom, Equal } from "/vendor/effect-ui.js";
 import {
   advertisesKeys,
   nativePress,
-  quickShortcutsAtom,
   spell,
   spokenBinding,
   word,
@@ -104,7 +103,6 @@ import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { rowsNow, runRow } from "../../dom/keyboard/unported-keys.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
@@ -1248,10 +1246,10 @@ export function createGoToSequence({
     bounceMiss([...sequenceKeys(readAtom), key]);
   }
 
-  // The sequence rests where a letter would be a word, once focus enters a box; where
-  // the page's printed keys are turned off; and where the document loses the keyboard.
-  // A chrome placement handing the user straight back to the node it moved moves no
-  // one, so it publishes nothing to rest it (dom/focus.js, `onCurrentLocation`).
+  // The sequence rests where a letter would be a word, once focus enters a box, and
+  // where the document loses the keyboard. A chrome placement handing the user straight
+  // back to the node it moved moves no one, so it publishes nothing to rest it
+  // (dom/focus.js, `onCurrentLocation`).
   function mountGoToSequence() {
     hints.mount();
     onCurrentLocation(() => {
@@ -1259,9 +1257,6 @@ export function createGoToSequence({
     });
     onDocumentKeyboardFocus((held) => {
       if (!held && armed.peek()) setGoToSequence(false);
-    });
-    documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
-      if (!on && armed.peek()) setGoToSequence(false);
     });
   }
 

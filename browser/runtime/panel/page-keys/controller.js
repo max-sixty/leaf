@@ -147,14 +147,14 @@ export function mountKeyboard({
     if (ev.type !== "keydown") return;
     press(ev);
   });
-  // Go-to rests itself as focus moves into a box or the page's printed keys go
-  // (go-to-sequence.ts, `mountGoToSequence`). Reactions rest here: focus entering a box,
-  // or a control that claims Escape, disarms them, since a chip left blooming would
-  // promise a cancel the control would consume. A chrome placement handing the user
-  // straight back to the node it moved moves no one, so it publishes nothing to disarm
-  // (dom/focus.js, `onCurrentLocation`).
+  // Turning the page's printed keys off rests both. Go-to rests itself as focus moves
+  // into a box (go-to-sequence.ts, `mountGoToSequence`). Reactions rest here: focus
+  // entering a box, or a control that claims Escape, disarms them, since a chip left
+  // blooming would promise a cancel the control would consume. A chrome placement
+  // handing the user straight back to the node it moved moves no one, so it publishes
+  // nothing to disarm (dom/focus.js, `onCurrentLocation`).
   documentRuntime.registry.subscribe(quickShortcutsAtom, (on) => {
-    if (!on) setReact(false);
+    if (!on) disarm();
   });
   onCurrentLocation(() => {
     const active = focused(readAtom);

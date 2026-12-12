@@ -590,25 +590,24 @@ export function createQuoteIndex                      (host                   ) 
     // By the element each reading is of (`pieceKey`).
     pieces: new Map                        (),
   };
-  // The kept quotes, spelled once for every change's search (`lands`), and the widest
-  // of them, which is as far as a copy over a change can reach past it.
-  let kept
-
-
-
-
-
-           = null;
-  const keptQuotes = () => {
-    if (kept) return kept;
-    const entries = [...index.quotes].flatMap((quote) => quoteEntry(quote) ?? []);
-    return (kept = {
+  // The kept quotes, spelled for every change's search (`lands`), the widest of them,
+  // which is as far as a copy over a change can reach past it, and an automaton over
+  // their spellings and one over each read backwards, which tells what ends a quote
+  // (`crosses`): made as the quotes the index keeps change (`trackQuotes`), so a change
+  // to the page builds none of them.
+  const spelledQuotes = (quotes                  ) => {
+    const entries = [...quotes].flatMap((quote) => quoteEntry(quote) ?? []);
+    const backwards = entries.map(
+      (entry) => [entry.spelling.split("").reverse().join(""), entry]         ,
+    );
+    return {
       entries,
       widest: widestOf(entries),
-      automaton: null,
-      backwards: null,
-    });
+      automaton: quotesAutomaton(entries),
+      backwards: automatonOf(backwards),
+    };
   };
+  let kept = spelledQuotes([]);
   // Each text node a piece's copies of a kept quote stand in, or the words a resolution
   // read beside one (`near`), with the pieces and the quotes: made from the pieces as
   // first asked, and made again once a carry moves them or a resolution reads further.
@@ -752,8 +751,11 @@ export function createQuoteIndex                      (host                   ) 
   // Keep the index for these quotes, each quote anchor placement's threads name: a quote it
   // names no longer is let go, and a reading none of those left was asked of with it.
   function trackQuotes(quotes                  ) {
-    index.quotes = new Set(quotes);
-    kept = null;
+    const next = new Set(quotes);
+    if (next.size === index.quotes.size && [...next].every((q) => index.quotes.has(q)))
+      return;
+    index.quotes = next;
+    kept = spelledQuotes(next);
     held = null;
     for (const [key, piece] of index.pieces) {
       for (const quote of piece.entries.keys())
@@ -773,7 +775,7 @@ export function createQuoteIndex                      (host                   ) 
   // read (`crosses`), what stands around that is asked in turn, and where only the
   // piece itself is left, it is touched without a reading of it here.
   function lands(node      , key         , nodes                 ) {
-    const quotes = keptQuotes();
+    const quotes = kept;
     for (const { reading, from, to } of host.around(node, key)) {
       const { raw, segments } = reading;
       const first = firstPassing(segments, (s) => s.rawStart >= from);
@@ -798,7 +800,7 @@ export function createQuoteIndex                      (host                   ) 
         (_, copy) => {
           over ||= copy.to > from;
         },
-        () => (quotes.automaton ??= quotesAutomaton(quotes.entries)),
+        () => quotes.automaton,
       );
       if (over) return true;
       if (!crosses(raw, from, to)) return false;
@@ -810,25 +812,16 @@ export function createQuoteIndex                      (host                   ) 
   // what changed ends, or the letters it starts with end one, past where what changed
   // starts. A quote reads in letters alone here, whatever parts them.
   function crosses(raw        , from        , to        ) {
-    const quotes = keptQuotes();
+    const quotes = kept;
     const { spelling } = spell(raw, 0, raw.length);
     const length = spelling.length;
     const reach = Math.min(length, quotes.widest);
-    const ending = endDepth(
-      (quotes.automaton ??= quotesAutomaton(quotes.entries)),
-      reach,
-      (t) => spelling.charCodeAt(length - reach + t),
+    const ending = endDepth(quotes.automaton, reach, (t) =>
+      spelling.charCodeAt(length - reach + t),
     );
     if (ending > 0 && length - ending <= lettersTo(raw, to)) return true;
-    const starting = endDepth(
-      (quotes.backwards ??= automatonOf(
-        quotes.entries.map((entry) => [
-          entry.spelling.split("").reverse().join(""),
-          entry,
-        ]),
-      )),
-      reach,
-      (t) => spelling.charCodeAt(reach - 1 - t),
+    const starting = endDepth(quotes.backwards, reach, (t) =>
+      spelling.charCodeAt(reach - 1 - t),
     );
     return starting > 0 && starting >= lettersTo(raw, from);
   }

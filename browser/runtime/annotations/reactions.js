@@ -61,7 +61,6 @@ import { sameSegments, targetSegments } from "../readings/resolved-target.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { claimsEsc } from "../dom/keyboard/scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -463,7 +462,6 @@ export function createReactionController({
     }
     if (on === reactArmed.peek() && (surface === reactSurface.peek() || !surface))
       return;
-    if (on && claimsEsc(readAtom, focused(readAtom))) return;
     // Closing hides the palette synchronously. Capture its focused control first: a
     // reply's list hands focus back to its opener as it closes, and the margin's goes
     // with its contribution, after which the browser reports where focus went rather

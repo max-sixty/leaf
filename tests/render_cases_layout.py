@@ -1356,7 +1356,11 @@ AXE_TARGET = """(selector) => {
 # colour or image, border, shadow, or replaced content. Axe finds what stands over words
 # by geometry and ignores pointer-events, so such a box hides words from it that no
 # reader loses. A painted box over words, as a scroller's edge fade or a margin pin is,
-# covers them for the reader too, where the layer's own rules put it.
+# covers them for the reader too, where the layer's own rules put it. Axe also reads a
+# box's whole extent, where an ancestor's overflow clip leaves the reader only part of it:
+# a shortened line's inline words run on past its ellipsis, under the words beside it.
+# Such a box stands over only the words its visible part reaches; words it reaches only
+# in axe's geometry go unmeasured, as any word beside an ellipsis can.
 UNDER_EMPTY_BOXES = r"""(el) => {
   const paints = (box) => {
     if (/^(img|svg|canvas|video|iframe|object|embed)$/i.test(box.localName)) return true;
@@ -1368,10 +1372,24 @@ UNDER_EMPTY_BOXES = r"""(el) => {
         parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none'
         && seen(s[`border${side}Color`]));
   };
+  const words = el.getBoundingClientRect();
+  const reaches = (box) => {
+    let { left, top, right, bottom } = box.getBoundingClientRect();
+    for (let up = box.parentElement ?? box.getRootNode().host; up;
+         up = up.parentElement ?? up.getRootNode().host) {
+      const s = getComputedStyle(up);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      const clip = up.getBoundingClientRect();
+      if (s.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)];
+      if (s.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+    }
+    return Math.max(left, words.left) < Math.min(right, words.right)
+      && Math.max(top, words.top) < Math.min(bottom, words.bottom);
+  };
   axe.setup();
   try {
     const over = axe.commons.dom.getTextElementStack(el).flatMap((stack) =>
-      stack.slice(0, stack.indexOf(el)).filter((box) => !box.contains(el)));
+      stack.slice(0, stack.indexOf(el)).filter((box) => !box.contains(el) && reaches(box)));
     return over.length > 0 && !over.some(paints);
   } finally {
     axe.teardown();

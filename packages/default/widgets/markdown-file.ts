@@ -41,18 +41,11 @@ export function markdownFileFragment(
   parsed.innerHTML = tokens.some(holdsHtml)
     ? DOMPurify.sanitize(markup, { ALLOW_DATA_ATTR: false })
     : markup;
-  for (const link of parsed.content.querySelectorAll("a[href]")) {
-    const children: (string | { readonly tag: string })[] = [];
-    for (const node of link.childNodes) {
-      if (node.nodeType === Node.TEXT_NODE) children.push(node.textContent ?? "");
-      else if (node.nodeType === Node.ELEMENT_NODE)
-        children.push({ tag: (node as Element).localName });
-    }
+  for (const link of parsed.content.querySelectorAll("a[href]"))
     for (const [name, value] of Object.entries(
-      links.link?.(link.getAttribute("href") as string, children) ?? {},
+      links.link?.(link.getAttribute("href") as string) ?? {},
     ))
       link.setAttribute(name, value);
-  }
   // An image of an HTML `<picture>` stays its own, since its sources choose among
   // themselves only while it stands in the `<picture>`.
   const picture = links.picture;

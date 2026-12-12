@@ -13,9 +13,10 @@
  * and inline images diff atomically so formulas stay whole for Temml and replaced
  * images show both old and new versions. A block the diff keeps is the text's own
  * Source, without ids, which would repeat across the two sides and the page's own. A
- * block it rebuilds keeps the attributes of its later version, and each element it
- * rebuilds reuses its reading's key (`markdownSource`), so an element keeps its node,
- * and its focus, while each new reading matches it. */
+ * block, row, cell or inline element it rebuilds keeps everything else the text's
+ * element carries (`rebuilt`), a matched one its later version's, and each reuses its
+ * reading's key (`markdownSource`), so an element keeps its node, and its focus, while
+ * each new reading matches it. */
 
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import {
@@ -46,12 +47,6 @@ import {
 
 
 
-
-
-
-
-/** An inline element words stand in: its tag, the attributes a rebuilt copy keeps, and
- * its key. */
 
 
 
@@ -87,29 +82,19 @@ const INLINE_LEAF_BLOCKS = new Set([
   "summary",
   "th",
   "td",
+  "caption",
   "figcaption",
   "dt",
   "dd",
 ]);
 
-const PROSE_SENTENCE_BLOCKS = new Set(["p", "li", "dd", "figcaption"]);
+const PROSE_SENTENCE_BLOCKS = new Set(["p", "li", "dd", "caption", "figcaption"]);
 
-const PRESERVED_INLINE_ATTRS = [
-  "href",
-  "title",
-  "target",
-  "rel",
-  "src",
-  "alt",
-  "class",
-  "type",
-  "checked",
-  "disabled",
-]         ;
+/** The parts of a table HTML calls row groups, which hold its rows. */
+const ROW_GROUPS = new Set(["thead", "tbody", "tfoot"]);
 
+/** The attributes of an inline element whose change the diff marks. */
 const MEANINGFUL_INLINE_ATTRS = ["href", "title", "src", "alt", "checked"]         ;
-
-const CELL_ATTRS = ["align", "style", "colspan", "rowspan"]         ;
 
 const OBJECT_REPLACEMENT = "\uFFFC";
 const SENTINEL_BASE = 0xe000;
@@ -139,14 +124,6 @@ function normText(node            )         {
 
 function isMathCode(node               )          {
   return node.tag === "code" && hasClass(node, "language-math");
-}
-
-function inlineImage(node               )                       {
-  if (node.tag === "img") return node;
-  const [only, ...rest] = elementsOf(node);
-  if (node.tag === "button" && only?.tag === "img" && !rest.length && !normText(node))
-    return only;
-  return null;
 }
 
 /** Whether a code block is a display formula, its `<code>` one of `language-math`. A
@@ -218,10 +195,23 @@ function bareAttrs(node               )        {
 const bareChildren = (node               ) =>
   node.children.map((child) => (typeof child === "string" ? child : bare(child)));
 
-const rebuilt = (from               , children                       ) => ({
+/** `from` drawn again around other children, all else it carries kept but its ids. */
+const rebuilt = (
+  from               ,
+  children                       ,
+)                => ({
   ...from,
   attrs: bareAttrs(from),
   children,
+});
+
+/** The element with a class of the diff's beside its own. */
+const marked = (node               , name        )                => ({
+  ...node,
+  attrs: {
+    ...node.attrs,
+    class: node.attrs.class ? `${node.attrs.class} ${name}` : name,
+  },
 });
 
 /** Whether two nodes draw the same: runs of whitespace in prose read as one space, as
@@ -264,7 +254,7 @@ function sameBlock(before               , after               )          {
   return sameNode(before, after);
 }
 
-function inlineStyleKey(stack                        )         {
+function inlineStyleKey(stack                          )         {
   return stack
     .map((frame) => {
       const attrs = MEANINGFUL_INLINE_ATTRS.filter((name) =>
@@ -291,7 +281,7 @@ function atomicKey(node               )         {
 
 function flattenInlineNodes(nodes                       )               {
   const atoms               = [];
-  const walk = (node            , stack                        ) => {
+  const walk = (node            , stack                          ) => {
     if (typeof node === "string") {
       // Collapse Markdown soft line wraps and runs of spaces as HTML layout does.
       const text = node.replace(/\s+/g, " ");
@@ -308,23 +298,20 @@ function flattenInlineNodes(nodes                       )               {
       });
       return;
     }
-    const image = inlineImage(node);
+    const image = node.tag === "img";
     if (image || node.tag === "br" || node.tag === "input" || node.tag === "wbr") {
       const stackKey = inlineStyleKey(stack);
-      const atomKey = atomicKey(image ?? node);
+      const atomKey = atomicKey(node);
       atoms.push({
         text: node.tag === "br" ? "\n" : OBJECT_REPLACEMENT,
         node,
-        ...(image ? { sentinelKey: `img:${image.attrs.src ?? ""}` } : {}),
+        ...(image ? { sentinelKey: `img:${node.attrs.src ?? ""}` } : {}),
         stack,
         key: stackKey ? `${stackKey}>${atomKey}` : atomKey,
       });
       return;
     }
-    const attrs                         = {};
-    for (const name of PRESERVED_INLINE_ATTRS)
-      if (Object.hasOwn(node.attrs, name)) attrs[name] = node.attrs[name] ;
-    const inner = [...stack, { tag: node.tag, attrs, key: node.key }];
+    const inner = [...stack, node];
     for (const child of node.children) walk(child, inner);
   };
   for (const node of nodes) walk(node, []);
@@ -359,14 +346,11 @@ function sliceAtoms(
 }
 
 function isMediaOnly(pieces                       )          {
-  return (
-    pieces.length > 0 &&
-    pieces.every((atom) => atom.node !== undefined && inlineImage(atom.node) !== null)
-  );
+  return pieces.length > 0 && pieces.every((atom) => atom.node?.tag === "img");
 }
 
-/** The nodes for `pieces`, each run of one formatting stack inside that stack rebuilt,
- * keyed by `keyFor`. */
+/** The nodes for `pieces`, each run directly inside one element in that element and
+ * those around it rebuilt, keyed by `keyFor`. */
 function styledAtoms(
   pieces                       ,
   keyFor                         ,
@@ -375,9 +359,9 @@ function styledAtoms(
   const out               = [];
   let index = 0;
   while (index < pieces.length) {
-    const { stack, key } = pieces[index] ;
+    const { stack } = pieces[index] ;
     const group               = [];
-    while (index < pieces.length && pieces[index] .key === key) {
+    while (index < pieces.length && pieces[index] .stack === stack) {
       group.push(pieces[index] );
       index++;
     }
@@ -385,8 +369,8 @@ function styledAtoms(
       atom.node ? bare(atom.node) : atom.text,
     );
     for (let s = stack.length - 1; s >= 0; s--) {
-      const frame = stack[s] ;
-      inner = [element(frame.tag, keyFor(frame.key), frame.attrs, inner)];
+      const around = stack[s] ;
+      inner = [{ ...rebuilt(around, inner), key: keyFor(around.key) }];
     }
     if (attrChanged) {
       const className = isMediaOnly(pieces)
@@ -563,52 +547,33 @@ function diffPre(before               , after               )                 {
   return {
     changed: true,
     node: {
-      ...element("pre", after.key, { class: "lf-prose-diff-pre" }, []),
+      ...marked(rebuilt(after, []), "lf-prose-diff-pre"),
       markup: `<code>${lines}</code>`,
     },
   };
 }
 
-const cellAttrs = (cell               )                         => {
-  const attrs                         = {};
-  for (const name of CELL_ATTRS)
-    if (Object.hasOwn(cell.attrs, name)) attrs[name] = cell.attrs[name] ;
-  return attrs;
-};
+/** A cell of one text, its words marked. */
+const wordsMarked = (cell               , kind               ) =>
+  rebuilt(cell, [element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell))]);
 
 /** A cell only one text holds, marked whole. */
 const wholeCell = (cell               , kind               ) =>
-  element(
-    cell.tag,
-    cell.key,
-    {
-      ...cellAttrs(cell),
-      class: kind === "del" ? "lf-prose-diff-cell-del" : "lf-prose-diff-cell-ins",
-    },
-    [element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell))],
-  );
+  marked(wordsMarked(cell, kind), `lf-prose-diff-cell-${kind}`);
 
 /** A row only one text holds, each cell's words marked. */
-function wrapTableRow(row               , kind               )                {
-  return element(
-    "tr",
-    row.key,
-    { class: kind === "del" ? "lf-prose-diff-row-del" : "lf-prose-diff-row-ins" },
-    elementsOf(row).map((cell) =>
-      element(cell.tag, cell.key, cellAttrs(cell), [
-        element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell)),
-      ]),
+const wrapTableRow = (row               , kind               ) =>
+  marked(
+    rebuilt(
+      row,
+      elementsOf(row).map((cell) => wordsMarked(cell, kind)),
     ),
+    `lf-prose-diff-row-${kind}`,
   );
-}
 
-function diffTable(before               , after               )                 {
-  let tableChanged = false;
-
-  const sectionOf = (table               , name        ) =>
-    elementsOf(table).find((child) => child.tag === name);
-  const rowsOf = (section                           ) =>
-    section ? elementsOf(section).filter((child) => child.tag === "tr") : [];
+/** Two row groups, their rows matched by the words of each one's first cell. */
+function diffRowGroup(before               , after               )                 {
+  let groupChanged = false;
 
   const diffRowPair = (bTr               , aTr               )                => {
     const bCells = elementsOf(bTr);
@@ -618,20 +583,19 @@ function diffTable(before               , after               )                 
         aTr,
         aCells.map((aCell, i) => {
           const bCell = bCells[i] ;
-          if (sameNode(bCell, aCell))
-            return element(aCell.tag, aCell.key, cellAttrs(aCell), bareChildren(aCell));
+          if (sameNode(bCell, aCell)) return bare(aCell);
           const { children, changed } = diffInlineNodes(
             bCell.children,
             aCell.children,
             false,
           );
-          if (changed) tableChanged = true;
-          return element(aCell.tag, aCell.key, cellAttrs(aCell), children);
+          if (changed) groupChanged = true;
+          return rebuilt(aCell, children);
         }),
       );
     }
 
-    tableChanged = true;
+    groupChanged = true;
     const changes = diffArrays(bCells.map(normText), aCells.map(normText), {
       maxEditLength: MAX_EDIT_LENGTH,
     });
@@ -652,10 +616,8 @@ function diffTable(before               , after               )                 
           const bCell = bCells[bi++] ;
           const aCell = aCells[ai++] ;
           cells.push(
-            element(
-              aCell.tag,
-              aCell.key,
-              cellAttrs(aCell),
+            rebuilt(
+              aCell,
               diffInlineNodes(bCell.children, aCell.children, false).children,
             ),
           );
@@ -665,72 +627,86 @@ function diffTable(before               , after               )                 
     return rebuilt(aTr, cells);
   };
 
-  const diffSection = (name                   )                       => {
-    const bSection = sectionOf(before, name);
-    const aSection = sectionOf(after, name);
-    const bRows = rowsOf(bSection);
-    const aRows = rowsOf(aSection);
-    if (!bRows.length && !aRows.length) return null;
-    const section = (rows                 ) =>
-      element(name, aSection?.key ?? bSection?.key ?? name, {}, rows);
-    const rowKey = (row               ) => normText(elementsOf(row)[0] ?? row);
-    const changes = diffArrays(bRows.map(rowKey), aRows.map(rowKey), {
-      maxEditLength: MAX_EDIT_LENGTH,
-    });
-    if (!changes) {
-      tableChanged = true;
-      return section([
+  const bRows = elementsOf(before);
+  const aRows = elementsOf(after);
+  const rowKey = (row               ) => normText(elementsOf(row)[0] ?? row);
+  const changes = diffArrays(bRows.map(rowKey), aRows.map(rowKey), {
+    maxEditLength: MAX_EDIT_LENGTH,
+  });
+  if (!changes) {
+    return {
+      changed: true,
+      node: rebuilt(after, [
         ...bRows.map((row) => wrapTableRow(row, "del")),
         ...aRows.map((row) => wrapTableRow(row, "ins")),
-      ]);
-    }
+      ]),
+    };
+  }
 
-    const rows                  = [];
-    let bi = 0;
-    let ai = 0;
-    for (let c = 0; c < changes.length; c++) {
-      const change = changes[c] ;
-      const next = changes[c + 1];
-      if (!change.added && !change.removed) {
-        for (let k = 0; k < change.value.length; k++) {
-          rows.push(diffRowPair(bRows[bi++] , aRows[ai++] ));
-        }
-      } else if (change.removed && next?.added) {
-        c++;
-        const bSlice = bRows.slice(bi, bi + change.value.length);
-        const aSlice = aRows.slice(ai, ai + next.value.length);
-        bi += change.value.length;
-        ai += next.value.length;
-        const paired = Math.min(bSlice.length, aSlice.length);
-        for (let k = 0; k < paired; k++) {
-          rows.push(diffRowPair(bSlice[k] , aSlice[k] ));
-        }
-        for (let k = paired; k < bSlice.length; k++) {
-          tableChanged = true;
-          rows.push(wrapTableRow(bSlice[k] , "del"));
-        }
-        for (let k = paired; k < aSlice.length; k++) {
-          tableChanged = true;
-          rows.push(wrapTableRow(aSlice[k] , "ins"));
-        }
-      } else {
-        tableChanged = true;
-        for (let k = 0; k < change.value.length; k++) {
-          rows.push(
-            change.removed
-              ? wrapTableRow(bRows[bi++] , "del")
-              : wrapTableRow(aRows[ai++] , "ins"),
-          );
-        }
+  const rows                  = [];
+  let bi = 0;
+  let ai = 0;
+  for (let c = 0; c < changes.length; c++) {
+    const change = changes[c] ;
+    const next = changes[c + 1];
+    if (!change.added && !change.removed) {
+      for (let k = 0; k < change.value.length; k++) {
+        rows.push(diffRowPair(bRows[bi++] , aRows[ai++] ));
+      }
+    } else if (change.removed && next?.added) {
+      c++;
+      const bSlice = bRows.slice(bi, bi + change.value.length);
+      const aSlice = aRows.slice(ai, ai + next.value.length);
+      bi += change.value.length;
+      ai += next.value.length;
+      const paired = Math.min(bSlice.length, aSlice.length);
+      for (let k = 0; k < paired; k++) {
+        rows.push(diffRowPair(bSlice[k] , aSlice[k] ));
+      }
+      for (let k = paired; k < bSlice.length; k++) {
+        groupChanged = true;
+        rows.push(wrapTableRow(bSlice[k] , "del"));
+      }
+      for (let k = paired; k < aSlice.length; k++) {
+        groupChanged = true;
+        rows.push(wrapTableRow(aSlice[k] , "ins"));
+      }
+    } else {
+      groupChanged = true;
+      for (let k = 0; k < change.value.length; k++) {
+        rows.push(
+          change.removed
+            ? wrapTableRow(bRows[bi++] , "del")
+            : wrapTableRow(aRows[ai++] , "ins"),
+        );
       }
     }
-    return section(rows);
-  };
+  }
+  return { changed: groupChanged, node: rebuilt(after, rows) };
+}
 
-  const sections = [diffSection("thead"), diffSection("tbody")].filter(
-    (section)                           => section !== null,
+/** Two tables, each kind of part matched with the other table's of its kind, in the
+ * order the tables hold them. The columns draw no words, so like the table's attributes
+ * they are the later table's. */
+function diffTable(before               , after               )                 {
+  const kindsIn = (table               ) => elementsOf(table).map((part) => part.tag);
+  const kinds = new Set(
+    diffArrays(kindsIn(before), kindsIn(after)).flatMap((run) => run.value),
   );
-  return { changed: tableChanged, node: rebuilt(after, sections) };
+  const parts = [...kinds].flatMap((kind) => {
+    const held = (table               ) =>
+      elementsOf(table).filter((part) => part.tag === kind);
+    return kind === "colgroup"
+      ? held(after).map((columns) => ({ changed: false, node: bare(columns) }))
+      : diffBlockList(held(before), held(after));
+  });
+  return {
+    changed: parts.some((part) => part.changed),
+    node: rebuilt(
+      after,
+      parts.map((part) => part.node),
+    ),
+  };
 }
 
 const BLOCK_TAGS = new Set([
@@ -778,9 +754,18 @@ function diffLi(before               , after               )                 {
 /** Mark a block only one text holds. The `del` or `ins` element is itself the block
  * box, as HTML allows around flow content: an inline one around a paragraph or table
  * would split into an empty marked line above it and another below. A list holds only
- * items, so a whole item keeps its `li` and the box goes inside it. */
+ * items, and a table its own parts, so a whole item or caption keeps its element and the
+ * box goes inside it, and a whole row group is marked row by row. */
 function wrapWholeBlock(block               , kind               )                 {
   const node = bare(block);
+  if (ROW_GROUPS.has(node.tag))
+    return {
+      changed: true,
+      node: {
+        ...node,
+        children: elementsOf(node).map((row) => wrapTableRow(row, kind)),
+      },
+    };
   const box = (children                       ) =>
     element(
       kind,
@@ -790,7 +775,10 @@ function wrapWholeBlock(block               , kind               )              
     );
   return {
     changed: true,
-    node: node.tag === "li" ? { ...node, children: [box(node.children)] } : box([node]),
+    node:
+      node.tag === "li" || node.tag === "caption"
+        ? { ...node, children: [box(node.children)] }
+        : box([node]),
   };
 }
 
@@ -811,6 +799,7 @@ function diffBlockPair(before               , after               )             
   if (sameBlock(before, after)) return { changed: false, node: bare(after) };
   const tag = after.tag;
   if (tag === "table") return diffTable(before, after);
+  if (ROW_GROUPS.has(tag)) return diffRowGroup(before, after);
   if (tag === "pre") return diffPre(before, after);
   if (tag === "li") return diffLi(before, after);
   if (INLINE_LEAF_BLOCKS.has(tag)) {
@@ -863,7 +852,13 @@ function blockFingerprint(block               )         {
 }
 
 function isContainerTag(tag        )          {
-  return tag === "table" || tag === "ul" || tag === "ol" || tag === "details";
+  return (
+    tag === "table" ||
+    tag === "ul" ||
+    tag === "ol" ||
+    tag === "details" ||
+    ROW_GROUPS.has(tag)
+  );
 }
 
 function diffBlockList(

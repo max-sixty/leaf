@@ -65,7 +65,6 @@ import {
   readAtom,
   says,
   wear,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -591,7 +590,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   Blanked: { name: Schema.String },
   Ended: {},
-  Paused: {},
   Left: {},
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
@@ -720,7 +718,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type;
 
 export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
-  Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
+  Effect.as(Effect.sleep(PAUSE_MS), Message.Ended()),
 );
 
 const SplitRef = Html.ref("Playground.split", "div");
@@ -1462,22 +1460,8 @@ const Show = Mount.makeStream(
               { signal },
             );
 
-            // An edit that waited while a script held the playground out of the document
-            // records as it comes back.
-            let away = false;
-            const stopConnected = args.interactive
-              ? whileConnected(host, () => {
-                  if (away) Queue.offerUnsafe(queue, Message.Paused());
-                  away = false;
-                  return () => {
-                    away = true;
-                  };
-                })
-              : null;
-
             return () => {
               controller.abort();
-              stopConnected?.();
               restoreSubmit();
               if (wiredReset) keeps(wiredReset, ACTION, null);
               wiredSubmit = null;
@@ -1948,10 +1932,6 @@ export const Playground = Html.component({
     },
     Blanked: ($, { name }) => $.evolve({ blank: adding($.model.blank, name) }),
     Ended: ($) => {
-      const { unsent, commands } = commit($.props, $.model);
-      return $.evolve({ unsent }).run(...commands);
-    },
-    Paused: ($) => {
       const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
     },

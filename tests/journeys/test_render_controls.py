@@ -2439,30 +2439,10 @@ def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
     page.evaluate("Promise.all(practiceHosts.map(host => host.destroy()))")
 
 
-def test_live_samples_release_pending_allocations_and_can_reconnect(browser, serve):
-    """Destroy releases every startup phase; a detached widget can reconnect."""
+def test_live_samples_release_pending_allocations(browser, serve):
+    """Destroying a sample releases it at every startup phase, and a destroyed queued
+    sample takes no slot a surviving one needs."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    sample = page.locator("#first-practice")
-    reset = sample.get_by_role("button", name="Reset", exact=True)
-    expect(reset).to_be_enabled()
-    sample.get_by_role("button", name="Full view", exact=True).click()
-    previous = (
-        urlsplit(sample.locator("iframe").get_attribute("src"))
-        ._replace(fragment="")
-        .geturl()
-    )
-    # A script that detaches the widget and puts it back gets a fresh child: the
-    # widget's frame is drawn anew as it returns, and the departed child goes with the
-    # frame that held it.
-    page.evaluate("""() => {
-        window.detachedPractice = document.querySelector('#first-practice');
-        detachedPractice.remove();
-    }""")
-    page.evaluate("document.querySelector('main').append(detachedPractice)")
-    expect(reset).to_be_enabled()
-    expect(sample.get_by_role("button", name="Full view", exact=True)).to_be_visible()
-    assert sample.locator("iframe").get_attribute("src") != previous
-    assert page.request.get(previous + "api/state").status == 404
 
     held = []
     page.route("**/api/samples", lambda route: held.append(route))

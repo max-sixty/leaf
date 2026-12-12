@@ -14,6 +14,13 @@ lf-metric:is([view="bar"], [view="spark"]) {
 lf-metric[view="bar"] {
   block-size: 0.375rem;
 }
+/* The themes align a cell to the top, where a bar, shorter than a line of text, would stand
+ * above its row's figures. These margins make up a line's height, so a bar with a cell to
+ * itself centres on the row's first line, however tall another cell grows. */
+td > lf-metric[view="bar"]:only-child,
+th > lf-metric[view="bar"]:only-child {
+  margin-block: calc((1lh - 0.375rem) / 2);
+}
 lf-metric[view="spark"] {
   block-size: 2rem;
 }

@@ -3,6 +3,32 @@
    clock it leaves on the window (base/inputs.js). */
 (() => {
   const key = Symbol.for("leaf.inputs");
+  // A set of elements that lists its members and keeps none the page has let go.
+  const listedWeakly = ()                            => {
+    const references                                     = new WeakMap();
+    const members                        = new Set();
+    return {
+      has: (node) => references.has(node),
+      add(node) {
+        if (references.has(node)) return;
+        const reference = new WeakRef(node);
+        references.set(node, reference);
+        members.add(reference);
+      },
+      delete(node) {
+        const reference = references.get(node);
+        if (reference) members.delete(reference);
+        references.delete(node);
+      },
+      *[Symbol.iterator]() {
+        for (const reference of members) {
+          const node = reference.deref();
+          if (node) yield node;
+          else members.delete(reference);
+        }
+      },
+    };
+  };
   // Inputs belong to this document from its first script, even while the module
   // graph is still loading. Delayed arrival work must not take focus or scroll
   // back from someone already using the authored page. dom/focus-targets.js exposes this
@@ -42,8 +68,9 @@
   // needs such a control and a press during a start; and a form's native Reset is no
   // change, so the arrival puts back words in the fields the user didn't touch, where
   // they see them come back. A carry lets a control go once its words have gone
-  // elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`).
-  const changed                   = new WeakSet();
+  // elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
+  // draw of the page reads the set whole (records/typed-words.js).
+  const changed = listedWeakly();
   // The fields that have held a password, which keep the words typed in them out of
   // everything Leaf carries or records, though a show-password control has made them
   // text fields since (`secret`; transport/interaction-log.js).

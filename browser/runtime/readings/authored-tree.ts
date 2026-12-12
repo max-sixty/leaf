@@ -56,7 +56,12 @@ import {
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
-import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
+import {
+  SeatFeature,
+  SeatFlush,
+  type DrawOverrides,
+  type SeatFlushHook,
+} from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -441,18 +446,19 @@ const showsWords = (node: SourceNode): boolean =>
 
 // ---------- Seat delegation & flush focus hook ----------
 
-/** Tree-level `Renderer.onFlush` subscription keeping focus across widget redraws.
- *  When given `sourceAtom`, treats any change since the last flush (`current !== lastSeen`)
- *  as a live source revision so focus is held across all revising widget seats. */
-export const seatFocusSubscription = (
+/** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
+ *  after each draw. When given `sourceAtom`, treats any change since the last flush
+ *  (`current !== lastSeen`) as a live source revision, which `before` hears. */
+export const flushSubscription = (
+  name: string,
+  making: Effect.Effect<SeatFlushHook | undefined>,
   sourceAtom?: Atom.Atom<readonly SourceNode[]>,
 ): Subscription.Subscription<never, AtomRegistry.AtomRegistry> =>
-  Subscription.make("leaf/SeatFocus", [], () =>
+  Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const makeHook = yield* SeatFlush;
-        if (!makeHook) return;
-        const hook = makeHook();
+        const hook = yield* making;
+        if (!hook) return;
         const registry = yield* AtomRegistry.AtomRegistry;
         let lastSeen = sourceAtom ? registry.get(sourceAtom) : undefined;
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
@@ -471,6 +477,15 @@ export const seatFocusSubscription = (
         return yield* Effect.never;
       }),
     ).pipe(Stream.fromEffect, Stream.drain),
+  );
+
+/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
+ *  changes. */
+export const seatFocusSubscription = (sourceAtom?: Atom.Atom<readonly SourceNode[]>) =>
+  flushSubscription(
+    "leaf/SeatFocus",
+    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
+    sourceAtom,
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------

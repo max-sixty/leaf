@@ -58,26 +58,16 @@ export const FailureRef = Schema.Struct({
 });
 export type Failure = typeof FailureRef.Type;
 
-/** A failure the widget's own view shows (`ShowFailure`, effect-widget.ts): what went
- *  wrong, and the text it went wrong on, where that helps the reader. */
-export const ShownFailure = Schema.Struct({
-  reason: Schema.Defect({ includeStack: true }),
-  source: Schema.optional(Schema.String),
-});
-export type ShownFailure = typeof ShownFailure.Type;
-
 /** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
  *  places the widget, `"loading"` while the loading view stands in the widget's place,
- *  the `failed` failure while the failure view stands there, each failure the widget
- *  `shows` beside what it draws, `"arrived"` and each `"presented"` hold of a
- *  `HoldPresentation`. A `"presented"` hold carries the id of the `HoldPresentation` that
- *  reports it, so the seat gives each its own rendering hold and one producer's landing
- *  is never credited to the input that began another's. */
+ *  the `failed` failure while the failure view stands there, `"arrived"` and each
+ *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
+ *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
+ *  one producer's landing is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
-  Schema.Struct({ shows: ShownFailure }),
 ]);
 export type PresentationReport = typeof PresentationReport.Type;
 
@@ -93,13 +83,6 @@ export const failureIn = (reports: readonly PresentationReport[]) =>
     (report): report is { readonly failed: Failure } =>
       typeof report === "object" && "failed" in report,
   )?.failed;
-
-/** The failure the widget shows beside what it draws, the first where it shows several. */
-export const shownIn = (reports: readonly PresentationReport[]) =>
-  reports.find(
-    (report): report is { readonly shows: ShownFailure } =>
-      typeof report === "object" && "shows" in report,
-  )?.shows;
 
 /** Share provider mounted by `Seat` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
@@ -124,6 +107,14 @@ const HostStyleValue = Schema.NullOr(
   Schema.Union([Schema.String, Schema.Literal(false)]),
 );
 
+/** A failure that stands beside what a widget draws: what went wrong, and the text it
+ *  went wrong on, where that helps the reader. */
+const FailureBeside = Schema.Struct({
+  reason: Schema.Defect({ includeStack: true }),
+  source: Schema.optional(Schema.String),
+});
+export type FailureBeside = typeof FailureBeside.Type;
+
 export const HostReport = Schema.Struct({
   attrs: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostAttrValue)),
@@ -131,13 +122,15 @@ export const HostReport = Schema.Struct({
   style: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostStyleValue)),
   ),
+  failure: Schema.optional(FailureBeside),
 });
 export type HostReport = typeof HostReport.Type;
 
 const ResolvedHostReport = Schema.Struct({
   attrs: Schema.Record(Schema.String, Schema.String),
   style: Schema.String,
-  error: Schema.NullOr(Schema.String),
+  // The failure the widget states, or a mark of its that Leaf refuses.
+  failure: Schema.NullOr(FailureBeside),
 });
 type ResolvedHostReport = typeof ResolvedHostReport.Type;
 
@@ -149,13 +142,16 @@ const mergeHostReports = (
   const stylePrefix = `--${tag}-`;
   const attrs: Record<string, string> = {};
   const styleEntries: Record<string, string> = {};
-  let error: string | null = null;
+  let failure: FailureBeside | null = null;
   for (const report of collected) {
     if (!report) continue;
+    failure ??= report.failure ?? null;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
         if (!name.startsWith(attrPrefix)) {
-          error ??= `MarkHost: host attribute "${name}" must match ${attrPrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host attribute "${name}" must match ${attrPrefix}*`,
+          };
           continue;
         }
         if (value === false || value === null || value === undefined)
@@ -166,7 +162,9 @@ const mergeHostReports = (
     if (report.style) {
       for (const [prop, value] of Object.entries(report.style)) {
         if (!prop.startsWith(stylePrefix)) {
-          error ??= `MarkHost: host style property "${prop}" must match ${stylePrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host style property "${prop}" must match ${stylePrefix}*`,
+          };
           continue;
         }
         if (!value) delete styleEntries[prop];
@@ -177,11 +175,12 @@ const mergeHostReports = (
   const declarations = Object.entries(styleEntries).map(
     ([prop, value]) => `${prop}:${value}`,
   );
-  return { attrs, style: declarations.join(";"), error };
+  return { attrs, style: declarations.join(";"), failure };
 };
 
-/** Share provider mounted by `Seat` collecting widget-owned `data-<tag>-*` attributes
- *  and `--<tag>-*` custom properties reported via `MarkHost` onto `<tag>`. */
+/** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
+ *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
+ *  failure of the widget's drawing. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
   props: Schema.Struct({ tag: Schema.String }),

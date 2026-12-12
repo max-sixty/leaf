@@ -104,7 +104,7 @@ import {
   defineWidget,
   drawSource,
   HoldPresentation,
-  ShowFailure,
+  MarkHost,
   Navigate,
   ReadingRegions,
   viewsOf,
@@ -1890,7 +1890,7 @@ export const TextDocument = Html.component({
   model: Schema.Struct({
     drawn: Drawn,
     settled: Drawn,
-    failed: Schema.NullOr(Schema.Struct({ value: Value, reason: Schema.Defect() })),
+    failed: Schema.NullOr(TextDocumentMessage.cases.Failed),
     all: Schema.Boolean,
     overflows: Schema.Boolean,
     previewBlock: Schema.NullOr(Schema.String),
@@ -2129,8 +2129,8 @@ export const TextDocument = Html.component({
       settled !== value && HoldPresentation(h, {}),
       // A drawing that failed shows why until there is another value to draw.
       failed?.value === value &&
-        ShowFailure(h, {
-          props: { reason: failed.reason, source: textOf(value.value) },
+        MarkHost(h, {
+          props: { failure: { reason: failed.reason, source: textOf(value.value) } },
         }),
       figure,
       ...(drawn === undefined && h.props.children?.length

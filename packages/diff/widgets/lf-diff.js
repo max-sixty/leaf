@@ -129,7 +129,7 @@ import {
   defineWidget,
   drawSource,
   HoldPresentation,
-  ShowFailure,
+  MarkHost,
   Kept,
   SourceElementRef,
   SourceNodes,
@@ -2152,7 +2152,7 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path             ) => {
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
 // What Leaf hears of a drawing it can't read itself, once the draw has committed: each
 // new failure of a file as the element's `error`. A diff that can't be read at all says
-// so in its view (`ShowFailure`).
+// so in its view (`MarkHost`).
 const Present = Mount.makeStream(
   "PresentDiff",
   {
@@ -3098,8 +3098,10 @@ function view(h   , props           , model           ) {
             : [],
         ),
       failed &&
-        ShowFailure(h, {
-          props: { reason: failed.message, source: failed.text ?? undefined },
+        MarkHost(h, {
+          props: {
+            failure: { reason: failed.message, source: failed.text ?? undefined },
+          },
         }),
       drawn,
       ready || failed

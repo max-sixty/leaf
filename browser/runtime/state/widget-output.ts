@@ -17,6 +17,7 @@ import {
   type OutputScope,
   type SourceElement,
 } from "./page-source.js";
+import { emptied } from "./registry.js";
 import { settlementOf } from "./widget-reading.js";
 import type { WidgetState } from "../../types/domain.js";
 
@@ -115,14 +116,17 @@ const retired = (get: AtomRead, scope: OutputScope, id: string): boolean => {
     slot = holder, holder = parents.get(slot)
   )
     if (settlementOf(get, holder)?.retires.includes(slot.tag)) return true;
-  const own = settlementOf(get, producer)?.retires ?? [];
-  const gone = producer.children.filter(
-    (child) => typeof child !== "string" && own.includes(child.tag),
-  );
+  const own = settlementOf(get, producer)?.retires;
   return (
-    gone.length > 0 &&
-    producer.children.every((child) =>
-      typeof child === "string" ? !child.trim() : gone.includes(child),
+    own !== undefined &&
+    emptied(producer.children, (child) =>
+      typeof child === "string"
+        ? child.trim()
+          ? "stands"
+          : "blank"
+        : own.includes(child.tag)
+          ? "retired"
+          : "stands",
     )
   );
 };

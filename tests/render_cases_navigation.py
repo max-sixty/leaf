@@ -998,7 +998,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 
 DATA_PROJECTION_MODULE = """
 import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, MarkHost, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const tokens = new WeakMap();
@@ -1049,7 +1049,7 @@ const Feed = Html.component({
       .style({ display: 'contents' })
       .onMount(ShowFeed({ token }))
       .children(
-        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
+        failed?.token === token && MarkHost(h, { props: { failure: { reason: failed.reason } } }),
         ...rows.map(({ key, value: words }, index) =>
           h.p
             .key(key)

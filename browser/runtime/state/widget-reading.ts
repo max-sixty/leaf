@@ -7,7 +7,7 @@
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
-import { decisionFor } from "./registry.js";
+import { decisionFor, settlementIn, type Settlement } from "./registry.js";
 import type { SourceElement } from "./page-source.js";
 import type { SemanticRoot, WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -101,20 +101,14 @@ export const widgetStateWith = (get: AtomRead, id: string): WidgetState => {
   return widgetState(get(selection.atom));
 };
 
-/** What a deciding widget's decision in force did: its `outcome`, and the tags of the
- *  widget's children that left the page under it (`retires`). Null where the widget
- *  decides nothing or no decision stands. */
+/** What the decision in force on the widget drawn from `source` did (`settlementIn`). */
 export const settlementOf = (
   get: AtomRead,
   { tag, attrs }: SourceElement,
-): { readonly outcome: string; readonly retires: readonly string[] } | null => {
-  const decision = decisionFor(tag);
-  if (!decision || !attrs.id) return null;
-  const outcome = widgetStateWith(get, attrs.id)[decision.verb]?.detail?.outcome;
-  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
-    ? { outcome, retires: decision.retires[outcome]! }
+): Settlement | null =>
+  decisionFor(tag) && attrs.id
+    ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
-};
 
 // The same `state` as `root` holds it, read once: a root a gesture's transition is
 // still computing, which nothing can read through `get` yet (`WidgetWord`).

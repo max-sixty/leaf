@@ -7,7 +7,7 @@
 
 
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
-import { decisionFor } from "./registry.js";
+import { decisionFor, settlementIn,                 } from "./registry.js";
 
 
 
@@ -101,20 +101,14 @@ export const widgetStateWith = (get          , id        )              => {
   return widgetState(get(selection.atom));
 };
 
-/** What a deciding widget's decision in force did: its `outcome`, and the tags of the
- *  widget's children that left the page under it (`retires`). Null where the widget
- *  decides nothing or no decision stands. */
+/** What the decision in force on the widget drawn from `source` did (`settlementIn`). */
 export const settlementOf = (
   get          ,
   { tag, attrs }               ,
-)                                                                           => {
-  const decision = decisionFor(tag);
-  if (!decision || !attrs.id) return null;
-  const outcome = widgetStateWith(get, attrs.id)[decision.verb]?.detail?.outcome;
-  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
-    ? { outcome, retires: decision.retires[outcome]  }
+)                    =>
+  decisionFor(tag) && attrs.id
+    ? settlementIn(tag, widgetStateWith(get, attrs.id))
     : null;
-};
 
 // The same `state` as `root` holds it, read once: a root a gesture's transition is
 // still computing, which nothing can read through `get` yet (`WidgetWord`).

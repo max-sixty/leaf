@@ -170,16 +170,16 @@ third-party library needs a shadow root), and `lf-hold` during drags or scrubs.
 
 While work a view started is still drawing, place `HoldPresentation(h, {})` in the view,
 and the page waits for it. Where the widget can't draw what it was given, place
-`ShowFailure(h, { props: { reason, source } })` for as long as that is so: Leaf shows
-`reason`, the error or words, in an error box beside what the view draws, with `source`,
-the text it failed on, beneath it, marks the widget failed and tells the agent once. Work
-that can fail sends `update` its error with the value it began on, and the view shows the
-failure only while that is the value it has to draw, so a late failure leaves a newer
-drawing alone. Use `failSoft` (`failure.js`) only in a custom element that draws its own
-insides, since it replaces them. A failure that leaves the drawing right is a
-`new ErrorEvent("error")` dispatched from a drawn element, and `lf-error` is for an action
-Leaf refused. Announce to screen readers with `Announce`, and
-set screen-reader prefixes with `data-lf-quiet`.
+`MarkHost(h, { props: { failure: { reason, source } } })` for as long as that is so, in
+the widget's one `MarkHost` where it sets marks too: Leaf shows `reason`, the error or
+words, in an error box beside what the view draws, with `source`, the text it failed on,
+beneath it, marks the widget failed and tells the agent once. Work that can fail sends
+`update` its error with the value it began on, and the view shows the failure only while
+that is the value it has to draw, so a late failure leaves a newer drawing alone. Use
+`failSoft` (`failure.js`) only in a custom element that draws its own insides, since it
+replaces them. A failure that leaves the drawing right is a `new ErrorEvent("error")`
+dispatched from a drawn element, and `lf-error` is for an action Leaf refused. Announce
+to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-quiet`.
 
 ## State, data, and coordination
 

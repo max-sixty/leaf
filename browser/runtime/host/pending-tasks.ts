@@ -59,8 +59,9 @@ const hearTasks = () => {
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
     const name = `${place}:task:${++tasks}`;
+    // A region stands unfinished from its start, and this one never presents: it goes
+    // with the task.
     const region = attachApplicationPresentation(name);
-    const ticket = region.present();
     const rendered = holdRendering();
     const leaveData = path.some((around) => declarationFor(around)?.inputs)
       ? joinDataDelivery(name)
@@ -72,7 +73,6 @@ const hearTasks = () => {
       standing = false;
       stopWatch();
       const landed = element.isConnected;
-      ticket.resolve();
       rendered(landed ? "settle" : "cancel");
       leaveData?.();
       region.disconnect();
@@ -92,12 +92,7 @@ const hearTasks = () => {
 
 /** Holds the page for each task announced in the document. */
 export const pendingTasksLayer = Layer.effectDiscard(
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const hear = hearTasks();
-      document.addEventListener(PENDING_TASK, hear);
-      return hear;
-    }),
-    (hear) => Effect.sync(() => document.removeEventListener(PENDING_TASK, hear)),
+  Effect.map(Effect.abortSignal, (signal) =>
+    document.addEventListener(PENDING_TASK, hearTasks(), { signal }),
   ),
 );

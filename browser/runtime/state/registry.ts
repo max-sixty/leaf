@@ -143,6 +143,42 @@ export const inputBinding = (
 export const decisionFor = (tag: string): Decision | null =>
   registry.$decisions?.[tag] ?? null;
 
+/** What a decision in force did: its `outcome`, and the tags of the widget's children
+ *  that left the page under it (`retires`). */
+export type Settlement = Readonly<{ outcome: string; retires: readonly string[] }>;
+
+/** What the decision that `state`, the state of a widget of `tag`, holds in force did, or
+ *  null where the tag decides nothing or no decision stands. */
+export const settlementIn = (
+  tag: string,
+  state: Readonly<Record<string, unknown>>,
+): Settlement | null => {
+  const decision = decisionFor(tag);
+  if (!decision) return null;
+  // A decision verb's state is an action value, which carries the detail.
+  const held = state[decision.verb] as { detail?: { outcome?: unknown } } | undefined;
+  const outcome = held?.detail?.outcome;
+  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
+    ? { outcome, retires: decision.retires[outcome]! }
+    : null;
+};
+
+/** Whether a decision left a holder nothing: it retired some of `children`, and each
+ *  other shows nothing of its own. `read` says which of these a child is, or that it
+ *  still `stands`. */
+export const emptied = <Child>(
+  children: Iterable<Child>,
+  read: (child: Child) => "retired" | "blank" | "stands",
+): boolean => {
+  let retired = false;
+  for (const child of children) {
+    const as = read(child);
+    if (as === "stands") return false;
+    retired ||= as === "retired";
+  }
+  return retired;
+};
+
 // The widgets at or under `root` whose declaration `holds` answers for, in document
 // order. The browser matches their tags, so a root holding a long document of plain
 // rows, as a tab set's panel can, costs a native match of each row rather than a

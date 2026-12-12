@@ -6,7 +6,7 @@
    that shows a failure its own way dispatches the event itself (extending-leaf.md,
    "Connection and Effect lifetimes"). `showFailure` and `reportFailure` are the box
    alone and the event alone. A widget's view draws its elements, so it shows a failure
-   with a part of the view instead (effect-widget.js, `ShowFailure`): `failSoft` would
+   from the view instead (effect-widget.js, `MarkHost`): `failSoft` would
    take out nodes the view still draws.
 
    The box names the element and the failure, with `source` beneath it when given. It

@@ -30,7 +30,7 @@ import { attachApplicationPresentation } from "../state/semantic-state.js";
 
 
 /** Claims on region `name`, which stands from now until the scope closes, unfinished
- *  until a claim on it ends and while any is held. */
+ *  while any claim on it is held. */
 export const presentationClaims = (name        ) =>
   Effect.gen(function* () {
     let standing = true;
@@ -43,8 +43,11 @@ export const presentationClaims = (name        ) =>
         }),
     );
     let held = 0;
-    let ticket                            = null;
-    /** Holds `claim` until the returned end. */
+    // A region stands unfinished until it presents, so one nothing claims presents as it
+    // is made, and a claim made in the same task takes the place of that.
+    let ticket                     = region.present();
+    ticket.resolve();
+    // Holds `claim` until the returned end.
     const hold = (claim       )           => {
       const rendered = claim.rendering ? holdRendering() : null;
       const arriving = claim.arrival ? Promise.withResolvers      () : null;
@@ -53,11 +56,10 @@ export const presentationClaims = (name        ) =>
       return (phase) => {
         rendered?.(phase);
         arriving?.resolve();
-        if (claim.region && --held === 0) ticket?.resolve();
+        if (claim.region && --held === 0) ticket.resolve();
       };
     };
     return {
-      hold,
       /** Runs `work` under `claim`. */
       during:          (claim       , work                        ) =>
         Effect.acquireUseRelease(
@@ -66,17 +68,16 @@ export const presentationClaims = (name        ) =>
           (end, exit) =>
             Effect.sync(() => end(Exit.hasInterrupts(exit) ? "cancel" : "settle")),
         ),
-      /** Holds `claim` until the caller's scope closes, as a Subscription's does once the
-       *  component stops issuing it. */
+      /** Holds `claim` until interrupted, as a Subscription is once its component stops
+       *  issuing it. */
       issued: (claim       ) =>
-        Effect.asVoid(
-          Effect.acquireRelease(
-            Effect.sync(() => hold(claim)),
-            (end) =>
-              Effect.sync(() =>
-                queueMicrotask(() => end(standing ? "settle" : "cancel")),
-              ),
-          ),
+        Effect.acquireUseRelease(
+          Effect.sync(() => hold(claim)),
+          () => Effect.never,
+          (end) =>
+            Effect.sync(() =>
+              queueMicrotask(() => end(standing ? "settle" : "cancel")),
+            ),
         ),
     };
   });
@@ -87,8 +88,10 @@ export const presentationClaims = (name        ) =>
  *  paragraph's formula or a message's code block (`FinishDrawing`). */
 export const pageDressingLayer                             = Layer.effect(
   FinishDrawing,
-  Effect.map(presentationClaims("page:dressing"), ({ hold, during }) => {
-    hold({ region: true })("settle");
-    return (work) => during({ region: true, rendering: true }, work);
-  }),
+  Effect.map(
+    presentationClaims("page:dressing"),
+    ({ during }) =>
+      (work) =>
+        during({ region: true, rendering: true }, work),
+  ),
 );

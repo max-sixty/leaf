@@ -10,11 +10,12 @@ import {
   ThreadActions,
 } from "/runtime/host/app-services.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { refuseData } from "/runtime/host/widget-seat.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { readThreads } from "/runtime/records/thread/placement.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
 
-createDataProjection({ invalidateDom: () => {} });
+createDataProjection({ invalidateDom: () => {}, refuse: refuseData });
 
 provideDocumentLayer(
   document,

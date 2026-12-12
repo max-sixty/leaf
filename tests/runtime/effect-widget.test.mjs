@@ -2,7 +2,7 @@
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
-   `HoldPresentation`, `ShowFailure`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
+   `HoldPresentation`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -30,7 +30,6 @@ import {
   Kept,
   MarkHost,
   RecordAction,
-  ShowFailure,
   WidgetOutput,
   declare,
   drawAuthored,
@@ -1357,14 +1356,14 @@ const Failing = Html.component({
   update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
   view: (h, { failed }) => {
     const value = h.props.value?.value ?? "";
-    return h.div
-      .onMount(Drawing({ value }))
-      .children(
-        h.output.children(value),
-        h.input.attr("type", "text"),
-        failed?.value === value &&
-          ShowFailure(h, { props: { reason: failed.reason, source: `row: ${value}` } }),
-      );
+    return h.div.onMount(Drawing({ value })).children(
+      h.output.children(value),
+      h.input.attr("type", "text"),
+      failed?.value === value &&
+        MarkHost(h, {
+          props: { failure: { reason: failed.reason, source: `row: ${value}` } },
+        }),
+    );
   },
 });
 const FAILING_DECL = {

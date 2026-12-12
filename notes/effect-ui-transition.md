@@ -447,7 +447,7 @@ change no module in common.
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase
     cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
-    included, and nothing in the widget takes focus or typing. `MarkHost`, `HostMarks`
+    included, and nothing in the widget takes focus or typing. `MarkHost`'s marks
     and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
     `frameFor`'s callers (`lf-diagram`,
@@ -482,9 +482,11 @@ change no module in common.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
-      stands beside is a part of its view (`ShowFailure`) that reports to the seat as
-      `HoldPresentation` does, not a service: only the view knows which value failed, so
-      a late failure can't land on a newer one. The seat's output producer ends with its
+      stands beside is a `failure` its view states (`MarkHost`), not a service: only the
+      view knows which value failed, so a late failure can't land on a newer one. Rows no
+      comment can name one of fail the widget from its seat's Model, which the reader of
+      the drawn rows still reaches by the widget's element (`refuseData`) until item 4's
+      readings name the drawing. The seat's output producer ends with its
       Layer, and a producer a decision took off the page reads as publishing nothing,
       from the settlements its holder's seat draws retired slots from (`settlementOf`,
       `state/widget-reading.ts`); a producer a widget generates, which the page's Source
@@ -561,8 +563,9 @@ change no module in common.
       Compare's marks into their views; the package stylesheets and the passage reader
       that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
-      starter widget, examples and fixtures. It deletes `SeatHostMount`, `MarkHost` and
-      `makeSeatLayer`'s `let bound`. Cases: CSS precedence, direct-child selectors, an
+      starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
+      `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
+      widget's `failure` alone, under a name that says so. Cases: CSS precedence, direct-child selectors, an
       event's target, and which widget a nested widget's event belongs to.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a

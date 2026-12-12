@@ -1,6 +1,6 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
-   `HoldPresentation`, `ShowFailure`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
@@ -42,7 +42,6 @@ import type { LeafServices } from "./host/leaf-services.js";
 import {
   HostMarks,
   HostReport,
-  ShownFailure,
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
 import { listenEvents, strictRef } from "./lib/effect-helpers.js";
@@ -500,9 +499,14 @@ export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
 }) => Mount.Issued<Msg, never, Element>) &
   Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;
 
-/** Place in a widget's `view` (at most once per widget) to set widget-owned
- *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without
- *  wrapping authored children. */
+/** Place in a widget's `view` (at most once per widget) to say what stands of the widget
+ *  as a whole: widget-owned `data-<tag>-*` attributes (`attrs`) and `--<tag>-*` custom
+ *  properties (`style`), which Leaf sets on `<tag>` without wrapping authored children,
+ *  and a `failure` while the widget can't draw what it was given. Leaf shows the failure's
+ *  `reason` in an error box after what the view draws, with `source`, the text it failed
+ *  on, beneath it, marks the widget failed, and tells the agent once for as long as the
+ *  failure stands. The view decides how long that is, so work that began on an earlier
+ *  value than the view now draws has no failure to state. */
 export const MarkHost = Component.define({
   name: "MarkHost",
   props: HostReport,
@@ -543,28 +547,6 @@ export const HoldPresentation = Component.define({
   },
 }).logic({
   init: () => ++nextHold,
-  update: {},
-});
-
-/** Place in a widget's `view` for as long as the widget can't draw what it was given.
- *  Leaf shows `reason` in an error box after what the view draws, with `source`, the text
- *  it failed on, beneath it, marks the widget failed, and tells the agent once for as long
- *  as the failure stands. The view decides how long that is, so work that began on an
- *  earlier value than the view now draws has no failure to show. */
-export const ShowFailure = Component.define({
-  name: "ShowFailure",
-  props: ShownFailure,
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    presentation: {
-      provider: WidgetPresentation,
-      optional: true,
-      report: (_model, props) => ({ shows: props }),
-    },
-  },
-}).logic({
-  init: () => null,
   update: {},
 });
 

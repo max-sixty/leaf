@@ -13,9 +13,9 @@
    shows while a pointer is over the heading or the control, or while the user is on the
    heading itself. A finger has no hover, so a tap on the heading stands the user on it,
    and only a later press on the shown control copies. Enter on the heading or its
-   address copies the link, through a scope that asks what the user is on, so the words
-   inside a section keep their Enter, and shows the mark with its result until the user
-   moves. Rejected: showing the mark while the user is on the address, which put one
+   address copies the link, through a scope that stands with the document around the
+   user only while they are on one (`onHeading`), so the words inside a section keep
+   their Enter, and shows the mark with its result until the user moves. Rejected: showing the mark while the user is on the address, which put one
    beside every decision `m` landed on, where the user had come to answer. The control
    stands in the gutter before the heading's first line; where the gutter has no room
    for it, as on a phone or narrow window, it stands right after the heading's last line
@@ -55,14 +55,16 @@ import {
 import { copyControl } from "../transport/copy-control.js";
 import { anchorReading, nameAnchor } from "../dom/css-anchors.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { inlineStyle, keeps, keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { hasArea, union } from "../lib/rect.js";
-import { pageScope } from "../dom/keyboard/register.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { DOCUMENT } from "../dom/keyboard/key-location.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { HEADING, pageQueryAll } from "../readings/passages.js";
+import { HEADING } from "../readings/passages.js";
 import { upFrom } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { authorWrote, inChrome } from "../base/ui-marks.js";
@@ -309,6 +311,11 @@ export function watchHeadingLinks() {
     },
     { capture: true },
   );
+  // The heading whose link the user is on, by it or by its address, and the address's
+  // authored id, which the key's press names (`headingOn`).
+  const onHeading = createStateAtom<{ heading: Element; of: string } | null>(null, {
+    equals: (a, b) => a?.heading === b?.heading && a?.of === b?.of,
+  });
   let current: Element | null = null;
   const stand = (heading: Element | null) => {
     if (heading === current) return heading ? links.get(heading) : null;
@@ -322,6 +329,10 @@ export function watchHeadingLinks() {
   onCurrentLocation((node) =>
     queueMicrotask(() => {
       const at = focused(readAtom);
+      const heading = headingOn(at);
+      onHeading.set(
+        heading ? { heading, of: headingAddress(heading)?.id ?? "" } : null,
+      );
       if (node !== (at === document.body ? null : at)) return;
       stand(
         node?.nodeType === Node.ELEMENT_NODE
@@ -340,30 +351,33 @@ export function watchHeadingLinks() {
       for (const { link, line } of measured) writeLine(link.control, line);
     });
   });
-  pageScope("heading", {
-    title: "On a section heading",
-    root: (get) => focused(get),
-    // A heading's address is the authored page's, which a revision presents.
-    at: (get) => {
-      get(documentChangesAtom);
-      return Boolean(headingOn(focused(get)));
+  declareKeys(
+    Atom.make((get) => {
+      const on = get(onHeading.atom);
+      return on
+        ? [
+            {
+              scope: DOCUMENT,
+              of: on.of,
+              title: "On a section heading",
+              stands: "around" as const,
+              rows: [
+                {
+                  command: "heading.link.copy",
+                  title: "copy link to section",
+                  keys: ["Enter"],
+                  does: "runs" as const,
+                },
+              ],
+            },
+          ]
+        : [];
+    }),
+    (row, _scope, binding) => {
+      const link = stand(onHeading.peek()?.heading ?? null);
+      if (!link) return;
+      sayRan(row, binding);
+      link.control.click();
     },
-    when: (get) => {
-      get(documentChangesAtom);
-      return pageQueryAll(HEADING).some((heading) => headingOn(heading));
-    },
-    rows: [
-      {
-        id: "heading.link.copy",
-        keys: ["Enter"],
-        title: "copy link to section",
-        // The link's own control beside the heading takes a finger.
-        touch: false,
-        run: async () => {
-          const link = stand(headingOn(focused(readAtom)));
-          if (link) link.control.click();
-        },
-      },
-    ],
-  });
+  );
 }

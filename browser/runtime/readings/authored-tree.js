@@ -13,6 +13,8 @@
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
    - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
+     A named group (`reading-role: group`) also carries the key scope of the question it
+     stands for, read from the obligations' state (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
      (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
      except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
@@ -38,6 +40,7 @@ import {
   Schema,
   Stream,
   Subscription,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
@@ -45,6 +48,9 @@ import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
+import { selectPart } from "../state/semantic-state.js";
+import { questionScope } from "../state/obligations/source.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
   PAGE_OUTPUT_SCOPE,
@@ -626,6 +632,35 @@ const drawElement = (
   return drawPlainElement(h, node, overrides);
 };
 
+// The question a group the author declares round a widget stands for, by the group's
+// id: the one widget obligation whose context it is (`prompt.target`), which stands
+// there (records/obligations/place.ts, `obligationPlace`); none where the group holds
+// several, each of which stands at its own widget.
+const contextsPart = selectPart((root) => root.effective.obligations.contexts);
+const groupQuestion = Atom.family((id        ) =>
+  Atom.make((get) => {
+    const held = get(contextsPart.atom).get(id);
+    const [only] = held?.size === 1 ? held : [];
+    return only === undefined ? null : questionScope(only);
+  }),
+);
+const GroupQuestion = UiAtom.family(groupQuestion, { name: "GroupQuestion" });
+
+/** A group the author declares round a widget that asks the user carries the question's
+ *  name among its key scopes, so its digits answer it wherever the user is in the group
+ *  (state/obligations/source.ts, `questionScope`). */
+const AskingGroup = Html.component({
+  name: "AskingGroup",
+  props: Schema.Struct({ id: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { asked: { provider: GroupQuestion, select: (_model, { id }) => id } },
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => ({ asked: p.reads.asked }),
+});
+
 // The reading region an element's marks or a widget's overrides name, which its
 // attributes draw. An element with no mount of its own holds it from a `ReadingRegion`
 // mount. One that a mount dresses, its markup or its shadow root, holds it from the
@@ -636,10 +671,33 @@ const drawPlainElement = (
   node               ,
   overrides                ,
 ) => {
+  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  const group =
+    attrs[kernelMarks["reading-role"] .attribute] === "group" ? attrs.id : undefined;
+  return group
+    ? AskingGroup(h, {
+        key: node.key,
+        props: { id: group },
+        view: ({ asked }) =>
+          drawAttributed(
+            h,
+            node,
+            asked ? { ...attrs, [KEY_SCOPE]: asked } : attrs,
+            overrides,
+          )         ,
+      })
+    : drawAttributed(h, node, attrs, overrides);
+};
+
+const drawAttributed = (
+  h               ,
+  node               ,
+  attrs                                  ,
+  overrides                ,
+) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
   // code does, is drawn anew rather than patched under the markup a Mount dressed.
-  const attrs = mergeSourceAttrs(node, overrides?.attrs);
   const region = regionArgs(attrs);
   const element = h
     .el(node.tag)

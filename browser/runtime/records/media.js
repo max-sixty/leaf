@@ -480,8 +480,13 @@ const zoomable = (slide                         ) =>
 let loading                                                                 ;
 const photoSwipe = () => (loading ??= import("/vendor/photoswipe.esm.js"));
 
-// A drawing's pixels under a temporary URL. Native encoding snapshots them at the press.
-const drawingUrl = (canvas                   ) =>
+// A drawing's pixels under a temporary URL, which native encoding snapshots the first
+// time an opening shows the drawing. `drawings` holds one for each, until `opening` ends.
+const drawingUrl = (
+  canvas                   ,
+  drawings                                ,
+  opening             ,
+) =>
   Effect.tryPromise({
     try: () =>
       new Promise      ((resolve, reject) =>
@@ -493,10 +498,15 @@ const drawingUrl = (canvas                   ) =>
   }).pipe(
     Effect.flatMap((blob) =>
       Effect.acquireRelease(
-        Effect.sync(() => URL.createObjectURL(blob)),
+        Effect.sync(() => {
+          const url = URL.createObjectURL(blob);
+          drawings.set(canvas, url);
+          return url;
+        }),
         (url) => Effect.sync(() => URL.revokeObjectURL(url)),
       ),
     ),
+    Scope.provide(opening),
   );
 
 // The size PhotoSwipe draws the image at `url` from, once the image has decoded in
@@ -529,11 +539,11 @@ const measured = (column             , url        ) =>
     return { width: width * cover, height: height * cover };
   }).pipe(Effect.scoped);
 
-// Everything the viewer needs to show an image at once, or why it can't show. A
-// drawing's URL lives as long as the opening does.
+// Everything the viewer needs to show an image at once, or why it can't show.
 const prepared = (
   column             ,
   { step, image }                ,
+  drawings                                ,
   opening             ,
 )                       =>
   Effect.gen(function* () {
@@ -548,15 +558,15 @@ const prepared = (
     const url =
       typeof source === "string"
         ? source
-        : yield* drawingUrl(source).pipe(
-            Scope.provide(opening),
+        : (drawings.get(source) ??
+          (yield* drawingUrl(source, drawings, opening).pipe(
             Effect.mapError((message) =>
               fails(null, {
                 where: "stage",
                 words: `Image preview unavailable: ${message}.`,
               }),
             ),
-          );
+          )));
     const size = yield* measured(column, url).pipe(
       Effect.mapError((message) =>
         fails(url, {
@@ -579,20 +589,21 @@ const Prepare = Mount.makeStream(
     changes                                            ,
   ) =>
     Stream.unwrap(
-      Effect.map(Effect.scope, (opening) =>
-        Stream.switchMap(changes, ({ request }) =>
+      Effect.map(Effect.scope, (opening) => {
+        const drawings = new Map                           ();
+        return Stream.switchMap(changes, ({ request }) =>
           Stream.fromEffect(
             Effect.acquireUseRelease(
               Effect.sync(holdRendering),
-              () => prepared(column, request, opening),
+              () => prepared(column, request, drawings, opening),
               (release, exit) =>
                 Effect.sync(() =>
                   release(Exit.hasInterrupts(exit) ? "cancel" : "settle"),
                 ),
             ).pipe(Effect.map((shown) => MediaViewerMessage.Prepared({ shown }))),
           ),
-        ),
-      ),
+        );
+      }),
     ),
 );
 

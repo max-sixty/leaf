@@ -381,7 +381,7 @@ def test_the_first_reply_on_a_revision_notes_what_page_check_advises(page_dir, e
 
     (page_dir / "index.html").write_text(
         '<!doctype html><html lang="en"><head><title>t</title></head>'
-        "<body><main><h1>Title</h1><p>words</p></main></body></html>",
+        "<body><h1>Title</h1><pre>words</pre></body></html>",
         encoding="utf-8",
     )
     revisioning_model.activate_source(page_dir)

@@ -113,9 +113,6 @@ GLOBAL_ATTRIBUTES = "|".join(
 # wherever pointing at one matters.
 SECTION_TAGS = {"section", "article"}
 WHOLE_BLOCK_TAGS = {"aside", "pre", "table", "figure", "img", "svg", "video", "canvas"}
-# Prose and headings can use their enclosing block's address, but without one
-# element selection has no target.
-PROSE_TAGS = {"p", "h1", "h2", "h3", "h4", "h5", "h6"}
 # Where an aim that found no tighter id has escaped to: naming one of these is
 # naming most of the page.
 SECTIONING_TAGS = {"section", "article", "main", "body"}
@@ -711,13 +708,10 @@ class Authoring:
         # document metadata alike: one index of what the head names, so a user
         # after a description does not need a second parse of the same head.
         self.named_metas = []
-        # Body lines come from source tokens because recovery erases a duplicate
-        # <body>; main placement comes from the recovered tree. The authored body
-        # is the revision boundary; main remains the page's semantic Layout box.
+        # Recovery erases a duplicate body, so count its tags in the source.
         self.body_lines = []
         self.head_lines = []
         self.head_elements = []  # (line, direct child of authored html)
-        self.main_elements = []  # (line, direct child of authored body)
         # /media/ paths any attribute points at, so the check reads references and not
         # mentions: a page documenting Leaf can write one in prose without demanding a
         # screenshot that nothing displays.
@@ -944,7 +938,7 @@ class Authoring:
         or an image's empty `alt`, is nothing a reader points at."""
         whole = element.tag in WHOLE_BLOCK_TAGS
         named = bool(attrs.get("id"))
-        if not (named or whole or element.tag in SECTION_TAGS | PROSE_TAGS):
+        if not (named or whole or element.tag in SECTION_TAGS):
             return
         decoration = attrs.get("aria-hidden") == "true" or attrs.get("alt") == ""
         if whole and not named and decoration:
@@ -991,17 +985,11 @@ class Authoring:
                 element, attrs, parent_tag=parent_tag, ancestors=ancestors
             )
 
-        if source_element and not in_svg:
-            if element.tag == "head":
-                direct = isinstance(parent, turbohtml.Element) and parent.tag == "html"
-                self.head_elements.append(
-                    (line, direct and document._source_element(parent))
-                )
-            elif element.tag == "main":
-                direct = isinstance(parent, turbohtml.Element) and parent.tag == "body"
-                self.main_elements.append(
-                    (line, direct and document._source_element(parent))
-                )
+        if source_element and not in_svg and element.tag == "head":
+            direct = isinstance(parent, turbohtml.Element) and parent.tag == "html"
+            self.head_elements.append(
+                (line, direct and document._source_element(parent))
+            )
 
         next_ancestors = (*ancestors, element.tag)
         if in_svg:

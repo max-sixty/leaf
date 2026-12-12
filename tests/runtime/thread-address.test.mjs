@@ -3,8 +3,7 @@
    naming, and cleanup on stop. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom } from "/vendor/effect-ui.js";
-import { createDocumentRuntime } from "/runtime/base/effect-runtime.js";
+import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
 import { mountHistory } from "/runtime/records/history.js";
 import { createThreadAddress } from "/runtime/records/thread/address.js";
 
@@ -47,8 +46,8 @@ function installHistoryHarness(t) {
 
 test("createThreadAddress follows panel, card, and canonical-ID changes synchronously without spurious renames", async (t) => {
   const { renames, baseUrl } = installHistoryHarness(t);
-  const runtime = createDocumentRuntime();
-  t.after(() => runtime.close());
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
 
   const panelTrailAtom = Atom.make([]).pipe(Atom.keepAlive);
   const threadIndexAtom = Atom.make(new Map([["k1", "m-local-1"]])).pipe(
@@ -70,7 +69,7 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   const putAwayCalls = [];
   const address = createThreadAddress({
     shown: openThreadAtom,
-    registry: runtime.registry,
+    registry,
     putAway: (list, from) => {
       putAwayCalls.push({ list, from });
     },
@@ -83,7 +82,7 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
     view: () => null,
     thread: {
       claim: address.claim,
-      open: () => runtime.registry.get(openThreadAtom),
+      open: () => registry.get(openThreadAtom),
       focusTarget: () => null,
       name: address.name,
     },
@@ -97,25 +96,25 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   assert.deepEqual(renames, []);
 
   // Card-only open, switch, and close rename synchronously.
-  runtime.registry.set(cardAtom, "m-card-1");
+  registry.set(cardAtom, "m-card-1");
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-card-1");
   assert.equal(address.name(baseUrl).href, "https://leaf.test/page?thread=m-card-1");
 
   // Panel thread takes precedence over an open card.
-  runtime.registry.set(panelTrailAtom, [{ view: "thread", thread: "k1" }]);
+  registry.set(panelTrailAtom, [{ view: "thread", thread: "k1" }]);
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-local-1");
 
   // Canonical server ID replacing the pending local ID renames synchronously.
-  runtime.registry.set(threadIndexAtom, new Map([["k1", "m-server-1"]]));
+  registry.set(threadIndexAtom, new Map([["k1", "m-server-1"]]));
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-server-1");
 
   // Same-ID reader handoff (`primary` -> `card`) keeps the entry's URL unchanged
   // (no spurious rename), while `claim` still distinguishes `record.thread.reader`.
   const renamesBeforeHandoff = renames.length;
-  runtime.registry.set(cardAtom, "m-server-1");
-  runtime.registry.set(panelTrailAtom, []);
+  registry.set(cardAtom, "m-server-1");
+  registry.set(panelTrailAtom, []);
   assert.equal(renames.length, renamesBeforeHandoff);
-  assert.deepEqual(runtime.registry.get(openThreadAtom), {
+  assert.deepEqual(registry.get(openThreadAtom), {
     id: "m-server-1",
     reader: "card",
   });
@@ -145,18 +144,18 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   assert.equal(putAwayCalls[0].list.view, "threads");
 
   // Removing a panel-held thread from the index strips `?thread=` when no card is open.
-  runtime.registry.set(cardAtom, null);
+  registry.set(cardAtom, null);
   assert.equal(renames.at(-1), "https://leaf.test/page");
-  runtime.registry.set(panelTrailAtom, [{ view: "thread", thread: "k1" }]);
+  registry.set(panelTrailAtom, [{ view: "thread", thread: "k1" }]);
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-server-1");
-  runtime.registry.set(threadIndexAtom, new Map());
+  registry.set(threadIndexAtom, new Map());
   assert.equal(renames.at(-1), "https://leaf.test/page");
 
   // Closing immediately before naming a pushed destination URL leaves the destination clean
   // in the same synchronous task.
-  runtime.registry.set(cardAtom, "m-card-2");
+  registry.set(cardAtom, "m-card-2");
   assert.equal(renames.at(-1), "https://leaf.test/page?thread=m-card-2");
-  runtime.registry.set(cardAtom, null);
+  registry.set(cardAtom, null);
   assert.equal(renames.at(-1), "https://leaf.test/page");
   assert.equal(
     address.name(new URL("https://leaf.test/page#section-2")).href,
@@ -166,6 +165,6 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
   // Stopping `followOpenThread` stops further renames.
   stop();
   const renamesAfterStop = renames.length;
-  runtime.registry.set(cardAtom, "m-card-3");
+  registry.set(cardAtom, "m-card-3");
   assert.equal(renames.length, renamesAfterStop);
 });

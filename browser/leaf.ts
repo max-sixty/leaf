@@ -162,7 +162,8 @@ async function boot() {
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-    if (!(await prepareDocument(initialDocument, layerClient))) return;
+    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
+      return;
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -582,7 +583,7 @@ async function boot() {
         }),
         offlineInteractive
           ? Promise.resolve()
-          : loadIcon().catch((error) =>
+          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
               layerClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);

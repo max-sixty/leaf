@@ -113,7 +113,9 @@ function readStateEffectWith({
     Effect.andThen(
       Effect.gen(function* () {
         if (config.offlineInteractive) {
-          const state = yield* Effect.tryPromise(() => config.offlineState());
+          const state = yield* config.offlineState.pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+          );
           return { state, fault: null };
         }
         const held = heldReading();

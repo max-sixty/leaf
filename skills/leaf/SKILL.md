@@ -7,79 +7,95 @@ allowed-tools:
   - Bash(mktemp:*)
 ---
 
-Develop the work with the user on a live page. They can inspect the result, try it,
-comment on exact passages and steer revisions. Keep the page current, and give their
-questions and changes of direction priority.
+Develop the work with the user on a live web page.
 
 With no subject in `$ARGUMENTS`, continue the work already under discussion. For input
 Leaf delivers from an existing page, start at **Respond to input**, using that page.
 
 $ARGUMENTS
 
-Read [SOUL.md](SOUL.md) before authoring or responding on a Leaf page.
+## Goals
 
-## Must remember
+### A good web page
 
-Everything waiting on the user is an obligation on their On Me list, including
-each decision you leave to them that your next step doesn't depend on. Register
-it before a page heading, a chat open item or a `needs input:` line mentions it.
-`references/conversation-loop.md`, "The On lists", owns registration and
-reconciliation.
+Make the best web page you can for this user. Its design is yours, and it follows from
+what the user came to see, decide or do (`references/page-authoring.md`).
+
+### What Leaf gives you
+
+Leaf is a platform with several levels, and one page can draw on all of them:
+
+- **The core** is on every page: comments on any passage, revisions that arrive while the
+  user reads, their On Me list, and a record of it all.
+- **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
+  are on every page, and diffs, diagrams, live readings and playgrounds come with a package
+  you select. A widget brings what is slow to build well by hand: the user's answer is
+  recorded, a chart's points and a patch's lines take comments, and the keyboard works.
+- **The user's own packages** add more of both. One they installed shows how they want their
+  pages to look and work, so it comes before a bundled one that does the same job.
+- **A widget you write for one page** can record an answer or follow live data as a bundled
+  one does. It is a component in Leaf's framework, which takes time to learn. Make it a
+  package if later pages would use it.
+- **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
+  arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
+  page script").
+
+Choose the level for each part by what it gives the user and what it takes to build. Look
+first for a widget that does the job. Where none fits the design, your own HTML is better
+than a widget bent to it.
+
+### A conversation the user can rely on
+
+Give the user's questions and changes of direction priority, and keep the page current.
+[SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
+
+The user looks to their On Me list for what needs them, so everything waiting on them is
+an obligation there, whether or not your next step depends on it. A widget that asks puts
+itself on the list, and you register anything else before a page heading, a chat open item
+or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
 
 ## Author the page
 
-Record the work you take on as `references/conversation-loop.md`, "When to write",
-says. Choose a page's packages from `leaf package list`, which prints each package
-this machine can select, bundled or installed by the user, with what it adds, such as
-a live preview in which the user compares candidates or tunes a configuration before
-sending it. Initialize the page with each package whose purpose fits it, its theme
-first. Choose the theme by how the page reads, not by whether it holds a widget:
-`--package ui` for operational pages (workspaces, dashboards, queues, patch
-reviews, playgrounds, tools) or `--package reading` for long-form writing, design
-reviews, and reports, e.g. `leaf page init --package reading --package diagram --package diff <page>`. A
-theme is the package that gives a page its look, and a page that selects none draws in
-the browser's defaults. Choose `ui`, `reading`, another theme from `leaf package list`,
-or no theme when the page carries a design of its own. Running `page
-init` again with `--package` replaces the page's packages, its theme among them, so
-name every package the page keeps; the command prints the packages the page now
-selects.
+Record the work you take on as `references/conversation-loop.md`, "When to write", says.
+
+Packages add themes and widgets. `leaf package list` prints each one this machine can
+select, bundled or installed by the user, with what it adds. Select the ones that serve
+the page, its theme first, as in
+`leaf page init --package reading --package diagram <page>`. The `ui` theme suits a page
+the user works in, such as a dashboard, queue or tool; `reading` suits one they read, such
+as a report or design review; and a page with a design of its own can go without one
+(`references/page-authoring.md`, "Style the page"). Running `page init` again with
+`--package` replaces the page's packages, so name every one it keeps.
 
 Read the applicable references under **Author a version** below. For substantial new
 material, including a new section or a full rewrite of a document shown on the page,
-start an author subagent. Where a brief can give it what it needs, start it without
-this session's history so it builds from the material rather than earlier drafts or
-summaries. Hand it the reader's question, the material behind each claim, the page's
-vocabulary, `references/page-authoring.md`, and a fresh output directory (`mktemp -d`).
-Keep the live page with you and integrate the returned files.
+start an author subagent, without this session's history where a brief can give it what
+it needs, so that it works from the material rather than from earlier drafts. Hand it
+the reader's question, the material behind each claim, the page's vocabulary,
+`references/page-authoring.md`, and a fresh output directory (`mktemp -d`). Say what the
+page is for and what it has to hold, and leave its design to the author. Keep the live
+page with you and integrate the returned files.
 
 Follow `references/authoring-revisions.md` when changing an existing page, then
-write `<page>/index.html`. Each valid save becomes a live immutable revision. An invalid save leaves the last valid one live
-and reports the error in page state and the browser. You write `index.html` and
-`page/`; only Leaf writes revisions and version mappings.
-
-Choose controls whose benefit outweighs their attention and effort; remove
-redundant actions before making them visually quieter. Widget actions and
-resolutions can be undone; sent words stay in the log.
+write `<page>/index.html`. Each valid save becomes a live immutable revision. An invalid
+save leaves the last valid one live and reports the error in page state and the browser.
+You write `index.html` and `page/`; only Leaf writes revisions and version mappings.
+Widget actions and resolutions can be undone; sent words stay in the log.
 
 ## Publish and review
 
-Before the first handoff, run `leaf page check <page>` and fix every failure.
-A revision answering a user's message, even on a page you review, goes straight
-to the reply: the reply checks the saved edits and refuses errors. Fix any error and
-reply again. Each valid save is already live, so a separate check delays the answer
-the user is waiting for.
+Before the first handoff, run `leaf page check <page>` and fix every failure. A revision
+answering a user's message goes straight to the reply, which checks the saved edits and
+refuses errors, since a separate check delays the answer the user is waiting for.
 
-Review an important page in the browser before its first handoff and at later
-checkpoints, such as an approved plan or a settled stage of work. At those later
-checkpoints, reply before reviewing. Use `leaf page check <page> --render` and
-`references/page-checkpoints.md`, "Pre-handover review". They find problems markup
-checks can't, such as unreadable tables and broken phone layouts, but take minutes.
-The review is worth those minutes in proportion to how much the user will read the
-page as it stands: how long they rely on it, within this conversation as much as
-after it, how much it holds and how much of its layout is your own. Weigh that
-against how urgently the user is waiting.
-A quick page the user reacts to once and then revises or drops needs no browser
-review.
+`leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
+review", find problems markup checks can't, such as unreadable tables and broken phone
+layouts, but take minutes. They are worth those minutes in proportion to how long the user
+will rely on the page as it stands, within this conversation as much as after it, how much
+it holds and how much of its layout is your own, weighed against how urgently the user is
+waiting. So review an important page before its first handoff and, after replying, at
+later checkpoints such as an approved plan or a settled stage of work. A quick page the
+user reacts to once and then revises or drops needs no browser review.
 
 A record is a page used beyond this conversation, so it is always important.
 After each review of a record, run

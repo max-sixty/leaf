@@ -19,7 +19,8 @@ A red `ci` run on `main` affects whoever pulls next, so treat it as live
   report owns failures pushes also show; the schedule report diagnoses only `journeys`,
   `nightly`, and `test-macos`, linking the push report and its causes for the rest.
 - **Artifacts.** Each `ci` run uploads JUnit results and the pictures each failing
-  browser test lists in its log (`gh run download <run> -p 'pytest-results-*'`). `nightly`-tier tests run only
+  browser test lists in its log (`gh run download <run> -p 'pytest-results-*'` puts
+  them under each artifact's `screens/`). `nightly`-tier tests run only
   on the daily schedule (`gh run list -w ci -e schedule`).
 
 ## Choosing the right repair

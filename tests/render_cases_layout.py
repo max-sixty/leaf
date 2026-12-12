@@ -15,6 +15,7 @@ from render_harness import (
     LONG_PAGE,
     leaf_page,
     panel_settled,
+    picture_flagged,
     rgb_pixel,
 )
 
@@ -1304,10 +1305,13 @@ def serious_axe_violations(page, skipped_rules=()):
             violations.append({**violation, "document": frame.url})
             for node in violation["nodes"]:
                 for selector in node["target"]:
-                    frame.evaluate(
-                        KEEP_NAMED,
-                        [selector, f"{violation['id']}: {axe_selector(selector)}"],
-                    )
+                    element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
+                    if element is not None:
+                        picture_flagged(
+                            frame.page,
+                            element,
+                            f"{violation['id']}: {axe_selector(selector)}",
+                        )
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
@@ -1359,13 +1363,6 @@ AXE_TARGET = """(selector) => {
   for (const hop of [].concat(selector)) el = (el.shadowRoot ?? el).querySelector(hop);
   return el;
 }"""
-# Keeps the element at an axe target in its document's `lfNamed` map, under the words a
-# report gives it, as `render-checks/locate.js` keeps each element a finding names, so
-# a failing test pictures it (`render_harness._picture_pages`).
-KEEP_NAMED = f"""([selector, said]) => {{
-  const el = ({AXE_TARGET})(selector);
-  if (el) (globalThis.lfNamed ??= new Map()).set(el, said);
-}}"""
 # Whether boxes that paint nothing are all that stand over these words: no background
 # colour or image, border, shadow, or replaced content. Axe finds what stands over words
 # by geometry and ignores pointer-events, so such a box hides words from it that no
@@ -1438,11 +1435,12 @@ def overlapped_words(page):
                 ):
                     continue
                 words = node["target"]
-                if frame.evaluate(
-                    UNDER_EMPTY_BOXES, frame.evaluate_handle(AXE_TARGET, words)
-                ):
+                element = frame.evaluate_handle(AXE_TARGET, words)
+                if frame.evaluate(UNDER_EMPTY_BOXES, element):
                     said = " >>> ".join(words)
-                    frame.evaluate(KEEP_NAMED, [words, f"unread words: {said}"])
+                    picture_flagged(
+                        frame.page, element.as_element(), f"unread words: {said}"
+                    )
                     unread.append(f"{frame.url}: {said}")
     return unread
 

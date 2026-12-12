@@ -8,18 +8,15 @@
  * content by.
  *
  * Written once, for the reason `open-roots.js` is: a probe that names elements its own
- * way reports the same box under two names.
- *
- * Each element named is also kept, under its name, in the document's `lfNamed` map, so
- * a failing test can picture what its findings name (`tests/render_harness.py`,
- * `_picture_pages`). */
+ * way reports the same box under two names. */
 import { ADDRESSABLE } from "/runtime/check-api.js";
 
 /** @param {Element} el */
 const tag = (el) => `<${el.localName}${el.matches(ADDRESSABLE) ? " id=" + el.id : ""}>`;
 
-/** @param {Element} el */
-const name = (el) => {
+/** @param {Node | null | undefined} el */
+export const at = (el) => {
+  if (!(el instanceof Element)) return "<?>";
   if (el.matches(ADDRESSABLE)) return tag(el);
   /** @type {Element | null} */
   let node = el;
@@ -30,15 +27,6 @@ const name = (el) => {
     node = root instanceof ShadowRoot ? root.host : null;
   }
   return tag(el);
-};
-
-/** @param {Node | null | undefined} el */
-export const at = (el) => {
-  if (!(el instanceof Element)) return "<?>";
-  const said = name(el);
-  const kept = /** @type {{lfNamed?: Map<Element, string>}} */ (globalThis);
-  (kept.lfNamed ??= new Map()).set(el, said);
-  return said;
 };
 
 // A structured path under the nearest authored id, or the document when none exists.

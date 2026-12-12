@@ -3,7 +3,7 @@ import {
   DIRECT_PRESSES,
   inChrome,
   textNodesUnder,
-  keyReading,
+  offered,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -366,31 +366,32 @@ export function heldScrollers(tags) {
 // elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
 // the widget draws no key face for (`withKeys`' `badge`, which names the command it shows
 // a key of, effect-widget.ts). A key the page never shows works only for a user who
-// already knows it (extending-leaf.md, "Commands and keyboard routes"). The question's
-// scope is reported whatever the user is on, and its name stands on the asking widget
-// (records/obligations/view-elements.ts, `questionScope`), so the reading is the same
-// wherever the user is. A dependency's widget nested in one of `tags`' answers for its
-// own questions.
+// already knows it (extending-leaf.md, "Commands and keyboard routes"). The widget offers
+// its question's answers whatever the user is on (records/obligations/offered.ts), and
+// the question's name stands on the asking widget (state/obligations/source.ts,
+// `questionScope`), so the reading is the same wherever the user is. A dependency's
+// widget nested in one of `tags`' answers for its own questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
   const found = [];
   const seen = new Set();
-  for (const scope of keyReading(readAtom)?.input.scopes ?? []) {
-    if (!scope.scope.startsWith("question:")) continue;
-    const owner = document.querySelector(
-      `[data-lf-key-scope~="${CSS.escape(scope.scope)}"]`,
-    );
-    if (!owner || !own.has(owner.localName)) continue;
-    for (const row of scope.rows) {
-      if (!row.keys.length || row.does === "browser") continue;
-      if (owner.querySelector(`[data-lf-key-for="${CSS.escape(row.command)}"]`))
-        continue;
-      const key = `${owner.localName}#${owner.id}#${row.command}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      found.push({ tag: owner.localName, id: owner.id, command: row.command });
-    }
+  for (const owner of document.querySelectorAll('[data-lf-key-scope*="question:"]')) {
+    if (!own.has(owner.localName)) continue;
+    const questions = (owner.getAttribute("data-lf-key-scope") ?? "")
+      .split(" ")
+      .filter((name) => name.startsWith("question:"));
+    for (const question of questions)
+      for (const { answers } of offered(readAtom, question))
+        for (const { command, keys } of answers) {
+          if (!keys.length) continue;
+          if (owner.querySelector(`[data-lf-key-for="${CSS.escape(command)}"]`))
+            continue;
+          const key = `${owner.localName}#${owner.id}#${command}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          found.push({ tag: owner.localName, id: owner.id, command });
+        }
   }
   return found;
 }

@@ -47,7 +47,8 @@ tag in its values:
   elsewhere is drawn with its key face (`withKeys`' `badge`), so the page shows the key
   it adds (`../../../../skills/leaf/references/extending-leaf.md`, "Commands and
   keyboard routes"). Its reading is `unshownContextKeys` in `render-checks/widgets.js`,
-  which reads the question's reported answers, the same wherever the user is.
+  which reads the answers the widget offers for its question, the same wherever the user
+  is.
 """
 
 import re

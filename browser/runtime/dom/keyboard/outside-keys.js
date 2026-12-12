@@ -116,19 +116,21 @@ export const askKey = (to            , binding                = null) =>
 // A root of the chrome's own
 // ---------------------------------------------------------------------------
 
+const withdraw = (root        ) => {
+  const left = new Map(relayed.peek());
+  if (left.delete(root)) relayed.set(left);
+};
+// A root whose views report nothing relays nothing.
 const Relay = Command.make(
   "Keyboard.relay",
   { args: { root: Schema.Number, scopes: Schema.Array(KeyScope) } },
   ({ root, scopes }) =>
     Effect.sync(() => {
-      relayed.set(new Map(relayed.peek()).set(root, scopes));
+      if (scopes.length) relayed.set(new Map(relayed.peek()).set(root, scopes));
+      else withdraw(root);
       return Component.noop;
     }),
 );
-const withdraw = (root        ) => {
-  const left = new Map(relayed.peek());
-  if (left.delete(root)) relayed.set(left);
-};
 const RelayMessage = UiSchema.TaggedEnum({ Reported: {} });
 const RelayedReports = Component.define({
   name: "KeyReports",

@@ -20,7 +20,7 @@ import { standsAt } from "../readings/user-place.js";
 import { obligationEndingWith } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
-
+import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -267,10 +267,8 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   stage,
-  obligationView,
   queueActions,
   withdraw,
   onMe,
@@ -552,11 +550,11 @@ export function createQueueController({
       case "PressedChoice": {
         const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
-          ? obligationView
-              .choicesOf(readAtom, record)
-              ?.find((candidate) => candidate.key === event.choiceKey)
+          ? choicesOf(readAtom, record)?.find(
+              (candidate) => candidate.key === event.choiceKey,
+            )
           : null;
-        if (choice) choice.press();
+        if (choice) pressAnswer(choice.to);
         return;
       }
     }
@@ -653,7 +651,7 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? obligationView.choicesOf(get, record)
+        ? choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);

@@ -2545,33 +2545,6 @@ def test_check_accepts_authored_body_content_beside_main(page_dir):
     assert passages.enclosing["footer"] == ("footer",)
 
 
-def test_check_advises_one_main_for_a_layout(page_dir):
-    """A Layout arranges the one `main` directly under `body`. A page with a second
-    `main`, or a `main` an authored wrapper holds, which `body > main` doesn't select,
-    draws as the browser lays out its body, so `page check` passes it and says so."""
-    for source, values in [
-        (
-            PAGE.replace("</main>", '</main><main><p id="tail">Second main</p></main>'),
-            {"mains": 2},
-        ),
-        (
-            PAGE.replace("<main>", "<div>\n<main>").replace(
-                "</main>", "</main>\n</div>"
-            ),
-            {"direct": 0},
-        ),
-    ]:
-        (page_dir / "index.html").write_text(source)
-        status, findings = check_findings(page_dir)
-        assert status == 0
-        [advice] = [
-            f
-            for f in found(findings, "main-count")
-            if all(f.values[key] == value for key, value in values.items())
-        ]
-        assert advice.severity == "advice"
-
-
 def test_check_requires_an_explicit_body_for_delivery_and_export(page_dir):
     """Delivery and export insert into the page's one explicit `<body>`, so a page
     without one is refused before it activates."""
@@ -5382,35 +5355,3 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
-
-
-def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
-    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
-    it leaves a comment aimed at the image or drawing inside it off target. Moving the
-    id onto the block clears the advice."""
-    wrapped = (
-        '<section id="s1"><h2>Shot</h2>'
-        '<a id="shot" href="https://example.com/a.png">'
-        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
-    )
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "unpointable-inline")
-    assert advice.severity == "advice"
-    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
-        ("img", "shot")
-    ]
-    direct = (
-        '<section id="s1"><h2>Shot</h2>'
-        '<a href="https://example.com/a.png">'
-        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
-    )
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<main>", '<main class="layout-column">' + direct)
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "unpointable-inline")

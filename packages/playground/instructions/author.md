@@ -88,7 +88,7 @@ and lifecycle remain live. Embed whole-page or Leaf-interface candidates in
 comparison labels and outer controls outside the samples, and compose `lf-motion` for
 animation comparisons (`motion`'s author instructions).
 
-## Fields, CSS reflection, and output
+## Fields, previews and output
 
 Submitted fields are native `input`, `select`, or `textarea` elements with lowercase
 hyphenated `name`s (`[a-z0-9-]`). Put page-local inspection controls (states, test cases,
@@ -101,18 +101,9 @@ submit strings, and unchecked radio groups submit `null`. Give every label, fiel
 radio label, candidate card, and preset an `id`, and place `<output for="NAME">` beside
 its `<label>`, not inside it.
 
-From first paint (and mirrored onto `<lf-sample>` roots), Leaf reflects each field onto
-`lf-playground` as `--playground-NAME` (numbers bare, text quoted for `content`) and
-`data-playground-NAME` (space-separated for `<select multiple>`):
-
-```css
-.candidate {
-  border-radius: calc(var(--playground-radius) * 1px);
-}
-#my-playground[data-playground-compact="true"] .candidate {
-  padding: var(--lf-sp-2);
-}
-```
+For a live preview that changes with the fields, see the CSS example in
+`leaf page instructions <page> --use lf-playground`. For a widget that computes
+a result or contributes its own settings, see “Stateful previews” below.
 
 `lf-playground-output` carries the task instruction sent on submit: name the target,
 where the change goes, and how to verify it afterward. Omit it when a child widget sets

@@ -453,7 +453,10 @@ maintainer, 12 Dec).
     where the widget draws `aria-busy` and nothing reads it
     (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
     draw, and reading the attribute back off the page would feed a drawn record into the
-    next reading. The frame and resize counting and `holdRendering` go. Startup's hold on
+    next reading. The frame and resize counting and `holdRendering` go with item 17: the
+    check's sweep, screens and thread readings wait on that counting (`rendered`) after
+    each input they make, so until then the check waits through it before its two looks,
+    and a drawing announced with `pending-task` holds it. Startup's hold on
     presenting the page until its widgets have drawn (`upgraded` and `presented`) goes
     with the widget-region claims, once thread and projection presentation stop waiting
     on a widget's region (items 4, 5 and 8). Dropped alone, it would show a reader
@@ -464,7 +467,7 @@ maintainer, 12 Dec).
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. Today `mountSample` (`widget-api.ts`) dispatches
+    stages this item retires, and off `holdRendering` with item 17. Today `mountSample` (`widget-api.ts`) dispatches
     `pending-task` as a sample's frame comes near, which holds the page's presentation for
     a frame in view and credits the frame's fit to the jump that brought it near; a busy
     report from lf-sample's Mount starts a flush too late for that credit. So
@@ -684,7 +687,9 @@ maintainer, 12 Dec).
 
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
-17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, `base/rendering.ts`'s
+    frame and resize counting with `holdRendering` and the render check's waits on it
+    (`rendered`), packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

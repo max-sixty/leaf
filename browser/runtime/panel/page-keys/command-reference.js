@@ -837,7 +837,7 @@ export const commandReferenceLayer = Layer.mergeAll(
           const current = registry.get(referenceOpening);
           if (current?.key !== key) return;
           if (current.held) returnPlace(current.held);
-          dismissPopovers();
+          dismissPopovers(focused(get));
           settleKeys();
           const at = focused(get);
           // The register as it stands, read with quick shortcuts `quick`, so the catalog

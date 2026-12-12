@@ -586,16 +586,8 @@ export const WidgetBuilder = Html.component({
       props: { docs },
       view: () =>
         h.div.style({ display: "contents" }).children(
-          h.div
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(
-              (h.props.children ?? []).map((child) =>
-                drawBuilderNode(h, child, display, initialRequest, exhibit, null),
-              ),
-            ),
-          // The previews' mount anchors are generated, so a frame's end trim skips
-          // them and reaches the author's last block (rendered.css).
+          // The previews' mount anchors come first, so the author's last block is the
+          // last child of the page's frame, whose margin it trims (rendered.css).
           exhibit
             ? null
             : h.div
@@ -616,6 +608,14 @@ export const WidgetBuilder = Html.component({
                       : null;
                   }),
                 ),
+          h.div
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(
+              (h.props.children ?? []).map((child) =>
+                drawBuilderNode(h, child, display, initialRequest, exhibit, null),
+              ),
+            ),
         ),
     });
   },

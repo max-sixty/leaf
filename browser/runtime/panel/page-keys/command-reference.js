@@ -30,11 +30,13 @@
    and keys every row by its command, so filtering reorders the rows it drew.
 
    ↑ and ↓ choose a command, from the search or from a command, and Enter in the search
-   presses the chosen one: each is the focused element's own `keydown`, gated on the
+   presses the chosen one. In the search each is the field's own `keydown`, gated on the
    commands the words show, and the search keeps a key its view prevented
-   (dom/control-labels.js, `asSearchField`). `?` and Escape are rows of the register on
-   the dialog (`REFERENCE_KEYS`), since `?` stands against the page's own `?` and
-   Escape behind a preview over the reference: `?` puts the user back in the search, as
+   (dom/control-labels.js, `asSearchField`). On a command, ↑ and ↓ are rows of the
+   register on the dialog (`REFERENCE_KEYS`), which say that each step travels, since it
+   scrolls the list to the command it lands on. `?` and Escape are rows there too, since
+   `?` stands against the page's own `?` and Escape behind a tooltip over the reference:
+   `?` puts the user back in the search, as
    the quick shortcuts preference allows and wherever it isn't typing, and Escape and a
    press on the backdrop close the reference and hand the user back (`CloseReference`).
    A command pressed closes the reference, hands the user back to where they stood and
@@ -71,10 +73,12 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { isHTML } from "../../lib/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
-import { closeNativeLayer, dismissPopovers } from "../../dom/layer-stack.js";
+import { dismissPopovers } from "../../dom/layer-stack.js";
 import {
   bindingEnabledFor,
   QuickShortcuts,
@@ -103,11 +107,10 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import { closeLayer, handBack } from "../../dom/focus-layers.js";
-import { focused, currentLocationIn } from "../../dom/focus.js";
+import { handBack, layerLanding } from "../../dom/focus-layers.js";
+import { focused } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom,               } from "../../base/state-atom.js";
-import { blurFocused, readCaret } from "../../dom/focus-targets.js";
 
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -117,16 +120,23 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
+import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.js";
 import { pageCommand } from "../../dom/keyboard/register.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { DeclareKeys, settleKeys,                 } from "../../dom/keyboard/scopes.js";
-import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { executeCommand, pressReading } from "../../dom/keyboard/dispatch.js";
 import { pressThroughDoors } from "../../dom/keyboard/control-keys.js";
 import { returnPlace } from "../../records/history.js";
+import {
+  CaretSchema,
+  EntryPlaceSchema,
+  handOn,
+  keepPlace,
+  placeHere,
+} from "../../records/dialog-opening.js";
 
 import { ReadingRegions } from "../../readings/reading-regions.js";
 
@@ -553,22 +563,6 @@ const ElementRefSchema = elementRef();
 const PlacesSchema = strictRef                             (
   (value)                                       => value instanceof Map,
 );
-// A selection in a text field, as `readCaret` reads one (dom/focus-targets.js).
-const CaretSchema = strictRef       ((value)                 => Array.isArray(value));
-// The history entry and address the user stood on, the place the reference describes.
-const EntryPlaceSchema = Schema.Struct({
-  key: Schema.NullOr(Schema.String),
-  url: Schema.NullOr(Schema.String),
-});
-
-const placeHere = ()             => {
-  const entry = window.navigation.currentEntry;
-  return { key: entry?.key ?? null, url: entry?.url ?? null };
-};
-const standsOn = (place            ) => {
-  const here = placeHere();
-  return here.key === place.key && here.url === place.url;
-};
 // What the reference read with one quick shortcuts preference.
 const ReadingSchema = Schema.Struct({ catalog: CatalogSchema, places: PlacesSchema });
 const PlaceSchema = strictRef        (
@@ -671,11 +665,8 @@ const CommandReferenceMessage = UiSchema.TaggedEnum({
   Searched: { query: Schema.String },
   ClearedSearch: {},
   FocusedSearch: {},
-  // ↑ or ↓, from the command focus stands on, else from the search.
-  Stepped: {
-    step: Schema.Literals([-1, 1]),
-    from: Schema.NullOr(Schema.String),
-  },
+  // ↑ or ↓, from the command focus stands on (`FocusedCommand`), else from the search.
+  Stepped: { step: Schema.Literals([-1, 1]) },
   // A command's press: a click on its row, or Enter in the search (null).
   PressedCommand: { id: Schema.NullOr(Schema.String) },
   ToggledQuickShortcuts: { checked: Schema.Boolean },
@@ -717,11 +708,8 @@ export class CaptureReference extends UiCommand.Service                  ()(
 ) {}
 
 /** Hand the user back as the reference closes, its dialog closed by the draw that
- *  started this (`modal`), as one act (dom/focus-layers.js, `closeLayer`): to `land`,
- *  else to the place they read (`handBack`). A closed dialog's search box keeps focus
- *  until the browser's next focus fixup, so the repaint would read the user as still
- *  typing there: the close lets go of it, and lands the user once the repaint has run.
- *  Where it closes to `run` a picked command, `land` is where the user stood, and the
+ *  started this (records/dialog-opening.js, `handOn`): to `land`, else to the place
+ *  they read (`handBack`). Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
  *  its id still reaches a declaration on `place`, the place it was listed for; one that
  *  doesn't opens the reference again, saying so. An opening `key` that no longer stands
@@ -784,15 +772,10 @@ export const commandReferenceLayer = Layer.mergeAll(
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key || current.ended) return;
-          const refs = yield* Renderer.Refs;
-          const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-          closeLayer(
-            () => {
-              if (currentLocationIn((atom) => registry.get(atom), dialog))
-                blurFocused();
-              repaint();
-            },
-            () => handBack(land),
+          yield* handOn(
+            (atom) => registry.get(atom),
+            DialogRef,
+            layerLanding(() => handBack(land)),
           );
           if (run !== null && !executeCommand(run, place ?? undefined))
             registry.update(
@@ -841,57 +824,27 @@ export const WireSearch = Mount.make(
     }),
 );
 
-// The reference belongs to the place it read its catalog at (`place`). A navigation
-// that commits a move to another entry or address, as the browser's Back or a page's
-// push of a fragment, ends the opening in its own task, and so does one made before
-// this starts, as the search takes focus: the dialog closes, the platform returning the
-// user to where they stood as it opened, and the opening ends, so no pick runs on the
-// place they left and the navigation places them. The words in the search and their
-// selection, read from the field as it closes, stay on the ended opening, where the
-// next `?` starts with them, since the user didn't put them away. A write to the
-// entry's state alone, or a navigation the page cancels, leaves the opening standing.
-export const KeepPlace = Mount.make(
-  "CommandReference.place",
-  { args: { key: Schema.Number } },
-  (_head             , { key }                 ) =>
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const refs = yield* Renderer.Refs;
-      const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-      const search = Option.getOrNull(yield* refs.lookup(SearchRef));
-      const place = registry.get(referenceOpening)?.captured?.place;
-      const { navigation } = window;
-      const end = () => {
-        if (!place || standsOn(place)) return;
-        navigation.removeEventListener("currententrychange", end);
-        const query = search?.value ?? "";
-        const caret = readCaret(search);
-        if (dialog) closeNativeLayer(dialog);
-        registry.update(referenceOpening, (current) =>
-          current?.key !== key
-            ? current
-            : query
-              ? {
-                  key,
-                  query,
-                  caret,
-                  ended: true,
-                  notice: null,
-                  held: null,
-                  returnTo: null,
-                  captured: null,
-                }
-              : null,
-        );
-      };
-      navigation.addEventListener("currententrychange", end);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => navigation.removeEventListener("currententrychange", end)),
-      );
-      end();
-      return Component.noop;
-    }),
-);
+// The reference belongs to the place it read its catalog at, and a move elsewhere ends
+// it (records/dialog-opening.js): no pick runs on the place the user left, and the words in
+// its search wait on the ended opening, where the next `?` starts with them.
+export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
+  dialog: DialogRef,
+  search: SearchRef,
+  place: (current) => current.captured?.place,
+  end: ({ key }, { query, caret }) =>
+    query
+      ? {
+          key,
+          query,
+          caret,
+          ended: true,
+          notice: null,
+          held: null,
+          returnTo: null,
+          captured: null,
+        }
+      : null,
+});
 
 // Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
 // among the commands the search shows, once the draw that chose it has committed, and
@@ -937,15 +890,51 @@ export const PlaceWalk = Mount.make(
     }),
 );
 
-// The reference's keys that stand against the page's. `?` puts the user back in the
-// search, in place of the page's `?`, and Escape closes the reference, as Close does,
-// which names it, behind a preview standing over the reference. Both are rows of the
-// register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts preference
-// and leaves it to the search while the user types there, and orders Escape's one step.
+// The command focus stands on, by its id, or null in the search or anywhere else.
+const focusedCommandAtom = Atom.make((get) => {
+  const at = focused(get);
+  return isHTML(at) && at.matches(".lf-command-reference-command")
+    ? (at.dataset.lfCommand ?? null)
+    : null;
+});
+export const FocusedCommand = UiAtom.share(focusedCommandAtom, {
+  name: "FocusedCommand",
+});
+const onCommand = (get          ) => get(focusedCommandAtom) !== null;
+
+// The reference's keys that stand against the page's. ↑ and ↓ on a command step to the
+// next one, scrolling the list to it, a step the rows say travels. `?` puts the user
+// back in the search, in place of the page's `?`, and Escape closes the reference, as
+// Close does, which names it, behind a tooltip standing over the reference. All are rows
+// of the register (dom/keyboard/dispatch.js), which keeps `?` to the quick shortcuts
+// preference and leaves it to the search while the user types there, and orders
+// Escape's one step.
 const REFERENCE_KEYS                  = {
   title: "In the command reference",
   escape: "inner",
   rows: [
+    {
+      id: "command.reference.command.next",
+      touch: false,
+      keys: ["ArrowDown"],
+      title: "choose next",
+      repeat: true,
+      travels: true,
+      runFromCommandReference: false,
+      when: onCommand,
+      message: CommandReferenceMessage.Stepped({ step: 1 }),
+    },
+    {
+      id: "command.reference.command.previous",
+      touch: false,
+      keys: ["ArrowUp"],
+      title: "choose previous",
+      repeat: true,
+      travels: true,
+      runFromCommandReference: false,
+      when: onCommand,
+      message: CommandReferenceMessage.Stepped({ step: -1 }),
+    },
     {
       id: "command.reference.search",
       keys: ["?"],
@@ -1011,28 +1000,19 @@ const EntryView = (
   ];
   const rowClass = `lf-command-reference-row${entry.sequenceControl ? " lf-sequence-command" : ""}`;
   const row = entry.actionable
-    ? h.button
-        .ref(RowRef.at(entry.id))
-        .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
-        .attr("role", "option")
-        .attr("data-lf-command", entry.id)
-        .attr("aria-selected", selected ? "true" : "false")
-        .attr("tabindex", stop ? "0" : "-1")
-        .prop("lfPreview", () =>
-          entry.description ? { detail: [entry.description] } : null,
-        )
-        .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
-        .on(
-          "keydown",
-          (key) => {
-            const step = stepOf(key);
-            return step
-              ? CommandReferenceMessage.Stepped({ step, from: entry.id })
-              : undefined;
-          },
-          { preventDefault: true },
-        )
-        .children(cells)
+    ? tooltip(
+        h,
+        h.button
+          .ref(RowRef.at(entry.id))
+          .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
+          .attr("role", "option")
+          .attr("data-lf-command", entry.id)
+          .attr("aria-selected", selected ? "true" : "false")
+          .attr("tabindex", stop ? "0" : "-1")
+          .on("click", CommandReferenceMessage.PressedCommand({ id: entry.id }))
+          .children(cells),
+        { key: entry.id, side: "inline-end" },
+      )
     : h.div
         .attrs(offerAttributes("div", actionClass("row", rowClass)))
         .attr("role", "option")
@@ -1074,7 +1054,7 @@ export const CommandReference = Html.component({
   model: CommandReferenceModel,
   message: CommandReferenceMessage,
   events: CommandReferenceEvents,
-  reads: { quick: QuickShortcuts },
+  reads: { quick: QuickShortcuts, row: FocusedCommand },
 }).make({
   // An opening starts on its words, saying its notice, and reads where the user stands
   // before drawing.
@@ -1115,7 +1095,8 @@ export const CommandReference = Html.component({
       );
     },
     FocusedSearch: ($) => $.run(HtmlCommand.focus(SearchRef, noop)),
-    Stepped: ($, { step, from }) => {
+    Stepped: ($, { step }) => {
+      const from = $.reads.row;
       const { catalog } = shownOf($.props.opening, $.reads.quick);
       const shown = projectCommandReference(catalog, $.model);
       const records = shown.visibleCommands;
@@ -1210,10 +1191,12 @@ export const CommandReference = Html.component({
                   "symbol",
                   "lf-command-reference-close",
                   "Close the command reference",
-                  { action: "close" },
-                )
-                  .ref(CloseRef)
-                  .on("click", CommandReferenceMessage.Dismissed()),
+                  { key: "close", action: "close" },
+                  (press) =>
+                    press
+                      .ref(CloseRef)
+                      .on("click", CommandReferenceMessage.Dismissed()),
+                ),
               ),
             h.label.class("lf-choice lf-command-reference-preference").children(
               h.input
@@ -1258,8 +1241,7 @@ export const CommandReference = Html.component({
                     (key) => {
                       if (!anyShown) return undefined;
                       const step = stepOf(key);
-                      if (step)
-                        return CommandReferenceMessage.Stepped({ step, from: null });
+                      if (step) return CommandReferenceMessage.Stepped({ step });
                       return key.key === "Enter" && unmodified(key) && !key.repeat
                         ? CommandReferenceMessage.PressedCommand({ id: null })
                         : undefined;

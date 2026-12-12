@@ -2,7 +2,14 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { Context, Layer } from "/vendor/effect-ui.js";
+import {
+  Context,
+  Effect,
+  HttpClient,
+  HttpClientResponse,
+  Layer,
+  Option,
+} from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
 import { readAtom,               } from "../base/state-atom.js";
 
@@ -94,19 +101,25 @@ export function readDocumentConfig(doc           = document)                    
     const hash = url.indexOf("#");
     return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
   };
-  const offlineState = async () => {
+  // An interactive export's reading: the state it was exported with, each bound source
+  // taking its value from the gzipped data the export carries.
+  const offlineState = Effect.gen(function* () {
     if (!offlineInteractive) return null;
+    const answer = Option.getOrThrow(
+      HttpClientResponse.toWeb(yield* HttpClient.get(offlinePayload.data)),
+    );
+    const values = yield* Effect.tryPromise(() =>
+      new Response(
+        (answer.body                                ).pipeThrough(
+          new globalThis.DecompressionStream("gzip"),
+        ),
+      ).json(),
+    );
     const state = structuredClone(offlinePayload.state);
-    const { body } = await fetch(offlinePayload.data);
-    const values = await new Response(
-      (body                                ).pipeThrough(
-        new globalThis.DecompressionStream("gzip"),
-      ),
-    ).json();
     for (const [source, value] of Object.entries(values))
       state.data.sources[source].value = value;
     return state;
-  };
+  });
   const runtimeModule = (path        ) =>
     offlineInteractive ? `leaf:${path.startsWith("/") ? path : `/${path}`}` : path;
   const runtimeResource = (path        ) => {

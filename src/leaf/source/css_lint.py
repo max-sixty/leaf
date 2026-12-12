@@ -337,10 +337,10 @@ def _has_untyped_after_has(selector: str) -> bool:
     return False
 
 
-def _is_direct_root_child_has(part: str) -> bool:
-    """`:root:has(> .keyed)` inspects only direct children of `<html>` (head, body,
-    .lf-chrome) without putting an attribute on `<html>` that forces Firefox to walk
-    every descendant (#6245)."""
+def _is_keyed_child_has(part: str) -> bool:
+    """`body:has(> .keyed)` inspects only `<body>`'s direct children, `.lf-chrome` among
+    them, without putting an attribute on `<body>` that forces Firefox to walk every
+    descendant (#6245)."""
     args = _split_top(part[5:-1], ",")
     return bool(args) and all(
         arg.lstrip().startswith(">")
@@ -353,10 +353,10 @@ def _is_direct_root_child_has(part: str) -> bool:
 def _compound_root_kind(compound: str) -> str | None:
     kind = None
     for part in _simple_selectors(compound.split("::", 1)[0]):
-        if part in ("body", ".lf-chrome"):
+        if part in (":root", "html", ".lf-chrome"):
             return "wide"
-        if part in (":root", "html"):
-            kind = "doc"
+        if part == "body":
+            kind = "body"
         elif part.startswith((":is(", ":where(")):
             for branch in _pseudo_args(part):
                 if branch:
@@ -370,7 +370,7 @@ def _compound_root_kind(compound: str) -> str | None:
 def _compound_bad_root_has(compound: str, root_kind: str) -> bool:
     for part in _simple_selectors(compound.split("::", 1)[0]):
         if part.startswith(":has("):
-            if root_kind == "wide" or not _is_direct_root_child_has(part):
+            if root_kind == "wide" or not _is_keyed_child_has(part):
                 return True
         elif part.startswith((":is(", ":where(", ":not(")):
             if any(
@@ -710,7 +710,6 @@ class CssLintOptions:
     disallow_media_width: bool = False
     is_package: bool = False
     is_layouts_css: bool = False
-    is_elements_css: bool = False
     check_selector_subject_key: bool = False
     check_widget_shadow_scoped: bool = False
     only_rules: frozenset[str] | None = None
@@ -778,8 +777,8 @@ def lint_css(
         # element's own shadow tree, such as `::details-content`, `::placeholder` or
         # `::file-selector-button`, names no element either; `::before`, `::after` and
         # `::marker` stand for their element. A `:has()` on the chrome root, `body`, or
-        # `html` (other than a direct-child `:root:has(> .keyed)`, which inspects only
-        # the root's direct children without adding a root attribute, #6245) is
+        # `html` (other than a direct-child `body:has(> .keyed)`, which inspects only
+        # the body's direct children without adding a body attribute, #6245) is
         # re-evaluated on writes below it whatever the subject (`root-has`).
         #
         # An `@scope` root is held to the same: `@scope (:has(> lf-toc))`, even under a
@@ -1065,16 +1064,11 @@ def lint_css(
                 if len(meaningful) == 1 and meaningful[0].type == "number":
                     n = meaningful[0].value
                     if not (-1 <= n <= 5):
-                        if not (
-                            opts.is_elements_css
-                            and selectors
-                            and all(s == ":root > .lf-chrome" for s in selectors)
-                        ):
-                            add(
-                                "css-page-layer-z-index",
-                                decl.source_line,
-                                value=meaningful[0].representation,
-                            )
+                        add(
+                            "css-page-layer-z-index",
+                            decl.source_line,
+                            value=meaningful[0].representation,
+                        )
             if opts.is_layouts_css and want("css-layout-isolation"):
                 if prop.startswith("font") or prop in ("letter-spacing", "line-height"):
                     add(

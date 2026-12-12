@@ -612,39 +612,33 @@ def test_a_rewrite_is_the_reply_box_where_the_words_stood(browser, serve, surfac
 
 # Words that wrap on every surface, an empty ATX heading, and a picture under them.
 PICTURED = (
-    "Fit the north bracket before the south one: the south one hangs from it, and its "
+    "Fit the north bracket first.  The south one hangs from it, and its "
     "two bolts take the weight of the shelf once both brackets stand level.\n\n"
     "##\n\n"
-    "Tighten both bolts after.\n\n"
+    "Tighten   both bolts after.\n\n"
     "![Attached image](/media/051bee487bfb5d13.png)"
 )
 
-# Each line of a message's words as [top, left, right], its top from the message's
-# head: the words it shows, or those of its open rewrite, read in the field's closed
-# root.
-WORD_LINES = """message => {
-  const top = message.querySelector('.lf-msg-head').getBoundingClientRect().top;
+# Measure every word, including those on the caret line. A line can keep both
+# edges while words within it move. List markers occupy the inset beside the words.
+WORD_BOXES = r"""message => {
   const host = message.querySelector('.lf-msg-editor leaf-text');
   const words = host
     ? window.marginEditorRoots.get(host).querySelector('.cm-content')
     : message.querySelector('.lf-msg-text');
-  const lines = new Map();
   const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
-  while (walker.nextNode()) {
-    const range = document.createRange();
-    range.selectNodeContents(walker.currentNode);
-    for (const box of range.getClientRects()) {
-      if (box.width < 1) continue;
-      const line = Math.round(box.top - top);
-      const [at, left, right] = lines.get(line) ?? [Infinity, Infinity, -Infinity];
-      lines.set(line, [
-        Math.min(at, box.top - top),
-        Math.min(left, box.left),
-        Math.max(right, box.right),
-      ]);
+  const boxes = [];
+  const range = document.createRange();
+  for (let node; (node = walker.nextNode()); ) {
+    if (node.parentElement.closest('.lf-md-unseen, .lf-md-mark')) continue;
+    for (const {0: word, index} of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, index);
+      range.setEnd(node, index + word.length);
+      const {left, top, right} = range.getBoundingClientRect();
+      boxes.push([word, left, top, right]);
     }
   }
-  return [...lines.values()].sort(([a], [b]) => a - b);
+  return boxes;
 }"""
 
 
@@ -656,7 +650,7 @@ def message_as_drawn(thread, message):
     return {
         "head": message.locator(".lf-msg-head").bounding_box(),
         "says": message.locator(".lf-msg-meta").inner_text(),
-        "lines": message.evaluate(WORD_LINES),
+        "words": message.evaluate(WORD_BOXES),
         "picture": picture.bounding_box(),
         "answer": thread.locator(".lf-msg[data-lf-author=agent]").first.bounding_box()[
             "y"
@@ -682,7 +676,7 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
         browser, serve, surface, text=PICTURED, init_script=MARGIN_EDITOR_ROOTS
     )
     shown = message_as_drawn(thread, message)
-    assert len(shown["lines"]) >= 2, shown
+    assert len({top for _, _, top, _ in shown["words"]}) >= 2, shown
     message.locator(".lf-msg-text").dblclick()
     expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
     rendered(page)
@@ -705,20 +699,24 @@ def test_a_rewrite_keeps_the_message_as_it_stood(browser, serve, surface):
             )
     for side in ("answer", "height"):
         assert editing[side] == shown[side], (shown, editing)
-    assert editing["lines"] == shown["lines"], (shown["lines"], editing["lines"])
+    assert editing["words"] == shown["words"]
     expect(
         message.get_by_role("button", name="Remove image", exact=True)
     ).to_be_attached()
+    page.keyboard.press("Escape")
+    expect(message.locator(".lf-msg-editor")).to_have_count(0)
+    rendered(page)
+    assert message.evaluate(WORD_BOXES) == shown["words"]
 
 
 # Words with a list under them, which the message draws with bullets and its rewrite
 # with the `-` it was typed with.
 LISTED = (
-    "Three checks before the bracket goes up:\n\n"
-    "- the wall takes a plug\n"
+    "Ready?  Three checks before the bracket goes up:\n\n"
+    "- the wall  takes a plug\n"
     "- the level reads true\n"
     "- both bolts are to hand\n\n"
-    "Then fit the north one first."
+    "Then fit   the north one first."
 )
 
 
@@ -730,20 +728,23 @@ def test_a_rewrite_keeps_its_words_where_a_scaled_screen_drew_them(
     screen of two device pixels to one, opening a rewrite moves none of its lines. It
     snaps a border to whole device pixels, so a field framed by one would move every
     line by the fraction, and a bullet that grew its item's line by a fraction would
-    move each item under it. A rewrite types each item's `-` where the bullet stood, so
-    a line's start is the one place the two differ."""
+    move each item under it. Paragraphs keep the spaces between words, while
+    list items collapse them."""
     page, _, message = _rewrite_surface(
         scaled_firefox, serve, "panel", text=LISTED, init_script=MARGIN_EDITOR_ROOTS
     )
-    shown = message.evaluate(WORD_LINES)
-    assert len(shown) >= 5, shown
+    shown = message.evaluate(WORD_BOXES)
+    assert len({top for _, _, top, _ in shown}) >= 5, shown
     message.locator(".lf-msg-text").dblclick()
-    expect(message.locator(".lf-msg-editor leaf-text")).to_be_focused()
+    editor = message.locator(".lf-msg-editor leaf-text")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", LISTED)
     rendered(page)
-    editing = message.evaluate(WORD_LINES)
-    assert [[top, right] for top, _, right in editing] == [
-        [top, right] for top, _, right in shown
-    ], (shown, editing)
+    assert message.evaluate(WORD_BOXES) == shown
+    page.keyboard.press("Escape")
+    expect(editor).to_have_count(0)
+    rendered(page)
+    assert message.evaluate(WORD_BOXES) == shown
 
 
 def test_a_package_feed_keeps_a_rewrite_where_a_card_would(browser, serve):

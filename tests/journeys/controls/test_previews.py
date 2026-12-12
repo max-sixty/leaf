@@ -20,10 +20,7 @@ from render_harness import (
     clocked,
     dwelt,
     leaf_page,
-    long_press,
     open_page,
-    put_preview_away,
-    tab_onto,
     told,
 )
 
@@ -31,46 +28,13 @@ from leaf.source.render_checks import rendered
 from leaf_dev.browser import text_field
 
 
-def test_a_focus_preview_adds_to_a_link_s_own_description(browser, serve):
-    """A link whose author describes it keeps that description. A focus preview on it
-    adds its words to the description while it stands, rather than writing over the
-    author's, and the link says only its own once the preview goes."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "described link",
-                '<p>Read <a id="to-end" href="#end" aria-describedby="note">the end'
-                '</a>.</p><span id="note" hidden>the decision</span>'
-                '<div style="height: 1600px"></div><h2 id="end">End</h2><p>Done.</p>',
-            )
-        ),
-    )
-    link = page.locator("#to-end")
-    expect(link).to_have_accessible_description("the decision")
-    tab_onto(link)
-    preview = page.locator(PREVIEW)
-    expect(preview).to_be_visible()
-    rendered(page)
-    # Element references, which Playwright's accessible description doesn't follow.
-    described = link.evaluate(
-        "link => (link.ariaDescribedByElements ?? []).map((el) => el.textContent)"
-    )
-    assert described == ["the decision", preview.text_content()]
-    put_preview_away(page)
-    rendered(page)
-    expect(link).to_have_accessible_description("the decision")
-
-
 def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     """A link into the page previews the place it names: its heading and first lines
     as the page reads them, a question's answer from the reading the page holds, the
     pick of a question authored settled, and the conversations about it or anything in
     it, with whose turn one is: for a heading, about the part of the page it heads. It holds only words, so no id or control of the place is
-    repeated. A resting pointer and the keyboard's focus read it, and a press still
-    follows the link. A finger held on the link reads it at the platform's long press,
-    and letting go presses nothing: the card stands until a tap follows the link. A
-    link to another site previews nothing."""
+    repeated. A resting pointer and a Tab onto the link read it, and a press still
+    follows the link. A link to another site previews nothing."""
     url = serve(LINKS_PAGE)
     # A question is answered by the user's pick in the log, never by the markup's own.
     append_command(
@@ -85,7 +49,7 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
             "answered": True,
         },
     )
-    question = panel_comment(
+    panel_comment(
         serve.page_dir,
         "Should this wait for the vendor's release?",
         {"section": "stall"},
@@ -116,23 +80,11 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     expect(preview).not_to_contain_text("offline editing")
     expect(preview.locator(".lf-place-foot")).to_have_text("Your turn2 threads")
     assert (
-        preview.locator("[id], a, button, input, [tabindex], lf-options").count() == 0
+        preview.locator(
+            ".lf-preview-face :is([id], a, button, input, [tabindex], lf-options)"
+        ).count()
+        == 0
     )
-    # Answering the question turns its thread to the agent: the standing preview says
-    # so with the thread reading that says it.
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "reply",
-            "author": "user",
-            "parent": question,
-            "revision": 1,
-            "text": "Hold it until then.",
-        },
-    )
-    told(page)
-    expect(preview.locator(".lf-place-foot")).to_have_text("2 threads")
-
     page.locator("#to-decision").hover()
     expect(name).to_have_text("Patch decision")
     expect(preview.locator(".lf-place-state")).to_have_text(
@@ -178,37 +130,6 @@ def test_a_link_into_the_page_previews_where_it_points(browser, serve):
     page.keyboard.press("Enter")
     expect(preview).to_be_hidden()
     page.wait_for_function("location.hash === '#stall'")
-
-    # A held finger reads the preview, letting go presses nothing, and a tap follows.
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    phone = open_page(browser, url, context=context)
-    box = phone.locator("#to-decision").bounding_box()
-    point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
-    cdp = context.new_cdp_session(phone)
-
-    def touch(start):
-        cdp.send(
-            "Input.dispatchTouchEvent",
-            {
-                "type": "touchStart" if start else "touchEnd",
-                "touchPoints": [point] if start else [],
-            },
-        )
-
-    touch(True)
-    assert long_press(phone, point) is False, "the platform's menu opened"
-    held = phone.locator(PREVIEW)
-    expect(held.locator(".lf-preview-name")).to_have_text("Patch decision")
-    touch(False)
-    rendered(phone)
-    assert phone.evaluate("location.hash") == "", "the held link was followed"
-    expect(held).to_be_visible()
-    touch(True)
-    touch(False)
-    phone.wait_for_function("location.hash === '#decision'")
-    expect(held).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -271,8 +192,7 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
     """A thread's words preview the thread only where nothing else there takes the
     pointer (dom/widget-elements.js, `aimableAt`). Words inside a link, or all of a link's,
     preview the link; in a titled button, only the title the browser shows; a gloss's
-    words, its explanation; and words in a card that says what it holds, the card.
-    Words in plain prose preview their thread."""
+    words, its explanation. Words in plain prose preview their thread."""
     url = serve(
         leaf_page(
             "Takers",
@@ -284,11 +204,6 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
             'title="Inspect the rollout">Inspect the small group</button></p>'
             '<p id="glossed">Roll out behind <lf-gloss id="gloss">a gate<span '
             "popover>Check every gate before expanding.</span></lf-gloss> today.</p>"
-            # Room under the gloss for its explanation's preview, clear of the card.
-            + "<p>Room for the explanation.</p>"
-            * 2
-            + '<div id="info" tabindex="0"><p id="info-words">Informational marked '
-            "words with facts.</p></div>"
             '<p id="prose">Plain prose with marked words in it.</p>'
             + "<p>More words.</p>"
             * 6
@@ -303,15 +218,10 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
             {"section": "equal", "quote": "the whole link"},
             {"section": "titled-block", "quote": "small group"},
             {"section": "glossed", "quote": "a gate"},
-            {"section": "info-words", "quote": "marked words"},
             {"section": "prose", "quote": "marked words"},
         ],
     )
     page = open_page(clocked(browser), url)
-    page.locator("#info").evaluate(
-        "el => { el.lfPreview = () => ({name: 'Facts about the card'}); }"
-    )
-    rendered(page)
     readings = {
         "inside": _reads(page, "#holder", "cohort"),
         "equal": _reads(page, "#whole", "whole"),
@@ -319,14 +229,12 @@ def test_a_thread_s_words_where_something_else_takes_the_pointer_preview_that(
         "gloss": _reads(page, "#gloss", "gate"),
     }
     explained = page.locator(PREVIEW).locator(".lf-preview-detail").all_inner_texts()
-    readings["card"] = _reads(page, "#info-words", "marked")
     readings["prose"] = _reads(page, "#prose", "marked")
     assert readings == {
         "inside": "Destination details",
         "equal": "Destination details",
         "titled": None,
         "gloss": "a gate",
-        "card": "Facts about the card",
         "prose": "On prose",
     }
     assert explained == ["Check every gate before expanding."]
@@ -339,11 +247,10 @@ def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
     thread where no control there takes the pointer: an option's chip beside the
     option's mark, a suggestion's old words, a playground's preview. A control in that
     markup takes it, as a link in an option previews the link. Words a widget draws
-    itself, as code's, preview nothing, and the thread's margin entry previews it."""
+    itself, as code's, preview nothing."""
     url = serve(leaf_page("Widget words", WIDGET_WORDS))
     _comment_on(serve.page_dir, WIDGET_THREADS.values())
     page = open_page(clocked(browser), url)
-    word = page.locator(PREVIEW).locator(".lf-preview-word")
     rendered(page)
     readings = {
         "code": _reads(page, "#code .lf-code-source", "marked_code"),
@@ -359,163 +266,6 @@ def test_a_thread_s_words_in_a_widget_preview_it_unless_the_widget_draws_them(
         "old": "On old",
         "preview": "On pg-words",
     }
-    # Code's entry stands for the line its words are on, which has no id.
-    page.mouse.move(2, 2)
-    entry = page.locator('[data-lf-margin-for^="id:code/"] > .lf-margin-marker')
-    entry.scroll_into_view_if_needed()
-    entry.hover()
-    expect(word).to_have_text("On code")
-
-
-def test_a_walk_s_landing_previews_nothing_and_tab_reads_it(browser, serve):
-    """A preview answers aiming, not arriving. `m` walks to the question waiting on the
-    user, opening its card with focus in it, and walks there again once the card
-    stands: neither landing previews, since the place a command lands on is what the
-    user asked it for, and a preview would cover it. Tab, the keyboard's pointing,
-    reads what it reaches. Every element focus reaches previews here, so a preview
-    either landing showed would show. The stand-in is set on the window's capture, which
-    runs before the document's, where the runtime reads the element focus reached."""
-    url = serve(PANEL_PAGE)
-    panel_comment(
-        serve.page_dir,
-        "Which day suits the launch?",
-        {"section": "lede"},
-        author="agent",
-        obligation=True,
-    )
-    page = open_page(browser, url)
-    page.evaluate(
-        """() => window.addEventListener('focusin', (event) => {
-          const el = event.composedPath()[0];
-          if (el instanceof Element && !el.lfPreview)
-            el.lfPreview = () => ({name: 'Placed here'});
-        }, true)"""
-    )
-    tip = page.locator(PREVIEW)
-    page.locator("body").focus()
-    page.keyboard.press("m")
-    card = page.locator(".lf-margin-preview")
-    expect(card).to_be_visible()
-    page.evaluate("() => { window.landed = document.activeElement; }")
-    rendered(page)
-    expect(tip).to_be_hidden()
-    page.keyboard.press("Tab")
-    expect(tip).to_have_text("Placed here")
-    page.keyboard.press("m")
-    page.wait_for_function("() => document.activeElement === window.landed")
-    expect(card).to_be_visible()
-    rendered(page)
-    expect(tip).to_be_hidden()
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_preview_says_nothing_its_target_shows_whole(engine, request, serve):
-    """A preview says only what its target doesn't: a select its label names, however
-    long its list, a button whose label is shorter than its face and a row whose words
-    stand apart from its key preview nothing, nor does a status that declares its own
-    words while they stand whole, though the window has scrolled, nor a word its markup
-    splits. Cut short by its own box or the one around it, the status's words preview in
-    full, and a symbol's name still previews, as does a slider's whose label the user
-    can't see, a button's whose hidden notes run past a face, and one's that shows only
-    the start of its name."""
-    page = open_page(
-        clocked(request.getfixturevalue(engine)),
-        serve(
-            leaf_page(
-                "Faces",
-                '<p><button id="before">Before</button></p>'
-                # Far enough down that reaching the rest scrolls the window, which
-                # clips nothing the user aims at.
-                '<div style="height: 150vh"></div>'
-                '<p><label>Speed <select id="speed"><option>1×</option>'
-                "<option>0.5×</option></select></label></p>"
-                # More options than a face holds, none of them saying "Country".
-                '<p><label>Country <select id="country">'
-                + "".join(f"<option>Region {n:02}</option>" for n in range(60))
-                + "</select></label></p>"
-                '<p><button id="send" aria-label="Send">Send reply</button></p>'
-                '<p><span id="status" tabindex="0">Queued for the agent</span></p>'
-                '<p><button id="undo" style="display: inline-grid;'
-                ' grid-auto-flow: column; gap: 1em"><span>Undo the comment</span>'
-                '<kbd aria-hidden="true">z</kbd></button></p>'
-                '<p><button id="undo-cut" style="display: inline-grid;'
-                " grid-auto-flow: column; gap: 1em; width: 6em; overflow: hidden;"
-                ' white-space: nowrap"><span>Undo the comment</span>'
-                '<kbd aria-hidden="true">z</kbd></button></p>'
-                '<p><button id="download" aria-label="Download">Down<b>load</b>'
-                "</button></p>"
-                '<p><button id="file" aria-label="Download file">Down<b>load</b>'
-                "</button></p>"
-                '<p><button id="contents" aria-label="Download">'
-                '<span style="display: contents">Download</span></button></p>'
-                '<p><span id="cut" tabindex="0" style="display: inline-block;'
-                " width: 5em; overflow: hidden; text-overflow: ellipsis;"
-                ' white-space: nowrap">Queued for the agent</span></p>'
-                '<p><button id="close" aria-label="Close the notes">×</button></p>'
-                '<p style="width: 5em; overflow: hidden; white-space: nowrap">'
-                '<span id="clipped" tabindex="0">Queued for the agent</span></p>'
-                '<p><label for="rate" hidden>Playback speed</label>'
-                '<input id="rate" type="range" aria-label="Playback speed"></p>'
-                '<p><label for="volume" style="position: absolute; width: 1px;'
-                " height: 1px; overflow: hidden; clip-path: inset(50%);"
-                ' white-space: nowrap">Volume</label>'
-                '<input id="volume" type="range"></p>'
-                '<p><label for="pace" style="visibility: hidden">Pace</label>'
-                '<input id="pace" type="range"></p>'
-                '<p><button id="remove" aria-label="Delete item">×<span hidden>'
-                + "a note "
-                * 60
-                + "</span></button></p>"
-                '<p><button id="purge" aria-label="Delete the selected records"'
-                ' style="width: 4.5em; overflow: hidden; white-space: nowrap">Delete'
-                " <span>the selected records</span></button></p>"
-                '<p><button id="invoice" style="width: 5em; overflow: hidden;'
-                ' white-space: nowrap">Invoice <span>123456789</span></button></p>',
-            )
-        ),
-    )
-    page.evaluate(
-        """() => {
-          for (const id of ['status', 'cut', 'clipped']) {
-            const el = document.getElementById(id);
-            el.lfPreview = () => ({name: el.textContent});
-          }
-          for (const id of ['undo', 'undo-cut'])
-            document.getElementById(id).lfPreview = () => ({});
-        }"""
-    )
-    tip = page.locator(PREVIEW)
-    for quiet in (
-        "#speed",
-        "#country",
-        "#send",
-        "#status",
-        "#undo",
-        "#download",
-        "#file",
-        "#contents",
-    ):
-        tab_onto(page.locator(quiet))
-        rendered(page)
-        expect(tip).to_be_hidden()
-        page.locator(quiet).hover()
-        dwelt(page)
-        expect(tip).to_be_hidden()
-        page.mouse.move(0, 0)
-    for cut, says in (
-        ("#cut", "Queued for the agent"),
-        ("#close", "Close the notes"),
-        ("#clipped", "Queued for the agent"),
-        ("#rate", "Playback speed"),
-        ("#volume", "Volume"),
-        ("#pace", "Pace"),
-        ("#remove", "Delete item"),
-        ("#purge", "Delete the selected records"),
-        ("#invoice", "Invoice 123456789"),
-        ("#undo-cut", "Undo the comment"),
-    ):
-        tab_onto(page.locator(cut))
-        expect(tip.locator(".lf-preview-word")).to_have_text(says)
 
 
 def test_a_message_s_parts_follow_its_accepted_edit(browser, serve):
@@ -688,7 +438,9 @@ def test_a_passage_entered_by_bold_words_lets_the_link_and_gloss_in_it_preview(
     onto("#lead", "rollout")
     expect(word).to_have_text("Should we expand this rollout?")
 
+    # The card under the first line covers the next one, so it goes first.
     page.mouse.move(2, 2)
+    expect(word).to_have_count(0)
     onto("#partial-link", "first")
     expect(word).to_have_text("Destination details")
     onto("#partial", "section")

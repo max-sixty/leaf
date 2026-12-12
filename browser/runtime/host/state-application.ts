@@ -37,6 +37,7 @@ import { markStateApplied, announcePageInterface } from "../readings/presentatio
 import {
   authoredChange,
   prepareAuthoredMessage,
+  type MessagePreparation,
   messageText,
 } from "../records/thread/messages.js";
 import { acceptData, notifyDataSubscribers } from "./data.js";
@@ -153,40 +154,25 @@ function buildStateApplication({
     if (!activeView)
       throw new Error(`State has no view for active revision ${state.active.revision}`);
     const threads = activeView.thread.threads;
-    // An agent's message holding HTML renders once.
-    const messages = threads.flatMap((thread) =>
-      thread.msgs.map((message) => ({
-        message,
-        preparation:
-          "html" in message ? prepareAuthoredMessage(message, thread.id) : null,
-      })),
-    );
-    const [activation, preparedMessages] = await Promise.all([
-      prepareActivation(state),
-      Promise.all(
-        messages.map(async ({ message, preparation }) => ({
-          message,
-          prepared: await preparation,
-        })),
-      ),
-    ]);
-    const preparedFor = new Map(
-      preparedMessages.map(({ message, prepared }) => [message, prepared]),
-    );
-    const bodies = new Map(
-      threads.map((thread) => [
-        thread.id,
-        new Map(
-          thread.msgs.map((message) => [
-            message.id,
-            capturedBody(
-              preparedFor.get(message)?.body ?? { text: messageText(message) },
-              message.content_version,
-            ),
-          ]),
-        ),
-      ]),
-    );
+    const preparedMessages: MessagePreparation[] = [];
+    const bodies = new Map<string, Map<string, CapturedBody>>();
+    for (const thread of threads) {
+      const messages = new Map<string, CapturedBody>();
+      bodies.set(thread.id, messages);
+      for (const message of thread.msgs) {
+        const prepared =
+          "html" in message ? prepareAuthoredMessage(message, thread.id) : null;
+        preparedMessages.push({ message, prepared });
+        messages.set(
+          message.id,
+          capturedBody(
+            prepared?.body ?? { text: messageText(message) },
+            message.content_version,
+          ),
+        );
+      }
+    }
+    const activation = await prepareActivation(state);
 
     return runSerialized(async () => {
       // A reading that arrives while a gesture of the user's is unresolved, before the

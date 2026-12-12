@@ -10,11 +10,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.harnesses.base import (
-    NUDGE_WORDS,
-    REGISTRY_READ_S,
-    EnvironmentHarness,
-)
+from leaf.base.harnesses.base import REGISTRY_READ_S, EnvironmentHarness
 from leaf.base.machine import ancestry, pid_alive, sandbox_remedy
 from leaf.base.page_memory import Slot, once
 from leaf.base.refusals import Refused
@@ -102,9 +98,7 @@ class AntigravityHarness(EnvironmentHarness):
     `<app_data>/conversation_summaries.db` tracks active background work after
     `GetConversation` returns `RUN_STATE_IDLE`: `not_fully_idle = 1` with an active
     child conversation (`parent_conversation_id = session`, `not_fully_idle = 1`)
-    reports `busy` for background subagents, and `not_fully_idle = 1` without one
-    reports `idle` with `command = True` for non-daemon background commands and
-    timers (excluding idle subagents and `IsDaemon` commands). In `agy` CLI,
+    reports `busy` for background subagents, and anything else `idle`. In `agy` CLI,
     `GetConversation` returns 404, so `live_turn` and `session_name` fall back to
     `<app_data>/conversation_summaries.db` when the endpoint records `app_data`,
     while `agentapi` wakes still work."""
@@ -247,26 +241,13 @@ class AntigravityHarness(EnvironmentHarness):
 
     def nudge(
         self,
-        page_dir: Path,
-        quoted: Callable[[], str],
+        line: Callable[[], str],
         *,
-        kind: str = "input",
+        title: str,
         on_failure: Callable[[int, str], None] | None = None,
     ) -> bool:
-        if kind == "owed":
-            title = "Leaf: unanswered update"
-            text = f"leaf: {page_dir} has an update still owed an answer."
-        elif kind == "due":
-            title = "Leaf: active to-do"
-            text = (
-                f"leaf: {page_dir} has an active to-do waiting to be picked up "
-                "or finished."
-            )
-        else:
-            title = "Leaf: new input"
-            text = " ".join(filter(None, [f"leaf: {page_dir} {NUDGE_WORDS}", quoted()]))
         return antigravity_send_message(
-            self.session, text, title=title, on_failure=on_failure
+            self.session, line(), title=title, on_failure=on_failure
         )
 
     def _busy_turn(self, fallback_updated: str | None) -> dict | None:
@@ -279,19 +260,17 @@ class AntigravityHarness(EnvironmentHarness):
         )
         if not isinstance(since, str) or aware_instant(since) is None:
             return None
-        return {"state": "busy", "since": since, "command": False}
+        return {"state": "busy", "since": since}
 
     @staticmethod
-    def _idle_turn(updated: object, *, command: bool = False) -> dict | None:
+    def _idle_turn(updated: object) -> dict | None:
         if not isinstance(updated, str) or aware_instant(updated) is None:
             return None
-        return {"state": "idle", "since": updated, "command": command}
+        return {"state": "idle", "since": updated}
 
     def _idle_with_summary(self, updated: object, summary: dict | None) -> dict | None:
-        if summary and summary["not_fully_idle"]:
-            if summary["has_active_child"]:
-                return self._busy_turn(updated if isinstance(updated, str) else None)
-            return self._idle_turn(updated, command=True)
+        if summary and summary["not_fully_idle"] and summary["has_active_child"]:
+            return self._busy_turn(updated if isinstance(updated, str) else None)
         return self._idle_turn(updated)
 
     def live_turn(self) -> dict | None:
@@ -307,8 +286,8 @@ class AntigravityHarness(EnvironmentHarness):
         only idle subagents or `IsDaemon` commands remain) and rolls nested
         descendant activity up to direct child rows (`parent_conversation_id`),
         so an idle parent with `not_fully_idle = 1` maps to `busy` when a child
-        conversation is active and `idle` with `command = True` when only a
-        non-daemon background command or timer runs — matching `Harness.live_turn`.
+        conversation is active, and to `idle` otherwise — matching
+        `Harness.live_turn`.
         It also supplies live status for `agy` CLI where `GetConversation`
         returns 404.
 
@@ -566,7 +545,7 @@ def antigravity_send_message(
     session_id: str,
     text: str,
     *,
-    title: str = "Leaf: new input",
+    title: str,
     on_failure: Callable[[int, str], None] | None = None,
 ) -> bool:
     """Wake or message `session_id` via `agentapi send-message`, returning True once

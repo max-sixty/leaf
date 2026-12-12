@@ -4,6 +4,7 @@
    Leaf behind them. What each Command does on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
@@ -407,6 +408,8 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     scene.expectMount(Contribute);
+    for (const id of ["one", "two", "three"])
+      scene.expectMount(Locator.attr("aria-controls", id), TitleWhereCut({}));
     // In a side list each panel is a reading region, and so is the list once it holds
     // more tabs than it shows.
     for (const id of ["one", "two", "three"])
@@ -446,7 +449,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     );
 
     // Chips stay mounted with no children so updates touch only attributes (never
-    // bumping pageReadingVersion() via childList/characterData mutations).
+    // changing the page's words via childList/characterData mutations).
     const chips = () =>
       scene.all(Locator.className("lf-tab-matches")).map((chip) => ({
         hidden: chip.attrs["aria-hidden"],
@@ -457,7 +460,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
       }));
     const descriptions = () =>
       scene
-        .all(Locator.className("lf-tab-btn"))
+        .all(Locator.attr("role", "tab"))
         .map((tab) => tab.attrs["aria-description"]);
 
     assert.deepEqual(chips(), [

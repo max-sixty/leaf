@@ -91,7 +91,7 @@ def record_run_context(
     """Record a developer run's declared purpose in the page's diagnostic history.
 
     Call at the boundary that knows why this page will be used, before its inputs,
-    including after a pooled page is copied or a retained preview resumes. Fixture
+    including after a page template is copied or a retained preview resumes. Fixture
     preparation alone says nothing about its eventual reader. `run` reuses that
     caller's existing run, isolated state, or preview-slot path; neither this
     declaration nor its absence identifies who makes an individual gesture.

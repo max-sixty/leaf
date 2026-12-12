@@ -3,7 +3,7 @@
    network promises stay out of the root, in the modules that own them. Importing this
    module mounts no view and starts no delivery. */
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime, documentRuntimeFor } from "../base/effect-runtime.js";
+import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import {                invalidate, invalidation } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
@@ -12,18 +12,10 @@ import {
 } from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
 export { widgetReadingIn } from "./semantic-application.js";
-import { version } from "./kept.js";
 import { bindQueuedWork } from "../lib/queued-work.js";
 
-export function reportPresentationError(
-  reason         ,
-  doc           = document,
-)       {
-  documentRuntimeFor(doc).reportDefect(reason, "Presentation failed");
-}
-
 const presentation = createPresentationCoordinator({
-  reportFailure: (reason) => reportPresentationError(reason),
+  reportFailure: (cause) => reportFault("Presentation failed", cause),
 });
 presentation.seal(presentation.begin());
 
@@ -180,15 +172,10 @@ export const documentStage =                   ({
 // Moved by each pass that presents a change to the document (`presentDocument` or
 // `presentDocumentReaders`) so readers of page DOM nodes recompute once per pass.
 export const documentChangesAtom = invalidation();
-const presented = version();
-export const documentPresented = () => presented.read();
 const documentReaders = documentPass.stage({
   stage: "document:readers",
   attach: () => presentation.attach("document:readers"),
-  paint: () => {
-    presented.move();
-    invalidate(documentChangesAtom);
-  },
+  paint: () => invalidate(documentChangesAtom),
 });
 
 /** Claim the document's readers alone so each reads the page once in the pass. */
@@ -213,7 +200,7 @@ export const whenWidgetsPresented = (widgets                   ) =>
     widgets.map((widget) => widgetRegion(widget)),
   );
 export const whenApplicationRegionsPresented = (
-  regions                   ,
+  regions                  ,
   current                ,
 ) => presentation.whenCurrentRegionsPresented(regions, current);
 export const applicationRegionsPresented = (regions                   ) =>

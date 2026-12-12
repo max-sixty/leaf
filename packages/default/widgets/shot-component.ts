@@ -94,18 +94,14 @@ import {
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import {
-  actionPress,
-  offerAttributes,
-  pressAttributes,
-  radioGroup,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { tooltip } from "/runtime/lib/tooltip.js";
 import {
   compareImagePixels,
   compareImages,
@@ -860,20 +856,13 @@ export const Shot = Html.component({
                               .thumb({
                                 element: h.div
                                   .class("lf-shot-divider-handle")
-                                  .attrs(generated)
-                                  .prop("lfPreview", () => ({
-                                    name: "Before and after",
-                                  })),
-                                input: h.input
-                                  .class("lf-shot-divider-input")
-                                  .attrs({
-                                    ...generated,
-                                    "aria-label": `Before and after — ${alt}`,
-                                    "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
-                                  })
-                                  .prop("lfPreview", () => ({
-                                    name: "Before and after",
-                                  })),
+                                  .attr("title", "Before and after")
+                                  .attrs(generated),
+                                input: h.input.class("lf-shot-divider-input").attrs({
+                                  ...generated,
+                                  "aria-label": `Before and after — ${alt}`,
+                                  "aria-valuetext": `Before ${model.position}%, after ${100 - model.position}%`,
+                                }),
                               })
                               .children(
                                 h.span
@@ -1052,6 +1041,29 @@ function shotViewport(
             }),
           ),
       );
+  const open = h.a
+    .class("lf-shotimage lf-shot-open")
+    .attrs({
+      ...generated,
+      "data-lf-shot-open": side,
+      "data-lf-media-caption": `${side}: ${alt}`,
+      "aria-label": `Open ${side} image — ${alt}`,
+      href: pair ? source : undefined,
+      tabindex: pair ? undefined : "-1",
+    })
+    .children(
+      h.div
+        .class("lf-shotplane")
+        .attrs(generated)
+        .children(
+          h.img.attrs({
+            crossorigin: "anonymous",
+            alt: `${side}: ${alt}`,
+            src: source,
+          }),
+          marks ?? undefined,
+        ),
+    );
   return h.div
     .pipe(asReadingRegion({ name: side }))
     .class("lf-shotviewport lf-media-frame")
@@ -1062,30 +1074,11 @@ function shotViewport(
       "aria-label": `${labels[side]} — ${alt}`,
     })
     .children(
-      h.a
-        .class("lf-shotimage lf-shot-open")
-        .attrs({
-          ...generated,
-          "data-lf-shot-open": side,
-          "data-lf-media-caption": `${side}: ${alt}`,
-          "aria-label": `Open ${side} image — ${alt}`,
-          href: pair ? source : undefined,
-          tabindex: pair ? undefined : "-1",
-        })
-        .prop("lfPreview", () => (pair ? { name: `Open ${side} image` } : null))
-        .children(
-          h.div
-            .class("lf-shotplane")
-            .attrs(generated)
-            .children(
-              h.img.attrs({
-                crossorigin: "anonymous",
-                alt: `${side}: ${alt}`,
-                src: source,
-              }),
-              marks ?? undefined,
-            ),
-        ),
+      // Only a pair's picture is a link to open; in the slider, the press is the
+      // frame's, which a tooltip's own press would take first.
+      pair
+        ? tooltip(h, open, { key: `open:${side}`, name: `Open ${side} image` })
+        : open,
     );
 }
 
@@ -1100,6 +1093,12 @@ function toolbar(
   const metadata = metadataOf(shown, props);
   const stacked = model.view === "pair" && geometry?.layout === "stack";
   const offer = offerAttributes;
+  const scaleSays = (scale: typeof Scale.Type) =>
+    scale === "actual"
+      ? metadata.pixelRatio
+        ? "Captured CSS size"
+        : "One image pixel per CSS pixel"
+      : geometry && `Fit · ${Math.round(geometry.fitScale * 100)}%`;
   const options = h.div
     .attrs(offer("div", "lf-shotoptions lf-popover"))
     .attrs({
@@ -1115,27 +1114,23 @@ function toolbar(
         .attrs({ role: "group", "aria-label": "Image scale" })
         .children(
           Scale.literals.map((scale) =>
-            h.button
-              .attrs(pressAttributes("word"))
-              .ref(ScaleButton.at(scale))
-              .attrs({
-                "aria-pressed": scale === model.scale ? "true" : "false",
-                popovertarget: optionsId,
-                popovertargetaction: "hide",
-              })
-              .prop("lfPreview", () => {
-                const detail =
-                  scale === "actual"
-                    ? metadata.pixelRatio
-                      ? "Captured CSS size"
-                      : "One image pixel per CSS pixel"
-                    : geometry
-                      ? `Fit · ${Math.round(geometry.fitScale * 100)}%`
-                      : null;
-                return detail ? { detail: [detail] } : null;
-              })
-              .on("click", () => Message.ScaleChosen({ scale }))
-              .children(scales[scale]),
+            actionPress(
+              h,
+              "word",
+              "",
+              undefined,
+              { key: `scale:${scale}`, detail: [scaleSays(scale)] },
+              (press) =>
+                press
+                  .ref(ScaleButton.at(scale))
+                  .attrs({
+                    "aria-pressed": scale === model.scale ? "true" : "false",
+                    popovertarget: optionsId,
+                    popovertargetaction: "hide",
+                  })
+                  .on("click", () => Message.ScaleChosen({ scale }))
+                  .children(scales[scale]),
+            ),
           ),
         ),
       h.label
@@ -1185,14 +1180,20 @@ function toolbar(
         onPick: (view) => Message.ViewChosen({ view }),
         render: (button, view) => button.children(views[view]),
       }),
-      h.div
-        .attrs(offer("div", "lf-shot-tools"))
-        .children(
-          actionPress(h, "symbol", "lf-shot-scale", "Image options", { action: "more" })
-            .ref(Trigger)
-            .attrs({ popovertarget: optionsId, "aria-expanded": "false" }),
-          options,
+      h.div.attrs(offer("div", "lf-shot-tools")).children(
+        actionPress(
+          h,
+          "symbol",
+          "lf-shot-scale",
+          "Image options",
+          { key: "options", action: "more" },
+          (press) =>
+            press
+              .ref(Trigger)
+              .attrs({ popovertarget: optionsId, "aria-expanded": "false" }),
         ),
+        options,
+      ),
     ),
     caption(h, "after", !stacked, alt, end(100)),
   );

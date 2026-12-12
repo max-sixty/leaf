@@ -11,15 +11,15 @@
    fields and stable callback references so repainting one row leaves untouched rows
    unreconciled. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-
 import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
-import { strictRef } from "../lib/effect-helpers.js";
-import { threadHeadingNodes } from "../records/thread/messages.js";
+import { tooltip } from "../lib/tooltip.js";
+import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   AgeProps,
   BandedGroups,
+  holdsSearch,
   keepsFocus,
   ListboxRef,
   optionAttrs,
@@ -51,18 +51,11 @@ const ThreadRowProps = Schema.Struct({
   resolved: Schema.Boolean,
   userTurn: Schema.Boolean,
   status: Schema.NullOr(SaidPart),
-  resolvedAge: Schema.NullOr(AgeProps),
+  // How old the status is, beside it: when the thread was resolved, or since when the
+  // agent's On it has stood (`workflow.workflowSince`).
+  age: Schema.NullOr(AgeProps),
 });
 
-
-
-
-
-
-
-const CallbacksSchema = strictRef                      (
-  (value)                                => typeof value === "object" && value !== null,
-);
 
 export const ThreadsListProps = Schema.Struct({
   drafts: Schema.Array(DraftRowProps),
@@ -74,7 +67,6 @@ export const ThreadsListProps = Schema.Struct({
   resolvedOpen: Schema.Boolean,
   searched: Schema.Boolean,
   phase: Schema.Literals(["loading", "ready", "offline"]),
-  callbacks: Schema.NullOr(CallbacksSchema),
 });
 
 
@@ -93,39 +85,36 @@ const DraftRowView =      (
   about        ,
   gone         ,
   kind        ,
-  callbacks                             ,
   onEvent                                   ,
   combobox         ,
   selected         ,
 ) =>
-  h.button
-    .key(key)
-    .ref(PanelRowRef.at(key))
-    .attrs(pressAttributes("row", "lf-fp-draft"))
-    .attrs(optionAttrs(combobox, selected))
-    .attr("data-lf-walk-key", key)
-    .attr("data-lf-key", key)
-    .attr("data-lf-draft", context)
-    .prop(
-      "lfPreview",
-      callbacks?.previewDraft
-        ? () => callbacks.previewDraft?.(context, about) ?? null
-        : null,
-    )
-    .on("click", onEvent(ThreadsListEvents.PressedDraft({ context })))
-    .children(
-      h.span.class("lf-row-lead"),
-      h.span
-        .class("lf-fp-label lf-row-main")
-        .children(
-          said,
-          " ",
-          h.span
-            .class("lf-fp-note")
-            .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
-        ),
-      h.span.class("lf-row-end").children(kind),
-    );
+  tooltip(
+    h,
+    h.button
+      .ref(PanelRowRef.at(key))
+      .attrs(pressAttributes("row", "lf-fp-draft"))
+      .attrs(optionAttrs(combobox, selected))
+      .on("mousedown", () => undefined, holdsSearch(combobox))
+      .attr("data-lf-walk-key", key)
+      .attr("data-lf-key", key)
+      .attr("data-lf-draft", context)
+      .on("click", onEvent(ThreadsListEvents.PressedDraft({ context })))
+      .children(
+        h.span.class("lf-row-lead"),
+        h.span
+          .class("lf-fp-label lf-row-main")
+          .children(
+            said,
+            " ",
+            h.span
+              .class("lf-fp-note")
+              .children(gone ? voicedNodes(h, leafSays(about)) : [about]),
+          ),
+        h.span.class("lf-row-end").children(kind),
+      ),
+    { key, side: "inline-end", name: about, detail: [said] },
+  );
 
 const ThreadRowView =      (
   h             ,
@@ -137,52 +126,53 @@ const ThreadRowView =      (
   userTurn         ,
   statusText               ,
   statusVoice                         ,
-  resolvedAt               ,
-  resolvedAgo               ,
-  callbacks                             ,
+  ageAt               ,
+  ageText               ,
   onEvent                                   ,
   combobox         ,
   selected         ,
 ) =>
-  h.button
-    .key(key)
-    .ref(PanelRowRef.at(key))
-    .attrs(pressAttributes("row", "lf-fp-thread"))
-    .attrs(optionAttrs(combobox, selected))
-    .attr("data-lf-walk-key", key)
-    .attr("data-lf-key", key)
-    .attr("data-lf-unread", unread ? "" : undefined)
-    .attr("data-lf-resolved", resolved ? "" : undefined)
-    .attr("data-lf-turn", userTurn ? "user" : undefined)
-    .prop(
-      "lfPreview",
-      callbacks?.previewThread
-        ? (route              ) => callbacks.previewThread?.(key, route) ?? null
-        : null,
-    )
-    .on("click", onEvent(ThreadsListEvents.PressedThread({ key })))
-    .children(
-      h.span.class("lf-row-lead").children(
-        h.span
-          .class("lf-fp-news-mark lf-unread-dot")
-          .attr("data-lf-turn", userTurn ? "user" : undefined)
-          .children(unread ? h.span.class("lf-quiet").children("New") : null),
-      ),
-      h.span
-        .class("lf-fp-label lf-row-main")
-        .children(threadHeadingNodes(h, { pending, name, titled: false })),
-      h.span
-        .class("lf-row-end")
-        .children(
-          statusText !== null && statusVoice !== null
-            ? voicedNodes(h, { text: statusText, voice: statusVoice })
-            : null,
-          resolvedAt !== null && resolvedAgo !== null ? " " : null,
-          resolvedAt !== null && resolvedAgo !== null
-            ? PanelAge(h, { datetime: resolvedAt, text: resolvedAgo })
-            : null,
+  tooltip(
+    h,
+    h.button
+      .ref(PanelRowRef.at(key))
+      .attrs(pressAttributes("row", "lf-fp-thread"))
+      .attrs(optionAttrs(combobox, selected))
+      .on("mousedown", () => undefined, holdsSearch(combobox))
+      .attr("data-lf-walk-key", key)
+      .attr("data-lf-key", key)
+      .attr("data-lf-unread", unread ? "" : undefined)
+      .attr("data-lf-resolved", resolved ? "" : undefined)
+      .attr("data-lf-turn", userTurn ? "user" : undefined)
+      .on("click", onEvent(ThreadsListEvents.PressedThread({ key })))
+      .children(
+        h.span.class("lf-row-lead").children(
+          h.span
+            .class("lf-fp-news-mark lf-unread-dot")
+            .attr("data-lf-turn", userTurn ? "user" : undefined)
+            .children(unread ? h.span.class("lf-quiet").children("New") : null),
         ),
-    );
+        h.span
+          .class("lf-fp-label lf-row-main")
+          .children(threadHeadingNodes(h, { pending, name, titled: false })),
+        h.span
+          .class("lf-row-end")
+          .children(
+            statusText !== null && statusVoice !== null
+              ? voicedNodes(h, { text: statusText, voice: statusVoice })
+              : null,
+            ageAt !== null && ageText !== null ? " " : null,
+            ageAt !== null && ageText !== null
+              ? PanelAge(h, { datetime: ageAt, text: ageText })
+              : null,
+          ),
+      ),
+    {
+      key,
+      side: "inline-end",
+      face: ThreadsSay(h, { props: { threads: [key], row: true } }),
+    },
+  );
 
 export const threadsWalkStops = ({
   drafts,
@@ -222,7 +212,6 @@ export const threadsListView =      (
     resolvedOpen,
     searched,
     phase,
-    callbacks,
   }                  ,
   onEvent                                   ,
   selection                                                                      ,
@@ -262,7 +251,6 @@ export const threadsListView =      (
       draft.about,
       draft.gone,
       draft.kind,
-      callbacks,
       onEvent,
       asOption,
       asOption && draft.key === selectedKey,
@@ -278,9 +266,8 @@ export const threadsListView =      (
       row.userTurn,
       row.status?.text ?? null,
       row.status?.voice ?? null,
-      row.resolvedAge?.datetime ?? null,
-      row.resolvedAge?.text ?? null,
-      callbacks,
+      row.age?.datetime ?? null,
+      row.age?.text ?? null,
       onEvent,
       asOption,
       asOption && row.key === selectedKey,

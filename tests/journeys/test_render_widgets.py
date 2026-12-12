@@ -143,19 +143,21 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix")
     expect(tabs.first).to_have_text("Ticket asev a · suggested fix")
     expect(tabs.first).to_have_accessible_description("To answer")
-    rows = (
-        "() => [...document.querySelectorAll('#queue .lf-tab-btn')]"
-        ".map((b) => b.getBoundingClientRect().height)"
-    )
-    heights = page.evaluate(rows)
+
+    def row_heights():
+        return tabs.evaluate_all(
+            "rows => rows.map(row => row.getBoundingClientRect().height)"
+        )
+
+    heights = row_heights()
     tabs.first.focus()
     page.keyboard.press("ArrowDown")
     expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
-    answer = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-answer")
-    on_me = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-on-me")
+    answer = tabs.first.locator(".lf-tab-answer")
+    on_me = tabs.first.locator(".lf-tab-on-me")
     expect(on_me).to_be_visible()
     expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
     page.locator("#o-a-fix .lf-pick").click()
@@ -166,7 +168,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
-    assert page.evaluate(rows) == heights
+    assert row_heights() == heights
     page.keyboard.press("Tab")
     tabs.first.focus()
     clearance = tabs.first.evaluate("""tab => {
@@ -185,7 +187,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
         """async queue => {
           const parent = queue.parentElement;
           const next = queue.nextSibling;
-          const firstTab = queue.querySelector('.lf-tab-btn');
+          const firstTab = queue.querySelector('[role=tab]');
           await new Promise(resolve => {
             const observer = new MutationObserver(() => {
               observer.disconnect(); resolve();
@@ -194,7 +196,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
             parent.insertBefore(queue, next ? null : parent.firstChild);
           });
           parent.insertBefore(queue, next);
-          return firstTab === queue.querySelector('.lf-tab-btn');
+          return firstTab === queue.querySelector('[role=tab]');
         }"""
     )
     assert moved, "moving the tab set replaced its retained answer row"
@@ -1252,9 +1254,9 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         )
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
-    owner = target.get_attribute("data-lf-projection")
-    revision = target.get_attribute("data-lf-source-revision")
-    assert datum and owner and revision
+    owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
+    value = target.get_attribute("data-lf-value")
+    assert datum and owner and value
     page.keyboard.press("e")
     expect(
         page.locator('[data-lf-margin-entry-owner="responses"]:visible')
@@ -1268,7 +1270,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     )
     assert reaction["anchor"]["section"] == owner
     assert reaction["anchor"]["datum"] == datum
-    assert reaction["anchor"]["source_revision"] == revision
+    assert reaction["anchor"]["value"] == value
 
 
 def test_a_playground_preset_reset_copy_and_narrow_layout_share_the_same_state(
@@ -1341,9 +1343,11 @@ def test_notification_configuration_becomes_a_commentable_local_artifact(
     playground.get_by_role("button", name="Needs attention").click()
     playground.get_by_role("radio", name="Status strip", exact=True).click()
     page.locator('input[name="title"]').fill("Checkout needs attention")
-    expect(playground).to_have_attribute("data-playground-tone", "urgent")
-    expect(playground).to_have_attribute("data-playground-compact", "true")
-    expect(playground).to_have_attribute("data-playground-format", "status strip")
+    expect(playground).to_have_attribute("data-lf-playground-field-tone", "urgent")
+    expect(playground).to_have_attribute("data-lf-playground-field-compact", "true")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-format", "status strip"
+    )
     expect(
         page.locator(".notification-demo-card-banner").first
     ).to_have_accessible_name("Checkout needs attention")
@@ -1525,8 +1529,8 @@ body { font-family: system-ui, sans-serif; }
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
-    # The receipt stands in the Banner choice, the nearest element with an id.
-    assert comment["anchor"]["section"] == "format-banner"
+    # The receipt stands in a card the page's script drew, which carries an id.
+    assert comment["anchor"]["section"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event
@@ -1760,7 +1764,7 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     </fieldset></aside>
       <lf-sample id="tone-sample" label="tone sample">
         <template id="tone-page" data-sample>
-          <style>:root[data-playground-tone="loud"] p { color: rgb(200, 0, 0); }</style>
+          <style>:root[data-lf-playground-field-tone="loud"] p { color: rgb(200, 0, 0); }</style>
           <h1 id="child-title">Child page</h1>
           <p id="child-note">The page the candidate restyles.</p>
           <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
@@ -1774,10 +1778,14 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     )
     page = open_page(browser, serve(source))
     child = page.frame_locator("#tone-sample iframe")
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "quiet")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "quiet"
+    )
 
     page.get_by_role("radio", name="Quiet", exact=True).press("ArrowRight")
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "loud")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "loud"
+    )
     expect(child.locator("#child-note")).to_have_css("color", "rgb(200, 0, 0)")
     assert (
         page.locator("#host-note").evaluate("note => getComputedStyle(note).color")
@@ -1840,7 +1848,9 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     page.wait_for_function("window.lfTonePaints !== null")
     painted = page.evaluate("window.lfTonePaints")
     assert painted and set(painted) == {"rgb(200, 0, 0)"}
-    expect(child.locator(":root")).to_have_attribute("data-playground-tone", "loud")
+    expect(child.locator(":root")).to_have_attribute(
+        "data-lf-playground-field-tone", "loud"
+    )
 
 
 def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(

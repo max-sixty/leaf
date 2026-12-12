@@ -64,7 +64,7 @@ test("a bound element draws its source only once the page has read it", async ()
       init: () => null,
       update: {},
       view: (h) => {
-        const revision = h.props.value?.[0]?.revision ?? null;
+        const revision = h.props.value?.value?.[0]?.revision ?? null;
         return h.span.onMount(Record({ revision })).children(revision ?? "no data");
       },
     });

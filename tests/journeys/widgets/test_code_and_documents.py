@@ -25,20 +25,19 @@ from leaf.source.render_checks import rendered, wait_until_ready
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def test_a_closed_tab_s_document_reports_its_draw_while_later_ones_wait(browser, serve):
-    """A closed tab's document reports its draw, marking its text and stamping its
-    data's provenance, as it draws, whether its tab shows or not, so the stamp a
-    comment on its text anchors to stands while the documents after it still wait to
-    draw."""
+def test_a_closed_tab_s_document_marks_its_data_while_later_ones_wait(browser, serve):
+    """A closed tab's document draws its text with its data's provenance, whether its
+    tab shows or not, so the marks a comment on its text anchors to stand while the
+    documents after it still wait to draw."""
     url = closed_documents(serve, 4)
     page = open_page(browser, url, init_script=HOLD_QUEUE, upgraded=False)
     page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
-    last = page.locator("#doc-3")
+    waiting = page.locator("#doc-3 [data-lf-source]")
     expect(page.locator("#doc-1 figure")).to_have_attribute("data-lf-source", "text-1")
-    expect(last).not_to_have_attribute("data-lf-draw-reported", "")
+    expect(waiting).to_have_count(0)
     page.get_by_role("tab", name="Doc 2", exact=True).click()
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
-    expect(last).not_to_have_attribute("data-lf-draw-reported", "")
+    expect(waiting).to_have_count(0)
     expect(page.locator("#doc-3 figure")).to_have_attribute("data-lf-source", "text-3")
 
 
@@ -186,7 +185,7 @@ def test_a_comment_on_a_closed_tab_s_document_never_reads_as_earlier_data(
     page.wait_for_function("() => document.body.hasAttribute('data-lf-presented')")
     quote = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote")
     expect(quote).to_be_visible()
-    expect(page.locator("#doc-2")).not_to_have_attribute("data-lf-draw-reported", "")
+    expect(page.locator("#doc-2 [data-lf-source]")).to_have_count(0)
     expect(quote).not_to_contain_text("Earlier data")
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
     assert not page.evaluate("window.earlier")

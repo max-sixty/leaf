@@ -32,8 +32,8 @@
    thread keeps its point, so undoing the settle brings it back where it stood. Everything
    else reads the result off the placement record. A point whose words no longer
    resolve, or that had none, stands at the target's top; a reload keeps none. */
-import { resolveAnchor } from "./anchor-resolution.js";
-import { pageReadingVersion } from "./passages.js";
+import { resolveAnchor,                  } from "./anchor-resolution.js";
+import { pageText,                  } from "./passages.js";
 import { clamp } from "../lib/rect.js";
 import { targetSegments } from "./resolved-target.js";
 import { isElement, isText, upFrom, under } from "../lib/shadow-tree.js";
@@ -142,9 +142,10 @@ export function commitPoint(
 export function placePoints(
   threads                                                   ,
   known                     ,
+  pass             ,
 ) {
   // Which page reading stands is asked only for a point to find again.
-  let text                    ;
+  let text                         ;
   for (const [key, { element, passage }] of handed) {
     if (!known.has(key)) continue;
     handed.delete(key);
@@ -158,13 +159,9 @@ export function placePoints(
     const point = points.get(key);
     if (!point) continue;
     let element = livePoint(target, point.element);
-    if (
-      !element &&
-      point.passage &&
-      point.readFor !== (text ??= pageReadingVersion())
-    ) {
+    if (!element && point.passage && point.readFor !== (text ??= pageText())) {
       point.readFor = text;
-      const found = resolveAnchor(point.passage);
+      const found = resolveAnchor(point.passage, pass);
       element = livePoint(target, pointInto(target, targetSegments(found)[0]?.node));
       if (element) point.element = element;
     }

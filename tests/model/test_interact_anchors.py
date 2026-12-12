@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     DRAFTED,
     FLOW_PAGE,
@@ -23,6 +22,7 @@ from interact_support import (
     edit,
     found,
     fresh_process,
+    leaf,
     obligations_on_user,
     owed_answers,
     page_state,
@@ -41,7 +41,6 @@ from interact_support import (
 
 from leaf.agents.delivery import current_responses
 from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
@@ -362,10 +361,7 @@ def test_a_section_handed_a_message_owed_nothing_is_sent_to_its_thread(page_dir)
         f"{route}"
     ) in mistaken.output
 
-    followed = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), own["id"], "--text", "more"],
-    )
+    followed = leaf("thread", "reply", page_dir, own["id"], "--text", "more")
     assert followed.exit_code == 0, followed.output
 
 
@@ -391,23 +387,17 @@ def test_a_message_whose_thread_owes_a_reply_is_sent_to_its_delivery_reference(
     ) in mistaken.output
 
     # The writer the refusal names takes it, and the one it passed over says so too.
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), own["id"], "--text", "more"],
-    )
+    posted = leaf("thread", "reply", page_dir, own["id"], "--text", "more")
     assert posted.exit_code == 0, posted.output
     [owed] = json.loads(posted.stdout)["findings"]
     assert f"{undelivered(page_dir, asked['id'])} answers it" in owed["text"]
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, asked["id"]),
-            "--text",
-            "a week",
-        ],
+    answered = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, asked["id"]),
+        "--text",
+        "a week",
     )
     assert answered.exit_code == 0, answered.output
 
@@ -421,9 +411,7 @@ def test_a_section_handed_a_settled_move_is_told_nothing_is_owed(page_dir):
         published(page_dir),
         {"kind": "comment", "author": "user", "text": "how long?"},
     )
-    resolved = CliRunner().invoke(
-        cli_model.cli, ["thread", "resolve", str(page_dir), root["id"]]
-    )
+    resolved = leaf("thread", "resolve", page_dir, root["id"])
     assert resolved.exit_code == 0, resolved.output
     settled = events_model.read_events(page_dir)[-1]
     assert settled["kind"] == "resolve"
@@ -455,17 +443,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert "answers it" in misplaced.output
     assert "resolved the thread" not in misplaced.output
 
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "I checked it.",
-        ],
-    )
+    answered = leaf("thread", "reply", "--done", reference, "--text", "I checked it.")
 
     assert answered.exit_code == 0, answered.output
     events = events_model.read_events(page_dir)
@@ -475,10 +453,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert thread["resolved"] == "user"
 
     def says(*flags):
-        said = CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", str(page_dir), root["id"], "--text", "More.", *flags],
-        )
+        said = leaf("thread", "reply", page_dir, root["id"], "--text", "More.", *flags)
         assert said.exit_code == 0, said.output
         [thread] = state_json(page_dir, "--all")["threads"]
         return thread["resolved"], events_model.read_events(page_dir)[-1].get(
@@ -488,9 +463,7 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     assert says() == ("user", True)
     # The agent's own resolve on top of the user's changes nothing for a later
     # message, which still goes in unannounced.
-    resolved = CliRunner().invoke(
-        cli_model.cli, ["thread", "resolve", str(page_dir), root["id"]]
-    )
+    resolved = leaf("thread", "resolve", page_dir, root["id"])
     assert resolved.exit_code == 0, resolved.output
     assert says() == ("agent", True)
     # A question brings the thread back by itself.
@@ -500,16 +473,11 @@ def test_a_request_the_user_resolved_is_answered_at_its_reference(page_dir):
     )
     # A message that stays closed says so beside its record, with the command that
     # brings the thread back, which is the agent's call.
-    quiet = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), root["id"], "--text", "It can't be done."],
-    )
+    quiet = leaf("thread", "reply", page_dir, root["id"], "--text", "It can't be done.")
     said = events_model.read_events(page_dir)[-1]
     assert said["unannounced"]
     assert f"leaf thread reopen {page_dir} {said['id']}" in quiet.output
-    reopened = CliRunner().invoke(
-        cli_model.cli, ["thread", "reopen", str(page_dir), said["id"]]
-    )
+    reopened = leaf("thread", "reopen", page_dir, said["id"])
     assert reopened.exit_code == 0, reopened.output
     [thread] = state_json(page_dir)["threads"]
     assert (thread["resolved"], thread["unread"]) == (None, [said["id"]])
@@ -530,17 +498,7 @@ def test_the_result_of_promised_work_stays_in_the_thread_the_user_closed(page_di
         {"kind": "resolve", "author": "user", "parent": root["id"]},
     )
     for text, flags in (("On it.", ["--todo", "Check it"]), ("Checked.", ["--done"])):
-        said = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                reference,
-                "--text",
-                text,
-                *flags,
-            ],
-        )
+        said = leaf("thread", "reply", reference, "--text", text, *flags)
         assert said.exit_code == 0, said.output
         [thread] = state_json(page_dir, "--all")["threads"]
         assert thread["resolved"] == "user"
@@ -577,10 +535,7 @@ def test_a_message_misplaced_after_the_agents_resolution_names_the_resolution(
     assert "the agent resolved the thread" in again.output
     assert not any(e["kind"] == "reply" for e in events_model.read_events(page_dir))
 
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", "--done", reference, "--text", "Done."],
-    )
+    replied = leaf("thread", "reply", "--done", reference, "--text", "Done.")
     assert replied.exit_code == 0, replied.output
     [reply] = [e for e in events_model.read_events(page_dir) if e["kind"] == "reply"]
     assert reply["responds"] == root["id"]
@@ -601,16 +556,13 @@ def test_a_section_handed_a_delivered_move_names_the_option_for_one(page_dir):
         '<lf-options id="thread-picks"><lf-option id="thread-option">'
         "Thread option</lf-option></lf-options></lf-group>"
     )
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            f"Which?\n\n{ask}",
-        ],
+    answered = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        f"Which?\n\n{ask}",
     )
     assert answered.exit_code == 0, answered.output
     append_command(
@@ -630,18 +582,15 @@ def test_a_section_handed_a_delivered_move_names_the_option_for_one(page_dir):
     assert (
         current_responses(page_dir, events)[pressed["id"]]["responds"] == pressed["id"]
     )
-    mistaken = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, pressed["id"]),
-            "--section",
-            pressed["id"],
-            "--text",
-            "answering the press I was handed",
-        ],
+    mistaken = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, pressed["id"]),
+        "--section",
+        pressed["id"],
+        "--text",
+        "answering the press I was handed",
     )
     assert mistaken.exit_code != 0
     assert (
@@ -851,20 +800,17 @@ def test_reply_part_checks_drawn_visuals_on_active_and_candidate_revisions(
     monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
 
     # Undrawn part on active revision triggers on-demand check and is refused cleanly.
-    bad_active = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            ref,
-            "--done",
-            "--section",
-            "flow",
-            "--part",
-            "node:C",
-            "--text",
-            "Moved.",
-        ],
+    bad_active = leaf(
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--section",
+        "flow",
+        "--part",
+        "node:C",
+        "--text",
+        "Moved.",
     )
     assert bad_active.exit_code != 0
     assert "drew no part 'node:C'" in bad_active.output
@@ -875,20 +821,17 @@ def test_reply_part_checks_drawn_visuals_on_active_and_candidate_revisions(
     (page_dir / "index.html").write_text(
         FLOW_PAGE.replace("A --> B", "A --> B\n  B --> A")
     )
-    bad_candidate = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            ref,
-            "--done",
-            "--section",
-            "flow",
-            "--part",
-            "node:C",
-            "--text",
-            "Moved.",
-        ],
+    bad_candidate = leaf(
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--section",
+        "flow",
+        "--part",
+        "node:C",
+        "--text",
+        "Moved.",
     )
     assert bad_candidate.exit_code != 0
     assert "drew no part 'node:C'" in bad_candidate.output
@@ -896,20 +839,17 @@ def test_reply_part_checks_drawn_visuals_on_active_and_candidate_revisions(
     assert calls[-1] == (2, True, True)
 
     # Drawn part on the edited candidate succeeds and publishes revision 2 atomically.
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            ref,
-            "--done",
-            "--section",
-            "flow",
-            "--part",
-            "node:B",
-            "--text",
-            "Moved to B.",
-        ],
+    moved = leaf(
+        "thread",
+        "reply",
+        ref,
+        "--done",
+        "--section",
+        "flow",
+        "--part",
+        "node:B",
+        "--text",
+        "Moved to B.",
     )
     assert moved.exit_code == 0, moved.output
     assert json.loads(moved.output)["anchor"] == {"section": "flow", "visual": "node:B"}
@@ -951,18 +891,15 @@ def test_reply_replacement_precedes_automatic_fallback_for_other_threads(page_di
     (page_dir / "index.html").write_text(
         original.replace("Alpha and Gamma", "Beta and Delta")
     )
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            roots[0]["id"],
-            "--quote",
-            "Beta",
-            "--text",
-            "Revised this.",
-        ],
+    result = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        roots[0]["id"],
+        "--quote",
+        "Beta",
+        "--text",
+        "Revised this.",
     )
     assert result.exit_code == 0, result.output
     reply = json.loads(result.stdout)
@@ -1064,7 +1001,7 @@ def test_a_reply_names_the_threads_a_save_already_moved(page_dir):
     assert activate_source(page_dir).created
 
     def checked():
-        result = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
+        result = leaf("page", "check", page_dir)
         assert result.exit_code == 0, result.output
         return [
             finding["values"]
@@ -1075,10 +1012,7 @@ def test_a_reply_names_the_threads_a_save_already_moved(page_dir):
     assert checked() == [{"thread": root["id"], "section": "wording"} for root in roots]
 
     def reply(*options):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", str(page_dir), roots[0]["id"], *options],
-        )
+        result = leaf("thread", "reply", page_dir, roots[0]["id"], *options)
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout).get("findings", [])
 
@@ -1330,7 +1264,7 @@ def test_page_check_names_no_move_of_a_withdrawn_reaction(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "undo", "author": "user", "undoes": root["id"]}
     )
-    result = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
+    result = leaf("page", "check", page_dir)
     assert result.exit_code == 0, result.output
     assert "relocated-anchor" not in {
         finding["code"] for finding in json.loads(result.stdout)["findings"]
@@ -1727,7 +1661,7 @@ def test_an_explicit_replacement_is_durable_before_its_revision_appears(
 
     with monkeypatch.context() as fault:
         fault.setattr(revision_publication, "append_admitted", interrupted)
-        refused = CliRunner().invoke(cli_model.cli, args)
+        refused = leaf(*args)
         assert isinstance(refused.exception, RuntimeError)
     with PageTransaction(page_dir) as page:
         assert files_model.latest_revision(page_dir) == 1
@@ -1735,7 +1669,7 @@ def test_an_explicit_replacement_is_durable_before_its_revision_appears(
 
     with monkeypatch.context() as fault:
         fault.setattr(revision_publication, "publish_artifact", interrupted)
-        refused = CliRunner().invoke(cli_model.cli, args)
+        refused = leaf(*args)
         assert isinstance(refused.exception, RuntimeError)
     assert files_model.latest_revision(page_dir) == 1
     pending = events_model.read_events(page_dir)
@@ -1797,19 +1731,16 @@ def test_detach_is_a_distinct_reply_target_transition(page_dir):
         comment(published(page_dir), "--quote", "Ship dark", "--text", "Why?").output
     )
 
-    mixed = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--detach",
-            "--section",
-            "plan",
-            "--text",
-            "Ambiguous.",
-        ],
+    mixed = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--detach",
+        "--section",
+        "plan",
+        "--text",
+        "Ambiguous.",
     )
 
     assert mixed.exit_code != 0
@@ -1837,48 +1768,32 @@ def test_a_withdrawn_reaction_root_takes_no_reply(page_dir):
         {"kind": "undo", "author": "user", "undoes": root["id"]},
     )
 
-    detached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--detach",
-            "--text",
-            "There is no current subject to detach.",
-        ],
+    detached = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--detach",
+        "--text",
+        "There is no current subject to detach.",
     )
     assert detached.exit_code != 0
     assert refused_on(detached.stdout).code == "withdrawn-parent"
 
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--section",
-            "plan",
-            "--text",
-            "Move the withdrawn mark's thread here.",
-        ],
+    moved = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        root["id"],
+        "--section",
+        "plan",
+        "--text",
+        "Move the withdrawn mark's thread here.",
     )
     assert moved.exit_code != 0
     assert refused_on(moved.stdout).code == "withdrawn-parent"
 
-    titled = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "edit",
-            str(page_dir),
-            root["id"],
-            "--title",
-            "Shorter flow",
-        ],
-    )
+    titled = leaf("thread", "edit", page_dir, root["id"], "--title", "Shorter flow")
     assert titled.exit_code != 0
     assert refused_on(titled.stdout).code == "missing-thread"
 
@@ -1905,34 +1820,28 @@ def test_a_reply_refuses_to_change_a_held_command_goal_anchor(page_dir):
         },
     )
 
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, root["id"]),
-            "--section",
-            "backfill-first",
-            "--text",
-            "Move this hold.",
-        ],
+    moved = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, root["id"]),
+        "--section",
+        "backfill-first",
+        "--text",
+        "Move this hold.",
     )
 
     assert moved.exit_code != 0
     assert refused_on(moved.stdout).code == "held-anchor"
 
-    detached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, root["id"]),
-            "--detach",
-            "--text",
-            "Detach this hold.",
-        ],
+    detached = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, root["id"]),
+        "--detach",
+        "--text",
+        "Detach this hold.",
     )
     assert detached.exit_code != 0
     assert refused_on(detached.stdout).code == "held-anchor"
@@ -1967,17 +1876,14 @@ def test_detach_after_a_reader_already_activated_the_removal(page_dir):
         is None
     )
 
-    detached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, root["id"]),
-            "--detach",
-            "--text",
-            "Removed this.",
-        ],
+    detached = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, root["id"]),
+        "--detach",
+        "--text",
+        "Removed this.",
     )
 
     assert detached.exit_code == 0, detached.output
@@ -2434,25 +2340,17 @@ def test_resolve_closes_a_thread_the_way_the_panel_does(page_dir, monkeypatch):
         },
     )
     answer = json.loads(
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, root["id"]),
-                "--text",
-                "fixed in v2",
-            ],
-        )
-        .output
+        leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, root["id"]),
+            "--text",
+            "fixed in v2",
+        ).output
     )
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "resolve", str(page_dir), answer["id"]],
-    )
+    result = leaf("thread", "resolve", page_dir, answer["id"])
     assert result.exit_code == 0, result.output
     event = json.loads(result.output)
     assert event["kind"] == "resolve" and event["author"] == "agent"
@@ -2605,26 +2503,20 @@ def test_native_message_html_shares_admission_and_id_ownership(page_dir):
     assert opened.exit_code == 0, opened.output
     root = events_model.read_events(page_dir)[-1]["id"]
     log = '<details id="deploy-log"><summary>Deploy log</summary><pre>Ready\nDone</pre></details>'
-    proactive = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), root, "--text", f"Log:\n\n{log}"],
-    )
+    proactive = leaf("thread", "reply", page_dir, root, "--text", f"Log:\n\n{log}")
     assert proactive.exit_code == 0, proactive.output
     append_command(
         page_dir,
         {"kind": "reply", "author": "user", "parent": root, "text": "And now?"},
     )
     user = events_model.read_events(page_dir)[-1]["id"]
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, user),
-            "--text",
-            'Ready.\n\n<p id="deploy-status">All checks passed.</p>',
-        ],
+    answered = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, user),
+        "--text",
+        'Ready.\n\n<p id="deploy-status">All checks passed.</p>',
     )
     assert answered.exit_code == 0, answered.output
     held = [e for e in events_model.read_events(page_dir) if logged_fragment(e)]
@@ -2725,7 +2617,7 @@ def test_page_state_holds_a_decision_made_on_a_widget_an_agent_sent(page_dir):
             "answered": True,
         },
     )
-    out = CliRunner().invoke(cli_model.cli, ["page", "state", str(page_dir)])
+    out = leaf("page", "state", page_dir)
     assert out.exit_code == 0, out.output
     state = json.loads(out.stdout)
     assert [

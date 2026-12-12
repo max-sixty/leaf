@@ -31,7 +31,13 @@ const value = {
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(yield* Story.make(CallDiff, { id: "calls", attrs: { diff: "patch" }, value }));
+    body(
+      yield* Story.make(CallDiff, {
+        id: "calls",
+        attrs: { diff: "patch" },
+        value: { value, origin: null },
+      }),
+    );
   }).pipe(Effect.scoped, Effect.runSync);
 
 let dataSeq = 0;

@@ -77,12 +77,12 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 - **Triggers**: Detached Codex adapter (`codex queue` or desktop App Server)
   and website host (`EmbeddedHarness`) turn starts.
-- **Carries**: `codex queue` injects a pointer (`delivery.pointer_context`);
-  Codex Desktop and the website host inject the complete delivery envelope
-  inline (`delivery.inline_context`) as a `leaf_delivery` tool output.
-- **Bounds and unbounded edges**: `codex queue` sends a pointer that grows
-  only with the pages it names; its payload is read via `leaf delivery read`
-  (`READ_BYTES`, `READ_CHARS`).
+- **Carries**: `codex queue` shows the read command (`delivery.delivery_read_command`)
+  as a user message. A desktop router or website host that starts the turn directly
+  sends the complete envelope inline (`delivery.inline_context`) as a
+  `leaf_delivery` tool output.
+- **Bounds and unbounded edges**: The queued command has a fixed length.
+  `leaf delivery read` pages its output (`READ_BYTES`, `READ_CHARS`).
   Unbounded today: inline App Server `leaf_delivery` tool outputs do not check
   `hook_context_bytes` and have no pointer fallback.
 - **Owners**: `src/leaf/agents/codex_adapter.py`, `src/leaf/agents/codex.py`,
@@ -90,11 +90,14 @@ digest pruning rules, see `skills/leaf/references/conversation-loop.md`.
 
 ### Between-turn wakes and unwatched nudges
 
-- **Triggers**: Between-turn watch wake (`wake_line`, `TOLD_LINE`) and unwatched
-  turn-ending nudges (`Harness.nudge`, Pi `sendMessage`).
-- **Carries**: A single-line wake or nudge message quoting every pending user
-  message, rewrite, and answering widget pick verbatim on one line
-  (`delivery.quoted_input`).
+- **Triggers**: Between-turn watch wake (`session.watch_between_turns`, Pi
+  `sendMessage`) and unwatched turn-ending nudges (`Harness.nudge`).
+- **Carries**: One line, the same by either route. For new input, `wake.input_line`
+  quotes every pending user message, rewrite, and answering widget pick verbatim
+  (`delivery.quoted_input`). For what the closed turn left owed, `wake.left_line` names
+  each update, with the command that answers it and the user's words, and each to-do,
+  with what the agent can do about it. A line Leaf queued that wakes the session is
+  the wake itself (`agent_queue.waking`).
 - **Bounds and unbounded edges**: `MAX_WAKE_ATTEMPTS` bounds unwatched wake
   retries per turn ending (`src/leaf/session-lifetime.md` owns wake cadence).
   Unbounded today: verbatim user input embedded by `delivery.quoted_input` has
@@ -207,5 +210,5 @@ that test and review the snapshot diff across its sections:
 - `delivery_framing`: inline openings, pointer prompts, and acknowledgement lines.
 - `lifecycle_notices`: compaction, fork, status-renewal, restart, and module notices.
 - `remedies`: `Stop` and prompt continuation templates across harnesses.
-- `wakes_and_nudges`: between-turn wake lines and harness nudge messages.
+- `wakes`: the lines that wake a session between turns.
 - `fork_prompts`: static prompt templates and overhead for background forks.

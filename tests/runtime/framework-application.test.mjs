@@ -1568,6 +1568,8 @@ test("the publisher carries the server's obligation reading, page obligations be
       ["question", new Set([record.id])],
       ["thread-ask", new Set([threadAsk.id])],
     ]),
+    // The live widget obligations a region holds, the withdrawn thread ask none.
+    liveWidgets: { onPage: [record], inMessages: [] },
   });
   assert.throws(() => {
     app.peek().effective.obligations.all[0].source.id = "other";

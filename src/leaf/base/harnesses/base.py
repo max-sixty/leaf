@@ -32,9 +32,9 @@ DeliveryReceipt = Literal["none", "on_return", "transcript", "record"]
 # Claude Code's module set (`hooks/pi.ts`, `hooks/claude-code.ts`), which
 # `test_hook_registration` holds to this.
 HOOK_TIMEOUT_S = 20
-# What Leaf's nudge to a session says after the page's path; the hooks module
-# draws it by these words.
-NUDGE_WORDS = "has new input, which arrives with this message."
+# What opens every nudge Leaf sends a session (`wake.wake_page`); the hooks module
+# draws the nudge's row by it.
+NUDGE_OPENING = "leaf wake: "
 # Cadence bounding in-place session-registry / RPC polling staleness.
 REGISTRY_READ_S = 1.0
 
@@ -236,16 +236,14 @@ class Harness:
 
     def nudge(
         self,
-        page_dir: Path,
-        quoted: Callable[[], str],
+        line: Callable[[], str],
         *,
-        kind: str = "input",
+        title: str,
         on_failure: Callable[[int, str], None] | None = None,
     ) -> bool:
-        """Put this page's new input in front of the session, and say whether
-        anything took it. `quoted` reads what the user said or chose in that input
-        (`delivery.quoted_input`), which a harness reads only where it has a message
-        to put it in.
+        """Wake the session with `line`, what Leaf wakes it for (`wake.wake_page`), and
+        say whether anything took it. A harness reads `line` only where it has a message
+        to put it in, and shows the user `title` where its messages carry one.
 
         Only a watcher the session's own turns start stops between turns while
         its session stands, so only such a harness has anywhere to put this. A
@@ -264,26 +262,12 @@ class Harness:
         """What the harness itself says about this session right now, or None where it
         says nothing a reader can take.
 
-        `{"state": "busy" | "waiting" | "idle", "since": <iso>, "command": bool}`:
-        `idle` once no turn runs, `waiting` while a turn holds a dialog open in the
-        session's own window, and `command` while no turn runs but a command the
-        session left running in the background still runs. `since` is the
-        harness's own last change of the state, or later, so the state has held
-        since then: `activity.start_holds` reads a `busy` or `command` dated at or
-        before a start as work that has not stopped since it, and
-        `activity.claimant_turn` weighs the date against the claim's turn stamps,
-        which the hooks write and so cannot see a turn end that runs no hook."""
-        return None
-
-    def background_runs(self, payload: dict) -> bool | None:
-        """Whether a background agent or command of this session's runs on past the
-        turn the hook `payload` ends, by the harness's word as the turn ends: True or
-        False where the harness says, None where it says nothing.
-
-        The session's run of work (`sessions.advance_turn`) reads None as none, so
-        it ends with the turn. Stop reads only False as none: there a start the
-        ending turn wrote holds nothing, since no work goes on to carry it, and the
-        turn is held once for its answer (`activity.turn_obligations`)."""
+        `{"state": "busy" | "waiting" | "idle", "since": <iso>}`: `idle` once no turn
+        runs, and `waiting` while a turn holds a dialog open in the session's own
+        window. `since` is the
+        harness's own last change of the state, or later, which
+        `activity.claimant_turn` weighs against the claim's turn stamps: the hooks
+        write those, and so cannot see a turn end that runs no hook."""
         return None
 
     def session_name(self) -> str | None:
@@ -362,9 +346,3 @@ class EmbeddedHarness(Harness):
 
     def input_unpicked(self, page_dir: Path, *, listening: bool) -> str:
         return "The harness holding this page starts its own turn for new input."
-
-    def background_runs(self, payload: dict) -> bool:
-        """The host's turn is the whole of the agent's work: App Server runs nothing
-        of the session's past it, and no later turn comes unless the page sends
-        input."""
-        return False

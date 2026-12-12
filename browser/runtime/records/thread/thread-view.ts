@@ -30,7 +30,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress } from "../../lib/controls.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
@@ -167,7 +167,7 @@ const MeasureQuote = Mount.makeStream(
 // shows, it is the press that opens them whole: one line over the quote, its disclosure
 // arrow hanging on the quote's rule so its words keep the quote's edge. Its words say
 // the quote's state rather than the press's act, so the press names that act after them
-// to a listener, and its preview names what a press does now, as a promise's word naming
+// to a listener, and its tooltip names what a press does now, as a promise's word naming
 // where it opens does (records/thread/messages.js). Rejected: a Full quote press on a
 // line of its own under the label, which the user read as a second label, set in from
 // the quote's edge. Quoted words with no place of their own stand under the headings
@@ -211,16 +211,21 @@ function quoteView(
   const line =
     quote.words && quote.localReading && opens
       ? [
-          h.button
-            .key("open")
-            .attrs(pressAttributes("inline", "lf-quote-expand lf-disclosure-marker"))
-            .attr("data-lf-hint", "")
-            .attr("aria-label", saidText ? `${saidText}, ${act}` : act)
-            .attr("aria-expanded", `${expanded}`)
-            .attr("aria-controls", quoteId)
-            .prop("lfPreview", () => ({ name: act, ...(detail && { detail }) }))
-            .on("click", ThreadCardMessage.ClickedQuoteLabel())
-            .children(said ?? [act]),
+          actionPress(
+            h,
+            "inline",
+            "lf-quote-expand lf-disclosure-marker",
+            undefined,
+            { key: "open", name: act, detail },
+            (press) =>
+              press
+                .attr("data-lf-hint", "")
+                .attr("aria-label", saidText ? `${saidText}, ${act}` : act)
+                .attr("aria-expanded", `${expanded}`)
+                .attr("aria-controls", quoteId)
+                .on("click", ThreadCardMessage.ClickedQuoteLabel())
+                .children(said ?? [act]),
+          ),
         ]
       : said;
   return head.children(
@@ -229,10 +234,11 @@ function quoteView(
           .key("label")
           .class("lf-quote-label")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
-          .prop("lfPreview", () =>
+          .attr(
+            "title",
             quote.place && quote.trail && !(quote.words && quote.localReading && opens)
-              ? { name: quote.trail }
-              : null,
+              ? quote.trail
+              : undefined,
           )
           .children(line)
       : null,
@@ -253,13 +259,21 @@ function quoteView(
 // in the thread's body and the end's after them, so in a box that scrolls the whole
 // thread, the start's sticks from the box's first scroll.
 const jump = (h: H, to: "start" | "end") =>
-  actionPress(h, "mark", "lf-thread-jump", undefined, {
-    action: to === "start" ? "first-message" : "latest-message",
-  })
-    .key(`jump-${to}`)
-    .attr("data-lf-bar", "")
-    .attr("data-lf-jump", to)
-    .on("click", ThreadCardMessage.ClickedJump({ to }));
+  actionPress(
+    h,
+    "mark",
+    "lf-thread-jump",
+    undefined,
+    {
+      action: to === "start" ? "first-message" : "latest-message",
+      key: `jump-${to}`,
+    },
+    (press) =>
+      press
+        .attr("data-lf-bar", "")
+        .attr("data-lf-jump", to)
+        .on("click", ThreadCardMessage.ClickedJump({ to })),
+  );
 
 export const ThreadCardView = Html.component({
   name: "ThreadCardView",
@@ -296,9 +310,7 @@ export const ThreadCardView = Html.component({
       // own controls, anchored to the header (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
       // controls.
-      !line && news
-        ? newsNoticeView(h, { news, primary: false, reflows: true }).key("news")
-        : null,
+      !line && news ? newsNoticeView(h, { news, primary: false, reflows: true }) : null,
       !line && settlement
         ? h.div
             .key("controls")
@@ -340,15 +352,16 @@ export const ThreadCardView = Html.component({
                               "symbol",
                               "lf-margin-preview-step",
                               "Previous thread",
-                              { action: "previous" },
-                            )
-                              .key("previous")
-                              .attr("data-lf-carry", "previous")
-                              .attr("disabled", line.index === 0 ? "" : undefined)
-                              .on(
-                                "click",
-                                ThreadCardMessage.ClickedStep({ delta: -1 }),
-                              ),
+                              { action: "previous", key: "previous" },
+                              (press) =>
+                                press
+                                  .attr("data-lf-carry", "previous")
+                                  .attr("disabled", line.index === 0 ? "" : undefined)
+                                  .on(
+                                    "click",
+                                    ThreadCardMessage.ClickedStep({ delta: -1 }),
+                                  ),
+                            ),
                             h.span
                               .key("position")
                               .class("lf-margin-preview-position")
@@ -358,15 +371,19 @@ export const ThreadCardView = Html.component({
                               "symbol",
                               "lf-margin-preview-step",
                               "Next thread",
-                              { action: "next" },
-                            )
-                              .key("next")
-                              .attr("data-lf-carry", "next")
-                              .attr(
-                                "disabled",
-                                line.index === line.count - 1 ? "" : undefined,
-                              )
-                              .on("click", ThreadCardMessage.ClickedStep({ delta: 1 })),
+                              { action: "next", key: "next" },
+                              (press) =>
+                                press
+                                  .attr("data-lf-carry", "next")
+                                  .attr(
+                                    "disabled",
+                                    line.index === line.count - 1 ? "" : undefined,
+                                  )
+                                  .on(
+                                    "click",
+                                    ThreadCardMessage.ClickedStep({ delta: 1 }),
+                                  ),
+                            ),
                           )
                       : null,
                     actionPress(
@@ -374,25 +391,28 @@ export const ThreadCardView = Html.component({
                       "symbol",
                       "lf-margin-preview-expand lf-thread-move",
                       undefined,
-                      { action: "open-in-panel" },
-                    )
-                      .key("expand")
-                      .attr("data-lf-carry", "expand")
-                      .prop("lfPreview", () => ({
+                      {
+                        action: "open-in-panel",
+                        key: "expand",
                         detail: [`${IN_PANEL} from now on`],
-                      }))
-                      .on("click", ThreadCardMessage.ClickedOpenInPanel()),
+                      },
+                      (press) =>
+                        press
+                          .attr("data-lf-carry", "expand")
+                          .on("click", ThreadCardMessage.ClickedOpenInPanel()),
+                    ),
                     settle,
                     actionPress(
                       h,
                       "symbol",
                       "lf-margin-preview-close",
                       "Dismiss thread view",
-                      { action: "close" },
-                    )
-                      .key("dismiss")
-                      .attr("data-lf-carry", "dismiss")
-                      .on("click", ThreadCardMessage.ClickedDismiss()),
+                      { action: "close", key: "dismiss" },
+                      (press) =>
+                        press
+                          .attr("data-lf-carry", "dismiss")
+                          .on("click", ThreadCardMessage.ClickedDismiss()),
+                    ),
                   ),
                 ),
               ),

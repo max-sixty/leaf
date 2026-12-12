@@ -29,17 +29,14 @@ from leaf.source import render_checks as render_checks_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-# Where the folded leaf says the status's whole sentence: under its name in its
-# preview (annotations/preview.js), once that opens after the pointer's dwell. Closed, the preview
-# still holds the lines of whatever it last showed, such as a thread row's.
-PEEK = "#lf-preview:popover-open .lf-preview-detail"
+# Where the folded leaf says the status's whole sentence: under its name in its tooltip.
+PEEK = ".lf-preview .lf-preview-detail"
 LEAF = ".lf-fp-leaf"
 
 
 def expect_status_says(page, words):
     """Fold the panel to its leaf, the one seat that says the status's whole sentence
-    when pointed at, read it in the leaf's preview, which keeps what it opened with
-    while it shows (annotations/preview.js), and unfold the panel again. Folding puts away what
+    when pointed at, read it in the leaf's tooltip, and unfold the panel again. Folding puts away what
     stands open in the panel, and the pointer leaves, so the next reading is a new
     one."""
     close = page.locator(".lf-fp-close")
@@ -53,7 +50,7 @@ def expect_status_says(page, words):
     leaf.hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
-    expect(page.locator("#lf-preview")).to_be_hidden()
+    expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
     expect(leaf).to_have_attribute("aria-label", re.compile(r"^Page menu"))
 

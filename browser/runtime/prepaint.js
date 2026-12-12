@@ -93,12 +93,49 @@
   // incomplete, and by waiting for a server that can start the page (bootstrap.js);
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
+  //
+  // A page that can't start takes no typing or choices until a load starts it, since none
+  // would reach the page that does; its links, disclosures and selection still work. One
+  // that has started keeps its own words (records/carry.js).
+  const lock = (scope            ) => {
+    for (const field of scope.querySelectorAll("input, textarea, select"))
+      field.toggleAttribute("disabled", true);
+    const editable = '[contenteditable]:not([contenteditable="false" i])';
+    for (const box of scope.querySelectorAll(editable))
+      box.setAttribute("contenteditable", "false");
+  };
+  // The first fault shows a copy of the page's source after the template that holds the
+  // source, where the root has yet to draw the page. The copy takes no typing either. A
+  // page that starts after all draws from the template and then removes the copy, which
+  // would take any words typed into it along (document-root.js, `mountDocument`).
   const revealSource = () => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement)) return;
     const fragment = source.content.cloneNode(true)                    ;
     for (const script of fragment.querySelectorAll("script")) script.remove();
-    source.replaceWith(fragment);
+    lock(fragment);
+    source.after(fragment);
+  };
+  const lockPage = () => {
+    if (document.body.hasAttribute("data-lf-upgraded")) return;
+    lock(document);
+    // What the document before this one carried: the handoff's, or where a reload hands
+    // none, as the user's own does, the record its entry keeps (records/history.js,
+    // `controls`).
+    const carried =
+      handoff?.carry ??
+      (
+        window.navigation?.currentEntry?.getState()
+
+
+      )?.controls ??
+      [];
+    keepWords(inputs.wordsOf(carried));
+  };
+  const onceParsed = (work            ) => {
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", work, { once: true });
+    else work();
   };
   const fault = (
     reason        ,
@@ -107,15 +144,16 @@
     page          = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
-      if (document.readyState === "loading")
-        document.addEventListener("DOMContentLoaded", revealSource, { once: true });
-      else revealSource();
+      const first = !root.hasAttribute("data-lf-startup-error");
+      if (first) onceParsed(revealSource);
       if (incomplete) {
+        // The first such fault still finds the mark it takes off.
+        if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
         root.toggleAttribute("data-lf-interactive", false);
         for (const member of document.querySelectorAll("[data-lf-view]"))
           member.removeAttribute("hidden");
       }
-      if (root.hasAttribute("data-lf-startup-error")) return;
+      if (!first) return;
       root.dataset.lfStartupError = reason;
       // The attribute is the short display reason; this record retains the actual
       // exception before modules load, including for an opaque sample's private port.
@@ -278,10 +316,8 @@
   // back on departure or tab hide through `handOnWith`.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  const handoff
 
-
-           = (() => {
+  const handoff                                                = (() => {
     const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
@@ -293,33 +329,32 @@
   })();
   const placesUser = () =>
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  const handedFocus =
-    handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  // Prepaint is an inline classic `<script>` that runs before ES modules load — and
-  // specifically runs this handoff on startup failure when `records/carry.js` failed to
-  // load — so it cannot import `captureCarry`. Keep this fallback minimal (`{id, name,
-  // state}`) so edits typed into a revealed startup-failure fallback survive recovery.
-  const changedState = (node         ) => {
-    const state = inputs.controlState(node);
-    return { id: node.id, name: node.localName, ...(state && { state }) };
-  };
-  let handingOn                      = () => {
-    const changed = [...document.querySelectorAll("[id]")].filter((node) =>
-      inputs.edited(node),
-    );
-    if (!handoff && !changed.length) return null;
-    return {
-      ...handoff,
-      carry: [
-        ...(handoff?.carry ?? []).filter(({ id }) => {
-          const node = document.getElementById(id);
-          return !node || !inputs.edited(node);
-        }),
-        ...changed.map(changedState),
-      ],
-      ...(inputs.count !== inputs.away && { entry: null }),
-    };
-  };
+  const handedFocus = Boolean(
+    handoff?.carry?.some((record) => record.focus && record.part === undefined),
+  );
+  // A page whose runtime never starts hands on what came before as it came, apart from
+  // where the user was, once they have acted here (`entry`), until the runtime says what
+  // it hands on (`handOnWith`), and shows the words in it where the user can copy them
+  // (`keepWords`); a page that starts puts them back.
+  let handingOn                      = () =>
+    handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };
+  // The words a reload carried into a page that couldn't start, after the notice that
+  // says so, in a box the user can copy them from.
+  function keepWords(words        ) {
+    if (!words) return;
+    const kept = document.createElement("label");
+    kept.className = "lf-chrome";
+    kept.setAttribute("data-lf-runtime", "");
+    const box = document.createElement("textarea");
+    box.readOnly = true;
+    box.value = words;
+    box.rows = Math.min(8, words.split("\n").length + 1);
+    box.style.display = "block";
+    box.style.width = "100%";
+    box.style.boxSizing = "border-box";
+    kept.append("What you typed, kept until Leaf starts", box);
+    document.body.prepend(kept);
+  }
   const handOn = (value               ) =>
     tabStore.set(
       HANDOFF_KEY,
@@ -392,34 +427,10 @@
     runtimeStyles.get(node)?.delete(property);
     node.style.removeProperty(property);
   };
-  // What an element wears: attributes and custom properties written as one set, so a
-  // later set removes what the earlier one had and the next does not (dom/dress.js). The
-  // root and body wear theirs as runtime root state, so a revision keeps it; any other
-  // element is no root state, and writes plainly.
-  const worn = new WeakMap                        ();
-  const wear                        = (node, dress) => {
-    const { documentElement, body } = node.ownerDocument;
-    const owned = node === documentElement || node === body;
-    const previous = worn.get(node);
-    for (const name of Object.keys(previous?.attributes ?? {}))
-      if (!Object.hasOwn(dress.attributes, name))
-        (owned ? setRuntimeRootAttribute : keepsAttribute)(node, name, null);
-    for (const name of Object.keys(previous?.properties ?? {}))
-      if (!Object.hasOwn(dress.properties, name))
-        if (owned) removeRuntimeRootStyle(node, name);
-        else node.style.removeProperty(name);
-    for (const [name, value] of Object.entries(dress.attributes))
-      (owned ? setRuntimeRootAttribute : keepsAttribute)(node, name, value);
-    for (const [name, value] of Object.entries(dress.properties))
-      if (owned) setRuntimeRootStyle(node, name, value);
-      else node.style.setProperty(name, value);
-    worn.set(node, dress);
-  };
   window.lfRootState = {
     setRuntimeRootAttribute,
     setRuntimeRootStyle,
     removeRuntimeRootStyle,
-    wear,
     attributes: (node) => new Set(runtimeAttributes.get(node) ?? []),
     styles: (node) => new Set(runtimeStyles.get(node) ?? []),
   };

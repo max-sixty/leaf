@@ -1,7 +1,7 @@
 /* Compiled from syntax-tokens.ts by build/typescript.mjs; edit that file. */ /* Code as tokens: the one tokenizing engine, its grammars, the language a block names,
-   its shared CSS Custom Highlight handles, and the line cuts a caller builds from what
-   it returns. It reads nothing Leaf composes into a page, and a failure is the caller's
-   to report, as a widget reports one through `failSoft` (failure.js). Leaf colours the
+   its shared CSS Custom Highlight handles, the line cuts a caller builds from what it
+   returns, and the column a line's wrapped rows hang from. It reads nothing Leaf
+   composes into a page, and a failure is the caller's to report. Leaf colours the
    page's own blocks itself (`dressCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
 import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
@@ -197,3 +197,20 @@ export function tokenLines(
   }
   return lines;
 }
+
+// The column, counted from a line of code's start, where the rows the line wraps onto
+// begin: two past the line's indent, so they read as the rest of that line and keep its
+// place in the code's structure, and at most 24, so a deep line in a narrow frame keeps
+// room to wrap into. The indent is the number of columns the line's leading whitespace
+// takes, each tab reaching the next stop of `tab` columns. Every box that draws a line
+// of code sets this number as `--lf-code-hang`, and the sheets that indent such rows
+// read it directly, so every line of code hangs alike.
+export const hangColumns = (text        , tab        ) => {
+  let indent = 0;
+  for (const char of text) {
+    if (char === " ") indent++;
+    else if (char === "\t") indent += tab - (indent % tab);
+    else break;
+  }
+  return Math.min(indent, 22) + 2;
+};

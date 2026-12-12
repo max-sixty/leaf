@@ -20,11 +20,18 @@ from render_cases_interaction import (
     live_url,
 )
 from render_cases_layout import page_at_rest
-from render_cases_navigation import CHIPS, _publish, address_code, go_to_address
+from render_cases_navigation import (
+    CHIPS,
+    NOTED_PAGE,
+    _publish,
+    address_code,
+    go_to_address,
+)
 from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     compare_with,
+    consume_browser_errors,
     draft_control,
     expect_panel_offers,
     held_frames,
@@ -442,9 +449,13 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     assert page.evaluate("() => window.lfIdentityActivations") == ["c", "b:c"]
 
 
-def test_enter_in_the_page_map_s_search_says_once_which_action_it_ran(browser, serve):
-    """Enter in the Page Map's search presses the first row it found, so an action's
-    command runs in the gesture the key began and is said once, under Enter."""
+def test_enter_in_the_page_map_s_search_says_the_row_it_ran_then_the_action(
+    browser, serve
+):
+    """Enter in the Page Map's search presses the first row it found. The interaction
+    log says the key ran the search's row, under Enter, and then the action the row's
+    press ran, once, as its own row: the map closes and lands the user once its draw
+    has committed, and runs the action after, in the same task."""
     page = open_page(
         browser, serve(leaf_page("Map action", '<p id="target">Target</p>'))
     )
@@ -484,7 +495,10 @@ def test_enter_in_the_page_map_s_search_says_once_which_action_it_ran(browser, s
     page.keyboard.press("Enter")
     page.wait_for_function("() => window.applied === 1")
     rendered(page)
-    assert page.evaluate("window.said") == [["probe.apply", "Enter"]]
+    assert page.evaluate("window.said") == [
+        ["map.search.open", "Enter"],
+        ["probe.apply", None],
+    ]
 
 
 def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, serve):
@@ -1528,3 +1542,126 @@ def test_page_map_disclosure_arrival_yields_to_newer_search(
             expect(search).to_be_focused()
     rendered(page)
     expect(search if search_again else child).to_be_focused()
+
+
+def _open_page_map(page):
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    expect(dialog).to_be_visible()
+    return dialog
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_going_back_under_the_page_map_lands_where_going_back_does(
+    request, serve, engine
+):
+    """The Page Map belongs to the place it opened on, as the command reference does:
+    going back while it stands closes it as the step commits, and the step leaves the
+    user where it does with no map open."""
+    page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+
+    def back(mapping):
+        page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+        page.wait_for_url(re.compile(r"#second$"))
+        page.evaluate(RELEASE_FOCUS)
+        if mapping:
+            _open_page_map(page)
+        page.go_back()
+        page.wait_for_url(re.compile(r"#first$"))
+        expect(dialog).to_be_hidden()
+        rendered(page)
+        return page.evaluate(
+            """() => [location.hash, scrollY, document.activeElement?.tagName ?? null,
+                      document.activeElement?.className ?? null]"""
+        )
+
+    plain = back(False)
+    assert back(True) == plain
+
+
+def test_words_a_move_takes_from_the_page_map_come_back_with_its_next_opening(
+    browser, serve
+):
+    """A move to another place ends the map's opening, and with it the words typed into
+    its search, which the user didn't put away: they come back, with their selection,
+    when the map next opens. A write to the entry's state alone, or a step back the page
+    cancels, leaves the map standing with its words."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    dialog = _open_page_map(page)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    expect(search).to_be_focused()
+    page.keyboard.type("noted map")
+
+    page.evaluate(
+        """() => {
+          navigation.updateCurrentEntry({ state: navigation.currentEntry.getState() });
+          window.cancelled = 0;
+          const cancel = (event) => {
+            if (event.navigationType !== 'traverse' || !event.cancelable) return;
+            window.cancelled += 1;
+            event.preventDefault();
+            navigation.removeEventListener('navigate', cancel);
+          };
+          navigation.addEventListener('navigate', cancel);
+          history.back();
+        }"""
+    )
+    page.wait_for_function("() => window.cancelled > 0")
+    rendered(page)
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("noted map")
+
+    search.evaluate("input => input.setSelectionRange(1, 4, 'backward')")
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    expect(dialog).to_be_hidden()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "noted map"})
+    _open_page_map(page)
+    expect(search).to_have_value("noted map")
+    assert search.evaluate(
+        "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
+    ) == [1, 4, "backward"]
+
+
+def test_a_map_opened_on_an_entry_shows_it_whatever_a_move_left_in_the_search(
+    browser, serve
+):
+    """The words a move took from the search narrow the map's next plain opening. One
+    a margin's overflow asks for names its group, so it opens on it with no search."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    resized(page, 1440, 900)
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    dialog = _open_page_map(page)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    expect(search).to_be_focused()
+    page.keyboard.type("no row says this")
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    expect(dialog).to_be_hidden()
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "no row says this"}
+    )
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          registerContribution({
+            key: 'details', target: document.getElementById('p1'),
+            read: () => ({state: 'engaged', entries: Array.from({length: 24}, (_, index) => ({
+              key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
+              rank: 'secondary'}))}),
+            activate: () => {}});
+        }"""
+    )
+    page.locator(".lf-margin-spill:visible").first.click()
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    expect(dialog.locator("button.lf-page-map-action:focus")).to_be_visible()

@@ -24,7 +24,7 @@
    questions as the margin does: here, `readThreads(get, document.body)` (each thread's
    `id`, `title`, `resolved`, `unread` and `attention.next_actor`, and `places`) and
    `OpenThread`; in widget-api.js, `readObligations(get, document.body)` (`user` and
-   `places`), `placePreview` and `frameFor`; in effect-widget.js, `Navigate` to an
+   `places`) and `frameFor`; in effect-widget.js, `Navigate` to an
    obligation. Leaf adds no name that only a fuller margin would need, such as a
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */

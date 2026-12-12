@@ -398,7 +398,7 @@ def test_samples_use_captured_resources_and_independent_event_logs(
     assert b"data-lf-share-url" not in document
     served = structure_model.SourceDocument(document.decode()).tree
     assert f'data-lf-page-root="{child.removeprefix(server)}"'.encode() in document
-    # The root, so Leaf's chrome after the body is inert too until the sample presents.
+    # The whole document is inert, Leaf's chrome included, until the sample presents.
     find_result = served.find("html")
     assert find_result is not None
     assert "inert" in find_result.attrs
@@ -5221,13 +5221,13 @@ def test_nested_sample_fixtures_resolve_in_the_immediate_parent_document(
     assert event_model.read_events(page_dir) == parent_before
 
 
-def test_test_teardown_joins_titles_before_reusing_the_page(
+def test_teardown_joins_titles_before_restoring_the_environment(
     claimed, tmp_path, isolated_session, monkeypatch
 ):
     """A pending title cannot escape the test that owns its page.
 
     Hold the real title worker inside its generator. Teardown must wait for it
-    before a page loan can be reused by the following test.
+    before the worker can see the developer’s own state directory.
     """
     comment = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "Why here?"}

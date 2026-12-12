@@ -5,14 +5,12 @@ import json
 import math
 import re
 import sys
-from datetime import datetime, timedelta
 from itertools import pairwise
 
 import pytest
 from interact_support import (
     append_carried_log_record,
     append_command,
-    declare_open,
     wait_for,
 )
 from PIL import Image
@@ -20,7 +18,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     HELD_EDGE,
     HOLD_MOTION,
-    OBLIGATION_PAGE,
     OBLIGATIONS_PAGE,
     live_url,
 )
@@ -39,7 +36,7 @@ from render_cases_layout import (
     assert_drawn_in,
     token_colour,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_cases_widgets import (
     GENERIC_VISUAL_LAYER,
     GENERIC_VISUAL_PAGE,
@@ -58,7 +55,6 @@ from render_harness import (
     FOLLOWER_MARK,
     LONG_PAGE,
     PANEL,
-    PREVIEW,
     RELEASE_FOCUS,
     REPLAYED_PAGE,
     SUBJECT_MARK,
@@ -92,11 +88,9 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import service as service_model
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
-from leaf.serving.served_state import context as served_context
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
@@ -242,17 +236,17 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
 def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width):
     """On Me stands over the page without moving its coordinate plane.
 
-    A broad authored rule may position ordinary divs, and the view may arrive over a
-    target without another pointer event. Neither may move the chrome's document origin or
-    leave its reading of the page behind. Keep the whole comment route on the item the
-    user pointed at.
+    The page positions its root, its body and its divs, and its status against the
+    body. Keep the whole comment route on the item the user pointed at as the view opens
+    over it.
     """
     source = OBLIGATIONS_PAGE.replace(
         "</head>",
         "<style>html { position: relative; margin-left: 40px; "
         "border-left: 30px solid transparent; } "
-        "div { position: relative; }</style></head>",
-    )
+        "body, div { position: relative; } "
+        "footer { position: absolute; top: 0; left: 0; }</style></head>",
+    ).replace("</body>", "<footer>Draft</footer></body>")
     page = open_page(browser, serve(source))
     # 900 leaves the composer no side lane, so it takes the vertical route; at 1200 the
     # root's margin can put it 40px left of its lane, over the item.
@@ -270,22 +264,12 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
         """() => {
-          const chrome = document.querySelector('.lf-chrome');
-          const origin = chrome.getBoundingClientRect();
-          return { rootPosition: getComputedStyle(document.documentElement).position,
-                   bodyPosition: getComputedStyle(document.body).position,
-                   chromeOrigin: [origin.left + scrollX, origin.top + scrollY] };
+          const status = document.querySelector('body > footer').getBoundingClientRect();
+          return { statusLeft: status.left,
+                   bodyLeft: document.body.getBoundingClientRect().left };
         }"""
     )
-    assert aligned["rootPosition"] == "static", (
-        "authored root positioning captured the document coordinate plane"
-    )
-    assert aligned["bodyPosition"] == "static", (
-        "body became a moving containing block for document-attached chrome"
-    )
-    assert aligned["chromeOrigin"] == [0, 0], (
-        "authored div positioning captured the chrome's document coordinate plane"
-    )
+    assert aligned["statusLeft"] == aligned["bodyLeft"] > 0, aligned
 
     # The press lands on the obligation's start, clear of the panel at the window's foot.
     target.click(position={"x": 12, "y": 12})
@@ -1801,52 +1785,6 @@ def test_design_legend_tracks_a_height_only_page_reflow(browser, serve):
     )
 
 
-def test_a_margin_preview_stands_clear_of_the_target_trace(browser, serve, monkeypatch):
-    """A margin marker's preview is about its target, so it stands clear of the target
-    and of the trace it summons around it, rather than painting over that trace."""
-    single = OBLIGATION_PAGE.replace(
-        '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
-    )
-    page = open_page(browser, live_url(serve(single)))
-    page_dir = serve.page_dir
-    resized(page, 1440, 900)
-    with sending(page, "the mounts choice"):
-        page.locator("#job-mounts").click()
-    logged_action = next(
-        event
-        for event in reversed(events_model.read_events(page_dir))
-        if event.get("widget") == "jobs" and event.get("action") == "choose"
-    )
-    sent_at = datetime.fromisoformat(logged_action["ts"])
-    advanced = (sent_at + timedelta(minutes=3)).isoformat()
-    for clock_owner in (served_context, events_model, service_model):
-        monkeypatch.setattr(clock_owner, "now_iso", lambda: advanced)
-    declare_open(page_dir)
-    told(page)
-
-    marker = page.locator('[data-lf-margin-for="jobs"] > .lf-margin-marker')
-    expect(marker).to_have_attribute(
-        "aria-label", re.compile(r"^Still queued for \w+,")
-    )
-    marker.hover()
-    label = page.locator(PREVIEW)
-    traced = page.locator("#jobs")
-    expect(label).to_be_visible()
-    expect(traced).to_have_attribute("data-lf-traced", "")
-    label.evaluate(
-        "node => Promise.all(node.getAnimations().map(animation => animation.finished))"
-    )
-
-    label_box = label.bounding_box()
-    ring = traced.evaluate(MARK)["ring"]
-    assert (
-        label_box["x"] >= ring["right"]
-        or label_box["x"] + label_box["width"] <= ring["left"]
-        or label_box["y"] >= ring["bottom"]
-        or label_box["y"] + label_box["height"] <= ring["top"]
-    ), (label_box, ring)
-
-
 def test_an_aim_at_a_seam_promises_the_element_its_press_takes(
     browser, serve, subtests
 ):
@@ -3165,7 +3103,9 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )
@@ -4084,8 +4024,8 @@ def test_the_aim_stands_where_its_targets_own_marks_do(browser, serve, subtests)
                 """<h1 id="h">Cramped targets</h1>
 <p><label for="name">Name</label> <input id="name" type="text" value="Ada"></p>
 <lf-group id="ship-q" label="When to ship?"><lf-options id="ship">
-  <lf-option id="ship-monday" label="Ship Monday"><strong>Ship Monday</strong> soon</lf-option>
-  <lf-option id="ship-thursday" label="Ship Thursday"><strong>Ship Thursday</strong> later</lf-option>
+  <lf-option id="ship-monday">Ship Monday</lf-option>
+  <lf-option id="ship-thursday">Ship Thursday</lf-option>
 </lf-options></lf-group>""",
             )
         ),

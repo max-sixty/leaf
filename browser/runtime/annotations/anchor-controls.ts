@@ -35,7 +35,6 @@ import {
   readingElements,
 } from "../readings/passages.js";
 import { pageUpgraded } from "../base/page-paint.js";
-import { kept } from "../state/kept.js";
 import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
 import {
   targetElement,
@@ -206,26 +205,16 @@ export function createAnchorControls({
   }
 
   // The plan is a reading of the page's own pictures, their labels and the parts their
-  // widgets register, none of which a thread changes, kept until something it read
-  // changes (state/kept.js, `kept`): the page's reading, a visual's parts (state/visual-parts.js), or
-  // the document presented or a widget's layout changing, which is what tells of a new
-  // press around a picture (readings/anchor-resolution.js, `unclaimedVisualGesture`). A thread
-  // pass over an unchanged page keeps the responses it published. The pictures are
-  // found in each piece of the page's reading, kept until that piece changes
-  // (readings/passages.js, `readingElements`), so planning again after one part of the page
-  // changed searches that part alone.
-  const plan = kept(visualActionPlan);
-  let planned: Map<Element, VisualAction[]> | null = null;
+  // widgets register, none of which a thread changes, read as each thread pass draws.
+  // Publishing it again keeps each proxy whose target stands (`reconcileVisualActions`).
+  // The pictures are found among the elements the page's reading keeps until the page
+  // changes (readings/passages.js, `readingElements`).
   function prepareVisualActions() {
-    const next = plan();
-    if (next === planned && !pendingVisualActions.size) return;
-    planned = next;
-    pendingVisualActions = next;
+    pendingVisualActions = visualActionPlan();
     if (pageUpgraded()) publishVisualActions();
   }
 
   function withholdVisualActions() {
-    planned = null;
     pendingVisualActions = new Map();
     reconcileVisualActions(pendingVisualActions);
   }
@@ -233,7 +222,7 @@ export function createAnchorControls({
   function paintMessageReferences() {
     // Missing targets share the quote's detached meaning, but retain the message
     // link's own contour: muted ink and a dashed underline, its press refused. A live
-    // one previews the place it names (place-preview.js), so it carries no title.
+    // one opens the card of the place it names (previews.js), so it carries no title.
     for (const anchor of chromeRoot.querySelectorAll(MSG_REF)) {
       const href = anchor.getAttribute("href");
       if (href === null) throw new Error("A message fragment reference has no href");

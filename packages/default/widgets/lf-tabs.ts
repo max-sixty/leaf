@@ -61,7 +61,6 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -71,6 +70,7 @@ import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
+import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -197,28 +197,25 @@ function resolveEffectiveOpen(
   return members[0]?.attrs.id ?? null;
 }
 
+// The set's own Source in the page: by its id, else by the children it draws, since the
+// page keeps their identity where a set has no id.
 const findInSource = (
   nodes: readonly SourceNode[],
-  tag: string,
   id: string,
   children: readonly SourceNode[],
-): { node: SourceElement; ancestors: SourceElement[] } | null => {
-  const stack: SourceElement[] = [];
-  const visit = (list: readonly SourceNode[]): SourceElement | null => {
-    for (const item of list) {
-      if (typeof item === "string") continue;
-      if (item.tag === tag && (id ? item.attrs.id === id : item.children === children))
-        return item;
-      if (item.tag === "template" || item.opaque) continue;
-      stack.push(item);
-      const found = visit(item.children);
-      if (found) return found;
-      stack.pop();
-    }
-    return null;
-  };
-  const found = visit(nodes);
-  return found ? { node: found, ancestors: stack } : null;
+): SourceElement | null => {
+  for (const item of nodes) {
+    if (typeof item === "string") continue;
+    if (
+      item.tag === "lf-tabs" &&
+      (id ? item.attrs.id === id : item.children === children)
+    )
+      return item;
+    if (item.tag === "template" || item.opaque) continue;
+    const found = findInSource(item.children, id, children);
+    if (found) return found;
+  }
+  return null;
 };
 
 const panelFaceMarkup = (panel: SourceElement): string | null => {
@@ -310,24 +307,10 @@ export const TabFacts = UiAtom.family(
         };
       });
 
-      const located = findInSource(pageNodes, "lf-tabs", key.id, key.children);
-      let label = located
-        ? nameOf(get, located.node)
-        : key.ariaLabel.trim() || key.labelAttr.trim();
-      if (!label && located) {
-        for (let i = located.ancestors.length - 1; i >= 0; i--) {
-          const ancestor = located.ancestors[i]!;
-          if (ancestor === main) break;
-          const ancestorName = nameOf(get, ancestor);
-          if (ancestorName) {
-            label = ancestorName;
-            break;
-          }
-        }
-      }
-      if (!label && root && typeof document !== "undefined") {
-        label = nameOf(get, document);
-      }
+      const set = findInSource(pageNodes, key.id, key.children);
+      const label =
+        (set ? nameOf(get, set) : key.ariaLabel.trim() || key.labelAttr.trim()) ||
+        (root && typeof document !== "undefined" ? nameOf(get, document) : "");
 
       return {
         panels,
@@ -743,7 +726,11 @@ const Tab = (
   return h.span
     .key(`tab:${panel.id}`)
     .ref(TabRef.at(panel.id))
-    .attrs(selectableAttributes("tab", "lf-tab-btn"))
+    .attrs(
+      side
+        ? selectableAttributes("tab", undefined, "row")
+        : selectableAttributes("tab", "lf-tab-btn"),
+    )
     .attr("id", tabId(panel.id))
     .attr("aria-controls", panel.id)
     .attr("aria-label", panel.face === null ? undefined : panel.label)
@@ -754,6 +741,7 @@ const Tab = (
       TabsMessage.PressedTab({ id: panel.id, pointer: pointerType !== "" }),
     )
     .on("focus", () => TabsMessage.FocusedTab({ id: panel.id }))
+    .onMount(TitleWhereCut({}))
     .children(
       h.span
         .ref(TabNameRef.at(panel.id))
@@ -1119,62 +1107,81 @@ export const TabSet = Html.component({
           .attrs(offerAttributes("div", "lf-tabbar"))
           .attr("data-lf-root-header", flow ? "" : undefined)
           .children(
-            h.button
-              .attrs(pressAttributes("word", "lf-tabbar-toggle"))
-              .attr("popovertarget", stripId)
-              .attr("aria-expanded", "false")
-              .attr("aria-description", activeFacts?.description || undefined)
-              .children(
-                iconSvg(h, "sidebar", "lf-tabbar-icon"),
-                side && activePanel?.group
-                  ? h.span
-                      .key("group")
-                      .class("lf-tabbar-group")
-                      .children(activePanel.group)
-                  : null,
-                side && activePanel?.group
-                  ? h.span
-                      .key("sep")
-                      .class("lf-tabbar-sep")
-                      .attr("aria-hidden", "true")
-                      .children("·")
-                  : null,
-                h.span
-                  .key("label")
-                  .class("lf-tabbar-label")
-                  .children(activePanel?.label ?? ""),
-                activeFacts?.waiting
-                  ? h.span
-                      .key("on-me")
-                      .class("lf-tabbar-on-me")
-                      .attr("aria-hidden", "true")
-                      .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
-                  : null,
-                panels.length > 0 && activeIndex >= 0
-                  ? h.span
-                      .key("count")
-                      .class("lf-tabbar-count")
-                      .children(`${activeIndex + 1} / ${panels.length}`)
-                  : null,
-                iconSvg(h, "down", "lf-tabbar-chevron"),
-              ),
+            actionPress(
+              h,
+              "word",
+              "lf-tabbar-toggle",
+              undefined,
+              { key: "lf-tabbar-toggle" },
+              (press) =>
+                press
+                  .attr("popovertarget", stripId)
+                  .attr("aria-expanded", "false")
+                  .attr("aria-description", activeFacts?.description || undefined)
+                  .children(
+                    iconSvg(h, "sidebar", "lf-tabbar-icon"),
+                    side && activePanel?.group
+                      ? h.span
+                          .key("group")
+                          .class("lf-tabbar-group")
+                          .children(activePanel.group)
+                      : null,
+                    side && activePanel?.group
+                      ? h.span
+                          .key("sep")
+                          .class("lf-tabbar-sep")
+                          .attr("aria-hidden", "true")
+                          .children("·")
+                      : null,
+                    h.span
+                      .key("label")
+                      .class("lf-tabbar-label")
+                      .children(activePanel?.label ?? ""),
+                    activeFacts?.waiting
+                      ? h.span
+                          .key("on-me")
+                          .class("lf-tabbar-on-me")
+                          .attr("aria-hidden", "true")
+                          .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
+                      : null,
+                    panels.length > 0 && activeIndex >= 0
+                      ? h.span
+                          .key("count")
+                          .class("lf-tabbar-count")
+                          .children(`${activeIndex + 1} / ${panels.length}`)
+                      : null,
+                    iconSvg(h, "down", "lf-tabbar-chevron"),
+                  ),
+            ),
             panels.length > 1
               ? h.span.class("lf-tabbar-steps").children(
-                  actionPress(h, "symbol", "lf-tabbar-step", "Previous tab", {
-                    action: "previous",
-                  }).on("click", () =>
-                    TabsMessage.PressedTab({
-                      id: stepPanelId(panels, openId, -1)!,
-                      pointer: false,
-                    }),
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-tabbar-step",
+                    "Previous tab",
+                    { key: "previous", action: "previous" },
+                    (press) =>
+                      press.on("click", () =>
+                        TabsMessage.PressedTab({
+                          id: stepPanelId(panels, openId, -1)!,
+                          pointer: false,
+                        }),
+                      ),
                   ),
-                  actionPress(h, "symbol", "lf-tabbar-step", "Next tab", {
-                    action: "next",
-                  }).on("click", () =>
-                    TabsMessage.PressedTab({
-                      id: stepPanelId(panels, openId, 1)!,
-                      pointer: false,
-                    }),
+                  actionPress(
+                    h,
+                    "symbol",
+                    "lf-tabbar-step",
+                    "Next tab",
+                    { key: "next", action: "next" },
+                    (press) =>
+                      press.on("click", () =>
+                        TabsMessage.PressedTab({
+                          id: stepPanelId(panels, openId, 1)!,
+                          pointer: false,
+                        }),
+                      ),
                   ),
                 )
               : null,

@@ -35,16 +35,19 @@ test("the worktree keeps the snapshot it can show while new evidence is held", (
       },
     };
     const latest = { [id]: { ...value[id], head: "3c", tests: "passing" } };
-    const s = yield* Story.make(AtlasTree, { id, value });
+    // Each snapshot as the reading Leaf hands the tree, which it compares as itself.
+    const reading = { value, origin: null };
+    const later = { value: latest, origin: null };
+    const s = yield* Story.make(AtlasTree, { id, value: reading });
 
-    s.send({ _tag: "SnapshotRead", value: latest, pending: true });
-    assert.equal(s.model.value, value);
+    s.send({ _tag: "SnapshotRead", value: later, pending: true });
+    assert.equal(s.model.value, reading);
     assert.equal(s.model.pending, true);
 
     s.send({ _tag: "ShowLatest" }).expectNone();
     assert.equal(s.model.release, 1);
-    s.send({ _tag: "SnapshotRead", value: latest, pending: false });
-    assert.equal(s.model.value, latest);
+    s.send({ _tag: "SnapshotRead", value: later, pending: false });
+    assert.equal(s.model.value, later);
     assert.equal(s.model.pending, false);
   }).pipe(Effect.scoped, Effect.runSync));
 

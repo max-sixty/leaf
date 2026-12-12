@@ -280,16 +280,6 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
         box = tab.bounding_box()
         page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         expect(tab).to_have_attribute("aria-selected", "true")
-        # Down the column, the open part's name wears the face a column strip's open
-        # tab wears: a raised fill on the strip's ground, outlined, focused or not.
-        face, ground, contour = tab.evaluate(
-            """tab => {
-              const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
-              const strip = getComputedStyle(tab.closest('.lf-tabstrip'));
-              return [name.backgroundColor, strip.backgroundColor, name.boxShadow];
-            }"""
-        )
-        assert face != ground and "inset" in contour, (face, ground, contour)
         at = settled()
         after = strip.bounding_box()
         assert all(after[k] == pytest.approx(before[k], abs=1) for k in after), (
@@ -407,8 +397,8 @@ def test_parts_switch_without_moving_the_list_and_follow_history(browser, serve)
 
 def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     """Whichever widget writes a strip, the open tab's mark follows which way the strip
-    runs: down a column the open name paints a raised, outlined face; along a row the
-    tab stands on a rule, with no fill, as a page tab's name does. Both a page's parts
+    runs. A column marks the open row, summary and all, alongside the other rows.
+    A horizontal strip marks its open name with a rule beneath it. Both a page's parts
     and a side-list queue stay a vertical column beside their panel and in their
     thin-width overlay drawer; a horizontal tab strip runs across a row and under forced
     colors draws only the open tab's rule."""
@@ -427,25 +417,24 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
       const tab = strip.querySelector('[aria-selected="true"]');
       const name = getComputedStyle(tab.querySelector('.lf-tab-name'));
       const foot = getComputedStyle(strip.querySelector('.lf-tab-selection'));
-      const rows = getComputedStyle(tab).gridTemplateRows.split(' ');
+      const edge = row => getComputedStyle(row).borderInlineStartColor;
+      const other = strip.querySelector('[aria-selected="false"]');
       return {flow: getComputedStyle(strip).flexDirection,
-        filled: name.backgroundColor !== 'rgba(0, 0, 0, 0)',
-        contoured: name.boxShadow.includes('inset'),
+        markedRow: parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0
+          && edge(tab) !== edge(other),
         nameRule: parseFloat(name.borderBottomWidth),
         rule: foot.display === 'none' ? 0 : parseFloat(foot.blockSize),
-        ruleInk: foot.backgroundColor === name.color,
-        lastRow: rows.at(-1), rows: rows.length,
-        ground: getComputedStyle(strip).backgroundColor,
-        frame: getComputedStyle(strip.closest('lf-tabs')).backgroundColor,
-        height: strip.getBoundingClientRect().height,
-        reserved: parseFloat(getComputedStyle(strip).minBlockSize)};
+        ruleInk: foot.backgroundColor === name.color};
     }"""
     for source, strip in ((ROOT_PARTS_PAGE, "#root-parts"), (queue, "#queue")):
         page = open_page(browser, serve(source))
         resized(page, 1280, 720)
         column = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert column["flow"] == "column", column
-        assert column["filled"] and column["contoured"], column
+        assert column["markedRow"], column
+        page.emulate_media(forced_colors="active")
+        assert page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)["markedRow"]
+        page.emulate_media(forced_colors="none")
         assert column["rule"] == 0 and column["nameRule"] == 0, column
         resized(page, 390, 800)
         # Below 41.5rem both page-level side views and a framed side list keep their
@@ -453,7 +442,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
         page.locator(f"{strip} > .lf-tabbar .lf-tabbar-toggle").click()
         drawer = page.locator(f"{strip} > .lf-tabstrip").evaluate(mark)
         assert drawer["flow"] == "column", drawer
-        assert drawer["filled"] and drawer["contoured"], drawer
+        assert drawer["markedRow"], drawer
         assert drawer["rule"] == 0 and drawer["nameRule"] == 0, drawer
 
     # A horizontal tab strip runs across a row and under forced colors draws only the
@@ -462,7 +451,7 @@ def test_a_strip_marks_its_open_tab_by_the_way_it_runs(browser, serve):
     resized(page, 390, 800)
     row = page.locator("#root-tabs > .lf-tabstrip").evaluate(mark)
     assert row["flow"] == "row", row
-    assert not row["filled"] and not row["contoured"], row
+    assert not row["markedRow"], row
     assert row["rule"] == 2 and row["ruleInk"] and row["nameRule"] == 2, row
     page.emulate_media(forced_colors="active")
     ruled = page.locator("#root-tabs > .lf-tabstrip").evaluate(

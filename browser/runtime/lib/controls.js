@@ -28,6 +28,7 @@ import { RadioGroup,           } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg, showAction } from "./icon-paths.js";
+import { tooltip,                     } from "./tooltip.js";
 
 // Native controls are the ordinary case. A widget gets their activation, disabled state,
 // focus behavior, and platform accessibility contract without Leaf recreating any of it:
@@ -112,9 +113,10 @@ export function offer(
 }
 // `label` names the press. A worded role shows it, and `offerAction` writes it as the
 // words; the element writer leaves the words to whoever owns the element's content,
-// such as a template. A symbol or mark says it as the accessible name, which the preview
-// shows with the keys that press it (annotations/preview.js). It writes no `title`, since
-// the browser would show that tooltip in place of the preview.
+// such as a template. A symbol or mark says it as the accessible name, which its tooltip
+// shows with the keys that press it (`actionPress`). It writes no `title`, since the
+// browser would show a second tooltip beside that one; a press no view draws has no
+// other, so the element writers write one (`roleElement`).
 const roleAttributes = (
   localName        ,
   role                ,
@@ -142,9 +144,10 @@ const roleElement =                    (
       pressable,
     }),
   );
-  // A symbol's name is no title, so one a writer left goes.
+  // No view draws this press, so the browser's own tooltip says the name of one whose
+  // face doesn't.
   if (label !== undefined && (role === "symbol" || role === "mark"))
-    keeps(node, "title", null);
+    keeps(node, "title", label);
   return node;
 };
 // A worded press's marks as attributes, for a button a view builds itself, such as an
@@ -199,11 +202,19 @@ export function searchFieldView                (
 ) {
   return h.div.attrs(marks.wrapper).children(
     input(h.input.attrs(marks.input)),
-    actionPress(h, "mark", "lf-search-clear", "Clear entry", { action: "close" })
-      .attr("tabindex", "-1")
-      .attr("hidden", value ? undefined : "")
-      .on("mousedown", () => undefined, { preventDefault: "always" })
-      .on("click", onClear),
+    actionPress(
+      h,
+      "mark",
+      "lf-search-clear",
+      "Clear entry",
+      { action: "close", key: "clear-entry" },
+      (press) =>
+        press
+          .attr("tabindex", "-1")
+          .attr("hidden", value ? undefined : "")
+          .on("mousedown", () => undefined, { preventDefault: "always" })
+          .on("click", onClear),
+    ),
   );
 }
 // Leaf's pill radio group as an Effect UI view: headless `RadioGroup` (`effect/ui/kit`)
@@ -289,25 +300,56 @@ export function radioGroup                   (
     },
   });
 }
-// A symbol's or a mark's press as a view builds it: `actionPress(h, role, className,
-// label, {action})` is the view's button (`h` is its builder, `Html`'s in Effect UI)
-// wearing the role's face and showing `action`'s symbol, whose name it says unless
-// `label` says more, as `offerAction` builds one. The action is named once, so what the
-// press shows and what it says can't drift apart.
-export function actionPress     (
+// A press as a view builds it, with its tooltip: `actionPress(h, role, className, label,
+// options, draw)`. `draw` takes the button wearing the role's face and gives it back
+// with the view's attributes and handlers, and, for a role that says its label, its
+// words. A symbol or a mark shows `action`'s symbol and says the action's name unless
+// `label` says more, as `offerAction` builds one, so what the press shows and what it
+// says can't drift apart.
+//
+// The tooltip (lib/tooltip.js) says what the face doesn't: a symbol's or a mark's
+// accessible name, the keys that press it now and that its face doesn't show, and any
+// `detail`. So a press that says its label draws one only for a key or a detail. `name`
+// says more than the button can, as a shorter name than a listener hears. The other
+// options are `tooltip`'s.
+
+
+
+
+
+
+
+// What a press's tooltip says: `tooltip`'s options, and the action it shows.
+
+
+
+export function actionPress                (
   h             ,
   role                ,
   className         ,
   label         ,
-  { action }                                  = {},
-) {
-  if (role !== "symbol" && role !== "mark")
-    throw new TypeError(`A ${role} says its label: use pressAttributes`);
+  { action, name, ...says }                       = {},
+  draw                                                   = (press) =>
+    press                       ,
+)                     {
   const face = actionFace(role, label, action);
-  const icon = actionIcon(face.action);
-  return h.button
-    .attrs(roleAttributes("button", role, className, face.label))
-    .children(iconSvg(h, icon, role === "mark" ? "lf-mark-icon" : "lf-action-icon"));
+  const named = role === "symbol" || role === "mark";
+  const button = h.button.attrs(roleAttributes("button", role, className, face.label));
+  const drawn = draw(
+    face.action === undefined
+      ? button
+      : button.children(
+          iconSvg(
+            h,
+            actionIcon(face.action),
+            role === "mark" ? "lf-mark-icon" : "lf-action-icon",
+          ),
+        ),
+  );
+  return tooltip(h, drawn, {
+    ...says,
+    name: name ?? (named ? drawn.elementAttrs["aria-label"] : undefined),
+  });
 }
 const buildAction = (role                , cls         , label         ) => {
   const node = roleElement(document.createElement("button"), role, cls, label);
@@ -404,7 +446,7 @@ addEventListener("keyup", (ev) => {
 // {action})`. `control-faces.js` lists the roles; `className` places the control and
 // never restyles its face. A symbol or mark names its `action` (icon-paths.js,
 // `ACTIONS`), whose symbol it shows and whose name it says as its accessible name and
-// preview unless `label` says more. Whether a page's own press is a word or a symbol
+// tooltip unless `label` says more. Whether a page's own press is a word or a symbol
 // stays its author's call, so a page's "Done" may stay a word.
 
 
@@ -477,6 +519,6 @@ export function nameAction(
 ) {
   const name = label ?? actionName(action);
   keeps(control, "aria-label", name);
-  keeps(control, "title", null);
+  keeps(control, "title", name);
   showAction(control, action, className);
 }

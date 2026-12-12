@@ -7,10 +7,12 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
+    consume_browser_errors,
     expect_obligations_answered,
     leaf_page,
     open_latest_by_keys,
     open_page,
+    panel_field,
     panel_menu,
     panel_settled,
     panel_view,
@@ -28,16 +30,12 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser, serve):
-    """Authored `html` and `body` attributes both revisions write stay where they are.
+    """A revision writes on `html` and `body` only what its author changed there.
 
-    `<html>` merges attribute deltas (`replaceAuthoredAttributes`), while `<body>`
-    reconciles through Effect UI like every other drawn element. A revision that changes
-    only the page's words writes nothing to either root and keeps script classes and
-    styles on `<body>`; an empty custom property reads back as "" and stays declared.
-    When a revision rewrites `<body>`'s authored `class` or `style`, the new attribute
-    replaces what was there (dropping script-added classes and `var()` shorthand
-    inline styles), and an unclosed `calc(` still closes at the end of the author's
-    text."""
+    One that changes only the page's words writes to neither and keeps what a script
+    set; an empty custom property reads back as "" and stays declared. One that rewrites
+    `<body>`'s `style` puts the author's text in, with its empty custom properties, its
+    `var()` shorthand and an unclosed `calc(`, beside the properties a script set."""
     empty = '<body class="live-second" data-live-body="second" style="--live-body: 2'
     page = open_page(
         browser, live_url(serve(LIVE_V2.replace(empty, f"{empty}; --live-empty: ")))
@@ -90,6 +88,61 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
     assert page.evaluate("getComputedStyle(document.body).minWidth") == "2px"
 
 
+ROOTS = """() => [document.documentElement, document.body].map((root) => ({
+  class: [...root.classList].filter((name) => name !== "from-script").join(" "),
+  script: root.classList.contains("from-script"),
+  view: root.getAttribute("data-view"),
+}))"""
+
+
+def test_a_revision_keeps_what_a_script_changed_on_the_roots(browser, serve):
+    """A page script may take an authored class off `html` or `body`, or change an
+    authored attribute, as a view switch does. A revision that leaves those as written
+    leaves the script's change standing, however the author spaces the class list, and
+    one that changes them takes the author's."""
+
+    def revision(title, words, attributes):
+        doc = leaf_page(title, f'<h1 id="title">Release</h1><p id="plan">{words}</p>')
+        assert doc.count("<body>") == 1 and doc.count("<html") == 1
+        return doc.replace("<html", f"<html {attributes}").replace(
+            "<body>", f"<body {attributes}>"
+        )
+
+    def publish(title, words, attributes):
+        (serve.page_dir / "index.html").write_text(revision(title, words, attributes))
+        told(page)
+        expect(page).to_have_title(title)
+        expect(page.locator("#plan")).to_have_text(words)
+
+    written = 'class="compact  wide" data-view="summary"'
+    page = open_page(
+        browser, live_url(serve(revision("First", "Ship Monday.", written)))
+    )
+    page.evaluate("""() => {
+      for (const root of [document.documentElement, document.body]) {
+        root.classList.remove("compact");
+        root.classList.add("from-script");
+        root.dataset.view = "full";
+      }
+    }""")
+    kept = {"class": "wide", "script": True, "view": "full"}
+    publish("Second", "Ship Tuesday.", written)
+    assert page.evaluate(ROOTS) == [kept, kept]
+    publish(
+        "Third",
+        "Ship Wednesday.",
+        'class="compact\n  wide\n  tall" data-view="summary"',
+    )
+    taller = kept | {"class": "wide tall"}
+    assert page.evaluate(ROOTS) == [taller, taller]
+    publish("Fourth", "Ship Thursday.", 'class="" data-view="detail"')
+    bare = {"class": "", "script": True, "view": "detail"}
+    assert page.evaluate(ROOTS) == [bare, bare]
+    publish("Fifth", "Ship Friday.", 'class="compact"')
+    again = {"class": "compact", "script": True, "view": None}
+    assert page.evaluate(ROOTS) == [again, again]
+
+
 def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     browser, serve
 ):
@@ -113,7 +166,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     page.keyboard.press("Tab")
     expect(page.locator("#name")).to_be_focused()
     page.locator("#name").fill("Maximilian")
-    page.evaluate("window.heldChrome = document.querySelector(':root > .lf-chrome')")
+    page.evaluate("window.heldChrome = document.querySelector('body > div.lf-chrome')")
     origin = page.evaluate("performance.timeOrigin")
     second = (
         first.replace("Sibling first", "Sibling second")
@@ -134,7 +187,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("body")).to_have_attribute("data-lf-upgraded", "1")
     assert page.evaluate("performance.timeOrigin") == origin
     assert page.evaluate(
-        "window.heldChrome === document.querySelector(':root > .lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
     )
     # Removal and insertion at the shared body boundary must leave the runtime intact.
     third = second.replace(
@@ -147,7 +200,7 @@ def test_a_revision_updates_body_siblings_and_keeps_the_users_header_editor(
     expect(page.locator("#site-footer")).to_have_count(0)
     expect(page.locator("#next")).to_have_text("Next release")
     assert page.evaluate(
-        "window.heldChrome === document.querySelector(':root > .lf-chrome')"
+        "window.heldChrome === document.querySelector('body > div.lf-chrome')"
     )
 
 
@@ -372,8 +425,8 @@ def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serv
     lines = page.locator("#rewritten [data-lf-pre-line]")
     expect(lines).to_have_count(3)
     assert lines.evaluate_all(
-        "(lines) => lines.map((line) => line.style.getPropertyValue('--lf-code-indent'))"
-    ) == ["", "2", "4"]
+        "(lines) => lines.map((line) => line.style.getPropertyValue('--lf-code-hang'))"
+    ) == ["2", "4", "6"]
     assert page.locator("#rewritten").text_content() == "alpha\n  beta\n    gamma\n"
     assert page.evaluate(
         "() => window.__kept === document.querySelector('#kept [data-lf-pre-line]')"
@@ -432,13 +485,13 @@ def test_a_revision_that_moves_the_block_the_user_types_in_keeps_them_there(
     }, f"the revision's move took the user out of their box: {kept}"
 
 
-def test_a_revision_that_rewords_two_fields_and_adds_a_third_keeps_what_was_typed(
+def test_a_revision_that_changes_two_unnamed_fields_moves_their_words_to_the_draft(
     browser, serve
 ):
-    """A revision that changes each of two unnamed fields the user has filled, and
-    adds a third after them, keeps both fields the user's: their words, the caret and
-    the next keystroke stay where they were. The fields carry neither an id nor a name,
-    and their markup changed, so only their order says which is which."""
+    """A revision that changes each of two fields the user has filled, neither with an
+    id, waits while the user types in one of them. Once they leave it, nothing says which
+    new field is which, so the words of both join the page's draft, each after its
+    label, and the new fields start empty."""
     fields = '<input aria-label="Billing note"><input aria-label="Shipping note">'
     first = leaf_page(
         "Fields first", f'<h1>Review form</h1><section id="fields">{fields}</section>'
@@ -456,21 +509,22 @@ def test_a_revision_that_rewords_two_fields_and_adds_a_third_keeps_what_was_type
     page.keyboard.insert_text("cold")
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
-    page.evaluate("() => { window.__shipping = document.activeElement; }")
 
     (serve.page_dir / "index.html").write_text(second)
     told(page)
-    expect(page).to_have_title("Fields second")
     page.keyboard.insert_text("X")
-    kept = page.evaluate(
-        """() => ({
-          words: [...document.querySelectorAll('#fields input')].map((f) => f.value),
-          same: document.activeElement === window.__shipping,
-        })"""
+    expect(page).to_have_title("Fields first")
+    page.evaluate("document.activeElement.blur()")
+    expect(page).to_have_title("Fields second")
+    words = page.evaluate(
+        "() => [...document.querySelectorAll('#fields input')].map((f) => f.value)"
     )
-    assert kept == {"words": ["invoice me", "coXld", ""], "same": True}, (
-        f"the revision took the user's words: {kept}"
+    assert words == ["", "", ""], f"a new field took an old one's words: {words}"
+    expect(panel_field(page)).to_have_js_property(
+        "value", "Billing note: invoice me\n\nShipping note: coXld"
     )
+    # The draft waits in the closed panel, where the words watch doesn't see it.
+    consume_browser_errors(page, {"code": "words-left-screen"})
 
 
 def test_a_revision_that_rewrites_a_selects_options_keeps_the_users_choice(

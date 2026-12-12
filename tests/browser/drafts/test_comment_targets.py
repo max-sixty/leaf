@@ -797,8 +797,8 @@ def test_commenting_on_the_same_selection_preserves_the_existing_suggestion(
 def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
-import { Component, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Message = UiSchema.TaggedEnum({
   Show: { words: Schema.String, key: Schema.String },
@@ -823,28 +823,6 @@ const AttachShow = Mount.makeStream('test/DraftSubjectShow', {}, (node) =>
   ),
 );
 
-const ReportDrawn = Mount.make(
-  'test/DraftSubjectDrawn',
-  { args: { words: Schema.String, key: Schema.String } },
-  (node, initial, changes) =>
-    Effect.sync(() => {
-      node.closest('lf-draft-subject')?.dispatchEvent(
-        new CustomEvent('drawn', { detail: { value: initial.words } }),
-      );
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ words }) =>
-          Effect.sync(() => {
-            node.closest('lf-draft-subject')?.dispatchEvent(
-              new CustomEvent('drawn', { detail: { value: words } }),
-            );
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
-
 const DraftSubject = Html.component({
   name: 'DraftSubject',
   props: Schema.Struct(widgetProps),
@@ -861,10 +839,12 @@ const DraftSubject = Html.component({
       .onMount(AttachShow())
       .children(
         h.p
-          .onMount(ReportDrawn({ words: model.words, key: model.key }))
-          .attr('data-lf-datum-label', 'Datum')
-          .attr('data-lf-datum', model.key)
-          .attr('data-lf-identity', IDENTITY)
+          .attrs(
+            datumMarks(model.key, null, {
+              label: 'Datum',
+              identity: IDENTITY,
+            }),
+          )
           .children(model.words),
         h.p.children('Other words in the same widget.'),
       ),

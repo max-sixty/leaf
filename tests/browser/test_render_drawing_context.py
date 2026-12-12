@@ -267,7 +267,7 @@ def test_drawing_preview_failure_keeps_ink_and_reports_missing_context(browser, 
     )
     expect(inspect).to_be_visible()
     tab_onto(inspect)
-    preview_card = page.locator("#lf-preview")
+    preview_card = page.locator(".lf-preview")
     expect(preview_card).to_be_visible()
     expect(preview_card).to_contain_text("Inspect drawing")
     expect(preview_card).to_contain_text("Capture refused")

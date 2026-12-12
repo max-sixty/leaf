@@ -15,7 +15,8 @@
    What the user, rather than a script, can scroll is read here too: an axis whose
    computed overflow is `auto` or `scroll` (`userScrollport`), which edge marks
    (dom/reach.js, `paintSlot`) and the render checks read, and a box holding more than it
-   shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js). */
+   shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
+   (`userScrollsDown`), which the reading keys and the wheel move. */
 // The positions a box's scroll takes on each axis, as the browser clamps a write: from
 // zero to the side where the box's content flows from, the negative one where that is
 // the bottom or right edge (`scrollsBack`). Off zero, where the box stands says which;
@@ -100,11 +101,14 @@ export const scrollMoves = (
 // Whether the user can scroll along an axis whose computed overflow is `overflow`:
 // `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
 export const userScrollport = (overflow        ) => /^(auto|scroll)$/.test(overflow);
-// Whether the user can scroll `box`: it holds more than it shows on an axis they scroll.
+// Whether the user can scroll `box` down: it holds more than it shows there.
+export const userScrollsDown = (box         , { overflowY } = getComputedStyle(box)) =>
+  userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
+// Whether the user can scroll `box` along either axis.
 export function userScrolls(box         ) {
-  const { overflowX, overflowY } = getComputedStyle(box);
+  const style = getComputedStyle(box);
   return (
-    (userScrollport(overflowX) && box.scrollWidth > box.clientWidth) ||
-    (userScrollport(overflowY) && box.scrollHeight > box.clientHeight)
+    (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
+    userScrollsDown(box, style)
   );
 }

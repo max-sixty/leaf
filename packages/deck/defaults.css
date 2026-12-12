@@ -22,19 +22,19 @@ lf-deck[data-lf-deck-flying] {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
-/* The marks stand over the count, so a count that grows, as with "· 1 on Claude",
-   neither moves them nor squeezes them away on a phone. */
+/* The count follows the marks where both fit and wraps below them on a phone.
+   Give it room for a position and two tallies, so the words changing as a card is
+   answered neither move the marks nor squeeze them. */
 .lf-deck-status {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--lf-sp-3);
   min-inline-size: 0;
 }
-/* The count holds its line before the first reading fills it, so the marks above it
-   don't climb when it arrives. */
 .lf-deck-count {
+  flex: 1 1 18em;
   min-block-size: 1lh;
   overflow: hidden;
   font-variant-numeric: tabular-nums;
@@ -43,24 +43,24 @@ lf-deck[data-lf-deck-flying] {
 }
 .lf-deck-pips {
   display: flex;
-  align-items: flex-end;
+  max-inline-size: 100%;
   gap: 3px;
 }
 /* Segmented progress pips share one horizontal strip whose items shrink evenly for
    long decks and narrow touch screens, so they opt out of the 44px touch-width floor
    while keeping a full 24px vertical hit box. Each pip carries two tracks: a 2px
-   current-location line above and a 4px status bar below, so the active card's
+   current-location line above and a 3px status bar below, so the active card's
    completion state stays visible. */
 .lf-deck-pip {
   --lf-aim-floor: 0px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  flex: 1;
+  justify-content: center;
+  flex: auto;
   min-inline-size: 0;
-  max-inline-size: 28px;
+  inline-size: 28px;
   block-size: 24px;
-  padding-block: 0 3px;
+  padding-block: 0;
 }
 .lf-deck-pip-mark {
   display: flex;
@@ -73,7 +73,6 @@ lf-deck[data-lf-deck-flying] {
   content: "";
   display: block;
   inline-size: 100%;
-  border-radius: 999px;
 }
 .lf-deck-pip-mark::before {
   block-size: 2px;
@@ -84,7 +83,7 @@ lf-deck[data-lf-deck-flying] {
   background: var(--lf-ink);
 }
 .lf-deck-pip-mark::after {
-  block-size: 4px;
+  block-size: 3px;
   background: var(--lf-rule);
   transition:
     background-color var(--lf-motion-mark) var(--lf-motion-ease),

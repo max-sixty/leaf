@@ -13,7 +13,7 @@
  * than restating it, so what one probe walks and what another walks cannot come apart. A
  * reading of the page as the user sees it walks `drawnPage` instead, which passes over
  * what the browser skips. */
-import { pageDocument } from "/runtime/check-api.js";
+import { inChrome, pageDocument } from "/runtime/check-api.js";
 import { drawnElements, treesUnder } from "/runtime/lib/shadow-tree.js";
 
 /** @template {Document | ShadowRoot | Element} Root
@@ -24,5 +24,5 @@ export const openRoots = (root) => treesUnder(root);
 // readings can share one walk, as each reading of the view and each geometry sample do.
 export const drawnPage = () => {
   const page = pageDocument();
-  return page ? drawnElements(page) : [];
+  return page ? drawnElements(page).filter((element) => !inChrome(element)) : [];
 };

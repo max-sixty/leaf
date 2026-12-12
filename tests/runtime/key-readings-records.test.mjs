@@ -1,7 +1,7 @@
 /* A key's availability and its row's words and button follow the state they read
    through `get`, with no paint of the keys: Escape's page step and the rung standing,
-   the image viewer and its dialog opening, a thread's keys and the thread the user is at,
-   Copy and whether words are selected, and Undo and a reading's presentation. */
+   a thread's keys and the thread the user is at, Copy and whether words are selected,
+   and Undo and a reading's presentation. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
@@ -9,8 +9,6 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { live, titleOf, word } from "/runtime/dom/keyboard/bindings.js";
 import { BACK_OUT, pageRung, pageScopes } from "/runtime/dom/keyboard/register.js";
-import { commandsWithin } from "/runtime/dom/keyboard/scopes.js";
-import { mediaViewer } from "/runtime/records/media.js";
 import { declareThreadKeys } from "/runtime/records/thread/landing.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -43,31 +41,6 @@ test("Escape's page step says the step that stands as the state it reads moves",
     title.stop();
     withdraw();
     standing.dispose();
-  }
-});
-
-test("the image viewer's keys stand as an image opens in it and go as it closes", () => {
-  // Startup seats the viewer; a press on an image link to its own file opens it.
-  document.body.append(mediaViewer);
-  const link = document.createElement("a");
-  link.href = "/media/051bee487bfb5d13.png";
-  const image = document.createElement("img");
-  image.src = link.href;
-  link.append(image);
-  document.body.append(link);
-  const offered = follow((get) => commandsWithin(get, mediaViewer).length > 0);
-  try {
-    assert.equal(offered.now(), false);
-    link.click();
-    assert.equal(mediaViewer.open, true);
-    assert.equal(offered.now(), true);
-    mediaViewer.close();
-    assert.equal(offered.now(), false);
-  } finally {
-    offered.stop();
-    if (mediaViewer.open) mediaViewer.close();
-    mediaViewer.remove();
-    link.remove();
   }
 });
 

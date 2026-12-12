@@ -8,9 +8,9 @@ control and played a few random gestures. After each gesture that changes the wo
 one Undo gives back the words before it exactly, and Redo brings the gesture back.
 Saving then records the words as typed, which open again unchanged, every word the
 saved draft draws standing where it drew it, and saving again records nothing. The
-letters checked are those of every word, each found by where it ends in the source,
-but those on the caret's line, which shows its markup; the one move left to an engine
-is `heading_scroll`'s.
+letters checked are those of every word, each found by where it ends in the source
+while the caret reveals no markup on its line. The one move left to an engine is
+`heading_scroll`'s.
 
 The budget is fixed (`DRAFTS` per engine), and the seed changes each day, so each
 nightly run explores new drafts. A failure names its seed, draft and gestures;
@@ -375,9 +375,11 @@ def play(page, serve, rng, draft_id, source, pasted, label):
         "opening scrolled the field",
         f"saved {json.dumps(saved)}, scrolled {reopened_end['scroll']}px",
     )
-    # Second caret read at position 0 so every line of a multi-line draft is measured
-    # with the caret on another line.
-    editor.evaluate("f => f.setSelectionRange(0, 0)")
+    # Move the caret off the last line. When there is only one source line (even
+    # if it wraps), selecting everything encloses every construct, revealing none.
+    editor.evaluate(
+        r"f => f.value.includes('\n') ? f.setSelectionRange(0, 0) : f.select()"
+    )
     rendered(page)
     reopened_start = draft.evaluate(DRAWN_GLYPHS)
     opened_start_boxes = draft.evaluate(DRAFT_BOXES)

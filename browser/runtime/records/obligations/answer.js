@@ -124,7 +124,7 @@ export function answerWordsWith(get          , item                  ) {
    its answer, after a colon so the two never read as one phrase, or its withdrawal.
    Leaf says what became of what the page asked of the user (base/voice.js); the answer
    itself is the user's value, in the interface's face. A view reads it through `get`,
-   which follows what the answer is worded from (`answerWordsWith`); a preview or a
+   which follows what the answer is worded from (`answerWordsWith`); a link's card or a
    press reads it once (`obligationEnding`). */
 export function obligationEndingWith(get          , item                      ) {
   if (item.outcome === "dropped") return leafSays("Withdrawn");

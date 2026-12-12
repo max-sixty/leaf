@@ -598,8 +598,7 @@ def checked(browser, page_dir: Path):
         reading = render_version(
             browser,
             url,
-            implementations=result.artifact.implementations,
-            declaration_sources=result.artifact.declaration_sources,
+            page_declarations=result.artifact.page_declarations,
             page_code=page_code,
         )
         found = page_code or reading.failures

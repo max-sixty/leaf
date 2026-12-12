@@ -42,8 +42,8 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
     url = serve(
         leaf_page(
             "Config change",
-            '<h1>Config change</h1><lf-diff id="patch" source="patch-data"></lf-diff>'
-            f'<lf-diff id="native"><pre>{escape(patch)}</pre></lf-diff>',
+            '<h1>Config change</h1><lf-diff id="patch" source="patch-data" overflow="scroll"></lf-diff>'
+            f'<lf-diff id="native" overflow="scroll"><pre>{escape(patch)}</pre></lf-diff>',
         )
     )
     page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)

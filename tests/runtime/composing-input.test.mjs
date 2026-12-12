@@ -312,11 +312,11 @@ test("a frame that fails its first draw leaves the box wired and its words kept"
   document.body.append(row);
   t.after(() => row.remove());
   const saved = [];
-  // A word the view can't draw, as a bug in a caller would give it, fails the first draw.
+  // A node the frame can't hold, as a bug in a caller would give it, fails the first draw.
   const sync = wireInput(input, {
     hint: "Comment",
     sends: "send",
-    altLabel: () => Symbol("no word"),
+    fieldNodes: [/** @type {any} */ ({})],
     save: (value) => saved.push(value),
     send: () => {},
   });

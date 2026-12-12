@@ -21,6 +21,7 @@ import {
 import { iconSvg } from "../lib/icon-paths.js";
 import { CopyMenuRow, menuRow } from "./menu-row.js";
 import {
+  holdsSearch,
   keepsFocus,
   ListboxRef,
   ObserveFeedbackFnSchema,
@@ -30,6 +31,7 @@ import {
   StatusWord,
   type ObserveFeedbackFn,
 } from "./panel-helpers.js";
+import { tooltip } from "../lib/tooltip.js";
 
 const MenuLines = Schema.Struct({
   summary: Schema.Number,
@@ -215,41 +217,49 @@ const renderRow = <Msg>(
         .class("lf-fp-rule")
         .attr("role", combobox ? "none" : undefined);
     case "errors":
-      return menuRow(
+      return tooltip(
         h,
-        [
-          "Errors",
-          h.span
-            .class("lf-fp-error-dot")
-            .attr("aria-hidden", "true")
-            .attr("data-lf-shown", item.unseen ? "" : undefined),
-        ],
-        [
-          h.span.class("lf-fp-value").children(String(item.count)),
-          iconSvg(h, "next", "lf-fp-chevron"),
-        ],
-      )
-        .key(item.key)
-        .ref(PanelRowRef.at(item.key))
-        .attrs(option(item.disabled))
-        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
-        .attr("data-lf-row", "errors")
-        .attr("data-lf-opens", "")
-        .disabled(item.disabled)
-        .on("click", onEvent(MenuViewEvents.PressedErrors()));
+        menuRow(
+          h,
+          [
+            "Errors",
+            h.span
+              .class("lf-fp-error-dot")
+              .attr("aria-hidden", "true")
+              .attr("data-lf-shown", item.unseen ? "" : undefined),
+          ],
+          [
+            h.span.class("lf-fp-value").children(String(item.count)),
+            iconSvg(h, "next", "lf-fp-chevron"),
+          ],
+        )
+          .ref(PanelRowRef.at(item.key))
+          .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
+          .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
+          .attr("data-lf-row", "errors")
+          .attr("data-lf-opens", "")
+          .disabled(item.disabled)
+          .on("click", onEvent(MenuViewEvents.PressedErrors())),
+        { key: item.key, side: "inline-end" },
+      );
     case "group":
-      return menuRow(h, item.label, [
-        item.value ? h.span.class("lf-fp-value").children(item.value) : null,
-        iconSvg(h, "next", "lf-fp-chevron"),
-      ])
-        .key(item.key)
-        .ref(PanelRowRef.at(item.key))
-        .attrs(option(item.disabled))
-        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
-        .attr("data-lf-row", `group:${item.name}`)
-        .attr("data-lf-opens", "")
-        .disabled(item.disabled)
-        .on("click", onEvent(MenuViewEvents.PressedGroup({ name: item.name })));
+      return tooltip(
+        h,
+        menuRow(h, item.label, [
+          item.value ? h.span.class("lf-fp-value").children(item.value) : null,
+          iconSvg(h, "next", "lf-fp-chevron"),
+        ])
+          .ref(PanelRowRef.at(item.key))
+          .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
+          .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
+          .attr("data-lf-row", `group:${item.name}`)
+          .attr("data-lf-opens", "")
+          .disabled(item.disabled)
+          .on("click", onEvent(MenuViewEvents.PressedGroup({ name: item.name }))),
+        { key: item.key, side: "inline-end" },
+      );
     case "copy":
       return CopyMenuRow(h, {
         key: item.key,
@@ -264,54 +274,65 @@ const renderRow = <Msg>(
         onError: onEvent(MenuViewEvents.CopyRefused()),
       });
     case "control":
-      return menuRow(h, item.label, [
-        item.value ? h.span.class("lf-fp-value").children(item.value) : null,
-        item.shortcut.length
-          ? KeySequence(h, keySequenceModel(neutralSteps(item.shortcut)))
-          : null,
-        item.opens ? iconSvg(h, "next", "lf-fp-chevron") : null,
-      ])
-        .key(item.key)
-        .ref(PanelRowRef.at(item.key))
-        .attrs(option(item.disabled))
-        .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
-        .attr("data-lf-row", item.row)
-        .attr("data-lf-command", item.command ?? undefined)
-        .attr("data-lf-urgent", item.urgent ? "" : undefined)
-        .attr("data-lf-opens", item.opens ? "" : undefined)
-        .disabled(item.disabled)
-        .on("click", onEvent(MenuViewEvents.PressedControl({ key: item.row })));
-    case "thread":
-      return menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
-        .key(item.key)
-        .ref(PanelRowRef.at(item.key))
-        .attrs(option())
-        .attr("data-lf-walk-key", item.key)
-        .attr("data-lf-row", `thread:${item.threadKey}`)
-        .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey })));
-    case "version":
-      return menuRow(
+      return tooltip(
         h,
-        item.note
-          ? [item.name, h.span.class("lf-fp-note").children(item.note)]
-          : item.name,
-        h.span.class("lf-fp-value").children("Version"),
-      )
-        .key(item.key)
-        .ref(PanelRowRef.at(item.key))
-        .attrs(option())
-        .attr("data-lf-walk-key", item.key)
-        .prop("lfPreview", item.note ? () => ({ detail: [item.note] }) : null)
-        .on(
-          "click",
-          onEvent(
-            MenuViewEvents.PressedVersion({
-              version: item.version,
-              current: item.current,
-              active: item.active,
-            }),
+        menuRow(h, item.label, [
+          item.value ? h.span.class("lf-fp-value").children(item.value) : null,
+          item.shortcut.length
+            ? KeySequence(h, keySequenceModel(neutralSteps(item.shortcut)))
+            : null,
+          item.opens ? iconSvg(h, "next", "lf-fp-chevron") : null,
+        ])
+          .ref(PanelRowRef.at(item.key))
+          .attrs(option(item.disabled))
+          .on("mousedown", () => undefined, holdsSearch(combobox))
+          .attr("data-lf-walk-key", item.disabled ? undefined : item.key)
+          .attr("data-lf-row", item.row)
+          .attr("data-lf-command", item.command ?? undefined)
+          .attr("data-lf-urgent", item.urgent ? "" : undefined)
+          .attr("data-lf-opens", item.opens ? "" : undefined)
+          .disabled(item.disabled)
+          .on("click", onEvent(MenuViewEvents.PressedControl({ key: item.row }))),
+        { key: item.key, side: "inline-end" },
+      );
+    case "thread":
+      return tooltip(
+        h,
+        menuRow(h, item.name, h.span.class("lf-fp-value").children("Thread"))
+          .ref(PanelRowRef.at(item.key))
+          .attrs(option())
+          .on("mousedown", () => undefined, holdsSearch(combobox))
+          .attr("data-lf-walk-key", item.key)
+          .attr("data-lf-row", `thread:${item.threadKey}`)
+          .on("click", onEvent(MenuViewEvents.PressedThread({ key: item.threadKey }))),
+        { key: item.key, side: "inline-end" },
+      );
+    case "version":
+      return tooltip(
+        h,
+        menuRow(
+          h,
+          item.note
+            ? [item.name, h.span.class("lf-fp-note").children(item.note)]
+            : item.name,
+          h.span.class("lf-fp-value").children("Version"),
+        )
+          .ref(PanelRowRef.at(item.key))
+          .attrs(option())
+          .on("mousedown", () => undefined, holdsSearch(combobox))
+          .attr("data-lf-walk-key", item.key)
+          .on(
+            "click",
+            onEvent(
+              MenuViewEvents.PressedVersion({
+                version: item.version,
+                current: item.current,
+                active: item.active,
+              }),
+            ),
           ),
-        );
+        { key: item.key, side: "inline-end" },
+      );
   }
 };
 
@@ -351,15 +372,19 @@ export const menuView = <Msg>(
           .attr("role", combobox ? "none" : undefined)
       : null,
     searchQuery !== null
-      ? menuRow(h, `Search commands for “${searchQuery}”`)
-          .key("find-commands")
-          .ref(PanelRowRef.at("find-commands"))
-          .attrs(optionAttrs(combobox, combobox && selectedKey === "find-commands"))
-          .attr("data-lf-walk-key", "find-commands")
-          .on(
-            "click",
-            onEvent(MenuViewEvents.PressedFindCommands({ query: searchQuery })),
-          )
+      ? tooltip(
+          h,
+          menuRow(h, `Search commands for “${searchQuery}”`)
+            .ref(PanelRowRef.at("find-commands"))
+            .attrs(optionAttrs(combobox, combobox && selectedKey === "find-commands"))
+            .on("mousedown", () => undefined, holdsSearch(combobox))
+            .attr("data-lf-walk-key", "find-commands")
+            .on(
+              "click",
+              onEvent(MenuViewEvents.PressedFindCommands({ query: searchQuery })),
+            ),
+          { key: "find-commands", side: "inline-end" },
+        )
       : null,
   ];
   return h.div.class("lf-fp-menu").children(

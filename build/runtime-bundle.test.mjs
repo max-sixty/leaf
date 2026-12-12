@@ -73,8 +73,10 @@ test("the kernel preserves native packages and shared state", async () => {
       await writeFile(join(layer, path), source);
     }
     const kernel = await kernelOutputs(layer);
-    // A rebuild of the same modules reproduces the committed bytes.
-    assert.deepEqual(await kernelOutputs(layer), kernel);
+    // A rebuild must reproduce every byte. Diffing whole bundles can exhaust memory.
+    const rebuilt = await kernelOutputs(layer);
+    for (const [path, bytes] of kernel) assert(rebuilt.get(path)?.equals(bytes), path);
+    assert.equal(rebuilt.size, kernel.size);
     const record = await vendor(layer, kernel, output);
     await writeFile(join(output, "package.json"), '{"type":"module"}');
 

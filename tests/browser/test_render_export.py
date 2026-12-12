@@ -16,9 +16,10 @@ from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url
 from render_cases_layout import solid_png
 from render_cases_navigation import (
-    source_revision,
+    patch_value,
 )
 from render_harness import (
+    PREVIEW,
     leaf_page,
     open_page,
     round_trip,
@@ -28,7 +29,6 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.base import files as files_model
 from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.records import page_data as page_data_model
@@ -78,7 +78,6 @@ def test_interactive_export_with_an_obligation_reaches_application_presentation(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    expect(page.locator(".lf-chrome > #lf-media-viewer:not([open])")).to_have_count(1)
     expect(page.locator(".lf-floating-panel")).to_have_count(0)
 
 
@@ -247,7 +246,6 @@ def test_interactive_export_runs_captured_local_behavior_without_a_host(
     page.goto(document_url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
     expect(page.locator("#offline-widget #choice")).to_have_text("chosen")
-    expect(page.locator(".lf-chrome > #lf-media-viewer:not([open])")).to_have_count(1)
     expect(page.locator(".lf-floating-panel")).to_have_count(0)
     expect(page.locator("#seated")).to_contain_text("Discuss this.")
     expect(page.locator("#seated .lf-msg")).to_have_count(0)
@@ -713,21 +711,9 @@ body { --export-tone: rgb(12, 34, 56); }
 """,
         },
     )
-    # Replacing, not writing through the initialized fixture's immutable hardlinks.
-    files_model.replace_files(
-        [
-            (
-                serve.page_dir / "page/styles/nested/palette.css",
-                b"body { --export-tone: red; }",
-                False,
-            ),
-            (
-                serve.page_dir / "page/icon.svg",
-                icon.replace('"24"', '"48"').encode(),
-                False,
-            ),
-        ]
-    )
+    files = serve.page_dir / "page"
+    (files / "styles/nested/palette.css").write_text("body { --export-tone: red; }")
+    (files / "icon.svg").write_text(icon.replace('"24"', '"48"'))
     out = tmp_path / "captured.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     page = browser.new_page()
@@ -811,7 +797,9 @@ def test_inline_threads_keep_their_words_without_live_controls_in_print(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )
@@ -907,14 +895,19 @@ def test_an_export_runs_what_its_served_page_runs(browser, serve, tmp_path):
         assert page.evaluate("() => window.policyOutcomes") == expected, url
 
 
-def test_an_export_s_preview_takes_escape_before_the_dialog_around_it(
+def test_an_export_s_tooltip_takes_escape_before_the_dialog_around_it(
     browser, serve, tmp_path
 ):
-    """Offline the register admits no page scope, so the preview takes Escape itself.
-    A pointer's preview over a control in a modal dialog goes on the first Escape and
-    the dialog stays open, as on a live page; the next Escape closes the dialog.
-    Before, one Escape closed both."""
-    serve(leaf_page("Dialog", "<h1>Dialog</h1><p>Words beside it.</p>"))
+    """Offline, as on a live page, a tooltip over a control in a modal dialog goes on the
+    first Escape and the dialog stays open; the next Escape closes the dialog."""
+    serve(
+        leaf_page(
+            "Dialog",
+            "<h1>Dialog</h1><p>Words beside it.</p>"
+            '<dialog id="dialog" style="width: 40rem; padding: 4rem"><lf-code id="code"><pre><code>x = 1</code></pre>'
+            '<lf-note at="1">Sets it.</lf-note></lf-code></dialog>',
+        )
+    )
     exported = tmp_path / "dialog.html"
     result = CliRunner().invoke(
         cli_model.cli,
@@ -927,23 +920,13 @@ def test_an_export_s_preview_takes_escape_before_the_dialog_around_it(
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    page.evaluate(
-        """() => {
-          const dialog = document.createElement('dialog');
-          dialog.id = 'dialog';
-          dialog.innerHTML = '<button id="open" aria-label="Read report">?</button>';
-          document.querySelector('main').append(dialog);
-          dialog.querySelector('button').lfPreview = () => ({name: 'Read report',
-            detail: ['Offline reading.']});
-          dialog.showModal();
-        }"""
-    )
     dialog = page.locator("#dialog")
-    tip = page.locator("#lf-preview")
-    page.locator("#open").hover()
-    expect(tip.locator(".lf-preview-word")).to_have_text("Read report")
+    dialog.evaluate("dialog => dialog.showModal()")
+    tip = page.locator(PREVIEW)
+    dialog.locator(".lf-code-notes-toggle").hover()
+    expect(tip).to_be_visible()
     page.keyboard.press("Escape")
-    expect(tip).to_be_hidden()
+    expect(tip).to_have_count(0)
     expect(dialog).to_have_attribute("open", "")
     page.keyboard.press("Escape")
     expect(dialog).not_to_have_attribute("open", "")

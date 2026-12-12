@@ -789,7 +789,7 @@ export type DrawnCommandRow<Msg = never> = Omit<
   when?: DrawnWhen;
   routes?: readonly DrawnCommandRoute[];
 } & (
-    | { message: Msg; run?: never; runKey?: never }
+    | { message: Msg | ((binding: string) => Msg); run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
     | { message?: never; run?: never; runKey: (binding: string) => unknown }
     | { message?: never; run?: never; runKey?: never }
@@ -1104,7 +1104,7 @@ export function commandsWithin(get: AtomRead, root: Element) {
 // their union, since two scopes on one control may name one press: an obligation's route names
 // the intrinsic key of the command it routes to, which that command's own scope names. The
 // union also holds every key that reaches the element as a control from where the user is
-// now, which its preview draws as key chips (control-keys.js, `paintCoreControls`, which
+// now, which its tooltip draws as key chips (control-keys.js, `paintCoreControls`, which
 // says so here with `projectControlShortcuts`, since it reads this module's readings).
 let reaching: (element: Element) => string = () => "";
 let escapeOwner: (element: Element, row: Command) => boolean = () => true;

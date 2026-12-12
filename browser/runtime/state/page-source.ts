@@ -98,12 +98,6 @@ export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
-/** The attributes the author wrote on `<body>`, which the document's root draws on the
- *  body it draws (`document-root.ts`). */
-export const pageBodyAttributesAtom = Atom.make<Readonly<Record<string, string>>>(
-  Object.freeze({}),
-).pipe(Atom.keepAlive);
-
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom: Atom.Atom<ReadonlyMap<string, SourceElement>> =
   Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);

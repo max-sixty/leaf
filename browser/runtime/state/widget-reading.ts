@@ -2,10 +2,13 @@
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
    that `state` as the application's current reading holds it (`widgetStateWith`), or a
    root not yet published (`widgetStateIn`), which the class's statics read beside the
-   answer they word or judge. */
+   answer they word or judge; and what its decision in force takes off the page
+   (`settlementOf`). */
 import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart, widgetReadingIn } from "./semantic-state.js";
+import { decisionFor, settlementIn, type Settlement } from "./registry.js";
+import type { SourceElement } from "./page-source.js";
 import type { SemanticRoot, WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
 
@@ -97,6 +100,15 @@ export const widgetStateWith = (get: AtomRead, id: string): WidgetState => {
     selections.set(descriptor, (selection = applicationState.selectWidget(descriptor)));
   return widgetState(get(selection.atom));
 };
+
+/** What the decision in force on the widget drawn from `source` did (`settlementIn`). */
+export const settlementOf = (
+  get: AtomRead,
+  { tag, attrs }: SourceElement,
+): Settlement | null =>
+  decisionFor(tag) && attrs.id
+    ? settlementIn(tag, widgetStateWith(get, attrs.id))
+    : null;
 
 // The same `state` as `root` holds it, read once: a root a gesture's transition is
 // still computing, which nothing can read through `get` yet (`WidgetWord`).

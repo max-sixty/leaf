@@ -27,7 +27,6 @@ import {
 } from "../../packages/playground/widgets/lf-playground.js";
 
 window.lfRootState ??= {
-  wear() {},
   setRuntimeRootAttribute(root, name, value) {
     root.setAttribute(name, value);
   },
@@ -40,7 +39,7 @@ const probes = new Map();
 const ProbeMsg = UiSchema.TaggedEnum({
   SetValues: { values: Schema.Record(Schema.String, Schema.Json) },
   SetInstruction: { text: Schema.NullOr(Schema.String) },
-  DeclaredSlices: { slices: Schema.Any },
+  SetSlices: { slices: Schema.Any },
 });
 
 const WireProbe = Mount.makeStream(
@@ -73,22 +72,22 @@ const WireProbe = Mount.makeStream(
 const PlaygroundProbe = Html.component({
   name: "PlaygroundProbe",
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
+  model: Schema.Struct({ slices: Schema.Record(Schema.String, Schema.Any) }),
   message: ProbeMsg,
   reads: {
     playground: {
       provider: PlaygroundShare,
+      report: (model) => ({ slices: model.slices }),
     },
   },
 }).make({
-  init: () => null,
+  init: () => ({ slices: {} }),
   update: {
     SetValues: ($, { values }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetValues({ values })),
     SetInstruction: ($, { text }) =>
       $.send(PlaygroundShare, PlaygroundMessage.SetInstruction({ text })),
-    DeclaredSlices: ($, { slices }) =>
-      $.send(PlaygroundShare, PlaygroundMessage.DeclaredSlices({ slices })),
+    SetSlices: ($, { slices }) => $.evolve({ slices }),
   },
   view: (h) => {
     const pg = h.reads.playground;
@@ -189,8 +188,8 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
   const pg1 = await playground("carried-edit", markup);
   const pg2 = await playground("carried-edit", markup);
   try {
-    pg1.probe().send(ProbeMsg.DeclaredSlices({ slices }));
-    pg2.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+    pg1.probe().send(ProbeMsg.SetSlices({ slices }));
+    pg2.probe().send(ProbeMsg.SetSlices({ slices }));
     await settled();
     const input1 = /** @type {HTMLInputElement} */ (
       pg1.host.querySelector('input[name="title"]')
@@ -209,7 +208,7 @@ test("an unrecorded playground edit survives remounts and syncs across mounted c
     pg2.close();
     const remounted = await playground("carried-edit", markup);
     try {
-      remounted.probe().send(ProbeMsg.DeclaredSlices({ slices }));
+      remounted.probe().send(ProbeMsg.SetSlices({ slices }));
       await settled();
       assert.deepEqual(remounted.probe().values, {
         title: "Draft words",
@@ -237,7 +236,7 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
   );
   try {
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: {
           a: { default: 1, editor: "editor" },
           b: { default: 2, editor: "editor" },
@@ -252,7 +251,7 @@ test("a descendant widget's PlaygroundShare contract round-trips slices, values,
     await settled();
     assert.deepEqual(pg.probe().values, { a: 3, b: 2 });
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: { a: { default: 1, editor: "editor" } },
       }),
     );
@@ -349,18 +348,18 @@ test("an instruction update reaches the output when page-authored buttons sit in
   }
 });
 
-test("same-named button does not shadow a field, clearing instruction restores authored output, and candidate body works with Details", async () => {
+test("same-named button does not shadow a field, clearing instruction restores authored output, and an explained candidate selects from its body", async () => {
   const pg = await playground(
     "parsimony-fixes",
     `
-    <form method="dialog"><label>Local <input name="local-x" value="1"><div popover><output for="tone">stale</output></div></label></form>
+    <form method="dialog"><label>Local <input name="local-x" value="1"></label> <output for="tone">stale</output></form>
     <aside>
       <button type="button" name="tone" value="noise">Noise</button>
       <label>Tone <input name="tone" value="calm"></label>
     </aside>
     <div id="cand-list">
       <article id="cand-a">
-        <label><input type="radio" name="design" value="a" checked> A <div popover><p>Detail A</p></div></label>
+        <label><input type="radio" name="design" value="a" checked> <lf-gloss>A<span popover>Detail A</span></lf-gloss></label>
         <p id="cand-a-body">Body A</p>
       </article>
       <article id="cand-b">
@@ -386,13 +385,14 @@ test("same-named button does not shadow a field, clearing instruction restores a
     assert.equal(pg.probe().values.tone, "loud");
     assert.equal(toneInput.value, "loud");
 
-    // Popover moved beside a label inside `<form method="dialog">` stays in that form.
+    // An `<output for>` in the local form is the form's own: the playground writes no
+    // reading into it.
     assert.equal(
       pg.host.querySelector('form[method="dialog"] output[for="tone"]')?.textContent,
       "stale",
     );
 
-    // #2: clicking candidate body still selects radio when Details wraps its label.
+    // #2: clicking a candidate's body selects its radio, a gloss on its name included.
     /** @type {HTMLElement} */ (pg.host.querySelector("#cand-b-body")).click();
     await settled();
     assert.equal(pg.probe().values.design, "b");
@@ -535,7 +535,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
   try {
     // Optional `editor` in `slices`, explicit `editor` preserved when given.
     pg.probe().send(
-      ProbeMsg.DeclaredSlices({
+      ProbeMsg.SetSlices({
         slices: {
           filters: { default: { level: "info" } },
           extra: { default: 1, editor: "extra-editor" },
@@ -607,7 +607,6 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     typo.close();
   }
 
-  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
   /** @type {unknown[]} */
   const missingErrors = [];
   const onMissingError = (event) => missingErrors.push(event.error);
@@ -622,9 +621,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     await whenArrived();
     assert.ok(
       missingErrors.some((err) =>
-        /lf-playground needs an <lf-playground-output> or playground\.instruction/.test(
-          String(err),
-        ),
+        String(err).includes("lf-playground needs an <lf-playground-output>"),
       ),
       `expected missing instruction error, got ${JSON.stringify(missingErrors.map(String))}`,
     );

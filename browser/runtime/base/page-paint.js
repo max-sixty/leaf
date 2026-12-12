@@ -4,10 +4,9 @@
 
 // Attributes the runtime may paint onto elements the page owns: the source each runtime
 // writer uses, and with the declared marks (`$marks`) the vocabulary `isPagePaint` reads,
-// which the replay signature and `page check --render` leave out of authored markup, so
-// a new kind of paint has one place to join. A mark missing here reads to the render
-// check as a page script's change to the author's element. The rest of data-lf-* is not
-// implicitly ours — a widget can carry real state there, and replay must see it.
+// which the replay signature leaves out of authored markup, so a new kind of paint has
+// one place to join. The rest of data-lf-* is not implicitly ours — a widget can carry
+// real state there, and replay must see it.
 // Attributes whose values belong entirely to runtime presentation. Source snapshots
 // remove these, while retaining authored classes and delivery/module declarations.
 export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
@@ -22,9 +21,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   dataVersion: "data-lf-data-version",
   source: "data-lf-source",
   sourceRevision: "data-lf-source-revision",
-  // A data widget that has reported a draw (records/projection/data.js, `projectMarked`), so
-  // its source stamps say which revision it shows (readings/anchor-resolution.js).
-  drawReported: "data-lf-draw-reported",
+  drawnValue: "data-lf-value",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",
   reported: "data-lf-reported",
@@ -68,9 +65,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",
-  // The element a finger holds while the preview the hold opened stands
-  // (annotations/preview.js).
-  touchHeld: "data-lf-touch-held",
   // The anchor name a heading holds while its link shows (records/heading-links.js, marks.css),
   // which the margin likewise does not hear.
   headingLink: "data-lf-heading-link",
@@ -127,13 +121,24 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   failed: "data-lf-failed",
 });
 
+// The authored blocks the theme scrolls sideways whatever their class says, which hold
+// `scrollSurface` as the tree draws them (readings/authored-tree.js) and as they arrive
+// otherwise (dom/reach.js): a `pre`, and a table that lays data out. `tag` is a lowercase
+// HTML tag, read with its attributes through `attribute`, so an element and a Source node
+// each answer; `SIDEWAYS_BLOCK_TAGS` lists every tag of one.
+export const SIDEWAYS_BLOCK_TAGS = ["pre", "table"]         ;
+export const sidewaysBlock = (
+  tag        ,
+  attribute                                             ,
+)          =>
+  tag === "pre" || (tag === "table" && attribute("role") !== "presentation");
+
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
 // names (features/details-shelf.js), the keys that reach the element
 // (dom/keyboard/scopes.js), and the keyboard stop focus lends an arrival or a code
 // block or zoomable image claims (dom/focus.js). An author may write each of these too,
-// so unlike the paint above no reading removes them from authored markup; the render
-// check passes one over only on an element whose Source lacks it.
+// so unlike the paint above no reading removes them from authored markup.
 export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
   details: "aria-details",
   keyShortcuts: "aria-keyshortcuts",

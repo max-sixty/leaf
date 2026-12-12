@@ -371,7 +371,7 @@ def test_another_widget_s_answer_holds_a_thread_two_widgets_answered():
 def test_containment_reads_the_same_with_a_vocabulary_and_without_one(page_dir):
     """The two halves of a `spoken` reading come from different places. Words are
     the vocabulary's word — fences, `says`, chrome — but where an element sits is
-    recorded off the tag stack before anything asks the registry what it shows.
+    recorded from the tree before anything asks the registry what it shows.
     That is the whole of what liveness asks a page, and it is why the readings
     that may not raise on the registry gate need give nothing up.
 

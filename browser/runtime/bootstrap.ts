@@ -85,7 +85,11 @@ import type {
             "data-lf-sample-block",
             bridge.settings.window ? null : "",
           );
-          dress(worn);
+          const { attributes, properties } = bridge.settings.appearance ?? {};
+          for (const [name, value] of Object.entries(attributes ?? {}))
+            window.lfRootState.setRuntimeRootAttribute(root, name, value);
+          for (const [name, value] of Object.entries(properties ?? {}))
+            window.lfRootState.setRuntimeRootStyle(root, name, value);
         },
         receive: (callback) => listeners.add(callback),
         present() {
@@ -98,12 +102,6 @@ import type {
       };
       root.lfSample = bridge;
       window.lfSampleBridge = bridge;
-      let worn: LeafDress = { attributes: {}, properties: {} };
-      const dress = (next: LeafDress = { attributes: {}, properties: {} }) => {
-        const root = document.documentElement;
-        window.lfRootState.wear(root, next);
-        worn = next;
-      };
       const sample = new URL(`${script.dataset.lfPageRoot}/`, location.origin).pathname;
       const nonce = randomId();
       const connect = (event: MessageEvent<SampleOffer | undefined>) => {
@@ -121,12 +119,28 @@ import type {
         // The bootstrap element owns diagnostic readings before the entry starts.
         script.lfDocumentPort = port;
         port.onmessage = ({ data }: MessageEvent<ParentMessage>) => {
-          if (data.type === "dress") dress(data.detail);
-          else for (const callback of listeners) callback(data);
+          if (data.type === "appearance") {
+            const previous = settings.appearance;
+            const next = data.detail;
+            for (const name of Object.keys(previous?.attributes ?? {}))
+              if (!Object.hasOwn(next?.attributes ?? {}, name))
+                window.lfRootState.setRuntimeRootAttribute(
+                  document.documentElement,
+                  name,
+                  null,
+                );
+            for (const name of Object.keys(previous?.properties ?? {}))
+              if (!Object.hasOwn(next?.properties ?? {}, name))
+                window.lfRootState.removeRuntimeRootStyle(
+                  document.documentElement,
+                  name,
+                );
+            settings.appearance = next;
+            bridge.install();
+          } else for (const callback of listeners) callback(data);
         };
         port.postMessage({ type: "connected", nonce });
         bridge.install();
-        dress(settings.dress);
         window.lfRootState.setRuntimeRootAttribute(
           root,
           "data-lf-sample-connecting",
@@ -135,11 +149,8 @@ import type {
         readyResolve();
         for (const value of queued.splice(0)) port.postMessage(value);
       };
-      // What the document wears, its dress and whether it stands as a block, comes in
-      // the containing page's answer, which can land frames after the document could
-      // first paint. Until it does the document paints nothing (base.css), so no frame
-      // shows a playground's candidate undressed. Opened as a window of its own, it
-      // has no containing page to answer and paints at once.
+      // Wait for the containing page's settings before painting the child. A
+      // document opened as a window has no containing page and paints at once.
       if (window.parent !== window)
         window.lfRootState.setRuntimeRootAttribute(
           root,
@@ -182,13 +193,13 @@ import type {
   // takes `data-lf-interactive` off the root for each such fault, the first or a
   // later one): it lacks that however far it gets, so the notice stands until a load
   // brings it. The load may have failed on its way from a server that is still
-  // there, as when the machine's network changes under the request, and the browser
-  // keeps a failed module for the document's life, so once that server answers the
-  // page asks it for the document once more, marked. One that comes back incomplete
-  // from it waits for a server that can start the page to replace this one. A page
-  // that only met an uncaught error in code that did load waits for that server
-  // alone: the same server would serve the same bytes, so if the page upgrades it has
-  // started with everything it is going to get. A fault that is the page's own
+  // there, as when the machine's network changes under the request, and WebKit keeps an
+  // entry whose dependency failed to load failed for the document's life, so once that
+  // server answers the page asks it for the document once more, marked. One that comes
+  // back incomplete from it waits for a server that can start the page to replace this
+  // one. A page that only met an uncaught error in code that did load waits for that
+  // server alone: the same server would serve the same bytes, so if the page upgrades it
+  // has started with everything it is going to get. A fault that is the page's own
   // (`page`) is answered by no server: the page holds what its author wrote, so the
   // notice says the page has a problem and waits for nothing.
   function recover(page: boolean) {
@@ -211,6 +222,14 @@ import type {
     status.textContent = page
       ? "Leaf couldn't start: this page has a problem its author needs to fix."
       : "Leaf couldn't start. Waiting for Leaf to update.";
+    // Reload asks for the page now, rather than when a server that can start it answers.
+    if (!page) {
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.textContent = "Reload";
+      reload.addEventListener("click", () => location.reload());
+      status.append(" ", reload);
+    }
     const show = () => {
       if (!started) document.body.prepend(status);
     };

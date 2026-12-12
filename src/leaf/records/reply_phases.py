@@ -64,7 +64,7 @@ import shlex
 from datetime import datetime
 from pathlib import Path
 
-from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 from leaf.base.state import PLUGIN_ROOT
 
@@ -521,7 +521,7 @@ def claude_code_records(native: list[dict]) -> list[dict]:
             text = "".join(part.get("text", "") for part in content)
             if f"<summary>{LEAF_WAKE}</summary>" in text:
                 start["origin"] = "leaf_wake"
-            elif NUDGE_WORDS in text:
+            elif NUDGE_OPENING in text:
                 start["origin"] = "leaf_nudge"
             elif origin := record.get("turnOrigin"):
                 start["origin"] = origin

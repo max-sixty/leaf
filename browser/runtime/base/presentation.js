@@ -7,10 +7,9 @@
  * A departure stays pending for its microtask so a synchronous replacement cannot
  * briefly acknowledge the old view. Resolved tickets adopt asynchronous rendering;
  * superseding an unresolved hold releases it, while a started paint still reports
- * failures. A successful fallback completes a region with its explicit failure view.
+ * failures.
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime,                      } from "./effect-runtime.js";
 
 
 
@@ -120,7 +119,7 @@ export function createPresentationCoordinator({
     stand(region, record, false);
     const active = () => record.active && regions.get(region) === record;
     changed();
-    function present(failSoft                               ) {
+    function present() {
       const completion                                = Promise.withResolvers();
       const previous = record.release;
       record.release = () => queueMicrotask(() => completion.resolve(undefined));
@@ -136,25 +135,9 @@ export function createPresentationCoordinator({
           await completion.promise;
         } catch (reason) {
           if (!active()) return;
-          let recovered = false;
-          let failure = reason;
-          // A later claim on the region stands in its place, so only the latest shows
-          // its failure; each is still reported.
-          if (failSoft && current()) {
-            try {
-              failSoft(reason);
-              recovered = true;
-            } catch (fallbackError) {
-              if (fallbackError !== reason)
-                failure = new AggregateError(
-                  [reason, fallbackError],
-                  "presentation and fail-soft failed",
-                );
-            }
-          }
-          reportFailure(failure);
+          reportFailure(reason);
           if (!current()) return;
-          if (!recovered) throw failure;
+          throw reason;
         }
         if (current()) {
           stand(region, record, true);
@@ -185,12 +168,14 @@ export function createPresentationCoordinator({
     }
     return Object.freeze({ present, disconnect });
   }
-  const currentRegionsPresented = (wanted                    ) =>
+  const currentRegionsPresented = (wanted                   ) =>
     sealed && (wanted ? !pending(wanted).length : !incomplete.size);
   const currentPresented = () => currentRegionsPresented();
   const whenCurrentPresented = () => whenCurrentRegionsPresented();
+  // `wanted` is read again at each wake, so a live collection names the regions wanted
+  // then.
   async function whenCurrentRegionsPresented(
-    wanted                    ,
+    wanted                   ,
     current                = () => true,
   )                               {
     // Connection observers must register already-inserted owners before readiness is read.
@@ -259,9 +244,7 @@ export function createPresentationCoordinator({
 export function createDocumentPass({
   stages = [],
   bindJob = (callback) => callback,
-  runtime = documentRuntime,
 }
-
 
 
   = {}) {
@@ -385,8 +368,9 @@ export function createDocumentPass({
         let cancel                      = null;
         const settled = Promise.withResolvers         ();
         void settled.promise.catch(() => undefined);
-        cancel = runtime.fork(painted                                   , {
-          label: name ? `presentation:${name}` : "presentation",
+        // A stage that paints with an Effect runs it as a fiber of its own, which the
+        // stage's next claim interrupts.
+        cancel = Effect.runCallback(painted                                   , {
           onExit: (exit) => {
             done = true;
             if (cancel && activeCancel === cancel) activeCancel = null;

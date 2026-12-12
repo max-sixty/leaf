@@ -81,13 +81,7 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
         return
     document = message_page(markup)
     try:
-        artifact = capture_artifact(
-            page_dir,
-            document,
-            layer.registry,
-            declaration_sources=layer.declaration_sources,
-            widget_sources=layer.widget_sources,
-        )
+        artifact = capture_artifact(page_dir, document, layer.registry)
     except ArtifactError:
         # Markup that names what no page may load, such as the theme's stylesheet,
         # is the markup gate's to refuse, in its own words, under the page lease.

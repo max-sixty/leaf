@@ -5,8 +5,8 @@
 // The source-line range of the step the view draws is the element's `playhead` member,
 // an output, so each lf-code excerpt follows the slice.rs lines it holds. Following
 // a moment thread restores its input and shuffle, then holds that step. A moment
-// already on screen can be held as Leaf reads it; a moment in another frame travels
-// through lfRevealDatum, which lets Leaf wait for the new drawing.
+// already on screen can be held as Leaf reads it; Leaf's trip to a moment in another
+// frame (`WidgetReveal`) draws that frame and answers once it stands.
 import {
   Effect,
   Html,
@@ -23,10 +23,11 @@ import {
   defineWidget,
   WidgetOutput,
   widgetProps,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import {
   INPUTS,
   LINES,
@@ -81,6 +82,7 @@ export const SortMessage = UiSchema.TaggedEnum({
   AutoplayDue: { shown: Schema.Boolean },
   ReducedMotion: {},
   RevealedMoment: Moment.fields,
+  Travelled: { id: Schema.Number, key: Schema.String },
 });
 
 // The trace is built locally by the simulation, with no external input to decode.
@@ -100,7 +102,21 @@ const SortModel = Schema.Struct({
   playing: Schema.Boolean,
   autoplay: Schema.Boolean,
   width: Schema.Number,
+  // What the last trip Leaf made to a moment came to.
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
+
+// The model holding `target`'s input and shuffle, stopped at its step.
+function reveal(model, target) {
+  const next =
+    model.input === target.input && model.seed === target.seed
+      ? model
+      : { ...model, ...load(target.input, target.seed) };
+  const step = next.film.steps[target.index];
+  return step ? seek(next, stepEnd(step)) : model;
+}
 
 function moment(id) {
   const [, input, seedText, indexText] = /^moment:([a-z]+):(\d+):(\d+)$/.exec(id) ?? [];
@@ -223,7 +239,6 @@ const PublishFrame = Mount.makeStream(
           const reveal = (id) => {
             const target = moment(id);
             if (target) Queue.offerUnsafe(queue, SortMessage.RevealedMoment(target));
-            return target;
           };
           yield* Stream.runForEach(changes, ({ moment: shown }) =>
             Effect.sync(() => {
@@ -238,8 +253,6 @@ const PublishFrame = Mount.makeStream(
                     if (id === shown) reveal(id);
                   },
                 },
-                lfRevealDatum: (id) =>
-                  reveal(id) ? new Promise((resolve) => nextRender(resolve)) : null,
               });
             }),
           );
@@ -260,6 +273,12 @@ export const SortFilm = Html.component({
       optional: true,
       report: (model) => ({ playhead: playhead(model) }),
     },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? SortMessage.Travelled(trip) : undefined),
+      report: (model) => model.shown,
+    },
   },
 }).make({
   init: () => ({
@@ -268,6 +287,7 @@ export const SortFilm = Html.component({
     speed: 2,
     playing: false,
     autoplay: true,
+    shown: null,
   }),
   update: ({ model }, message) => {
     switch (message._tag) {
@@ -317,14 +337,13 @@ export const SortFilm = Html.component({
         return model.autoplay && message.shown
           ? play(model)
           : { ...model, autoplay: false };
-      case "RevealedMoment": {
-        const next =
-          model.input === message.input && model.seed === message.seed
-            ? model
-            : { ...model, ...load(message.input, message.seed) };
-        const step = next.film.steps[message.index];
-        return step ? seek(next, stepEnd(step)) : model;
+      case "Travelled": {
+        const target = moment(message.key);
+        const shown = { id: message.id, at: target ? message.key : null };
+        return { ...(target ? reveal(model, target) : model), shown };
       }
+      case "RevealedMoment":
+        return reveal(model, message);
     }
   },
   subscriptions: ({ model }) => [

@@ -6,7 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import mark_edges, token_colour
+from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
 from render_harness import (
     displayed,
     expect_obligations_answered,
@@ -30,6 +30,7 @@ from browser.widgets import (
 )
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
@@ -284,7 +285,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     browser, serve, opening, closing
 ):
     """A grid of panes that a box filling the workspace's height passes that height to,
-    as a page tab's one block or a question group's answer, keeps the regions on the
+    as a page tab's one block or a question group's child, keeps the regions on the
     screen as the body's grid does: it takes what the strip or the heading leaves, each
     pane's body scrolls on its own, and the box around it has nothing to scroll. So
     material beside the regions' work, such as a list of open items, can take a tab of
@@ -648,12 +649,15 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     scroll_behaviors()
 
 
-def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, serve):
-    """A question's section as the workspace's body gives its last part, the answer,
-    what its heading and context leave, and never less than the answer's own height:
-    below a context taller than the window the options keep theirs, nothing is drawn
-    over them, and the body scrolls to their end. A playground below a premise fits
-    itself to what is left, its controls scrolling within the window."""
+def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fill_it(
+    browser, serve
+):
+    """A question that is the workspace's body shares the height its words leave among
+    the children that fill a height, wherever they stand. Options don't: below a context
+    taller than the window nothing is drawn over them and the body scrolls to their end,
+    and in a window with room to spare they grow no taller. A playground between a
+    premise and a note takes all the two leave, its controls scrolling within the
+    window."""
     page = open_page(browser, serve(THREE_PART_OBLIGATION_PAGE))
     resized(page, 1280, 720)
     geometry = page.evaluate(
@@ -672,23 +676,97 @@ def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, se
                   document.querySelector('#workspace-ask').getBoundingClientRect().bottom]"""
     )
     assert options_end <= ask_end + 1, (options_end, ask_end)
+    resized(page, 1280, 1400)
+    assert ask.evaluate("node => node.scrollHeight <= node.clientHeight")
+    roomy = page.locator("#workspace-options").bounding_box()
+    assert roomy["height"] == pytest.approx(geometry["options"]["height"], abs=1)
     page.close()
 
-    with_premise = (
+    between_words = (
         PLAYGROUND_PAGE.replace("<h1>Card playground</h1>\n", "")
         .replace(
-            "<h2>How should the card look?</h2>",
-            "<h2>How should the card look?</h2>\n  <p>The card leads the release page.</p>",
+            "look?</h2>\n",
+            'look?</h2>\n  <p id="premise">The card leads the release page.</p>\n',
+        )
+        .replace(
+            "</lf-playground>\n</lf-group>",
+            '</lf-playground>\n<p id="note">The release ships on Friday.</p>\n</lf-group>',
         )
         .replace('<main class="layout-column">', '<main class="layout-workspace">')
     )
-    page = open_page(browser, serve(with_premise))
+    page = open_page(browser, serve(between_words))
     resized(page, 1280, 720)
     expect(page.locator("#card-playground-ask")).to_have_css("display", "flex")
     pane_scroll_behavior(
         page, page.locator(".lf-playground-controls-region"), "bounded"
     )
     fills_the_window(page, page.locator("main"), True)
+    ask, premise, playground, note = (
+        page.locator(selector).bounding_box()
+        for selector in (
+            "#card-playground-ask",
+            "#premise",
+            "#card-playground",
+            "#note",
+        )
+    )
+    assert note["height"] == pytest.approx(premise["height"], abs=1), (premise, note)
+    assert 0 <= note["y"] - (playground["y"] + playground["height"]) < 24, (
+        playground,
+        note,
+    )
+    assert 0 <= ask["y"] + ask["height"] - (note["y"] + note["height"]) < 24, (
+        note,
+        ask,
+    )
+
+
+def test_a_widget_that_fills_a_height_fills_a_question_below_its_heading(
+    browser, serve, subtests, tmp_path
+):
+    """A widget that fills a definite height takes all that a question's heading leaves
+    it, however short its contents, and ends where the question does, so nothing runs
+    past the window."""
+    widgets = {
+        "shot": f'<lf-shot id="shot" alt="the navigation rail"'
+        f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
+        "document": '<lf-text-document id="document" label="Notes"><pre>One line.</pre>'
+        "</lf-text-document>",
+        "editor": '<lf-file-editor id="editor" binding="notes"></lf-file-editor>',
+        "tree": '<lf-file-tree id="tree" for="editor" aria-label="Files"></lf-file-tree>',
+    }
+    tabs = "".join(
+        f'<lf-tab id="tab-{name}" label="{name}"><lf-group id="ask-{name}"'
+        f' label="About the {name}"><h2>About the {name}</h2>{markup}</lf-group></lf-tab>'
+        for name, markup in widgets.items()
+    )
+    url = serve(
+        leaf_page(
+            "filling widgets",
+            f'<header><h1>Filling widgets</h1></header><lf-tabs id="all" flow="page">{tabs}</lf-tabs>',
+            layout="workspace",
+        ),
+        media=dict(zip(SHOT_SRC.values(), SHOTS.values(), strict=True)),
+        packages=["file-editor", "file-tree"],
+    )
+    (tmp_path / "notes.txt").write_text("One line.\n")
+    bind_file(serve.page_dir, "notes", tmp_path / "notes.txt")
+    page = open_page(browser, live_url(url))
+    resized(page, 1280, 900)
+    for name in widgets:
+        with subtests.test(name):
+            page.get_by_role("tab", name=name, exact=True).click()
+            widget = page.locator(f"#{name}")
+            expect(widget).to_have_attribute("data-lf-rendered", "")
+            rendered(page)
+            group = page.locator(f"#ask-{name}")
+            assert group.evaluate("node => node.scrollHeight <= node.clientHeight")
+            box, ask = widget.bounding_box(), group.bounding_box()
+            assert box["height"] > 600, box
+            assert 0 <= ask["y"] + ask["height"] - (box["y"] + box["height"]) < 24, (
+                box,
+                ask,
+            )
 
 
 @pytest.mark.parametrize(

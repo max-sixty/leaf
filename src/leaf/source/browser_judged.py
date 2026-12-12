@@ -19,7 +19,7 @@ This module imports nothing of the browser run, so a check whose page needs no
 browser loads none of it."""
 
 from leaf.base.schema import MEDIA_DIR
-from leaf.source.registry.contract import body_is_data
+from leaf.source.registry.contract import MODULES, body_is_data
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.structure import SourceDocument, script_kind
 
@@ -44,14 +44,14 @@ def places_judged_widget(document: SourceDocument, artifact: RevisionArtifact) -
     has: a page widget's own code, a data widget's body, or the page media its
     attributes name. A widget the document never places never loads."""
     registry = artifact.registry
-    implementations = artifact.implementations
+    modules = registry[MODULES]
     return any(
-        implementations[record["tag"]]["owner"] == "page"
+        modules[record["tag"]].startswith("page/")
         or body_is_data(registry[record["tag"]])
         or any(
             isinstance(value, str) and value.startswith(f"/{MEDIA_DIR}/")
             for value in record["attrs"].values()
         )
         for record in document.lf_elements
-        if record["tag"] in implementations
+        if record["tag"] in modules
     )

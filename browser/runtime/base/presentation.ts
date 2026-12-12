@@ -7,10 +7,9 @@
  * A departure stays pending for its microtask so a synchronous replacement cannot
  * briefly acknowledge the old view. Resolved tickets adopt asynchronous rendering;
  * superseding an unresolved hold releases it, while a started paint still reports
- * failures. A successful fallback completes a region with its explicit failure view.
+ * failures.
  */
 import { Cause, Effect, Exit } from "/vendor/effect-ui.js";
-import { documentRuntime, type DocumentRuntime } from "./effect-runtime.js";
 
 type PresentationOutcome = "presented" | "superseded";
 type PresentationPublication = object;
@@ -20,7 +19,7 @@ export type PresentationTicket = {
   ready: Promise<void>;
 };
 export type PresentationHandle = {
-  present(failSoft?: (reason: unknown) => unknown): PresentationTicket;
+  present(): PresentationTicket;
   disconnect(): void;
 };
 type RegionRecord = {
@@ -120,7 +119,7 @@ export function createPresentationCoordinator({
     stand(region, record, false);
     const active = () => record.active && regions.get(region) === record;
     changed();
-    function present(failSoft?: (reason: unknown) => unknown) {
+    function present() {
       const completion: PromiseWithResolvers<unknown> = Promise.withResolvers();
       const previous = record.release;
       record.release = () => queueMicrotask(() => completion.resolve(undefined));
@@ -136,25 +135,9 @@ export function createPresentationCoordinator({
           await completion.promise;
         } catch (reason) {
           if (!active()) return;
-          let recovered = false;
-          let failure = reason;
-          // A later claim on the region stands in its place, so only the latest shows
-          // its failure; each is still reported.
-          if (failSoft && current()) {
-            try {
-              failSoft(reason);
-              recovered = true;
-            } catch (fallbackError) {
-              if (fallbackError !== reason)
-                failure = new AggregateError(
-                  [reason, fallbackError],
-                  "presentation and fail-soft failed",
-                );
-            }
-          }
-          reportFailure(failure);
+          reportFailure(reason);
           if (!current()) return;
-          if (!recovered) throw failure;
+          throw reason;
         }
         if (current()) {
           stand(region, record, true);
@@ -185,12 +168,14 @@ export function createPresentationCoordinator({
     }
     return Object.freeze({ present, disconnect });
   }
-  const currentRegionsPresented = (wanted?: readonly string[]) =>
+  const currentRegionsPresented = (wanted?: Iterable<string>) =>
     sealed && (wanted ? !pending(wanted).length : !incomplete.size);
   const currentPresented = () => currentRegionsPresented();
   const whenCurrentPresented = () => whenCurrentRegionsPresented();
+  // `wanted` is read again at each wake, so a live collection names the regions wanted
+  // then.
   async function whenCurrentRegionsPresented(
-    wanted?: readonly string[],
+    wanted?: Iterable<string>,
     current: () => boolean = () => true,
   ): Promise<PresentationOutcome> {
     // Connection observers must register already-inserted owners before readiness is read.
@@ -259,11 +244,9 @@ type QueuedStage = {
 export function createDocumentPass({
   stages = [],
   bindJob = (callback) => callback,
-  runtime = documentRuntime,
 }: {
   stages?: readonly string[];
   bindJob?: <Result>(callback: () => Result) => () => Result | undefined;
-  runtime?: DocumentRuntime;
 } = {}) {
   const queued: QueuedStage[] = [];
   let running: Promise<void>[] = [];
@@ -385,8 +368,9 @@ export function createDocumentPass({
         let cancel: (() => void) | null = null;
         const settled = Promise.withResolvers<unknown>();
         void settled.promise.catch(() => undefined);
-        cancel = runtime.fork(painted as Effect.Effect<unknown, unknown>, {
-          label: name ? `presentation:${name}` : "presentation",
+        // A stage that paints with an Effect runs it as a fiber of its own, which the
+        // stage's next claim interrupts.
+        cancel = Effect.runCallback(painted as Effect.Effect<unknown, unknown>, {
           onExit: (exit) => {
             done = true;
             if (cancel && activeCancel === cancel) activeCancel = null;

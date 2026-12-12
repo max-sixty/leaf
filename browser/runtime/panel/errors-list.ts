@@ -12,7 +12,7 @@
    press can run now, and what a copy adds after the error, or null where the browser
    can't copy. Its events tell the panel of a press and a dismissal. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
+import { actionPress } from "../lib/controls.js";
 import { timeOfDay } from "../state/presence.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { menuRow } from "./menu-row.js";
@@ -84,12 +84,19 @@ const errorView = <Msg>(
         .attr("aria-hidden", "true")
         .children(h.b.children(row.message), h.span.class("lf-fp-note").children(at)),
       row.press
-        ? h.button
-            .attrs(pressAttributes("word", "lf-fp-error-press"))
-            .attr("aria-label", `${row.press}: ${named}`)
-            .disabled(!row.live || !row.stands)
-            .on("click", onEvent(ErrorsListEvents.Pressed({ id: row.id })))
-            .children(row.press)
+        ? actionPress(
+            h,
+            "word",
+            "lf-fp-error-press",
+            undefined,
+            { key: `press:${row.id}` },
+            (press) =>
+              press
+                .attr("aria-label", `${row.press}: ${named}`)
+                .disabled(!row.live || !row.stands)
+                .on("click", onEvent(ErrorsListEvents.Pressed({ id: row.id })))
+                .children(row.press),
+          )
         : null,
       details === null
         ? null
@@ -98,20 +105,29 @@ const errorView = <Msg>(
             "symbol",
             "lf-fp-error-copy",
             `Copy with page details: ${named}`,
-            { action: "copy" },
-          ).onMount(
-            PresentCopy({
-              value: report(row, details),
-              success: "Error copied",
-              error: "Error not copied",
-            }),
+            { key: `copy:${row.id}`, action: "copy" },
+            (press) =>
+              press.onMount(
+                PresentCopy({
+                  value: report(row, details),
+                  success: "Error copied",
+                  error: "Error not copied",
+                }),
+              ),
           ),
-      h.button
-        .attrs(pressAttributes("word", "lf-fp-dismiss"))
-        .attr("aria-label", `Dismiss: ${named}`)
-        .disabled(!row.live)
-        .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id })))
-        .children("Dismiss"),
+      actionPress(
+        h,
+        "word",
+        "lf-fp-dismiss",
+        undefined,
+        { key: `dismiss:${row.id}` },
+        (press) =>
+          press
+            .attr("aria-label", `Dismiss: ${named}`)
+            .disabled(!row.live)
+            .on("click", onEvent(ErrorsListEvents.Dismissed({ id: row.id })))
+            .children("Dismiss"),
+      ),
     );
 };
 

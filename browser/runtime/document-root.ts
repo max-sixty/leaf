@@ -1,16 +1,12 @@
-/* The document's one Effect UI root, mounted over `<html>` for the authored page and
-   Leaf's chrome.
+/* The document's one Effect UI root, mounted on the parsed `<body>` for the authored page
+   and Leaf's chrome.
 
-   `LeafDocument` leaves `<head>` alone (`head: false`) and draws two siblings: the
-   authored `<body>`, wearing the author's attributes and holding `drawNodes` contents, and
-   `ChromeRoot`, which draws `div.lf-chrome` after `body` so it stacks over every box the
-   page writes (elements.css, `:root > .lf-chrome`). Drawing `<body>` in `LeafDocument`'s
-   own view keeps a page-tree failure firing the root's `fallback` reload, while placing
-   chrome atoms inside `ChromeRoot` keeps chrome updates (opening About, toggling
-   annotations) from walking `drawNodes`. The body this root draws replaces the one the
-   document parsed, which goes as the root mounts. DevTools Time travel hides `<html>`
-   before calling `container.after(copy)`, which throws `HierarchyRequestError` on
-   `<html>` and leaves pausing unavailable with the page hidden until reload.
+   `LeafDocument` leaves `<head>` alone (`head: false`) and draws the body's children: the
+   authored page (`drawNodes`) and, last, `ChromeRoot`, which draws `div.lf-chrome` after
+   every box the page writes, so it stacks over them (chrome.css, `body > div:scope`).
+   The body keeps the attributes the author wrote, as parsed; a revision rewrites them as
+   it rewrites `<html>`'s (features/version.ts). Placing chrome atoms inside `ChromeRoot`
+   keeps chrome updates (opening About, toggling annotations) from walking `drawNodes`.
 
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
@@ -34,22 +30,41 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
-import { focusDestination } from "./dom/focus.js";
+import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { scrollBehavior } from "./dom/motion.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
+import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { TooltipReading } from "./lib/tooltip.js";
+import { drawnKeys } from "./readings/key-badges/command-hints.js";
+import { advertisesKeys, spell } from "./dom/keyboard/bindings.js";
+import {
+  commandBindingsNow,
+  controlKeys,
+  reachingNow,
+} from "./dom/keyboard/control-keys.js";
+import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import { drawNodes, seatFocusSubscription } from "./readings/authored-tree.js";
+import {
+  drawNodes,
+  flushSubscription,
+  seatFocusSubscription,
+} from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
+import { PageWalk } from "./readings/passages.js";
+import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
+import { createTypedWordsHook } from "./records/typed-words.js";
 import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
-import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
+import { pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
+import { pendingTasksLayer } from "./host/pending-tasks.js";
+import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
 import {
   CommandReference,
@@ -57,6 +72,17 @@ import {
   referenceOpening,
   type ReferenceOpening as Opening,
 } from "./panel/page-keys/command-reference.js";
+import {
+  PageMap,
+  mapOpening,
+  type MapOpening as Mapping,
+  type PressMapItem,
+} from "./panel/page-map-dialog.js";
+import {
+  MediaViewer,
+  viewerOpening,
+  type ViewerOpening as Viewing,
+} from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -66,14 +92,13 @@ import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
-const BodyAttributes = UiAtom.share(pageBodyAttributesAtom, {
-  name: "BodyAttributes",
-});
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
 const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
+const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
+const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
@@ -89,6 +114,10 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   AboutFailed: { error: Schema.Unknown },
   // The command reference opened as `key` has closed; a newer opening stands.
   ClosedReference: { key: Schema.Number },
+  // The Page Map opened as `key` has closed.
+  ClosedMap: { key: Schema.Number },
+  // The image viewer opened as `key` has closed.
+  ClosedViewer: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service<ReportAboutError>()(
@@ -154,6 +183,30 @@ const referenceView = (h: Html.H<typeof ChromeMessage.Type>, opening: Opening | 
       })
     : null;
 
+// The Page Map stands open while an opening stands, each opening a new instance
+// (panel/page-map-dialog.js).
+const mapView = (h: Html.H<typeof ChromeMessage.Type>, opening: Mapping | null) =>
+  opening && !opening.ended
+    ? PageMap(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
+      })
+    : null;
+
+// The image viewer stands open while an opening stands, each opening a new instance
+// (records/media.js).
+const viewerView = (h: Html.H<typeof ChromeMessage.Type>, opening: Viewing | null) =>
+  opening
+    ? MediaViewer(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () => ChromeMessage.ClosedViewer({ key: opening.key }),
+        },
+      })
+    : null;
+
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -162,6 +215,8 @@ export const ChromeRoot = Html.component({
     hidden: AnnotationsHidden,
     about: AboutOpening,
     reference: ReferenceOpening,
+    map: MapOpening,
+    viewer: ViewerOpening,
   },
 }).make({
   init: () => null,
@@ -171,6 +226,12 @@ export const ChromeRoot = Html.component({
       $.reads.reference?.key === key && !$.reads.reference.ended
         ? $.run(ReferenceOpening.set(null))
         : $.model,
+    ClosedMap: ($, { key }) =>
+      $.reads.map?.key === key && !$.reads.map.ended
+        ? $.run(MapOpening.set(null))
+        : $.model,
+    ClosedViewer: ($, { key }) =>
+      $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -212,6 +273,10 @@ export const ChromeRoot = Html.component({
             })
           : null,
         referenceView(h, h.reads.reference),
+        mapView(h, h.reads.map),
+        viewerView(h, h.reads.viewer),
+        LinkPreview(h, {}),
+        WordsPreview(h, {}),
       ),
 });
 
@@ -221,20 +286,51 @@ const LeafDocument = Html.component({
   message: Schema.Never,
   reads: {
     nodes: PageSource,
-    body: BodyAttributes,
   },
 }).make({
   init: () => null,
   update: {},
-  subscriptions: () => [seatFocusSubscription(pageSourceAtom)],
-  view: (h) =>
-    contents(h, [
-      h.el("body").attrs(h.reads.body).children(drawNodes(h, h.reads.nodes)),
-      ChromeRoot(h, {}),
-    ]),
+  subscriptions: () => [
+    seatFocusSubscription(pageSourceAtom),
+    flushSubscription(
+      "leaf/TypedWords",
+      Effect.sync(createTypedWordsHook),
+      pageSourceAtom,
+    ),
+  ],
+  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
+// What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
+// control opens it, and so does focus a Tab put there; focus a command placed, or a
+// closing layer handed back, doesn't, and a pointer still where the user pressed points
+// at nothing new as focus comes back there, so it counts only where it moved since
+// (`recentPlaceInput`). Its keys are those that press the control now, and those of the
+// command it names (`data-lf-command`), less those its face or the hints beside it
+// already draw.
+const tooltipReadingLayer = Layer.succeed(TooltipReading, {
+  opens: (control) =>
+    control.matches(":hover") && recentPlaceInput() === "pointer"
+      ? Promise.resolve(true)
+      : steppedOnto(control),
+  keys: (control) => {
+    if (!advertisesKeys(readAtom)) return [];
+    const reaching = reachingNow();
+    const drawn = new Set([
+      ...drawnKeys(reaching, control),
+      ...[...control.querySelectorAll("kbd.lf-key-badge")].map((key) =>
+        key.textContent.trim(),
+      ),
+    ]);
+    const command = control.getAttribute("data-lf-command");
+    const named = command ? commandBindingsNow(command).map(spell) : [];
+    return [...controlKeys(reaching, control), ...(named.length ? [named] : [])].filter(
+      (steps) => !steps.every((key) => drawn.has(key)),
+    );
+  },
+});
 const coreFoundationLayer = Layer.mergeAll(
+  tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,
   Presence.layer,
@@ -248,10 +344,20 @@ const coreTelemetryLayer = Layer.mergeAll(
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
-/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
- *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
+ *  services other Layers build on, the walk of the page's words (`PageWalk`) and where
+ *  its blocks stand on screen (`ReadingGeometry`), the
+ *  presentation of code drawn outside every seat, and the page's wait for drawing Leaf's
+ *  tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
  *  compose above this core at the document root or test boot layer. */
-export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
+export const coreServicesLayer = Layer.mergeAll(
+  Layer.mergeAll(Drafts.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(coreClientLayer),
+  ),
+  ReadingGeometry.layer,
+  pageDressingLayer,
+  pendingTasksLayer,
+);
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
  *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
@@ -281,15 +387,16 @@ export async function acquireEnvironment<Env = never, E = never>(
   return Context.empty() as Context.Context<Env>;
 }
 
-/** Mounts the document's root over `<html>` inside one composition Scope, publishing the
- *  complete context once before removing the body the document parsed, and reloading if
- *  the root fails. */
+/** Mounts the document's root on `<body>` inside one composition Scope, publishing the
+ *  complete context once, then removes what the body held as parsed (the source
+ *  template, and where an early fault revealed it, the locked copy of the authored
+ *  content and the notice of the fault), and reloads if the root fails. */
 export async function mountDocument<A>(
-  rootLayer: Layer.Layer<Errors | A, never, AtomRegistry.AtomRegistry>,
+  rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
-  const parsed = document.body;
+  const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   try {
     const docContext = openDocumentLayer(
@@ -301,7 +408,7 @@ export async function mountDocument<A>(
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafDocument, {}, document.documentElement, {
+      mountRoot(LeafDocument, {}, document.body, {
         key: "document",
         fallback: (_failure, h) => {
           queueMicrotask(() => reloadAt(new URL(location.href)));
@@ -313,6 +420,6 @@ export async function mountDocument<A>(
     await close().catch(() => {});
     throw error;
   }
-  parsed?.remove();
+  for (const node of parsed) node.remove();
   return close;
 }

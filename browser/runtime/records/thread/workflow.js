@@ -19,7 +19,13 @@
    Leaf (base/voice.js), and each word function takes `agent`, what the page calls its agent
    (`semantic-state.agentAtom`), from its application-facing caller, so this model
    stays free of application state. */
-import { agentSays, leafSays } from "../../base/voice.js";
+import {
+  ageSince,
+  agentSays,
+  leafSays,
+
+
+} from "../../base/voice.js";
 
 
 
@@ -84,6 +90,34 @@ export const workflowWord = (workflow                             , agent       
     ? leafSays("Delivered")
     : leafSays(workflow.launching ? "Starting the agent" : `Queued for ${agent}`);
 };
+
+// When the agent last said it is at work on what its word reads On it for: the start or
+// working line a running workflow's served `ts` dates it by (`activity._stand_workflows`),
+// and a running to-do's start. That word stands until the agent says otherwise
+// (`activity.start_holds`), so every seat that says On it gives this age beside it, and
+// a forgotten item reads as old as it is: where the word stands alone, after it
+// (`datedWords`: a thread's margin line, the panel field's hint, a preview's reading
+// line), and in a list row (On <agent>, Threads) at the row's end, as its other ages
+// stand. An open thread dates the agent's line for the item instead, so the On it on a
+// message there carries none (`thread-card.js`, the working line). Null where the word
+// isn't On it.
+export const workflowSince = (workflow                             ) =>
+  workflow &&
+  !workflow.local &&
+  workflow.state === "running" &&
+  workflow.reason === null
+    ? workflow.ts
+    : null;
+export const todoSince = (todo
+
+
+
+ ) =>
+  todo.state === "running" && todo.reason === null ? (todo.start?.ts ?? null) : null;
+
+// A word, and where it is the agent's On it, the age `since` dates it by.
+export const datedWords = (word      , since               )        =>
+  since ? [word, ageSince(since)] : word;
 
 export const workflowTitle = (workflow                             , agent        ) =>
   [workflowWord(workflow, agent)?.text, workflow?.detail].filter(Boolean).join(" · ");
@@ -174,6 +208,7 @@ export function threadAttention(thread              , agent        ) {
             )
           : agentSays("Your turn"),
       workflow,
+      since: null,
     });
   return Object.freeze({
     turn: "agent"         ,
@@ -185,6 +220,7 @@ export function threadAttention(thread              , agent        ) {
         ? todoWord(record)
         : (workflowWord(workflow, agent) ??
           leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
+    since: record.source.kind === "todo" ? todoSince(record) : workflowSince(workflow),
     workflow,
   });
 }
@@ -193,3 +229,10 @@ export function threadAttention(thread              , agent        ) {
 // attention word (`threadAttention`), or null.
 export const threadWord = (thread              , agent        ) =>
   thread.resolved ? RESOLVED : (threadAttention(thread, agent)?.word ?? null);
+
+// The thread's word as a line says it, with the age an On it carries (`datedWords`).
+export function threadWords(thread              , agent        )               {
+  if (thread.resolved) return RESOLVED;
+  const attention = threadAttention(thread, agent);
+  return attention ? datedWords(attention.word, attention.since) : null;
+}

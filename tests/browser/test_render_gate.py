@@ -33,8 +33,6 @@ from render_cases_layout import (
     HIDDEN_SCROLLERS,
     IDENTIFIERS_IN_CODE_PAGE,
     RESIZE_LOOP_EVENT,
-    SHOT_SRC,
-    SHOTS,
     WIDE_TABLE_PAGE,
     arrival_findings,
     serious_axe_violations,
@@ -528,62 +526,6 @@ def test_the_gate_names_an_undeclared_attribute_only_where_the_schema_is_closed(
     assert [(f.values["tag"], f.values["attr"]) for f in undeclared] == [
         ("lf-shut-box", "mood")
     ], reading.findings
-
-
-def test_the_gate_tells_a_page_script_s_change_from_the_runtime_s_own_paint(
-    browser, serve
-):
-    """`page check --render` advises against an attribute a page script adds to or
-    changes in authored markup, an inline anchor name among them, and never against
-    the marks Leaf's runtime paints there: a standalone `/media/…` image's zoom mark,
-    the keyboard stop that image and a code block borrow, the keys the register
-    projects onto them, the anchor name Leaf adds to a code block's inline style after
-    the names its stylesheet gave it, the focus marks round the image the user is on,
-    and an outbound link's mark. Authors follow that advice, so a false one would have
-    them wrap a plain image or code block in a widget."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Plain page",
-                f"""<h1>Plain page</h1>
-                <section id="plain">
-                  <figure id="capture"><img id="shot" src="{SHOT_SRC["before"]}"
-                    width="120" height="60" alt="Layout capture"></figure>
-                  <pre id="listing" style="tab-size:4"><code>alpha_name</code></pre>
-                  <pre id="anchored" style="anchor-name: --before"><code>beta</code></pre>
-                  <p id="drawn">Words a script marks.</p>
-                  <p id="outbound"><a href="https://example.com/">Elsewhere</a></p>
-                </section>""",
-                head="<style>#listing { anchor-name: --listing; }</style><script>"
-                "document.getElementById('drawn').dataset.drawn = 'yes';"
-                "document.getElementById('anchored').style.anchorName = '--after';"
-                "</script>",
-            ),
-            media={SHOT_SRC["before"]: SHOTS["before"]},
-        ),
-    )
-    shot = page.locator("#shot")
-    page.keyboard.press("Tab")
-    expect(shot).to_be_focused()
-    for painted in ("data-lf-media-zoom", "data-lf-lent-reach-stop", "data-lf-focus"):
-        expect(shot).to_have_attribute(painted, "")
-    expect(page.locator("#capture")).to_have_attribute("data-lf-focus-within", "")
-    listing = page.locator("#listing")
-    expect(listing).to_have_attribute("data-lf-lent-reach-stop", "")
-    expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
-    expect(listing).to_have_attribute("style", re.compile(r"--listing, --lf-a\d"))
-    expect(page.locator("#anchored")).to_have_attribute(
-        "style", re.compile(r"--after, --lf-a\d")
-    )
-    expect(page.locator("#outbound a")).to_have_attribute("data-lf-external", "")
-
-    found = render_checks_model.evaluate_probe(page, "authoredDomMutations")
-
-    assert [(f["at"], f["detail"].partition(" from ")[0]) for f in found] == [
-        ("<pre id=anchored>", "attribute style changed"),
-        ("<p id=drawn>", 'added attribute data-drawn="yes"'),
-    ], found
 
 
 def _panel(name: str) -> str:
@@ -3033,20 +2975,22 @@ def test_every_idiom_in_the_catalog_stands_in_a_corpus_source(browser):
         key for key in registry if not key.startswith("$") and not is_element_name(key)
     ]
     assert idioms, "no idioms read — an empty catalog demonstrates itself"
+    # Parsed rather than loaded, so an example's own scripts, whose imports name the
+    # server's `/runtime/` paths, never run here.
     page = browser.new_page()
     held, invalid = set(), set()
     for example in authored_sources():
-        page.set_content(example.read_text(), wait_until="domcontentloaded")
         answer = page.evaluate(
-            """(selectors) => {
+            """([html, selectors]) => {
+                const doc = new DOMParser().parseFromString(html, "text/html");
                 const held = [], bad = [];
                 for (const s of selectors) {
-                    try { if (document.querySelector(s)) held.push(s); }
+                    try { if (doc.querySelector(s)) held.push(s); }
                     catch { bad.push(s); }
                 }
                 return {held, bad};
             }""",
-            idioms,
+            [example.read_text(), idioms],
         )
         held |= set(answer["held"])
         invalid |= set(answer["bad"])
@@ -3357,7 +3301,7 @@ def _short_aims(page, *, every_tab):
             confirming_resize_notices(page, opening, reopening)
             # What the opening shows: the panel, and the chrome the runtime draws for
             # it, such as the margin's entries for what the panel holds.
-            read(page.locator(f'[id="{tab}"], :root > .lf-chrome'), tab)
+            read(page.locator(f'[id="{tab}"], body > div.lf-chrome'), tab)
     assert seen > 30, f"only {seen} aims stood on the corpus"
     if not short:
         return []
@@ -3689,7 +3633,7 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
             "Wide calls",
             '<h1 id="t">Call change</h1>'
             '<lf-call-diff id="calls" source="calls-data" diff="patch"></lf-call-diff>'
-            '<lf-diff id="patch" source="patch-data"></lf-diff>',
+            '<lf-diff id="patch" source="patch-data" overflow="scroll"></lf-diff>',
         ),
         packages=("diff",),
     )

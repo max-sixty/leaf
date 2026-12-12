@@ -88,7 +88,6 @@ def test_css_layout_isolation_and_z_index():
     assert [f.code for f in _css(".sci { z-index: 1e1; }")] == [
         "css-page-layer-z-index"
     ]
-    assert _css(":root > .lf-chrome { z-index: 1000; }", is_elements_css=True) == []
 
 
 def test_css_hover_media_rule():
@@ -186,24 +185,24 @@ def test_css_has_and_selector_cost_rules():
     assert _css("lf-demo:not([data-lf-rendered]) { display: block; }") == []
 
     # 1. `:has()` on `:root`, `html`, `body`, or `.lf-chrome`
-    # Direct-child `:root:has(> .keyed)` is allowed (#6245: avoids a root attribute
+    # Direct-child `body:has(> .keyed)` is allowed (#6245: avoids a body attribute
     # that forces Firefox to walk the whole document); descendant/wide forms fail.
     assert (
         _css(
-            ":root:has(> .lf-chrome[data-lf-annotations-hidden]) lf-toc { color: inherit; }"
+            "body:has(> .lf-chrome[data-lf-annotations-hidden]) lf-toc { color: inherit; }"
         )
         == []
     )
-    assert [f.code for f in _css(":root:has(.lf-chrome) .x { color: inherit; }")] == [
+    assert [f.code for f in _css("body:has(.lf-chrome) .x { color: inherit; }")] == [
         "css-has-typed-subject"
     ]
     assert [
-        f.code for f in _css(":root:has(> .lf-chrome .pin) .x { color: inherit; }")
+        f.code for f in _css("body:has(> .lf-chrome .pin) .x { color: inherit; }")
     ] == ["css-has-typed-subject"]
-    assert [f.code for f in _css(":root:has(> div) .x { color: inherit; }")] == [
+    assert [f.code for f in _css("body:has(> div) .x { color: inherit; }")] == [
         "css-has-typed-subject"
     ]
-    assert [f.code for f in _css("body:has(> .modal) .x { color: inherit; }")] == [
+    assert [f.code for f in _css(":root:has(> .modal) .x { color: inherit; }")] == [
         "css-has-typed-subject"
     ]
     assert [f.code for f in _css(".lf-chrome:has(> .bar) .x { color: inherit; }")] == [
@@ -319,47 +318,18 @@ def test_js_migrated_runtime_and_package_rules():
     ]
     assert _js('el.addEventListener("focus", fn);') == []
 
-    # Native `title` attributes outside `<iframe>` and `document.title`
-    assert [f.code for f in _js('h.span.attr("title", "tip");')] == ["js-no-title-attr"]
-    assert [f.code for f in _js('h.span.attrs({ title: "tip" });')] == [
-        "js-no-title-attr"
-    ]
-    assert [f.code for f in _js('el.setAttribute("title", "tip");')] == [
-        "js-no-title-attr"
-    ]
-    assert [f.code for f in _js('el.title = "tip";')] == ["js-no-title-attr"]
-    assert _js('h.iframe.class("f").attr("title", "Preview");') == []
-    assert _js('iframe.setAttribute("title", "Preview");') == []
-    assert [f.code for f in _js('keyframe.setAttribute("title", "Tip");')] == [
-        "js-no-title-attr"
-    ]
-    assert _js('document.title = "Page";') == []
-    assert _js("attributes.title = label;", allow_title_attr=True) == []
-    from leaf.source.package_lint import PackageLintContext, package_js_options
 
-    pkg_ctx = PackageLintContext(
-        chrome_sheets=frozenset(),
-        page_side=frozenset(),
-        shadow_sheets=frozenset(),
-        motion_vars=frozenset(),
-        bound_end=frozenset(),
-    )
-    assert (
-        lint_js(
-            b'el.setAttribute("title", "tip");',
-            "widgets/demo.js",
-            package_js_options("widgets/demo.js", pkg_ctx),
-        )
-        == []
-    )
-    assert [
-        f.code
-        for f in lint_js(
-            b'el.setAttribute("title", "tip");',
-            "widgets/demo.js",
-            package_js_options("widgets/demo.js", pkg_ctx, allow_title_attr=False),
-        )
-    ] == ["js-no-title-attr"]
+def test_js_bindings_across_a_deep_expression():
+    # A flat sum is a deeply nested syntax tree. Check calls against later bindings.
+    code = """
+        View.scrollIntoView();
+        other.scrollIntoView();
+        requestAnimationFrame(tick);
+        import { EditorView as View } from "/vendor/editor.js";
+        const requestAnimationFrame = schedule;
+    """
+    findings = _js(" + ".join(["1"] * 2000) + ";" + code)
+    assert [(f.code, f.values["line"]) for f in findings] == [("js-placement", 3)]
 
 
 def test_js_high_precision_package_widget_rules():

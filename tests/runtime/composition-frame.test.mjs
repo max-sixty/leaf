@@ -165,10 +165,6 @@ test("a drawing's press says what its thumbnail holds of the page behind the ink
       "Inspect drawing, 2 strokes; page preview unavailable",
     );
     assert.equal(press.attrs?.title, undefined);
-    assert.deepEqual(press.props?.lfPreview?.(), {
-      name: "Inspect drawing",
-      detail: ["Capture refused"],
-    });
     assert.equal(press.attrs?.["data-lf-media-alt"], "Drawing");
     assert.equal(
       press.attrs?.["data-lf-media-caption"],
@@ -209,29 +205,21 @@ test("a picture attached to a sent message comes into view in the draw that hold
   const pictures = box.querySelectorAll(".lf-composer-media-item");
   assert.equal(pictures.length, 2);
   assert.deepEqual(revealed, [[pictures[1], { block: "nearest" }]]);
-  // Multiple attachments disambiguate in accessible names while keeping previews concise.
+  // Multiple attachments disambiguate in accessible names.
   assert.deepEqual(
-    [...box.querySelectorAll(".lf-media-open")].map((b) => [
+    [...box.querySelectorAll(".lf-media-open")].map((b) =>
       b.getAttribute("aria-label"),
-      b.lfPreview().name,
-    ]),
-    [
-      ["View image, 1 of 2", "View image"],
-      ["View image, 2 of 2", "View image"],
-    ],
+    ),
+    ["View image, 1 of 2", "View image, 2 of 2"],
   );
-  // A single attachment omits any ordinal from both its accessible name and its preview.
+  // A single attachment omits any ordinal from its accessible name.
   frameProps.set({ ...props, media: ["/media/first.png"] });
   await new Promise((resolve) => setTimeout(resolve));
   assert.deepEqual(
-    [".lf-media-open", ".lf-composer-media-remove"].map((cls) => {
-      const el = box.querySelector(cls);
-      return [el?.getAttribute("aria-label"), el?.lfPreview().name];
-    }),
-    [
-      ["View image", "View image"],
-      ["Remove image", "Remove image"],
-    ],
+    [".lf-media-open", ".lf-composer-media-remove"].map((cls) =>
+      box.querySelector(cls)?.getAttribute("aria-label"),
+    ),
+    ["View image", "Remove image"],
   );
 });
 

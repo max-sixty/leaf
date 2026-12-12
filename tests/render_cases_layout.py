@@ -1248,7 +1248,7 @@ WIDE_DIFF_PAGE = leaf_page(
     "wide diff",
     """
 <h1 id="t">A diff wider than the column</h1>
-<lf-diff id="wide-diff"><pre>
+<lf-diff id="wide-diff" overflow="scroll"><pre>
 diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 --- a/client/offline/merge.ts
 +++ b/client/offline/merge.ts
@@ -1264,7 +1264,10 @@ diff --git a/client/offline/merge.ts b/client/offline/merge.ts
 PANEL_DIFF_MARKUP = WIDE_DIFF_PAGE[
     WIDE_DIFF_PAGE.index("<lf-diff") : WIDE_DIFF_PAGE.index("</lf-diff>")
     + len("</lf-diff>")
-].replace('<lf-diff id="wide-diff"><pre>', '<lf-diff id="rp-diff">\n<pre>')
+].replace(
+    '<lf-diff id="wide-diff" overflow="scroll"><pre>',
+    '<lf-diff id="rp-diff" overflow="scroll">\n<pre>',
+)
 
 
 def serious_axe_violations(page, skipped_rules=()):

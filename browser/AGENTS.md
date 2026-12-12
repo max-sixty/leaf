@@ -128,8 +128,8 @@ header lists what it credits.
   controls in view (`records/thread/reply-landing.js`). Owners:
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
-  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root
-  over `<html>` (`head: false`) drawing the authored `<body>` and `.lf-chrome`. Each widget
+  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
+  the parsed `<body>` (`head: false`), drawing the page and, last, `.lf-chrome`. Each widget
   renders inside a `Seat` that loads its module via
   `Component.lazy` (showing its authored children in an inert `<tag>` while the module
   or initial page data loads) and swaps in the widget once ready.
@@ -167,6 +167,12 @@ away or moves them out of reach.
   hands its words and caret to the replacement. Checks: `tests/words_watch.js`,
   `typed_box_findings`. Owner:
   `annotations/annotation-overlay/composing/floating-response.js`.
+- **Words typed in the page's own fields outlast whatever draws over them.** Where a
+  revision, a widget's failure or recovery, or a changed text takes their field away,
+  they go back into the field its `id` names now, and otherwise join the page's draft.
+  Owner: `records/typed-words.js`, which watches every draw of the page, so no view
+  guards against typing in what it replaces, apart from a frame, whose document Leaf
+  can't read.
 - **A discard can be undone.** Escape, a press elsewhere, and a back gesture save or
   keep an editor's words; only an explicit Discard control discards them through
   `discardDraft`, which ⌘Z takes back. Check:
@@ -210,49 +216,44 @@ and takes no more room or emphasis than its task needs.
   or a corner its content leaves free.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A standard symbol is one readers already know, such as ✕ or ✓; a
-  symbol only related to the action leaves the reader guessing, and a preview doesn't
+  symbol only related to the action leaves the reader guessing, and a tooltip doesn't
   fix that. A control names its action from `ACTIONS` (`runtime/lib/icon-paths.js`), so
   an action shows one symbol everywhere and says its name as its accessible name and
-  preview. One control whose symbol follows its state replaces a button per state. The
+  tooltip. One control whose symbol follows its state replaces a button per state. The
   leaf's menu rows keep their words, since the user opened the menu to read them, and a
   reaction shows its emoji alone: the maintainer chose to let the user and the agent
   work out what each emoji means.
 
 ### Pointing reads; pressing acts
 
-Hovering, Tabbing onto or holding a press on a mark, control or value previews what
-pressing it opens, or the fact it stands for, so the user can judge before going.
+Resting the pointer on a control or value, or Tabbing onto a control, says what pressing
+it opens, or the fact it stands for, so the user can judge before going.
 
-- **A preview reads and never acts.** Every preview wears one face, its name and key
-  chips over its detail, and stands over the page beside its target, inside the window,
-  clear of the target's focus ring and, where a side is free of them, of the targets
-  beside it. It moves nothing and holds no control, and the pointer can cross onto it
-  (WCAG 1.4.13). A control's preview says its word and each key that presses it.
-  Revealing a block's own controls, as Copy on a code block, is no preview. Checks:
-  `test_a_thread_previews_where_it_stands_from_its_words_and_its_entry`,
-  `test_an_age_previews_its_clock_time_in_the_reader_s_zone`.
-- **Every route that aims reads it**: a resting pointer after a short dwell, Tab at
-  once, and a finger by a long press, whose release presses nothing, while a tap still
-  presses. Where a surface can't take a hold, it says the words at rest, as a panel
-  row's cut words stand whole, so no fact is said to hover alone. A command's landing,
-  such as a walk or an arrow key, reads nothing, since that place is what the user asked
-  for, and `K` reads it on demand
-  (`test_a_walk_s_landing_previews_nothing_and_tab_reads_it`). A preview the user put
-  away stays away until they aim again.
-- **A preview says what its target doesn't**: where a link or mark leads, the fact
-  behind a compact face, a symbol's name and keys, and words a box cut short. It never
-  repeats what the target or its neighbours show whole, and a figure or drawing previews
-  no name of its own; a drawing names itself to a reader who can't see it with
-  `aria-label`, not a `title` (check: the `lf-diagram` in
+- **A tooltip reads and never acts.** Every one wears one face, its name and key chips
+  over its detail, and stands over the page beside its target, inside the window, on the
+  kit's own side unless the view passes another, as one that draws a column of rows
+  does. It moves nothing and holds no control, and the pointer can cross onto one a
+  control, a phrase or a link opens (WCAG 1.4.13). While it stands, it is Escape's first
+  step, and Escape does nothing else. Revealing a block's own controls, as Copy on a code
+  block, is no tooltip.
+- **A resting pointer reads it after a short wait, and Tab at once**, but for a link's
+  card, which waits as for the pointer. Focus a command placed, such as a walk's
+  landing, an arrow key's or a closing dialog's, opens none, since that place is what
+  the user asked for; Go-to's landing on an age or a message's time stands in for a Tab.
+  A finger reads none, so what a task needs stands on the page rather than in a tooltip
+  alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
+- **It says what its target doesn't**: where a link or mark leads, the fact behind a
+  compact face, a symbol's name and keys, and words a box cut short. It never repeats
+  what the target or its neighbours show whole, and a figure or drawing says no name of
+  its own; a drawing names itself to a reader who can't see it with `aria-label`, not a
+  `title` (check: the `lf-diagram` in
   `test_plain_text_script_bodies_render_unescaped_across_widgets`).
-- **One owner shows every preview**: `runtime/annotations/preview.js`, one at a time on
-  every route, from what an element adds (`lfPreview`), a control's name and keys, a
-  link's place and a range's owner. While one stands, it is Escape's first step and
-  Escape does nothing else. Checks:
-  `test_a_control_previews_its_word_and_every_key_that_presses_it`,
-  `test_a_link_into_the_page_previews_where_it_points`,
-  `test_a_range_previews_beside_the_line_the_pointer_rests_on`,
-  `test_a_finger_holding_a_thread_s_words_reads_it_above_them`.
+- **The view that draws a thing draws its tooltip** (`runtime/lib/tooltip.js`): a button
+  built with `actionPress` has its own, a link or a row takes `tooltip`, and a part of a
+  drawing, such as a chart's point, takes `placedTip`. A link into the page opens the
+  card of the place it names, and commented words the card of their threads
+  (`runtime/annotations/previews.js`). Text that is no control, and a button no Effect UI
+  view draws yet, say the same words in a `title`. No element has both.
 
 ### Visual treatment carries meaning
 
@@ -339,7 +340,8 @@ Stylesheets apply in cascade layers ranked by whose element a rule styles
 chrome"). A widget package's rules name the widgets they style, so a rule several
 packages need belongs in the kernel. The page's unlayered rules reach widget controls as
 they reach the page's own; the chrome keeps those of up to one class's weight off itself
-(`styles/chrome-guard.css`), and a package restyles the chrome by part from its
+(`styles/chrome-guard.css`), its root takes only tokens, colour scheme, direction and
+language from `body` (`runtime/chrome.css`), and a package restyles the chrome by part from its
 `chrome.css`.
 
 ### What a style rule costs
@@ -416,16 +418,16 @@ page's own CSS. Before a module measures, positions, stacks, isolates or tracks
 something, find the browser feature that decides it and shape the markup and CSS to
 use it:
 
-| Question                                                                   | The browser feature that answers it                                                                                                |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| How large a box is, including the widest of several labels                 | grid and flex tracks, `min-content` and `max-content`, labels stacked in one grid cell, `data-lf-room`                             |
-| Where a box sits relative to another box or its scroller                   | the containing block, sticky positioning, anchor positioning, scroll timelines                                                     |
-| Which of Leaf's surfaces paints over which, with the page beneath them all | the top layer, and stacking contexts: the theme's `--lf-z-*` ladder, inside the chrome's root after `body` at the largest z-index  |
-| Whether a box is rendered at all                                           | `checkVisibility`                                                                                                                  |
-| Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`) |
-| Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                               |
-| Which rules reach an element                                               | cascade layers, `@scope`, and a shadow root as the boundary                                                                        |
-| How a widget lays out its parts for the room it has                        | a container query arranging the nodes the view draws once, so focus, folds and scroll stay in them                                 |
+| Question                                                                   | The browser feature that answers it                                                                                                  |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| How large a box is, including the widest of several labels                 | grid and flex tracks, `min-content` and `max-content`, labels stacked in one grid cell, `data-lf-room`                               |
+| Where a box sits relative to another box or its scroller                   | the containing block, sticky positioning, anchor positioning, scroll timelines                                                       |
+| Which of Leaf's surfaces paints over which, with the page beneath them all | the top layer, and stacking contexts: the theme's `--lf-z-*` ladder, inside the chrome's root, last in `body` at the largest z-index |
+| Whether a box is rendered at all                                           | `checkVisibility`                                                                                                                    |
+| Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`)   |
+| Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                                 |
+| Which rules reach an element                                               | cascade layers, `@scope`, and a shadow root as the boundary                                                                          |
+| How a widget lays out its parts for the room it has                        | a container query arranging the nodes the view draws once, so focus, folds and scroll stay in them                                   |
 
 Where a feature nearly fits, change what the runtime asks of it, such as where a box
 lives in the DOM. A module that answers one of these questions in script, or patches a
@@ -550,8 +552,8 @@ Every widget with a module, bundled, packaged, or page-local, is its declaration
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`
 (`runtime/effect-widget.js`); one that draws nothing has no module, and `drawNodes`
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
-over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
-`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
+on `<body>` (`runtime/document-root.js`), drawing the page and, last, `.lf-chrome`.
+`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the page's
 source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
 places the module's component inside it as a `Component.lazy` child (inert, showing its
@@ -564,7 +566,10 @@ component its parent composes, with its state in its Model or in atoms, and the
 imperative owner that drove it is deleted in the same change. No change adds a root an
 owner mounts (`mountChrome`), imperative code that reads or follows atoms to drive a
 view, or a wait for a draw; `uv run leaf-dev effect-census` lists those that remain, and
-its pre-commit check refuses new ones. Fix a surface not yet moved in its existing
+its pre-commit check refuses new ones. The census doesn't see a wait for a whole widget
+to draw (`askWidget` with a null key, `runtime/readings/widget-reveals.js`), which only
+travel makes, to focus a place in a widget still loading. Review stops new ones; if one
+turns up elsewhere, add a census check for them then. Fix a surface not yet moved in its existing
 owner; if the fix needs another bridge to the tree, move that interaction into its
 parent component. Each component keeps one renderer from first paint through live updates, and
 imperative rendering of generated UI stays only for a requirement Effect UI can't meet,
@@ -600,8 +605,9 @@ the maintainer:
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
-or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared
-`inputs` prop derived from `Source`, `WidgetState`, `Kept`, `Views`, and `Output`, and
+or cache: `Seat` passes `widgetProps` (`runtime/effect-widget.ts`) plus each declared input's
+reading (`InputReading`) derived from `Source`, `WidgetState`, `Kept`, `Views`, and
+`Output`, and
 reads of Leaf's page atoms run through `h.queries` (or `readObligations`/`readThreads`/
 `sourceById` over `Source` ids). What the component can derive from its props and Model,
 it derives where it reads them, and a message carries only what `update` decides.

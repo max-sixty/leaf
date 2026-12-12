@@ -4,6 +4,7 @@ while the round it answers still awaits a line (`forks.py`)."""
 
 import json
 import os
+from datetime import datetime, timedelta
 
 import pytest
 from interact_support import (
@@ -123,7 +124,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
     monkeypatch.setattr(endpoint_model, "claim_harness", lambda _claim: _Untitled())
     sessions_model.close_session_turn("s1")
@@ -132,7 +133,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     )
     assert status == 200, admitted
     asked = admitted["event"]["id"]
-    assert nudged == [claimed.resolve()]
+    assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     assert deliverable(claimed) == [asked]
     assert on_it(claimed) == []
     assert listed(claimed) == [basis(claimed, asked, asked)]
@@ -164,7 +165,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     assert "start" not in line
     assert on_it(claimed) == [asked]
     assert deliverable(claimed) == [asked]
-    assert nudged == [claimed.resolve()]
+    assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     assert [
         (row["type"], row.get("outcome"))
         for row in read_interactions(claimed, types=("fork_asked", "fork_outcome"))
@@ -189,7 +190,9 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         )
     sessions_model.close_session_turn(claim["id"])
     again = said(claimed, "And why not a watch?", asked["id"])
-    append_carried_log_record(
+    # Said a minute after the message, so the line's moment is its own.
+    later = datetime.fromisoformat(again["ts"]) + timedelta(minutes=1)
+    line = append_carried_log_record(
         claimed,
         {
             "kind": "reply",
@@ -197,6 +200,7 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
             "author": "agent",
             "text": "checking why the poll is 2 s",
             "ephemeral": True,
+            "ts": later.isoformat(timespec="milliseconds"),
         },
     )
 
@@ -207,6 +211,9 @@ def test_a_line_after_a_newer_message_leaves_one_its_turn_left_stopped(claimed):
         asked["id"]: ("stalled", "stopped"),
         again["id"]: ("running", None),
     }
+    # Its On it is dated by the line, as a start dates the update it holds.
+    [running] = [item for item in work.workflows if item["input"] == again["id"]]
+    assert running["ts"] == line["ts"] != again["ts"]
 
 
 @pytest.mark.parametrize("joins", ["reply", "edit"])

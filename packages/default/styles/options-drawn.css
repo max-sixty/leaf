@@ -14,9 +14,12 @@
 
 @scope (lf-option) to (lf-option) {
   /* An option's view. The obligation's action keys stand on the cells they bind: the
-   * gutter reads status, badge, then prose. A card's digit takes the state seat at its
-   * opening edge; a row aligns it to the first line. */
+   * digit centres on the first line, over the mark on a card and before it in a row. */
   :scope > .lf-key-badge {
+    top: calc(
+      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
+        2
+    );
     position: absolute;
     z-index: 1;
     inset-inline-start: var(--lf-key-badge-start);
@@ -34,8 +37,7 @@
     /* The mark's box is the whole seat the binding badge takes, the mark centred in it,
      * so a margin pin in the card's corner steps below both alike. The mark is the float
      * that reserves the status band, so every chip and title line wraps around the same
-     * rectangle: its margins stand it a `--lf-sp-2` inside the card's padding box, as the
-     * badge's insets stand the badge, and widen its margin box to the band. Floated, it
+     * rectangle. The seat centres on the first line, as the badge does. Floated, it
      * is no positioned box: Chromium's hit test visits every positioned box on every
      * call, wherever the point is. */
     :scope[data-lf-form="card"] > .lf-pick[role="checkbox"] {
@@ -43,28 +45,28 @@
       float: inline-end;
       min-width: var(--lf-key-badge-size);
       min-height: var(--lf-key-badge-size);
-      margin-block: calc(var(--lf-sp-2) - var(--lf-option-pad-block))
-        calc(
-          var(--lf-card-state-height) + var(--lf-option-pad-block) - var(--lf-sp-2) -
-            var(--lf-key-badge-size)
-        );
-      margin-inline: calc(
-          var(--lf-card-state-room) - var(--lf-key-badge-size) + var(--lf-sp-3) -
-            var(--lf-sp-2)
-        )
-        calc(var(--lf-sp-2) - var(--lf-sp-3));
+      margin-block: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+      margin-inline-start: calc(var(--lf-key-badge-size) + var(--lf-sp-2));
+      margin-inline-end: calc(var(--lf-sp-2) - var(--lf-sp-3));
       justify-content: center;
     }
     :scope[data-lf-form="card"] > .lf-key-badge {
       inset-inline-start: auto;
       inset-inline-end: var(--lf-sp-2);
-      top: var(--lf-sp-2);
     }
-    /* A card's digit draws in its mark's seat, over the mark, which turns transparent.
-     * The mark still takes a press there, since the digit takes no pointer
-     * (surfaces.css, `.lf-binding-seat`). */
-    :scope[data-lf-form="card"] > .lf-key-badge[data-lf-binding-badge] ~ .lf-pick {
+    /* A digit takes an empty mark's place. Keep a pick visible beside the
+     * digit, in the space the float reserves even before the user picks. The mark
+     * still takes a press on the digit (surfaces.css, `.lf-binding-seat`). */
+    :scope[data-lf-form="card"]:not([selected])
+      > .lf-key-badge[data-lf-binding-badge]
+      ~ .lf-pick {
       opacity: 0;
+    }
+    :scope[data-lf-form="card"][selected]
+      > .lf-key-badge[data-lf-binding-badge]
+      ~ .lf-pick::before {
+      position: relative;
+      inset-inline-end: calc(var(--lf-key-badge-size) + var(--lf-sp-1));
     }
   }
   /* A row's mark stands out of flow in the group's column, so the words open at one place
@@ -79,12 +81,6 @@
     );
     height: var(--lf-option-mark);
   }
-  :scope[data-lf-form="row"] > .lf-key-badge {
-    top: calc(
-      var(--lf-option-pad-block) + (var(--lf-option-line) - var(--lf-key-badge-size)) /
-        2
-    );
-  }
   /* A row's digit stands in its own column, before the control it labels, where a card's
    * stands over its mark. While the digit shows, the control reaches back over that
    * column, so a press on the digit is a press on its control, as on a card: on a mark it
@@ -97,7 +93,7 @@
    * the row's height, its box drawn on the first line as at rest, so its reach covers the
    * column from the row's top to its foot, and a press beside or below the digit on a row
    * of several lines is the mark's too. An opened settled group's mark wears its own ring,
-   * which follows the mark's box, so there the box stays the 11px glyph and the reach the
+   * which follows the mark's box, so there the box stays the glyph and the reach the
    * digit's height. A box the row's height would stretch that ring past the row and under
    * the next one. The field's reach stands against the add form, from its start edge to
    * the field. Only while the digit shows: each reach is a positioned box, which
@@ -257,7 +253,7 @@
         var(--lf-option-write-badge-inset) + var(--lf-key-badge-size) + var(--lf-sp-2)
       );
       & leaf-composition-field > .lf-compose-field {
-        min-height: var(--lf-card-state-height);
+        min-height: var(--lf-option-line);
       }
       & > .lf-key-badge {
         inset-inline-start: auto;
@@ -315,6 +311,8 @@
     position: absolute;
     inset-block: 0;
     inset-inline-start: 0;
-    inline-size: calc(var(--lf-key-badge-col) + var(--lf-pick-col) + var(--lf-row-gap));
+    inline-size: calc(
+      var(--lf-key-badge-col) + var(--lf-option-mark) + var(--lf-row-gap)
+    );
   }
 }

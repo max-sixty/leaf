@@ -11,11 +11,7 @@ import { holdWords, keeps } from "../../lib/keeps.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 
-import {
-  pageReadingVersion,
-  readingHolding,
-  quoteFrom,
-} from "../../readings/passages.js";
+import { pageText, readingHolding, quoteFrom } from "../../readings/passages.js";
 import {
   passageStart,
   rangeOf,
@@ -161,7 +157,9 @@ export function createTargetPicker({
   // availability, which follows what it reads (dom/keyboard/scopes.js): a query
   // that arrives with no key, as a paste does, offers the arrows all the same.
   const matches = createStateAtom         ([]);
-  let matchesIn                = null; // the page reading `matches` were found in (`pageReadingVersion`)
+  // The page's reading `matches` were found in, which a change to the page's words
+  // replaces (`pageText`).
+  let matchesIn                     = null;
   let matchesFor = ""; // the query they match
   let active = -1;
   // A search's matches arrive a slice at a time (readings/passage-search.js, `pageMatches`): the first
@@ -468,7 +466,7 @@ export function createTargetPicker({
     to                                                            ,
   )       {
     searchRun++;
-    matchesIn = pageReadingVersion();
+    matchesIn = pageText();
     matchesFor = query;
     pending.set(query ? pageMatches(query) : null);
     landing = query ? to : null;
@@ -494,7 +492,7 @@ export function createTargetPicker({
   // when the search lands and when it ends.
   function findMore(first          = false)       {
     const search = pending.peek();
-    if (search && pageReadingVersion() !== matchesIn) {
+    if (search && pageText() !== matchesIn) {
       // A search the field no longer shows, as after Enter, stops where the page
       // changed; `n` searches again (`repeatSearch`).
       if (!pageSearchOpen(readAtom)) {
@@ -552,7 +550,7 @@ export function createTargetPicker({
   // back past the first match is the one step whose match comes last, so while the
   // search runs it stays put (`stillFinding`) rather than wait for all of it.
   function settle(more                              = () => true) {
-    if (pending.peek() && pageReadingVersion() !== matchesIn) restart();
+    if (pending.peek() && pageText() !== matchesIn) restart();
     else refreshMatches();
     const enough = (found         ) => (active >= 0 || !landing) && more(found);
     if (!pending.peek() || enough(matches.peek())) return;
@@ -567,8 +565,7 @@ export function createTargetPicker({
   // agent keeps revising runs no search the user has finished with.
   function refreshMatches() {
     const query = matchesFor;
-    if (!pageSearchOpen(readAtom) || !query || pageReadingVersion() === matchesIn)
-      return;
+    if (!pageSearchOpen(readAtom) || !query || pageText() === matchesIn) return;
     const current = matches.peek()[active] ?? null;
     find(query, { was: current, index: Math.max(active, 0), show: false });
   }
@@ -578,11 +575,7 @@ export function createTargetPicker({
     refreshScheduled = true;
     setTimeout(() => {
       refreshScheduled = false;
-      if (
-        pageSearchOpen(readAtom) &&
-        !pending.peek() &&
-        pageReadingVersion() !== matchesIn
-      )
+      if (pageSearchOpen(readAtom) && !pending.peek() && pageText() !== matchesIn)
         refreshMatches();
     });
   }
@@ -735,7 +728,7 @@ export function createTargetPicker({
     if (!repetition) return;
     const { index } = repetition;
     // It steps from where it stood, so the search it starts again lands nowhere.
-    if (matchesFor !== repetition.query || pageReadingVersion() !== matchesIn)
+    if (matchesFor !== repetition.query || pageText() !== matchesIn)
       find(repetition.query, null);
     settle((found) => found.length > index + (direction > 0 ? 1 : 0));
     const found = matches.peek();
@@ -875,7 +868,7 @@ export function createTargetPicker({
   // a fresh pass outside the render frame so `searchableWords()` reads styles outside
   // paint.
   function paintSearchMatches() {
-    if (matchesFor && !pending.peek() && pageReadingVersion() !== matchesIn) {
+    if (matchesFor && !pending.peek() && pageText() !== matchesIn) {
       scheduleSearchRefresh();
       return;
     }

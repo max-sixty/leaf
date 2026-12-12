@@ -1,12 +1,6 @@
-# A fresh agent following Leaf's instructions, given the request behind a
-# hand-designed shadow-scale workshop, built a careful settings form: every setting a
-# percentage of today's token, so the layers being decided appeared only in the
-# submitted instruction, and the per-elevation controls it placed in the preview
-# squeezed the cards it was tuning. "What the user is doing" in author.md addresses
-# it. A failing page offers only relative settings such as "Darkness x 1"
-# (values-in-view), or clips the cards at the desktop width (subject-leads); a page
-# can pass values-in-view by editing the selected elevation's layers in pixels
-# beside a CSS readout.
+# The preview and the values serve different decisions. A global multiplier
+# can make tuning easy while hiding the numbers the author will ship. A full
+# set of controls can leave too little room to see their effect on the cards.
 # The plain HTML control gets the same request. Both arms are judged on the page on
 # arrival at the run's windows, and the prompt names no 1440x900 window, which would
 # contradict the run's 1280x800 one.

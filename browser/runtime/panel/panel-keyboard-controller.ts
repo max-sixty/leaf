@@ -315,7 +315,7 @@ export function createPanelKeyboardController({
   });
 
   // The leaf's press by key, `o` for On. The leaf is its control, so the key presses
-  // the leaf (`pressLeaf`), the leaf's preview names the key, and the leaf is the
+  // the leaf (`pressLeaf`), the leaf's tooltip names the key, and the leaf is the
   // finger's route. The user asked for keys that reach On Me and On <agent> and move
   // through them: this one opens the On view where the leaf points, ← and → turn its
   // tabs, and Go-to's `g M` and `g A` open each list by name.

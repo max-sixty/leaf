@@ -93,7 +93,7 @@ MODELS = {
 }
 JUDGE_MODELS = {
     ClaudeCodeHarness.name: "claude-opus-5-5",
-    CodexHarness.name: "gpt-6.2-astra",
+    CodexHarness.name: "gpt-6.3-astra",
 }
 # Models an experiment compares beside the pinned authors and judges.
 COMPARED_MODELS = ("claude-fable-5-2",)

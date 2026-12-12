@@ -2799,17 +2799,14 @@ test("a chosen contribution offer retains its exact reading across a later updat
       "margin",
       activateContributionControl,
     )(chosen.reading.entries[0]);
-    // What an entry says is its preview (annotations/preview.js).
-    const { wordsText } = await import("/runtime/base/voice.js");
-    const said = (control) => wordsText(control.lfPreview().name);
-    assert.match(said(before), /Before the update/);
+    assert.equal(before.title, "Before the update");
     const after = materializeContributionControls(
       source.model,
       "margin",
       activateContributionControl,
     )(source.model.reading.entries[0]);
     assert.equal(after, before);
-    assert.match(said(after), /After the update/);
+    assert.equal(after.title, "After the update");
   } finally {
     registration.unregister();
     owner.remove();

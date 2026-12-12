@@ -82,9 +82,14 @@ resize when one replaces another. Keep to the plausible failures the change intr
 and update the tests whose expectation an intended change replaces, keeping the
 guarantees they still protect.
 
-On a host other sessions share, don't run a whole browser test file by hand either, and
-check CPU, memory pressure and other running suites before widening a selection or its
-parallelism. `pnpm run check` runs the gates pre-commit and pytest don't: the
+On a host other sessions share, each browser test you run by hand takes time from their
+work. While iterating, run the browser tests you name in Chromium alone, unless the
+change is about how engines differ, and check CPU, memory pressure and other running
+suites before widening a selection or its parallelism. For anything wider, such as a
+whole browser file, a tier, or the other engines on the head you hand over, dispatch
+`ci` on a branch you have pushed (`gh workflow run ci --ref <branch>`). That runs the
+nightly selection, with a macOS job beside it, on GitHub's runners, which cost nothing
+for this public repository, and leaves the host free. `pnpm run check` runs the gates pre-commit and pytest don't: the
 `worker/src/` and `browser/types/` type checks and the bundle lock check. The website's
 delivery checks (the site build, the Worker's dry-run deploy, `leaf-dev site verify
 website-worker`) run on a pull request and in `publish-site`, not in `wt merge`.
@@ -95,9 +100,13 @@ doesn't cause, such as one main's latest finished run also shows (a newer push c
 main's waiting run; confirm by running the test on main by node id), blocks nothing and
 needs no rerun: name it in the pull request as inherited, check that someone is fixing
 it (`/developing-leaf`, "Land a change"), and land through the pull request, since
-`wt merge` refuses on any failure. By the user's choice, `test` is not a required check
-on `main`, and a pull request may land green and break a test it never ran, so a red
-main is no reason to widen a change or its tests.
+`wt merge` refuses on any failure.
+
+Both gates leave most of `browser/` and `journeys/` to main's own runs. The maintainer
+decided this deliberately, because running every test on each change costs far too much.
+They also chose not to make `test` a required check on `main`. So a pull request may
+land green and break a test it never ran, and a red main is no reason to widen a change,
+its tests or what the gates run.
 
 ## Put each assertion at the boundary that owns it
 
@@ -143,7 +152,7 @@ Choose the page fixture by boundary: `serve` for a complete page over real HTTP,
 `page_dir` for command-level files, `ModelPage` with `model_folds.py` for markup and a
 log handed straight to admission. Build markup with `leaf_page`, name a page or product
 document with `named_source`, sweep pages with `authored_sources()` or
-`published_sources()`, and borrow a prepared page from `initialized_page` unless
+`published_sources()`, and copy a prepared page with `initialized_page` unless
 initialization is the subject.
 
 Browser tests use the `browser` and `serve` fixtures, which share one driver and Chromium

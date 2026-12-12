@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -18,7 +19,7 @@ import {
 } from "/runtime/records/thread/placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
-import { pageReadingVersion } from "/runtime/readings/passages.js";
+import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
 import {
   obligationContexts,
@@ -294,12 +295,15 @@ test("a region's reading is the page's, holding what the region holds in the pag
   }
 });
 
-test("a region's reading follows a widget moved to another region", () => {
-  // The page's filing is kept for the inventory, which a move leaves as it is, and for
-  // the page's reading, which the move changes.
+test("a region's reading follows a widget moved to another region once the page presents it", async () => {
+  // The page's filing is kept for the inventory, which a move leaves as it is, until the
+  // page is presented, which the move asks for (records/thread/placement.js,
+  // `pageFiling`).
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
   document.body.innerHTML =
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
+  await presentDocument();
   const held = (/** @type {string} */ region) =>
     readObligations(readAtom, document.getElementById(region)).all.map(
       (item) => item.id,
@@ -309,6 +313,7 @@ test("a region's reading follows a widget moved to another region", () => {
     document
       .getElementById("second")
       .append(document.getElementById("ask").parentElement);
+    await presentDocument();
     assert.deepEqual([held("first"), held("second")], [[], ["widget:ask"]]);
   } finally {
     document.body.replaceChildren();
@@ -324,6 +329,7 @@ test("a region's reading through get follows a widget moved to another region as
   document.body.innerHTML =
     '<section id="first"><div><div id="ask"></div></div></section><section id="second"></section>';
   publish([served("ask")]);
+  await presentDocument();
   const first = document.getElementById("first");
   const held = Atom.make((get) =>
     readObligations(get, first).all.map((item) => item.id),
@@ -437,9 +443,9 @@ test("whether a region asks the user is read from the captured widgets, not its 
   const regions = ["page", "asks", "notes", "message"].map((id) =>
     document.getElementById(id),
   );
-  // The page's watcher reads what the rows' insertion added, once, for every reading of
+  // The page's walk reads what the rows' insertion added, once, for every reading of
   // the page; what is counted is the reading of the regions.
-  pageReadingVersion();
+  drainReading();
   const search = Element.prototype.querySelectorAll;
   let searched = 0;
   Element.prototype.querySelectorAll = function (...selector) {

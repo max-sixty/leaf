@@ -2,15 +2,13 @@
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
 import { Atom, Context, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
-import { getService } from "../base/document-context.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
-import type { Preview } from "../base/preview-declaration.js";
 import type { ServedState } from "../../types/contract.js";
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
 // reads it: set at each tick, and as the server's time first arrives or the skew moves a
 // whole second, since a reading made before the server's time arrived answers against
-// the wrong clock. It is set unpinned, so a reading inside `atClock` never pins it. Off
+// the wrong clock. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
 const clock = createStateAtom(Date.now());
 const clockAtom = clock.atom;
@@ -18,13 +16,11 @@ const clockAtom = clock.atom;
 export type PresenceService = Readonly<{
   clockNow: () => number;
   saidNow: () => string;
-  atClock: <T>(at: number, read: () => T) => T;
   tickClock: (reportError: (reason: unknown, context: string) => unknown) => void;
   observeServerNow: (
     now: string | null | undefined,
     reportError: (reason: unknown, context: string) => unknown,
   ) => void;
-  readPinned: () => number | null;
   activityTransitionDue: (state: ServedState | null) => boolean;
 }>;
 
@@ -33,33 +29,14 @@ function createPresenceState(): PresenceService {
   let hasSkew = false;
   // The skew the clock was last set against.
   let notifiedSkew = 0;
-  // The moment a reading answers for while one made at a moment already past is read
-  // again (`atClock`), else none.
-  let heldAt: number | null = null;
   const wallNow = () => Date.now() + skew;
-  const currentNow = () => heldAt ?? wallNow();
   clock.set(wallNow());
   return {
-    clockNow: currentNow,
+    clockNow: wallNow,
     // When a gesture was made, on the clock every other reading of a message uses. A
     // message this page paints before the log names it still has to say when it was said,
     // and the browser's own clock is the one reading that can disagree with the rest.
-    saidNow: () => new Date(currentNow()).toISOString(),
-    // `read` again at the moment `at`, as a standing preview reads its target again with the
-    // clock it first read (annotations/preview.js), so a presentation whose only change is the clock
-    // changes nothing it says: every clock reading inside answers for `at`, a reader's that
-    // takes `get` included, which reads the words for `at` and follows the clock as a reading
-    // made now does (`ago`). Every atom samples the clock unpinned, so an atom
-    // built inside follows the clock once the pin is gone.
-    atClock<T>(at: number, read: () => T): T {
-      const was = heldAt;
-      heldAt = at;
-      try {
-        return read();
-      } finally {
-        heldAt = was;
-      }
-    },
+    saidNow: () => new Date(wallNow()).toISOString(),
     tickClock(reportError) {
       try {
         clock.set(wallNow());
@@ -88,8 +65,7 @@ function createPresenceState(): PresenceService {
         }
       }
     },
-    readPinned: () => heldAt,
-    activityTransitionDue: (state) => currentNow() >= activityTransitionAt(state),
+    activityTransitionDue: (state) => wallNow() >= activityTransitionAt(state),
   };
 }
 
@@ -112,7 +88,7 @@ export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
 // room for the figure alone or reads as a duration ("the longest for 45d"), rounding the
 // same way under 30 days so two seats never give one moment two different ages. A
 // timestamp that names no moment has no age. A reader that follows the clock reads each
-// through `get`; one that reads an age once, as a preview does, says at which moment
+// through `get`; one that reads an age once, as a tooltip does, says at which moment
 // (`agoAt`, with `clockNow()`).
 const DATE_AFTER_DAYS = 30;
 const formatAge = (ts: string | null | undefined, now: number, compact: boolean) => {
@@ -125,15 +101,6 @@ const formatAge = (ts: string | null | undefined, now: number, compact: boolean)
 };
 export const agoAt = (ts: string | null | undefined, now: number) =>
   formatAge(ts, now, false);
-// What a reader that takes `get` reads of a moment's words: the atom of them, which
-// follows the clock, or, in a reading made at a moment already past (`atClock`), the
-// words for that moment, computed as the atom computes them, while it follows the atom
-// as a reading made now would.
-const wordsWith = <T>(get: AtomRead, atom: Atom.Atom<T>, words: (now: number) => T) => {
-  const now = get(atom);
-  const pinnedAt = getService(Presence).readPinned();
-  return pinnedAt === null ? now : words(pinnedAt);
-};
 // Each age a reader reads through `get`, one atom for each moment and wording, so it
 // follows the clock only as far as the words it shows: a tick that leaves them as they
 // were wakes none.
@@ -146,11 +113,7 @@ const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
  *  `ago <moment>` (age.js). */
 export const AgeWords = UiAtom.family(ageAtoms, { name: "AgeWords" });
 const ageWith = (get: AtomRead, ts: string | null | undefined, compact: boolean) =>
-  ts
-    ? wordsWith(get, ageAtoms(`${compact ? "short" : "ago"} ${ts}`), (now) =>
-        formatAge(ts, now, compact),
-      )
-    : "";
+  ts ? get(ageAtoms(`${compact ? "short" : "ago"} ${ts}`)) : "";
 export const ago = (get: AtomRead, ts: string | null | undefined) =>
   ageWith(get, ts, false);
 export const shortAgo = (get: AtomRead, ts: string | null | undefined) =>
@@ -176,23 +139,6 @@ const ageWords = (span: ReturnType<typeof elapsed>, compact: boolean) =>
 export const timeOfDay = (at: Date | number) =>
   new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" });
 
-// The clock time behind an age or a time, with its weekday, date and zone, named as
-// briefly as the platform names it: "Sat, Aug 15, 2026, 2:02 PM PT". An age says how
-// long ago, and a reader checking a message against a commit, a meeting or a log line
-// needs when.
-export function clockTime(ts: string | null | undefined) {
-  const at = new Date(ts ?? NaN);
-  if (Number.isNaN(at.getTime())) return "";
-  return at.toLocaleString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    timeZoneName: "shortGeneric",
-  });
-}
 // The reader's calendar day an instant falls on, counted in days, so consecutive days
 // differ by one.
 const dayOf = (at: Date) =>
@@ -201,8 +147,8 @@ const dayOf = (at: Date) =>
 // When a message was said. Within the hour, how long ago ("just now", "12m ago"),
 // which reads at a glance and is as exact as a clock to the minute. After that, its
 // time of day, and its day unless that is today ("3:24 PM", "Yesterday 3:24 PM",
-// "Nov 13 3:29 PM"), which its preview names with the weekday and zone
-// (`clockTime`): each reply says what was true when it was sent ("I'm building it
+// "Nov 13 3:29 PM"), which its tooltip names with the weekday and zone
+// (lib/clock-time.js): each reply says what was true when it was sent ("I'm building it
 // now"), and an age past the hour rounds to hours or days, so replies hours apart
 // both read "1d ago" a day later. Each time names its own day, so one read alone, as
 // below the first message scrolled away, is never taken for today's.
@@ -250,15 +196,6 @@ export const Said = UiAtom.family(
     schema: Schema.Struct({ day: Schema.String, time: Schema.String }),
   },
 );
-// What an age or a time previews (annotations/preview.js): the clock time, day and zone of the
-// instant its element holds, a `<time>` or an `lf-age`, so every one the page draws
-// declares one function and holds its instant once, in `datetime`, where the platform
-// keeps it.
-export function agePreview(this: Element): Preview | null {
-  const at = clockTime(this.getAttribute("datetime"));
-  return at ? { name: at } : null;
-}
-
 // Temporal policy belongs to the server's canonical activity fold. The browser uses
 // its calibrated copy of server time only to ask for the next projection when that
 // fold says an answer can change; it never decides what the new answer is.

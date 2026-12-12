@@ -10,7 +10,7 @@ from click.testing import CliRunner
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_navigation import call_diff, call_node, source_revision
+from render_cases_navigation import call_diff, call_node, patch_value, source_revision
 from render_harness import (
     leaf_page,
     open_page,
@@ -104,12 +104,10 @@ def test_page_state_and_browser_share_the_decision_and_bound_sources(browser, se
         )
         widget = page.locator(f"#{identity}")
         expect(widget.locator("code")).to_have_text(value)
-        rendered = widget.locator("[data-lf-origin]").evaluate(
-            "node => JSON.parse(node.dataset.lfOrigin)"
-        )
-        assert (rendered["source"], rendered["revision"]) == (
-            source,
-            source_revision(serve.page_dir, source),
+        datum = widget.locator("[data-lf-datum]")
+        expect(datum).to_have_attribute("data-lf-source", source)
+        expect(datum).to_have_attribute(
+            "data-lf-source-revision", source_revision(serve.page_dir, source)
         )
     expect(page.locator("#reviewed figcaption")).to_have_text("Reviewed")
     expect(page.locator("#current figcaption")).to_have_text("instructions")
@@ -176,7 +174,7 @@ def test_pr_review_package_keeps_the_authors_brief_distinct_and_stable(browser, 
     widget = page.locator("#reviewed-pr")
     card = widget.locator("article.pr-brief")
 
-    expect(card).to_have_attribute("data-lf-projection", "reviewed-pr")
+    expect(card).to_have_attribute("data-lf-projection", "")
     expect(card).to_have_attribute("data-lf-datum", "acme/leaf#1842")
     expect(card).to_contain_text("acme/leaf · PR #1842")
     expect(card).to_contain_text("Preserve request identity through retries")
@@ -1086,8 +1084,10 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
         expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
         expect(groups.last).not_to_have_attribute("open", "")
 
-    # Native callee keys do not identify persistent invocation instances. Source
-    # replacements honestly mark the original comment as earlier data.
+    # Native callee keys do not identify persistent invocation instances. A source
+    # replacement that draws the commented call no more leaves the comment on the call
+    # diff, not on another call's row; no row the widget draws now names that call's
+    # own revision, so nothing says the comment is on earlier data.
     page.keyboard.press("c")
     draft = page.locator(".lf-fab-input")
     write(draft, "Keep this helper")
@@ -1097,14 +1097,24 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     expect(open_panel_thread(page, helper).locator(".lf-anchor-status")).to_have_count(
         0
     )
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("id") == helper
+    ]
     capture(
         call_node("work()", "app.py", 31),
         call_node("work()", "app.py", 41, children=[dict(shared, line=9)]),
         dict(third_work, line=61, children=[dict(unfocused, line=10)]),
     )
     told(page)
-    expect(open_panel_thread(page, helper).locator(".lf-anchor-status")).to_have_text(
-        "Earlier data"
+    assert (
+        page.evaluate(
+            """anchor => window.__lfCheckApi()
+              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
+            anchor,
+        )
+        == "fallback"
     )
 
     # Removing one duplicate must not transfer its comment to the surviving call,
@@ -1141,8 +1151,18 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     )
     told(page)
     removed = comment_id(serve.page_dir, "Remove this log")
-    expect(open_panel_thread(page, removed).locator(".lf-anchor-status")).to_have_text(
-        "Earlier data"
+    [anchor] = [
+        event["anchor"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("id") == removed
+    ]
+    assert (
+        page.evaluate(
+            """anchor => window.__lfCheckApi()
+              .then(({resolveAnchor}) => resolveAnchor(anchor)?.status)""",
+            anchor,
+        )
+        == "fallback"
     )
 
 
@@ -1318,27 +1338,22 @@ def test_a_large_diff_filters_and_navigates_lazy_files(browser, serve):
         .replace('+return "new"', '+return "new"\n+return "newer"')
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", refreshed)
-    refreshed_revision = source_revision(serve.page_dir, "review-patch")
     told(page)
     summaries.nth(1).click()
     summaries.nth(2).click()
     expect(diff.locator("[data-line]")).to_have_count(4)
-    origins = diff.locator("[data-lf-origin]").evaluate_all(
-        "nodes => nodes.map(node => JSON.parse(node.dataset.lfOrigin))"
+    shown = diff.locator("[data-lf-datum]").evaluate_all(
+        """nodes => nodes.map(({dataset}) =>
+          [JSON.parse(dataset.lfDatum)[0], dataset.lfSource, dataset.lfValue])"""
     )
-    assert {tuple(origin["path"]) for origin in origins} == {
-        ("files", 0, "path"),
-        ("files", 1, "path"),
-        ("files", 1, "patch"),
-        ("files", 2, "path"),
-        ("files", 2, "patch"),
-    }
-    assert all(
-        origin["source"] == "review-patch"
-        and origin["input"] == "document"
-        and origin["revision"] == refreshed_revision
-        for origin in origins
-    ), "file and lazy-line datums must retain the revision that built their manifest"
+    assert {tuple(datum) for datum in shown} == {
+        (
+            path,
+            "review-patch",
+            patch_value(serve.page_dir, "review-patch", json.dumps([path, "file"])),
+        )
+        for path in (file["path"] for file in refreshed["files"])
+    }, "a file and its lines must name the patch the file shows"
 
     summaries.nth(0).focus()
     page.keyboard.press("/")
@@ -1483,12 +1498,6 @@ def test_datum_travel_resolves_the_destination_after_reveal(browser, serve):
     page.locator("#patch").evaluate(
         """source => {
           let revealed = false;
-          // This fixture replaces the widget's rows itself, so it also owns
-          // their address lookup rather than leaving lf-diff's retained rows stale.
-          const elementsFor = source.lfElementsFor.bind(source);
-          source.lfElementsFor = key => elementsFor(key).flatMap(original =>
-            [...source.querySelectorAll('[data-lf-datum]')].filter(
-              row => row.dataset.lfDatum === original.dataset.lfDatum));
           source.parentElement.addEventListener('beforematch', () => {
             const row = source.querySelector(
               `[data-lf-datum='["app.py","new",2]']`);

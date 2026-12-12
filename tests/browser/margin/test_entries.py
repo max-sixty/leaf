@@ -16,21 +16,17 @@ from render_harness import (
     cursor_over,
     draft_control,
     leaf_page,
-    long_press,
     margins_laid_out,
     open_page,
     open_threads,
     panel_settled,
-    post_event,
     press_draft_control,
-    put_preview_away,
     resized,
     sending,
     told,
 )
 
 from browser.margin import (
-    DENSE_SUGGESTIONS_PAGE,
     _comment_on,
 )
 from leaf.log import event_log as events_model
@@ -149,208 +145,23 @@ def _refreshes_restate_no_margin_name(page, population):
 def test_an_inline_contribution_name_needs_no_physical_margin(
     browser, serve, annotations
 ):
-    """The shared control says its name as its preview wherever a page seats it, and the
-    keyboard reads it at once and takes it away as it leaves, here for the panel's
-    field, which previews nothing."""
-    source = leaf_page(
-        "Inline names",
-        '<button id="before">Before</button> <button id="inline">Read</button>',
-    ).replace("<body>", f'<body data-annotations="{annotations}">')
+    """The shared control says its name, with what its title adds, to a resting pointer
+    and to a screen reader wherever a page seats it."""
+    source = leaf_page("Inline names", '<button id="inline">Read</button>').replace(
+        "<body>", f'<body data-annotations="{annotations}">'
+    )
     page = open_page(browser, serve(source))
     page.evaluate(
         """async () => {
           const {presentContributionEntry} =
             await window.__lfWidgetApi();
           presentContributionEntry(document.getElementById('inline'),
-            {key: 'inline', icon: 'dot', label: 'Read inline name'});
+            {key: 'inline', icon: 'dot', label: 'Read inline name',
+              title: 'Reads at once'});
         }"""
     )
     control = page.get_by_role("button", name="Read inline name", exact=True)
-    preview = page.locator(PREVIEW)
-    page.locator("#before").focus()
-    page.keyboard.press("Tab")
-    expect(control).to_be_focused()
-    expect(preview).to_have_text("Read inline name")
-    page.mouse.move(0, 0)
-    page.keyboard.press("Tab")
-    expect(control).not_to_be_focused()
-    expect(preview).to_be_hidden()
-
-
-def test_a_margin_entry_label_starts_at_its_settled_place(browser, serve):
-    """A name's preview has one visible position from its first frame, whatever its
-    border or whether its control stands in the rail or as a pin."""
-    page = open_page(
-        browser,
-        serve(leaf_page("Steady margin names", '<p id="target">Read this target.</p>')),
-    )
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          registerContribution({key: 'names', target: document.getElementById('target'),
-            read: () => ({entries: ['action', 'disclosure'].map(behavior =>
-              ({key: behavior, behavior, icon: 'dot',
-                label: `Read ${behavior}`}))}), activate: () => {}});
-        }"""
-    )
-    for width in (1440, 390):
-        resized(page, width, 900)
-        for behavior in ("action", "disclosure"):
-            control = page.get_by_role("button", name=f"Read {behavior}", exact=True)
-            expect(control).to_be_visible()
-            page.wait_for_function(
-                "Object.values(document.querySelector('script[data-lf-entry]').lfRenderingState()).every(Boolean)"
-            )
-            # The keyboard steps focus there, the user's own move, and the label's
-            # place is read from that focus on, frame by frame.
-            control.focus()
-            page.keyboard.press("Shift+Tab")
-            control.evaluate(
-                """control => {
-                  const label = document.getElementById('lf-preview');
-                  window.lfFrames = null;
-                  const frames = [];
-                  // Its own preview, not the one the step back left standing.
-                  const name = control.getAttribute('aria-label');
-                  const read = () => {
-                    const style = getComputedStyle(label);
-                    if (!label.matches(':popover-open') || style.visibility !== 'visible'
-                        || Number(style.opacity) === 0 || !label.innerText.includes(name))
-                      return;
-                    const box = label.getBoundingClientRect();
-                    frames.push({x: box.x, y: box.y});
-                  };
-                  control.addEventListener('focus', async () => {
-                    read();
-                    for (let n = 0; n < 8; n++) {
-                      await new Promise(requestAnimationFrame);
-                      read();
-                    }
-                    window.lfFrames = frames;
-                  }, {once: true});
-                }"""
-            )
-            page.keyboard.press("Tab")
-            page.wait_for_function("window.lfFrames !== null")
-            reading = control.evaluate(
-                """async control => {
-                  const posture = control.closest('.lf-margin-cluster').dataset.lfPlace;
-                  control.blur();
-                  await new Promise(requestAnimationFrame);
-                  return {frames: window.lfFrames, posture};
-                }"""
-            )
-            assert len(reading["frames"]) >= 2, reading
-            assert all(frame == reading["frames"][0] for frame in reading["frames"]), (
-                reading
-            )
-            assert reading["posture"] == ("rail" if width == 1440 else "pin")
-
-
-def test_a_finger_holding_a_margin_entry_reads_its_label_above_it(browser, serve):
-    """A margin entry's label and status are its preview, which a resting pointer and the
-    keyboard read, and a finger holds the entry to read them, with whatever else its
-    title says. The preview stands clear of the finger, above the entry, while the press
-    lasts. A row arriving meanwhile doesn't move it, and a thread arriving leaves the
-    entry held. The release presses nothing and leaves the preview standing until the
-    next touch; a tap presses and shows none."""
-    lead = (
-        '<p id="lead">Text before the target, so the label has room above it.</p>'
-        + ("<p>Text before the target, so the label has room above it.</p>" * 3)
-    )
-    url = serve(
-        leaf_page(
-            "Held margin labels",
-            f'{lead}<p id="before">Just before.</p><p id="target">Read this target.</p>',
-        )
-    )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    page = open_page(browser, url, context=context)
-    page.evaluate(
-        """async () => {
-          const {registerContribution} =
-            await window.__lfCheckApi();
-          window.pressed = [];
-          registerContribution({key: 'held', target: document.getElementById('target'),
-            read: () => ({entries: [
-              {key: 'sent', behavior: 'status', icon: 'sent',
-                label: 'Sent', context: '2m ago'},
-              {key: 'act', icon: 'dot', label: 'Act on it',
-                title: 'Acts at once'},
-            ]}), activate: (key) => window.pressed.push(key)});
-        }"""
-    )
-    cdp = context.new_cdp_session(page)
-    preview = page.locator(PREVIEW)
-
-    def entry_keyed(key):
-        return page.locator(f'.lf-margin-entry[data-lf-margin-entry-key="{key}"]')
-
-    tapped = entry_keyed("sent")
-    tapped.tap()
-    expect(tapped).to_be_focused()
-    expect(preview).to_be_hidden()
-    for key, words in (("sent", "Sent2m ago"), ("act", "Act on itActs at once")):
-        entry = entry_keyed(key)
-        expect(entry).to_be_visible()
-        box = entry.bounding_box()
-        point = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
-        cdp.send(
-            "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]}
-        )
-        long_press(page, point)
-        expect(preview).to_be_visible()
-        expect(preview).to_have_text(words)
-        expect(entry).to_have_attribute("data-lf-touch-held", "")
-        held = preview.bounding_box()
-        # Clear of the finger: wholly above the entry.
-        assert held["y"] + held["height"] <= box["y"], (held, box)
-        if key == "sent":
-            # A row arriving beside the held one leaves the preview where it is.
-            page.evaluate(
-                """async () => {
-                  const {registerContribution} =
-                    await window.__lfCheckApi();
-                  registerContribution({key: 'arriving',
-                    target: document.getElementById('before'),
-                    read: () => ({entries: [{key: 'note',
-                      icon: 'dot', label: 'Arrived'}]}), activate: () => {}});
-                }"""
-            )
-            expect(entry_keyed("note")).to_be_visible()
-            rendered(page)
-            assert preview.bounding_box() == held
-            # A thread arriving meanwhile, which redraws the page's threads, leaves the
-            # held entry held. It stands at the top, so its pin leaves the room above
-            # the next held entry free for that entry's preview.
-            post_event(
-                page,
-                url.rsplit("/versions/", 1)[0] + "/api/event",
-                data={
-                    "kind": "comment",
-                    "revision": 1,
-                    "text": "Arriving thread.",
-                    "anchor": {"section": "lead", "quote": "Text before the target"},
-                },
-            )
-            page.wait_for_function(
-                "() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0"
-            )
-            rendered(page)
-            expect(entry).to_have_attribute("data-lf-touch-held", "")
-        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        rendered(page)
-        expect(preview).to_have_text(words)
-        expect(entry).to_have_attribute("data-lf-touch-held", "")
-    assert page.evaluate("window.pressed") == []
-    entry_keyed("act").tap()
-    rendered(page)
-    assert page.evaluate("window.pressed") == ["act"]
-    expect(preview).to_be_hidden()
-    expect(entry_keyed("act")).not_to_have_attribute("data-lf-touch-held", "")
+    expect(control).to_have_attribute("title", "Read inline name · Reads at once")
 
 
 OBLIGATION_MARKERS_PAGE = leaf_page(
@@ -377,11 +188,9 @@ def test_an_obligation_marker_names_its_question_once_the_user_points_at_it(
     browser, serve
 ):
     """Arriving at an obligation with `m` paints its On Me marker selected, and only its
-    marker. Its preview appears only when the user points at the marker: the ask's
-    heading already says the question, and a preview nobody pointed at covers the ask's
-    controls.
+    marker, and opens nothing over the ask's controls.
 
-    Hovering an obligation's marker shows the obligation's question, not only
+    Resting the pointer on an obligation's marker shows the obligation's question, not only
     "Ask…", which the marker's glyph already says. Its accessible name identifies
     the question too, independently of how the visible label fits."""
     page = open_page(browser, serve(OBLIGATION_MARKERS_PAGE))
@@ -398,62 +207,20 @@ def test_an_obligation_marker_names_its_question_once_the_user_points_at_it(
         "data-lf-target-selected", re.compile(".*")
     )
     rendered(page)
-    preview = page.locator(PREVIEW)
-    expect(preview).to_be_hidden()
+    expect(page.locator(PREVIEW)).to_have_count(0)
 
-    # Whether the face cuts its words, measured on the face's box, whose overflow is
-    # what a reader would lose.
-    read = """(marker) => {
-        const tip = document.getElementById('lf-preview');
-        const word = tip.querySelector('.lf-preview-word');
-        return {text: word.textContent, name: marker.getAttribute('aria-label'),
-                cut: tip.scrollWidth > tip.clientWidth
-                  || tip.scrollHeight > tip.clientHeight};
-    }"""
-    seen = {}
-    for item in ("short-ask", "long-ask"):
-        marker = on_me_marker(item)
-        marker.scroll_into_view_if_needed()
-        marker.hover()
-        expect(preview).to_be_visible()
-        seen[item] = marker.evaluate(read)
-        page.mouse.move(0, 0)
-        expect(preview).to_be_hidden()
     question = page.locator("#long-ask h2").evaluate(
         "h => h.textContent.replace(/\\s+/g, ' ').trim()"
     )
-    assert seen["short-ask"]["text"] == "Where should sessions live?", seen
-    assert not seen["short-ask"]["cut"], seen
-    assert seen["long-ask"]["text"] == question, seen
-    assert not seen["long-ask"]["cut"], seen
+    for item, words in (
+        ("short-ask", "Where should sessions live?"),
+        ("long-ask", question),
+    ):
+        assert words in on_me_marker(item).get_attribute("title")
     # The accessible route includes the question's distinguishing alternative.
-    assert "roll every tenant" in seen["long-ask"]["name"], seen
-
-
-PREVIEW_INSIDE = """() => {
-  const box = document.getElementById('lf-preview').getBoundingClientRect();
-  return box.left >= 4 && box.right <= innerWidth - 4 &&
-    box.top >= 4 && box.bottom <= innerHeight - 4;
-}"""
-
-
-def test_dense_suggestion_labels_stand_inside_the_window(browser, serve, subtests):
-    """Every entry's preview in a tightly stacked real cluster stands whole inside the
-    window, at a desktop width and then a phone's on one page."""
-    page = open_page(browser, serve(DENSE_SUGGESTIONS_PAGE))
-    for width in (1440, 390):
-        with subtests.test(width=width):
-            resized(page, width, 900)
-            page.locator("#bg-neighbors").scroll_into_view_if_needed()
-            for target in ("bg-neighbor-a", "bg-neighbor-b", "bg-neighbor-c"):
-                buttons = page.locator(
-                    f'[data-lf-margin-for="{target}"] .lf-margin-entry:visible'
-                )
-                for index in range(buttons.count()):
-                    button = buttons.nth(index)
-                    button.hover()
-                    expect(page.locator(PREVIEW)).to_be_visible()
-                    assert page.evaluate(PREVIEW_INSIDE)
+    expect(on_me_marker("long-ask")).to_have_accessible_name(
+        re.compile("roll every tenant")
+    )
 
 
 def test_an_unchanged_repaint_cannot_cancel_a_margin_entry_press(browser, serve):
@@ -932,9 +699,6 @@ def test_every_pin_entry_shares_its_face_and_keeps_its_behavior(browser, serve):
             **faces[0],
             "ink": token_colour(page, "--lf-danger-ink"),
         }
-        # The Tab showed Reject's preview, which the first Escape puts away; the
-        # second folds the cluster.
-        put_preview_away(page)
         page.keyboard.press("Escape")
 
     expect(status).to_have_attribute("data-lf-behavior", "status")

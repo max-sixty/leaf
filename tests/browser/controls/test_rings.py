@@ -84,7 +84,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
         serve(
             leaf_page(
                 "Read a diff",
-                '<h1>Read a diff</h1><lf-diff id="patch"><pre>'
+                '<h1>Read a diff</h1><lf-diff id="patch" overflow="scroll"><pre>'
                 + escape(patch)
                 + "</pre></lf-diff>",
             ),
@@ -195,6 +195,37 @@ def test_a_scrolled_tab_keeps_its_focus_ring_at_the_viewport(browser, serve, rea
     )
     edges = mark_edges(page, ident, ring_ink, outset)
     assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+def test_a_ring_frame_rings_its_scroller_and_copy_beside_it_rings_itself(
+    browser, serve
+):
+    """A text document's listing wears its scroller's ring, which the lines would paint
+    over. Copy stands in the same frame and takes the next Tab, so its ring stands on
+    Copy: one round the listing would say the keyboard is still on the code."""
+    lines = "\n".join(f"line {n}" for n in range(60))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Read a capture",
+                '<h1>Read a capture</h1><p><a id="before" href="#doc">Capture</a></p>'
+                f'<lf-text-document id="doc" label="capture.log"><pre>{lines}</pre></lf-text-document>',
+            )
+        ),
+    )
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#doc .lf-text-document-listing > pre")).to_be_focused()
+    framed = rings_drawn(page)
+    assert [".lf-ring-frame" in ring["rule"] for ring in framed] == [True], framed
+    assert not ring_faults(framed, "on the listing")
+
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Copy code")).to_be_focused()
+    own = rings_drawn(page)
+    assert [".lf-ring-frame" in ring["rule"] for ring in own] == [False], own
+    assert not ring_faults(own, "on Copy")
 
 
 def test_a_side_lists_open_panel_rings_its_whole_cell(browser, serve):
@@ -507,8 +538,8 @@ def test_a_contour_stands_inside_a_target_its_clip_leaves_no_room_around(
 <h1>Contours</h1>
 <p id="said">A paragraph with room around it.</p>
 <lf-group id="pick-q" label="Where do the words go?"><lf-options id="pick">
-  <lf-option id="keep" label="Keep"><strong>Keep</strong> the words alone.</lf-option>
-  <lf-option id="place" label="Place" selected><strong>Place</strong> them in the line.</lf-option>
+  <lf-option id="keep">Keep the words alone</lf-option>
+  <lf-option id="place" selected>Place them in the line</lf-option>
 </lf-options></lf-group>
 """,
         )

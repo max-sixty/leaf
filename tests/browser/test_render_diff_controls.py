@@ -860,7 +860,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
         leaf_page(
             "Live patch review",
             f'<h1>Review</h1><details id="review" open><summary>Patch review</summary>'
-            f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff></details>',
+            f'<lf-diff id="patch" overflow="scroll"><pre>{escape(patch)}</pre></lf-diff></details>',
             head="<style>main { width: 492px; max-width: calc(100% - 48px); padding: 0; }</style>",
         )
     )

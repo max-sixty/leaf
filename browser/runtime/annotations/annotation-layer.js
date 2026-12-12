@@ -27,7 +27,7 @@
    Readers ask `annotationsHidden()` or read the atom, rather than the attribute, which is
    a rendering; a renderer that reads the atom repaints when it changes. The margin's pins
    and change bars stand in the chrome and read the attribute through its root; the
-   contents map's changed stretch, in the page, reads it through `:root:has()` (toc.css).
+   contents map's changed stretch, in the page, reads it through `body:has()` (toc.css).
    On `html`, a custom property the attribute set restyled every element of the page each
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5

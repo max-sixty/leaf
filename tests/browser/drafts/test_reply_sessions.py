@@ -7,7 +7,7 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, panel_comment
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     LONG_PAGE,
     holding,
@@ -624,7 +624,9 @@ def test_send_follows_a_reply_composition_whose_diff_outlet_disappears(browser, 
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]
@@ -675,7 +677,9 @@ def test_a_reply_a_closed_disclosure_hides_dots_the_leaf_grey(browser, serve):
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]
@@ -719,7 +723,9 @@ def test_tab_browsing_keeps_a_reply_when_its_diff_outlet_is_replaced(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]
@@ -792,7 +798,9 @@ def test_keyboard_file_navigation_keeps_its_destination_beside_a_retained_reply(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]
@@ -857,7 +865,9 @@ def test_tab_browsing_continues_a_displaced_reply_without_an_annotation_overlay(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
         },
     )["id"]

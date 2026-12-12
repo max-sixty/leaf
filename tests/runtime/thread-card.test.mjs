@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
@@ -676,7 +677,7 @@ test("pressing a slotted notice press or row chrome leaves the reply session clo
   assert.equal(replyIsEditing(readAtom, editorKey), true);
 });
 
-test("MarkdownWords reports pending-task completion for thread code blocks", async (t) => {
+test("the page presents a thread message once its code is dressed, and again after an edit", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
   const commands = {
@@ -715,11 +716,6 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
     news: null,
     commands,
   });
-  const pendingTargets = [];
-  const onPending = (/** @type {Event} */ event) => {
-    if (event.target instanceof Element) pendingTargets.push(event.target.className);
-  };
-  host.addEventListener("pending-task", onPending);
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     mountRoot(
@@ -731,13 +727,11 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
     ).pipe(Scope.provide(scope)),
   );
   t.after(() => {
-    host.removeEventListener("pending-task", onPending);
     void Effect.runFork(Scope.close(scope, Exit.void));
     host.remove();
   });
   await drawn();
   await whenApplicationPresented();
-  assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
   const hasTokensIn = (code) =>
     [...CSS.highlights].some(
       ([name, highlight]) =>
@@ -748,7 +742,6 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
   assert.equal(firstCode?.getAttribute("data-lf-syntax"), "json");
   assert.ok(firstCode && hasTokensIn(firstCode));
 
-  pendingTargets.length = 0;
   root.setProps(
     propsOf(
       '<pre style="--lf-code-block: 1"><code class="language-json">{"c": 3}\n</code></pre>',
@@ -756,7 +749,6 @@ test("MarkdownWords reports pending-task completion for thread code blocks", asy
   );
   await drawn();
   await whenApplicationPresented();
-  assert.ok(pendingTargets.some((cls) => cls.includes("lf-msg-text")));
   const editedCode = host.querySelector(".lf-msg-text code");
   assert.equal(editedCode?.textContent, '{"c": 3}\n');
   assert.equal(editedCode?.getAttribute("data-lf-syntax"), "json");

@@ -151,10 +151,6 @@ type MatchedCommand = {
   attachment: object;
 };
 
-// The two questions a scope answers: whether the page *has* it, and whether the user is
-// in it. Spelled `!x || x()` in three places before, which is a rule written three
-// times and named nowhere.
-const pageHas = scopeAvailable;
 type Rooted = { at?: Scope["at"]; root?: Scope["root"]; el?: Element };
 // Each scope's root read once by one walk, since a root may be a thunk over the whole
 // ladder (register.js, `RUNGS`).
@@ -186,7 +182,7 @@ export const userIn = (
 // decisions fold and then every link on the page, once per keydown, from the first keystroke of
 // the first comment.
 const currentLocation = (get: AtomRead, scope: Scope, rootOf?: Roots) =>
-  userIn(get, scope, rootOf) && pageHas(get, scope);
+  userIn(get, scope, rootOf) && scopeAvailable(get, scope);
 /** The stance the user is in, innermost, with its way out, or null. */
 export const innermostStance = (get: AtomRead) =>
   stances(get).find(({ scope }) => currentLocation(get, scope)) ?? null;

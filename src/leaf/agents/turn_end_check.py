@@ -75,12 +75,8 @@ What the page state alone settles, such as input not yet delivered, is code's to
 rather than a model's.
 
 The user left status lines out until a session shows a started item's line going stale
-while its work runs in the background. The fork can restate a started line the
-conversation shows is over and leave current lines alone, but Leaf can't yet write one
-truthfully: a start
-written after the turn closed keeps the page reading working for the working grace after
-the background work stops, since `activity._start_age` dates a start's hold by when it
-was written rather than by the turn it names. Restating lines needs that changed first.
+while its work runs in the background. The fork could restate a started line the
+conversation shows is over and leave current lines alone.
 
 The user chose to try findings for what long sessions forget once compaction drops
 the rule a reference states, each kept only if replays of the turns where it should

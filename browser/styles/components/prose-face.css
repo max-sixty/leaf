@@ -96,7 +96,9 @@ blockquote {
 }
 
 /* #region editorial */
-/* A row's heading keeps the name it holds whole up to a third of the reading column. */
+/* A row's heading keeps the name it holds whole up to a third of the reading column. No
+ * other cell does, since each column could then claim a third of the table's width, and
+ * CSS can't tell a cell that is only a name from a sentence holding one. */
 th[scope="row"] > :is(code, samp):only-child,
 th[scope="row"] > :only-child > :is(code, samp):only-child {
   display: inline-block;

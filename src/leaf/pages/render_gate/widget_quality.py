@@ -263,20 +263,14 @@ def served_examples(package: Path, pages):
                 image = page_dir / reference.lstrip("/")
                 image.write_bytes(_blank_image(image.suffix))
             try:
-                artifact = capture_artifact(
-                    page_dir,
-                    document,
-                    candidate.registry,
-                    declaration_sources=candidate.declaration_sources,
-                    widget_sources=candidate.widget_sources,
-                )
+                artifact = capture_artifact(page_dir, document, candidate.registry)
             except ArtifactError as error:
                 raise UnreadablePage(str(error)) from error
             snapshot = capture_page_snapshot(
                 page_dir, document, 1, url="/", artifact=artifact
             )
             with preview_server(page_dir, snapshot) as url:
-                yield layout, url, artifact
+                yield layout, url, snapshot.candidate
 
 
 def _page_findings(
@@ -295,8 +289,7 @@ def _page_findings(
         findings += output_findings(
             outputs,
             artifact.registry,
-            artifact.implementations,
-            artifact.declaration_sources,
+            artifact.page_declarations,
         )
         findings += [
             _finding(

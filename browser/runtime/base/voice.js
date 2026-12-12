@@ -32,6 +32,10 @@ export const REOPEN_HINT = "Reply to reopen…";
 
 /** A key sequence shown inline as standard keycaps (`KeySequence`). */
 
+/** How long ago a moment was, which a seat draws after the word it dates, set off by a
+ * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
+ * as one line leaves out whole. */
+
 
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 
@@ -42,6 +46,7 @@ export const agentSays = (text        ) => saidBy("agent", text);
 export const leafSays = (text        ) => saidBy("leaf", text);
 export const keyWords = (keys                   )          =>
   Object.freeze({ keys: Object.freeze([...keys]) });
+export const ageSince = (since        )          => Object.freeze({ since });
 
 const isWordList = (words       )                               => Array.isArray(words);
 export const runOf = (words       )                      =>
@@ -56,7 +61,9 @@ export const wordsText = (words       ) =>
         ? part
         : "keys" in part
           ? part.keys.join(" ")
-          : part.text,
+          : "since" in part
+            ? ""
+            : part.text,
     )
     .join("");
 
@@ -68,27 +75,25 @@ export function voiceOf(words       )               {
   const voices = new Set(
     runOf(words)
       .filter((part) =>
-        typeof part === "string" ? part : "keys" in part ? "" : part.text,
+        typeof part === "string"
+          ? part
+          : "keys" in part || "since" in part
+            ? ""
+            : part.text,
       )
-      .map((part) => (typeof part === "string" || "keys" in part ? null : part.voice)),
+      .map((part) =>
+        typeof part === "string" || "keys" in part || "since" in part
+          ? null
+          : part.voice,
+      ),
   );
   const [voice = null] = voices;
   return voices.size === 1 ? voice : null;
 }
 
-/** The run's lines, split where a part is a line break ("\n"), for a seat that draws
- * each line as its own. */
-export function linesOf(words       )               {
-  const lines               = [[]];
-  for (const part of runOf(words))
-    if (part === "\n") lines.push([]);
-    else lines[lines.length - 1]?.push(part);
-  return lines;
-}
-
 /** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`.
  * Seats that draw inline keycaps render `KeyPart` with `KeySequence`
- * (panel/panel-helpers.js, `statusNodes`; annotations/preview-face.js); here a `KeyPart`
+ * (panel/panel-helpers.js, `statusNodes`); here a `KeyPart`
  * falls back to its spaced keys so `base/` stays below `dom/`. */
 export const voicedNodes =      (h             , words       ) =>
   runOf(words).map((part) =>
@@ -96,5 +101,7 @@ export const voicedNodes =      (h             , words       ) =>
       ? part
       : "keys" in part
         ? part.keys.join(" ")
-        : h.span.attr("data-lf-voice", part.voice).children(part.text),
+        : "since" in part
+          ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
+          : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

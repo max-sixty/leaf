@@ -348,12 +348,6 @@ def drawn_markup(text: str) -> str:
     )
 
 
-def feed_markdown(parser, source: str) -> None:
-    """Apply inert rendered markup through the ordinary passage handlers."""
-    for child in _rendered(markdown_markup(source)).children:
-        _walk(parser, child)
-
-
 def created_words(words: str) -> str:
     """A created child's words (`creates`) as the browser shows them: the user typed
     them, so they read as inline Markdown, as a message does."""
@@ -411,7 +405,24 @@ OPENING = frozenset(kernel_passages()["opening"])
 UNQUOTABLE_TAGS = {"script", "style", "head", "textarea", "noscript"}
 
 
-class _PassageParser:
+class _Context(NamedTuple):
+    """The part of the enclosing element's reading its children inherit."""
+
+    node: turbohtml.Element
+    wid: str | None
+    ids: tuple
+    block: turbohtml.Element
+    prose: bool
+    opaque: bool
+    editable: bool
+    retired_by: str | None
+    silenced: bool
+    popover: bool
+    withheld: bool
+    reads_text: bool
+
+
+class _Reader:
     """A version's prose as the anchor pass reads it. `text` is the whole page collapsed
     the way a captured quote is; `owner[i]` is the ids enclosing text[i], outermost
     first, so a match can name the section it fell in and be re-read within it.
@@ -447,9 +458,7 @@ class _PassageParser:
         self.rewrites = rewrites or {}
         self.additions = additions or {}
         self.popovers_open = popovers_open
-        # The collapsed run, one entry per character: a list, since `str +=` on an
-        # attribute copies the whole string and makes a large page's reading quadratic.
-        self.chars = []
+        self.runs = []  # collapsed text, one entry per run that contributes words
         self.owner = []  # per character: the tuple of enclosing ids
         self.spans = {}  # id → [first, end): the characters it holds
         self.fences = set()  # indices a quote may not span
@@ -462,265 +471,183 @@ class _PassageParser:
         # `spoken`). Written for every id the markup carries, since a widget's
         # detail may name one the page holds outside the vocabulary.
         self.enclosing = {}
-        self.bearing = (
-            set()
-        )  # ids still showing something: text under them, or a surviving child
-        self.stack = []  # [{"tag", "key", "id", "added", "ids", "skip", "withheld", "silenced", "popover", "sub", "retired_by", "opaque", "editable", "fenced", "tb", "block"}]
-        self._uid = 0
-        self._block = None  # the block the last character came from
-        self._space = False  # a separator waiting for a character to follow it
-        self._break = False  # whether that separator ends a block
-        self._holder = None  # the key of the node holding the last text written
+        # An id still shows something if it has text or a surviving child.
+        self.bearing = set()
+        self._last: _Context | None = None
+        self._space = False
+        self._break = False
 
-    def _fresh(self) -> int:
-        self._uid += 1
-        return self._uid
-
-    def _write(
-        self,
-        data: str,
-        block: int,
-        ids: tuple,
-        holder: int | None = None,
-        prose: bool = False,
-    ) -> None:
-        """Text into the collapsed run, one space per whitespace run and none leading.
-        Where the text runs on from the last text in its block with no whitespace
-        between, a space goes between them where `holder`, the key of the element or
-        said value's span holding the text, is not the one that held the last text,
-        neither stands in prose (a text block), and no closing mark follows or opening
-        one precedes the meeting: the runtime's `shownApart`."""
+    def _write(self, data: str, context: _Context) -> None:
+        """Collapse a run. Whitespace and a change of block leave a separator
+        pending until the next word. Adjacent elements outside prose can also
+        show apart without a written space (the runtime's `shownApart`)."""
         if data.strip():
-            self.bearing.update(ids)
-        edge = bool(self.chars) and block == self._block
-        first = True
-        if self.chars and block != self._block:
-            self._space = self._break = True
-        self._block = block
-        start = len(self.chars)
-        for ch in data:
-            if ch in COLLAPSE_CHARS:
-                self._space = bool(self.chars)
-                continue
-            if self._space:
-                if self._break:
-                    self.breaks.add(len(self.chars))
-                self.chars.append(" ")
-                self.owner.append(ids)
-                self._space = self._break = False
-            elif (
-                edge
-                and not prose
-                and holder is not None
-                and holder != self._holder
-                and ch not in CLOSING
-                and self.chars[-1] not in OPENING
-            ):
-                self.chars.append(" ")
-                self.owner.append(ids)
-            if first:
-                self._holder = holder
-                first = False
-            edge = False
-            self.chars.append(ch)
-            self.owner.append(ids)
-        if (end := len(self.chars)) > start:
-            for wid in ids:
-                self.spans.setdefault(wid, [start, end])[1] = end
-
-    def _fence(self) -> None:
-        """Words may stand here that this reading knows nothing about. Recorded as a
-        position rather than written into the text, so `text` stays the page's own words
-        and no quote can be built out of one."""
-        self.fences.add(len(self.chars))
-
-    def _close(self, frame: dict) -> None:
-        """Everything an element's end does, whether it was written or inferred — an
-        omitted </p> inside a widget still ends what the element was saying."""
-        if additions := self.additions.get(frame["id"]):
-            # The owner has just left the stack. Restore it while its declared
-            # generated children pass through the ordinary passage rules, so
-            # ancestry, retirement, text blocks, and widget fences stay shared.
-            self.stack.append(frame)
-            for child in additions:
-                self.handle_starttag(
-                    child["tag"], [("id", child["id"]), ("data-lf-added", "")]
-                )
-                self.handle_data(child["text"])
-                self.handle_endtag(child["tag"])
-            self.stack.pop()
-        if frame["fenced"]:
-            self._fence()
-        # A decided element closing with nothing shown left the page with its decision:
-        # a deletion accepted, an insertion refused. Everything it held is either a
-        # retired slot or silent, so there is nothing on screen for an anchor to reach.
-        if (
-            frame["id"] in self.decided
-            and not frame["skip"]
-            and frame["id"] not in self.bearing
-        ):
-            self.gone[frame["id"]] = self.decided[frame["id"]]
-
-    def handle_starttag(self, tag, attrs):
-        attrs_d = dict(attrs)
-        parent = self.stack[-1] if self.stack else None
-        if tag == "br" and parent and not parent["skip"]:
-            self._write(" ", parent["block"], parent["ids"])
-        # Recorded before the void check, and before anything asks what this element
-        # shows: where an element sits is a fact about the markup, so an image, an
-        # opaque widget and a slot a decision retired each answer it like any other.
-        ids = (parent["ids"] if parent else ()) + (
-            (attrs_d["id"],) if attrs_d.get("id") else ()
-        )
-        if attrs_d.get("id"):
-            self.enclosing[attrs_d["id"]] = ids
-        if tag in VOID_TAGS:
+            self.bearing.update(context.ids)
+        if self._last and context.block is not self._last.block:
+            self._break = True
+        words = collapse(data)
+        if not words:
+            self._space |= bool(data)
             return
+
+        start = len(self.owner)
+        if self._break:
+            self.breaks.add(start)
+        if self._last and (
+            self._break
+            or self._space
+            or data[0] in COLLAPSE_CHARS
+            or (
+                not context.prose
+                and context.node is not self._last.node
+                and words[0] not in CLOSING
+                and self.runs[-1][-1] not in OPENING
+            )
+        ):
+            words = " " + words
+        self.runs.append(words)
+        self.owner.extend([context.ids] * len(words))
+        end = len(self.owner)
+        for wid in context.ids:
+            self.spans.setdefault(wid, [start, end])[1] = end
+        self._last = context
+        self._space = data[-1] in COLLAPSE_CHARS
+        self._break = False
+
+    def visit(self, node, parent: _Context | None = None) -> None:
+        """Read one subtree, including a body's replacement words and any
+        children the user added. The DOM gives each block and text holder its
+        identity for as long as the reader needs it."""
+        if isinstance(node, turbohtml.Text):
+            if parent and parent.reads_text:
+                entry = self.registry.get(parent.node.tag, {})
+                added = "data-lf-added" in parent.node.attrs
+                self._write(shown_words(node.data, entry, added=added), parent)
+            return
+        if not isinstance(node, turbohtml.Element):
+            return
+
+        tag = node.tag
+        attrs = element_attrs(node)
+        wid = attrs.get("id")
+        ids = parent.ids if parent else ()
+        if wid:
+            ids = self.enclosing[wid] = (*ids, wid)
+        if tag in VOID_TAGS:
+            if tag == "br" and parent and parent.reads_text:
+                self._write(" ", parent)
+            # A foreign element sharing a void tag's name can have children.
+            for child in node.children:
+                self.visit(child, parent)
+            return
+
         entry = self.registry.get(tag) or {}
-        # A popover's words stand apart from the words around it, so where they are read
-        # (`popovers_open`) they make a block of their own, and a quote of the words on
-        # either side is one the reading without them holds.
         joins = (
-            tag in JOINS_WORDS_TAGS or bool(entry.get("inline"))
-        ) and "popover" not in attrs_d
-        block = parent["block"] if parent and joins else self._fresh()
-        # An upgrade is opaque unless it keeps its own words (`verbatim`). Descendants
-        # keep their own contracts.
+            tag in JOINS_WORDS_TAGS or entry.get("inline")
+        ) and "popover" not in attrs
         opaque = upgraded(self.registry, tag) and not entry.get("verbatim")
-        editable = bool(parent and parent["editable"])
-        if "contenteditable" in attrs_d:
-            value = (attrs_d["contenteditable"] or "").lower()
+        editable = bool(parent and parent.editable)
+        if "contenteditable" in attrs:
+            value = (attrs["contenteditable"] or "").lower()
             if value in {"", "true", "plaintext-only"}:
                 editable = True
             elif value == "false":
                 editable = False
-        editing_boundary = editable != bool(parent and parent["editable"])
-        # A slot a decision retired: its words left the page with the outcome the
-        # registry names, and everything under it goes too. Looked up by the parent's
-        # own id — the same child-of-suggestion shape as the browser's selector.
-        retired_by = (parent["retired_by"] if parent else None) or (
-            parent["id"]
-            if parent
-            and (retiring := entry.get("retired-when"))
-            and self.decided.get(parent["id"]) == retiring
-            else None
+        fenced = (
+            opaque
+            or bool(parent and parent.opaque)
+            or editable != bool(parent and parent.editable)
         )
-        # A wall this element raises itself: its words are off the user's page, whatever
-        # holds it. Named apart from the inherited half below because the two answer
-        # different questions — an element under a withheld data body is still showing
-        # its words, and one under a retired slot is not.
-        own_wall = bool(
-            retired_by
-            or tag in UNQUOTABLE_TAGS
-            or "lf-ui" in (attrs_d.get("class") or "").split()
-        )
-        # Silenced from above: the element shows nothing of its own, so a rewrite of
-        # its body has nothing to stand in for — an edited draft inside a slot the
-        # user accepted away left the page with the slot.
+        if fenced:
+            self.fences.add(len(self.owner))
+
+        parent_id = parent.wid if parent else None
+        retired_by = parent.retired_by if parent else None
+        if (
+            not retired_by
+            and (outcome := entry.get("retired-when"))
+            and self.decided.get(parent_id) == outcome
+        ):
+            retired_by = parent_id
+        if retired_by and wid:
+            self.retired[wid] = retired_by
+
+        # A retired or hidden subtree shows nothing. A closed popover, by
+        # contrast, still keeps its owner on the page. A data body's notation
+        # is withheld but its direct prose members show their own words.
         silenced = bool(
-            (
-                parent
-                and (
-                    parent["silenced"] or (parent["skip"] and parent["sub"] is not None)
-                )
-            )
-            or own_wall
+            (parent and parent.silenced)
+            or retired_by
+            or tag in UNQUOTABLE_TAGS
+            or "lf-ui" in (attrs.get("class") or "").split()
         )
-        # A popover's words, such as a gloss's explanation, stand apart from the words
-        # around them until the reader opens it, so the page says none of them
-        # (readings/passages.js, `says`) and a quote runs across it. It is still on the
-        # page, which a silenced element is not: its ids keep their place and it keeps
-        # the element holding it showing.
-        popover = bool(parent and parent["popover"]) or (
-            "popover" in attrs_d and not self.popovers_open
+        if parent and not silenced:
+            self.bearing.add(parent_id)
+        popover = bool(parent and parent.popover) or (
+            "popover" in attrs and not self.popovers_open
         )
-        # Data notation is withheld, but a declared prose member is authored text
-        # the widget preserves independently of that notation. Only a direct member
-        # reopens that reading; nesting a member tag in source does not.
-        prose_member = bool(
+        member = (
             parent
-            and parent["tag"] in entry.get("owners", ())
+            and parent.node.tag in entry.get("owners", ())
             and entry.get("content") == "markup"
         )
         withheld = bool(
-            (parent and parent["withheld"] and not prose_member)
+            (parent and parent.withheld and not member)
             or (opaque and body_is_data(entry))
         )
-        # A surviving child keeps its parent on the page even where it holds no text —
-        # a kept slot whose only content is an image. The text case marks every
-        # enclosing id in _write.
-        if parent and not silenced:
-            self.bearing.add(parent["id"])
-        # A body the user rewrote. `rewritten_bodies` already resolved the verb
-        # through this element's `verbs`, so an id in the dict is the whole test:
-        # the fold decides, this pass only applies.
-        sub = (
-            self.rewrites.get(attrs_d.get("id"))
-            if not silenced and not popover
-            else None
+        sub = self.rewrites.get(wid) if not silenced and not popover else None
+        context = _Context(
+            node=node,
+            wid=wid,
+            ids=ids,
+            block=parent.block if parent and joins else node,
+            prose=tag in TEXT_BLOCK_TAGS or bool(parent and parent.prose),
+            opaque=opaque,
+            editable=editable,
+            retired_by=retired_by,
+            silenced=silenced,
+            popover=popover,
+            withheld=withheld,
+            # A rewrite supplies the body's own text. Its descendants still
+            # inherit the boundary around data notation.
+            reads_text=sub is not None or not (silenced or popover or withheld),
         )
-        frame = {
-            "tag": tag,
-            # The element's identity for this whole reading, which `_write` compares
-            # long after the element closed: a parser frame dies with its element,
-            # and Python reuses a dead object's `id()`.
-            "key": self._fresh(),
-            "id": attrs_d.get("id"),
-            "added": "data-lf-added" in attrs_d,
-            "ids": ids,
-            "skip": silenced or popover or sub is not None or withheld,
-            "withheld": withheld,
-            "silenced": silenced,
-            "popover": popover,
-            "sub": sub,
-            "retired_by": retired_by,
-            "opaque": opaque,
-            "editable": editable,
-            "fenced": opaque or bool(parent and parent["opaque"]) or editing_boundary,
-            # Whether its words are prose: it or an element around it is a text block.
-            "tb": tag in TEXT_BLOCK_TAGS or bool(parent and parent["tb"]),
-            # The element its words are read in, as the runtime's walk carries it
-            # (`enter`, `words`): fresh for every element whose words stand apart, a
-            # text block among them, its parent's for one that joins them
-            # (`JOINS_WORDS_TAGS`), so `a<em>b</em>c` reads as one run under a <div> as
-            # under a <p>, `<div>a</div><div>b</div>` as two, and a <button>'s label
-            # apart from the words beside it.
-            "block": block,
-        }
-        if frame["fenced"]:
-            self._fence()
-        if retired_by and frame["id"]:
-            self.retired[frame["id"]] = retired_by
-        self.stack.append(frame)
+
+        markdown = entry.get("content") == "markdown"
         if sub is not None:
-            # The body's own write path, so the words beside the element's edge meet
-            # as the screen shows them — no fence, nothing withheld.
-            _verb, their_text = sub
-            if entry.get("content") == "markdown":
-                frame["skip"] = False
-                feed_markdown(self, their_text)
-                frame["skip"] = True
+            _verb, words = sub
+            if markdown:
+                for child in _rendered(markdown_markup(words)).children:
+                    self.visit(child, context)
             else:
-                self._write(
-                    their_text, frame["block"], frame["ids"], frame["key"], frame["tb"]
-                )
+                self._write(words, context)
+            # The original subtree still contributes ids and fences.
+            context = context._replace(silenced=True, reads_text=False)
 
-    def handle_data(self, data):
-        frame = self.stack[-1] if self.stack else None
-        if not frame:
-            return
-        data = shown_words(
-            data, self.registry.get(frame["tag"], {}), added=frame["added"]
+        # A layer change can leave a Markdown body without a pre. The
+        # browser leaves its original markup in place in that case.
+        body = pre_body(node) if markdown else None
+        children = (
+            _rendered(markdown_markup(body)).children
+            if body is not None
+            else node.children
         )
-        if not frame["skip"]:
-            self._write(data, frame["block"], frame["ids"], frame["key"], frame["tb"])
+        for child in children:
+            self.visit(child, context)
+        for added in self.additions.get(wid, ()):
+            self.visit(
+                turbohtml.E(
+                    added["tag"],
+                    {"id": added["id"], "data-lf-added": ""},
+                    added["text"],
+                ),
+                context,
+            )
 
-    def handle_endtag(self, tag):
-        # Every caller walks a parsed tree or replays a declared child, so ends arrive
-        # balanced and this one closes the innermost open element.
-        if tag in VOID_TAGS:
-            return
-        self._close(self.stack.pop())
+        if fenced:
+            self.fences.add(len(self.owner))
+        if wid in self.decided and context.reads_text and wid not in self.bearing:
+            self.gone[wid] = self.decided[wid]
 
 
 class Passages(NamedTuple):
@@ -739,33 +666,6 @@ class Passages(NamedTuple):
     spans: dict
 
 
-def _walk(parser: "_PassageParser", node) -> None:
-    """Hand one parsed node and its subtree to the passage reader, in document order:
-    a Markdown-bodied element reads its body as rendered Markdown. One without a
-    `<pre>` reads as written, as the browser's Markdown paint leaves it
-    (records/page-markdown.ts): markup admitted before a layer change gave its tag a
-    Markdown body, such as a logged message, can lack one."""
-    if isinstance(node, turbohtml.Text):
-        parser.handle_data(node.data)
-        return
-    if not isinstance(node, turbohtml.Element):
-        return
-    parser.handle_starttag(
-        node.tag,
-        [
-            (name, " ".join(value) if isinstance(value, list) else value)
-            for name, value in node.attrs.items()
-        ],
-    )
-    markdown = parser.registry.get(node.tag, {}).get("content") == "markdown"
-    if markdown and (body := pre_body(node)) is not None:
-        feed_markdown(parser, body)
-    else:
-        for child in node.children:
-            _walk(parser, child)
-    parser.handle_endtag(node.tag)
-
-
 def page_passages(
     document: SourceDocument,
     registry=None,
@@ -775,18 +675,18 @@ def page_passages(
     *,
     popovers_open=False,
 ) -> Passages:
-    parser = _PassageParser(registry, decided, rewrites, additions, popovers_open)
+    reader = _Reader(registry, decided, rewrites, additions, popovers_open)
     for child in document.tree.children:
-        _walk(parser, child)
+        reader.visit(child)
     return Passages(
-        "".join(parser.chars),
-        parser.owner,
-        parser.fences,
-        parser.retired,
-        parser.gone,
-        parser.enclosing,
-        parser.breaks,
-        {wid: (lo, hi) for wid, (lo, hi) in parser.spans.items()},
+        "".join(reader.runs),
+        reader.owner,
+        reader.fences,
+        reader.retired,
+        reader.gone,
+        reader.enclosing,
+        reader.breaks,
+        {wid: (lo, hi) for wid, (lo, hi) in reader.spans.items()},
     )
 
 
@@ -906,7 +806,7 @@ def enclosing_ids(document: SourceDocument) -> dict:
     vocabulary loaded.
 
     The same answer `spoken` gives against the real layer: the walk records where
-    an element sits off the tag stack, before anything asks the registry what it
+    an element sits in the tree before it asks the registry what the element
     shows. Words are the other half and the vocabulary's word entirely, so this
     is the reading for a caller that may not raise on the registry gate — it can
     have where an element sits, and must not ask what it says.

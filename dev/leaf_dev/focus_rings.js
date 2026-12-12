@@ -514,6 +514,9 @@
         if (!orderedAt(x, y)) continue;
         for (const over of document.elementsFromPoint(x, y)) {
           if (over === el || holds(over, el)) break;
+          // The box the kit places a tooltip in reaches its control, so the pointer can
+          // cross onto the face inside it, and paints nothing itself.
+          if (over.matches(".lf-preview")) continue;
           if (holds(el, over)) {
             if (!lifted(over)) break;
             if (!paints(over, x, y)) continue;
@@ -719,16 +722,14 @@
           ),
         );
         const end = radius + grow + w + 1;
-        // A focus preview stands clear of its control and of what the user could work
-        // next, and may cover the rest of the page (annotations/preview.js), such as the
-        // question around the control, so only the focused control's own ring is read
-        // under it. One that lets the pointer through (`data-lf-covers`) may stand over
-        // its control too, as a chart's point's words do past the chart's edge, so no
-        // ring is read under it.
-        const preview = document.getElementById("lf-preview");
+        // A focused control's tooltip stands clear of the control and may cover the rest of
+        // the page (browser/runtime/lib/tooltip.ts), such as the question around it, so
+        // only the focused control's own ring is read under it. One its drawer placed at a
+        // part of a drawing (`data-lf-placed`) may stand over the control itself, as a
+        // chart's point's words do past the chart's edge, so no ring is read under it.
+        const preview = document.querySelector(".lf-preview");
         const previewed =
-          (!own || preview?.hasAttribute("data-lf-covers")) &&
-          preview?.matches(":popover-open")
+          preview && (!own || preview.hasAttribute("data-lf-placed"))
             ? preview.getBoundingClientRect()
             : null;
         const inside = (r, x, y) =>

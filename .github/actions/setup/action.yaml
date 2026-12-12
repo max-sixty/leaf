@@ -33,11 +33,16 @@ runs:
     # faster than the regional mirrors. Playwright runs as root here, so it calls
     # apt-get without sudo and timeout's signal reaches apt-get. `-B` keeps root
     # from writing bytecode into the checkout's environment.
+    #
+    # The packages come from Ubuntu's archive alone, so the step first drops
+    # every other apt source the image adds (packages.microsoft.com among them):
+    # an update that can't fetch one of them fails on every mirror alike.
     - name: Install the browsers' system packages
       if: runner.os == 'Linux'
       shell: bash
       run: |
         uv sync --frozen
+        sudo find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
         mapfile -t others < <(cut -f1 /etc/apt/apt-mirrors.txt | grep -vx https://archive.ubuntu.com/ubuntu/)
         mirrors=(https://archive.ubuntu.com/ubuntu/ "${others[@]}")
         for _ in "${mirrors[@]}"; do

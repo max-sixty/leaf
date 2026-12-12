@@ -4,7 +4,6 @@ of the package selection it kept (`revision_artifact.revision_vocabulary`), or t
 candidate's, the page's own declarations over the layer its record selects
 (`read_page_registry`)."""
 
-from collections.abc import Collection
 from pathlib import Path
 
 from leaf.base.files import file_stamp, latest_revision
@@ -12,8 +11,12 @@ from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
 from leaf.base.schema import LAYER_FILE
 from leaf.source.layer import layer_vocabulary, layer_widgets, selected_vocabulary
-from leaf.source.registry.contract import read_registry_declarations
-from leaf.source.registry.page import compose_page_registry
+from leaf.source.registry.contract import (
+    MODULES,
+    read_registry_declarations,
+    registry_error,
+)
+from leaf.source.registry.page import PAGE_WIDGETS, compose_page_registry
 from leaf.source.registry.storage import layer_record
 from leaf.source.revision_artifact import read_revision
 
@@ -31,7 +34,7 @@ def load_registry(page_dir: Path):
 
 
 def read_page_registry(page_dir: Path):
-    """Read the mutable candidate's vocabulary and widget provenance.
+    """Read the mutable candidate's vocabulary and page declarations.
 
     Revision capture uses ``compose_page_registry`` directly with its captured
     declarations and file inventory. This filesystem reading is for callers
@@ -45,8 +48,9 @@ def read_page_registry(page_dir: Path):
     """
     page_dir = page_dir.absolute()
     widgets = tuple(
-        (path, file_stamp(page_dir / path))
-        for path in widget_paths(page_dir, "page/widgets")
+        (path.relative_to(page_dir).as_posix(), file_stamp(path))
+        for path in sorted(page_dir.glob(PAGE_WIDGETS))
+        if path.is_file()
     )
     active = latest_revision(page_dir)
     stamp = file_stamp(page_dir / LAYER_FILE)
@@ -56,56 +60,34 @@ def read_page_registry(page_dir: Path):
     # The key and the composition read one resolution of the selection
     # (`layer.selected_vocabulary`).
     layer = selected_vocabulary(record, page_dir)
+    source = page_dir / "page" / "registry.json"
     key = (
         stamp,
         layer,
-        file_stamp(page_dir / "page" / "registry.json"),
+        file_stamp(source),
         widgets,
         active,
     )
 
     def compose():
-        return compose_candidate(
-            page_dir,
+        declarations = read_registry_declarations(source) or {}
+        origin = source if declarations else page_dir / LAYER_FILE
+        paths = {path for path, _ in widgets}
+        candidate = compose_page_registry(
             layer_vocabulary(record, layer),
-            [*layer_widgets(layer), *(path for path, _ in widgets)],
+            declarations,
+            [*layer_widgets(layer), *paths],
+            source=origin,
             validated=read_revision(page_dir, active).inputs if active else None,
         )
+        # Only a candidate can be corrected. A file added during capture may
+        # stand in a stored revision without a declaration to load it.
+        unnamed = paths.difference(candidate.registry[MODULES].values())
+        if unnamed:
+            raise registry_error("unnamed-module", origin, modules=sorted(unnamed))
+        return candidate
 
     return memo(page_dir, _Candidate).get(key, compose)
-
-
-def widget_paths(page_dir: Path, directory: str) -> list[str]:
-    """The widget modules under one of a page's directories, page-root-relative."""
-    return sorted(
-        path.relative_to(page_dir).as_posix()
-        for path in (page_dir / directory).glob("lf-*.js")
-        if path.is_file()
-    )
-
-
-def compose_candidate(
-    page_dir: Path,
-    layer: dict,
-    widgets: Collection[str],
-    *,
-    validated: tuple[dict, dict] | None = None,
-):
-    """The candidate's vocabulary: the page's own declarations over `layer`.
-
-    `widgets` are the page-root-relative widget files the candidate can load, the
-    layer's `widgets/` and the page's own `page/widgets/`. ``validated`` is the
-    layer and declarations of a composition already validated, which a composition
-    of the same two is not validated against again."""
-    source = page_dir / "page" / "registry.json"
-    declarations = read_registry_declarations(source) or {}
-    return compose_page_registry(
-        layer,
-        declarations,
-        widgets,
-        source=source if declarations else page_dir / LAYER_FILE,
-        validated=validated,
-    )
 
 
 def page_vocabulary(page_dir: Path, revision: int | None) -> dict | None:

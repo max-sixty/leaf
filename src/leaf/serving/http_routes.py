@@ -36,6 +36,7 @@ from leaf.serving.http_assets import (
     scope_page_urls,
     serve_file_beside,
 )
+from leaf.serving.http_security import parse_posted_json, parse_uploaded_media
 from leaf.serving.media import MediaUploadError, store_uploaded_media
 from leaf.serving.revision_delivery import DeliveryAddress, deliver_resource
 from leaf.serving.samples import Samples
@@ -105,15 +106,21 @@ class PostRoute:
     """One POST route: the gates it passes in order, then the handler that answers.
 
     A gate returns the refusal that answers the request, or None to pass it on; the
-    handler takes what the route's path pattern captured. `body` names how the
-    request is read before the first gate: an uploaded image's bytes (`media`) or
-    one bounded JSON object. A route with `events` refuses and faults in the event
-    door's shape, which names the attempt (`event_endpoint`)."""
+    handler takes what the route's path pattern captured. `decode` reads the
+    request as an uploaded image or a JSON object before the first gate.
+    A route with `events` refuses and faults in the event door's shape, which
+    names the attempt (`event_endpoint`)."""
 
     handler: Callable[..., Response]
     gates: tuple[Callable[[RouteEndpoint], Response | None], ...] = ()
-    body: str = "json"
+    decode: Callable[[bytes | None], tuple[Any, str | None]] = parse_posted_json
     events: bool = False
+
+    def answer(self, endpoint: RouteEndpoint, arguments: dict[str, str]) -> Response:
+        for gate in self.gates:
+            if (refusal := gate(endpoint)) is not None:
+                return refusal
+        return self.handler(endpoint, **arguments)
 
 
 def _query_int(raw: str, name: str, minimum: int) -> int:
@@ -396,31 +403,6 @@ def handle_get(endpoint: RouteEndpoint) -> Response:
     return endpoint.json({"error": "not found"}, 404)
 
 
-def match_post_route(
-    routes: Mapping[str, PostRoute], path: str
-) -> tuple[PostRoute, dict[str, str]] | None:
-    """The route `path` names, with the arguments its pattern captured, or None."""
-    for pattern, route in routes.items():
-        if match := re.fullmatch(pattern, path):
-            return route, match.groupdict()
-    return None
-
-
-def handle_post(
-    endpoint: RouteEndpoint,
-    selected: tuple[PostRoute, dict[str, str]] | None,
-) -> Response:
-    """Answer a POST through the route its path selected: each of the route's
-    gates in order, the first refusal answering, then its handler."""
-    if selected is None:
-        return endpoint.not_found()
-    route, arguments = selected
-    for gate in route.gates:
-        if (refusal := gate(endpoint)) is not None:
-            return refusal
-    return route.handler(endpoint, **arguments)
-
-
 def writable_gate(endpoint: RouteEndpoint) -> Response | None:
     if not endpoint.source.writable:
         return endpoint.refuse("the preview server is read-only", 403)
@@ -658,7 +640,7 @@ POST_ROUTES: Mapping[str, PostRoute] = {
     "/api/media": PostRoute(
         store_media,
         (writable_gate, layer_gate, body_gate),
-        body="media",
+        decode=parse_uploaded_media,
     ),
     "/api/event": PostRoute(
         accept_event_route,

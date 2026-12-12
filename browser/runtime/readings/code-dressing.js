@@ -7,9 +7,16 @@
    lifetimes"), such as a draft's repaint of its body. The lines are boxed first, so the
    tokens land in their lines. Syntax highlighting paints only connected blocks
    (syntax.js), so dress markup once it stands in the page. */
-import { PendingTaskEvent } from "../lib/pending-task.js";
+import {
+  Component,
+  Context,
+  Effect,
+  FiberHandle,
+
+  Stream,
+} from "/vendor/effect-ui.js";
 import { boxLines } from "./code-lines.js";
-import { highlightBlocks } from "./syntax.js";
+import { clearHighlights, highlightBlocks } from "./syntax.js";
 import { typesetFormulas } from "./formulas.js";
 
 export const dressCode = (root                                       ) => {
@@ -17,7 +24,33 @@ export const dressCode = (root                                       ) => {
   return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(() => {});
 };
 
-/** Dispatch `dressCode` completion as a `pending-task` for the Mount's owner element. */
-export const dressBlock = (element         ) => {
-  element.dispatchEvent(new PendingTaskEvent(dressCode(element)));
-};
+/** Runs work that finishes what a draw placed, holding the page's presentation and its
+ *  rendering until the work ends: the presentation of the widget whose seat stands
+ *  nearest in the tree that drew it, or the page's where none does
+ *  (host/presentation-claims.ts). */
+export class FinishDrawing extends Context.Service
+
+
+ ()("leaf/FinishDrawing") {}
+
+/** The body of a Mount that dresses `element` each time a draw changes its markup, after
+ *  `place` has put the new markup there. A later draw's dressing takes the place of one
+ *  still under way. */
+export const dressEach =       (
+  element         ,
+  changes                     ,
+  place                       = () => {},
+)                                                                    =>
+  Effect.gen(function* () {
+    const finish = yield* FinishDrawing;
+    const dressing = yield* FiberHandle.make();
+    yield* Effect.addFinalizer(() => Effect.sync(() => clearHighlights(element)));
+    yield* Stream.runForEach(changes, (args) => {
+      place(args);
+      return FiberHandle.run(
+        dressing,
+        finish(Effect.promise(() => dressCode(element))),
+      );
+    });
+    return Component.noop;
+  });

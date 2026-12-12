@@ -1,7 +1,7 @@
 /* Compiled from effect-root.ts by build/typescript.mjs; edit that file. */ /* The mount every Effect UI view Leaf draws stands on: the document's root
    (`document-root.ts`), which draws the body and chrome, and any chrome root
-   `mountChrome` mounts into a node the runtime made, as the Page Map mounts into its
-   dialog (panel/page-map-dialog.ts). A view of the chrome is `mountChrome`'s, driven by a props
+   `mountChrome` mounts into a node the runtime made, as the floating panel mounts into
+   its home (panel/floating-panel.ts). A view of the chrome is `mountChrome`'s, driven by a props
    atom (`Atom.Atom<Props>`): it runs `mountRoot` for a view whose runtime requirements
    live in the shared document context (`AtomRegistry` plus any entry-supplied document
    layers such as `Seat`), under a scope of its own, and reports a root that
@@ -13,7 +13,7 @@
    (`host/widget-seat.ts`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container` (an empty chrome container or `<html>` for the
+   `component` into `container` (an empty chrome container or `<body>` for the
    document root, paired with `head: false`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
@@ -101,8 +101,9 @@ const leafHost = Layer.succeed(Html.Host, {
     scrollIntoView(element, { behavior, block }),
 });
 
-/** Preserve an Effect UI DevTools overlay iframe across initial `document.body` replacement
- *  by moving it directly under `<html>` when `devToolsLayer` builds. */
+/** Keep the Effect UI DevTools overlay iframe outside `<body>`, the document root's
+ *  container, by moving it directly under `<html>` when `devToolsLayer` builds: a pause
+ *  hides the container (`display: none`) and would hide the overlay that resumes it. */
 export const withDevToolsFrame =    (
   doc          ,
   layer                                                  ,

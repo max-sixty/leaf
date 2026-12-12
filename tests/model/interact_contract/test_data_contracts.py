@@ -5,7 +5,6 @@ import json
 from copy import deepcopy
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     ROOT,
@@ -16,6 +15,7 @@ from interact_support import (
     declare_data_input,
     element_declaration,
     found,
+    leaf,
     package_findings,
     package_path,
     published,
@@ -26,7 +26,6 @@ from interact_support import (
 from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
 from leaf.base.findings import Finding, Rejected
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages.page import page_instructions
 from leaf.records import page_data as page_data_model
@@ -307,7 +306,7 @@ def test_revendoring_keeps_a_new_binding_before_its_first_revision(page_dir):
     page_data_model.cmd_data_set(page_dir, "report", "New report.")
     assert files_model.list_revisions(page_dir) == revisions
 
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    result = leaf("page", "init", page_dir)
 
     assert result.exit_code == 0, result.output
     assert data_model.read_contracts(page_dir)["report"] == "text-document"
@@ -334,7 +333,7 @@ def test_revendoring_an_unreadable_edit_does_not_require_historical_bindings(pag
     revisions = files_model.list_revisions(page_dir)
     source.write_bytes(b"\xff")
 
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    result = leaf("page", "init", page_dir)
 
     assert result.exit_code == 0, result.output
     assert data_model.read_contracts(page_dir)["report"] == "text-document"
@@ -430,7 +429,7 @@ def test_page_owned_data_contracts_can_change_after_publication(page_dir, change
         # Rows the new key tells apart and the old one doesn't.
         value["files"].append({"key": "app.py", "patch": "next", "body": "more"})
     page_data_model.cmd_data_set(page_dir, "files", value)
-    revendored = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    revendored = leaf("page", "init", page_dir)
     assert revendored.exit_code == 0, revendored.output
     current = vocabulary_model.require_registry(page_dir)
     assert data_model.read_data(page_dir, current)["sources"]["files"]["value"] == value

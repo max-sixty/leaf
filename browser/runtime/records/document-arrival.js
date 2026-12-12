@@ -101,16 +101,13 @@ export function readNavigationKind()                 {
   return normalizeNavigationKind(activationType, performanceType);
 }
 
-/** Admit a reload handoff only when it targets a revision no newer than this document.
- * A handoff from a document whose runtime never started names no revision (`undefined`)
- * and carries only the controls the user changed there. */
+/** Admit a reload handoff only when it targets a revision no newer than this document. */
 export function acceptHandoff                                  (
   handoff                      ,
   currentRevision               ,
 )           {
   if (!handoff || currentRevision === null) return null;
   const at = handoff.revision;
-  if (at === undefined) return handoff;
   return typeof at === "number" && Number.isInteger(at) && at <= currentRevision
     ? handoff
     : null;

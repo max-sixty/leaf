@@ -4,7 +4,6 @@ import { Context } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { createAnchorTravel } from "../features/anchor-travel.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
-import type { createDataProjection } from "../records/projection/data.js";
 import type { CreateComment, createThreadActions } from "../records/thread/actions.js";
 import type {
   PresentationSpec,
@@ -13,11 +12,11 @@ import type {
 import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { ThreadCollection } from "../records/thread/state.js";
 import type { ThreadRegion } from "../records/thread/placement.js";
+import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Anchor } from "../../types/domain.js";
 
 type ThreadActionMethods = ReturnType<typeof createThreadActions>;
 type DispatchMethods = ReturnType<typeof createCommandDispatch>;
-type ProjectionMethods = ReturnType<typeof createDataProjection>;
 
 export type ActiveComposition = Readonly<{
   anchor: Anchor;
@@ -46,7 +45,9 @@ export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
     readThreads: ReadThreads;
-    composeThread: (owner: Element, datum?: string) => boolean;
+    /** Open the comment box on the widget `caller`, or on the datum it draws for
+     *  `datum`; false where that isn't drawn. */
+    composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
     registerThreadSeat: (
       owner: Element,
       seat: { outlet: Element; datum: string | null; hold: string | null },
@@ -75,24 +76,13 @@ export class PageNavigation extends Context.Service<
     navigateToDatum: ReturnType<typeof createAnchorTravel>["navigateToDatum"];
     openObligation: (
       id: string,
-      from?: Element | null,
+      caller: WidgetIdentity,
     ) => Promise<boolean | undefined> | ReturnType<ThreadActionMethods["open"]>;
-    // The walk within the element the address `within` names, read from `from` (or the page
-    // when omitted) as `elementById` reads it; an address that names nothing walks nowhere.
-    nextObligation: (options: {
-      within: string;
-      from?: Element | null;
-    }) => Promise<boolean>;
+    // The walk within the element the address `within` names, read from where `caller`
+    // is drawn as `elementById` reads it; an address that names nothing walks nowhere.
+    nextObligation: (within: string, caller: WidgetIdentity) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
-
-export class WidgetProjection extends Context.Service<
-  WidgetProjection,
-  Readonly<{
-    projectMarked: ProjectionMethods["projectMarked"];
-    invalidateDom: () => Promise<void>;
-  }>
->()("leaf/WidgetProjection") {}
 
 export class MarginLayout extends Context.Service<MarginLayout, () => void>()(
   "leaf/MarginLayout",

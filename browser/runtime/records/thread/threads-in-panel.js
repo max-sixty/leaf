@@ -29,11 +29,11 @@ import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 const inPanel = createStateAtom(false);
 
 export const threadsInPanel = (get          ) => get(inPanel.atom);
-// Whether a press choosing `on` would change the choice now, as its preview says.
+// Whether a press choosing `on` would change the choice now, as its tooltip says.
 export const wouldChoose = (on         ) => on !== inPanel.peek() && windowHoldsCard();
 
 // What each choice leaves holding, as its notice says it. The press that makes the
-// choice previews the same words with "from now on".
+// choice says the same words in its tooltip with "from now on".
 export const IN_PANEL = "Threads open in the panel";
 export const BESIDE_PASSAGES = "Threads open beside their passages";
 

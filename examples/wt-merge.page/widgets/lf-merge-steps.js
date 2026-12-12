@@ -4,20 +4,16 @@
 // via `drawSource`, stamping step state, active marker, and caption slot directly.
 
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawSource,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
-const State = Schema.Literals(["run", "skip", "fail", "unreached"]);
-const Tone = Schema.Literals(["ink", "ok", "bad"]);
-const Frame = Schema.optional(
-  Schema.NullOr(
-    Schema.Struct({
-      chapter: Schema.String,
-      caption: Schema.String,
-      captionTone: Tone,
-      status: Schema.Record(Schema.String, State),
-    }),
-  ),
-);
+// The reading of a frame of the walk: its chapter, its caption and the caption's tone
+// (`ink`, `ok` or `bad`), and each step's state (`run`, `skip`, `fail` or `unreached`).
+const Frame = Schema.optional(InputReading());
 
 // Clicking anywhere on a step row outside its button activates the row's seek button.
 const ClickStepRow = Mount.make("ClickMergeStepRow", {}, (list) =>
@@ -112,7 +108,7 @@ const MergeSteps = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    const frame = h.props.frame ?? null;
+    const frame = h.props.frame?.value ?? null;
     return h.div
       .attr("data-lf-authored", "")
       .style({ display: "contents" })

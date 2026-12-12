@@ -62,6 +62,16 @@ type EmptiedNews = {
 };
 /** A publication as `leaf.source.data.read_source` serves it, before widget delivery. */
 export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string];
+/** Where a widget input's value came from: the page source, the revision of it that
+ *  was read, and `value`, which names the value the reading holds (lib/digest.js). Each
+ *  reading carries one beside its value (runtime/host/data.js, `InputReading`), and a
+ *  widget draws it on each datum it draws from the value (`datumMarks`,
+ *  runtime/records/projection/data.js). */
+export type DataOrigin = {
+  readonly source: string;
+  readonly revision: string;
+  readonly value: string;
+};
 /** A workflow as the application state publishes it, local sends included before the
  * server can classify them: a `local` send waits on the agent, or is handed back where
  * the server refused it, and a widget move has no coordinate the server has read. A send

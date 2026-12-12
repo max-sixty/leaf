@@ -13,6 +13,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { inputs } from "../base/inputs.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
@@ -53,8 +54,6 @@ class InteractionPostError extends Schema.TaggedError<
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
-/** Fields seen as password fields, whatever their type now. */
-const secretFields = new WeakSet();
 const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/user-view", "/api/pages"]);
 
 const timestamp = () => new Date().toISOString();
@@ -194,9 +193,7 @@ function describe(
   // A password field's characters stay out, whatever else the trace keeps, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
-  if (target instanceof window.HTMLInputElement && target.type === "password")
-    secretFields.add(target);
-  if (target instanceof window.HTMLInputElement && secretFields.has(target))
+  if (inputs.secret(target))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;

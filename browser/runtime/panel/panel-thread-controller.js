@@ -533,7 +533,7 @@ export function createPanelThreadController({
   }
 
   // A thread's Show on page. On a window wide enough for cards it chooses them for the
-  // threads after this one too, which its preview says, offering this thread's Open in
+  // threads after this one too, which its tooltip says, offering this thread's Open in
   // panel back, and the route then opens this one in its card; on a narrower one it
   // leaves the choice as it stood.
   function showOnPage(key        ) {

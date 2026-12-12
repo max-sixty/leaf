@@ -15,7 +15,6 @@ from render_harness import (
     any_owner_entry,
     clocked,
     cursor_at,
-    dwelt,
     expect_design_mode,
     leaf_page,
     open_page,
@@ -146,8 +145,9 @@ def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
     """A press means one thing. A press on an option card's marked words picks the
     option and one on a gloss's pins its card, so neither opens the thread on those
     words, whose reply box would take the user's focus (annotations/composing/surface.js,
-    the page's click). A gloss in a label leaves the press to the label, which ticks its
-    box. A press on marked words outside any control still opens their thread."""
+    the page's click). A gloss in a label takes the press itself, as a link there would,
+    and leaves the box as it was; the label's other words still tick it. A press on
+    marked words outside any control still opens their thread."""
     source = leaf_page(
         "Commented question",
         '<lf-group id="cache-q" label="Which cache should the importer use?">'
@@ -195,10 +195,13 @@ def test_a_press_a_widget_takes_opens_no_thread_marked_over_it(browser, serve):
         "aria-checked", "true"
     )
     page.locator("#wal").click()
-    expect(page.locator("#wal-on")).to_be_checked()
     expect(page.locator("#wal [aria-expanded]")).to_have_attribute(
-        "aria-expanded", "false"
+        "aria-expanded", "true"
     )
+    expect(page.locator("#wal-on")).not_to_be_checked()
+    wal_label = page.locator("label:has(#wal-on)")
+    wal_label.click(position={"x": 30, "y": wal_label.bounding_box()["height"] / 2})
+    expect(page.locator("#wal-on")).to_be_checked()
     page.locator("#durable").click()
     expect(page.locator("#durable [aria-expanded]")).to_have_attribute(
         "aria-expanded", "true"
@@ -864,9 +867,7 @@ def test_a_thread_s_head_names_the_headings_over_its_words(browser, serve):
     head = open_from_threads(page, on_heading).locator(".lf-thread-quote-head")
     expect(head.locator(".lf-quote-label")).to_have_text("§ heading · Rollout")
     expect(head).not_to_have_attribute("title", re.compile(".*"))
-    head.locator(".lf-quote-label").hover()
-    dwelt(page)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text("Release plan")
+    expect(head.locator(".lf-quote-label")).to_have_attribute("title", "Release plan")
 
 
 @pytest.mark.parametrize("quoted", [True, False], ids=["short-quote", "whole-section"])
@@ -914,46 +915,58 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     """Subject identity survives a rewrite; neither its label nor location is the quote."""
     old = "The original requirement keeps a human review before release. " * 12
     module = """
-import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-import { keeps, keepsText } from '/runtime/lib/keeps.js';
+import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
-const MountQuoteSubject = Mount.make(
-  'test/QuoteSubject',
-  { args: { words: Schema.String } },
-  (node, initial) =>
-    Effect.sync(() => {
-      const host = node.closest('lf-quote-subject');
-      if (!host) return Component.noop;
-      const p = document.createElement('p');
-      p.setAttribute('data-lf-datum', 'plan');
-      p.setAttribute('data-lf-identity', 'plan');
-      node.replaceChildren(p);
-      host.show = (label, words) => {
-        host.label = label;
-        host.words = words;
-        keeps(p, 'data-lf-datum-label', label);
-        keepsText(p, words);
-        host.dispatchEvent(new CustomEvent('drawn', { detail: { value: words } }));
-      };
-      window.quoteSubject = host;
-      host.show('Old plan', initial.words);
-      return Component.noop;
-    }),
+const Message = UiSchema.TaggedEnum({
+  Show: { label: Schema.String, words: Schema.String },
+});
+
+// `show(label, words)` on the element draws the subject anew under the same identity.
+const AttachShow = Mount.makeStream('test/QuoteSubjectShow', {}, (node) =>
+  Stream.callback((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const host = node.closest('lf-quote-subject');
+        if (host) {
+          host.show = (label, words) =>
+            Queue.offerUnsafe(queue, Message.Show({ label, words }));
+          window.quoteSubject = host;
+        }
+        return host;
+      }),
+      (host) =>
+        Effect.sync(() => {
+          if (host) delete host.show;
+        }),
+    ),
+  ),
 );
 
 const QuoteSubject = Html.component({
   name: 'QuoteSubject',
   props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ label: Schema.String, words: Schema.String }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
+  init: ($) => ({ label: 'Old plan', words: $.props.attrs?.['data-words'] ?? '' }),
+  update: {
+    Show: ($, { label, words }) => $.evolve({ label, words }),
+  },
+  view: (h, model) =>
     h.div
       .style({ display: 'contents' })
-      .onMount(MountQuoteSubject({ words: h.props.attrs?.['data-words'] ?? '' })),
+      .onMount(AttachShow())
+      .children(
+        h.p
+          .attrs(
+            datumMarks('plan', null, {
+              identity: 'plan',
+              label: model.label,
+            }),
+          )
+          .children(model.words),
+      ),
 });
 
 export default defineWidget('lf-quote-subject', QuoteSubject);

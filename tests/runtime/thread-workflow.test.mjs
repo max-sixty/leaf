@@ -5,7 +5,10 @@ import {
   isPageWidgetWorkflow,
   progressFace,
   strongestWorkflow,
+  datedWords,
   threadAttention,
+  todoSince,
+  workflowSince,
   workflowWord,
 } from "../../browser/runtime/records/thread/workflow.js";
 import {
@@ -190,6 +193,30 @@ test("an update the agent is at work on reads On it whether or not a turn took i
   assert.equal(progressFace(late), null);
 });
 
+// The agent's On it stands until it says otherwise, so every seat that says it gives
+// its age: since the start or working line that dates the running workflow (its served
+// `ts`), or a running to-do's start. No other word carries one.
+test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
+  const at = "2026-12-12T10:00:00+00:00";
+  assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
+  for (const standing of [TERMINAL, DELIVERED, SENT, stalled("stopped")])
+    assert.equal(workflowSince(workflow("other", standing, { ts: at })), null);
+  assert.equal(
+    workflowSince({ ...workflow("local", WORKING, { ts: at }), local: true }),
+    null,
+  );
+  assert.equal(workflowSince(null), null);
+  const start = { ts: at };
+  assert.equal(todoSince({ state: "running", reason: null, start }), at);
+  assert.equal(todoSince({ state: "running", reason: "terminal", start }), null);
+  assert.equal(todoSince({ state: "stalled", reason: "quiet", start }), null);
+  assert.equal(todoSince({ state: "waiting", reason: null, start: null }), null);
+  // The words a seat says it in: the word, then its age, where it has one.
+  const onIt = { text: "On it", voice: "agent" };
+  assert.deepEqual(datedWords(onIt, at), [onIt, { since: at }]);
+  assert.deepEqual(datedWords(onIt, null), onIt);
+});
+
 // The fork's line is the agent's step under that word, live as the session's own
 // working line is.
 test("a fork's working line is the thread's live step while its update reads On it", () => {
@@ -220,6 +247,38 @@ test("a fork's working line is the thread's live step while its update reads On 
   const { working } = threadReading(record, "margin", {}, "the agent");
   assert.equal(working?.words, "Looking at the build");
   assert.equal(working?.live, true);
+  assert.equal(working?.timestamp, line.ts);
+});
+
+// A started update's line is its start's, dated by it, so a restatement moves both.
+test("a started update's working line says the agent's last word with its time", () => {
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    text: "Fix the build",
+    ts: "2026-11-05T10:00:00Z",
+  };
+  const working = (detail, ts) => {
+    const started = workflow("root", WORKING, { detail, detail_seq: 2, ts });
+    const [record] = readThreadRecords(
+      [servedThread([root], { attention: started.obligation })],
+      THREAD_BOARD,
+      new Map(),
+      [started],
+      [owed(started, { state: "running" })],
+    );
+    const { working } = threadReading(record, "margin", {}, "the agent");
+    return [working?.words, working?.timestamp];
+  };
+  assert.deepEqual(working("Reading the log", "2026-11-05T10:00:13Z"), [
+    "Reading the log",
+    "2026-11-05T10:00:13Z",
+  ]);
+  assert.deepEqual(working("Patching the cache key", "2026-11-05T10:40:00Z"), [
+    "Patching the cache key",
+    "2026-11-05T10:40:00Z",
+  ]);
 });
 
 // A to-do whose start stopped keeps the line it last said (`activity.py`), which its
@@ -256,6 +315,16 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
     [running.words, running.live, running.condition],
     [served.start.text, true, null],
   );
+  // The line is dated by its start, the agent's last word on the to-do, so a
+  // restatement moves both the line and its time; the On it beside it says no age.
+  assert.equal(running.timestamp, served.start.ts);
+  const restated = {
+    ...served.start,
+    text: "Redrawing the axes",
+    ts: "2026-11-05T11:00:00Z",
+  };
+  const later = working({ state: "running", reason: null, start: restated });
+  assert.deepEqual([later.words, later.timestamp], [restated.text, restated.ts]);
   const stopped = working({ state: "stalled", reason: "stopped" });
   assert.deepEqual(
     [stopped.words, stopped.live, stopped.condition],
@@ -278,6 +347,7 @@ test("thread attention gives an open user obligation precedence over agent work"
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
+    since: null,
     workflow: null,
   });
 });
@@ -298,6 +368,7 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     turn: "agent",
     state: "waiting",
     word: { text: "Still to do", voice: "agent" },
+    since: null,
     workflow: null,
   });
   // One the agent deferred to Later says so until started or promoted.
@@ -317,6 +388,9 @@ test("a thread an open to-do holds waits on the agent in the to-do's words", () 
     text: "On it",
     voice: "agent",
   });
+  // A running one's On it is dated by its start, for the age every seat gives it.
+  const started = { ts: "2026-12-12T10:00:00+00:00", text: "Drafting it" };
+  assert.equal(attention(todo({ state: "running", start: started })).since, started.ts);
   // A start that went quiet says so in Leaf's voice, as an update's does.
   assert.deepEqual(attention(todo({ state: "stalled", reason: "quiet" })).word, {
     text: "Gone quiet",
@@ -348,6 +422,7 @@ test("a thread move that owes nothing leaves an owed thread on the user alone", 
     turn: "user",
     state: "waiting",
     word: { text: "Your turn", voice: "agent" },
+    since: null,
     workflow: null,
   });
 });
@@ -408,6 +483,7 @@ test("a thread the user is still sending waits on that send", () => {
     turn: "agent",
     state: "waiting",
     word: { text: "Queued for Claude", voice: "leaf" },
+    since: null,
     workflow: sending,
   });
 });

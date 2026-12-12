@@ -27,6 +27,7 @@ import {
   Html,
   Mount,
   Option,
+  Positioning,
   Queue,
   Renderer,
   Schema,
@@ -47,7 +48,6 @@ import {
   AXIS_LABEL_GAP as LABEL_GAP,
   AXIS_TICK_SPACING as TICK_SPACING,
 } from "/runtime/lib/time-axis.js";
-type Declared = ReturnType<NonNullable<Element["lfPreview"]>>;
 
 export type Tip = { readonly name: string; readonly detail: readonly string[] };
 type Bar = {
@@ -108,6 +108,12 @@ type LabelCluster = {
   spread: boolean;
 };
 
+export const PointedTip = Schema.Struct({
+  name: Schema.String,
+  detail: Schema.Array(Schema.String),
+  at: Positioning.Rect,
+});
+
 /** What `FollowTimeline` tells its owner: what a gesture asked, the size it measured,
  *  and where the reader panned. */
 export const TIMELINE_EVENTS = {
@@ -121,6 +127,9 @@ export const TIMELINE_EVENTS = {
   },
   ZoomedTimeline: { factor: Schema.Number, anchor: Schema.Number },
   SeparatedMarks: { from: Schema.Number, to: Schema.Number, gap: Schema.Number },
+  // The mark the pointer is on, as its tooltip shows it: what it says, and the box it
+  // stands by, the mark's own width and its lane's height; null on none.
+  PointedMark: { tip: Schema.NullOr(PointedTip) },
 };
 const TimelineEvent = UiSchema.TaggedEnum(TIMELINE_EVENTS);
 type TimelineEvent = typeof TimelineEvent.Type;
@@ -269,29 +278,26 @@ export const measured = (
 
 // Labels -------------------------------------------------------------------------
 
-// What a mark says to a pointer resting on it or a finger holding it, as its preview
-// (`lfPreview`, extending-leaf.md): its name, then its time and what else the
-// recording says of it. A time keeps its unit on its line. It is about the lane the mark
-// stands in, which the user reads along, so the preview keeps clear of the whole lane.
-// The lane's marks are thinner than the preview owner's hit tests are apart, so naming
-// the lane is what keeps the preview off the mark's neighbours.
-const kept = (text: string) => text.replace(/(\d) s\b/g, "$1 s");
-const laneOf = (mark: Element) => mark.closest(".lf-trace-lane");
-const said = (tip: Tip) =>
-  function (this: Element): Declared {
-    return { name: kept(tip.name), detail: tip.detail.map(kept), about: laneOf(this) };
-  };
+// What a mark says to the pointer on it (`data-lf-tip`): its name, then its time and what
+// else the recording says of it. A time keeps its unit on its line. The trace draws the
+// tooltip under the lane the mark stands in, which the user reads along, so it covers
+// none of the mark's neighbours (`PointedMark`).
+const TIP = "data-lf-tip";
+const kept = (text: string) => text.replace(/(\d) s\b/g, "$1\u00a0s");
+const said = ({ name, detail }: Tip) => ({
+  [TIP]: JSON.stringify([name, ...detail].map(kept)),
+});
 // The marks one label holds: how many, then each one's words on a line of its own.
 const saidOfAll = (items: readonly { readonly tip: Tip }[], kind: string) =>
   items.length === 1 && items[0]
     ? said(items[0].tip)
-    : function (this: Element): Declared {
-        return {
-          name: `${items.length} ${kind}`,
-          detail: items.map(({ tip }) => kept([tip.name, ...tip.detail].join(" · "))),
-          about: laneOf(this),
-        };
-      };
+    : said({
+        name: `${items.length} ${kind}`,
+        detail: items.map(({ tip }) => [tip.name, ...tip.detail].join(" · ")),
+      });
+const readTip = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Array(Schema.String)),
+);
 
 type Labels = { readonly input: LabelCluster[]; readonly moments: LabelCluster[] };
 const NO_LABELS: Labels = { input: [], moments: [] };
@@ -451,7 +457,7 @@ function labelWords<Msg>(
       .class("lf-trace-word")
       .attr("data-lf-word", item.id)
       .attr("data-lf-current", current(item.id) ? "" : undefined)
-      .prop("lfPreview", said(item.tip))
+      .attrs(said(item.tip))
       .children(item.label);
   if (!cluster.compact)
     return cluster.items.flatMap((item, index) =>
@@ -478,14 +484,16 @@ function labelWords<Msg>(
         "data-lf-to": cluster.spread ? String(cluster.to) : undefined,
         "data-lf-gap": cluster.spread && Number.isFinite(gap) ? String(gap) : undefined,
       })
-      .prop("lfPreview", () => ({
-        name: counted(rest.length, `more ${lane === "moments" ? "moment" : "input"}`),
-        detail: [
-          cluster.spread
-            ? "Zoom to separate them"
-            : `At this time; ${lane === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
-        ],
-      }))
+      .attrs(
+        said({
+          name: counted(rest.length, `more ${lane === "moments" ? "moment" : "input"}`),
+          detail: [
+            cluster.spread
+              ? "Zoom to separate them"
+              : `At this time; ${lane === "moments" ? "the Moments list" : "Shift with Left and Right"} reaches each`,
+          ],
+        }),
+      )
       .children(`+${rest.length}`),
   ];
 }
@@ -518,7 +526,7 @@ function LaneNames<Msg>(h: Html.H<Msg>, marks: TimelineMarks) {
         h.span
           .key(lane)
           .class(`lf-trace-lane-name lf-trace-lane-name-${lane}`)
-          .prop("lfPreview", () => ({ detail: [about] }))
+          .attr("title", about)
           .attr("style", `--lf-trace-rows: ${lane === "calls" ? callRowCount : 1}`)
           .children(name),
       ),
@@ -589,7 +597,7 @@ function MomentsLane<Msg>(
             : undefined,
           style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.moments, index, cluster)}`,
         })
-        .prop("lfPreview", saidOfAll(cluster.items, "moments"))
+        .attrs(saidOfAll(cluster.items, "moments"))
         .children(
           h.span
             .class("lf-trace-moment-flag")
@@ -626,7 +634,7 @@ function InputLane<Msg>(
           "data-lf-id": cluster.items[0].id,
           style: `--lf-axis-at: ${at(cluster.items[0].at)}; max-inline-size: ${labelRoom(labels.input, index, cluster)}`,
         })
-        .prop("lfPreview", saidOfAll(cluster.items, "inputs"))
+        .attrs(saidOfAll(cluster.items, "inputs"))
         .children(labelWords(h, cluster, "input", (id) => id === action)),
     ),
     inputs.flatMap((input) =>
@@ -642,7 +650,7 @@ function InputLane<Msg>(
                 "data-lf-current": input.id === action ? "" : undefined,
                 style: `--lf-axis-at: ${at(input.send)}`,
               })
-              .prop("lfPreview", said(input.tip)),
+              .attrs(said(input.tip)),
           ],
     ),
     inputs.map((input) =>
@@ -656,7 +664,7 @@ function InputLane<Msg>(
           "data-lf-active": under(input, time) ? "" : undefined,
           style: `--lf-axis-at: ${at(input.start)}; --d: ${length(input.start, input.end)}`,
         })
-        .prop("lfPreview", said(input.tip)),
+        .attrs(said(input.tip)),
     ),
   );
 }
@@ -687,7 +695,7 @@ function CallsLane<Msg>(
             "data-lf-error": call.error ? "" : undefined,
             style: `--lf-axis-at: ${at(call.start)}; --d: ${length(call.start, call.end)}; --row: ${rows.get(call.id) ?? 0}`,
           })
-          .prop("lfPreview", said(call.tip))
+          .attrs(said(call.tip))
           .children(h.span.class("lf-trace-call-name").children(call.label)),
       ),
     );
@@ -768,11 +776,12 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
                 .attr("aria-hidden", "true")
                 .attr("style", `--lf-axis-at: ${at(time)}`)
                 .children(
-                  h.span.class("lf-trace-playhead-handle").prop("lfPreview", () => ({
-                    detail: [
+                  h.span
+                    .class("lf-trace-playhead-handle")
+                    .attr(
+                      "title",
                       quoted ? "Selected recorded time" : "Drag to scrub the recording",
-                    ],
-                  })),
+                    ),
                 ),
             ),
         ),
@@ -782,9 +791,7 @@ export function Timeline<Msg>(h: Html.H<Msg>, props: TimelineProps) {
           "data-lf-zoomed": zoom > 1 ? "" : undefined,
           style: `--lf-trace-time: ${at(time)}`,
         })
-        .prop("lfPreview", () => ({
-          detail: ["Whole recording; drag to move the zoomed window"],
-        }))
+        .attr("title", "Whole recording; drag to move the zoomed window")
         .children(
           h.span.class("lf-trace-overview-window"),
           h.span.class("lf-trace-overview-time"),
@@ -1035,6 +1042,32 @@ export const FollowTimeline = Mount.makeStream(
         node.addEventListener("touchstart", landed, { passive: true, signal });
         node.addEventListener("pointerdown", pressed, { signal });
         node.addEventListener("click", tapped, { signal });
+        const off = () => send(TimelineEvent.PointedMark({ tip: null }));
+        node.addEventListener(
+          "pointerover",
+          (event) => {
+            if (event.pointerType === "touch") return;
+            const mark =
+              event.target instanceof Element ? event.target.closest(`[${TIP}]`) : null;
+            const lane = mark?.closest(".lf-trace-lane");
+            const [name, ...detail] = Option.getOrElse(
+              readTip(mark?.getAttribute(TIP)),
+              () => [],
+            );
+            if (!mark || !lane || name === undefined || event.buttons) return off();
+            const { x, width } = mark.getBoundingClientRect();
+            const { y, height } = lane.getBoundingClientRect();
+            send(
+              TimelineEvent.PointedMark({
+                tip: { name, detail, at: { x, y, width, height } },
+              }),
+            );
+          },
+          { passive: true, signal },
+        );
+        for (const type of ["pointerleave", "pointerdown"])
+          node.addEventListener(type, off, { passive: true, signal });
+        node.addEventListener("scroll", off, { capture: true, passive: true, signal });
         // A width change rescales the track inside the size delivery, so the window's
         // left time holds before the frame paints; the labels it lays out don't size
         // the scroller.

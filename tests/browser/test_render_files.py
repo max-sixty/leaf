@@ -105,7 +105,8 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
         '<img src="assets/logo.svg" onload="window.ran = `handler`" alt="Again">\n\n'
         '<a href="javascript:window.ran = `link`">Bad</a> '
         '<a href="https://example.com/" rel="opener">Out</a> '
-        "[Guide](docs/guide.md) [Back to top](#top)\n\n"
+        "[Guide](docs/guide.md) [Back to top](#top) [Follow](#stable)\n\n"
+        '<h2 id="stable">New Title</h2>\n\n'
         '<div id="preview" class="note" style="color: teal" data-lf-said>'
         "Styled</div>\n\n"
         '<lf-options id="pick"><lf-option id="yes">Yes</lf-option></lf-options>\n\n'
@@ -163,17 +164,24 @@ def test_a_markdown_preview_draws_the_files_html_and_the_pictures_beside_it(
     styled = preview.get_by_text("Styled")
     assert styled.evaluate(
         "div => [...div.attributes].map(({name, value}) => `${name}=${value}`)"
-    ) == ["class=note", "style=color: teal", "data-lf-place=preview"]
+    ) == ["class=note", "style=color: teal", "data-lf-address=preview:preview"]
     expect(styled).to_have_css("color", "rgb(0, 128, 128)")
     expect(page.locator("#preview")).to_have_count(1)
     expect(preview.locator("lf-options, lf-option")).to_have_count(0)
     preview.get_by_role("link", name="Back to top").click()
+    expect(page.locator('#preview [data-lf-address="preview:top"]')).to_have_count(1)
     assert (
-        page.locator("#preview").evaluate(
-            "element => element.lfElementsFor('preview:top')[0]?.localName"
+        page.locator('#preview [data-lf-address="preview:top"]').evaluate(
+            "element => element.localName"
         )
         == "a"
     )
+    # A heading the file names by an `id` keeps that name: a link to it lands on the
+    # heading, which wears one address.
+    follow = preview.get_by_role("link", name="Follow")
+    expect(follow).to_have_attribute("href", "#preview:preview:new-title")
+    follow.click()
+    expect(preview.get_by_role("heading", name="New Title")).to_be_focused()
     assert preview.locator("td").evaluate_all(
         "cells => cells.map((cell) => getComputedStyle(cell).textAlign.replace('-webkit-', ''))"
     ) == ["center", "right", "right"]
@@ -927,6 +935,45 @@ def test_file_editor_long_filename_keeps_the_phone_editable(browser, serve, tmp_
     expect(editor).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(name).to_be_focused()
+
+
+def test_a_file_editor_wraps_a_long_indented_line_inside_it(
+    firefox_browser, serve, tmp_path
+):
+    """A long indented line wraps inside the editor once its colours arrive, in
+    Firefox, which measures a hanging indent once for each row a line has wrapped into
+    when the line's text changes (browser/browser-support.md, "A hanging indent in a
+    box sized to its content in Firefox")."""
+    file = tmp_path / "notes.py"
+    file.write_text(
+        "def describe():\n" + " " * 30 + 'value = "' + "a long line " * 12 + '"\n'
+    )
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<div style="inline-size: 26rem">'
+            '<lf-file-editor id="notes" binding="notes"></lf-file-editor></div>',
+        ),
+        packages=["file-editor"],
+    )
+    bind_file(serve.page_dir, "notes", file)
+    page = open_page(firefox_browser, live_url(url))
+    line = page.locator("#notes .cm-line", has_text="value =")
+    # The string's colour, which changes the line's text after it first wrapped.
+    expect(line.locator("span", has_text="a long line")).to_be_visible()
+    box = line.evaluate(
+        """(line) => {
+          const content = line.closest('.cm-content').getBoundingClientRect();
+          const scroller = line.closest('.cm-scroller').getBoundingClientRect();
+          return {
+            rows: Math.round(line.getBoundingClientRect().height
+              / parseFloat(getComputedStyle(line).lineHeight)),
+            content: Math.round(content.right),
+            scroller: Math.round(scroller.right),
+          };
+        }"""
+    )
+    assert box["rows"] > 2 and box["content"] <= box["scroller"], box
 
 
 def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tmp_path):

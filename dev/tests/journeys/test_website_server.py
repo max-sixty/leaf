@@ -30,8 +30,11 @@ def test_the_preview_generator_bootstraps_a_new_catalog_entry(tmp_path, monkeypa
 
     assets = refresh_previews.bootstrap_assets(tmp_path / "assets")
     site = tmp_path / "site"
-    refresh_previews.site_build.build_examples(
-        site, refresh_previews.site_build.checkout_leaf(), assets=assets
+    refresh_previews.site_build.publish_pages(
+        site,
+        refresh_previews.site_build.checkout_leaf(),
+        assets,
+        include_products=False,
     )
 
     assert (

@@ -6,7 +6,7 @@
  * reading. Provisional interface readiness gives a status without establishing that
  * announcement baseline; saved state or a failed read does.
  */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect, Equal, HttpClient } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
 import { keeps } from "../lib/keeps.js";
 import { el } from "../lib/elements.js";
@@ -98,13 +98,14 @@ function iconUrl(mark         , color        ) {
   }
   return url;
 }
-export async function loadIcon() {
-  const response = await fetch(runtimeResource("/icon.svg"));
-  if (!response.ok) throw new Error(`icon.svg answered ${response.status}`);
-  const doc = new DOMParser().parseFromString(await response.text(), "image/svg+xml");
-  iconMark = doc.documentElement;
+export const loadIcon = Effect.gen(function* () {
+  const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+  const svg = yield* client
+    .get(runtimeResource("/icon.svg"))
+    .pipe(Effect.flatMap((response) => response.text));
+  iconMark = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   paintTab();
-}
+});
 // Called from two places, because the fetch above can land after the first poll has
 // already judged the page.
 let tone = "";

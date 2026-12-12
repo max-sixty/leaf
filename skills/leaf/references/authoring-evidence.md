@@ -1,8 +1,5 @@
 # Interactive and external evidence
 
-Where the page's vocabulary lacks a widget for a form below, select the package that adds
-it (`leaf package list`).
-
 ## Measured facts
 
 Keep current numbers aligned with their latest measurement. For values you will remeasure
@@ -18,19 +15,11 @@ widget's instructions), inspecting both images before writing prose or `alt`. Fo
 changes, open the pair cropped to the subject; when captures vary across extra axes, label
 each axis once in a table ("Source files and media").
 
-Use an auto-layout diagram widget for flowcharts or sequence diagrams, following its
-instructions for checking the drawing. Draw custom diagrams (layouts, wireframes, option
-thumbnails) as `svg.lf-drawing` inside `<figure id="…">` (with `data-width="wide"` when
-needed): size the `viewBox` near its display width so labels stay readable (`page check
---render` flags shrunk labels), draw only needed detail with the accent colour reserved
-for the subject, render UI or wording under decision accurately, and put compared states
-in one figure at one scale. Inline `svg.lf-drawing` follows light/dark theme tokens
-(unlike an image via `leaf page media`); use `<figcaption>` for what the drawing omits.
-
-Plot quantities in a chart widget rather than a diagram language, and keep a handful of
-numbers in prose when a sentence is clearer. Show described event sequences between actors
-as a timeline widget rather than a hand-positioned SVG; show recorded browser journeys as
-Playwright traces (below).
+Choose a figure by the relationship the reader needs to see. A chart can
+show a pattern across many values while a table serves exact lookup. A
+diagram package can lay out a network for you. For a drawing where placement
+carries meaning, `svg.lf-drawing` follows the page’s theme. Size the `viewBox`
+near the display width so labels stay legible.
 
 To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
 `id`. For moving parts whose marks must follow motion, use a widget declaring `visual`

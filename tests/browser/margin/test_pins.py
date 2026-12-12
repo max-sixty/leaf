@@ -512,14 +512,16 @@ def test_a_page_s_reaction_to_a_runtime_mark_moves_a_pin_clear(
         ).to_have_attribute("data-lf-place", "pin")
     # The button, and the box an anchor name can carry it to, wait over the pin by `#t`,
     # kept off it by the translation, the class or the anchor name the reaction changes.
+    # Both boxes are absolute under a static body, so they sit in the initial containing
+    # block at the document's origin; `offsetParent` names the body, whose collapsed
+    # margin would lift the button onto `#a`'s pin too and move it from the pointer.
     page.evaluate(
         """(id) => {
           const pin = document.querySelector('[data-lf-margin-for="t"] .lf-margin-entry')
             .getBoundingClientRect();
           const box = document.getElementById(id);
-          const holder = (box.offsetParent ?? document.body).getBoundingClientRect();
-          box.style.left = `${pin.left - holder.left - 8}px`;
-          box.style.top = `${pin.top - holder.top - 4}px`;
+          box.style.left = `${pin.left + scrollX - 8}px`;
+          box.style.top = `${pin.top + scrollY - 4}px`;
         }""",
         "spot" if reaction == "anchor-name" else "act",
     )

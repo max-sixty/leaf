@@ -234,6 +234,9 @@ import {
 
 
 
+
+
+
 const shownRead = (read      )                    => read.shown;
 
 const rows = new Map                         ();
@@ -283,8 +286,7 @@ const onSurface = (node      ) => Boolean(closestAcross(node, SURFACES));
 // The id of the thread card a margin row opens (thread-preview.js).
 export const THREAD_CARD = "lf-margin-preview";
 // A row the user holds, which packing seats before every other (`packRow`): one under
-// the pointer, with focus in it, with an entry a finger holds to read (annotations/preview.js),
-// with its options open, or whose entry has the thread
+// the pointer, with focus in it, with its options open, or whose entry has the thread
 // card open, as that entry's disclosure relation says (margin-projection.js,
 // `syncReadingRelation`). Opening options can move focus before the next layout pass;
 // the open face itself keeps its controls reachable. The card stands relative to its
@@ -295,7 +297,7 @@ export const THREAD_CARD = "lf-margin-preview";
 // one query over the layer finds them all without asking `:has()` of every row.
 const ROW = ".lf-margin-cluster";
 const HOLDS_ROW = ":is(:hover, :focus-within, [data-lf-options-expanded])";
-const HOLDS_PART = `:is([data-lf-touch-held], [aria-controls="${THREAD_CARD}"][aria-expanded="true"])`;
+const HOLDS_PART = `[aria-controls="${THREAD_CARD}"][aria-expanded="true"]`;
 const HELD = `${ROW}${HOLDS_ROW}, ${ROW} ${HOLDS_PART}`;
 const heldRows = (layer       ) =>
   new Set(
@@ -979,6 +981,7 @@ function layoutMovedPage() {
 // Reads the page-wide geometry and held-row set shared across one layout pass.
 function createPassContext(layer       )              {
   const { scrollX: windowX, scrollY: windowY } = window;
+  const lane = layer.root.getBoundingClientRect();
   const height = innerHeight;
   const checked = { top: -Infinity, bottom: Infinity };
   // Leave a screenful of room either side of the viewport. The nearest stale
@@ -1004,10 +1007,12 @@ function createPassContext(layer       )              {
   const rootStyle = getComputedStyle(document.documentElement);
   const hang = parseFloat(rootStyle.getPropertyValue("--lf-rail-hang")) || 0;
   const pinInset = parseFloat(rootStyle.getPropertyValue("--lf-pin-inset")) || 0;
+  const ringRoom = parseFloat(rootStyle.getPropertyValue("--lf-focus-ring-room")) || 0;
   const railInner = columnRect.right + hang;
   return {
     windowX,
     windowY,
+    lane,
     checked,
     outsideWindow,
     holding,
@@ -1016,6 +1021,7 @@ function createPassContext(layer       )              {
     shell,
     stands,
     pinInset,
+    ringRoom,
     railInner,
     bands: new Map(),
   };
@@ -1270,6 +1276,7 @@ function solveSeating(
     bands,
     shell,
     pinInset,
+    ringRoom,
     railInner,
     documentScrolls,
   } = context;
@@ -1315,7 +1322,7 @@ function solveSeating(
       read,
     };
   });
-  pinSeating(placed, { bands, shell, pinInset, documentScrolls });
+  pinSeating(placed, { bands, shell, pinInset, ringRoom, documentScrolls });
   // A record no row of this pass seats is dropped with its row's seat.
   const taken = new Set(placed.map(({ key }) => key));
   for (const row of seatings.keys()) if (!taken.has(row)) seatings.delete(row);
@@ -1349,7 +1356,7 @@ function writeLayout(
   taken                          ,
   context             ,
 ) {
-  const { windowX, windowY, checked, outsideWindow, holding, documentScrolls } =
+  const { windowX, windowY, lane, checked, outsideWindow, holding, documentScrolls } =
     context;
   // A push says where a seated row stands, so a row that no longer stands has none.
   for (const row of pushes.keys()) if (!taken.has(row)) pushes.delete(row);
@@ -1403,8 +1410,8 @@ function writeLayout(
       setStyle(row, "margin-top", layoutPx(top));
       continue;
     }
-    setStyle(row, "margin-left", layoutPx(left + windowX));
-    setStyle(row, "margin-top", layoutPx(top + windowY));
+    setStyle(row, "margin-left", layoutPx(left - lane.left));
+    setStyle(row, "margin-top", layoutPx(top - lane.top));
   }
 
   readWindow = checked;

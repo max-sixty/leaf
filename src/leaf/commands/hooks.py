@@ -222,7 +222,10 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         # watch that answers this runs after it, when a prompt may already have
         # renewed the turn (`cmd_watch`).
         close_session_turn(
-            sid, turn_id, expected=expected, ended_at=payload.get("ended_at")
+            sid,
+            turn_id,
+            expected=expected,
+            ended_at=payload.get("ended_at"),
         )
         return
     if (
@@ -238,7 +241,6 @@ def _cmd_hook(harness: str, payload: dict) -> None:
                 sid,
                 turn_id,
                 expected=expected,
-                background=bool(hooked.background_runs(payload)),
             )
         return
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
@@ -252,7 +254,6 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             sid,
             turn_id,
             expected=expected,
-            background=bool(hooked.background_runs(payload)),
         )
         if not hooked.watches_between_turns() and hooked.input_wakes():
             from leaf.agents.wake import wake_session

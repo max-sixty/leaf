@@ -9,7 +9,7 @@
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
-   `AtomRead`, `state/kept.ts`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
+   `AtomRead`, `documentStage`, `dom/focus.ts`, `dom/keyboard/`,
    and `records/thread/anchor-placement.ts`'s settle-on-read. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom,               } from "./base/state-atom.js";
@@ -31,7 +31,6 @@ import {
   MarginLayout,
   PageNavigation,
   ThreadActions,
-  WidgetProjection,
 
 
 
@@ -41,11 +40,13 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
+import { refuseData } from "./host/widget-seat.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
+import { anchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
@@ -107,7 +108,13 @@ import { createDesignMode } from "./annotations/design.js";
 import { ANNOTATIONS_TOGGLE } from "./annotations/annotation-layer.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
-import { createPageMapDialog } from "./panel/page-map-dialog.js";
+import {
+  leavePageMap,
+  openPageMap,
+  pageMapDialogContains,
+  pageMapActions,
+  presentPageMapEntries,
+} from "./panel/page-map-dialog.js";
 import { createQueueWalk } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
@@ -116,11 +123,12 @@ import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
+import { drawingOf, drawnWidget } from "./readings/references.js";
 import { settlementsWith } from "./readings/passages.js";
 import { chromeRoot } from "./base/chrome.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
-import { readPageSourceIndex } from "./state/widget-output.js";
+import { readPageSourceIndex,                     } from "./state/widget-output.js";
 import { sourceParentsOf,                    } from "./state/page-source.js";
 import { paintCoreControls, paintedReaching } from "./dom/keyboard/control-keys.js";
 import { paintCloseRequests } from "./dom/keyboard/close-requests.js";
@@ -172,7 +180,6 @@ function createApplication({
   let threadDestinations                                             ;
   let overlay                                                                      ;
   let engagement                                     ;
-  let pageMapDialog                                        ;
   let items                                         ;
   let queueWalk                                    ;
   let floatingPanel                                        ;
@@ -213,7 +220,10 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  const { projectMarked } = createDataProjection({ invalidateDom });
+  const dataProjectionLayer = createDataProjection({
+    invalidateDom,
+    refuse: refuseData,
+  });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -542,7 +552,7 @@ function createApplication({
     presentingContributions();
     inlineContributions.present();
     const entries = annotations.collect(reading);
-    pageMapDialog.renderPageMapDialog(entries);
+    presentPageMapEntries(entries, annotations.targetFor);
     return entries;
   }
   // The margin's annotations, which the margin's own geometry also redraws directly,
@@ -596,9 +606,9 @@ function createApplication({
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || regionCapture.active(),
-    leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
-    openPageMap: (...args) => pageMapDialog.openPageMap(...args),
-    pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
+    leavePageMap,
+    openPageMap,
+    pageMapDialogContains,
     threadCommands: inlineView,
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
@@ -770,22 +780,9 @@ function createApplication({
       exact,
     });
   };
-  // A widget's reading of the threads (threads.js, `readThreads`). Its lazy getters read
-  // through the `get` it was made with, so a reading is kept only for that `get`, while
-  // the threads it holds stand: repeated reads through one `get` give one object, and a
-  // reader with another `get`, as the widget's next build of its `inputs` has, gets a
-  // reading of its own.
-  const pageReadings = new WeakMap
-
-
-   ();
-
-
-
-
-
-  const regionReadings = new WeakMap                                                ();
-  const regionIdReadings = new WeakMap                                            ();
+  // A widget's reading of the threads (threads.js, `readThreads`), made anew at each
+  // read. Its lazy getters read through the `get` it was made with, so a widget's
+  // `inputs` follows only what it reads of them.
 
 
 
@@ -794,9 +791,7 @@ function createApplication({
   function readThreadsWithComposing(get          , region               ) {
     if (region === undefined) {
       const page = readPlacementThreads(get);
-      const cached = pageReadings.get(get);
-      if (cached?.page === page) return cached.reading;
-      const reading                     = Object.freeze({
+      return Object.freeze({
         phase: page.phase,
         threads: page.threads,
         get composing() {
@@ -805,19 +800,9 @@ function createApplication({
         get commentable() {
           return !offlineInteractive;
         },
-      });
-      pageReadings.set(get, { page, reading });
-      return reading;
+      })                             ;
     }
     const scoped = readPlacementThreads(get, region);
-    let cached                                 ;
-    if (typeof region === "string") {
-      cached = regionIdReadings.get(get)?.get(region);
-    } else {
-      cached = regionReadings.get(get)?.get(region);
-    }
-    if (cached && cached.phase === scoped.phase && cached.threads === scoped.threads)
-      return cached.reading;
     const regionId =
       typeof region === "string"
         ? region
@@ -826,7 +811,7 @@ function createApplication({
           : region instanceof Element
             ? region.id
             : "";
-    const reading                       = Object.freeze({
+    return Object.freeze({
       phase: scoped.phase,
       threads: scoped.threads,
       get places() {
@@ -845,25 +830,10 @@ function createApplication({
       get commentable() {
         return !offlineInteractive && readPageSourceIndex(get).has(regionId);
       },
-    });
-    const entry                      = {
-      phase: scoped.phase,
-      threads: scoped.threads,
-      reading,
-    };
-    if (typeof region === "string") {
-      let byId = regionIdReadings.get(get);
-      if (!byId) regionIdReadings.set(get, (byId = new Map()));
-      byId.set(region, entry);
-    } else {
-      let regions = regionReadings.get(get);
-      if (!regions) regionReadings.set(get, (regions = new WeakMap()));
-      regions.set(region, entry);
-    }
-    return reading;
+    })                               ;
   }
-  const composeThread = (owner         , datum         ) =>
-    openThreadComposer(owner, datum, threadSurfaceCommands);
+  const composeThread = (caller                , datum         ) =>
+    openThreadComposer(caller, datum, threadSurfaceCommands);
   const registerThreadSeat = (
     owner         ,
     seat                                                                ,
@@ -871,8 +841,8 @@ function createApplication({
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
-  // message, and any other where the walk would.
-  const openObligation = (id        , from                 ) => {
+  // message, and any other where the walk would, from the widget that asks (`caller`).
+  const openObligation = (id        , caller                ) => {
     const item = readObligations(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
     if (hasObligationSource(item, "update") || hasObligationSource(item, "todo"))
@@ -883,7 +853,7 @@ function createApplication({
         part: "message",
       });
     }
-    return queueWalk.goToObligation(item, from);
+    return queueWalk.goToObligation(item, drawnWidget(caller));
   };
 
   if (offlineInteractive) applicationState.setHostAvailable(false);
@@ -903,13 +873,6 @@ function createApplication({
   // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
   // `mountDocument` has published the document's complete service context once.
   function mountChrome() {
-    pageMapDialog = createPageMapDialog({
-      inventory: annotations,
-      activeInAnnotations: overlay?.pageMapActive,
-      releaseAnnotations: overlay?.releaseForMap,
-      annotationFocus: overlay?.mapFocusTarget,
-    });
-
     // The control the user sees for `control`: the margin's copy of one it presents.
     const presentedControl = (control         ) =>
       overlay?.presentedControl(control) ?? control;
@@ -1022,7 +985,7 @@ function createApplication({
     goToSequence = createGoToSequence({
       doors: floatingPanel.doors,
       heldByStance: floatingPanel.heldByStance,
-      openPageMap: (...args) => pageMapDialog.openPageMap(...args),
+      openPageMap,
       directDestinations: () => [
         writingResume.command,
         passageSelection.command,
@@ -1085,7 +1048,6 @@ function createApplication({
       reactions,
       targets,
       drawing,
-      pageMapDialog,
       items,
       commandHints,
       writingResume,
@@ -1097,6 +1059,8 @@ function createApplication({
 
   const layer = Layer.mergeAll(
     trafficWatchLayer,
+    dataProjectionLayer,
+    anchorPlacement.layer,
     stateFeedLayer,
     deliveryLayer,
     appSinceSeenLayer,
@@ -1108,6 +1072,11 @@ function createApplication({
       startThread,
       threadActions,
     }),
+    pageMapActions({
+      activate: annotations.activate,
+      release: overlay?.releaseForMap,
+      destination: overlay?.mapFocusTarget,
+    }),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1116,16 +1085,13 @@ function createApplication({
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,
-      nextObligation: ({ within, from = null }) => {
-        const region = elementNamed(readAtom, within, from);
+      nextObligation: (within, caller) => {
+        const drawing = drawingOf(caller.scope);
+        const region = drawing && elementNamed(readAtom, within, drawing);
         return region
           ? queueWalk.nextWithin({ within: region })
           : Promise.resolve(false);
       },
-    }),
-    Layer.succeed(WidgetProjection, {
-      projectMarked,
-      invalidateDom,
     }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );

@@ -17,7 +17,6 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
-    PREVIEW,
     RELEASE_FOCUS,
     comment_note,
     expect_design_mode,
@@ -759,7 +758,7 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
     expect(marker).to_have_count(1)
     expect(marker.locator(".lf-badge-count")).to_have_count(0)
     expect(marker).to_have_attribute("aria-label", re.compile(r"^Thread, "))
-    expect(marker).not_to_have_attribute("title", re.compile(".+"))
+    expect(marker).to_have_attribute("title", re.compile(r"^Thread, "))
     more = marker.locator("xpath=..").locator(":scope > .lf-margin-more")
     expect(more).to_be_hidden()
     claim = marker.locator("xpath=..").evaluate(
@@ -788,14 +787,12 @@ def test_the_margin_groups_meanings_at_one_destination_without_moving_the_page(
 
     marker.hover()
     expect(preview).to_be_hidden()
-    expect(page.locator(PREVIEW)).to_be_visible()
     marker.focus()
     expect(preview).to_be_hidden()
 
     marker.click()
     expect(marker).to_have_attribute("aria-expanded", "true")
     expect(preview).to_be_visible()
-    expect(page.locator(PREVIEW)).to_be_hidden()
     # The thread the user now stands in marks its element; no trace doubles it.
     expect(page.locator('[data-lf-mark~="here"]')).to_have_id("bracket")
     expect(page.locator("#bracket")).not_to_have_attribute("data-lf-traced", "")

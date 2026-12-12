@@ -25,7 +25,7 @@ import {
   mountDocument,
 } from "./runtime/document-root.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
-import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
+import { pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
 import {
@@ -91,13 +91,13 @@ import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
 import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
-import { sourceAttributes, takeInitialDocument } from "./runtime/features/version.js";
+import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
-import { mountPreviews } from "./runtime/annotations/preview.js";
+import { declarePreviewDismissal } from "./runtime/annotations/previews.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
@@ -105,6 +105,7 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
+import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
@@ -117,7 +118,6 @@ import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
 import { liveEl, Notifications } from "./runtime/transport/notifications.js";
-import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
@@ -162,7 +162,8 @@ async function boot() {
     const initialDocument = takeInitialDocument();
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
-    if (!(await prepareDocument(initialDocument, layerClient))) return;
+    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
+      return;
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -314,13 +315,9 @@ async function boot() {
       marksSheet,
     ];
 
-    // Publish the initial body before `mountDocument` draws `<body>` (so `#fragment` targets
-    // and form controls stand on first draw) and start preloading its widget modules.
+    // Publish the initial page before `mountDocument` draws it into `<body>` (so `#fragment`
+    // targets and form controls stand on first draw) and start preloading its widget modules.
     warmWidgetModules(initialDocument.fragment);
-    documentRuntime.registry.set(
-      pageBodyAttributesAtom,
-      sourceAttributes(initialDocument.source),
-    );
     documentRuntime.registry.set(
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),
@@ -328,7 +325,7 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, mediaViewer, inspectEl);
+      chromeForeground.append(aimLayer, liveEl, inspectEl);
       chromeRoot.append(
         legendRoot,
         marginBarLayer,
@@ -336,7 +333,7 @@ async function boot() {
         fabBar,
         chromeForeground,
       );
-      // One root over `<html>` draws the body and, after it, the chrome (document-root.js).
+      // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
       const {
@@ -345,7 +342,6 @@ async function boot() {
         reactions,
         targets,
         drawing,
-        pageMapDialog,
         items,
         commandHints,
         goToSequence,
@@ -362,7 +358,6 @@ async function boot() {
       anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
-      pageMapDialog.mount(chromeForeground);
       items.mount();
       commandHints.mount();
       app.mountAnnotations();
@@ -377,6 +372,7 @@ async function boot() {
       );
       app.mountRead();
       goToSequence.mountGoToSequence();
+      declarePageMap();
       declareCommandReference({
         beforeOpening: () => {
           goToSequence.setGoToSequence(false);
@@ -386,7 +382,6 @@ async function boot() {
       mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      chromeRoot.append(mediaViewer);
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
       // Exports retain image inspection, but no page controls. Their other current location is
@@ -402,8 +397,7 @@ async function boot() {
       writingResume,
       goToSequence,
     } = chrome;
-    // Exports keep previews too: a gloss or a timeline's marks say theirs there as well.
-    mountPreviews(chromeRoot);
+    declarePreviewDismissal();
 
     // Widget commands belong to interactive documents, including offline exports.
     // The register admits page and chrome commands only in a live document.
@@ -588,7 +582,7 @@ async function boot() {
         }),
         offlineInteractive
           ? Promise.resolve()
-          : loadIcon().catch((error) =>
+          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
               layerClient.reportPageError(error, "tab icon failed to load"),
             ),
       ]);

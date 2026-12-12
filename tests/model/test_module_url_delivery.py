@@ -11,10 +11,8 @@ from leaf.source.runtime_selection import ServingRuntime
 
 def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
     """`artifact` as it runs under a runtime and a layer of these files
-    (`runtime_selection.executing`), read in `vocabulary`: the one these tests
-    capture under, which stands for the vocabulary a Leaf composes from the
-    revision's layer selection and its own declarations
-    (`revision_artifact.revision_vocabulary`)."""
+    (`runtime_selection.executing`), with the vocabulary the delivering Leaf
+    composes from the revision's layer selection and its own declarations."""
     from leaf.source.revision_artifact import Resource
 
     served = ServingRuntime(
@@ -27,7 +25,7 @@ def running(artifact, runtime: dict[str, str], layer=None, vocabulary=None):
         path: Resource(data.encode(), "application/javascript")
         for path, data in (layer or {}).items()
     }
-    vocabulary = vocabulary or {}
+    vocabulary = {"$modules": {}, **(vocabulary or {})}
     layer["/registry.json"] = Resource(
         json.dumps(vocabulary).encode(), "application/json"
     )
@@ -240,14 +238,9 @@ def test_native_package_import_urls_survive_delivery_and_export(
     document = SourceDocument("<main><lf-risk-note></lf-risk-note></main>")
     vocabulary = {
         "lf-risk-note": {},
-        "$modules": {"lf-risk-note": "widgets/lf-risk-note.js"},
+        "$modules": {"lf-risk-note": widget.lstrip("/")},
     }
-    artifact = capture_artifact(
-        tmp_path,
-        document,
-        vocabulary,
-        widget_sources={"lf-risk-note": widget.lstrip("/")},
-    )
+    artifact = capture_artifact(tmp_path, document, vocabulary)
     assert (helper in artifact.resources) == (directory == "page")
     artifact = running(
         artifact,
@@ -375,6 +368,31 @@ def test_authored_module_entry_exports_through_its_one_import_map_url(tmp_path, 
     )
     assert entry["attrs"]["src"] == import_map[f"leaf:{logical}"]
     assert import_map[f"leaf:{logical}"] in package["resources"]
+
+
+def test_export_uses_the_current_layer_widgets(tmp_path):
+    """An optional widget module can arrive or go between stamp and export.
+    Either way the same authored revision exports with the package as it stands."""
+    from leaf.pages.exporting import AssetInliner, _module_urls
+    from leaf.source.revision_artifact import capture_artifact
+    from leaf.source.structure import SourceDocument
+
+    document = SourceDocument("<main><lf-local>Note</lf-local></main>")
+    path = "/widgets/lf-local.js"
+    plain = {"lf-local": {}, "$modules": {}}
+    enhanced = {"lf-local": {}, "$modules": {"lf-local": path.lstrip("/")}}
+    first = capture_artifact(tmp_path, document, plain)
+    second = capture_artifact(tmp_path, document, enhanced)
+    assert first.digest == second.digest
+
+    runtime = {"/leaf.js": "export {};"}
+    added = running(first, runtime, {path: "export {};"}, enhanced)
+    removed = running(second, runtime, {}, plain)
+    for artifact in (added, removed):
+        modules = _module_urls(
+            artifact, document, AssetInliner(artifact.resources.__getitem__)
+        )
+        assert (path in modules) == (artifact is added)
 
 
 def test_exported_widgets_share_the_runtime_vendor_module(tmp_path):
@@ -560,15 +578,7 @@ def test_page_widget_can_import_declared_layer_widget_across_delivery_and_export
     document = SourceDocument(
         "<main><lf-container><lf-child></lf-child></lf-container></main>"
     )
-    artifact = capture_artifact(
-        tmp_path,
-        document,
-        vocabulary,
-        widget_sources={
-            "lf-container": "widgets/lf-container.js",
-            "lf-child": "page/widgets/lf-child.js",
-        },
-    )
+    artifact = capture_artifact(tmp_path, document, vocabulary)
     assert page_widget in artifact.resources
     assert container_url not in artifact.resources
 
@@ -622,15 +632,7 @@ def test_page_module_cannot_import_private_runtime_module(tmp_path, specifier):
     }
     document = SourceDocument("<main><lf-child></lf-child></main>")
     with pytest.raises(ArtifactError) as exc_info:
-        capture_artifact(
-            tmp_path,
-            document,
-            vocabulary,
-            widget_sources={
-                "lf-container": "widgets/lf-container.js",
-                "lf-child": "page/widgets/lf-child.js",
-            },
-        )
+        capture_artifact(tmp_path, document, vocabulary)
     assert any(
         finding.code == "module-outside-page" for finding in exc_info.value.findings
     )
@@ -668,12 +670,7 @@ def test_page_module_can_import_page_widget_alias_and_skip_missing_widget_on_exp
         },
     }
     document = SourceDocument("<main><lf-child></lf-child></main>")
-    artifact = capture_artifact(
-        tmp_path,
-        document,
-        vocabulary,
-        widget_sources=vocabulary["$modules"],
-    )
+    artifact = capture_artifact(tmp_path, document, vocabulary)
     executed = running(artifact, {"/leaf.js": "export {};"}, {}, vocabulary)
     inliner = AssetInliner(executed.resources.__getitem__)
     embedded = _module_urls(executed, document, inliner)
@@ -733,12 +730,7 @@ def test_offline_export_closes_layer_widget_referenced_only_by_script(tmp_path):
         "lf-container": {},
         "$modules": {"lf-container": "widgets/lf-container.js"},
     }
-    artifact = capture_artifact(
-        tmp_path,
-        document,
-        vocabulary,
-        widget_sources={"lf-container": "widgets/lf-container.js"},
-    )
+    artifact = capture_artifact(tmp_path, document, vocabulary)
     executed = running(
         artifact,
         {"/leaf.js": "export {};", helper_url: "export const ok = true;"},

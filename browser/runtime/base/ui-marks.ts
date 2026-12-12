@@ -11,6 +11,16 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
+/** The authored `Source` element `node` was drawn from, or null for a node no Source
+ *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
+ *  boundary associates each element it draws with its Source, an ordinary element as
+ *  `drawPlainElement` draws it (readings/authored-tree.js) and a widget's `<tag>` as its
+ *  seat draws it (host/widget-seat.js), in every state the seat draws: loading, drawn
+ *  and failed. A message drawn twice draws two elements for each of its Source elements,
+ *  each associated with it. */
+export const drawnFrom = (node: Node) =>
+  (node as Partial<Element>).lfSourceNode ?? null;
+
 /** Whether `element` is a currently mounted widget host. */
 export function isWidgetHost(element: Element): boolean {
   return Boolean(element.lfWidgetHost);
@@ -120,6 +130,15 @@ export const GENERATED = ".lf-ui, [data-lf-gen], [data-lf-projection]";
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";
+// Names one drawing of the HTML an agent wrote in a message, on the element that holds
+// it, since a message can stand in a card, the panel and a widget at once
+// (readings/widget-primitives.js, `DrawingScope`).
+export const MESSAGE_DRAWING = "data-lf-drawing";
+
+// The key of a place a widget draws that isn't a datum's, on the element that shows it,
+// where a link or another widget reaches it (readings/anchor-resolution.js,
+// `addressedElement`).
+export const ADDRESS = "data-lf-address";
 
 // The widget a reading belongs to. `.lf-ui` says the runtime built this rather than the
 // author, and a reading rooted at the document takes that straight: everything the layer
@@ -155,14 +174,14 @@ export const frameOf = (node: Node | null) => {
 // generated (`GENERATED`), unless an outlet holding the author's nodes stands nearer
 // (`AUTHORED`), which keeps the author's words what they are. Inside a mounted widget
 // host (which draws directly into `<tag>` without a wrapper), any descendant neither
-// under `[data-lf-authored]` nor carrying authored `Source` (`lfSourceNode`) is also
+// under `[data-lf-authored]` nor drawn from authored `Source` (`drawnFrom`) is also
 // widget-drawn, even when a widget omits `data-lf-gen`.
 export const generatedOver = (el: Element, frame: Element | null | undefined) => {
   const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
   if (marked) return marked;
   for (let a: Element | null = el; a; a = upFrom(a)) {
     if (a !== el && isWidgetHost(a)) return a;
-    if (a.hasAttribute(AUTHORED) || "lfSourceNode" in a) return null;
+    if (a.hasAttribute(AUTHORED) || drawnFrom(a)) return null;
     if (a === frame) return null;
   }
   return null;

@@ -2,7 +2,7 @@
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `Contribute` (keys and margin entries), `HtmlCommand`,
-   `HoldPresentation`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
+   `HoldPresentation`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -26,10 +26,12 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   Contribute,
   HoldPresentation,
+  InputReading,
   Kept,
   MarkHost,
   RecordAction,
   WidgetOutput,
+  WidgetReveal,
   declare,
   drawAuthored,
   drawSource,
@@ -48,8 +50,8 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { replaySeat } from "/runtime/host/widget-seat.js";
 import { draft } from "/runtime/records/draft-delivery.js";
+import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
@@ -63,15 +65,13 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
 import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
-import { kept } from "/runtime/state/kept.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
-import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
-import { failSoft } from "/runtime/lib/failure.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote } from "/runtime/base/ui-marks.js";
+import { authorWrote, drawnFrom } from "/runtime/base/ui-marks.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
@@ -93,6 +93,7 @@ import {
 import { pageScope } from "/runtime/dom/keyboard/register.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
 import { servedState } from "../served.mjs";
+import { valueDigest } from "/runtime/lib/digest.js";
 
 let tags = 0;
 
@@ -155,7 +156,8 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
   return tag;
 }
 
-/** Update `WidgetState` (`props.state.decide.value`) for one or more widget ids synchronously. */
+/** Update `WidgetState` (`props.state.decide.value`, and the outcome of a decision) for
+ *  one or more widget ids synchronously. */
 function pushWidgetState(updates) {
   for (const [id, value] of Object.entries(updates)) {
     if (!authoredWidgets.has(id)) {
@@ -171,7 +173,7 @@ function pushWidgetState(updates) {
       kind: "action",
       widget: id,
       action: "decide",
-      detail: { value },
+      detail: { value, outcome: value },
       revision: 1,
       attempt: `effect-widget-${seq}`,
       id: `ew-${seq}`,
@@ -221,7 +223,7 @@ function pushWidgetState(updates) {
 function pushData(sources, contract = "json/v1") {
   dataTaken += 1;
   for (const [name, value] of Object.entries(sources)) {
-    dataSources[name] = { contract, revision: `r${dataTaken}`, value };
+    dataSources[name] = { contract, revision: valueDigest(value), value };
   }
   acceptData({ version: `v${dataTaken}`, sources: { ...dataSources } }, dataTaken);
   return notifyDataSubscribers();
@@ -257,7 +259,7 @@ const Verdict = Html.component({
   name: "Verdict",
   props: Schema.Struct({
     ...widgetProps,
-    note: Schema.optional(Schema.String),
+    note: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Message,
@@ -278,7 +280,7 @@ const Verdict = Html.component({
       h.output.children(
         String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
       ),
-      h.span.class("note").children(h.props.note ?? ""),
+      h.span.class("note").children(h.props.note?.value ?? ""),
       h.button.on("click", Message.ClickedShip()).children("Ship"),
       h.props.children?.length ? drawAuthored(h, h.props.children) : null,
     ),
@@ -288,8 +290,8 @@ const shown = (/** @type {Element | null} */ el) =>
   el?.querySelector("output")?.textContent;
 
 /** Makes `el` a visual whose parts are the outputs it draws, named by their words, and
- *  returns a reading of them kept as Leaf's readers keep one (state/visual-parts.js). */
-function keptOutputs(/** @type {HTMLElement} */ el) {
+ *  returns a reader of them as Leaf reads them (state/visual-parts.js). */
+function outputParts(/** @type {HTMLElement} */ el) {
   el.lfParts = {
     read: () =>
       [...el.querySelectorAll("output")].map((output) => ({
@@ -298,10 +300,10 @@ function keptOutputs(/** @type {HTMLElement} */ el) {
         label: output.textContent || "empty",
       })),
   };
-  return kept(() => registeredVisualParts(el).map((part) => part.id));
+  return () => registeredVisualParts(el).map((part) => part.id);
 }
 
-test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and notifies kept visual parts", async () => {
+test("a seated widget draws with data-lf-rendered, updates on WidgetState by whenApplicationPresented, and reads its visual parts as drawn", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -315,7 +317,7 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(el), "none");
-    const parts = keptOutputs(el);
+    const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
     let layouts = 0;
@@ -598,6 +600,79 @@ const Bumped = Html.component({
     h.div
       .onMount(Paint({}))
       .children(h.span.onMount(Bump({})), h.output.children(String(model.n))),
+});
+
+test("a producer a decision took off the page publishes nothing until the decision is taken back", async () => {
+  // A holder that lays its slots out in a box of its own.
+  const Holder = Html.component({
+    name: "Holder",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      output: {
+        provider: WidgetOutput,
+        optional: true,
+        report: () => ({ decision: "held" }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+  });
+  const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
+  const outputs = { decision: { contract: "decision/v1" } };
+  const holder = registerWidget(`lf-effect-${++tags}`, Holder, {
+    decl: { ...decides, outputs },
+  });
+  const producer = registerWidget(`lf-effect-${++tags}`, Holder, { decl: { outputs } });
+  Object.assign(registrySnapshot, { "lf-old": {}, "lf-new": {} });
+  registrySnapshot.$decisions = {
+    [holder]: { verb: "decide", retires: { accept: ["lf-old"], reject: ["lf-new"] } },
+  };
+  adoptRegistry(snapshotRegistry());
+  const [change, kept, offered, alone] = ["change", "kept", "offered", "alone"].map(
+    (name) => `${name}-${tags}`,
+  );
+  const template = document.createElement("template");
+  template.innerHTML =
+    `<${holder} id="${change}">` +
+    `<lf-old><${producer} id="${kept}"></${producer}></lf-old>` +
+    `<lf-new><p><${producer} id="${offered}"></${producer}></p></lf-new></${holder}>` +
+    `<${holder} id="${alone}"> <lf-new>Only this.</lf-new> </${holder}>`;
+  const nodes = walkSource(template.content);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const source = documentRuntime.registry.get(pageSourceAtom);
+  documentRuntime.registry.set(pageSourceAtom, nodes);
+  const tree = mountTree(host, nodes);
+  const publishing = () =>
+    [change, kept, offered, alone].filter((id) =>
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id),
+    );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.deepEqual(publishing(), [change, kept, offered, alone]);
+
+    pushWidgetState({ [change]: "accept" });
+    assert.deepEqual(publishing(), [change, offered, alone]);
+    pushWidgetState({ [change]: "reject", [alone]: "accept" });
+    assert.deepEqual(publishing(), [change, kept, alone]);
+    // A decision that leaves its own widget nothing takes the widget off the page too.
+    pushWidgetState({ [alone]: "reject" });
+    assert.deepEqual(publishing(), [change, kept]);
+
+    pushWidgetState({ [change]: "undecided", [alone]: "undecided" });
+    assert.deepEqual(publishing(), [change, kept, offered, alone]);
+  } finally {
+    tree.close();
+    host.remove();
+    documentRuntime.registry.set(pageSourceAtom, source);
+    registrySnapshot.$decisions = {};
+    adoptRegistry(snapshotRegistry());
+  }
 });
 
 test("WidgetOutput publishes updates triggered by a Mount on the first draw", async () => {
@@ -934,6 +1009,75 @@ test("a widget whose module is still loading shows its authored words inert, and
   }
 });
 
+// The passage walk and the page's Source facts meet at the association of each drawn
+// element with the Source it was drawn from (base/ui-marks.js, `drawnFrom`).
+test("each drawn element names the Source it was drawn from: a plain element, a widget's tag while its code loads, once drawn and once failed, and each drawing of a repeated Source", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldSource")] = { held: held.promise, Verdict };
+  const loading = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Verdict } = globalThis[Symbol.for("leaf.test.heldSource")];
+     await held;
+     export default Verdict;`,
+  );
+  const failing = registerWidget(
+    `lf-effect-${++tags}`,
+    'throw new Error("module failed to load");',
+  );
+  const template = document.createElement("template");
+  template.innerHTML =
+    `<section id="plain-${tags}"><p>authored <em>words</em></p></section>` +
+    `<${loading} id="loading-${tags}"><p>held</p></${loading}>` +
+    `<${failing} id="failing-${tags}"><p>broken</p></${failing}>`;
+  const nodes = walkSource(template.content, { keyOf: (el) => el.id || freshKey() });
+  const [section, widget, broken] = nodes;
+  // The same Source drawn twice, as a message is in its card and in the panel.
+  const drawings = [document.createElement("div"), document.createElement("div")];
+  const quiet = (/** @type {Event} */ event) => event.stopPropagation();
+  const trees = drawings.map((host) => {
+    host.addEventListener("error", quiet);
+    document.body.append(host);
+    return mountTree(host, nodes);
+  });
+  const at = (/** @type {Element} */ host, /** @type {string} */ selector) =>
+    /** @type {Element} */ (host.querySelector(selector));
+  try {
+    await settled();
+    for (const host of drawings) {
+      const plain = at(host, `#plain-${tags}`);
+      assert.equal(drawnFrom(plain), section);
+      assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
+      // Words are drawn from no element of their own.
+      assert.equal(drawnFrom(at(plain, "p").firstChild), null);
+      const tag = at(host, loading);
+      assert.equal(tag.hasAttribute("inert"), true);
+      assert.equal(drawnFrom(tag), widget);
+      assert.equal(drawnFrom(at(host, `${failing}[data-lf-failed]`)), broken);
+    }
+    assert.notEqual(
+      at(drawings[0], `#plain-${tags}`),
+      at(drawings[1], `#plain-${tags}`),
+    );
+
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    for (const host of drawings) {
+      const tag = at(host, `${loading}[data-lf-rendered]`);
+      assert.equal(drawnFrom(tag), widget);
+      // What the widget's view draws comes from no Source of the page's.
+      assert.equal(drawnFrom(at(tag, "output")), null);
+    }
+  } finally {
+    for (const tree of trees) tree.close();
+    for (const host of drawings) {
+      host.removeEventListener("error", quiet);
+      host.remove();
+    }
+    delete globalThis[Symbol.for("leaf.test.heldSource")];
+  }
+});
+
 // A producer whose `note` output is the value `produced.value` held when its button was
 // last pressed, and a consumer of `note` from the widget its `for` names.
 const produced = { value: /** @type {unknown} */ ("first") };
@@ -982,7 +1126,7 @@ const Jotting = Html.component({
   name: "Jotting",
   props: Schema.Struct({
     ...widgetProps,
-    note: Schema.optional(Schema.String),
+    note: Schema.optional(InputReading()),
   }),
   model: Schema.String,
   message: JotMessage,
@@ -991,7 +1135,7 @@ const Jotting = Html.component({
   update: { Jotted: (_$, { words }) => words },
   view: (h, model) =>
     h.div.children(
-      h.span.class("note").children(h.props.note ?? ""),
+      h.span.class("note").children(h.props.note?.value ?? ""),
       h.input
         .class("jot")
         .prop("value", model)
@@ -1086,7 +1230,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     name: "RecoveringMount",
     props: Schema.Struct({
       ...widgetProps,
-      note: Schema.optional(Schema.String),
+      note: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -1097,7 +1241,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     view: (h) =>
       h.output
         .onMount(Drop())
-        .children(h.reads.gone ? "none" : (h.props.note ?? "none")),
+        .children(h.reads.gone ? "none" : (h.props.note?.value ?? "none")),
   });
   const recTag = registerWidget(`lf-effect-${++tags}`, Recovering, READS_NOTE);
   const pid2 = `prod2-${tags}`;
@@ -1172,6 +1316,130 @@ test("a widget whose module loads after its input failed draws no value it was g
   }
 });
 
+// A widget that holds each trip Leaf makes to a place of its own until a press answers
+// the oldest, with the place drawn, or with none where the trip names `none`; another
+// press makes its view throw.
+const TripMsg = UiSchema.TaggedEnum({
+  Asked: { id: Schema.Number, key: Schema.String },
+  Answered: {},
+  Broke: {},
+});
+const Trip = Schema.Struct({ id: Schema.Number, key: Schema.String });
+const Shelf = Html.component({
+  name: "Shelf",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({
+    held: Schema.Array(Trip),
+    shown: Schema.NullOr(
+      Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+    ),
+    broken: Schema.Boolean,
+  }),
+  message: TripMsg,
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? TripMsg.Asked(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
+}).make({
+  init: () => ({ held: [], shown: null, broken: false }),
+  update: {
+    Asked: ($, trip) =>
+      $.evolve({ held: (held) => [...held, { id: trip.id, key: trip.key }] }),
+    Answered: ($) => {
+      const [first, ...rest] = $.model.held;
+      if (!first) return $;
+      const at = first.key === "none" ? null : first.key;
+      return $.evolve({ held: () => rest, shown: () => ({ id: first.id, at }) });
+    },
+    Broke: ($) => $.evolve({ broken: true }),
+  },
+  view: (h, { broken }) => {
+    if (broken) throw new Error("cannot draw the shelf");
+    return h.div.children(
+      h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
+      h.button.class("break").on("click", TripMsg.Broke()).children("Break"),
+    );
+  },
+});
+
+// A trip is an address and a number, so a second trip to one address is a new question,
+// and only the widget's answer to the trip under way ends it.
+test("a trip to a widget's place ends at its answer to that trip, at a newer trip, as the widget fails or as its seat closes, and not while its code is on its way", async () => {
+  const held = Promise.withResolvers();
+  globalThis[Symbol.for("leaf.test.heldShelf")] = { held: held.promise, Shelf };
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    `const { held, Shelf } = globalThis[Symbol.for("leaf.test.heldShelf")];
+     await held;
+     export default Shelf;`,
+  );
+  const id = `shelf-${tags}`;
+  const shelf = { id, scope: PAGE_OUTPUT_SCOPE };
+  const tree = mountMarkup(`<${tag} id="${id}"></${tag}>`, {
+    onError: (/** @type {Event} */ event) => event.stopPropagation(),
+  });
+  const widget = () => tree.host.querySelector(tag);
+  const press = async (/** @type {string} */ name) => {
+    widget().querySelector(`.${name}`)?.click();
+    await settled();
+  };
+  /** @type {Map<string, unknown>} */
+  const ended = new Map();
+  const ask = (/** @type {string} */ name, /** @type {string} */ key) =>
+    void askWidget(shelf, key)?.then((at) => ended.set(name, at));
+  try {
+    await settled();
+    ask("while loading", "a");
+    await settled();
+    assert.equal(ended.has("while loading"), false, "a widget loading hasn't answered");
+    held.resolve(undefined);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(ended.has("while loading"), false, "a widget answers in its own time");
+    // A newer trip, to the same place, ends the one under way with no answer, and the
+    // widget's late answer to the first ends nothing.
+    ask("again", "a");
+    await settled();
+    assert.equal(ended.get("while loading"), undefined);
+    assert.ok(ended.has("while loading"));
+    await press("answer");
+    assert.equal(
+      ended.has("again"),
+      false,
+      "an earlier trip's answer ends no later one",
+    );
+    await press("answer");
+    assert.equal(ended.get("again"), "a");
+    ask("nowhere", "none");
+    await settled();
+    await press("answer");
+    assert.equal(ended.get("nowhere"), null, "a widget may have no such place");
+    ask("failing", "b");
+    await settled();
+    await press("break");
+    assert.ok(ended.has("failing"), "a failed widget ends the trip");
+    assert.equal(ended.get("failing"), undefined);
+  } finally {
+    tree.close();
+    delete globalThis[Symbol.for("leaf.test.heldShelf")];
+  }
+  const closing = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const trip = askWidget(shelf, "c");
+    assert.ok(trip);
+    closing.close();
+    assert.equal(await trip, undefined, "a seat that closes ends the trip");
+  } finally {
+    closing.close();
+  }
+});
+
 test("a widget whose input fails while it first draws is rendered once its last hold lets go and the input recovers", async () => {
   produced.value = "first";
   const drawing = createStateAtom(true);
@@ -1179,7 +1447,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
   // `drawing` says it is still drawing.
   const HeldNote = Html.component({
     name: "HeldNote",
-    props: Schema.Struct({ ...widgetProps, note: Schema.optional(Schema.String) }),
+    props: Schema.Struct({ ...widgetProps, note: Schema.optional(InputReading()) }),
     model: Schema.Null,
     message: Schema.Never,
     reads: { drawing: shared(drawing, "held-note-drawing") },
@@ -1188,7 +1456,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
     update: {},
     view: (h) =>
       h.div.children(
-        h.span.class("note").children(h.props.note ?? ""),
+        h.span.class("note").children(h.props.note?.value ?? ""),
         h.reads.drawing ? HoldPresentation(h, {}) : null,
       ),
   });
@@ -1231,107 +1499,147 @@ test("a widget whose input fails while it first draws is rendered once its last 
   }
 });
 
-// A widget whose drawing fails on the value "bad", as a Mount reports a failure of
-// what it draws (`failSoft`), and draws any other.
-const Drawing = Mount.make(
+// A widget that draws each value in work of its own, which fails on a value starting
+// "bad", and shows why while that is the value it has to draw. A value starting "slow"
+// waits for the test to let it go (`slowDrawings`) and then fails.
+/** @type {Map<string, PromiseWithResolvers<void>>} */
+const slowDrawings = new Map();
+const DrawingMessage = UiSchema.TaggedEnum({
+  Failed: { value: Schema.String, reason: Schema.Defect() },
+});
+const Drawing = Mount.makeStream(
   "Drawing",
   { args: { value: Schema.String } },
-  (/** @type {HTMLElement} */ node, _args, changes) =>
-    Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        const host = /** @type {HTMLElement} */ (node.closest("[id]"));
-        if (value === "bad") failSoft(host, new Error("cannot draw bad"));
-      }),
-    ).pipe(Effect.as(Component.noop)),
+  (_node, _args, changes) =>
+    Stream.flatMap(
+      changes,
+      ({ value }) =>
+        Stream.fromEffectDrain(
+          Effect.promise(async () => {
+            if (!value.startsWith("slow")) return;
+            const drawing = Promise.withResolvers();
+            slowDrawings.set(value, drawing);
+            await drawing.promise;
+          }),
+        ).pipe(
+          Stream.concat(
+            /^(bad|slow)/.test(value)
+              ? Stream.make(
+                  DrawingMessage.Failed({
+                    value,
+                    reason: new Error(`cannot draw ${value}`),
+                  }),
+                )
+              : Stream.empty,
+          ),
+        ),
+      { concurrency: "unbounded" },
+    ),
 );
 const Failing = Html.component({
   name: "Failing",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
+  model: Schema.Struct({
+    failed: Schema.NullOr(DrawingMessage.cases.Failed),
+  }),
+  message: DrawingMessage,
 }).make({
-  init: () => ({}),
-  update: {},
-  view: (h) => h.div.onMount(Drawing({ value: h.props.value ?? "" })),
+  init: () => ({ failed: null }),
+  update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
+  view: (h, { failed }) => {
+    const value = h.props.value?.value ?? "";
+    return h.div.onMount(Drawing({ value })).children(
+      h.output.children(value),
+      h.input.attr("type", "text"),
+      failed?.value === value &&
+        MarkHost(h, {
+          props: { failure: { reason: failed.reason, source: `row: ${value}` } },
+        }),
+    );
+  },
 });
+const FAILING_DECL = {
+  decl: {
+    inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
+  },
+};
 
-test("a failure its drawing reported goes with the next draw a set starts", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Failing, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "value", contract: "json/v1" },
-      },
-    },
-  });
+test("a failure a widget shows stands beside its drawing for as long as its view places it, through redraws, and the page hears of it once each time", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Failing, FAILING_DECL);
   const src = `failing-${tags}`;
   await pushData({ [src]: "bad" });
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  const onError = (/** @type {Event} */ event) => event.stopPropagation();
+  /** @type {string[]} */
+  const told = [];
+  const onError = (/** @type {any} */ event) => {
+    event.stopPropagation();
+    told.push(`${event.target.id}: ${event.message}`);
+  };
   mountedTree.host.addEventListener("error", onError);
+  const settle = async () => {
+    await whenApplicationPresented();
+    await settled();
+  };
   try {
-    await whenApplicationPresented();
-    await settled();
+    await settle();
     const el = mountedTree.host.querySelector(tag);
-    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /cannot draw bad/);
+    const boxes = () =>
+      [...el.querySelectorAll(":scope > .lf-error")].map((box) => box.textContent);
+    const failure = `<${tag}> failed: cannot draw badrow: bad`;
+    assert.deepEqual(boxes(), [failure]);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.deepEqual(told, [`${src}: cannot draw bad`]);
+    const field = el.querySelector("input");
+    field.value = "typed";
+
+    // A revision that changes neither the value nor its drawing leaves the failure.
+    mountedTree.revise(`<${tag} id="${src}" source="${src}" note="revised"></${tag}>`);
+    await settle();
+    assert.deepEqual(boxes(), [failure]);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(told.length, 1);
+
     await pushData({ [src]: "good" });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(el.querySelector(".lf-error"), null);
+    await settle();
+    assert.deepEqual(boxes(), []);
+    assert.equal(el.hasAttribute("data-lf-failed"), false);
+    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+
     await pushData({ [src]: "bad" });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(el.querySelectorAll(".lf-error").length, 1);
+    await settle();
+    assert.deepEqual(boxes(), [failure]);
+    assert.equal(told.length, 2);
+    // The widget's own drawing stood throughout, with what the user typed in it.
+    assert.equal(el.querySelector("input"), field);
+    assert.equal(field.value, "typed");
   } finally {
     mountedTree.host.removeEventListener("error", onError);
     mountedTree.close();
   }
 });
 
-test("a soft failure clears on a live attribute revision and on replaySeat, and two synchronous failSoft calls leave one error box", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
-  const id = `soft-${tags}`;
-  const mountedTree = mountMarkup(`<${tag} id="${id}" note="initial"></${tag}>`);
-  const onError = (/** @type {Event} */ event) => event.stopPropagation();
-  mountedTree.host.addEventListener("error", onError);
+test("a drawing that fails once the widget shows a newer value leaves that value standing", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Failing, FAILING_DECL);
+  const src = `stale-${tags}`;
+  await pushData({ [src]: `slow-${src}` });
+  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     await whenApplicationPresented();
+    await settled();
     const el = mountedTree.host.querySelector(tag);
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
-
-    // Two synchronous failSoft calls in one batch replace rather than accumulate boxes.
-    failSoft(el, new Error("first soft failure"));
-    failSoft(el, new Error("second soft failure"));
+    await pushData({ [src]: "good" });
     await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.equal(el.hasAttribute("data-lf-rendered"), false);
-    assert.equal(el.querySelectorAll(".lf-error").length, 1);
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /second soft failure/,
-    );
-
-    // A live markup revision (swapping SeatExternalFamily's node key) clears the soft failure.
-    mountedTree.revise(`<${tag} id="${id}" note="revised"></${tag}>`);
-    await whenApplicationPresented();
+    slowDrawings.get(`slow-${src}`)?.resolve();
     await settled();
+    assert.equal(el.querySelector("output")?.textContent, "good");
+    assert.equal(el.querySelector(".lf-error"), null);
     assert.equal(el.hasAttribute("data-lf-failed"), false);
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
-    assert.equal(el.querySelectorAll(".lf-error").length, 0);
-
-    // replaySeat (swapping SeatExternalFamily's replay key) also clears a soft failure.
-    failSoft(el, new Error("third soft failure"));
-    await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.equal(el.querySelectorAll(".lf-error").length, 1);
-    await replaySeat(el);
-    assert.equal(el.hasAttribute("data-lf-failed"), false);
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
-    assert.equal(el.querySelectorAll(".lf-error").length, 0);
   } finally {
-    mountedTree.host.removeEventListener("error", onError);
     mountedTree.close();
   }
 });
@@ -1343,7 +1651,7 @@ const Picky = Html.component({
   name: "Picky",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -1351,8 +1659,8 @@ const Picky = Html.component({
   init: () => ({}),
   update: {},
   view: (h) => {
-    if (h.props.value === "bad") throw CANNOT_DRAW;
-    return h.output.children(h.props.value ?? "");
+    if (h.props.value?.value === "bad") throw CANNOT_DRAW;
+    return h.output.children(h.props.value?.value ?? "");
   },
 });
 
@@ -1411,7 +1719,7 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
 let drawn = 0;
 const Thrower = Html.component({
   name: "Thrower",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.Unknown) }),
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -1419,7 +1727,7 @@ const Thrower = Html.component({
   update: {},
   view: (h) => {
     drawn += 1;
-    const value = h.props.value;
+    const value = h.props.value?.value;
     if (value && typeof value === "object") throw value;
     if (value === "null") throw null;
     throw new Error("cannot draw that");
@@ -1498,6 +1806,32 @@ const Unstartable = Html.component({
   },
   update: {},
   view: (h) => h.output.children("started"),
+});
+
+test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
+  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { shadow: true },
+  });
+  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
+    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
+  });
+  const other = registerWidget(`lf-effect-${++tags}`, Verdict);
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const tree = mountMarkup(
+    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    { onError: (/** @type {Event} */ event) => event.stopPropagation() },
+  );
+  try {
+    await whenApplicationPresented();
+    assert.match(
+      tree.host.querySelector("#garden .lf-error")?.textContent ?? "",
+      /shadow\.css failed to load/,
+    );
+    assert.equal(tree.host.querySelector("#garden p")?.textContent, "A seedling");
+    assert.ok(tree.host.querySelector("#other[data-lf-rendered]"));
+  } finally {
+    tree.close();
+  }
 });
 
 test("each widget of a tag reports the new failure when another seat's mount loads its module again", async () => {
@@ -1606,7 +1940,7 @@ test("a module that fails to load again as it failed before is told once for eac
 // while its value is "bad".
 const Marked = Html.component({
   name: "Marked",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+  props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
 }).make({
@@ -1617,9 +1951,9 @@ const Marked = Html.component({
       HoldPresentation(h, { key: "hold" }),
       MarkHost(h, {
         key: "host",
-        props: { attrs: h.props.value === "bad" ? { "data-custom": "1" } : {} },
+        props: { attrs: h.props.value?.value === "bad" ? { "data-custom": "1" } : {} },
       }),
-      h.output.children(h.props.value ?? ""),
+      h.output.children(h.props.value?.value ?? ""),
     ]),
 });
 
@@ -1686,7 +2020,7 @@ const Sayer = Html.component({
   name: "Sayer",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -1694,7 +2028,7 @@ const Sayer = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    if (h.props.value?.startsWith("bad")) throw new Error("cannot draw bad");
+    if (h.props.value?.value?.startsWith("bad")) throw new Error("cannot draw bad");
     return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
   },
 });
@@ -1768,7 +2102,7 @@ const Pinger = Html.component({
   name: "Pinger",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Schema.String),
+    value: Schema.optional(InputReading()),
   }),
   model: Schema.Number,
   message: PingMessage,
@@ -1780,7 +2114,7 @@ const Pinger = Html.component({
       $.set($.model + 1).emit(PingEvent["lf-pinged"]({ times: $.model + 1 })),
   },
   view: (h) => {
-    if (h.props.value === "bad") throw new Error("cannot ping bad");
+    if (h.props.value?.value === "bad") throw new Error("cannot ping bad");
     return h.button.on("click", PingMessage.Pressed()).children("Ping");
   },
 });
@@ -2173,12 +2507,14 @@ const Shelves = Html.component({
   name: "Shelves",
   props: Schema.Struct({
     ...widgetProps,
-    data: Schema.optional(Schema.Unknown),
+    data: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
   children: ({ props }) => {
-    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (props.data);
+    const state = /** @type {{ shelves: string[][], kept?: boolean }} */ (
+      props.data?.value
+    );
     return {
       items: Component.childMany(ShelfItem, {
         keys: state?.kept ? state.shelves.flat() : [],
@@ -2192,7 +2528,7 @@ const Shelves = Html.component({
   view: (h) => {
     const { shelves: lists, kept: isKept } =
       /** @type {{shelves: string[][], kept?: boolean}} */ (
-        h.props.data ?? { shelves: [] }
+        h.props.data?.value ?? { shelves: [] }
       );
     const items = (/** @type {string[]} */ list) =>
       isKept
@@ -2267,7 +2603,7 @@ test("a row a new state moves or removes lands the user on the row, never on a c
     name: "Acts",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2277,7 +2613,7 @@ test("a row a new state moves or removes lands the user on the row, never on a c
     view: (h) =>
       h.div.children(
         /** @type {{shelves: string[][]}} */ (
-          h.props.data ?? { shelves: [] }
+          h.props.data?.value ?? { shelves: [] }
         ).shelves.map((items, shelf) =>
           h.section.key(`shelf-${shelf}`).children(
             items.map((item) =>
@@ -2330,7 +2666,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     name: "InnerRows",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2338,7 +2674,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     init: () => ({}),
     update: {},
     view: (h) => {
-      const state = /** @type {{shelves?: string[][]}} */ (h.props.data);
+      const state = /** @type {{shelves?: string[][]}} */ (h.props.data?.value);
       return h.div.children(
         (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
           h.section
@@ -2356,7 +2692,7 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     name: "Around",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2365,7 +2701,9 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     update: {},
     view: (h) =>
       h.div.children(
-        h.p.children(/** @type {{label?: string}} */ (h.props.data)?.label ?? ""),
+        h.p.children(
+          /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
+        ),
         drawSource(h, h.props.children ?? []),
       ),
   });
@@ -2426,7 +2764,7 @@ test("a widget's hold finds the user's item among its own, not a nested widget's
     name: "OuterSameKey",
     props: Schema.Struct({
       ...widgetProps,
-      data: Schema.optional(Schema.Unknown),
+      data: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -2434,7 +2772,7 @@ test("a widget's hold finds the user's item among its own, not a nested widget's
     init: () => ({}),
     update: {},
     view: (h) => {
-      const moved = /** @type {{moved?: boolean}} */ (h.props.data)?.moved;
+      const moved = /** @type {{moved?: boolean}} */ (h.props.data?.value)?.moved;
       const row = h.input.key("same").class("outer").attr("data-lf-datum", "same");
       return h.div.children(
         h.section.key("first").children(moved ? null : row),
@@ -2504,7 +2842,7 @@ const Tally = Html.component({
   name: "Tally",
   props: Schema.Struct({
     ...widgetProps,
-    data: Schema.optional(Schema.Unknown),
+    data: Schema.optional(InputReading()),
   }),
   model: Schema.Struct({ presses: Schema.Number }),
   message: Pressed,
@@ -2514,7 +2852,7 @@ const Tally = Html.component({
   view: (h, model) =>
     h.div.children(
       h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      /** @type {{items: string[]}} */ (h.props.data ?? { items: [] }).items.map(
+      /** @type {{items: string[]}} */ (h.props.data?.value ?? { items: [] }).items.map(
         (name) => h.input.key(name).attr("data-lf-datum", name),
       ),
     ),
@@ -2586,14 +2924,14 @@ test("the user's place a pass holds is where they stood at its latest draw that 
 
 const OutputRelay = Html.component({
   name: "OutputRelay",
-  props: Schema.Struct({ ...widgetProps, data: Schema.optional(Schema.Unknown) }),
+  props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
   model: Schema.Struct({}),
   message: Schema.Never,
   reads: {
     output: {
       provider: WidgetOutput,
       optional: true,
-      report: (_m, props) => ({ rows: props.data ?? null }),
+      report: (_m, props) => ({ rows: props.data?.value ?? null }),
     },
   },
 }).make({ init: () => ({}), update: {}, view: (h) => h.span.children("relay") });
@@ -3039,7 +3377,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     name: "OutputCloseWidget",
     props: Schema.Struct({
       ...widgetProps,
-      note: Schema.optional(Schema.String),
+      note: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3047,14 +3385,16 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
       output: {
         provider: WidgetOutput,
         optional: true,
-        report: (_model, { note }) => ({ note: note ?? "" }),
+        report: (_model, { note }) => ({ note: note?.value ?? "" }),
       },
     },
   }).make({
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(h.button.attr("type", "button").children(h.props.note ?? "")),
+      h.div.children(
+        h.button.attr("type", "button").children(h.props.note?.value ?? ""),
+      ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, OutputWidget, {
     decl: {
@@ -3173,7 +3513,7 @@ test("HoldPresentation holds presentation per key and releases when its key disa
     name: "HoldWidget",
     props: Schema.Struct({
       ...widgetProps,
-      keys: Schema.optional(Schema.Array(Schema.String)),
+      keys: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3182,8 +3522,8 @@ test("HoldPresentation holds presentation per key and releases when its key disa
     update: {},
     view: (h) =>
       h.div.children(
-        h.output.children((h.props.keys ?? []).join(",")),
-        (h.props.keys ?? []).map((key) => HoldPresentation(h, { key })),
+        h.output.children((h.props.keys?.value ?? []).join(",")),
+        (h.props.keys?.value ?? []).map((key) => HoldPresentation(h, { key })),
       ),
   });
 
@@ -3241,7 +3581,7 @@ test("widgetProps.state schema accepts WidgetState objects and undefined, and re
   assert.equal(isProps({ state: "not-a-state" }), false);
 });
 
-test("declare() cleanup withdraws only keys it still owns and notifies layout for non-preview keys", async () => {
+test("declare() cleanup withdraws only keys it still owns and notifies layout", async () => {
   /** @type {(() => void)[]} */
   const cleanups = [];
   const label = createStateAtom("first");
@@ -3254,7 +3594,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
           Effect.sync(() => {
             cleanups.push(
               declare(node, {
-                lfPreview: () => ({ name: nextLabel }),
+                lfSays: () => nextLabel,
                 lfWord: () => nextLabel,
               }),
             );
@@ -3285,26 +3625,26 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout fo
     await whenApplicationPresented();
     await settled();
     const el =
-      /** @type {HTMLElement & {lfPreview?: () => unknown, lfWord?: () => unknown}} */ (
+      /** @type {HTMLElement & {lfSays?: () => unknown, lfWord?: () => unknown}} */ (
         mountedTree.host.querySelector(tag)
       );
-    assert.deepEqual(el.lfPreview?.(), { name: "first" });
+    assert.equal(el.lfSays?.(), "first");
     assert.equal(el.lfWord?.(), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
     label.set("second");
     await settled();
     assert.equal(cleanups.length, 2);
-    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfSays?.(), "second");
     const layoutsBefore = layouts;
     cleanups[0]();
-    assert.deepEqual(el.lfPreview?.(), { name: "second" });
+    assert.equal(el.lfSays?.(), "second");
     assert.equal(el.lfWord?.(), "second");
     assert.equal(layouts, layoutsBefore);
 
-    // Running the owning cleanup withdraws both keys and fires lf-layout for lfWord.
+    // Running the owning cleanup withdraws both keys and fires lf-layout.
     cleanups[1]();
-    assert.equal(el.lfPreview, undefined);
+    assert.equal(el.lfSays, undefined);
     assert.equal(el.lfWord, undefined);
     assert.equal(layouts, layoutsBefore + 1);
   } finally {
@@ -3653,7 +3993,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   }
 });
 
-test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, and page Navigate from WidgetIdentity with no host element", async () => {
+test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate from the widget's identity", async () => {
   const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
@@ -3694,12 +4034,12 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       Layer.succeed(
         PageNavigation,
         /** @type {any} */ ({
-          openObligation: (id, from) => {
-            calls.push(["openObligation", id, from]);
+          openObligation: (id, caller) => {
+            calls.push(["openObligation", id, caller]);
             return Promise.resolve(true);
           },
-          nextObligation: (opts) => {
-            calls.push(["nextObligation", opts]);
+          nextObligation: (within, caller) => {
+            calls.push(["nextObligation", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -3779,14 +4119,14 @@ test("leafServicesLayer routes RecordAction, TakeBack, non-datum ThreadAction, a
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
-      ["openObligation", "ob-1", null],
-      ["nextObligation", { within: "queue-1", from: null }],
+      ["openObligation", "ob-1", identity],
+      ["nextObligation", "queue-1", identity],
       [
         "navigateToDatum",
         identity,
         "for",
         "row:1",
-        { focus: false, success: "Found", missing: "Missing", from: null },
+        { focus: false, success: "Found", missing: "Missing" },
       ],
     ]);
   } finally {
@@ -3806,7 +4146,6 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   const { Notifications } = await import("/runtime/transport/notifications.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
-  const host = document.createElement("div");
   const identity = Object.freeze({
     id: "isolated-widget",
     tag: "lf-plan",
@@ -3826,7 +4165,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       ThreadActions,
       /** @type {any} */ ({
-        composeThread: (el, datum) => calls.push(["compose", el, datum]),
+        composeThread: (caller, datum) => calls.push(["compose", caller, datum]),
         threadActions: {
           open: (thread, opts) => calls.push(["open", thread, opts]),
           reply: (...args) => {
@@ -3852,16 +4191,14 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     Layer.succeed(
       PageNavigation,
       /** @type {any} */ ({
-        openObligation: (id, from) => {
-          calls.push(["openObligation", id, from]);
+        openObligation: (id, caller) => {
+          calls.push(["openObligation", id, caller]);
           return Promise.resolve(true);
         },
       }),
     ),
   );
-  const serviceLayer = leafServicesLayer(identity, () => host).pipe(
-    Layer.provide(deps),
-  );
+  const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(
     Effect.gen(function* () {
       yield* Effect.flatMap(OpenThread, (invoke) =>
@@ -3882,11 +4219,11 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   );
   assert.deepEqual(calls, [
     ["open", "t-open", { part: "reply" }],
-    ["compose", host, "row:2"],
+    ["compose", identity, "row:2"],
     ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
-    ["openObligation", "ob-2", host],
+    ["openObligation", "ob-2", identity],
   ]);
 });
 
@@ -3897,12 +4234,7 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     name: "DualHoldWidget",
     props: Schema.Struct({
       ...widgetProps,
-      flags: Schema.optional(
-        Schema.Struct({
-          holdPresented: Schema.Boolean,
-          holdArrived: Schema.Boolean,
-        }),
-      ),
+      flags: Schema.optional(InputReading()),
     }),
     model: Schema.Struct({}),
     message: Schema.Never,
@@ -3912,8 +4244,10 @@ test("HoldPresentation supports until: 'arrived' alongside 'presented' in one vi
     view: (h) =>
       h.div.children(
         h.span.children("ok"),
-        h.props.flags?.holdPresented ? HoldPresentation(h, { key: "presented" }) : null,
-        h.props.flags?.holdArrived
+        h.props.flags?.value?.holdPresented
+          ? HoldPresentation(h, { key: "presented" })
+          : null,
+        h.props.flags?.value?.holdArrived
           ? HoldPresentation(h, {
               key: "arrived",
               props: { until: "arrived" },
@@ -4511,7 +4845,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
 const heldReader = (/** @type {string} */ name, holding) =>
   Html.component({
     name,
-    props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
+    props: Schema.Struct({ ...widgetProps, value: Schema.optional(InputReading()) }),
     model: Schema.Null,
     message: Schema.Never,
     reads: { holding: shared(holding, `${name}-holding`) },
@@ -4520,12 +4854,12 @@ const heldReader = (/** @type {string} */ name, holding) =>
     update: {},
     view: (h) =>
       h.div.children(
-        h.output.children(h.props.value ?? ""),
+        h.output.children(h.props.value?.value ?? ""),
         h.reads.holding ? HoldPresentation(h, {}) : null,
       ),
   });
 
-test("a seat whose element a script takes out of the document holds nothing and gives its work up, and holds again in the task that returns it", async () => {
+test("what a widget owes the page lasts while a page script keeps its element out of the document", async () => {
   const holding = createStateAtom(true);
   const tag = registerWidget(
     `lf-effect-${++tags}`,
@@ -4539,53 +4873,53 @@ test("a seat whose element a script takes out of the document holds nothing and 
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
   try {
     await settled();
-    assert.ok(readApplicationPresentation().pending.includes(region));
     const el = /** @type {Element} */ (mountedTree.host.querySelector(tag));
     const parent = /** @type {Element} */ (el.parentElement);
-
     phases.length = 0;
     el.remove();
     await settled();
-    assert.equal(readApplicationPresentation().pending.includes(region), false);
-    assert.ok(phases.includes("cancel"));
-    assert.equal(phases.includes("settle"), false);
-
-    // A reader asking for the region in the task that returns the element waits on it.
-    parent.append(el);
-    let ready = false;
-    void whenApplicationRegionsPresented([region]).then(() => (ready = true));
-    await settled();
-    assert.equal(ready, false);
     assert.ok(readApplicationPresentation().pending.includes(region));
+    assert.deepEqual(phases, []);
 
+    // The widget runs on while it is out, so its work lands as it would in the page.
     holding.set(false);
     await whenApplicationRegionsPresented([region]);
+    await settled();
+    assert.deepEqual(phases, ["settle"]);
+    parent.append(el);
+    await settled();
     assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    assert.deepEqual(phases, ["settle"]);
   } finally {
     stop();
     mountedTree.close();
   }
 });
 
-test("a pending task that lands in the turn a script takes its widget away reports its work given up", async () => {
-  const deferred = Promise.withResolvers();
-  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
+test("a widget that goes while it holds the page gives its work up, and one whose hold ends lands it", async () => {
+  const holding = createStateAtom(true);
+  const tag = registerWidget(
+    `lf-effect-${++tags}`,
+    heldReader("LeavingReader", holding),
+  );
   /** @type {string[]} */
   const phases = [];
   const stop = observePreparations((phase) => phases.push(phase));
-  const mountedTree = mountMarkup(`<${tag} id="tasked-${tags}"></${tag}>`);
+  const markup = (/** @type {string} */ id) => `<${tag} id="${id}"></${tag}>`;
+  const mountedTree = mountMarkup(markup(`leaves-${tags}`));
   try {
-    await whenApplicationPresented();
     await settled();
-    const el = /** @type {Element} */ (mountedTree.host.querySelector(tag));
     phases.length = 0;
-    el.querySelector("button")?.dispatchEvent(new PendingTaskEvent(deferred.promise));
-    assert.deepEqual(phases, ["begin"]);
-
-    deferred.resolve(undefined);
-    el.remove();
+    mountedTree.revise("");
     await settled();
-    assert.deepEqual(phases, ["begin", "cancel"]);
+    assert.deepEqual(phases, ["cancel"]);
+
+    mountedTree.revise(markup(`stays-${tags}`));
+    await settled();
+    phases.length = 0;
+    holding.set(false);
+    await settled();
+    assert.deepEqual(phases, ["settle"]);
   } finally {
     stop();
     mountedTree.close();
@@ -4730,349 +5064,60 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
   }
 });
 
-test("Seat shows soft failures from PendingTaskEvent rejections and drawn projection mismatches", async () => {
-  const MountReject = Html.component({
-    name: "MountReject",
-    props: Schema.Struct({
-      ...widgetProps,
-      value: Schema.optional(Schema.String),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      h.div.class("child").onMount(
-        Mount.make("RejectTask", { args: { fail: Schema.Boolean } }, (el, { fail }) =>
-          Effect.sync(() => {
-            if (fail)
-              el.dispatchEvent(
-                new PendingTaskEvent(Promise.reject(new Error("task failed"))),
-              );
-            return Component.noop;
-          }),
-        )({ fail: h.props.value === "reject" }),
+test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
+  const { replayStates, replayDrawn, relativeReplays } =
+    await import("../../src/leaf/source/render-checks/replay.js");
+  // Draws its state anew each time it is handed one, holding the page meanwhile.
+  /** @type {PromiseWithResolvers<void>[]} */
+  const drawings = [];
+  const Redrawn = UiSchema.TaggedEnum({ Drew: { state: Schema.Any } });
+  const DrawState = Mount.makeStream(
+    "DrawState",
+    { args: { state: Schema.Any } },
+    (_node, _args, changes) =>
+      Stream.mapEffect(changes, ({ state }) =>
+        Effect.promise(async () => {
+          const drawing = Promise.withResolvers();
+          drawings.push(drawing);
+          await drawing.promise;
+          return Redrawn.Drew({ state });
+        }),
       ),
-  });
-  const tag = registerWidget(`lf-soft-direct-${++tags}`, MountReject, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "value", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `soft-direct-${tags}`;
-  await pushData({ [src]: "reject" });
-  const errors = [];
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`, {
-    onError: (/** @type {Event} */ event) => {
-      errors.push(/** @type {ErrorEvent} */ (event).error);
-      event.stopPropagation();
-    },
-  });
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    assert.ok(el);
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.match(el.querySelector(".lf-error")?.textContent ?? "", /task failed/);
-
-    // Valid data clears the PendingTaskEvent soft failure, then a mismatched `drawn`
-    // payload fails soft directly and reports an `error` event.
-    await pushData({ [src]: "ok" });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), false);
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
-
-    el.dispatchEvent(
-      new CustomEvent("drawn", { bubbles: true, detail: { value: "unexpected" } }),
-    );
-    await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
-      /drew a value Leaf did not set/,
-    );
-    assert.equal(errors.length, 1);
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A widget that starts a task the page waits for (`pending-task`) as it draws "slow",
-// which the test settles.
-/** @type {PromiseWithResolvers<void>} */
-let slowTask;
-const SlowTask = Html.component({
-  name: "SlowTask",
-  props: Schema.Struct({ ...widgetProps, value: Schema.optional(Schema.String) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    h.output
-      .key(h.props.value ?? "")
-      .children(h.props.value ?? "")
-      .onMount(
-        Mount.make("StartTask", { args: { slow: Schema.Boolean } }, (el, { slow }) =>
-          Effect.sync(() => {
-            if (slow) el.dispatchEvent(new PendingTaskEvent(slowTask.promise));
-            return Component.noop;
-          }),
-        )({ slow: h.props.value === "slow" }),
-      ),
-});
-
-test("a widget's task that fails after a newer reading drew it leaves that drawing standing, and one that fails on the reading it began on fails the widget", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
-    decl: {
-      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
-    },
-  });
-  const src = `slow-task-${tags}`;
-  const page = documentRuntime;
-  /** @type {unknown[]} */
-  const defects = [];
-  const reportDefect = page.reportDefect;
-  page.reportDefect = (reason) => void defects.push(reason);
-  slowTask = Promise.withResolvers();
-  await pushData({ [src]: "slow" });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  const el = () => mountedTree.host.querySelector(tag);
-  try {
-    await settled();
-    // A newer reading draws while the task runs, and the task then fails.
-    void pushData({ [src]: "ok" });
-    await settled();
-    slowTask.reject(new Error("task failed late"));
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
-    assert.equal(el()?.querySelector(".lf-error"), null);
-    assert.equal(el()?.querySelector("output")?.textContent, "ok");
-    assert.equal(defects.length, 1);
-
-    // A task that fails on the reading it began on fails the widget.
-    slowTask = Promise.withResolvers();
-    void pushData({ [src]: "slow" });
-    await settled();
-    slowTask.reject(new Error("task failed on time"));
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el()?.querySelector(".lf-error")?.textContent ?? "",
-      /task failed on time/,
-    );
-  } finally {
-    page.reportDefect = reportDefect;
-    mountedTree.close();
-  }
-});
-
-test("a widget's task that fails on the reading an agent's revision drew fails the widget", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
-    decl: {
-      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
-    },
-  });
-  const id = `revised-task-${tags}`;
-  const page = documentRuntime;
-  const reportDefect = page.reportDefect;
-  page.reportDefect = () => {};
-  slowTask = Promise.withResolvers();
-  await pushData({ [`${id}-a`]: "ok", [`${id}-b`]: "slow" });
-  const mountedTree = mountMarkup(`<${tag} id="${id}" source="${id}-a"></${tag}>`);
-  const el = () => mountedTree.host.querySelector(tag);
-  try {
-    await settled();
-    assert.equal(el()?.querySelector("output")?.textContent, "ok");
-    mountedTree.revise(`<${tag} id="${id}" source="${id}-b"></${tag}>`);
-    await settled();
-    assert.equal(el()?.querySelector("output")?.textContent, "slow");
-    slowTask.reject(new Error("task failed after the revision"));
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el()?.querySelector(".lf-error")?.textContent ?? "",
-      /task failed after the revision/,
-    );
-  } finally {
-    page.reportDefect = reportDefect;
-    mountedTree.close();
-  }
-});
-
-test("a widget's task that fails on the reading a replay drew fails the widget", async () => {
-  // Starts a task the page waits for each time the seat hands it a state, as a replay
-  // does with a fresh copy of the same one.
-  const TaskEachDraw = Html.component({
-    name: "TaskEachDraw",
+  );
+  const Slow = Html.component({
+    name: "SlowState",
     props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
+    model: Schema.Struct({ drawn: Schema.Any }),
+    message: Redrawn,
   }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
+    init: () => ({ drawn: null }),
+    update: { Drew: ($, { state }) => $.evolve({ drawn: () => state }) },
+    view: (h, { drawn }) =>
       h.output
-        .children("drawn")
-        .onMount(
-          Mount.make(
-            "StartTasks",
-            { args: { state: Schema.Any } },
-            (el, _args, changes) =>
-              Stream.runForEach(changes, () =>
-                Effect.sync(() =>
-                  el.dispatchEvent(new PendingTaskEvent(slowTask.promise)),
-                ),
-              ).pipe(Effect.as(Component.noop)),
-          )({ state: h.props.state }),
-        ),
+        .onMount(DrawState({ state: h.props.state }))
+        .children("drawn", drawn !== h.props.state ? HoldPresentation(h, {}) : null),
   });
-  const tag = registerWidget(`lf-effect-${++tags}`, TaskEachDraw, {
+  const tag = registerWidget(`lf-effect-${++tags}`, Slow, {
     decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
   });
-  const id = `replayed-task-${tags}`;
-  const page = documentRuntime;
-  const reportDefect = page.reportDefect;
-  page.reportDefect = () => {};
-  slowTask = Promise.withResolvers();
-  slowTask.resolve();
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-  const el = () => mountedTree.host.querySelector(tag);
-  try {
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-rendered"), true);
-    slowTask = Promise.withResolvers();
-    const replayed = replaySeat(/** @type {Element} */ (el()));
-    await settled();
-    slowTask.reject(new Error("task failed after the replay"));
-    await replayed;
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-failed"), true);
-    assert.match(
-      el()?.querySelector(".lf-error")?.textContent ?? "",
-      /task failed after the replay/,
-    );
-  } finally {
-    page.reportDefect = reportDefect;
-    mountedTree.close();
-  }
-});
-
-test("a task begun on the reading on screen that fails after a reading delivered in the same turn leaves the new drawing standing", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
-    decl: {
-      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
-    },
-  });
-  const src = `same-turn-${tags}`;
-  const page = documentRuntime;
-  const reportDefect = page.reportDefect;
-  page.reportDefect = () => {};
-  await pushData({ [src]: "first" });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  const el = () => mountedTree.host.querySelector(tag);
-  try {
-    await settled();
-    assert.equal(el()?.querySelector("output")?.textContent, "first");
-    const task = Promise.withResolvers();
-    el()?.querySelector("output")?.dispatchEvent(new PendingTaskEvent(task.promise));
-    void pushData({ [src]: "second" });
-    await settled();
-    assert.equal(el()?.querySelector("output")?.textContent, "second");
-    task.reject(new Error("task on the first reading failed"));
-    await settled();
-    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
-    assert.equal(el()?.querySelector(".lf-error"), null);
-  } finally {
-    page.reportDefect = reportDefect;
-    mountedTree.close();
-  }
-});
-
-test("the seat asks a widget's task for its outcome once", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, SlowTask, {
-    decl: {
-      inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
-    },
-  });
-  const src = `lazy-task-${tags}`;
-  const page = documentRuntime;
-  /** @type {unknown[]} */
-  const defects = [];
-  const reportDefect = page.reportDefect;
-  page.reportDefect = (reason) => void defects.push(reason);
-  // A thenable that starts its work each time it is asked, as a lazy one does: its
-  // first run lands and any later run fails.
-  let runs = 0;
-  const lazy = {
-    then(
-      /** @type {(value: unknown) => unknown} */ onLanded,
-      /** @type {(reason: unknown) => unknown} */ onFailed,
-    ) {
-      runs += 1;
-      return (
-        runs === 1 ? Promise.resolve() : Promise.reject(new Error("ran again"))
-      ).then(onLanded, onFailed);
-    },
-  };
-  await pushData({ [src]: "ok" });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  const el = () => mountedTree.host.querySelector(tag);
-  try {
-    await settled();
-    el()?.querySelector("output")?.dispatchEvent(new PendingTaskEvent(lazy));
-    await settled();
-    assert.equal(runs, 1);
-    assert.equal(el()?.hasAttribute("data-lf-failed"), false);
-    assert.equal(el()?.hasAttribute("data-lf-rendered"), true);
-    assert.deepEqual(defects, []);
-  } finally {
-    page.reportDefect = reportDefect;
-    mountedTree.close();
-  }
-});
-
-test("the render check's replay asks a task the replay starts for its outcome once", async () => {
-  const { replayStates, replayDrawn } =
-    await import("../../src/leaf/source/render-checks/replay.js");
-  // A thenable that starts its work each time it is asked, as a lazy one does.
-  let runs = 0;
-  const lazy = {
-    then(
-      /** @type {(value: unknown) => unknown} */ onLanded,
-      /** @type {(reason: unknown) => unknown} */ onFailed,
-    ) {
-      runs += 1;
-      return Promise.resolve().then(onLanded, onFailed);
-    },
-  };
-  // A widget no seat draws, which announces the drawing each set of its state starts.
-  const tag = `lf-plain-replay-${++tags}`;
-  customElements.define(
-    tag,
-    class extends HTMLElement {
-      set state(_state) {
-        this.dispatchEvent(new PendingTaskEvent(lazy));
-      }
-    },
-  );
-  const id = `plain-replay-${tags}`;
+  const id = `replayed-${tags}`;
   pushWidgetState({ [id]: "ship" });
-  const el = document.createElement(tag);
-  el.id = id;
-  document.body.append(el);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
   try {
+    await settled();
+    assert.equal(drawings.length, 1);
+    drawings[0]?.resolve();
+    await whenApplicationPresented();
+
     replayStates();
+    await settled();
+    assert.equal(drawings.length, 2);
+    assert.equal(replayDrawn(), false);
+    drawings[1]?.resolve();
     while (!replayDrawn()) await settled();
-    assert.equal(runs, 1);
+    assert.deepEqual(relativeReplays(), []);
   } finally {
-    el.remove();
+    mountedTree.close();
   }
 });
 

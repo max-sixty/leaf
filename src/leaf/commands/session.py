@@ -13,10 +13,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from leaf.agents.agent_queue import QUEUED, waking
-from leaf.agents.delivery import quoted_input
+from leaf.agents.agent_queue import QUEUED, heard, waking
 from leaf.agents.presence import read_work, turn_ending
-from leaf.agents.wake import left_owed_page, note_woken, wake_session
+from leaf.agents.wake import (
+    Left,
+    input_line,
+    left_line,
+    left_owed,
+    note_woken,
+    record_reminder,
+    wake_session,
+)
 from leaf.base.claims import CLAIM, claims_home, session_claims
 from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
@@ -547,42 +554,6 @@ def _ended_watch(
     return 2
 
 
-# What a watch wakes the session for on a page: new input, or an answer the closed
-# turn left owed on it (`left_owed`).
-Wake = Literal["input", "owed"]
-
-
-def wake_line(
-    page_dir: Path, wake: Wake, quoted: str, *, due_todo_only: bool = False
-) -> str:
-    """What a watch says as it wakes the session for `wake` on `page_dir`, where the
-    harness's prompt hook carries what woke it into the turn. New input ends with
-    what the user said or chose in it (`delivery.quoted_input`), `quoted`."""
-    if wake == "input":
-        line = (
-            f"{page_dir} has new input; Leaf's prompt hook puts it in your context "
-            "with this notification"
-        )
-        return f"{line}. {quoted}" if quoted else line
-    if due_todo_only:
-        return (
-            f"{page_dir} has an active to-do waiting to be picked up or finished; "
-            "Leaf's prompt hook names it in your context with this notification"
-        )
-    return (
-        f"{page_dir} has an update still owed an answer; Leaf's prompt hook "
-        "names it in your context with this notification"
-    )
-
-
-# What a watch says as it wakes the session for a line Leaf queued that tells it of
-# work it now owes (`agent_queue.waking`), which the prompt hook carries into the turn.
-TOLD_LINE = (
-    "Leaf has word of work you now owe; Leaf's prompt hook puts it in your "
-    "context with this notification"
-)
-
-
 def _declare_open(readings: Sequence[PageTick], harness: Harness) -> None:
     """Declare each held page open before blocking in `leaf wait`, handing over
     prior saves (`activity.source_handed_over`) and putting down lingering starts
@@ -649,16 +620,6 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         return 2
     finally:
         watch.release()
-
-
-def left_owed(page: PageTransaction, work: "WorkState | None" = None) -> list[dict]:
-    """The updates and stalled to-dos the claimant's closed turn left owed and no
-    prompt has named since their newest progress (`wake.left_owed_page`), read
-    from `work` where the caller has read it. The Stop hook lets such a turn end
-    on its answer, and the watch wakes a turn of its own for them, whose prompt
-    hook names them."""
-    updates, todos = left_owed_page(page, work)
-    return [*updates, *todos]
 
 
 @dataclass
@@ -756,18 +717,19 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     context, and input its hooks handed over that its transcript does not show
     (`delivery.deliverable`); input the turn confirmed waits for a prompt.
     Settled thread input alone never wakes; it remains in the next receipt batch.
-    Once the turn has closed, the watch also wakes for an answer it left owed
-    (`left_owed`), and for a line Leaf queued that tells the session of work it now
-    owes, such as why Leaf held back or refused a renewal of one of its pages
-    (`agent_queue.waking`), until a hook has printed it. Such a line belongs to no
-    page, so the watch follows the queue's file itself (`Watch.told`) and reads the
+    Once the turn has closed, the watch also wakes for what it left owed
+    (`wake.left_owed`), and for a line Leaf queued that tells the session of work it
+    now owes, such as why Leaf held back or refused a renewal of one of its pages
+    (`agent_queue.waking`). The wake says either whole and records that it did, so
+    neither comes twice (`wake.record_reminder`, `agent_queue.heard`). Such a line
+    belongs to no page, so the watch follows the queue's file itself (`Watch.told`) and reads the
     turn from the session's record. Until the session ends, the line wakes it
     whether or not a page it holds reads, and keeps the watch running while no
     page is left to watch. Escape leaves the turn open, so after it both wait for the
     user's next prompt, as input the stopped turn confirmed does. The session lease
     and each page transaction retain ownership of delivery, revival and
     competing-watch decisions. The newest watch takes the lease from any holder, and
-    a watch superseded that way ends without a word: the newest runs the Leaf its
+    a watch superseded that way ends without a word, save a reminder it has recorded: the newest runs the Leaf its
     harness runs now, while an older one may run a Leaf the session has since left,
     one that cannot read a page the session now holds. Nor does a watch read a page
     once its harness has put another copy in place of the copy it loaded:
@@ -797,43 +759,35 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         settled_monotonic=settled,
     )
 
-    def wakes_for(reading: PageTick) -> tuple[Wake, list[dict]] | None:
-        """What the session would wake for on this page, with the events behind
-        it: new input; or, unless Escape ended the turn, an answer the closed turn
-        left owed."""
+    def wakes_for(reading: PageTick) -> list[dict] | Left | None:
+        """What the session would wake for on this page: new input; or, unless
+        Escape ended the turn, what the closed turn left owed."""
         from leaf.agents.delivery import wake_inputs
 
-        page = reading.transaction
         # A pass hands `ready` only pages it has not lost, whose work it read.
         assert reading.work is not None
         if inputs := wake_inputs(reading.batch, reading.work):
-            return "input", inputs
+            return inputs
         if interrupted:
             return None
         # The pass's own reading of the page's work, which each pass takes afresh,
-        # so a start that lapses with no write, as when the session's background
-        # work ends or another session's start goes quiet, is read at the next.
-        if left := left_owed(page, reading.work):
-            return "owed", left
-        return None
+        # so a start that lapses with no write, as when another session's start goes
+        # quiet, is read at the next.
+        return left_owed(reading.transaction, reading.work)
 
-    # What `ready` last found on each page, with the events behind it, which the
-    # wake line names.
-    found_on: dict[Path, tuple[Wake, list[dict]]] = {}
+    # What `ready` found to wake for, on the page the pass then delivers.
+    found: list[dict] | Left | None = None
 
-    def woken_by(tick: PageTick) -> str:
-        wake, events = found_on[tick.page_dir]
-        quoted = (
-            quoted_input(tick.page_dir, tick.transaction.events, events)
-            if wake == "input"
-            else ""
-        )
-        due_todo_only = (
-            wake == "owed"
-            and bool(events)
-            and all(event["author"] == "agent" for event in events)
-        )
-        return wake_line(tick.page_dir, wake, quoted, due_todo_only=due_todo_only)
+    def woken_by(tick: PageTick) -> str | None:
+        # Superseded during the pass, it leaves what it found to its successor.
+        if not watch.holds():
+            return None
+        assert found is not None
+        page = tick.transaction
+        if not isinstance(found, Left):
+            return input_line(page, found)
+        record_reminder(page, found)
+        return left_line(page, found)
 
     def may_wake(claim: dict | None, timestamps: Sequence[float] = ()) -> bool:
         return gate.should_wake(
@@ -845,14 +799,15 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
         )
 
     def ready(reading: PageTick) -> bool:
+        nonlocal found
         found = wakes_for(reading)
         if found is None:
             return False
-        found_on[reading.page_dir] = found
-        timestamps = [
-            datetime.fromisoformat(event["ts"]).timestamp() for event in found[1]
-        ]
-        return may_wake(reading.transaction.active_claim, timestamps)
+        arrivals = [] if isinstance(found, Left) else found
+        return may_wake(
+            reading.transaction.active_claim,
+            [datetime.fromisoformat(event["ts"]).timestamp() for event in arrivals],
+        )
 
     # How the watch ended, which its record in each page it read keeps.
     ended = "stopped"
@@ -868,8 +823,10 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
                 woken_by,
                 ready,
             )
-            # Superseded during the pass, it leaves what it found to its successor.
-            if not watch.holds():
+            woke = reading.delivered
+            # A reminder is on record by now, so it is said even where another watch
+            # has come meanwhile.
+            if not watch.holds() and not (woke and isinstance(found, Left)):
                 ended = "superseded"
                 return None
             # A line Leaf queued to tell the session of work it now owes belongs to
@@ -878,13 +835,13 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             # page is left to watch.
             record = session_record(harness.session)
             told = (
-                not interrupted
-                and session_live(record)
-                and bool(waking(harness.session))
+                waking(harness.session)
+                if session_live(record) and not interrupted
+                else []
             )
-            woke = reading.delivered
             if woke is None and told and turn_closed(record) and may_wake(record):
-                woke = TOLD_LINE
+                heard(harness.session, told)
+                woke = "\n".join(told)
             if woke is not None:
                 ended = "woke"
                 note_woken(harness.session)

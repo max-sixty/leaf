@@ -33,6 +33,9 @@
   --lf-ink: var(--ink);
   --lf-accent: var(--agent);
 }
+body {
+  background: var(--page);
+}
 
 #dashboard {
   padding: 18px 24px 40px;

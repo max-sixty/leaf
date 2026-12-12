@@ -348,9 +348,6 @@ def test_playground_examples_keep_their_offline_interaction_mode(
     )
     offline.goto(document_url, wait_until="load")
     expect(offline.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(offline.locator(".lf-chrome > #lf-media-viewer:not([open])")).to_have_count(
-        1
-    )
     expect(offline.locator(".lf-floating-panel")).to_have_count(0)
     expect(offline.locator(".lf-playground-submit")).to_be_disabled()
     expect(offline.locator(".lf-playground-unavailable")).to_have_text(

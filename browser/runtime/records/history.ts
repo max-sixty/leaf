@@ -144,13 +144,7 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
-import {
-  deepFocus,
-  drawn,
-  enteredInputCount,
-  entryInputCount,
-  readCaret,
-} from "../dom/focus-targets.js";
+import { deepFocus, drawn, entryInputCount, readCaret } from "../dom/focus-targets.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
@@ -211,7 +205,7 @@ import { LayerClient } from "../transport/layer-client.js";
 
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey } from "./carry.js";
+import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
@@ -247,7 +241,7 @@ type EntryRecord = {
   selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
-  controls?: readonly CarryRecord[] | null;
+  controls?: readonly (CarryRecord | TypedWords)[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -799,7 +793,7 @@ let draftReturn:
       intent: ReturnType<typeof retainUserIntent>,
     ) => unknown)
   | null = null;
-let readControls: (() => readonly CarryRecord[] | null) | null = null;
+let readControls: (() => readonly (CarryRecord | TypedWords)[] | null) | null = null;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -877,17 +871,15 @@ function beginRestoration(
 // restoration of the record that entry kept, where the document came by a reload or by
 // Back or Forward from another document (records/document-arrival.js, `readNavigationKind`),
 // and of none for a fresh visit, whose address alone says where to go, under the arrival's
-// intent still. Its intent counts the user's inputs within that entry from the latest
-// step to it, or from the document's start, as a document arrival's does
-// (dom/user-intent.js; dom/focus-targets.js, `enteredInputCount`).
+// intent still. Its intent counts the user's inputs within the entry from the document's
+// start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation: NavigationKind = readNavigationKind()) {
   const entry = window.navigation.currentEntry;
   const record = isRestoredNavigation(navigation)
     ? ((entry?.getState() as EntryRecord | undefined) ?? null)
     : null;
-  const since = enteredInputCount();
-  const intent = retainUserIntent({ count: entryInputCount, since });
-  return beginRestoration(record, intent, null, since);
+  const intent = retainUserIntent({ count: entryInputCount, since: 0 });
+  return beginRestoration(record, intent, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;
@@ -962,7 +954,7 @@ export function mountHistory({
     key: NonNullable<ReturnType<typeof draftFocus>>,
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
-  controls?: () => readonly CarryRecord[] | null;
+  controls?: () => readonly (CarryRecord | TypedWords)[] | null;
 }) {
   if (mounted) return;
   mounted = true;

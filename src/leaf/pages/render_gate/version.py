@@ -90,8 +90,7 @@ def _render_page(
     served_timeout_ms,
     opened_pages,
     then=None,
-    implementations=None,
-    declaration_sources=None,
+    page_declarations=None,
     page_code=None,
     scheme="light",
 ):
@@ -283,9 +282,7 @@ def _render_page(
     # Last, because opening a thread changes what the page shows `then`.
     found += thread_findings(context, found)
     found += errors[heard:]
-    found += output_findings(
-        output_values(page), registry, implementations, declaration_sources
-    )
+    found += output_findings(output_values(page), registry, page_declarations)
     return ended(found, resize_notices, complete=True)
 
 
@@ -295,8 +292,7 @@ def _render_version_attempt(
     desktop: dict,
     served_timeout_ms: int | None = None,
     *,
-    implementations=None,
-    declaration_sources=None,
+    page_declarations=None,
     page_code=None,
     scheme: str = "light",
 ) -> tuple[RenderReading, list]:
@@ -379,8 +375,7 @@ def _render_version_attempt(
             served_timeout_ms,
             opened_pages,
             then=desktop_sweep,
-            implementations=implementations,
-            declaration_sources=declaration_sources,
+            page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
         )
@@ -407,8 +402,7 @@ def render_version(
     desktop: dict = RENDER_VIEWPORT,
     *,
     scheme: str = "light",
-    implementations=None,
-    declaration_sources=None,
+    page_declarations=None,
     page_code: list | None = None,
 ) -> RenderReading:
     """Read a version at the `desktop` window in `scheme`, confirming a complete
@@ -445,8 +439,7 @@ def render_version(
                 url,
                 desktop,
                 served_timeout_ms=served_timeout_ms,
-                implementations=implementations,
-                declaration_sources=declaration_sources,
+                page_declarations=page_declarations,
                 page_code=page_code,
                 scheme=scheme,
             )

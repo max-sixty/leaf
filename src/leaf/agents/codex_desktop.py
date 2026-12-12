@@ -4,10 +4,10 @@ the user's name.
 The app runs its chats on an App Server of its own, a child process it speaks to over
 stdio, so no other process can connect to that server. `codex app-server proxy` and the
 local daemon it reaches are a separate server, which reads the same history, holds none
-of the app's chats and can't resume one, since Codex keeps one writer per chat. What
-reaches a chat is the router the app's own clients share, at
-`$CODEX_HOME/ipc/ipc.sock`, a socket only this user can open: a client asks it which
-client owns a chat, then asks that owner to start a turn. The owner sends `turn/start`
+of the app's chats and can't resume one, since Codex keeps one writer per chat.
+Only desktop builds that expose their private router support this route. At
+`$CODEX_HOME/ipc/ipc.sock`, a socket only this user can open, Leaf asks the router
+which client owns a chat, then asks that owner to start a turn. The owner sends `turn/start`
 on its App Server with the chat's own settings, so the request is the one every Leaf
 delivery turn takes (`codex.app_server_turn_start_params`). The delivery enters as a
 tool output, which the app doesn't draw, and the app runs the turn as it runs any other.

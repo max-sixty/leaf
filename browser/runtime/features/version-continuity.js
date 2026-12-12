@@ -81,6 +81,8 @@ import {
   fragmentTarget,
   revealAddressed,
 } from "../readings/anchor-resolution.js";
+
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   elementById,
   focusInPage,
@@ -120,8 +122,14 @@ import {
 
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { captureCarry, documentState, restoreCarry } from "../records/carry.js";
+import {
+  carriedAcross,
+  documentState,
+  keepTyped,
+  restoreCarry,
+} from "../records/carry.js";
 
+import { keepOnPage } from "../records/draft-resume.js";
 import { acceptHandoff, resolveDocumentArrival } from "../records/document-arrival.js";
 
 import {
@@ -261,7 +269,7 @@ export function createVersionContinuity({
   function captureHandoff() {
     const revision = getReloadRevision() ?? runtime.currentRevision;
     if (revision === null) return null;
-    const records = captureCarry(pageDocument(), getAuthoredSource()).records;
+    const records = carriedAcross(pageDocument(), getAuthoredSource());
     const content = {
       obligationCurrentLocation: null,
       comparison: selectedBase(),
@@ -1039,9 +1047,7 @@ export function createVersionContinuity({
     // old document's pixels.
     const currentRevision = runtime.currentRevision;
     // The handoff a departure at this document's entry handed it (prepaint.js), read at
-    // a revision no newer than this one. One from a document whose runtime never
-    // started, which no handoff had come to, names no revision: it carries only the
-    // controls the user changed there.
+    // a revision no newer than this one.
 
 
 
@@ -1065,7 +1071,7 @@ export function createVersionContinuity({
       hasEntryRecord: Boolean(restoration?.record),
       hasHandoff: Boolean(handoff),
       handoffPlacesUser: Boolean(handoff && window.lfStorage.placesUser()),
-      handoffHandedFocus: Boolean(window.lfStorage.handedFocus),
+      handoffHandedFocus: window.lfStorage.handedFocus,
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
       threadId,
@@ -1096,8 +1102,9 @@ export function createVersionContinuity({
     const arrivedAt = url.hash;
     let aimedAt                         = null;
     let drawing                              = null;
+    let shown       ;
     const land = () => {
-      const address = aimedAt && intent() && fragmentAddress(arrivedAt);
+      const address = aimedAt && intent() && fragmentAddress(arrivedAt, { shown });
       if (!address) return;
       const where = address.place ?? address.element;
       reveal(where, intent);
@@ -1120,9 +1127,19 @@ export function createVersionContinuity({
         !drawing &&
         (aimedAt || !closedOver(address.element))
       ) {
-        const asked = revealAddressed(address.element, address.key, intent);
-        if (asked?.then)
-          drawing = deferredArrival(Promise.resolve(asked).then(land, land));
+        const trip = revealAddressed(
+          address.element,
+          { id: address.id, scope: PAGE_OUTPUT_SCOPE },
+          address.key,
+          intent,
+        );
+        if (trip)
+          drawing = deferredArrival(
+            trip.then((at) => {
+              shown = at;
+              land();
+            }),
+          );
       }
       land();
     }
@@ -1195,16 +1212,28 @@ export function createVersionContinuity({
           ? captureHandoff()
           : null,
     );
-    const unchanged = (records                                           ) =>
-      (records ?? []).filter(({ id }) => {
-        const node = elementById(id, pageDocument());
-        return !node || !inputs.edited(node);
-      });
     const initialCarry = handoff
       ? placed
         ? handoff.carry
         : documentState(handoff.carry)
       : (restoration.record?.controls ?? null);
+    // A record is older than what the user has typed since the document arrived into the
+    // control it names, or into the one that stood for it then, as before a page's own
+    // script drew the control anew, so it goes back into neither.
+    const first = new Map(
+      (initialCarry ?? []).map((record) => [
+        record,
+        "id" in record ? elementById(record.id, pageDocument()) : null,
+      ]),
+    );
+    const unchanged = (records                                       ) =>
+      records.filter(
+        (record) =>
+          !("id" in record) ||
+          ![first.get(record), elementById(record.id, pageDocument())].some(
+            (node) => node && inputs.edited(node),
+          ),
+      );
     const restoreCarryScroll =
       initialCarry &&
       restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
@@ -1221,6 +1250,24 @@ export function createVersionContinuity({
     // (`returnToRecord`, records/history.js `arrive`).
     const landArrival = (returnToRecord                                           ) =>
       landContinuity(async () => {
+        // Words the user typed that no control holds now, as where their field's id names
+        // none that can hold them, join the page's own draft, unless the user has typed
+        // there since (records/carry.js, the header). They go first, so a later step that
+        // fails, or a reload during one, leaves them in the draft.
+        keepOnPage(
+          inputs.wordsOf(
+            unchanged(initialCarry ?? []).filter(
+              (record)                       =>
+                "words" in record &&
+                !keepTyped(
+                  record.words,
+                  record.id === undefined
+                    ? null
+                    : elementById(record.id, pageDocument()),
+                ),
+            ),
+          ),
+        );
         if (currentIntent()) {
           if (placed) {
             restoreView(placed.view, currentIntent);

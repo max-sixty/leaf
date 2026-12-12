@@ -40,7 +40,8 @@ import {
   Subscription,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
+import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
@@ -55,9 +56,13 @@ import {
 } from "../state/page-source.js";
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
-import { dressBlock } from "./code-dressing.js";
-import { clearHighlights } from "./syntax.js";
-import { SeatFeature, SeatFlush,                    } from "./seat.js";
+import { dressEach } from "./code-dressing.js";
+import {
+  SeatFeature,
+  SeatFlush,
+
+
+} from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -236,8 +241,7 @@ const extractShadow = (
 // for as long as its class says (dom/reach.js).
 const scrolls = (node               , marks                                  ) =>
   !node.ns &&
-  (node.tag === "pre" ||
-    (node.tag === "table" && node.attrs.role !== "presentation") ||
+  (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
     (marks[kernelMarks.content.attribute] === "data" &&
       !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
     Object.hasOwn(marks, kernelMarks.bound.attribute));
@@ -442,18 +446,19 @@ const showsWords = (node            )          =>
 
 // ---------- Seat delegation & flush focus hook ----------
 
-/** Tree-level `Renderer.onFlush` subscription keeping focus across widget redraws.
- *  When given `sourceAtom`, treats any change since the last flush (`current !== lastSeen`)
- *  as a live source revision so focus is held across all revising widget seats. */
-export const seatFocusSubscription = (
+/** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
+ *  after each draw. When given `sourceAtom`, treats any change since the last flush
+ *  (`current !== lastSeen`) as a live source revision, which `before` hears. */
+export const flushSubscription = (
+  name        ,
+  making                                          ,
   sourceAtom                                   ,
 )                                                              =>
-  Subscription.make("leaf/SeatFocus", [], () =>
+  Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const makeHook = yield* SeatFlush;
-        if (!makeHook) return;
-        const hook = makeHook();
+        const hook = yield* making;
+        if (!hook) return;
         const registry = yield* AtomRegistry.AtomRegistry;
         let lastSeen = sourceAtom ? registry.get(sourceAtom) : undefined;
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
@@ -474,6 +479,15 @@ export const seatFocusSubscription = (
     ).pipe(Stream.fromEffect, Stream.drain),
   );
 
+/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
+ *  changes. */
+export const seatFocusSubscription = (sourceAtom                                   ) =>
+  flushSubscription(
+    "leaf/SeatFocus",
+    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
+    sourceAtom,
+  );
+
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
 /** Dresses an atomic code or math block (line boxing, syntax highlighting, formula
@@ -481,11 +495,7 @@ export const seatFocusSubscription = (
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
-  (element         , _args, changes) =>
-    Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
-      Effect.ensuring(Effect.sync(() => clearHighlights(element))),
-      Effect.as(Component.noop),
-    ),
+  (element         , _args, changes) => dressEach(element, changes),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -527,14 +537,12 @@ const DeclaredShadow = Mount.make(
 const OpaqueMount = Mount.make(
   "leaf/OpaqueMount",
   { args: { markup: Schema.String } },
-  (element         , args) =>
-    Effect.sync(() => {
-      if (args.markup) {
-        element.setHTMLUnsafe(args.markup);
-        dressBlock(element);
-      }
-      return Component.noop;
-    }),
+  (element         , { markup }) =>
+    markup
+      ? dressEach(element, Stream.concat(Stream.make(markup), Stream.never), (markup) =>
+          element.setHTMLUnsafe(markup),
+        )
+      : Effect.succeed(Component.noop),
 );
 
 // ---------- Drawing ----------
@@ -651,6 +659,16 @@ const drawPlainElement = (
       : node.markup !== undefined && node.tag !== "template"
         ? CodeBlock({ markup: node.markup })
         : undefined;
+  // A link to a place on the page opens the card that shows it (annotations/previews.js),
+  // whose trigger carries a mount of its own.
+  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
+    return region === undefined
+      ? placeLink(h, drawn         , node.key)
+      : ReadingRegions(h, {
+          key: node.key,
+          view: (regions) =>
+            placeLink(h, regions.region(drawn, region)         , node.key)         ,
+        });
   if (!dressing)
     return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {

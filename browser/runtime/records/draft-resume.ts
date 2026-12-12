@@ -27,6 +27,7 @@ import {
   moveDraft,
   noticeDraftKept,
   pageDraftContext,
+  saveDraft,
   tellDraft,
 } from "./drafts.js";
 import {
@@ -42,6 +43,10 @@ import type { Command } from "../dom/keyboard/bindings.js";
 import type { WritingPlace } from "./drafts.js";
 import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
 
+// The page's own draft with `words` after the words it already holds.
+const onPage = (words: string) =>
+  [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+
 // Words nothing on the active document holds a box for, as when a version removes the
 // content an edit was for, join the page's own draft after the words it already holds,
 // and Resume writing moves with them (`moveDraft`): one copy, sent or put away like
@@ -49,7 +54,7 @@ import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors
 // about no particular place is written.
 function moveToPage(ctx: string) {
   const words = loadDraft(ctx)?.text ?? "";
-  const text = [loadDraft(PAGE_DRAFT)?.text, words].filter(Boolean).join("\n\n");
+  const text = onPage(words);
   const place = currentWritingPlace();
   const editor = firstEditorForContext(ctx) ?? firstEditorForContext(PAGE_DRAFT);
   const selection =
@@ -65,6 +70,18 @@ function moveToPage(ctx: string) {
   });
   tellDraft(PAGE_DRAFT, moved);
   return true;
+}
+
+// Words a reload or a revision carried that nothing on the page holds where the user
+// typed them join the page's own draft after the words it already holds, as
+// `moveToPage`'s do, and the user hears they were kept (records/carry.js,
+// `captureTyped`).
+export function keepOnPage(words: string) {
+  if (!words) return;
+  const text = onPage(words);
+  saveDraft(PAGE_DRAFT, text);
+  tellDraft(PAGE_DRAFT, text);
+  noticeDraftKept();
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the

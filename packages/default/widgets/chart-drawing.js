@@ -182,7 +182,7 @@ function drawPlot(bundle            , body          , width        , height     
   const drawing = [built, ...built.children].find(
     (node) => node instanceof SVGSVGElement && node.hasAttribute("aria-label"),
   );
-  // The drawing is one picture, whose points the chart says itself (`lfPreview`,
+  // The drawing is one picture, whose points the chart says itself (its tooltip and
   // `lf-announce`), so nothing inside it needs to be reachable on its own to a screen
   // reader. `role="img"` closes the tree under it, and
   // Plot names every group inside — `aria-label="bar"`, `"x-axis tick label"` — on
@@ -204,7 +204,7 @@ function drawPlot(bundle            , body          , width        , height     
   for (const style of built.querySelectorAll("style"))
     style.textContent = `@layer lf-base {\n${style.textContent}\n}`;
   // Plot writes a mark's `title` channel as each shape's <title>, the platform's
-  // tooltip, which would stand beside the preview that says it.
+  // tooltip, which would stand beside the chart's own.
   for (const title of drawing.querySelectorAll("title")) title.remove();
   // Comment anchors sit behind the reader’s ring, in the same viewport.
   const marks = document.createElementNS(SVG, "g");

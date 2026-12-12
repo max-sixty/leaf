@@ -156,8 +156,8 @@ def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
     )
     nudges = []
 
-    def nudge(self, page, quoted, **_kw):
-        nudges.append((page, quoted()))
+    def nudge(self, line, **_kw):
+        nudges.append(line())
         return True
 
     harness = harness_model.HARNESSES["claude-code"]
@@ -179,4 +179,7 @@ def test_read_does_not_nudge_a_closed_agent_turn(page_dir, monkeypatch):
     )
     assert status == 200, body
     # The nudge quotes what the user wrote.
-    assert nudges == [(page_dir.resolve(), "The user wrote “Please continue.”")]
+    assert nudges == [
+        f"leaf wake: {page_dir.resolve()} has new input, which arrives with this "
+        "message. The user wrote “Please continue.”"
+    ]

@@ -194,7 +194,6 @@ def test_source_reading_keeps_a_sample_out_of_its_parent_identity_space():
     assert passages_model.page_passages(parser).text == "Visible words."
     [sample] = parser.samples
     assert "nested-options" in sample["document"].by_id
-    assert sample["document"].authoring.main_elements == [(1, True)]
     assert structure_model.page_layout(sample["document"], {}) == "column"
 
 

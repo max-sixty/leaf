@@ -41,8 +41,9 @@ import { Context } from "/vendor/effect-ui.js";
 
 
 
-
 export class ThreadActions extends Context.Service
+
+
 
 
 
@@ -81,18 +82,7 @@ export class PageNavigation extends Context.Service
 
 
 
-
-
-
  ()("leaf/PageNavigation") {}
-
-export class WidgetProjection extends Context.Service
-
-
-
-
-
- ()("leaf/WidgetProjection") {}
 
 export class MarginLayout extends Context.Service                          ()(
   "leaf/MarginLayout",

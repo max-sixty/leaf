@@ -16,6 +16,7 @@ from leaf.base.findings import Finding, element_at
 from leaf.base.json_block import json_value
 from leaf.base.refusals import Refused
 from leaf.base.schema import DATA_SOURCE_NAME, DIR_FILES, MEDIA_DIR
+from leaf.source.registry.contract import MODULES
 from leaf.source.registry.schema import json_validator
 from leaf.source.structure import SourceDocument
 
@@ -336,15 +337,21 @@ def payload_error(producer: str, contract: str, value, registry: dict) -> str | 
 def output_findings(
     readings: list[dict],
     registry: dict,
-    implementations: dict | None = None,
-    declaration_sources: dict[str, str] | None = None,
+    page_declarations: dict | None = None,
 ) -> list[Finding]:
     """Judge exercised outputs, naming both the code and declaration owners.
 
-    A page can override either the module or its declaration independently. Captured
-    provenance reports both, without choosing which side should change. Direct render
-    probes may lack that artifact; they still report the producer and contract.
+    A page can override either the module or its declaration independently. The
+    check names both owners without choosing which side should change. Direct
+    render probes may lack page declarations and still report the producer and contract.
     """
+
+    def owner(key, declarations, local):
+        if page_declarations is not None and key in declarations:
+            return "page" if key in local else "package"
+        return None
+
+    local = page_declarations or {}
     found = []
     for reading in readings:
         if error := payload_error(
@@ -353,7 +360,8 @@ def output_findings(
             reading["value"],
             registry,
         ):
-            implementation = (implementations or {}).get(reading["tag"], {})
+            module = registry[MODULES].get(reading["tag"])
+
             finding = Finding(
                 "invalid-output",
                 at=element_at(reading["tag"], reading["id"]),
@@ -361,18 +369,16 @@ def output_findings(
                     "tag": reading["tag"],
                     "output": reading["output"],
                     "contract": reading["contract"],
-                    "owner": {"layer": "package", "page": "page"}.get(
-                        implementation.get("owner"), "widget"
+                    "owner": ("page" if module.startswith("page/") else "package")
+                    if module
+                    else "widget",
+                    "declaration_owner": owner(reading["tag"], registry, local),
+                    "contract_owner": owner(
+                        reading["contract"],
+                        registry.get("$data", {}).get("contracts", {}),
+                        local.get("$data", {}).get("contracts", {}),
                     ),
-                    "declaration_owner": {"layer": "package", "page": "page"}.get(
-                        (declaration_sources or {}).get(reading["tag"])
-                    ),
-                    "contract_owner": {"layer": "package", "page": "page"}.get(
-                        (declaration_sources or {}).get(
-                            f"$data.contracts.{reading['contract']}"
-                        )
-                    ),
-                    "module": implementation.get("path"),
+                    "module": "/" + module if module else None,
                     **(
                         {"document": reading["document"]}
                         if "document" in reading

@@ -10,9 +10,8 @@ test("a symbol shows its action's symbol and says its name unless its label says
   const retry = offerAction("symbol", "", undefined, { action: "retry" });
   assert.deepEqual(symbolOf(retry), ["retry"]);
   assert.equal(retry.getAttribute("aria-label"), "Retry");
-  // The preview says its word on every route, so it writes no title, which the browser
-  // would show to a pointer instead (annotations/preview.js).
-  assert.equal(retry.getAttribute("title"), null);
+  // No view draws it a tooltip, so the browser's own says its word.
+  assert.equal(retry.getAttribute("title"), "Retry");
   const named = offerAction("symbol", "", "Retry loading the file", {
     action: "retry",
   });
@@ -51,6 +50,6 @@ test("a symbol whose action follows its state takes the new action's symbol and 
   nameAction(button, "expand-all", { label: "Expand all files" });
   assert.deepEqual(symbolOf(button), ["unfold"]);
   assert.equal(button.getAttribute("aria-label"), "Expand all files");
-  assert.equal(button.getAttribute("title"), null);
+  assert.equal(button.getAttribute("title"), "Expand all files");
   assert.equal(button.className, face);
 });

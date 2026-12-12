@@ -17,6 +17,7 @@ from render_harness import (
     http_error_console,
     leaf_page,
     open_page,
+    panel_field,
     post_event,
     put_preview_away,
     reported_browser_errors,
@@ -550,7 +551,8 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
         CONTRIBUTOR_PAGE[:start]
         + '<label id="stream">Event stream <select name="stream">'
         '<option value="checkout" selected>Checkout</option>'
-        '<option value="billing">Billing</option></select></label>\n'
+        '<option value="billing">Billing</option>'
+        '<option value="audit; display: none">Audit</option></select></label>\n'
         + CONTRIBUTOR_PAGE[end:]
     )
     page = open_page(browser, _serve_contributor(serve, source))
@@ -571,7 +573,12 @@ def test_playground_select_keeps_the_same_working_configuration(browser, serve):
     expect(stream).to_have_value("billing")
     playground.get_by_role("button", name="Checkout stream").click()
     expect(stream).to_have_value("checkout")
-    stream.select_option("billing")
+    # The option is one field value, even when it looks like a CSS declaration.
+    stream.select_option("audit; display: none")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-stream", "audit; display: none"
+    )
+    expect(playground).to_be_visible()
     playground.get_by_role("button", name="Reset", exact=True).click()
     expect(stream).to_have_value("checkout")
     stream.select_option("billing")
@@ -615,7 +622,9 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     expect(playground.locator("lf-playground-output")).to_have_text(
         "Roll out to eu-west, ap-south."
     )
-    expect(playground).to_have_attribute("data-playground-regions", "eu-west ap-south")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-regions", "eu-west ap-south"
+    )
     with sending(page, "the chosen regions"):
         playground.get_by_role("button", name="Use these settings").click()
     choice = next(
@@ -656,7 +665,7 @@ def test_playground_preview_stays_readable_until_its_controls_load(browser, serv
     expect(card).to_have_css("border-radius", "12px")
     expect(card).to_have_css("border-top-color", "rgb(79, 118, 111)")
     expect(page.locator("#card-playground")).to_have_attribute(
-        "data-playground-tone", "quiet"
+        "data-lf-playground-field-tone", "quiet"
     )
     assert (
         card.evaluate("e => getComputedStyle(e, '::before').content") == '"Field note"'
@@ -706,7 +715,9 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "title": "Ridge note; alert",
         "tone": "bold",
     }
-    expect(playground).to_have_attribute("data-playground-title", "Ridge note; alert")
+    expect(playground).to_have_attribute(
+        "data-lf-playground-field-title", "Ridge note; alert"
+    )
     expect(page.locator("#playground-card")).to_have_css("border-radius", "17px")
     expect(page.locator("#playground-card")).to_have_css("padding", "8px")
     assert (
@@ -746,15 +757,20 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     }
 
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
 
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#card-instruction")).to_contain_text("17px radius")
     assert _field_values(playground)["title"] == "Ridge note; alert"
+    # The playground keeps the words typed in its fields, so none join the page's draft.
+    expect(panel_field(page)).to_have_js_property("value", "")
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     title.fill("Ridge note; alert")
     page.route(
         "**/api/event",
@@ -772,7 +788,30 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         playground.get_by_role("button", name="Undo choice").click()
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
+
+
+def test_a_revision_that_redraws_a_playground_s_field_shows_its_working_value(
+    browser, serve
+):
+    """A revision that draws a playground's field anew, as one that puts its label in a
+    box does, shows the words the user typed there, which are what the playground sends,
+    and leaves the page's own draft empty."""
+    page = open_page(browser, live_url(serve(PLAYGROUND_PAGE)))
+    title = page.get_by_label("Title", exact=True)
+    title.fill("Ridge note")
+    page.keyboard.press("Tab")
+    round_trip(page)
+    label = re.search(r'<label id="title">.*?</label>', PLAYGROUND_PAGE, re.S)
+    assert label
+    label = label[0]
+    (serve.page_dir / "index.html").write_text(
+        PLAYGROUND_PAGE.replace(label, f'<div id="box">{label}</div>')
+    )
+    expect(page.locator("#box")).to_be_visible()
+    expect(title).to_have_value("Ridge note")
+    expect(panel_field(page)).to_have_js_property("value", "")
 
 
 def test_narrow_playground_keeps_complete_preset_labels_operable(browser, serve):
@@ -1209,7 +1248,7 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     )
     playground.get_by_role("button", name="Needs attention").click()
     expect(pressure).to_have_value("4")
-    expect(playground).to_have_attribute("data-playground-compact", "true")
+    expect(playground).to_have_attribute("data-lf-playground-field-compact", "true")
     compact_strip_padding = page.locator(
         ".notification-demo-card-status-strip"
     ).first.evaluate("card => getComputedStyle(card).paddingTop")
@@ -1507,7 +1546,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     )
     expect(page.locator('[data-total="oncall"] strong')).to_have_text("18")
     expect(page.locator("#alert-instruction")).to_contain_text(
-        "payments-p99-latency over 1,200 ms, open a ticket"
+        "payments-p99-latency over 1200ms, route ticket"
     )
 
     # A press on a control in the preview takes focus as any control's does, so the
@@ -1609,7 +1648,7 @@ PAGE_ACTIONS_PAGE = leaf_page(
 def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
     """A preview's contributor and instruction make a whole playground. With a
     submit button of the page's own, which a script may move, Leaf draws no rail or
-    bar; the page's buttons, which its CSS styles, submit, undo and reset, by pointer
+    frame. The page's buttons, which its CSS styles, submit, undo and reset, by pointer
     and by the playground's keys."""
     page = open_page(
         browser,
@@ -1627,6 +1666,11 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(
         playground.locator(".lf-playground-rail, .lf-playground-actions")
     ).to_have_count(0)
+    # The page owns the whole surface. It can draw up to either edge without
+    # knowing what elements Leaf generated around its controls.
+    assert tools.bounding_box()["width"] == pytest.approx(
+        playground.bounding_box()["width"], abs=0.5
+    )
     assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
     save_width = save.bounding_box()["width"]
 
@@ -1897,6 +1941,7 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.get_by_role("slider", name="Corner radius")).to_have_value("12")
     expect(playground.locator("lf-playground-preset:visible")).to_have_count(0)
     expect(playground.locator("#playground-card")).to_be_visible()
+    expect(playground.locator("#playground-card")).to_have_css("border-radius", "12px")
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
     assert _field_values(playground)["compact"] is False
     assert playground.evaluate(
@@ -2103,16 +2148,18 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
 
 
 @pytest.mark.watch_shifts
-def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_details(
+def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains_names(
     browser, serve
 ):
     """With `controls="toolbar"`, a direct `<form method="dialog">` lifts into a
     detached Preview lens (stacked labels over borderless underline tabs, bottom-aligned
     across controls) above one unified Choice frame that fuses stacked `<aside>` options
     plus a pinned right actions column directly onto the stage below, stays sticky on
-    scroll, keeps local controls out of submitted values and Reset, keeps `<select>`
-    width-stable, and opens `[popover]` detail cards below their whole fieldset in normal
-    casing while leaving candidate-body selection working."""
+    scroll, keeps local controls out of submitted values and Reset, and keeps `<select>`
+    width-stable. A name written as an `lf-gloss` pins its card below the name, in normal
+    casing inside an uppercase legend; in a candidate's
+    label it pins the card and leaves the candidate unpicked, and the candidate's body
+    still picks it."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
@@ -2128,29 +2175,21 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
       <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
       <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
       <fieldset id="tb-case">
-        <legend>
-          Case
-          <div popover><p>Which length fixture drives the preview.</p></div>
-        </legend>
+        <legend><lf-gloss>Case<span popover>Which length fixture drives the preview.</span></lf-gloss></legend>
         <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
         <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
       </fieldset>
     </form>
     <aside>
       <fieldset id="tb-cutoff">
-        <legend>
-          Thin cutoff
-          <div popover><p>Width below which the side rail collapses.</p></div>
-        </legend>
+        <legend><lf-gloss>Thin cutoff<span popover>Width below which the side rail collapses.</span></lf-gloss></legend>
         <label id="tb-cutoff-42"><input type="radio" name="cutoff" value="42rem" /> 42rem</label>
         <label id="tb-cutoff-45"><input type="radio" name="cutoff" value="45rem" checked /> 45rem</label>
       </fieldset>
     </aside>
     <div id="tb-candidates" style="display:grid;gap:12px">
       <article id="tb-cand-a" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
-        <label id="tb-pick-a"><input type="radio" name="design" value="a" checked /> Candidate A
-          <div popover><p>Top strip below cutoff.</p></div>
-        </label>
+        <label id="tb-pick-a"><input type="radio" name="design" value="a" checked /> <lf-gloss>Candidate A<span popover>Top strip below cutoff.</span></lf-gloss></label>
         <p id="tb-cand-a-body">Candidate A preview body</p>
       </article>
       <article id="tb-cand-b" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
@@ -2289,34 +2328,33 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")
 
-    # Detail popovers mount in lens, Choice options, and stage; toolbar legend cards open
-    # below their whole fieldset (clearing their choices) in normal text casing, while
-    # clicking Candidate A's body still selects it despite its detail popover.
-    expect(playground.locator(".lf-playground-detail-trigger")).to_have_count(3)
+    # A candidate's body picks it; its explained name pins its card and picks nothing.
+    open_card = playground.locator(".lf-gloss-popover:popover-open")
     page.locator("#tb-cand-b-body").click()
     expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
+    page.locator("#tb-pick-a lf-gloss").click()
+    expect(open_card).to_have_text("Top strip below cutoff.")
+    expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
+    page.keyboard.press("Escape")
     page.locator("#tb-cand-a-body").click()
     expect(page.locator('#tb-pick-a input[type="radio"]')).to_be_checked()
 
-    cutoff_trigger = playground.get_by_role("button", name="Details: Thin cutoff")
-    cutoff_trigger.click()
-    open_card = playground.locator(".lf-playground-detail:popover-open")
-    expect(open_card).to_have_count(1)
-    card_box = open_card.bounding_box()
-    assert card_box["y"] >= cutoff_box["y"] + cutoff_box["height"] - 1
-    page.keyboard.press("Escape")
-    expect(open_card).to_have_count(0)
-
-    case_box = playground.locator("#tb-case").bounding_box()
-    playground.get_by_role("button", name="Details: Case").click()
-    expect(open_card).to_have_count(1)
-    case_card_box = open_card.bounding_box()
-    assert case_card_box["y"] >= case_box["y"] + case_box["height"] - 1
-    assert open_card.evaluate(
-        "el => { const s = getComputedStyle(el); return [s.textTransform, s.letterSpacing]; }"
-    ) == ["none", "normal"]
-    page.keyboard.press("Escape")
-    expect(open_card).to_have_count(0)
+    # Names explained in the lens and the Choice options: pressing one pins its card
+    # below the name, set in normal casing inside an uppercase legend.
+    for name, words in (
+        ("Thin cutoff", "Width below which the side rail collapses."),
+        ("Case", "Which length fixture drives the preview."),
+    ):
+        phrase = playground.locator("lf-gloss").filter(has_text=name)
+        phrase.click()
+        expect(open_card).to_have_text(words)
+        phrase_box = phrase.bounding_box()
+        assert open_card.bounding_box()["y"] >= phrase_box["y"] + phrase_box["height"]
+        assert open_card.evaluate(
+            "el => { const s = getComputedStyle(el); return [s.textTransform, s.letterSpacing]; }"
+        ) == ["none", "normal"]
+        page.keyboard.press("Escape")
+        expect(open_card).to_have_count(0)
 
     # Scrolling down keeps the toolbar and Submit pinned at the top of the viewport.
     page.evaluate("() => window.scrollTo(0, 700)")
@@ -2474,9 +2512,7 @@ export default defineWidget("lf-lab-stage", LabStage);
 def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     browser, serve
 ):
-    """After presentation, a field-only playground reports an unknown preset `for`
-    (such as a typo) and a playground missing both `<lf-playground-output>` and
-    `playground.instruction` reports that refusal through `reportFailure`."""
+    """The author learns about a misspelled preset and a missing instruction at load."""
     page = open_page(
         browser,
         serve(
@@ -2499,7 +2535,7 @@ def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     consume_browser_errors(
         page,
         "preset Strict names no field or slice cutoff",
-        "lf-playground needs an <lf-playground-output> or playground.instruction",
+        "lf-playground needs an <lf-playground-output>",
     )
 
 

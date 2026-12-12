@@ -33,7 +33,7 @@ from leaf.base import rows as rows_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base.harnesses.base import NUDGE_WORDS
+from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.log.interaction_log import read_interactions
@@ -230,12 +230,12 @@ def test_leaves_own_rows_in_the_conversation_stay_quiet(spawn, sessionless):
         return "engine" if result == row else result
 
     wake = {"kind": "task-notification"}
-    nudge = f"leaf: /p {NUDGE_WORDS}"
+    nudge = f"{NUDGE_OPENING}p has new input"
     assert drawn(wake, summary) == {"tag": "Box", "props": {}, "children": []}
     assert drawn({"kind": "peer"}, nudge) == {
         "tag": "Text",
         "props": {"dimColor": True},
-        "children": ["Leaf: new input"],
+        "children": [summary],
     }
     assert drawn(wake, summary, expanded=True) == "engine"
     assert drawn(wake, "Stop hook feedback") == "engine"

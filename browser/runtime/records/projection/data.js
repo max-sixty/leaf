@@ -1,4 +1,4 @@
-/* Compiled from data.ts by build/typescript.mjs; edit that file. */ /* Projected data: the third kind of page word, and the seat that holds it.
+/* Compiled from data.ts by build/typescript.mjs; edit that file. */ /* Projected data: the third kind of page word, and the marks that make it data.
 
    The page has three kinds of visible words:
 
@@ -6,31 +6,32 @@
    - runtime apparatus is in neither reading;
    - projected external or derived data is in `says` and not in `wrote`.
 
-   A widget whose tag declares `inputs` names the items it drew from its bound value
-   with plain attributes, and Leaf stamps them (`projectMarked`) once the widget
-   reports the value it drew (host/widget-seat.js, `handleDrawn`):
+   A widget whose tag declares `inputs` gets each input's reading, its value and where
+   the value came from (host/data.js, `InputReading`), and draws each item it shows from
+   a value with that item's marks (`datumMarks`), in the same draw as the item's words:
 
-   - `data-lf-datum`, the key: a non-empty string unique within the seat, which core
+   - `data-lf-datum`, the key: a non-empty string unique within the widget, which core
      never interprets;
    - `data-lf-identity`, optional: a durable subject across source replacements,
-     independently of its key. Without it a source-backed datum belongs to the
-     observed revision;
-   - `data-lf-datum-label`, optional: the human coordinate thread chrome reads;
-   - `data-lf-origin-path`, optional: a JSON array naming the exact place in the value
-     the widget received that the datum shows, such as `["files", 0, "patch"]`, which
-     only its producer knows; the stamp puts the place the input selected before it.
-     No reader infers a source path from a key or displayed words.
+     independently of its key. Without it a datum a source supplied belongs to the value
+     it shows;
+   - `data-lf-datum-label`, optional: the human coordinate thread chrome reads, which
+     the item's `aria-description` also says unless the item gives one of its own;
+   - `data-lf-source`, the page source the value came from, where one supplied it, with
+     what a comment on the item is held to: `data-lf-source-revision`, the revision of
+     the source the item was drawn from, beside an identity; `data-lf-value`, the digest
+     of the part of the value the item shows, on any other item (lib/digest.js). Only the
+     widget knows which part a key names, so it takes that digest as the value arrives,
+     and an item that gives none shows the whole of its reading's value.
 
-   A mark belongs to the nearest element up the composed tree whose tag declares
-   bound data, so a widget drawn inside another marks only its own. The widget alone
-   owns its nodes and their marks, removing a mark from a node it keeps that no longer
-   shows data; this owner never changes layout. It validates the marks, and writes the
-   stamp that makes them readable data rather than authored prose: the seat's and each
-   datum's source and revision, and the datum's origin, the snapshot's origin with the
-   mark's path. A stamp without a snapshot, for words no bound value supplied, carries
-   neither. The widget commits visible words and their marks synchronously together,
-   before awaiting any later resource settlement. Accepted data alone does not change
-   the provenance of words still showing an earlier snapshot.
+   An item belongs to the nearest element up the composed tree whose tag declares bound
+   data (`dataOwner`, readings/passages.js), so a widget drawn inside another
+   marks only its own. A widget that shows values of several readings at once, such as
+   a diff whose files finish parsing at different times, draws each item with the
+   digest of what the item shows, and a widget that draws a value later than it receives
+   it keeps the reading whole until then, so accepted data alone never changes the
+   provenance of words still showing an earlier value. Words no page source supplied
+   carry no source.
 
    This identity contract is experimental and open to change as more producers establish
    what persists through a replacement.
@@ -38,27 +39,31 @@
    A selection wholly inside a derived datum captures `{section, datum, quote}`, with a
    `prefix` and `suffix` read from the datum's own words, never its neighbours', and
    detaches where those can't tell the quote from another copy in the datum. A datum
-   projected from a bound input also captures `{source, source_revision}`. A datum whose
+   projected from a bound input also captures `source`, with `source_revision` or `value`
+   as it wears them. A datum whose
    emitter supplies an identity follows that subject across value replacements, even if
-   its rendering key changes. Other keys may name locations within one value, so their
-   placements remain pinned to the captured revision. If the original words
+   its rendering key changes. Other keys may name locations within one value, so a
+   comment on one is outdated once the datum at its key shows another value, whatever
+   else its source has changed, and exact again if the value returns. An anchor that
+   holds neither an identity nor a value names its key alone, and is never outdated while
+   a datum stands there. If the original words
    still stand, Leaf marks them. If their display changes, Leaf outlines the same datum
    and keeps the old quote in the thread, where the quote was all of the datum's words;
    a passage within a datum, captured with words of it around the quote, stands nowhere
    on the page once its words are gone. A different source makes the placement
-   outdated; a duplicate key detaches rather than guessing. A selection running from one
-   datum into a later one the widget drew from the same value, as a drag across lines of a
-   diff does, names the datum it ends in as `datum`, beside which a widget that seats
-   threads by its data seats the thread, and the one it starts in as `from`. Its
-   `prefix` is read from the first datum's words and its `suffix` from the last's, and it
-   is found again in the words from the one to the other. Any other selection
-   crossing a datum's edge is kept as a detached quote (`{section, quote, detached:
-   true}`): each datum is fenced in the page's reading, so no search could find those
-   words together.
+   outdated. A key the widget draws twice fails it softly, naming the key, and names
+   neither copy unless the rows' identities tell them apart, so a comment on it
+   detaches rather than guessing; its other items stay data. A row with an empty key
+   names no datum, so a comment on it keeps only its section and words. A selection running from one datum into a later one the widget drew
+   from the same value, as a drag across lines of a diff does, names the datum it ends
+   in as `datum`, beside which a widget that seats threads by its data seats the thread,
+   and the one it starts in as `from`. Its `prefix` is read from the first datum's words
+   and its `suffix` from the last's, and it is found again in the words from the one to
+   the other. Any other selection crossing a datum's edge is kept as a detached quote
+   (`{section, quote, detached: true}`): each datum is fenced in the page's reading, so
+   no search could find those words together.
 
-   `data-lf-projection`, `data-lf-origin`, `data-lf-source` and
-   `data-lf-source-revision` are written here alone, never authored in a version, and a
-   datum is a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`,
+   A datum is a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`,
    readings/passages.js). `data-lf-projection` keeps projected words out of authored
    `wrote` text (`GENERATED`, base/ui-marks.js) without stamping widget chrome
    (`data-lf-gen`), so theme typography reaches projected content unless the widget wraps
@@ -68,111 +73,109 @@
    preserves the same readable words. Neither medium claims that the snapshot remains
    live.
 
-   The application constructs this owner with its semantic invalidation command.
-   Each instance batches changed roots until the next microtask; the renderer never
-   imports application coordination to discover how a changed datum is presented.
-   host/widget-seat.js, which may not import the application, stamps a widget's marks
-   through the `WidgetProjection` service (host/app-services.ts), which the application
-   provides with this owner's `projectMarked`.
+   Readers find a widget's data through the page's walk, which keeps each widget's until
+   an item of any changes (readings/passages.js, `widgetData`), taking the changes in the
+   task that drew it first, so one in that task finds it as it now stands, as travel to
+   a datum a widget has just revealed does. The page's walk tells where an item changed (readings/passages.js,
+   `PageWalk`, `changes`): one of its marks, or an item coming or going, in the light
+   tree or a declared shadow stage. Each such change asks for the page to be presented
+   again once it has presented, batched until the next microtask. A draw whose items
+   can't each anchor a comment to one datum, as placement groups them (`dataRefusal`),
+   fails its widget softly for as long as its data stands that way: the seat that drew
+   it is told why, or that each item can be named, as each change is read (`refuse`),
+   and it shows the failure and tells the agent. The application constructs this owner with its semantic
+   invalidation command; the renderer never imports application coordination to
+   discover how a changed datum is presented.
 
-   A stamp inside a closed box (`closedOver`), such as a tab nobody opened, is presented
+   A change inside a closed box (`closedOver`), such as a tab nobody opened, is presented
    once the page's arrivals have landed (`afterArrival`), together with every other such
-   stamp made meanwhile; any other stamp is presented at once. Each presentation reads
+   change made meanwhile; any other change is presented at once. Each presentation reads
    the whole page, and the documents in a page's closed tabs each draw in a task of
-   their own after the page presents, so presenting each of their stamps made the
+   their own after the page presents, so presenting each of their draws made the
    page's arrival grow with the number of documents times the page's size. Until the
    arrivals land, a comment on a closed tab's words stands on its widget, also in a tab
    the user opens meanwhile, and the page's other arrivals, such as an image
    comparison, can make that wait longer than the documents' draws. The user chose that
    wait over presenting each draw. */
 
-import { registry } from "../../state/registry.js";
-import { queryAllUnder } from "../../dom/shadow.js";
-import { closedOver, composedParentNode } from "../../lib/shadow-tree.js";
-import { keeps } from "../../lib/keeps.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { dataStamped } from "../../readings/anchor-resolution.js";
+
+import { closedOver } from "../../lib/shadow-tree.js";
+import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
+import { dataRefusal } from "../../readings/anchor-resolution.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { dataOwner, PageWalk } from "../../readings/passages.js";
 import { afterArrival } from "../../readings/presentation.js";
+import { registry } from "../../state/registry.js";
 
-// The nodes a projection stamped under its root, in the trees that hold the page's
-// words: the ones anchor resolution can find (`pageQueryAll`), so what a replacement
-// clears and what a thread resolves to are one set. A marking widget may already have
-// dropped the key from a node it retired, so this reads Leaf's own stamp.
-const projectedDescendants = (root         ) =>
-  queryAllUnder(root, "[data-lf-projection]").filter(
-    (element) => element.getAttribute("data-lf-projection") === root.id,
-  );
-
-const markOwner = (node         ) => {
-  for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (at instanceof Element && registry[at.localName]?.inputs) return at;
-  return null;
-};
-
-// The items a widget marked under `root`. An attribute is always a string, so the
-// stamp's refusals reduce to emptiness, duplicates and a malformed path.
-const markedDatums = (root         ) =>
-  queryAllUnder(root, "[data-lf-datum]")
-    .filter((node) => markOwner(node) === root)
-    .map((node) => ({
-      node,
-      key: node.getAttribute("data-lf-datum") ?? undefined,
-      label: node.getAttribute("data-lf-datum-label") ?? undefined,
-      identity: node.getAttribute("data-lf-identity") ?? undefined,
-      path: node.getAttribute("data-lf-origin-path") ?? undefined,
-    }));
-
-// A mark's origin path, a JSON array of field names and indices.
-const originPath = (who        , key        , text        ) => {
-  let path         ;
-  try {
-    path = JSON.parse(text);
-  } catch {
-    path = null;
+/** The attributes that make an element a widget draws an item of its data: `key`, the
+ *  item's key; `origin`, where the value it shows came from, as the input's reading
+ *  carries it, or with the digest of the part it shows as `value` (lib/digest.js) where
+ *  it shows less than the whole, or null for words no page source supplied; and
+ *  optionally the item's `label` and its `identity`. Spread them in the same `.attrs()`
+ *  as the item's other attributes, before any `aria-description` the item gives itself,
+ *  which takes precedence over the label's. */
+export function datumMarks(
+  key        ,
+  origin                                                           ,
+  {
+    label,
+    identity,
   }
-  if (
-    !Array.isArray(path) ||
-    !path.every(
-      (step         )                          =>
-        typeof step === "string" ||
-        (typeof step === "number" && Number.isInteger(step) && step >= 0),
-    )
-  )
-    throw new TypeError(
-      `${who} datum ${key} data-lf-origin-path must be a JSON array of field names and indices`,
-    );
-  return path;
-};
-
-/** Where a drawn value came from, which a stamp writes as `data-lf-origin`: the input,
- * source, contract and revision a source's value came through, or the widgets whose
- * output it is, and the place in that value the input read, where not the whole of it
- * (host/widget-seat.js, `projectDrawn`, builds it). */
 
 
+    = {},
+)                                               {
+  return {
+    "data-lf-datum": key,
+    "data-lf-projection": "",
+    "data-lf-datum-label": label,
+    "aria-description": label,
+    "data-lf-identity": identity,
+    [PAGE_PAINT_ATTRIBUTE.source]: origin?.source,
+    [PAGE_PAINT_ATTRIBUTE.sourceRevision]:
+      origin && identity ? origin.revision : undefined,
+    [PAGE_PAINT_ATTRIBUTE.drawnValue]: identity ? undefined : origin?.value,
+  };
+}
+
+// The widget whose data `node` is part of, or holds where `node` is that widget: a
+// change the page's reader hears stands on an item, or on the element its items come
+// and go under.
+const ownerAt = (node      ) =>
+  !(node instanceof Element)
+    ? null
+    : registry[node.localName]?.inputs
+      ? node
+      : dataOwner(node);
+
+/** The data projection's hearing of the page's walk (readings/passages.js,
+ *  `PageWalk`): a Layer whose scope keeps it hearing where widgets' data changed. */
+export function createDataProjection({
+  invalidateDom,
+  refuse,
+}
 
 
-/** What a stamp reads of the snapshot that supplied a drawn value (host/data.js,
- * `InputSnapshot`): the source and revision it came from, and its origin. */
-
-
-export function createDataProjection({ invalidateDom }                               ) {
+ ) {
   let dataPaintQueued = false;
   const changedRoots = new Set         ();
   // Whether a presentation waits for the page's arrivals (the header's last paragraph).
   let closedPaintOwed = false;
-  // The label Leaf last mirrored into each datum's aria-description, so a new label
-  // replaces only what Leaf wrote, whoever wrote `data-lf-datum-label`.
-  const mirrored = new WeakMap                 ();
-  function applyProjection(root         ) {
+  function present(root         ) {
     changedRoots.add(root);
     if (dataPaintQueued) return;
     dataPaintQueued = true;
     queueMicrotask(() => {
       dataPaintQueued = false;
-      const shown = [...changedRoots].some((changed) => !closedOver(changed));
+      const roots = [...changedRoots];
       changedRoots.clear();
-      if (shown) void invalidateDom();
+      for (const changed of roots) {
+        if (!changed.isConnected) continue;
+        refuse(changed, dataRefusal(changed));
+      }
+      // The page's first presentation reads every widget's data as it then stands.
+      if (!pagePresented()) return;
+      if (roots.some((changed) => !closedOver(changed))) void invalidateDom();
       else if (!closedPaintOwed) {
         closedPaintOwed = true;
         afterArrival(() => {
@@ -182,99 +185,17 @@ export function createDataProjection({ invalidateDom }                          
       }
     });
   }
-
-  /** Stamp the items a widget marked under `root` with the snapshot that supplied the
-   *  value it drew, or null for words no bound value supplied; host/widget-seat.js has
-   *  matched the value to the snapshot. */
-  function projectMarked(root         , snapshot                      ) {
-    if (!root.id)
-      throw new TypeError(`<${root.localName}> needs an id to name its drawn data`);
-    // Readers of the widget's data find it afresh once the stamp ends, however it ends:
-    // one a write of it woke, as a datum's own attribute callback is, read a stamp half
-    // made, and a duplicate key cuts one short (readings/anchor-resolution.js,
-    // `dataStamped`).
-    try {
-      stamp(root, snapshot);
-    } finally {
-      dataStamped(root);
-    }
-    applyProjection(root);
-  }
-
-  function stamp(root         , snapshot                      ) {
-    const who = `<${root.localName} id=${root.id}>`;
-    const stampBasis = (node         ) => {
-      keeps(node, PAGE_PAINT_ATTRIBUTE.source, snapshot?.source ?? null);
-      keeps(node, PAGE_PAINT_ATTRIBUTE.sourceRevision, snapshot?.revision ?? null);
-    };
-    stampBasis(root);
-    keeps(root, PAGE_PAINT_ATTRIBUTE.drawReported, "");
-    const projected = projectedDescendants(root);
-    const keys = new Set();
-    const identities = new Set();
-    const nodes = new Set();
-    for (const { node, key, label, identity, path } of markedDatums(root)) {
-      // A key and an identity become a comment's anchor, so a duplicate would let a
-      // comment follow an unrelated datum.
-      if (!key) throw new TypeError(`${who} keys must be non-empty strings`);
-      if (keys.has(key)) throw new Error(`${who} received duplicate key ${key}`);
-      keys.add(key);
-      if (identity !== undefined) {
-        if (!identity)
-          throw new TypeError(`${who} identity for ${key} must be a non-empty string`);
-        if (identities.has(identity))
-          throw new Error(`${who} received duplicate identity ${identity}`);
-        identities.add(identity);
-      }
-      nodes.add(node);
-      if (label !== undefined) {
-        const prior = mirrored.get(node);
-        if (
-          !node.hasAttribute("aria-label") &&
-          (!node.hasAttribute("aria-description") ||
-            node.getAttribute("aria-description") === prior)
-        ) {
-          keeps(node, "aria-description", label);
-          mirrored.set(node, label);
-        }
-      } else unmirror(node);
-      keeps(node, "data-lf-projection", root.id);
-      stampBasis(node);
-      // The emitter knows which part of the value it drew. Keep that construction
-      // fact, never recover a source path by interpreting its opaque key or words.
-      const origin = snapshot?.origin
-        ? {
-            ...snapshot.origin,
-            ...(path === undefined
-              ? {}
-              : {
-                  path: [
-                    ...(snapshot.origin.path ?? []),
-                    ...originPath(who, key, path),
-                  ],
-                }),
+  return Layer.effectDiscard(
+    Effect.gen(function* () {
+      const walk = yield* PageWalk;
+      yield* Stream.runForEach(walk.changes, ({ data }) =>
+        Effect.sync(() => {
+          for (const node of data) {
+            const owner = ownerAt(node);
+            if (owner) present(owner);
           }
-        : null;
-      keeps(node, "data-lf-origin", origin === null ? null : JSON.stringify(origin));
-    }
-
-    for (const node of projected)
-      if (!nodes.has(node)) {
-        node.removeAttribute("data-lf-projection");
-        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.source);
-        node.removeAttribute(PAGE_PAINT_ATTRIBUTE.sourceRevision);
-        node.removeAttribute("data-lf-origin");
-        unmirror(node);
-      }
-  }
-
-  function unmirror(node         ) {
-    const label = mirrored.get(node);
-    if (label === undefined) return;
-    if (node.getAttribute("aria-description") === label)
-      node.removeAttribute("aria-description");
-    mirrored.delete(node);
-  }
-
-  return { projectMarked };
+        }),
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
+    }),
+  );
 }

@@ -3,7 +3,7 @@
    A served page answers the runtime's modules at `/runtime/…`, its vendored bundles at
    `/vendor/…` and its widget modules at `/widgets/…`. Each of those three is a composed
    directory rather than one place on disk: the layer's own, then every selected
-   package's, the last to hold a name winning (`composed_dir_files` in `layer.py`). A
+   package's, the last to hold a name winning (`_composition` in `layer.py`). A
    bundle in particular lives in the package whose widget imports it, so mapping
    `/vendor/` onto the layer's half alone would send a widget to a path that never held
    its bundle. Relative imports start from the importing module's served path, so

@@ -62,11 +62,7 @@ import {
   scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
-import {
-  actionPress,
-  offerAttributes,
-  pressAttributes,
-} from "/runtime/lib/controls.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { rowArrows } from "/runtime/lib/keys.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import { under } from "/runtime/lib/shadow-tree.js";
@@ -1233,12 +1229,34 @@ export const Deck = Html.component({
       .attr("role", exhibit ? undefined : "group")
       .attr("aria-label", exhibit ? undefined : "Cards")
       .attr("aria-hidden", exhibit ? "true" : undefined);
-    const backPress = actionPress(h, "symbol", "lf-deck-back", "Back", {
-      action: "previous",
-    });
-    const forwardPress = actionPress(h, "symbol", "lf-deck-forward", word, {
-      action: "next",
-    }).ref(Forward);
+    const backPress = actionPress(
+      h,
+      "symbol",
+      "lf-deck-back",
+      "Back",
+      { action: "previous", key: "back" },
+      (press) =>
+        exhibit
+          ? press
+          : (open ?? cards) > 0
+            ? press.on("click", Msg.Back())
+            : press.attr("aria-disabled", "true"),
+    );
+    const forwardPress = actionPress(
+      h,
+      "symbol",
+      "lf-deck-forward",
+      word,
+      { action: "next", key: "forward" },
+      (press) => {
+        const named = press.ref(Forward);
+        return exhibit
+          ? named
+          : open !== null
+            ? named.on("click", Msg.Forward())
+            : named.attr("aria-disabled", "true");
+      },
+    );
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
@@ -1250,10 +1268,18 @@ export const Deck = Html.component({
       const state = PIP_STATES[mark];
       return state ? `${named} (${state})` : named;
     };
-    const summaryPress = h.button
-      .attrs(pressAttributes("word", "lf-deck-summary"))
-      .attr("aria-pressed", open === null ? "true" : "false")
-      .children("Summary");
+    const summaryPress = actionPress(
+      h,
+      "word",
+      "lf-deck-summary",
+      undefined,
+      { key: "lf-deck-summary" },
+      (press) =>
+        press
+          .attr("aria-pressed", open === null ? "true" : "false")
+          .on("click", () => (exhibit ? undefined : Msg.Jump({ card: null })))
+          .children("Summary"),
+    );
     const bar = h.div
       .ref(Bar)
       .attrs(offerAttributes("div", "lf-deck-bar"))
@@ -1282,11 +1308,7 @@ export const Deck = Html.component({
         }),
       )
       .children(
-        exhibit
-          ? backPress
-          : (open ?? cards) > 0
-            ? backPress.on("click", Msg.Back())
-            : backPress.attr("aria-disabled", "true"),
+        backPress,
         h.span
           .class("lf-deck-status")
           .onMount(
@@ -1313,13 +1335,20 @@ export const Deck = Html.component({
                     .attr("aria-current", current)
                     .attr("data-lf-state", mark)
                     .children(pipMark);
-                return h.button
-                  .attrs(pressAttributes("inline", "lf-deck-pip"))
-                  .attr("aria-label", pipLabel(index, mark))
-                  .attr("aria-current", current)
-                  .attr("data-lf-state", mark)
-                  .on("click", Msg.Jump({ card: index }))
-                  .children(pipMark);
+                return actionPress(
+                  h,
+                  "inline",
+                  "lf-deck-pip",
+                  undefined,
+                  { key: `pip:${index}`, name: pipLabel(index, mark) },
+                  (press) =>
+                    press
+                      .attr("aria-label", pipLabel(index, mark))
+                      .attr("aria-current", current)
+                      .attr("data-lf-state", mark)
+                      .on("click", Msg.Jump({ card: index }))
+                      .children(pipMark),
+                );
               }),
             ),
             (returning
@@ -1333,12 +1362,8 @@ export const Deck = Html.component({
               : count
             ).children(countWords),
           ),
-        exhibit ? summaryPress : summaryPress.on("click", Msg.Jump({ card: null })),
-        exhibit
-          ? forwardPress
-          : open !== null
-            ? forwardPress.on("click", Msg.Forward())
-            : forwardPress.attr("aria-disabled", "true"),
+        summaryPress,
+        forwardPress,
       );
 
     let cardIndex = 0;
@@ -1399,11 +1424,14 @@ export const Deck = Html.component({
           ? `${left === 1 ? "One card still waits" : `${left} cards still wait`} on you.`
           : "All cards answered.",
       ),
-      h.button
-        .attrs(pressAttributes("word", "lf-deck-again"))
-        .ref(Again)
-        .on("click", Msg.Review())
-        .children(review),
+      actionPress(
+        h,
+        "word",
+        "lf-deck-again",
+        undefined,
+        { key: "lf-deck-again" },
+        (press) => press.ref(Again).on("click", Msg.Review()).children(review),
+      ),
       rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
 

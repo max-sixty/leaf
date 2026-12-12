@@ -107,16 +107,20 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  datumMarks,
   declare,
   defineWidget,
   Contribute,
   HoldPresentation,
+  InputReading,
   Kept,
   asReadingRegion,
   widgetProps,
+  type DataOrigin,
   type DrawnKeys,
   type DrawnRow,
   type SourceNode,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import {
   alreadyShown,
@@ -136,6 +140,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
+import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
@@ -146,6 +151,7 @@ import {
   revealed,
   separated,
   Timeline,
+  PointedTip,
   TIMELINE_EVENTS,
   zoomed,
   type CallMark,
@@ -310,9 +316,6 @@ type Index = {
   readonly trace: Recording;
   readonly origins: Map<string, { start: number; recordedStart: number | null }>;
   readonly images: Map<string, TraceImage>;
-  // Each action's and image's place in the archive's arrays, which a datum's origin
-  // names.
-  readonly places: Map<TraceAction | TraceImage, number>;
   readonly sizes: Map<string | null, { width: number; height: number }>;
   readonly targets: Map<string, TraceTarget>;
   readonly choices: [string, string][];
@@ -366,10 +369,6 @@ function indexOf(trace: Recording): Index {
       [...origins].filter(([, origin]) => Number.isFinite(origin.start)),
     ),
     images: new Map(trace.images.map((image) => [image.id, image])),
-    places: new Map<TraceAction | TraceImage, number>([
-      ...trace.actions.map((action, at): [TraceAction, number] => [action, at]),
-      ...trace.images.map((image, at): [TraceImage, number] => [image, at]),
-    ]),
     sizes,
     targets: new Map(),
     choices: [],
@@ -817,6 +816,14 @@ type ScopeView = typeof ScopeView.Type;
 const Pace = Schema.Literals(["recorded", "review"]);
 const Size = Schema.Struct({ width: Schema.Number, height: Schema.Number });
 
+// A trip to a datum of the recording (`WidgetReveal`), with the point that shows it.
+const Trip = Schema.Struct({
+  id: Schema.Number,
+  key: Schema.String,
+  selected: Schema.String,
+});
+type Trip = typeof Trip.Type;
+
 // How the user looks at the recording, which the tab keeps.
 const KeptView = Schema.Struct({
   archive: Schema.NullOr(Schema.String),
@@ -836,6 +843,8 @@ const Model = Schema.Struct({
   // The timeline's measured width and label type.
   width: Schema.Number,
   font: Schema.String,
+  // What the timeline mark under the pointer says, and where (`PointedMark`).
+  pointed: Schema.NullOr(PointedTip),
   playing: Schema.Boolean,
   // A pointer press on Play, and whether it would pause what was playing as it went
   // down, which the click it ends with carries across a clock change.
@@ -861,6 +870,11 @@ const Model = Schema.Struct({
   pairing: Schema.NullOr(Schema.String),
   pendingInspection: Schema.NullOr(Schema.Struct({ view: Schema.NullOr(ImageView) })),
   appliedPairSeq: Schema.Number,
+  trip: Schema.NullOr(Trip),
+  // What the last trip came to.
+  answered: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
   appliedInspectionSeq: Schema.Number,
   // A moment the Moments list chose, whose evidence comes into view once it stands,
   // with the visit that chose it, so a later visit replaces it.
@@ -874,10 +888,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type;
 
 const Itself = strictRef((_value: unknown): _value is unknown => true);
-const Delivery = strictRef(
-  (value: unknown): value is Recording =>
-    typeof value === "object" && value !== null && "archive" in value,
-);
+
 const BookmarkSchema = Schema.Struct({
   index: Schema.Number,
   target: Schema.NullOr(Schema.String),
@@ -891,9 +902,10 @@ const BookmarkSchema = Schema.Struct({
 
 const Props = Schema.Struct({
   ...widgetProps,
-  // The recording, set by whoever hosts the widget: Leaf from the bound source (the
-  // registry's `inputs.trace.property`), or null while that source has none.
-  value: Schema.optional(Schema.NullOr(Delivery)),
+  // The recording's reading, set by whoever hosts the widget: Leaf from the bound
+  // source (the registry's `inputs.trace.property`), its value null while that source
+  // has none.
+  value: Schema.optional(InputReading<Recording>()),
   bookmarks: Schema.optional(Schema.Array(BookmarkSchema)),
 });
 type Props = typeof Props.Type;
@@ -971,7 +983,9 @@ const Message = UiSchema.TaggedEnum({
   Played: {},
   PausedForReading: {},
   InspectedEvidence: {},
-  Revealed: { id: Schema.String },
+  // A part Leaf asks to see, on a trip of its own (`WidgetReveal`) where `trip` names one.
+  Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
+  Reached: { id: Schema.Number, at: Schema.NullOr(Schema.String) },
   Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
   SyncedComparison: { shared: TraceCompareState },
@@ -1003,7 +1017,7 @@ type Context = {
   readonly moments: readonly Moment[];
 };
 const contextOf = (props: Props): Context => {
-  const index = props.value ? indexOf(props.value) : null;
+  const index = props.value?.value ? indexOf(props.value.value) : null;
   const bookmarks = bookmarksOf(props);
   return { props, index, bookmarks, moments: index ? momentsOf(index, bookmarks) : [] };
 };
@@ -1587,17 +1601,9 @@ const holdsFocus = (box: Element) => {
   );
 };
 
-const Marks = Schema.Struct({
-  datum: Schema.String,
-  label: Schema.String,
-  path: Schema.String,
-});
-const MARKS = [
-  "data-lf-datum",
-  "data-lf-identity",
-  "data-lf-datum-label",
-  "data-lf-origin-path",
-];
+// A part's datum marks (`marks`), which Viewer's image takes while it is on screen.
+const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
+const MARKS = Object.keys(datumMarks("", null));
 
 // One capture's Viewer, on the surface the view draws for it. It prepares once the
 // canvas has room, with `HoldPresentation` holding readiness until the source decodes,
@@ -1686,10 +1692,7 @@ const ViewPicture = Mount.makeStream(
             for (const name of MARKS) image.removeAttribute(name);
             return;
           }
-          keeps(image, "data-lf-datum", marks.datum);
-          keeps(image, "data-lf-identity", marks.datum);
-          keeps(image, "data-lf-datum-label", marks.label);
-          keeps(image, "data-lf-origin-path", marks.path);
+          for (const name of MARKS) keeps(image, name, marks[name] ?? null);
           keeps(image, "width", String(args.width));
           keeps(image, "height", String(args.height));
         };
@@ -1971,11 +1974,11 @@ const ReviewGestures = Mount.makeStream(
 
 // What Leaf reads off the recording for as long as it stands: its parts, each labeled
 // and revealed from the index; and, once each draw that changes the drawn data commits,
-// the value it shows (`drawn`) and the parts' new places (`lf-layout`). A reveal's promise settles once the datum it asks
-// for stands in the page, as Viewer's image does once its pixels commit, or once the
-// point it names is drawn with no capture pending and nothing will mark the datum, as
-// where its image failed to load. A later reveal, a playhead that moves on from the
-// point, and a delivery without the key settle it too. `marked`
+// the parts' new places (`lf-layout`). It says what a trip to a datum comes to (`trip`),
+// since only the page shows when Viewer's image has committed its pixels: the datum,
+// once it stands; or nothing, once the point that shows it is drawn with no capture
+// pending and nothing will mark it, as where its image failed to load, once the playhead
+// moves on from that point, or once a delivery lacks the key. `marked`
 // says which datums the draw marks, as one key, and `viewer` the one Viewer's image
 // will carry.
 const ConnectTrace = Mount.makeStream(
@@ -1988,6 +1991,7 @@ const ConnectTrace = Mount.makeStream(
       pending: Schema.Boolean,
       viewer: Schema.NullOr(Schema.String),
       compare: Schema.NullOr(TraceCompareState),
+      trip: Schema.NullOr(Trip),
     },
   },
   (stage: HTMLElement, initial, changes) =>
@@ -2005,27 +2009,25 @@ const ConnectTrace = Mount.makeStream(
           [...root.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
             (element) => element.dataset.lfDatum === key,
           );
-        let asked: {
-          key: string;
-          selected: string;
-          reached: boolean;
-          done: () => void;
-        } | null = null;
-        const settle = (done = true) => {
-          const ask = asked;
-          if (!ask || !done) return;
-          asked = null;
-          ask.done();
-        };
+        // The trip under way, whether the playhead has reached its point, and whether
+        // the trip has been answered.
+        let asked: { trip: Trip; reached: boolean; answered: boolean } | null = null;
         const check = () => {
-          if (!asked) return;
-          const at = args.selected === asked.selected;
+          if (args.trip && args.trip.id !== asked?.trip.id)
+            asked = { trip: args.trip, reached: false, answered: false };
+          if (!asked || asked.answered) return;
+          const { id, key, selected } = asked.trip;
+          const at = args.selected === selected;
           asked.reached ||= at;
-          settle(
-            stands(asked.key) ||
-              !index()?.targets.has(asked.key) ||
-              (asked.reached && (!at || (!args.pending && args.viewer !== asked.key))),
-          );
+          const drawn = stands(key);
+          if (
+            !drawn &&
+            index()?.targets.has(key) &&
+            (!asked.reached || (at && (args.pending || args.viewer === key)))
+          )
+            return;
+          asked.answered = true;
+          send(Message.Reached({ id, at: drawn ? key : null }));
         };
         const marks = new MutationObserver(check);
         marks.observe(root, {
@@ -2051,17 +2053,6 @@ const ConnectTrace = Mount.makeStream(
             label: (id: string) => index()?.targets.get(id)?.label ?? null,
             reveal: (id: string) => send(Message.Revealed({ id })),
           },
-          lfRevealDatum: (key: string) => {
-            const at = index();
-            const selected = at ? destinationOf(at, key) : null;
-            if (!selected) return null;
-            settle();
-            send(Message.Revealed({ id: key }));
-            if (stands(key)) return null;
-            return new Promise<void>((done) => {
-              asked = { key, selected, reached: false, done };
-            });
-          },
         });
         const show = (shown: typeof args, previous: typeof args | null) => {
           check();
@@ -2072,16 +2063,12 @@ const ConnectTrace = Mount.makeStream(
           )
             return;
           host.dispatchEvent(
-            new CustomEvent("drawn", { detail: { value: shown.value ?? null } }),
-          );
-          host.dispatchEvent(
             new CustomEvent("lf-layout", { bubbles: true, composed: true }),
           );
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             marks.disconnect();
-            settle();
           }),
         );
         show(args, null);
@@ -2182,15 +2169,13 @@ const symbol = (
   label: string,
   action: string,
   disabled: boolean,
-  pressed?: Msg | null,
-) => {
-  const press = actionPress(h, "symbol", className, label, { action }).attr(
-    "disabled",
-    disabled ? "" : undefined,
-  );
-  if (pressed === undefined || disabled) return press;
-  return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
-};
+  pressed: Msg | null,
+  key = action,
+) =>
+  actionPress(h, "symbol", className, label, { action, key }, (press) => {
+    if (disabled) return press.attr("disabled", "");
+    return pressed ? press.on("click", pressed) : press.attr("aria-disabled", "true");
+  });
 
 const timelineMarks = new WeakMap<
   ScopeIndex,
@@ -2343,13 +2328,10 @@ function inputRelation(image: TraceImage, action: TraceAction) {
   return "during";
 }
 
-// The marks that make a drawn part a datum on a Leaf page.
-const marks = (datum: string, label: string, path: (string | number)[]) => ({
-  "data-lf-datum": datum,
-  "data-lf-identity": datum,
-  "data-lf-datum-label": label,
-  "data-lf-origin-path": JSON.stringify(path),
-});
+// The marks that make a drawn part a datum on a Leaf page, of the recording `origin`
+// names.
+const marks = (datum: string, label: string, origin: DataOrigin | null) =>
+  datumMarks(datum, origin, { label, identity: datum });
 
 // The saved tree's rows, each a datum while the tree is open, drawn again only when
 // the checkpoint or the disclosure changes.
@@ -2358,11 +2340,12 @@ function TreeRows(
   at: ActionPoint | null,
   index: Index | null,
   open: boolean,
+  origin: DataOrigin | null,
 ) {
   const tree = checkpointOf(at?.action, at?.phase)?.tree;
   return h.ul.class("lf-trace-nodes").children(
     index && at && tree
-      ? tree.nodes.map((node, place) => {
+      ? tree.nodes.map((node) => {
           const datum = nodeId(index, at.action, at.phase, node);
           return h.li
             .key(node.path)
@@ -2370,15 +2353,7 @@ function TreeRows(
             .class("lf-trace-node")
             .attrs(
               open
-                ? marks(datum, index.targets.get(datum)?.label ?? datum, [
-                    "actions",
-                    index.places.get(at.action) ?? -1,
-                    "phases",
-                    at.phase,
-                    "tree",
-                    "nodes",
-                    place,
-                  ])
+                ? marks(datum, index.targets.get(datum)?.label ?? datum, origin)
                 : {},
             )
             .children(
@@ -2419,7 +2394,6 @@ function MomentList(
         // The spaces between the row's parts keep its words apart in the text its
         // `aria-label` must contain, as Label in Name asks.
         const drawn = h.button
-          .key(String(one.index))
           .attrs(pressAttributes("row", "lf-trace-bookmark"))
           .attrs({
             hidden: shown.has(one) || !one.scope ? undefined : "",
@@ -2444,7 +2418,11 @@ function MomentList(
         const row = one.scope
           ? drawn.on("click", Message.PressedMoment({ index: one.index }))
           : drawn;
-        return quoted ? row : row.onMount(Contribute<Msg>({ keys: momentKeys(one) }));
+        return tooltip(
+          h,
+          quoted ? row : row.onMount(Contribute<Msg>({ keys: momentKeys(one) })),
+          { key: `moment:${one.index}`, side: "inline-end" },
+        );
       }),
       h.p
         .class("lf-rows-empty")
@@ -2486,6 +2464,8 @@ function draw(
   compare: TraceCompareState | null,
 ) {
   const id = traceIdOf(props);
+  // Where the recording came from, which every part drawn from it names.
+  const dataOrigin = props.value?.origin ?? null;
   const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
   const model = settle(ctx, stored);
@@ -2584,26 +2564,17 @@ function draw(
   // Hidden parts keep their archive coordinate in the parts reader's label and reveal
   // routes, not in a second semantic fold.
   const pointAction = point?.action;
-  const actionPlace = pointAction ? (index?.places.get(pointAction) ?? -1) : -1;
   const actionDatum =
     pointAction && index ? idOf(index, "action", pointAction.id) : null;
   const actionMarks =
-    pointAction && actionDatum
-      ? marks(actionDatum, pointAction.title, ["actions", actionPlace])
-      : {};
+    pointAction && actionDatum ? marks(actionDatum, pointAction.title, dataOrigin) : {};
   const phaseDatum =
     pointAction && point?.phase && index
       ? phaseId(index, pointAction, point.phase)
       : null;
   const phaseMarks =
     pointAction && point?.phase && phaseDatum
-      ? marks(
-          phaseDatum,
-          `${pointAction.title} · ${PHASES[point.phase]}`,
-          checkpointOf(pointAction, point.phase)
-            ? ["actions", actionPlace, "phases", point.phase]
-            : ["actions", actionPlace],
-        )
+      ? marks(phaseDatum, `${pointAction.title} · ${PHASES[point.phase]}`, dataOrigin)
       : {};
   // Comments name the image on screen, during playback too: the frame's canvas is the
   // part there, with the frame its surface.
@@ -2612,8 +2583,7 @@ function draw(
     const datum = idOf(index, "image", image.id);
     return {
       datum,
-      label: index.targets.get(datum)?.label ?? datum,
-      path: JSON.stringify(["images", index.places.get(image) ?? -1]),
+      attrs: marks(datum, index.targets.get(datum)?.label ?? datum, dataOrigin),
     };
   };
   const frameMarks = picture.frame && viewed ? imageMarks(picture.frame) : null;
@@ -2643,14 +2613,7 @@ function draw(
         role: "group",
         "aria-label":
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
-        ...(standing && frameMarks
-          ? {
-              "data-lf-datum": frameMarks.datum,
-              "data-lf-identity": frameMarks.datum,
-              "data-lf-datum-label": frameMarks.label,
-              "data-lf-origin-path": frameMarks.path,
-            }
-          : {}),
+        ...(standing && frameMarks ? frameMarks.attrs : {}),
       });
     const keyed =
       standing && !quoted
@@ -2695,7 +2658,7 @@ function draw(
           width: image.width,
           height: image.height,
           view: imageView,
-          marks: standing ? viewerMarks : null,
+          marks: standing && viewerMarks ? viewerMarks.attrs : null,
           playing: model.playing,
         }),
       )
@@ -2879,12 +2842,13 @@ function draw(
           .attr("data-lf-ready", trace ? "" : undefined)
           .onMount(
             ConnectTrace({
-              value: props.value ?? null,
+              value: props.value?.value ?? null,
               selected: here(model).selected,
               marked,
               pending: !!picture.pending,
               viewer: viewerMarks?.datum ?? null,
               compare,
+              trip: model.trip,
             }),
           )
           .children(
@@ -2910,26 +2874,28 @@ function draw(
                         "symbol",
                         "lf-trace-transport-button lf-trace-play",
                         playLabel,
-                        { action: "play" },
-                      )
-                        .attrs({
-                          "data-lf-playing": model.playing ? "" : undefined,
-                          disabled: quoted ? "" : undefined,
-                          "aria-disabled": items.length > 1 ? undefined : "true",
-                        })
-                        .on("pointerdown", ({ pointerId }) =>
-                          Message.PressedPlay({ pointerId }),
-                        )
-                        .on("pointercancel", Message.CancelledPlayPress())
-                        .on("click", ({ pointerId, pointerType }) =>
-                          Message.ClickedPlay({
-                            pointerId,
-                            pointer: pointerType !== "",
-                          }),
-                        )
-                        // Pause stands drawn beside Play, so the clock turning shows
-                        // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
-                        .children(actionSvg(h, "pause", "lf-action-icon")),
+                        { key: "play", action: "play" },
+                        (press) =>
+                          press
+                            .attrs({
+                              "data-lf-playing": model.playing ? "" : undefined,
+                              disabled: quoted ? "" : undefined,
+                              "aria-disabled": items.length > 1 ? undefined : "true",
+                            })
+                            .on("pointerdown", ({ pointerId }) =>
+                              Message.PressedPlay({ pointerId }),
+                            )
+                            .on("pointercancel", Message.CancelledPlayPress())
+                            .on("click", ({ pointerId, pointerType }) =>
+                              Message.ClickedPlay({
+                                pointerId,
+                                pointer: pointerType !== "",
+                              }),
+                            )
+                            // Pause stands drawn beside Play, so the clock turning shows
+                            // it at once (defaults.css, .lf-trace-play[data-lf-playing]).
+                            .children(actionSvg(h, "pause", "lf-action-icon")),
+                      ),
                       symbol(
                         h,
                         "lf-trace-transport-button lf-trace-previous",
@@ -2969,9 +2935,7 @@ function draw(
                       h.span
                         .class("lf-trace-selection")
                         // Cut to its line, it says itself whole when pointed at.
-                        .prop("lfPreview", () =>
-                          selection ? { name: selection } : null,
-                        )
+                        .onMount(TitleWhereCut({}))
                         .children(selection),
                     ),
                     h.div
@@ -3046,6 +3010,12 @@ function draw(
                 "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
               hidden: !trace || !items.length ? "" : undefined,
             }),
+            model.pointed
+              ? placedTip(h, {
+                  ...model.pointed,
+                  dismissed: Message.PointedMark({ tip: null }),
+                })
+              : null,
             h.div
               .class("lf-trace-images")
               .attrs({
@@ -3082,14 +3052,10 @@ function draw(
                       .attrs({
                         hidden: action && imageReady ? undefined : "",
                       })
-                      .prop(
-                        "lfPreview",
+                      .attr(
+                        "title",
                         action && relation
-                          ? () => ({
-                              detail: [
-                                `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`,
-                              ],
-                            })
+                          ? `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`
                           : undefined,
                       )
                       .children(
@@ -3120,11 +3086,9 @@ function draw(
                             ? String(coordinate.y / inputViewport.width)
                             : undefined,
                       })
-                      .prop(
-                        "lfPreview",
-                        pointShown && action
-                          ? () => ({ name: inputLabel(action) })
-                          : undefined,
+                      .attr(
+                        "title",
+                        pointShown && action ? inputLabel(action) : undefined,
                       ),
                   ),
               ),
@@ -3133,32 +3097,49 @@ function draw(
               .class("lf-trace-image-tools")
               .attr("hidden", extent ? undefined : "")
               .children(
-                symbol(h, "", "Zoom image out", "zoom-out", !viewed || quoted).on(
-                  "click",
+                symbol(
+                  h,
+                  "",
+                  "Zoom image out",
+                  "zoom-out",
+                  !viewed || quoted,
                   Message.ZoomedImage({ factor: 1 / 1.25 }),
+                  "image-zoom-out",
                 ),
-                symbol(h, "", "Zoom image in", "zoom-in", !viewed || quoted).on(
-                  "click",
+                symbol(
+                  h,
+                  "",
+                  "Zoom image in",
+                  "zoom-in",
+                  !viewed || quoted,
                   Message.ZoomedImage({ factor: 1.25 }),
+                  "image-zoom-in",
                 ),
-                h.button
-                  .ref(ScaleRef)
-                  .attrs(pressAttributes("word", "lf-trace-image-scale"))
-                  .attrs({
-                    "aria-controls": scaleOptions,
-                    popovertarget: scaleOptions,
-                    "aria-expanded": "false",
-                    // The press is named by what it opens and the scale it shows, so a
-                    // user who speaks what they see reaches it (WCAG 2.5.3, Label in
-                    // Name), and says beside its name the scale it stands at.
-                    "aria-label": scaleLabel,
-                    "aria-description": fitView ? `Fit · ${percent}` : percent,
-                    disabled: !viewed || quoted ? "" : undefined,
-                  })
-                  .children(
-                    h.span.children(scaleWords),
-                    iconSvg(h, "down", "lf-action-icon"),
-                  ),
+                actionPress(
+                  h,
+                  "word",
+                  "lf-trace-image-scale",
+                  undefined,
+                  { key: "lf-trace-image-scale" },
+                  (press) =>
+                    press
+                      .ref(ScaleRef)
+                      .attrs({
+                        "aria-controls": scaleOptions,
+                        popovertarget: scaleOptions,
+                        "aria-expanded": "false",
+                        // The press is named by what it opens and the scale it shows, so a
+                        // user who speaks what they see reaches it (WCAG 2.5.3, Label in
+                        // Name), and says beside its name the scale it stands at.
+                        "aria-label": scaleLabel,
+                        "aria-description": fitView ? `Fit · ${percent}` : percent,
+                        disabled: !viewed || quoted ? "" : undefined,
+                      })
+                      .children(
+                        h.span.children(scaleWords),
+                        iconSvg(h, "down", "lf-action-icon"),
+                      ),
+                ),
                 h.div
                   .class("lf-trace-scale-options lf-popover")
                   .attrs({
@@ -3182,16 +3163,23 @@ function draw(
                         ],
                       ] as const
                     ).map(([scale, text, label, pressed]) =>
-                      h.button
-                        .ref(ScaleOptionRef.at(scale))
-                        .attrs(pressAttributes("word", ""))
-                        .attrs({
-                          "data-lf-scale": scale,
-                          "aria-label": label,
-                          "aria-pressed": pressed ? "true" : "false",
-                        })
-                        .on("click", Message.PressedScale({ scale }))
-                        .children(text),
+                      actionPress(
+                        h,
+                        "word",
+                        "",
+                        undefined,
+                        { key: `scale:${scale}` },
+                        (press) =>
+                          press
+                            .ref(ScaleOptionRef.at(scale))
+                            .attrs({
+                              "data-lf-scale": scale,
+                              "aria-label": label,
+                              "aria-pressed": pressed ? "true" : "false",
+                            })
+                            .on("click", Message.PressedScale({ scale }))
+                            .children(text),
+                      ),
                     ),
                   ),
                 h.span
@@ -3214,7 +3202,7 @@ function draw(
             h.p
               .class("lf-trace-caption")
               .attr("hidden", extent ? undefined : "")
-              .prop("lfPreview", () => (caption ? { name: caption } : null))
+              .onMount(TitleWhereCut({}))
               .children(caption),
             h.a
               .attrs(offerAttributes("a", "lf-trace-full-image"))
@@ -3266,7 +3254,7 @@ function draw(
                       ? `${tree.nodes.length} elements · ${PHASES[treePoint.phase]} checkpoint at ${time(tree.timestamp, treePoint.action.stream)}. Saved element boxes may differ from the image.`
                       : "No accessibility tree was saved at this point.",
                   ),
-                h.lazy(TreeRows, treePoint, index, model.treeOpen),
+                h.lazy(TreeRows, treePoint, index, model.treeOpen, dataOrigin),
               ),
             h.p
               .class("lf-trace-readout")
@@ -3329,6 +3317,7 @@ const initialModel = (props: Props): Model => {
     ...kept,
     width: 0,
     font: "",
+    pointed: null,
     playing: false,
     pressedPlay: null,
     scaleOpen: false,
@@ -3343,6 +3332,8 @@ const initialModel = (props: Props): Model => {
     pairing: null,
     pendingInspection: null,
     appliedPairSeq: 0,
+    trip: null,
+    answered: null,
     appliedInspectionSeq: 0,
     travel: null,
     viewportWidth: -1,
@@ -3368,6 +3359,13 @@ export const Trace = Html.component({
           : here(model).image,
       }),
       onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
+    },
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) =>
+        trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
+      report: (model) => model.answered,
     },
   },
 }).make({
@@ -3411,6 +3409,7 @@ export const Trace = Html.component({
         withFrame(model, measured(duration, frameOf(model), width, font)),
       );
     },
+    PointedMark: ($, { tip }) => $.evolve({ pointed: tip }),
     PannedTimeline: ($, { start }) => {
       const model = settle(contextOf($.props), $.model);
       return commit($, withHere(paused(model), { start }));
@@ -3606,11 +3605,20 @@ export const Trace = Html.component({
             viewportWidth: width,
           })
         : $.evolve({ viewportWidth: width }),
-    Revealed: ($, { id }) => {
+    Revealed: ($, { id, trip }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      return commit($, reveal(ctx, model, id));
+      const selected = ctx.index && destinationOf(ctx.index, id);
+      if (trip !== undefined && !selected)
+        return $.evolve({ answered: () => ({ id: trip, at: null }) });
+      const model = reveal(ctx, settle(ctx, $.model), id);
+      return commit(
+        $,
+        trip === undefined || !selected
+          ? model
+          : { ...model, trip: { id: trip, key: id, selected } },
+      );
     },
+    Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
     // A pairing lands once this recording's data holds its target (`settle`); `null`
     // clears it.
     Paired: ($, { key }) => {

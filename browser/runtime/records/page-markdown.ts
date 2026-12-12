@@ -56,17 +56,14 @@ const WITHOUT_ROOTS = { held: null, arriving: null } as const;
  *
  * `from` is a first reading's key, after which each element is keyed by its place, or
  * the reading this one replaces. Then each element the new reading keeps takes the key
- * of the one it stands for, as the page's own revisions match (`reviseSource`) but by
- * identity alone, never by a guess, and each other a key no element has held: so an
- * element in focus stays the one it was across an insertion before its block or a copy
- * of its block, and one whose block changed is drawn anew rather than kept as another
- * that may lead elsewhere. */
+ * of the one it stands for, as the page's own revisions match (`reviseSource`), and each
+ * other a key no element has held. */
 export function markdownSource(
   reading: DocumentFragment,
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
   if (typeof from !== "string")
-    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS, false);
+    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS);
   let at = 0;
   return walkSource(reading, { keyOf: () => `${from}/${at++}` });
 }

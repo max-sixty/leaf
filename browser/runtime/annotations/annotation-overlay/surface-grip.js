@@ -39,6 +39,9 @@ const SLOP = 3;
 
 
 
+/** What a grip says, which no view drew a button for. */
+export const DRAG_TITLE = "Drag to move";
+
 export function surfaceGrip({
   surface,
   grip: providedGrip,
@@ -51,7 +54,7 @@ export function surfaceGrip({
 
  ) {
   const grip = providedGrip ?? el("div", "lf-ui lf-surface-grip");
-  if (!providedGrip) grip.lfPreview = () => ({ name: "Drag to move" });
+  if (!providedGrip) grip.title = DRAG_TITLE;
   const listeners = new AbortController();
   const { signal } = listeners;
   let held               = null;

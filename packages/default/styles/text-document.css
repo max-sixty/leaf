@@ -1,6 +1,6 @@
 /* lf-text-document: captured text with the provenance needed to identify the immutable
-   selection. The frame is one evidence object; its caption uses the apparatus face
-   without becoming runtime chrome, because the label is captured page data too. */
+   selection. Its caption names the file and range in the same face as the source,
+   a size smaller so the file's own words lead. */
 lf-text-document {
   display: block;
   margin: 14px 0;
@@ -12,22 +12,20 @@ lf-text-document {
 lf-text-document:not([preview]) {
   color-scheme: var(--lf-code-scheme, inherit);
 }
-/* The frame clips its rounded corners with `clip`, which makes no scroll container
+/* The frame clips its contents with `clip`, which makes no scroll container
    (base.css, at `--lf-top`), so the Preview/Source strip sticks against the page's
    scroller as every horizontal tab strip does. `hidden` made the frame the strip's
    scroller, which held the strip at the page's stacked header height inside the frame,
    below the caption and over the preview's first lines. */
 lf-text-document .lf-text-document-view {
   margin: 0;
-  border: 1px solid var(--lf-code-border);
-  border-radius: var(--lf-r);
+  border-block: 1px solid var(--lf-code-border);
   overflow: clip;
   background: var(--lf-pre-bg);
   --lf-block-frame: 1;
 }
-/* The caption is the frame's header bar, not a line of reading, so it spans the frame:
-   under the reading measure its rule stopped 53px short of a 795px frame. Before the
-   document draws, the host stands in for its frame and caption (below). */
+/* A file name can take the frame's full width, even beyond the reading measure.
+   Before the document draws, the host stands in for its frame and caption (below). */
 lf-text-document figcaption,
 html[data-lf-interactive]
   lf-text-document:not(
@@ -36,10 +34,8 @@ html[data-lf-interactive]
   )::before {
   max-inline-size: none;
   padding: 7px 11px;
-  border-bottom: 1px solid var(--lf-rule);
-  color: var(--lf-muted);
-  font: var(--lf-font-small);
-  font-variant-numeric: tabular-nums;
+  color: var(--lf-code-ink);
+  font: var(--lf-font-code);
   overflow-wrap: anywhere;
 }
 /* A capture wraps. `pre`'s UA `white-space: pre` is right for source, where the column
@@ -221,8 +217,7 @@ lf-text-document[data-lf-rendered] > pre {
       :has(> .lf-text-document-view:not([hidden])),
       :has(> .lf-error)
     ) {
-    border: 1px solid var(--lf-code-border);
-    border-radius: var(--lf-r);
+    border-block: 1px solid var(--lf-code-border);
     background: var(--lf-pre-bg);
     &::before {
       content: attr(label);
@@ -270,7 +265,7 @@ lf-text-document[data-lf-rendered] > pre {
    frame. Its lines are positioned boxes on the capture's ground, which paint over an
    outline on the `pre` itself, so the listing is its ring frame (surfaces.css,
    `.lf-ring-frame`), and the `pre`'s zero layer keeps its lines under the frame's
-   ring. The ring stands inside, since the figure clips at its rounded corners. */
+   ring. The ring stands inside, since the figure clips at its edge. */
 lf-text-document .lf-text-document-listing {
   position: relative;
 }
@@ -293,7 +288,7 @@ lf-text-document[preview] .lf-text-document-view > lf-tabs {
   border: 0;
   border-radius: 0;
 }
-/* The strip meets the caption's straight rule rather than the frame's rounded top corners. */
+/* The strip meets the caption inside the frame. */
 lf-text-document[preview] .lf-text-document-view > lf-tabs > .lf-tabstrip {
   border-radius: 0;
 }
@@ -384,7 +379,6 @@ lf-text-document iframe.lf-text-document-preview {
   --lf-top-start: 0px;
   & .lf-text-document-view {
     border: 0;
-    border-radius: 0;
   }
 }
 /* Told it has a definite height to fill (`--lf-full-height`, layouts.css), as a

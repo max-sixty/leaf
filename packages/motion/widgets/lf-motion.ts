@@ -670,12 +670,18 @@ export const Motion = Html.component({
         .children(
           // The play button wears the symbol role's face and names its action, which
           // its state turns.
-          actionPress(h, "symbol", "lf-motion-play", word, {
-            action: model.playing ? "pause" : "play",
-          })
-            .attr("part", "play")
-            .attr("aria-disabled", canPlay ? undefined : "true")
-            .on("click", MotionMessage.ClickedPlay()),
+          actionPress(
+            h,
+            "symbol",
+            "lf-motion-play",
+            word,
+            { key: "play", action: model.playing ? "pause" : "play" },
+            (press) =>
+              press
+                .attr("part", "play")
+                .attr("aria-disabled", canPlay ? undefined : "true")
+                .on("click", MotionMessage.ClickedPlay()),
+          ),
           h.input
             .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
             .attr("part", "time")

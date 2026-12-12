@@ -73,7 +73,7 @@ takes the same step (`close-requests.js`).
 - The document is the base. In a live sample, one more Escape returns focus to the
   containing page.
 - A preview standing over the page is the first step: Escape puts it away and does
-  nothing else (`annotations/preview.js`).
+  nothing else (`annotations/previews.js`, `declarePreviewDismissal`).
 - Page modes and targeting modes share one slot (`dom/page-modes.js`). Opening a
   reading or writing surface leaves them, keeping drafts and ink, except a thread the
   panel opens as a send's last resort, which keeps the mode; it and the surfaces opened

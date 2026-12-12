@@ -77,10 +77,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     all_pages_offered,
-    clocked,
-    dwelt,
     expect_panel_says,
-    long_press,
     open_threads,
     panel_view,
     round_trip,
@@ -91,7 +88,6 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.source.render_checks import rendered
 from leaf_dev.browser import choose_threads_in_panel
 
 
@@ -363,7 +359,7 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
         identity={"agent": "Codex", "session": "codex-thread"},
     )
     told(page)
-    # The folded leaf's status is its preview (annotations/preview.js).
+    # The folded leaf's status is in its tooltip.
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     leaf.hover()
@@ -389,14 +385,6 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
     expect(peek).to_be_hidden()
     leaf.hover()
     expect(peek).to_contain_text("(1m ago)")
-    # A hidden tab ends this exposure even when the pointer never leaves the leaf.
-    page.evaluate("""() => {
-      window.__lfTestVisibility = 'hidden';
-      Object.defineProperty(document, 'visibilityState', {
-        configurable: true, get: () => window.__lfTestVisibility,
-      });
-      document.dispatchEvent(new Event('visibilitychange'));
-    }""")
     thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
@@ -404,14 +392,10 @@ def test_a_folded_status_keeps_its_reading_until_the_next_exposure(
         ephemeral=True,
         identity={"agent": "Codex", "session": "codex-thread"},
     )
-    expect(peek).to_be_hidden()
-    with page.expect_request("**/api/news"):
-        page.evaluate("""() => {
-          window.__lfTestVisibility = 'visible';
-          document.dispatchEvent(new Event('visibilitychange'));
-        }""")
     told(page)
+    expect(peek).to_contain_text("(1m ago)")
     page.mouse.move(5, 5)
+    expect(peek).to_be_hidden()
     leaf.hover()
     expect(peek).to_contain_text("Tracing the reply acknowledgements.")
     ticked(page)
@@ -920,66 +904,29 @@ def test_a_thread_s_keys_answer_in_its_view(browser, serve):
 
 
 def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
-    """A finger holding the panel's field reads the status whole where the field cuts it
-    short, as a phone's field cuts most statuses, and the hold presses nothing; a
-    pointer resting on the field reads it too. A status the field shows whole previews
-    nothing, whoever says it, so the row repeats no words over the page and a hold
-    there keeps the platform's own menu. A draft, which hides the status, previews
-    nothing either."""
-    url = serve(LONG_PAGE)
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
-    )
-    context.clock.install()
-    phone = open_page(browser, url, context=context)
-    cdp = context.new_cdp_session(phone)
+    """A pointer resting on the panel's field reads the status whole, as the field's
+    title, where the field cuts it short. A status the field shows whole has none, so the
+    row repeats no words over the page, and neither has a field whose draft hides the
+    status."""
+    page = floating(browser, serve(LONG_PAGE))
 
-    def hold():
-        box = field(phone).bounding_box()
-        point = {"x": box["x"] + 40, "y": box["y"] + box["height"] / 2}
-        cdp.send(
-            "Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]}
-        )
-        dwelt(phone, "HOLD")
-        menu = long_press(phone, point)
-        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        rendered(phone)
-        return menu
+    def titled():
+        page.mouse.move(5, 5)
+        field(page).hover()
+        return field(page).get_attribute("title")
 
-    # Leaf's own words, the status of a page no agent has opened.
-    expect(field(phone)).to_have_attribute(
+    expect(field(page)).to_have_attribute(
         "placeholder", re.compile(r"^Not on this page right now\b")
     )
-    rendered(phone)
-    assert hold() is True, "a hold on whole words kept the platform's menu shut"
-    expect(phone.locator(PREVIEW)).to_be_hidden()
-    # Chromium's injected touch, ending where no hold read, presses the field.
-    field(phone).blur()
-
+    assert titled() is None
     record_claim(serve.page_dir)
-    working(serve.page_dir, CUT_STATUS)
-    expect(field(phone)).to_have_attribute(
-        "placeholder", re.compile(re.escape(CUT_STATUS))
-    )
-    assert hold() is False, "the platform's menu opened"
-    expect(phone.locator(PREVIEW)).to_have_text(CUT_STATUS)
-    expect(field(phone)).not_to_be_focused()
-    context.close()
-
-    page = floating(clocked(browser), url)
-    preview = page.locator(PREVIEW)
-    field(page).hover()
-    dwelt(page)
-    expect(preview).to_have_text(CUT_STATUS)
-
-    page.mouse.move(5, 5)
-    working(serve.page_dir, "Drafting the rollout")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^Drafting the rollout ")
-    )
-    field(page).hover()
-    dwelt(page)
-    expect(preview).to_be_hidden()
+    for status, says in ((CUT_STATUS, True), ("Drafting the rollout", False)):
+        page.mouse.move(5, 5)
+        working(serve.page_dir, status)
+        expect(field(page)).to_have_attribute(
+            "placeholder", re.compile(re.escape(status))
+        )
+        assert (status in (titled() or "")) is says, titled()
 
     page.mouse.move(5, 5)
     working(serve.page_dir, CUT_STATUS)
@@ -987,11 +934,8 @@ def test_the_field_reads_a_status_it_cuts_short_whole(browser, serve):
         "placeholder", re.compile(re.escape(CUT_STATUS))
     )
     write(field(page), "Keep my unfinished question")
-    # The caret elsewhere, the field's words are the status again, under the draft.
     page.mouse.click(5, 5)
-    field(page).hover()
-    dwelt(page)
-    expect(preview).to_be_hidden()
+    assert titled() is None
 
 
 def test_saving_and_resuming_panel_drafts(browser, serve):

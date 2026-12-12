@@ -83,12 +83,17 @@ const TestTask = Html.component({
             })
           : null,
         talk
-          ? actionPress(h, "symbol", "lf-test-comment", undefined, {
-              action: "comment",
-            })
-              .key("comment")
-              .attr("hidden", writing || !commentable ? "" : undefined)
-              .on("click", Message.PressedComment())
+          ? actionPress(
+              h,
+              "symbol",
+              "lf-test-comment",
+              undefined,
+              { action: "comment", key: "comment" },
+              (press) =>
+                press
+                  .attr("hidden", writing || !commentable ? "" : undefined)
+                  .on("click", Message.PressedComment()),
+            )
           : null,
       );
   },

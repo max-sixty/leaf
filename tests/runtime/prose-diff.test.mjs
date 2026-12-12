@@ -31,6 +31,9 @@ import {
 import diffPackage from "../../packages/diff/registry.json" with { type: "json" };
 
 let mounted = 0;
+// A text as the reading Leaf hands the diff, or none.
+const reading = (/** @type {string | null} */ text) =>
+  text === null ? undefined : { value: text, origin: null };
 
 /** Draw the diff from `before` to `after`, and read what it drew.
  * @param {string} before @param {string} after */
@@ -39,9 +42,14 @@ async function drawDiff(before, after) {
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
-    mountRoot(ProseDiff, { beforeText: before, afterText: after }, host, {
-      key: `prose-diff-${++mounted}`,
-    }).pipe(Scope.provide(scope)),
+    mountRoot(
+      ProseDiff,
+      { beforeText: reading(before), afterText: reading(after) },
+      host,
+      {
+        key: `prose-diff-${++mounted}`,
+      },
+    ).pipe(Scope.provide(scope)),
   );
   await afterDraw(() => {});
   const read = () => ({
@@ -54,7 +62,10 @@ async function drawDiff(before, after) {
     ...read(),
     /** @param {string | null} nextBefore @param {string | null} nextAfter */
     revise: async (nextBefore, nextAfter) => {
-      root.setProps({ beforeText: nextBefore, afterText: nextAfter });
+      root.setProps({
+        beforeText: reading(nextBefore),
+        afterText: reading(nextAfter),
+      });
       await afterDraw(() => {});
       return read();
     },
@@ -583,7 +594,7 @@ const deliver = async (texts) => {
   await afterDraw(() => {});
 };
 
-test("a diff drawn from the page's data names the text it shows, and each text that fails says its reason", async () => {
+test("a diff drawn from the page's data shows each text delivered, and each text that fails says its reason", async () => {
   adoptRegistry({ ...diffPackage, $modules: { "lf-prose-diff": true } });
   await deliver({ "before-doc": "Before text\n", "after-doc": "After text\n" });
   const host = document.createElement("div");
@@ -601,14 +612,11 @@ test("a diff drawn from the page's data names the text it shows, and each text t
       diff?.querySelector(".lf-prose-diff-summary")?.textContent,
       "1 changed block",
     );
-    assert.equal(diff?.getAttribute("data-lf-source"), "after-doc");
-    assert.equal(diff?.getAttribute("data-lf-source-revision"), "after-doc-1");
 
     await deliver({ "before-doc": "Before text\n", "after-doc": "Later text\n" });
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.deepEqual(marks(diff ?? document, "ins"), ["Later text"]);
-    assert.equal(diff?.getAttribute("data-lf-source-revision"), "after-doc-2");
 
     // Each text that fails says its own reason, and each reason stands until its own
     // text returns, whichever returns first.

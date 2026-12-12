@@ -19,6 +19,8 @@ lf-file-editor {
   background: var(--lf-ground);
   overflow: clip;
   --lf-file-editor-default-height: clamp(24rem, 60vh, 42rem);
+  /* Claims the height a question's group has left (layouts.css). */
+  --lf-full-height: inherit;
 }
 lf-file-editor:not(:has(> [data-lf-gen], > .lf-error), [data-lf-failed])::before {
   content: "";

@@ -42,7 +42,7 @@ adoptRegistry(registry);
 /** The page's widgets as Leaf captures them before upgrade, and each message holding
  * markup as the page prepares it before adopting a reading (`host/state-application.js`):
  * its words, and the widgets it holds. */
-async function captured(/** @type {any} */ served) {
+function captured(/** @type {any} */ served) {
   const revision = served.active.revision;
   const template = document.createElement("template");
   template.innerHTML = page;
@@ -55,7 +55,7 @@ async function captured(/** @type {any} */ served) {
   for (const { id: thread, msgs } of view(served).thread.threads) {
     const bodies = new Map();
     for (const message of msgs.filter((/** @type {any} */ { html }) => html)) {
-      const prepared = await prepareAuthoredMessage(message, thread);
+      const prepared = prepareAuthoredMessage(message, thread);
       bodies.set(message.id, { ...prepared.body, version: message.content_version });
       for (const [id, state] of prepared.authored) authored.set(id, state);
       for (const [id, descriptor] of prepared.descriptors)
@@ -200,13 +200,13 @@ const shown = (/** @type {unknown} */ value) =>
   value === undefined ? "nothing" : JSON.stringify(value);
 
 for (const { id, gesture, before, after, differs, fails } of cases)
-  test(id, async () => {
+  test(id, () => {
     const unmoved = served(before);
     // A case whose gesture moves nothing compared here would pass whatever the browser
     // drew.
     assert.notDeepStrictEqual(served(after), unmoved);
     const app = createSemanticApplication();
-    app.captureDocument({ ...app.peek().document, ...(await captured(before)) });
+    app.captureDocument({ ...app.peek().document, ...captured(before) });
     assert.ok(app.adopt(before));
     // The page sends a gesture with the word the widget it acts on says.
     const { answered, ...command } = gesture;

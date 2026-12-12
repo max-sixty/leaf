@@ -26,7 +26,6 @@
  * words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
 import {
   defineWidget,
   Navigate,
@@ -34,6 +33,7 @@ import {
 
 } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
+import { actionPress } from "/runtime/lib/controls.js";
 
 
 
@@ -103,11 +103,18 @@ export const Tally = Html.component({
         ready
           ? [
               next && onUser > 0
-                ? h.button
-                    .attrs(pressAttributes("word", "lf-tally-next"))
-                    .on("mousedown", () => undefined, { preventDefault: "always" })
-                    .on("click", TallyMessage.ClickedNext())
-                    .children("Next On Me")
+                ? actionPress(
+                    h,
+                    "word",
+                    "lf-tally-next",
+                    undefined,
+                    { key: "lf-tally-next" },
+                    (press) =>
+                      press
+                        .on("mousedown", () => undefined, { preventDefault: "always" })
+                        .on("click", TallyMessage.ClickedNext())
+                        .children("Next On Me"),
+                  )
                 : null,
               h.span
                 .class("lf-tally-count lf-chip")

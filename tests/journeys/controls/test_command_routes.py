@@ -10,7 +10,7 @@ from browser.controls.test_command_routes import (
 from browser.navigation import offered_routes
 from playwright.sync_api import expect
 from render_cases_navigation import go_to_address
-from render_harness import leaf_page, open_page, put_preview_away
+from render_harness import leaf_page, open_page
 
 from leaf.source.render_checks import rendered
 
@@ -857,8 +857,6 @@ export default defineWidget('lf-keyboard-probe', EscapeProbe);
     ).to_be_focused()
     page.keyboard.press("x")
     expect(result).to_have_text("Applied 3")
-    # The Tab showed the control's preview, Escape's first step (WCAG 1.4.13).
-    put_preview_away(page)
     page.keyboard.press("Escape")
     expect(result).to_have_text("Applied 4")
 

@@ -15,7 +15,6 @@ from types import MappingProxyType
 from typing import Protocol
 
 from leaf.agents import presence as presence_model
-from leaf.agents.thread import fit_title
 from leaf.base.files import (
     latest_revision,
     missing_revision,
@@ -37,6 +36,7 @@ from leaf.serving.served_state.document import browser_document
 from leaf.serving.served_state.thread import thread_counts
 from leaf.source import page_inputs
 from leaf.source.data import read_data
+from leaf.source.passages import collapse
 from leaf.source.reading import SourceReading
 from leaf.source.revision_artifact import (
     Resource,
@@ -204,9 +204,9 @@ class LivePage:
 
 
 def _on_user_names(view: dict) -> list[str]:
-    """The names of On Me's rows in the served `view`, in On Me's order, each fitted
-    as a thread's title is (`thread.fit_title`); a row with no name yet has none
-    here. A row in a thread is named by the thread's title, as the panel's card
+    """The names of On Me's rows in the served `view`, in On Me's order, each whole on
+    one line, since only the surface drawing it knows its width; a row with no name yet
+    has none here. A row in a thread is named by the thread's title, as the panel's card
     heads it (`queueItemProps` in `panel/queue-controller.js`), since the prompt of a
     question asked in words is the message's whole Markdown; the card names an
     untitled thread by its opening words as drawn, which this leaves out. Any other
@@ -216,16 +216,13 @@ def _on_user_names(view: dict) -> list[str]:
     names = []
     for row in view["queues"]["on_user"]:
         record = records[row["id"]]
-        name = fit_title(
-            (
-                record["prompt"]["text"]
-                if record["thread"] is None
-                else titles.get(record["thread"])
-            )
-            or ""
+        name = (
+            record["prompt"]["text"]
+            if record["thread"] is None
+            else titles.get(record["thread"])
         )
         if name:
-            names.append(name)
+            names.append(collapse(name))
     return names
 
 

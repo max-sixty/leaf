@@ -230,6 +230,30 @@ test("a thread about a whole question or card counts in the row of the heading t
   );
 });
 
+test("a question's row links to the question and counts a thread about the whole of it", async () => {
+  // Questions are named groups (`reading-role: group`), titled by the heading they open
+  // with as a section is.
+  const { registry } = await import("/runtime/state/registry.js");
+  registry["lf-group"] = { "reading-role": "group" };
+  try {
+    const markup = `<h1>Plan</h1><h2>Context</h2><p>Why.</p>
+      <lf-group id="store-ask"><h2>Which store?</h2><p>Two fit.</p></lf-group>`;
+    assert.deepEqual(
+      parseAndBind(markup).sections.map(({ label, href }) => [label, href]),
+      [
+        ["Plan", null],
+        ["Context", null],
+        ["Which store?", "#store-ask"],
+      ],
+    );
+    assert.deepEqual(marked(markup, { threads: [{ id: "store-ask" }] }), {
+      "Which store?": { threads: 1, onMe: 0, changes: 0 },
+    });
+  } finally {
+    delete registry["lf-group"];
+  }
+});
+
 test("On Me counts come from grouped queue rows while ordinary open threads count as threads", () => {
   const { scope, sections } = parseAndBind(
     "<h1>Plan</h1>" +

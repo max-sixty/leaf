@@ -24,7 +24,7 @@ from tree_sitter import Node, Parser
 
 from leaf.source.package_lint import local_package_dirs
 from leaf.source.registry.contract import module_paths, read_registry_declarations
-from leaf.source.resource_urls import javascript_language
+from leaf.source.resource_urls import javascript_language, javascript_nodes
 from leaf.source.structure import SourceDocument
 
 ADAPTER = "/runtime/effect-widget.js"
@@ -32,11 +32,7 @@ OLD_WAY = ("/vendor/lit.js", "/runtime/lib/leaf-element.js")
 
 
 def nodes(node: Node, kind: str) -> Iterator[Node]:
-    """Each node of `kind` under `node`, in source order."""
-    for child in node.named_children:
-        if child.type == kind:
-            yield child
-        yield from nodes(child, kind)
+    return (child for child in javascript_nodes(node) if child.type == kind)
 
 
 def said(node: Node | None) -> str:

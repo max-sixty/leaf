@@ -5,9 +5,9 @@
    constructed sheet, so it stands in no head node and a version activation's head
    reconciliation never meets it. */
 /* `.lf-chrome` scopes runtime surfaces: the floating panel, composer, floating comment
-   control, live region, help, inspection paint, legend and Go-to hints. Its permanent
-   home stands after the document and takes no room there; a modal opened from an
-   authored popover carries this scope with it (dom/layer-stack.js).
+   control, live region, help, inspection paint, legend and Go-to hints. Its root stands
+   last in `body` and takes no room there (below); a modal opened from an authored
+   popover carries this scope with it (dom/layer-stack.js).
    The page keeps no room for the chrome, which stands over it. The page and panel
    scroll separately.
 
@@ -31,13 +31,13 @@
    choice (the response face, controls.css) stand on one baseline with one type,
    border, corner and elevation; the bar keeps its DOM owner and accessible name while
    its contents change. */
-/* Page-attached chrome is absolute against the chrome's root, which stands at the
-   initial containing block's origin and takes no room (base.css), so its coordinates
-   are the document's, not body's. Body is the page shell and may move or narrow, as
-   margin content moves it; the document coordinate system does neither, and root
-   scrolling still carries absolute chrome with the passage it stands beside. Chrome
-   placed with CSS anchors on page content is fixed instead, since an anchor outside
-   the root cannot place a box the root contains (integration.css, `.lf-block-controls`). */
+/* Page-attached chrome is absolute against the chrome's root, so the page's scroll
+   carries it with the passage it stands beside. The root stands at the document's
+   corner, or at the body's where the page positions the body, so a surface reads where
+   it stands from the box that holds it (margin-layout.js, `lane`), never from the
+   window's scroll alone. Chrome placed with CSS anchors on page content is fixed
+   instead, since an anchor outside the root cannot place a box the root contains
+   (integration.css, `.lf-block-controls`). */
 /* Shared vocabulary. This sheet is adopted after the theme and every package, so a
    shared face stated here would outrank each component's own rule. The vocabulary's
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
@@ -135,14 +135,39 @@ html[data-lf-draw-mode] {
 }
 /* Everything below is private to the chrome: no widget or page class can match it. */
 @scope (.lf-chrome) {
+  /* The chrome's root, last in `body` (document-root.js). The page's styles end here:
+     `all` drops every property the chrome would inherit from `body`, and every one a rule
+     for the body's children (`body > :last-child`) sets here, which outweighs the guard
+     (chrome-guard.css). The root still takes the page's colour scheme, its text direction,
+     which `all` leaves, and its language, whose glyphs a message in that language draws
+     with. Its tokens inherit, as custom properties do.
+
+     The root is an empty box that takes no room, and a stacking context at the largest
+     z-index there is. A box the page draws can at most tie with it, and a tie paints in
+     tree order, where none of them follows it; so it paints over every page box, whatever
+     stacking contexts the page makes, and the page rises over Leaf only through the top
+     layer (the ladder, styles/tokens.css) or a box a script adds to `body` after Leaf
+     starts. */
+  body > div:scope {
+    all: initial;
+    color-scheme: inherit;
+    -webkit-locale: inherit;
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: calc(infinity);
+    width: 0;
+    height: 0;
+    overflow-wrap: break-word;
+  }
   /* The duration floating box container transitions travel on (panel, margin card, and
      sent message entry), on the theme's curve (`--lf-motion-ease`, tokens.css). */
   :scope {
     --lf-motion-box-resize: 240ms;
     --lf-motion-hint-confirm: 160ms;
   }
-  /* The foreground (base/chrome.js) is an empty box at the document's origin, so what it
-     holds positions against the window or that origin and never reads its size. */
+  /* The foreground (base/chrome.js) is an empty box at the chrome root's corner: the
+     document's origin, or the body's corner where the page positions its body. What it
+     holds positions against the window or that corner and never reads its size. */
   .lf-foreground {
     position: absolute;
     inset: 0 auto auto 0;
@@ -172,7 +197,8 @@ html[data-lf-draw-mode] {
 
   /* The layer is the runtime's, not the document's, so it never prints. */
   @media print {
-    :scope {
+    :scope,
+    body > div:scope {
       display: none;
     }
   }
@@ -184,22 +210,23 @@ html[data-lf-draw-mode] {
     top: 0;
     left: 0;
   }
-  /* What the layer would inherit from the document, answered at its root:
-     position, so a page's broad positioning cannot make the wrapper or the legend's
-     paint host a containing block for document-attached floats, except the root after
-     `body`, which stands at the origin to stack over the page (base.css); cursor,
-     which a page may state on the body; the whole face, since the guard keeps light page rules
-     off the chrome (chrome-guard.css) but inheritance still reaches it; and user-select, because a
+  /* What each layer of this scope answers at its top, the root and one an authored popover
+     carries alike: position, so a page's broad positioning cannot make the wrapper or the
+     legend's paint host a containing block for document-attached floats, except the root;
+     cursor, which a page may state on what holds the layer; the whole face, since the
+     guard keeps light page rules off the chrome (chrome-guard.css) but a layer in the
+     page's content inherits from it; and user-select, because a
      drag that reaches any selectable part of the chrome extends the range through
-     everything between, so the root answers for every surface and what may still be
+     everything between, so the top answers for every surface and what may still be
      copied says so itself (.lf-thread-quote, .lf-msg-body). */
-  :scope:not(:root > *),
+  :scope:not(body > div),
   .lf-legend {
     position: static;
   }
   /* The mark's box, at the root because two surfaces draw the same mark: the panel's
      leaf and a row per live page in All pages. */
-  :scope {
+  :scope,
+  body > div:scope {
     cursor: auto;
     user-select: none;
     -webkit-user-select: none;
@@ -499,12 +526,18 @@ html[data-lf-draw-mode] {
     box-sizing: border-box;
     background: transparent;
   }
-  /* Match PhotoSwipe's default backdrop while its module loads and the image decodes.
-     Once it takes over, its backdrop alone dims the page. */
-  .lf-media-viewer-stage:has(> .lf-media-viewer-probe) {
+  /* Match PhotoSwipe's default backdrop while its module loads and the first image
+     decodes. Once it takes over, its backdrop alone dims the page. */
+  .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
   }
-  /* Reads the image's size and whether its file states one (records/media.js). */
+  /* PhotoSwipe's node stands over the viewer's own box, which the image's padding
+     reads (records/media.js, `Inspect`). */
+  .lf-media-viewer-inspect {
+    display: contents;
+  }
+  /* Where an image decodes before it shows, and its size and whether its file states
+     one are read (records/media.js, `measured`). */
   .lf-media-viewer-probe {
     position: absolute;
     width: 1px;
@@ -563,9 +596,7 @@ html[data-lf-draw-mode] {
     column-gap: var(--lf-choice-gap);
     row-gap: 2px;
     /* A choice (controls.css) pads its ring room; the margins take that padding
-       back, so the checkbox stands on the search field's edge. Its own grid places
-       the checkbox, so the start padding holds no mark. */
-    padding-inline-start: var(--lf-choice-pad);
+       back, so the checkbox stands on the search field's edge. */
     margin: calc(4px - var(--lf-choice-pad)) 0 calc(12px - var(--lf-choice-pad))
       calc(-1 * var(--lf-choice-pad));
     flex: none;
@@ -748,7 +779,7 @@ html[data-lf-draw-mode] {
   }
   /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
      floating panel's head (controls.css, `--lf-symbol-inset`). */
-  .lf-dialog-head > .lf-icon-action:last-child {
+  .lf-dialog-head > .lf-icon-action:nth-last-child(1 of .lf-icon-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
@@ -1220,231 +1251,6 @@ html[data-lf-draw-mode] {
     }
     :scope :is([aria-pressed="true"], [aria-checked="true"], [aria-current]) {
       border-color: Highlight !important;
-    }
-  }
-  /* A preview (runtime/annotations/preview.js): what pointing at a mark, control or value reads,
-     standing beside it over the page, in one face whatever it previews: the tooltip's
-     ground and ink (`--lf-tip-*`, tokens.css), its name on the first line at the face's
-     weight with the key chips that press it, then each line of detail in the same type,
-     a step dimmer. Its rules are the chrome's, so they go wherever it stands, a modal
-     dialog in a shadow tree included (dom/layer-stack.js, `carryChromeStyles`).
-
-     The owner decides where it stands and how tall, from the box the browser will
-     draw, and the browser draws exactly that, with no fallback of its own: below its
-     anchor's box (`data-lf-y`), above, or level with its top, from the box's left or
-     right edge (`data-lf-x`), beside it, or centred across the part of the window the
-     user sees, held to the room the owner measured (`--lf-preview-room`) and no wider
-     than that part (`--lf-preview-span`). The anchor is the element the preview was
-     shown by (`showPopover({source})`, `position-anchor: auto`), and its edges stand
-     at offsets from that element's (`--lf-preview-{top,bottom,left,right}`), its top
-     or, above, its bottom, and its left or its right, or, centred, at the left the
-     window gives it, so the preview goes with the element through every scroll and
-     resize, and out of view with it. No preview scrolls: one
-     longer than its room shows the lines that fit (`fit`, annotations/preview-placement.js), the last ending in
-     an ellipsis, or a list's count at the foot. A pointer's preview takes the pointer,
-     so the pointer can cross onto it and read it there (WCAG 1.4.13, "Hoverable"),
-     unless it covers another target or stands for a point inside its element, which
-     the pointer goes on reading beneath it (`data-lf-covers`); a focus's or a finger's
-     takes none. The first a pointer or a finger reads fades in (`data-lf-fade`), as a
-     word that rose into place would move under nobody's input; one that takes another's
-     place, and any under the keyboard's focus, is there at once. A preview
-     that quotes a block of the page, such as the place a link opens, takes the excerpt
-     room: the same face, wider. */
-  .lf-preview {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-    position-anchor: auto;
-    position-visibility: var(--lf-anchor-visible);
-    box-sizing: border-box;
-    width: max-content;
-    max-width: min(320px, var(--lf-preview-span));
-    padding: 0;
-    border: 0;
-    background: none;
-    overflow: visible;
-    pointer-events: none;
-  }
-  /* The face, which alone fades: the box around it is anchored, and an anchored box
-     that fades is placed again in every frame of the fade. */
-  .lf-preview-face {
-    position: relative;
-    box-sizing: border-box;
-    max-block-size: var(--lf-preview-room, none);
-    overflow: clip;
-    padding: var(--lf-tip-pad);
-    border-radius: var(--lf-r);
-    background: var(--lf-card);
-    color: var(--lf-ink);
-    box-shadow:
-      0 0 0 1px var(--lf-border),
-      var(--lf-raise-2);
-    font: var(--lf-font-tip);
-    text-align: start;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-  .lf-preview[data-lf-fade] > .lf-preview-face {
-    transition: opacity var(--lf-motion-disclosure) ease;
-    @starting-style {
-      opacity: 0;
-    }
-  }
-  .lf-preview:is([data-lf-y="below"], [data-lf-y="top"]) {
-    top: calc(anchor(top) + var(--lf-preview-top));
-  }
-  .lf-preview[data-lf-y="above"] {
-    bottom: calc(anchor(top) - var(--lf-preview-bottom));
-  }
-  .lf-preview:is([data-lf-x="left"], [data-lf-x="after"]) {
-    left: calc(anchor(left) + var(--lf-preview-left));
-  }
-  .lf-preview[data-lf-x="center"] {
-    left: var(--lf-preview-left);
-  }
-  .lf-preview:is([data-lf-x="right"], [data-lf-x="before"]) {
-    right: calc(anchor(right) + var(--lf-preview-right));
-  }
-  .lf-preview[data-lf-route="pointer"]:not([data-lf-covers]) {
-    pointer-events: auto;
-  }
-  .lf-preview[data-lf-face="excerpt"] {
-    max-width: min(26rem, var(--lf-preview-span));
-  }
-  /* A preview read inside a container that draws its previews itself stands unseen, so it
-     still ends and describes as any other (annotations/preview.js, `lfDrawsPreview`). */
-  .lf-preview[data-lf-face="unseen"] {
-    visibility: hidden;
-  }
-  .lf-preview-name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 2px 8px;
-    font-weight: 600;
-  }
-  .lf-preview-keys {
-    display: inline-flex;
-    gap: 2px;
-  }
-  .lf-preview-detail {
-    display: block;
-    margin-block-start: 2px;
-    color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
-  }
-  /* A thread's line in the user's turn takes the turn's colour ("Visual treatment
-     carries meaning"; records/thread/messages.js, `threadPreview`), in its tooltip face. */
-  .lf-preview-detail [data-lf-turn="user"] {
-    color: var(--lf-ok-ink);
-  }
-  /* The last line a preview held to its room keeps says there is more, by a line
-     clamp's own ellipsis, which never wraps a line nor makes one: in the block the room
-     ends in, and in a block before the room's end, clamped to the lines it has, where a
-     line of no height after its words is more for the clamp to hold back. With
-     `overflow: hidden`, Firefox counts no such line, and with any height it would add
-     to the block's scrollHeight, which the next fit reads. */
-  .lf-preview [data-lf-cut]::after {
-    content: "\200b";
-    display: block;
-    line-height: 0;
-    font-size: 0;
-  }
-  .lf-preview [data-lf-clamp] {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: var(--lf-preview-lines);
-    overflow: hidden;
-  }
-  /* A list's count of the items its room leaves out, at the face's foot. */
-  .lf-preview-more {
-    position: absolute;
-    inset-inline: 0;
-    inset-block-end: 0;
-    padding: var(--lf-tip-pad);
-    padding-block-start: 0;
-    background: var(--lf-card);
-    color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
-  }
-  /* A place's preview (annotations/place-preview.js), what a link into the page opens, in the
-     excerpt room: under the place's name, its first parts as the page reads them, each a
-     line of detail the face fits to its room (`fit`, annotations/preview-placement.js), a list's items, a
-     table's cells and a code block's lines each cut to one, then the conversations about
-     it under a rule. Its marks mix the face's own ink, so they hold on whatever ground
-     the face wears. */
-  .lf-place-heading,
-  .lf-place-cell[data-lf-head] {
-    font-weight: 600;
-  }
-  /* Its items in block flow, each a line, which a line clamp counts and holds back, as
-     it can't in a flex box. */
-  .lf-place-list,
-  .lf-place-item {
-    display: block;
-  }
-  .lf-place-item,
-  .lf-place-cell,
-  .lf-place-code {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .lf-place-item::before {
-    content: "•";
-    margin-inline-end: 6px;
-    color: color-mix(in srgb, currentColor 72%, transparent);
-  }
-  /* A member the widget's answer picks, checked as paper marks a chosen option
-     (options.css). */
-  .lf-place-item[data-lf-chosen] {
-    font-weight: 600;
-  }
-  .lf-place-item[data-lf-chosen]::before {
-    content: "✓";
-    color: inherit;
-  }
-  .lf-place-table {
-    display: grid;
-    grid-template-columns: repeat(var(--lf-columns), minmax(0, auto));
-    gap: 2px 12px;
-  }
-  .lf-place-row {
-    display: contents;
-  }
-  .lf-place-more {
-    grid-column: 1 / -1;
-    color: color-mix(in srgb, currentColor 72%, transparent);
-  }
-  .lf-place-code {
-    display: block;
-    white-space: pre;
-    font: var(--lf-font-code);
-  }
-  .lf-place-figure {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .lf-place-figure > img {
-    display: block;
-    max-width: 100%;
-    max-height: 8rem;
-    object-fit: contain;
-    object-position: left;
-  }
-  .lf-place-foot {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 10px;
-    margin-block-start: 2px;
-    padding-block-start: 4px;
-    border-block-start: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-  }
-  @media (forced-colors: active) {
-    .lf-preview-face {
-      border: 1px solid CanvasText;
-    }
-    .lf-preview-detail {
-      color: inherit;
     }
   }
 }

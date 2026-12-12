@@ -303,7 +303,6 @@
 /* Region "Face: Choice" */
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
-  --lf-choice-hang: calc(var(--wa-form-control-toggle-size) + var(--lf-choice-gap));
   padding: var(--lf-choice-pad);
   min-block-size: var(--lf-aim-floor);
   min-inline-size: var(--lf-aim-floor);
@@ -314,7 +313,6 @@
   --wa-form-control-border-color: var(--wa-color-neutral-border-loud);
   align-content: center;
   justify-self: start;
-  padding-inline-start: calc(var(--lf-choice-pad) + var(--lf-choice-hang));
   display: inline-block;
 }
 
@@ -325,9 +323,8 @@
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])) {
   float: inline-start;
-  margin-block: calc((1lh - var(--wa-form-control-toggle-size)) / 2)
-    calc((var(--wa-form-control-toggle-size) - 1lh) / 2);
-  margin-inline: calc(-1 * var(--lf-choice-hang)) var(--lf-choice-gap);
+  margin-block: max(0px, (1lh - var(--wa-form-control-toggle-size)) / 2);
+  margin-inline: 0 var(--lf-choice-gap);
   font-size: inherit;
   line-height: inherit;
 }
@@ -421,7 +418,7 @@ pre:has( > code) {
   --lf-code-block: 1;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-indent: 2ch hanging each-line;
+  text-indent: min(2ch, 100%) hanging each-line;
   color-scheme: var(--lf-code-scheme, inherit);
   background: var(--lf-pre-bg);
   border: 1px solid var(--lf-code-border);
@@ -813,14 +810,15 @@ kbd:where(:not(.lf-key-badge)) {
  * (code.css). A line that fits keeps its columns. Each row a line wraps onto starts two
  * columns past the line's own indent, behind a muted ↪ (`readings/code-lines.ts`,
  * `marks.css` `[data-lf-pre-line]`); a block left as authored or read without the
- * runtime hangs wrapped rows two columns from the block's edge (`text-indent`).
+ * runtime hangs wrapped rows two columns from the block's edge (`text-indent`, at most
+ * the block's width, as `marks.css` says why).
  * Sideways only, `hidden` down: `visible` there computes to `auto` beside `auto`,
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-indent: 2ch hanging each-line;
+  text-indent: min(2ch, 100%) hanging each-line;
   overflow: auto hidden;
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
   background: var(--lf-pre-bg);
@@ -934,7 +932,9 @@ caption {
   inset-inline: 0;
 }
 
-/* A row's heading keeps the name it holds whole up to a third of the reading column. */
+/* A row's heading keeps the name it holds whole up to a third of the reading column. No
+ * other cell does, since each column could then claim a third of the table's width, and
+ * CSS can't tell a cell that is only a name from a sentence holding one. */
 th[scope="row"] > :is(code, samp):only-child,
 th[scope="row"] > :only-child > :is(code, samp):only-child {
   display: inline-block;

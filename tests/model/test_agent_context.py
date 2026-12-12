@@ -5,7 +5,7 @@ snapshot: a top-level budget ledger covering real built delivery envelopes
 (including `threads`, `events`, and `handling` byte splits), `$events.handling`
 and `$events.answering` clause sizes (indexed without duplicating clause text
 from `kernel-registry.json`), delivery framing and pointers, lifecycle hook
-notices, Stop/prompt remedies, between-turn wake and nudge lines, and
+notices, Stop/prompt remedies, the lines that wake a session, and
 background fork prompts.
 """
 
@@ -33,12 +33,11 @@ from leaf.agents import page_repair as page_repair_model
 from leaf.agents import summary_fork as summary_fork_model
 from leaf.agents import thread as thread_model
 from leaf.agents import turn_end_check as turn_end_check_model
+from leaf.agents import wake as wake_model
 from leaf.base import schema as schema_model
 from leaf.base import state as state_model
 from leaf.base.harness import HARNESSES, HOOK_HARNESSES, hook_harness
-from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.sessions import STATUS_RENEWAL
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
@@ -62,6 +61,8 @@ def _plan(
     activity: dict | None = None,
     owed: list[dict] | None = None,
     due_todos: list[dict] | None = None,
+    running: list[dict] | None = None,
+    unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
     watched: bool = False,
     listening: bool = False,
@@ -82,7 +83,8 @@ def _plan(
         batch=None,
         owed=owed or [],
         due_todos=due_todos or [],
-        acknowledged=[],
+        running=running or [],
+        unchecked=unchecked or [],
         watched=watched,
         preview=False,
         unwritable=None,
@@ -365,7 +367,7 @@ _CATALOGUE_SECTIONS = (
     "delivery_framing",
     "lifecycle_notices",
     "remedies",
-    "wakes_and_nudges",
+    "wakes",
     "fork_prompts",
 )
 # Hook events registered in harness configs / Pi extension that manage turn or
@@ -562,6 +564,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     """Unified catalogue of code-injected agent context, registry clause sizes,
     and real delivery envelope budgets in one reviewable diff."""
     monkeypatch.setattr(hook_transport, "datetime", _FixedDatetime)
+    monkeypatch.setattr(wake_model, "datetime", _FixedDatetime)
     page = claimed.resolve()
     registry = shipped_core_registry()
 
@@ -706,17 +709,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "status_reminder_without_line": hook_transport.status_reminders(
             [plan_without_line]
         )[0],
-        "restart_lapsed": hook_transport.restart(
-            [
-                {
-                    "started_by": [
-                        {"item": "u1", "session": "s1", "turn": "turn-1"},
-                        {"item": "u2", "session": "s1", "turn": "turn-1"},
-                    ]
-                }
-            ],
-            {"claim_session": "s1", "turn": "turn-2"},
-        ),
     }
 
     # 4. Stop / prompt remedies across harnesses.
@@ -743,11 +735,32 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         due_todos=[{"id": "t1", "prompt": {"text": "Rebuild the banner"}}],
         watched=True,
     )
+    forty_minutes_ago = (_FixedDatetime.now(UTC) - timedelta(minutes=40)).isoformat()
+    running = [
+        {
+            "id": "u1",
+            "ids": {"u1"},
+            "text": "A worker is checking the diff",
+            "ts": forty_minutes_ago,
+            "answer": {
+                "kind": "reply",
+                "parent": "u1",
+                "responds": "u1",
+                "ref": "<delivery>:0:u1",
+            },
+        }
+    ]
     remedies = {
         "attention_opening": hook_transport.ATTENTION_OPENING,
         "answer_instruction": schema_model.ANSWER_INSTRUCTION,
         "owed_update": hook_transport.remedies([owed_plan])[0][0],
         "due_todo": hook_transport.remedies([due_plan])[0][0],
+        "running_list": hook_transport.remedies(
+            [_plan(page, claude, running=running, watched=True)]
+        )[0][0],
+        "running_check": hook_transport.remedies(
+            [_plan(page, claude, unchecked=running, watched=True)]
+        )[0][0],
         "unpicked_claude": hook_transport.remedies(
             [_plan(page, claude, pending=[{"id": "c1"}])]
         )[0][0],
@@ -771,44 +784,28 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         )[0][0],
     }
 
-    # 5. Between-turn wakes and unwatched nudges.
-    captured_nudges: dict[str, str] = {}
-    monkeypatch.setattr(
-        claude_code_model,
-        "message_claude_code_session",
-        lambda _sid, text: (
-            captured_nudges.__setitem__("nudge_claude_input", text) or True
-        ),
+    # 5. What wakes a session between turns, by a watch or a nudge.
+    asked = append_carried_log_record(
+        page, {"kind": "comment", "author": "user", "text": "Add the camera first."}
     )
-    claude.nudge(page, lambda: "The user wrote “Add the camera first.”")
-
-    for kind in ("input", "owed", "due"):
-        monkeypatch.setattr(
-            antigravity_model,
-            "antigravity_send_message",
-            lambda _sid, text, *, title="", on_failure=None, k=kind: (
-                captured_nudges.__setitem__(
-                    f"nudge_antigravity_{k}", f"[{title}] {text}"
-                )
-                or True
-            ),
-        )
-        antigravity.nudge(
-            page,
-            lambda: "The user wrote “Add the camera first.”",
-            kind=kind,
-        )
-
-    wakes_and_nudges = {
-        "wake_input_with_quote": session_model.wake_line(
-            page, "input", "The user wrote “Add the camera first.”"
-        ),
-        "wake_input_bare": session_model.wake_line(page, "input", ""),
-        "wake_owed": session_model.wake_line(page, "owed", ""),
-        "wake_due_todo": session_model.wake_line(page, "owed", "", due_todo_only=True),
-        "wake_told": session_model.TOLD_LINE,
-        **captured_nudges,
+    owed_update = {
+        "input": asked["id"],
+        "answer": {"kind": "reply", "ref": "<delivery>:0:c1"},
     }
+    active_todo = {"id": "t1", "prompt": {"text": "Rebuild the banner"}}
+    with transaction_model.PageTransaction(page) as txn:
+        wakes = {
+            "wake_input": wake_model.input_line(txn, [asked]),
+            "wake_owed_update": wake_model.left_line(
+                txn, wake_model.Left([owed_update], [], [])
+            ),
+            "wake_due_todo": wake_model.left_line(
+                txn, wake_model.Left([], [active_todo], [])
+            ),
+            "wake_running_check": wake_model.left_line(
+                txn, wake_model.Left([], [], running)
+            ),
+        }
 
     # 6. Background fork prompts (static overhead + prompt templates).
     guidance_blocks = carrier_model.guidance(turn_end_check_model.GUIDANCE)
@@ -884,7 +881,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     norm_framing = norm_map(delivery_framing)
     norm_notices = norm_map(lifecycle_notices)
     norm_remedies = norm_map(remedies)
-    norm_wakes = norm_map(wakes_and_nudges)
+    norm_wakes = norm_map(wakes)
 
     # Top-level budget summary for at-a-glance PR review.
     budget_summary = {
@@ -897,7 +894,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "delivery_framing_chars": {k: len(str(v)) for k, v in norm_framing.items()},
         "lifecycle_notices_chars": {k: len(str(v)) for k, v in norm_notices.items()},
         "remedies_chars": {k: len(str(v)) for k, v in norm_remedies.items()},
-        "wakes_and_nudges_chars": {k: len(str(v)) for k, v in norm_wakes.items()},
+        "wakes_chars": {k: len(str(v)) for k, v in norm_wakes.items()},
         "fork_prompts_static_chars": {
             "line_fork_idle": len(fork_prompts["line_fork_idle"]),
             "line_fork_running": len(fork_prompts["line_fork_running"]),
@@ -914,7 +911,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "delivery_framing": norm_framing,
         "lifecycle_notices": norm_notices,
         "remedies": norm_remedies,
-        "wakes_and_nudges": norm_wakes,
+        "wakes": norm_wakes,
         "fork_prompts": {
             **fork_prompts,
             "line_fork_idle": Prose(fork_prompts["line_fork_idle"]),

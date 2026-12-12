@@ -36,6 +36,10 @@ every message is being worked on. Another page's activity reaches a page only as
 `/api/pages`, which feeds no page's own state or server reading. `leaf page state`
 reports what deliveries said about each event (`records/event_facts.py`).
 
+Leaf wakes an agent, or holds its turn, only for something the agent can end
+(`leaf/session-lifetime.md`, "The hook", owns how a wake names, records and settles its
+item).
+
 ## Packaging
 
 `bin/leaf` runs `uv run --no-dev` on the tree, which writes the tree's `.venv`, so the

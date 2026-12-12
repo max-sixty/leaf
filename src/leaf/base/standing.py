@@ -26,12 +26,12 @@ The log decides `next_actor`, durable open states (`waiting`, `later`, `on_hold`
 which admission reads) says only those. `activity` adds what the claim, the turn and
 the harness say, and is the one producer of `running` and `stalled`.
 
-A start (`todos`) is a lease on an item, held by the turn that wrote it. Work that
-outlives that turn is whatever else holds the lease: another session that started the
-item, or the claimant's background work while its harness reports some. Such a job has
-no record of its own. The item it holds reads `running` while the lease is renewed and
-`stalled` with reason `quiet` or `stopped` once it lapses, which is what losing sight of
-a delegate, a background command or a wait on CI looks like to the user.
+A start (`todos`) is the agent's word that it has an item in hand, which stands until it
+says otherwise (`activity.start_holds`). Work that outlives the turn that started it, a
+delegate, a background command or a wait on CI, has no record of its own: the item it
+carries reads `running` for as long as the start stands, and `stalled` with reason
+`stopped` once the session that wrote it ends, or `quiet` where another session's start
+goes unrenewed.
 
 A place that holds several records reads the one `leading` picks: the user's move
 ahead of the agent's, then by `strength`. The page reads the agent's side of all of

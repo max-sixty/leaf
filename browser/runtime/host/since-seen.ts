@@ -117,9 +117,11 @@ export const sinceSeenLayer = ({ markSeen }: SinceSeenOptions) =>
       // (transport/notifications.js, `stands`). `tellHandle` aborts any prior count
       // in flight.
       const arrival = createStateAtom(0, { registry });
-      const runTell = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
-        Effect.map(unhandledRunner),
-      );
+      const runTell = yield* FiberHandle.makeRuntime<
+        AtomRegistry.AtomRegistry,
+        never,
+        void
+      >().pipe(Effect.map(unhandledRunner));
       const runBlur = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
         Effect.map(unhandledRunner),
       );

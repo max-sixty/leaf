@@ -52,8 +52,6 @@ export { readPageSource } from "./state/page-source.js";
 // `nameOf(get, thing)`: the name Leaf gives an element, the page, a thread or an
 // obligation, in words.
 export { nameOf } from "./panel/names.js";
-// What a place on the page previews: its name, first parts, state and conversations.
-export { placePreview } from "./annotations/place-preview.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
 // comment's anchor.
 export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
@@ -167,7 +165,6 @@ export async function mountSample(
     throw error;
   }
 }
-export { wear } from "./dom/dress.js";
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a

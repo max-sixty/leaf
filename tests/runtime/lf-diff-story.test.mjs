@@ -15,13 +15,17 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
+import { valueDigest } from "/runtime/lib/digest.js";
 import {
   Diff,
   DiffFile,
   DiffMessage,
   FindStep,
   FoldAll,
+  OpenFold,
   Land,
   ReturnFocus,
   expansionForLine,
@@ -46,7 +50,7 @@ const props = {
   host: document.createElement("lf-diff"),
   commentable: true,
   notes: [],
-  value: patch("a.py") + patch("b.py"),
+  value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -249,7 +253,10 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
         .resolve(Announce, Component.noop);
       assert.equal(s.model.step, null);
     },
-    { collapsed: true, value: patch("a.py", 3) + patch("b.py", 3) },
+    {
+      collapsed: true,
+      value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
+    },
   ));
 
 /** Let the Seat mount and Effect UI's draws and Mounts settle. */
@@ -262,7 +269,12 @@ const settled = async () => {
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
-    "lf-diff": { content: "data" },
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
     $modules: { "lf-diff": true },
   });
   const host = document.createElement("div");
@@ -344,27 +356,18 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
         end: 53,
       }),
     );
-    const two = s.model.expanded;
-    assert.deepEqual(two, {
+    assert.deepEqual(s.model.expanded, {
       "a.py": [
         { start: 13, end: 32 },
         { start: 34, end: 53 },
       ],
     });
-    // A reveal already covered by the current ranges keeps the model, so the tab keeps
-    // what it holds.
+    // A press on the remaining line collapses both ranges into one.
     s.send(
-      DiffMessage.ExpandedForLine({
+      DiffMessage.PressedExpand({
         path: "a.py",
-        start: 13,
-        end: 25,
-      }),
-    ).expectNone();
-    assert.equal(s.model.expanded, two);
-    // Bridging the remaining line collapses both ranges into one.
-    s.send(
-      DiffMessage.ExpandedForLine({
-        path: "a.py",
+        gapKey: "before:54",
+        direction: "both",
         start: 33,
         end: 33,
       }),
@@ -407,6 +410,7 @@ const press = (/** @type {"up" | "down" | "both"} */ direction, start, end) =>
  *  where it still hides lines. @param {number[]} lines @param {{chunked: boolean} | null} gap */
 const drawn = (lines, gap) => ({
   fileKey: "a.py",
+  shown: { before: "v1", after: "v1" },
   overflow: "scroll",
   expandedKey: "",
   digits: 2,
@@ -481,19 +485,19 @@ test("a draw of the diff that changes no file hands each file's component the pr
 
 test("a file drawn again for a thread on one of its lines reuses the rows of every line", () => {
   const given = {
-    source: { path: "a.py" },
-    index: 0,
+    source: { path: "a.py", shown: { before: "v1", after: "v1" } },
     rendering: drawn([1, 2, 3], null),
     error: null,
     openAtFirst: true,
     filtered: false,
     opener: true,
-    manifest: false,
     runStart: true,
     runEnd: true,
     seats: "",
     lineNotes: "",
     footNotes: "",
+    before: null,
+    after: null,
   };
   // What the file's instance keeps between its draws (`View.LazyStore`).
   const store = { lazy: undefined };
@@ -621,27 +625,29 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     (s) => {
       const [first] = drawing(s);
       assert.ok(first, "app.py is drawn as it arrives");
-      // Two reveals in one task, as for threads in two of the file's gaps.
-      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 2, end: 4 }));
-      s.send(DiffMessage.ExpandedForLine({ path: "app.py", start: 30, end: 32 }));
-      s.send(
-        DiffMessage.ExpandedForLine({ path: "app.py", start: 3, end: 3 }),
-      ).expectNone();
+      // Trips in one task to lines in two of the file's gaps, then to one of them again.
+      const ask = (/** @type {number} */ id, /** @type {number} */ line) =>
+        s
+          .send(DiffMessage.Asked({ id, key: JSON.stringify(["app.py", "new", line]) }))
+          .expectHas(OpenFold.make({ path: "app.py" }))
+          .resolve(OpenFold, Component.noop);
+      ask(1, 2);
+      ask(2, 30);
       const merged = drawing(s);
+      const { expanded } = s.model;
       assert.equal(merged.length, 1);
       assert.notEqual(merged[0], first);
-      assert.deepEqual(s.model.expanded, {
-        "app.py": [
-          { start: 2, end: 4 },
-          { start: 30, end: 32 },
-        ],
-      });
+      assert.equal(expanded["app.py"]?.length, 2);
+      ask(3, 3);
+      assert.deepEqual(drawing(s), merged);
+      assert.equal(s.model.expanded, expanded);
     },
-    { value },
+    { value: { value, origin: null } },
   );
-  const scene = Scene.start(Diff, { ...props, value });
+  const reading = { value, origin: null };
+  const scene = Scene.start(Diff, { ...props, value: reading });
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
-  scene.props({ ...props, value, collapsed: true });
+  scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
 });
 
@@ -711,4 +717,118 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
     [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
     [[2, { fromStart: 0, fromEnd: 20 }]],
   );
+});
+
+// The parse of a source's text is the diff's to keep, but where the text came from is the
+// reading's: rebound to another source that holds the same text, the diff's rows name
+// the source they now show, so a comment on them names a source the page binds.
+test("a diff rebound to the same text from another source names the new source", async () => {
+  adoptRegistry({
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-diff": true },
+  });
+  const text = patch("a.py");
+  acceptData(
+    {
+      version: "rebound-1",
+      sources: {
+        "patch-old": { contract: "unified-diff", revision: "r-old", value: text },
+        "patch-new": { contract: "unified-diff", revision: "r-new", value: text },
+      },
+    },
+    90,
+  );
+  await notifyDataSubscribers();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const parse = (/** @type {string} */ source) => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<lf-diff id="rebound" source="${source}"></lf-diff>`;
+    return walkSource(tpl.content);
+  };
+  const named = () => [
+    ...new Set(
+      [...host.querySelectorAll("[data-lf-projection][data-lf-datum]")].map(
+        (row) => /** @type {HTMLElement} */ (row).dataset.lfSource,
+      ),
+    ),
+  ];
+  const before = parse("patch-old");
+  const tree = mountTree(host, before);
+  try {
+    await settled();
+    assert.deepEqual(named(), ["patch-old"]);
+    tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
+    await settled();
+    assert.deepEqual(named(), ["patch-new"]);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// A file's rows name the text they show. A capture that changes another file leaves them
+// as they were, with nothing to draw again; one that changes the file leaves its rows
+// naming the earlier text, and its head the newer, until the new rows are drawn.
+test("a file's rows name the text they show, whichever capture is current", () => {
+  const texts = (/** @type {number} */ a, /** @type {number} */ b) => ({
+    ...props,
+    value: {
+      value: {
+        files: [
+          { path: "a.txt", patch: patch("a.txt", a) },
+          { path: "b.txt", patch: patch("b.txt", b) },
+        ],
+      },
+      origin: { source: "review", revision: `${a}${b}`, value: `${a}${b}` },
+    },
+  });
+  const digest = (/** @type {number} */ b) => valueDigest(patch("b.txt", b));
+  const first = texts(1, 1);
+  story((s) => {
+    s.send(DiffMessage.DrewFiles());
+    /** What b.txt's head and its one row name. @param {any} given */
+    const named = (given) => {
+      const file = DiffFile.view(
+        null,
+        keyed(Diff.view({ ...s.model }, given), "b.txt", true).props,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { lazy: undefined },
+      );
+      return [
+        keyed(file, "head")?.attrs["data-lf-value"],
+        keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
+      ];
+    };
+    const drawing = () =>
+      s.subscriptions.filter((name) => name.startsWith("render::b.txt::"));
+    const [key] = drawing();
+    const [, , overflow, , ...expanded] = key.split("::");
+    const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
+    const rendering = {
+      ...drawn([1], null),
+      fileKey: source.fileKey,
+      shown: source.shown,
+      overflow,
+      expandedKey: expanded.join("::"),
+    };
+    s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
+    assert.deepEqual(named(first), [digest(1), digest(1)]);
+    const second = texts(2, 1);
+    s.props(second);
+    assert.deepEqual(named(second), [digest(1), digest(1)]);
+    assert.deepEqual(drawing(), []);
+    const third = texts(2, 2);
+    s.props(third);
+    assert.deepEqual(named(third), [digest(2), digest(1)]);
+    assert.equal(drawing().length, 1);
+  }, first);
 });

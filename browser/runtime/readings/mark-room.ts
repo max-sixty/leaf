@@ -1,16 +1,13 @@
 /* The room the marks round a subject take beside it, which every surface that stands
- * beside the subject keeps clear of: a thread's card, the comment box and a preview.
+ * beside the subject keeps clear of: a thread's card and the comment box.
  *
  * The marks are the subject's own (dom/geometry.js, `markedBox`), any delegated focus
  * ring it names in `--lf-focus-box` (dom/focus-paint.js, `focusBox`) on edges the
  * surface reaches (`gap` plus any per-axis `span`), and those of each box round it that
  * Leaf marks, one a comment or the aim can name (anchor-resolution.js, `isAddressable`),
  * whose edge on a side stands within the surface's gap past the room so far. So a card
- * or a preview beside a widget stands past the ring round the decision that holds it
- * rather than on that ring, though the widget rings on its own frame, and a preview
- * beside a control inside a padded focus carrier (such as a trailing button inside
- * `.lf-search-field`) clears the carrier's ring rather than crossing it, while still
- * fitting inside the open room of a large carrier such as an expanded fold. A box whose
+ * beside a widget stands past the ring round the decision that holds it rather than on
+ * that ring, though the widget rings on its own frame. A box whose
  * every edge stands further out holds the surface inside it, as a section holds the card
  * beside one of its paragraphs, so the surface stands over that box's ring; the walk ends
  * there, since the boxes round it stand further out still.
@@ -19,8 +16,7 @@
  * wrapper, which never wears a mark and would otherwise push the surface out.
  * A margin seat stands for the element it marks (`[data-lf-margin-for]`, whose
  * `lfTarget` names it) and stands at that element's edge, wherever the seat sits in
- * the tree, so the walk goes on from that element: a preview of a decision's margin
- * marker that reaches back over the decision stands past the decision's ring.
+ * the tree, so the walk goes on from that element.
  *
  * The design label is no such surface: it names the aim's ring and stands on it
  * (target-paint.js, `labelAim`). */

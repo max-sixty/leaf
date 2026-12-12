@@ -1913,6 +1913,13 @@ def task() -> None:
     """
 
 
+def _task_text(status: str, text: str | None, prefix: str = "") -> None:
+    if status in {"running", "on-hold"} and text is None:
+        raise click.UsageError(f"{prefix}{status} requires --text")
+    if status in {"active", "later"} and text is not None:
+        raise click.UsageError(f"{prefix}{status} does not take --text")
+
+
 @task.command("create", short_help="Create a to-do of yours.")
 @page_argument(renew=True)
 @click.argument("subject", metavar="SUBJECT")
@@ -1957,18 +1964,8 @@ def task_create(
     send a message with --obligation instead."""
     from leaf.commands.tasks import cmd_create
 
-    if status in {"running", "on-hold"} and detail is None:
-        raise click.UsageError(f"--status {status} requires --text")
-    if status in {"active", "later"} and detail is not None:
-        raise click.UsageError(f"--status {status} does not take --text")
-    return cmd_create(
-        page_dir,
-        subject,
-        title,
-        status=status,
-        text=detail,
-        gates=gates or None,
-    )
+    _task_text(status, detail, "--status ")
+    return cmd_create(page_dir, subject, title, status=status, text=detail, gates=gates)
 
 
 @task.command("status", short_help="Update an update's or to-do's status.")
@@ -2024,15 +2021,12 @@ def task_status(
     """
     from leaf.commands.tasks import cmd_status
 
-    if status in {"running", "on-hold"} and detail is None:
-        raise click.UsageError(f"{status} requires --text")
-    if status in {"active", "later"} and detail is not None:
-        raise click.UsageError(f"{status} does not take --text")
+    _task_text(status, detail)
     if gates and status not in {"active", "later", "on-hold"}:
         raise click.UsageError(
             f"--gates is only used with active, later, or on-hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, gates=gates or None)
+    return cmd_status(page_dir, item, status, detail, gates=gates)
 
 
 @task.command("plan", short_help="Write your plan for the page's work as one outline.")

@@ -19,7 +19,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     FLOW_PAGE,
@@ -47,6 +46,7 @@ from interact_support import (
     declare_on_page,
     found,
     fresh_process,
+    leaf,
     lock_contention,
     model_layer,
     obligations_on_user,
@@ -73,7 +73,6 @@ from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import agent_state as agent_state_model
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.log import projection as projection_model
 from leaf.records import page_data as page_data_model
@@ -224,20 +223,20 @@ def test_page_state_digest_guards_the_complete_authored_tree(page_dir, tmp_path)
     companion.write_text("Another author's notes")
     edited = state_json(page_dir)["source"]["digest"]
     assert edited not in {initial, added}
-    refused = CliRunner().invoke(cli_model.cli, command)
+    refused = leaf(*command)
     assert refused.exit_code != 0 and "authored inputs changed" in refused.output
     assert companion.read_text() == "Another author's notes"
 
     companion.unlink()
     deleted = state_json(page_dir)["source"]["digest"]
     assert deleted == initial
-    refused = CliRunner().invoke(cli_model.cli, command)
+    refused = leaf(*command)
     assert refused.exit_code != 0 and "authored inputs changed" in refused.output
     assert not companion.exists()
 
     (candidate / "page" / "nested" / "notes.txt").unlink()
     command[command.index("--replace") + 2] = deleted
-    stamped = CliRunner().invoke(cli_model.cli, command)
+    stamped = leaf(*command)
     assert stamped.exit_code == 0, stamped.output
     assert "Updated plan" in (page_dir / "index.html").read_text()
     assert state_json(page_dir)["source"]["digest"] != deleted
@@ -259,18 +258,15 @@ def test_page_state_digest_can_repair_invalid_or_missing_source(
     invalid = state_json(page_dir)["source"]
     assert invalid["error"] and not invalid["live"]
     assert invalid["digest"] != valid
-    repaired = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "stamp",
-            str(page_dir),
-            "--replace",
-            str(candidate),
-            invalid["digest"],
-            "--text",
-            "Repaired source",
-        ],
+    repaired = leaf(
+        "page",
+        "stamp",
+        page_dir,
+        "--replace",
+        candidate,
+        invalid["digest"],
+        "--text",
+        "Repaired source",
     )
     assert repaired.exit_code == 0, repaired.output
     assert state_json(page_dir)["source"]["digest"] == valid
@@ -324,7 +320,7 @@ def test_a_revision_captures_the_complete_dependency_graph(page_dir):
     assert artifact.resources["/page/inline.svg"].mime == "image/svg+xml"
     assert artifact.resources["/page/app.js"].mime == "application/javascript"
     assert artifact.registry == read_page_registry(page_dir).registry
-    assert artifact.implementations["lf-options"]["path"] == "/widgets/lf-options.js"
+    assert artifact.registry["$modules"]["lf-options"] == "widgets/lf-options.js"
     # The layer and the runtime are the delivering Leaf's, so the revision holds
     # neither, and a document runs with both.
     for supplied in ("/widgets/lf-options.js", "/vendor/plot.LICENSES.txt", "/leaf.js"):
@@ -546,7 +542,7 @@ def _replace_manifest(page_dir, revision):
         files_model.revision_path(page_dir, revision).with_suffix("") / "manifest.json"
     )
     manifest = json.loads(manifest_path.read_text())
-    manifest["implementations"] = {}
+    manifest["executable"] = "Replaced"
     files_model.replace_files(
         [(manifest_path, json.dumps(manifest, sort_keys=True).encode(), False)]
     )
@@ -1344,7 +1340,7 @@ def test_page_init_reports_malformed_current_source_after_revendoring(page_dir):
     source = page_dir / "index.html"
     source.write_text(PAGE.replace("</main>", '<p id="plan">Duplicate.</p></main>'))
     vendored_at_another_protocol(page_dir)
-    result = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    result = leaf("page", "init", page_dir)
     assert result.exit_code == 0, result.output
     assert "index.html will not activate until" in result.output
     assert "duplicate id" in result.output
@@ -1484,10 +1480,7 @@ def test_page_state_names_each_bound_source_and_its_failures(page_dir):
     declare_data_input(
         page_dir, "builds", {"type": "array", "items": {"type": "string"}}
     )
-    runner = CliRunner()
-    updated = runner.invoke(
-        cli_model.cli, ["data", "set", str(page_dir), "builds"], input='["passing"]'
-    )
+    updated = leaf("data", "set", page_dir, "builds", input='["passing"]')
     assert updated.exit_code == 0, updated.output
     stored = data_model.source_file(page_dir, "builds")
     state = state_json(page_dir)
@@ -1560,8 +1553,7 @@ def test_thread_read_reads_message_construction(page_dir):
             "answered": True,
         },
     )
-    runner = CliRunner()
-    result = runner.invoke(cli_model.cli, ["page", "state", str(page_dir), root["id"]])
+    result = leaf("page", "state", page_dir, root["id"])
     assert result.exit_code == 0, result.output
     reading = json.loads(result.output)
     assert reading["thread"]["id"] == root["id"]
@@ -1591,12 +1583,12 @@ def test_thread_read_reads_message_construction(page_dir):
             "drawing": drawing,
         },
     )
-    result = runner.invoke(cli_model.cli, ["page", "state", str(page_dir), drawn["id"]])
+    result = leaf("page", "state", page_dir, drawn["id"])
     assert result.exit_code == 0, result.output
     [drawn_message] = json.loads(result.output)["content"]
     assert "text" not in drawn_message
     assert drawn_message["drawing"] == drawing
-    refused = runner.invoke(cli_model.cli, ["page", "state", str(page_dir), "missing"])
+    refused = leaf("page", "state", page_dir, "missing")
     assert refused.exit_code != 0 and "names no thread or widget" in refused.output
 
 
@@ -1710,12 +1702,7 @@ def test_widget_check_findings_include_self_repairing_hints(tmp_path):
     exists, and `attribute-schema`, `not-member`, `content-empty` and `data-body`
     carry required/allowed attributes and a concise example."""
     page = tmp_path / "hints"
-    assert (
-        CliRunner()
-        .invoke(cli_model.cli, ["page", "init", "--package", "reading", str(page)])
-        .exit_code
-        == 0
-    )
+    assert leaf("page", "init", "--package", "reading", page).exit_code == 0
     (page / "index.html").write_text(
         leaf_page(
             "Hints",
@@ -2318,16 +2305,13 @@ def test_a_reply_carrying_a_suggestion_posts_and_says_what_deciding_it_changes(
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
     )
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
-        ],
+    result = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        'Fixed: read <lf-suggestion id="sug-x"><lf-old>daily</lf-old><lf-new>weekly</lf-new></lf-suggestion>.',
     )
     assert result.exit_code == 0, result.output
     assert "proposes a change inside a message" in result.output
@@ -2366,17 +2350,7 @@ def test_reply_refuses_an_invalid_current_source(page_dir, invalid):
     before = events_model.read_events(page_dir)
     revisions = files_model.list_revisions(page_dir)
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "Updated.",
-        ],
-    )
+    result = leaf("thread", "reply", "--done", reference, "--text", "Updated.")
 
     assert result.exit_code != 0
     assert refused_on(result.stdout).values["operation"] == "reply"
@@ -2413,24 +2387,18 @@ def test_response_reference_selects_one_of_several_obligations(page_dir):
     updated = PAGE.replace("<h2>Plan</h2>", "<h2>Updated plan</h2>")
     (page_dir / "index.html").write_text(updated)
 
-    ambiguous = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "reply", "--done", "--text", "Updated."],
-    )
+    ambiguous = leaf("thread", "reply", "--done", "--text", "Updated.")
     assert ambiguous.exit_code != 0
     assert "Missing argument" in ambiguous.output
     assert files_model.list_revisions(page_dir) == [1]
 
-    selected = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c2"),
-            "--text",
-            "Updated.",
-        ],
+    selected = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c2"),
+        "--text",
+        "Updated.",
     )
 
     assert selected.exit_code == 0, selected.output
@@ -2456,16 +2424,13 @@ def test_response_address_survives_its_delivery_turn_closing(page_dir):
         )
         sessions_model.close_session_turn(claim["id"], claim["turn"])
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            "Updated.",
-        ],
+    result = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        "Updated.",
     )
 
     assert result.exit_code == 0, result.output
@@ -2580,33 +2545,6 @@ def test_check_accepts_authored_body_content_beside_main(page_dir):
     assert passages.enclosing["footer"] == ("footer",)
 
 
-def test_check_advises_one_main_for_a_layout(page_dir):
-    """A Layout arranges the one `main` directly under `body`. A page with a second
-    `main`, or a `main` an authored wrapper holds, which `body > main` doesn't select,
-    draws as the browser lays out its body, so `page check` passes it and says so."""
-    for source, values in [
-        (
-            PAGE.replace("</main>", '</main><main><p id="tail">Second main</p></main>'),
-            {"mains": 2},
-        ),
-        (
-            PAGE.replace("<main>", "<div>\n<main>").replace(
-                "</main>", "</main>\n</div>"
-            ),
-            {"direct": 0},
-        ),
-    ]:
-        (page_dir / "index.html").write_text(source)
-        status, findings = check_findings(page_dir)
-        assert status == 0
-        [advice] = [
-            f
-            for f in found(findings, "main-count")
-            if all(f.values[key] == value for key, value in values.items())
-        ]
-        assert advice.severity == "advice"
-
-
 def test_check_requires_an_explicit_body_for_delivery_and_export(page_dir):
     """Delivery and export insert into the page's one explicit `<body>`, so a page
     without one is refused before it activates."""
@@ -2680,12 +2618,9 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
             "answered": True,
         },
     )
-    runner = CliRunner()
 
     def run(*args):
-        return runner.invoke(
-            cli_model.cli, [args[0], args[1], str(page_dir), *args[2:]]
-        )
+        return leaf(args[0], args[1], page_dir, *args[2:])
 
     for name, widget in (
         ("g1", "g1"),
@@ -2761,7 +2696,7 @@ def test_any_id_names_one_subject_for_every_command(page_dir):
     (page_dir / "index.html").write_text(
         PAGE.replace('id="flag-first"', f'id="{opened["id"]}"')
     )
-    refused = runner.invoke(cli_model.cli, ["page", "check", str(page_dir)])
+    refused = leaf("page", "check", page_dir)
     assert refused.exit_code != 0
     assert "ids the page's log already gives its events" in refused.output
 
@@ -2824,10 +2759,7 @@ def test_report_validates_at_the_door_and_stamps_identity(page_dir, monkeypatch)
     assert event["detail"] == {"value": "review"} and event["revision"] == 1
 
     # A call prints the event it appended, whose coordinate is the one it moved.
-    named = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "report", str(page_dir), "t-parser", "status", "value=done"],
-    )
+    named = leaf("page", "report", page_dir, "t-parser", "status", "value=done")
     assert named.exit_code == 0, named.output
     printed = json.loads(named.output)
     assert (printed["widget"], printed["action"]) == ("t-parser", "status")
@@ -3138,13 +3070,8 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
         },
         contract="deployment-rows",
     )
-    runner = CliRunner()
 
-    written = runner.invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "deployments"],
-        input='["api", "worker"]',
-    )
+    written = leaf("data", "set", page_dir, "deployments", input='["api", "worker"]')
 
     assert written.exit_code == 0, written.output
     served = state_json(page_dir)
@@ -3178,22 +3105,14 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
 
     for invalid in [{"api": "ready"}, None, True, [False]]:
         encoded = json.dumps(invalid)
-        rejected = runner.invoke(
-            cli_model.cli,
-            ["data", "set", str(page_dir), "deployments"],
-            input=encoded,
-        )
+        rejected = leaf("data", "set", page_dir, "deployments", input=encoded)
         assert rejected.exit_code != 0
         error = json.loads(rejected.stdout)["error"]
         assert "source 'deployments' value is invalid" in error
         assert repr(invalid[0] if isinstance(invalid, list) else invalid) in error
         assert read_page_data(page_dir) == first
 
-    non_json = runner.invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "deployments"],
-        input="NaN",
-    )
+    non_json = leaf("data", "set", page_dir, "deployments", input="NaN")
     assert non_json.exit_code != 0
     assert "value is not JSON" in non_json.output
     assert read_page_data(page_dir) == first
@@ -3214,9 +3133,7 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     broken = read_page_data(page_dir)["sources"]["deployments"]
     assert broken["error"] == error and "value" not in broken
 
-    cleared = runner.invoke(
-        cli_model.cli, ["data", "clear", str(page_dir), "deployments"]
-    )
+    cleared = leaf("data", "clear", page_dir, "deployments")
     assert cleared.exit_code == 0, cleared.output
     assert not stored.exists()
     # Clearing removes the source whole, the contract it was set under included.
@@ -3224,11 +3141,7 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
     assert read_page_data(page_dir)["sources"] == {}
     assert data_model.read_contracts(page_dir) == {}
 
-    unbound = runner.invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "package-guessed-name"],
-        input="[]",
-    )
+    unbound = leaf("data", "set", page_dir, "package-guessed-name", input="[]")
     assert unbound.exit_code != 0
     assert (
         "not bound by the page source, a version, or a thread widget" in unbound.output
@@ -3239,12 +3152,9 @@ def test_package_data_is_validated_replaced_and_indexed_in_page_state(page_dir):
 def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(page_dir):
     """`--contract` publishes a source before markup binds it (giving `<lf-num>` its
     `run` receipt on the first HTML write) and refuses a mismatch once bound."""
-    runner = CliRunner()
 
     def set_data(source, *args):
-        return runner.invoke(
-            cli_model.cli, ["data", "set", str(page_dir), source, *args]
-        )
+        return leaf("data", "set", page_dir, source, *args)
 
     published_num = set_data(
         "import-latency", "--contract", "measured-scalar", "--text", "184"
@@ -3300,23 +3210,19 @@ def test_data_set_contract_publishes_unbound_source_and_checks_bound_contract(pa
 def test_data_set_raw_stores_utf8_text_without_json_encoding(page_dir, tmp_path):
     """`--raw` stores raw UTF-8 text from stdin or `--file` without JSON decoding;
     without `--raw`, malformed JSON still fails loudly."""
-    runner = CliRunner()
     sample_file = tmp_path / "README.md"
     raw_text = '# Heading\n\nLine with "quotes" and \\backslash\n'
     sample_file.write_text(raw_text)
 
     def set_doc(source, *args, input=None):
-        return runner.invoke(
-            cli_model.cli,
-            [
-                "data",
-                "set",
-                str(page_dir),
-                source,
-                "--contract",
-                "text-document",
-                *args,
-            ],
+        return leaf(
+            "data",
+            "set",
+            page_dir,
+            source,
+            "--contract",
+            "text-document",
+            *args,
             input=input,
         )
 
@@ -3384,9 +3290,11 @@ diff --git a/src/second file.py b/src/second file.py
 +NEW = True
 """
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "review-patch"],
+    result = leaf(
+        "data",
+        "set",
+        page_dir,
+        "review-patch",
         input=json.dumps(patch_manifest(patch)),
     )
 
@@ -3430,10 +3338,7 @@ def test_data_set_reads_a_structured_value_from_a_file(page_dir, tmp_path):
     payload = tmp_path / "builds.json"
     payload.write_text('{"main":"passing"}')
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "builds", "--file", str(payload)],
-    )
+    result = leaf("data", "set", page_dir, "builds", "--file", payload)
 
     assert result.exit_code == 0, result.output
     source = read_page_data(page_dir)["sources"]["builds"]
@@ -3750,9 +3655,7 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
             "attention": f"update:{opened['id']}",
         }
     ]
-    history = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), opened["id"]]
-    )
+    history = leaf("page", "state", page_dir, opened["id"])
     assert history.exit_code == 0, history.output
     assert [m["message"] for m in json.loads(history.output)["content"]] == [
         opened["id"],
@@ -3763,24 +3666,12 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
         for event in events_model.read_events(page_dir)
         if event["id"] == opened["id"]
     )
-    continued = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "state",
-            str(page_dir),
-            opened["id"],
-            "--after",
-            str(opening_seq),
-        ],
-    )
+    continued = leaf("page", "state", page_dir, opened["id"], "--after", opening_seq)
     assert continued.exit_code == 0, continued.output
     assert [m["message"] for m in json.loads(continued.output)["content"]] == [
         answered["id"]
     ]
-    unknown = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), "not-a-thread"]
-    )
+    unknown = leaf("page", "state", page_dir, "not-a-thread")
     assert unknown.exit_code != 0
     assert "'not-a-thread' names no thread or widget" in unknown.output
 
@@ -3924,9 +3815,7 @@ def test_page_state_marks_a_users_suggestion(page_dir):
     [thread] = state_json(page_dir)["threads"]
 
     def read():
-        history = CliRunner().invoke(
-            cli_model.cli, ["page", "state", str(page_dir), thread["id"]]
-        )
+        history = leaf("page", "state", page_dir, thread["id"])
         assert history.exit_code == 0, history.output
         [message] = json.loads(history.output)["content"]
         return message
@@ -4479,9 +4368,11 @@ def test_data_set_refuses_a_diff_manifest_the_widget_cannot_list(
         )
     )
     patch = "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-before\n+after\n"
-    written = CliRunner().invoke(
-        cli_model.cli,
-        ["data", "set", str(page_dir), "reading-patch"],
+    written = leaf(
+        "data",
+        "set",
+        page_dir,
+        "reading-patch",
         input=json.dumps({"files": [{**file, "patch": patch} for file in files]}),
     )
     assert written.exit_code == 1
@@ -5464,35 +5355,3 @@ def test_patch_manifest_attaches_before_only_for_small_utf8_textual_changes(
     )
     page_data_model.cmd_data_set(page_dir, "hydrated-patch", in_repo)
     assert read_page_data(page_dir)["sources"]["hydrated-patch"]["value"] == in_repo
-
-
-def test_page_check_advises_when_a_whole_block_sits_under_an_inline_id(page_dir):
-    """An inline wrapper such as `<a>` has only the box of a line of text, so an id on
-    it leaves a comment aimed at the image or drawing inside it off target. Moving the
-    id onto the block clears the advice."""
-    wrapped = (
-        '<section id="s1"><h2>Shot</h2>'
-        '<a id="shot" href="https://example.com/a.png">'
-        '<img src="https://example.com/a.png" alt="Comparison"></a></section>'
-    )
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<main>", '<main class="layout-column">' + wrapped)
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    [advice] = found(findings, "unpointable-inline")
-    assert advice.severity == "advice"
-    assert [(e["tag"], e["enclosing"]) for e in advice.values["elements"]] == [
-        ("img", "shot")
-    ]
-    direct = (
-        '<section id="s1"><h2>Shot</h2>'
-        '<a href="https://example.com/a.png">'
-        '<img id="shot" src="https://example.com/a.png" alt="Comparison"></a></section>'
-    )
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<main>", '<main class="layout-column">' + direct)
-    )
-    status, findings = check_findings(page_dir)
-    assert status == 0
-    assert not found(findings, "unpointable-inline")

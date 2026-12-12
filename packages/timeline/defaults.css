@@ -254,3 +254,24 @@ lf-event::before {
 .lf-timeline-step-lane {
   color: var(--lf-muted);
 }
+/* The legend of the short forms the list names lanes and runs by, each form before its
+   label, on one line where they fit. */
+.lf-timeline-forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1) var(--lf-sp-3);
+  margin: var(--lf-sp-2) 0 0;
+  font: var(--lf-font-compact);
+  color: var(--lf-muted);
+}
+.lf-timeline-forms > div {
+  display: flex;
+  gap: 0.5ch;
+}
+.lf-timeline-forms dt {
+  font-weight: 600;
+  color: var(--lf-ink-2);
+}
+.lf-timeline-forms dd {
+  margin: 0;
+}

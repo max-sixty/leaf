@@ -40,8 +40,7 @@ test("normalizeNavigationKind and isRestoredNavigation reconcile both browser AP
   assert.equal(readNavigationKind(), "navigate");
 });
 
-test("acceptHandoff enforces revision bounds and allows pre-runtime handoffs", () => {
-  const preRuntime = { carry: [] };
+test("acceptHandoff enforces revision bounds", () => {
   const older = { revision: 3 };
   const same = { revision: 5 };
   const newer = { revision: 6 };
@@ -49,7 +48,7 @@ test("acceptHandoff enforces revision bounds and allows pre-runtime handoffs", (
   assert.equal(acceptHandoff(null, 5), null);
   assert.equal(acceptHandoff(undefined, 5), null);
   assert.equal(acceptHandoff(same, null), null);
-  assert.equal(acceptHandoff(preRuntime, 5), preRuntime);
+  assert.equal(acceptHandoff({ carry: [] }, 5), null);
   assert.equal(acceptHandoff(older, 5), older);
   assert.equal(acceptHandoff(same, 5), same);
   assert.equal(acceptHandoff(newer, 5), null);

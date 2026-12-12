@@ -20,7 +20,10 @@ import monitoring from "../../packages/monitoring/registry.json" with { type: "j
 
 /** A metric's props: its attributes, and the reading under its key that Leaf passes it.
  *  @param {Record<string, string>} attrs @param {object | null} reading */
-const props = (attrs, reading) => ({ attrs: { source: "orders", ...attrs }, reading });
+const props = (attrs, reading) => ({
+  attrs: { source: "orders", ...attrs },
+  reading: { value: reading, origin: null },
+});
 /** @param {Record<string, string>} attrs @param {object | null} reading @param {(s: any) => void} body */
 const scene = (attrs, reading, body) =>
   Effect.gen(function* () {

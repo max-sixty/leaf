@@ -105,11 +105,15 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         "<span>Summary</span></label>"
         '<label><input type="radio" name="detail" value="full">'
         "<span>Full detail</span></label></div>"
-        '<label><input type="checkbox" name="notes">'
-        "<span>Include notes</span></label>"
+        '<label id="notes"><span>Include notes</span>'
+        '<input type="checkbox" name="notes"></label>'
         '<div id="rich"><label><input type="checkbox" name="hq">'
         "Use <strong>high quality</strong> for every image in this report</label></div>",
-        head="<style>#rich { inline-size: 12em; }</style>",
+        head="""<style>
+          #rich { inline-size: 12em; }
+          #notes { display: flex; justify-content: space-between; }
+          #notes input { margin: 0; }
+        </style>""",
     )
     context = browser.new_context(has_touch=touch)
     page = open_page(browser, serve(source), context=context)
@@ -131,18 +135,16 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
         return top;
       }))""")
     assert max(baselines) - min(baselines) < 0.5, baselines
-    # Each line of a label holding markup starts under the first, beside the mark, as
-    # a paragraph's would; laid out as a row of its parts, each part wrapped apart.
-    starts = page.locator("#rich label").evaluate("""label => {
+    # The sentence continues under the mark. A grid or flex row would wrap the
+    # words after the emphasis in a column of their own.
+    mark, continuation = page.locator("#rich label").evaluate("""label => {
       const range = document.createRange();
-      range.setStartAfter(label.querySelector('input'));
-      range.setEndAfter(label.lastChild);
-      const lines = new Map();
-      for (const rect of range.getClientRects())
-        lines.set(Math.round(rect.top), Math.min(lines.get(Math.round(rect.top)) ?? Infinity, rect.left));
-      return [...lines.values()];
+      range.selectNodeContents(label.lastChild);
+      const lines = range.getClientRects();
+      return [label.querySelector('input').getBoundingClientRect().left,
+              lines[lines.length - 1].left];
     }""")
-    assert len(starts) > 1 and max(starts) - min(starts) < 0.5, starts
+    assert continuation == mark
     full.press("ArrowLeft")
     summary = page.get_by_role("radio", name="Summary", exact=True)
     expect(summary).to_be_checked()
@@ -155,6 +157,13 @@ def test_native_choices_keep_small_marks_in_label_sized_targets(browser, serve, 
     )
     assert ring == "solid"
     words = page.get_by_text("Include notes", exact=True)
+    # When the page places the mark at the end, its words need no extra inset.
+    left, right = page.locator("#notes").evaluate("""label => {
+      const box = label.getBoundingClientRect();
+      return [label.firstElementChild.getBoundingClientRect().left - box.left,
+              box.right - label.lastElementChild.getBoundingClientRect().right];
+    }""")
+    assert left == right
     words.tap() if touch else words.click()
     expect(page.get_by_role("checkbox", name="Include notes")).to_be_checked()
     readings = page.locator("main label").evaluate_all("""labels => labels.map(label => {
@@ -805,7 +814,7 @@ def test_a_shadow_tree_s_own_elements_keep_their_faces_where_its_slots_take_the_
 @pytest.mark.parametrize("reading", [True, False])
 def test_a_page_s_paper_and_ink_recolour_what_leaf_draws(browser, serve, reading):
     """A page states its ground and its text once, as `--lf-paper` and `--lf-ink`, and
-    both the root canvas (`:where(html)` in `base.css`) and the neutral colours Leaf
+    both the root canvas under a Layout (`base.css`) and the neutral colours Leaf
     draws in step from the one toward the other (`styles/tokens.css`), with a theme or
     without one. Were each neutral a colour stated for the reading theme's paper, a dark
     page would keep them, and a control's quiet words and a field's edge would lose

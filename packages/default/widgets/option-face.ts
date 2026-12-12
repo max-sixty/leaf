@@ -14,7 +14,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   elementById,
-  placePreview,
   readAtom,
   readObligations,
   rowWalk,
@@ -27,6 +26,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { placeLink } from "/runtime/lib/tooltip.js";
 
 // The title of the keys a mark and its group answer.
 export const SECTION = "In the options";
@@ -90,11 +90,6 @@ const OptionMessage = UiSchema.TaggedEnum({
   OpenedReply: { thread: Schema.String },
 });
 type OptionMessage = typeof OptionMessage.Type;
-
-// Pointing at the mark reads nothing: its round or square corner says whether the group
-// takes one option or any, the option's words stand beside it, and the digit drawn on
-// its option while focus is in the group says its key.
-const noPreview = () => false as const;
 
 // From a mark, arrows walk the options and Space presses it. Declared on the mark rather
 // than the group, because the group holds the option's own argument too — a link, a
@@ -172,7 +167,6 @@ const OptionMark = Html.component({
       .attr("aria-checked", face.checked ? "true" : "false")
       .attr("aria-disabled", face.available ? "false" : "true")
       .attr("tabindex", face.available ? "0" : "-1")
-      .prop("lfPreview", noPreview)
       .onMount(Contribute({ keys: markKeys(groupId, offered) }))
       .children(face.word);
   },
@@ -186,7 +180,6 @@ const StaticMark = <Msg>(h: Html.H<Msg>, face: Face) =>
     .attr("data-lf-gen", "1")
     .attr("role", "img")
     .attr("aria-label", face.name)
-    .prop("lfPreview", noPreview)
     .children(face.word);
 
 // The block this option is about. A pointer, not a voice: it names the block by the name
@@ -194,26 +187,28 @@ const StaticMark = <Msg>(h: Html.H<Msg>, face: Face) =>
 // the option's message or on the page answers to it.
 const Reference = <Msg>(
   h: Html.H<Msg>,
-  { target, text }: { target: string; text: string },
+  { option, target, text }: { option: string; target: string; text: string },
 ) =>
-  h.a
-    .attrs(offerAttributes("a", "lf-ref"))
-    .attr("part", "ref")
-    .attr("href", `#${target}`)
-    .prop("lfPreview", function (this: Element) {
-      const block = elementById(readAtom, target, this);
-      return block ? placePreview(block) : null;
-    })
-    .children(text);
+  placeLink(
+    h,
+    h.a
+      .key("ref")
+      .attrs(offerAttributes("a", "lf-ref"))
+      .attr("part", "ref")
+      .attr("href", `#${target}`),
+    `${option}:${target}`,
+  ).children(text);
 
 const optionChrome = <Msg>(
   h: Html.H<Msg>,
   {
+    id,
     groupId,
     offered,
     face,
     authoredContent,
   }: {
+    id: string;
     groupId: string;
     offered: boolean;
     face: Face;
@@ -232,7 +227,7 @@ const optionChrome = <Msg>(
         ? StaticMark(h, face)
         : null,
     ...authoredContent,
-    face.ref ? Reference(h, face.ref).key("ref") : null,
+    face.ref ? Reference(h, { option: id, ...face.ref }) : null,
   ] as never;
 };
 
@@ -261,6 +256,7 @@ export const OptionItem = <Msg>(
       "data-lf-settled": face.settled ? "" : null,
     },
     children: optionChrome(h, {
+      id: node.attrs.id ?? node.key,
       groupId,
       offered,
       face,
@@ -298,6 +294,7 @@ export const AddedOptionItem = <Msg>(
     .attr("hidden", collapsed ? "until-found" : undefined)
     .children(
       optionChrome(h, {
+        id,
         groupId,
         offered,
         face,

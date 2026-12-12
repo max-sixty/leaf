@@ -206,7 +206,9 @@ STYLES = """(properties) => {
     const seen = {};
     for (const element of parent.children) {
       if (skip.has(element.localName)) continue;
-      const label = element.localName + (element.id
+      // An id under `lf-` is one Leaf gave, which a widget may number in the order it
+      // happens to draw, so it can differ between two loads of the same page.
+      const label = element.localName + (element.id && !element.id.startsWith("lf-")
         ? `#${element.id}`
         : [...element.classList].slice(0, 2).map((name) => `.${name}`).join(""));
       seen[label] = (seen[label] ?? -1) + 1;

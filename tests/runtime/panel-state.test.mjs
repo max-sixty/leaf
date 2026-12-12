@@ -344,15 +344,15 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
     assert.equal(store.dispatch({ _tag: "Close" }).changed, false);
     assert.equal(trailAtomRuns, 2);
 
-    // documentRuntime.close() resets the Atom back to INITIAL_PANEL_STATE.
+    // Resetting the registry resets the Atom back to INITIAL_PANEL_STATE.
     store.dispatch({ _tag: "Open", route: { view: "menu" } });
     assert.equal(store.peek().trail.length, 1);
-    runtime.close();
+    runtime.registry.reset();
     assert.equal(store.peek(), INITIAL_PANEL_STATE);
   } finally {
     stopAtom();
     stopTrailAtom();
-    runtime.close();
+    runtime.registry.reset();
   }
 });
 
@@ -393,7 +393,7 @@ test("panelNominationKey and panelNominationStamp track nominating routes and ta
 test("leaving a nominating route or queue tab synchronously supersedes suspended prep and guards stale DOM", async (t) => {
   const doc = document.implementation.createHTMLDocument("panel-supersede");
   const runtime = documentRuntimeFor(doc);
-  t.after(() => runtime.close());
+  t.after(() => runtime.registry.reset());
   const store = createPanelStore(doc);
 
   const host = doc.createElement("div");

@@ -163,7 +163,7 @@ behavior. A compound widget may own reading regions without being a pane.
 
 | Term | Identity criterion |
 |---|---|
-| **Chrome** | Interface the runtime draws outside authored content, rooted at `.lf-chrome` after `body` (`document-root.js`) |
+| **Chrome** | Interface the runtime draws outside authored content, rooted at `.lf-chrome`, last in `body` (`document-root.js`) |
 | **Leaf panel** | Leaf's chrome (`panel/floating-panel.js`): one box floating at the bottom of the window. Its **row** contains the comment field and, at its end, the leaf. While a search or stance is active, the ✕ that ends it stands between them. A **folded** panel shows only the leaf in the window's corner |
 | **Leaf** | The mark at the row's end, coloured by the agent's state, with the count of what waits on the user and a dot when a thread has an unread reply; a press opens the On view on the tab those marks point at: the leaf's menu while an error waits unseen there, else On Me while anything waits on the user, else Threads while a thread has news, else the menu. A press on a folded leaf unfolds the panel. `o` presses it |
 | **Leaf's menu** | The On view's first tab, **Menu**: the full status over the page's other controls (`base/page-controls.js`), one line each with its shortcut. A row ending in a chevron opens its list over the menu: Navigate, Annotations, Versions. While it stands, the comment field is its search |
@@ -211,7 +211,7 @@ In a reading column with room in its start margin, it shows the **contents spine
 instead, which spreads the headings over the document's height. Each row's **section marks** say whether its
 section holds On Me items (widget questions and anchored threads waiting on the user),
 other open threads and, while the changes view is on, changes; On Me outranks threads,
-and the row's link preview counts them in that order.
+and the row's tooltip counts them in that order.
 
 ## Keyboard interactions
 
@@ -245,7 +245,8 @@ and the row's link preview counts them in that order.
 | **Focus ring** | The one ring on whatever takes the user's next press: a focused control, a bounded decision, an obligation the user is at. It shows the current location as well as DOM focus (`--lf-focus-ring` in `styles/tokens.css`) |
 | **Key badge** | A keycap-shaped label for a binding or a hint code |
 | **Binding badge** | A key badge showing a command's current binding |
-| **Preview** | What pointing at a mark, control or value reads, standing beside it over the page: its whole word, the keys that press it, and what pressing it opens or the fact it stands for, never words the face already shows. A resting pointer, Tab and a held finger read it, and `K` reads it wherever a command left focus, or where the caret stands inside focus (`annotations/preview.js`); the card a press opens beside a thread's words is its thread card, not a preview |
+| **Tooltip** | What resting the pointer on a control or value, or Tabbing onto a control, says beside it over the page: its name, the keys that press it, and the fact it stands for, never words its face already shows (`lib/tooltip.js`) |
+| **Preview** | The card a link into the page, or commented words, opens the same way: the place the link names, or the threads on the words (`annotations/previews.js`). The card a press opens beside a thread's words is its thread card, not a preview |
 
 Design mode, Draw mode and Comparison mode (Changes) are persistent *page modes* lasting
 until an explicit exit; Target picker, Page search and Area capture are one-shot targeting

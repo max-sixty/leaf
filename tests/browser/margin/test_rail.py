@@ -6,7 +6,6 @@ from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url
 from render_harness import (
-    PREVIEW,
     RELEASE_FOCUS,
     expect_open_threads,
     leaf_page,
@@ -723,8 +722,6 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
         with subtests.test(focused=focused):
             if focused:
                 tab_onto(marker)
-                expect(page.locator(PREVIEW)).to_be_visible()
-                label_before = page.locator(PREVIEW).bounding_box()
             else:
                 page.mouse.move(20, 20)
             before = pin.bounding_box()
@@ -739,8 +736,6 @@ def test_new_rail_keeps_a_pin_reachable(browser, serve, subtests):
                 a, b = pin.bounding_box(), rail.bounding_box()
                 assert a == before
                 if focused:
-                    rendered(page)
-                    assert page.locator(PREVIEW).bounding_box() == label_before
                     expect(marker).to_be_focused()
                 assert not (
                     a["x"] < b["x"] + b["width"]
@@ -788,8 +783,6 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
         with subtests.test(focused=focused):
             if focused:
                 tab_onto(control)
-                expect(page.locator(PREVIEW)).to_be_visible()
-                label_before = page.locator(PREVIEW).bounding_box()
             else:
                 page.mouse.move(20, 20)
             before = rail.bounding_box()
@@ -801,8 +794,6 @@ def test_new_pin_keeps_a_rail_reachable(browser, serve, subtests):
                 a, b = rail.bounding_box(), pin.bounding_box()
                 assert a == before
                 if focused:
-                    rendered(page)
-                    assert page.locator(PREVIEW).bounding_box() == label_before
                     expect(control).to_be_focused()
                 assert not (
                     a["x"] < b["x"] + b["width"]

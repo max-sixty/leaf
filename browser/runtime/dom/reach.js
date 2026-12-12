@@ -31,7 +31,11 @@ import { scrollsBy } from "./geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
 import { afterScript } from "../base/rendering.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import {
+  PAGE_PAINT_ATTRIBUTE,
+  SIDEWAYS_BLOCK_TAGS,
+  sidewaysBlock,
+} from "../base/page-paint.js";
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
 import { declaredRoot } from "./shadow.js";
 import { LAYOUT } from "../lib/widget-events.js";
@@ -535,19 +539,20 @@ document.addEventListener(LAYOUT, (event) => {
 
 // The marks that declare a box a scroll surface, each held for exactly as long as it
 // stands, whatever else holds the box: the page's `lf-scroll` class and the
-// `data-lf-scroll` a view or a dependency draws. A block the theme scrolls sideways that
-// the page's author wrote and no view draws, as a page script or a Markdown body writes
-// it, takes the mark as it arrives, so it holds as a block whatever its class says.
+// `data-lf-scroll` a view or a dependency draws. A block the theme scrolls sideways
+// (`sidewaysBlock`) that the page's author wrote and no view draws, as a page script
+// or a Markdown body writes it, takes the mark as it arrives, so it holds as a block
+// whatever its class says.
 // Installed last, since it holds what stands at once.
-const BLOCKS = "pre, table:not([role='presentation'])";
 const declared = new WeakMap                     ();
 watchArrivals(
-  `${SCROLL_SURFACE}, ${BLOCKS}`,
+  [SCROLL_SURFACE, ...SIDEWAYS_BLOCK_TAGS].join(", "),
   ["class", PAGE_PAINT_ATTRIBUTE.scrollSurface],
   {
     arrive(el) {
       if (declared.has(el)) return;
-      const block = el.matches(BLOCKS) && authorWrote(el);
+      const block =
+        sidewaysBlock(el.localName, (name) => el.getAttribute(name)) && authorWrote(el);
       if (!block && !el.matches(SCROLL_SURFACE)) return;
       if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
       declared.set(el, reachSurface(el));

@@ -45,27 +45,11 @@
  * light tree carrying `data-lf-part="<id>"` is the part of that id, named by its
  * `aria-label` or else its words, in document order. A mark under a visual standing
  * inside the source is that visual's, by the page's declarations (`declaredVisuals`).
- * Marks and `lfParts` are read as they stand, and a reading kept from either is made
- * again once the visual's nodes change, as each draw changes them, a reveal that draws
- * included, which Leaf follows on every visual a reading asks about so that no visual
- * has to say it drew; or once a layout change is said on the visual or inside it
- * (lib/widget-events.js, `LAYOUT`), as Leaf says for a visual each time its seat commits a
- * draw (host/widget-seat.js) and a widget says as it states
- * new `lfParts` (effect-widget.js, `declare`). A change elsewhere leaves the reading
- * kept, so a film playing on the page doesn't make every other visual read its parts
- * again.
- *
- * Beside each visual's count, the module keeps one of every layout change said in the
- * page (`layoutsChanged`), for a reading of what widgets draw that has no single
- * visual to ask about, such as whether a picture is a control's (readings/anchor-resolution.js)
- * or where a frame's entries stand (readings/reading-place.js). */
+ * Marks and `lfParts` are read as they stand, at each reading. */
 
 import { labelWords } from "../lib/words.js";
 import { under, upFrom } from "../lib/shadow-tree.js";
-import { LAYOUT } from "../lib/widget-events.js";
-import { version } from "./kept.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import type { Version } from "./kept.js";
 
 export type VisualPart = {
   id: string;
@@ -90,22 +74,6 @@ export const declaredVisuals = (declared: (element: Element) => boolean) => {
   isVisual = declared;
 };
 
-// How many times an element in the page has said its layout changed, which a reader of
-// what widgets draw that the page's reading doesn't hear reads (kept.js, `version`).
-// The count is taken as the event starts down from the window, so it has moved before
-// any listener the event reaches reads it.
-const layouts = version();
-export const layoutsChanged = () => layouts.read();
-addEventListener(LAYOUT, () => layouts.move(), { capture: true });
-
-// How many times a layout change has been said on each visual a reading has asked
-// about, or inside it: the elements an `lf-layout` event passes on its way out.
-const drawings: WeakMap<Element, Version> = new WeakMap();
-document.addEventListener(LAYOUT, (event) => {
-  for (const node of event.composedPath())
-    if (node instanceof Element) drawings.get(node)?.move();
-});
-
 // The parts a source's nodes mark, less those under a visual standing inside it.
 const markedParts = (source: Element): VisualPart[] =>
   [...source.querySelectorAll("[data-lf-part]")].flatMap((element) => {
@@ -116,8 +84,7 @@ const markedParts = (source: Element): VisualPart[] =>
     return [{ id, element, label }];
   });
 
-/** What a source's `lfParts` says, read as each reading asks, so a reading kept from it
- * is made again once the visual says its layout changed.
+/** What a source's `lfParts` says.
  *
  * `read()` returns ordered `{id, element, label, surface?}` records, where the
  * source's marks don't say them. `reveal(id)` settles the state that holds declared
@@ -128,24 +95,7 @@ const markedParts = (source: Element): VisualPart[] =>
  * `at(node)` returns the record for the part a node of the visual stands for where no
  * element `read()` gives holds it, or null. `focus(id)` settles the visual on part
  * `id` as Leaf places focus on the visual for it. */
-const partsOf = (source: Element): Parts | undefined => {
-  let drawn = drawings.get(source);
-  if (!drawn) {
-    const moved = (drawn = version());
-    drawings.set(source, moved);
-    new MutationObserver(() => moved.move()).observe(source, DRAWS);
-  }
-  drawn.read();
-  return source.lfParts;
-};
-// What a visual's draw changes of what its parts are read from: its nodes, their
-// words, and the attributes that mark and name a part.
-const DRAWS: MutationObserverInit = {
-  subtree: true,
-  childList: true,
-  characterData: true,
-  attributeFilter: ["data-lf-part", "aria-label"],
-};
+const partsOf = (source: Element): Parts | undefined => source.lfParts;
 
 /** The part ids a visual's declared prefixes admit. The inventory's order is also the
  * order of the visual's targets. */

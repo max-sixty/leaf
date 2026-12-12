@@ -1,6 +1,7 @@
 """Developer tooling checks."""
 
 import json
+import os
 import shutil
 import urllib.error
 import urllib.request
@@ -15,21 +16,23 @@ from journeys.test_site import (
 from journeys.test_site import (
     site as site_fixture,  # noqa: F401
 )
-from journeys.test_site import (
-    staged_site as staged_site_fixture,  # noqa: F401
-)
 
+from leaf.base.state import write_json
 from leaf_dev import ROOT, docs
 from leaf_dev.commands.site import _build as site_build
 from leaf_dev.leaf_assets import LOCK
 from leaf_dev.website import asset_site
 
 
-def test_a_link_a_host_would_404_stops_the_build(staged_site, hosted, site):
+def test_a_link_a_host_would_404_stops_the_build(tmp_path, hosted, site):
     """The build stops on each local link a static host would answer with a 404.
 
     One copy takes each break in turn and puts it back, and the untouched copy
     passes first, so each refusal is that break's own."""
+
+    # Preserve the build’s shared files so check_links reads each module once.
+    # Replace the files this test edits to keep the hosted site intact.
+    staged_site = shutil.copytree(site, tmp_path / "staged", copy_function=os.link)
 
     def refusal():
         with pytest.raises(SystemExit) as stopped:
@@ -37,10 +40,11 @@ def test_a_link_a_host_would_404_stops_the_build(staged_site, hosted, site):
         return str(stopped.value)
 
     assets = asset_site(staged_site)
-    shutil.copytree(asset_site(site), assets)
+    shutil.copytree(asset_site(site), assets, copy_function=os.link)
     site_build.check_links(staged_site)
     tour = assets / "index.html"
     authored = tour.read_bytes()
+    tour.unlink()
 
     tour.write_text('<a href="whats-new.html">news</a>')
     assert "whats-new.html" in refusal()
@@ -85,7 +89,7 @@ def test_a_link_a_host_would_404_stops_the_build(staged_site, hosted, site):
     # preview whose bytes moved out from under its content address fails silently
     # everywhere except in a shared link.
     manifest["pages"]["/examples/triage-board"]["image"] = "/examples/media/gone.jpg"
-    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    write_json(manifest_path, manifest)
     refused = refusal()
     assert "og:image" in refused
     assert "gone.jpg" in refused

@@ -39,7 +39,6 @@ FAILED = {
     "page-exception",
     "page-report",
     "reading-overran",
-    "render-threw",
     "thread-not-drawn",
     "window-error",
 }

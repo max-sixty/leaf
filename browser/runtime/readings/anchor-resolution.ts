@@ -12,10 +12,9 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChangesAtom, documentPresented } from "../state/semantic-state.js";
+import { documentChangesAtom } from "../state/semantic-state.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { keptEach, version } from "../state/kept.js";
-import type { Version } from "../state/kept.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
   resolvedElement,
   resolvedPassage,
@@ -35,7 +34,7 @@ import {
   upFrom,
   viewHolder,
 } from "../lib/shadow-tree.js";
-import { inUi, inChrome } from "../base/ui-marks.js";
+import { ADDRESS, inUi, inChrome } from "../base/ui-marks.js";
 import {
   registeredVisualPart,
   registeredVisualPartLabel,
@@ -47,7 +46,6 @@ import {
   visualPartFocus,
   visualPartAdmission,
   declaredVisuals,
-  layoutsChanged,
 } from "../state/visual-parts.js";
 import {
   blockAt,
@@ -62,6 +60,7 @@ import {
   textNodesUnder,
   quoteFrom,
   DATUM,
+  dataOwner,
   elementById,
   excerpt,
   findQuote,
@@ -71,12 +70,14 @@ import {
   pageDocument,
   pageQueryAll,
   settledAway,
+  widgetData,
 } from "./passages.js";
 import { rangeOf } from "./passage-geometry.js";
 import { AROUND, contextAround } from "./passage-search.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
+import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
@@ -92,7 +93,7 @@ import type {
   PassageTarget,
   ResolvedTarget,
 } from "./resolved-target.js";
-import type { Segment } from "./passages.js";
+import type { PageReading, Segment } from "./passages.js";
 import type { VisualPart } from "../state/visual-parts.js";
 export type { Anchor };
 
@@ -125,45 +126,46 @@ export function setAnchoringReady(ready: boolean) {
 export const sectionOf = (anchor: { section?: string | null } | null | undefined) =>
   anchor?.section ? elementById(anchor.section) : null;
 
-// How many times Leaf has stamped the data each widget drew (records/projection/data.js,
-// `projectMarked`), moved as each stamp ends, so a reader after it finds what the widget
-// drew, in the task that drew it too, as travel to a datum just drawn is.
-const stamps = new WeakMap<Element, Version>();
-const stampsOf = (source: Element) => {
-  let counted = stamps.get(source);
-  if (!counted) stamps.set(source, (counted = version()));
-  return counted;
+/** What one pass over many anchors reads once for all of them, as placement places
+ *  every thread (records/thread/anchor-placement.js): each datum's words, as the page
+ *  stands while the pass runs, read as first asked and gone with the pass. A reader of
+ *  one anchor takes a pass of its own. */
+export type ReadingPass = {
+  readonly words: (datum: Element) => PageReading;
 };
-export const dataStamped = (source: Element) => stampsOf(source).move();
-
-// The data a widget drew, by key and by identity. What says which they are, their
-// source and identity among it, is not what the page's reading hears, so the index is
-// kept until Leaf stamps the widget's data again or the document changes
-// (`documentPresented`), and so is whatever a reader reads of them after. Each
-// presentation places every thread on a widget's data and names it in several views,
-// and those reads share one search of the widget.
-const drawnData = keptEach((source: Element, id: string) => {
-  stampsOf(source).read();
-  documentPresented();
-  const byKey = new Map<string, Element[]>();
-  const byIdentity = new Map<string, Element[]>();
-  const file = (
-    index: Map<string, Element[]>,
-    value: string | null,
-    datum: Element,
-  ) => {
-    if (value === null) return;
-    const filed = index.get(value);
-    if (filed) filed.push(datum);
-    else index.set(value, [datum]);
+export function readingPass(): ReadingPass {
+  const words = new Map<Element, PageReading>();
+  return {
+    words: (datum) => {
+      let read = words.get(datum);
+      if (!read) words.set(datum, (read = pageText(datum)));
+      return read;
+    },
   };
-  for (const datum of queryAllUnder(source, DATUM))
-    if (datum.getAttribute("data-lf-projection") === id) {
-      file(byKey, datum.getAttribute("data-lf-datum"), datum);
-      file(byIdentity, datum.getAttribute("data-lf-identity"), datum);
+}
+
+/** What is wrong with the data `source` draws, as placement groups it: data drawn by a
+ *  widget with no id, which a comment names a datum by, a key or an identity it draws
+ *  twice, or an empty one; null where nothing is
+ *  (records/projection/data.js says what Leaf does with it). Rows that share a key but
+ *  bear distinct identities are still distinct datums, each a comment stays on
+ *  (`anchorForDatum`). */
+export function dataRefusal(source: Element) {
+  const who = `<${source.localName} id=${source.id}>`;
+  const { byKey, byIdentity } = widgetData(source);
+  if (!source.id && byKey.size)
+    return `<${source.localName}> needs an id to name its drawn data`;
+  for (const [name, index] of [
+    ["key", byKey],
+    ["identity", byIdentity],
+  ] as const)
+    for (const [value, datums] of index) {
+      if (!value)
+        return `${who} ${name === "key" ? "keys" : "identities"} must be non-empty strings`;
+      if (datums.length > 1) return `${who} received duplicate ${name} ${value}`;
     }
-  return { byKey, byIdentity };
-});
+  return null;
+}
 
 // The data a widget drew for `key`, or for `identity` where one is given.
 function currentDatums(
@@ -172,13 +174,35 @@ function currentDatums(
   identity: string | null = null,
   dataSource: string | null = null,
 ) {
-  documentPresented();
   if (!source?.id) return [];
-  const { byKey, byIdentity } = drawnData(source, source.id);
+  const { byKey, byIdentity } = widgetData(source);
   const drawn = (identity === null ? byKey.get(key) : byIdentity.get(identity)) ?? [];
   return dataSource === null
     ? drawn
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
+}
+
+// What stands for a datum a widget hasn't drawn as the anchor names it
+// (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
+// anchor's key, where the anchor names an identity no row now bears, or else the item
+// it offers for the key; null otherwise. An offered item that isn't a datum itself is
+// judged by the first datum it holds, as a diff offers a closed file for a line in it
+// and the file's head names the revision it shows. Another item the widget drew says
+// nothing of the datum's own revision.
+function undrawnBasis(source: Element | null, anchor: Anchor) {
+  if (!anchor.datum) return null;
+  const [keyed] = anchor.identity
+    ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
+    : [];
+  const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
+  const offered =
+    item instanceof Element && !item.matches(DATUM) ? item.querySelector(DATUM) : item;
+  return offered instanceof Element &&
+    offered.matches(DATUM) &&
+    dataOwner(offered) === source &&
+    offered.getAttribute("data-lf-source") === anchor.source
+    ? offered
+    : null;
 }
 
 export const projectedDatum = (source: Element | null, key: string) => {
@@ -208,80 +232,73 @@ export function datumLabel(anchor: Anchor | null | undefined) {
   return first && last ? `${first} – ${last}` : last;
 }
 
-function suppliedDatum(source: Element, key: string) {
-  const supplied = source.lfDataDatum?.(key);
-  return supplied instanceof Element &&
-    under(supplied, source) &&
-    supplied.getAttribute("data-lf-projection") === source.id
-    ? supplied
-    : null;
-}
-
-// The elements under a referenced widget that a key addresses, in the one key space
-// every `refers` verb reads. A widget whose parts have a private address (a code
-// block's line ranges) answers through `lfElementsFor(key)`; otherwise the key is a
-// visual part's id or a projected datum's key. Only elements under the
-// source count, so a hook cannot point a caller elsewhere in the page.
-export function addressedElements(source: Element, key: string) {
-  if (typeof source.lfElementsFor === "function")
-    return [...(source.lfElementsFor(key) ?? [])].filter(
-      (element) => element instanceof Element && under(element, source),
-    );
-  const part = visualPart(source, key)?.element;
-  if (part) return [part];
-  const datum = projectedDatum(source, key) ?? suppliedDatum(source, key);
-  return datum ? [datum] : [];
-}
+// The element a widget draws for a key, in the one key space travel, a link and every
+// `refers` verb read: a visual part by its id, a place the widget marks with the address
+// (`data-lf-address`), such as a heading of a document or a file around its lines, or
+// else the one row it draws for the datum. It is found in the widget's own drawing, so
+// no nested widget's place answers for it.
+export const addressedElement = (source: Element, key: string): Element | null =>
+  visualPart(source, key)?.element ??
+  queryAllUnder(source, `[${ADDRESS}="${CSS.escape(key)}"]`).find(
+    (element) => drawingWidget(element) === source,
+  ) ??
+  projectedDatum(source, key);
 
 // Where focus goes for what a key addresses under a widget: a visual part's destination
 // (`visualPartFocus`), which a chart settles on its point only as focus is placed, else
-// the first element the key addresses. Naming it changes nothing.
+// the element the key addresses. Naming it changes nothing.
 export const addressedFocus = (source: Element, key: string) =>
   (admitsVisualPart(source, key) ? visualPartFocus(source, key) : null) ??
-  addressedElements(source, key)[0] ??
-  null;
+  addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
 // anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; a lazy datum answers with its hydration promise. Every
-// travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`) and a
-// module's `Navigate` datum alike, so neither route reaches a part the other
+// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and what
+// the trip comes to is awaited (readings/widget-reveals.js): the address the widget drew
+// the place under, null where it has no such place, undefined where nothing answered.
+// Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
+// and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
 // widget in a view its holder doesn't show, or in a shut disclosure, has no box, and one
 // that draws a part only into its box, as a recording draws a capture, would never
-// answer. A datum's hydration is finite preparation the asking gesture began
+// answer. The widget's drawing is finite preparation the asking gesture began
 // (base/rendering.js, `holdRendering`), so the page reads unsettled until it lands and
 // the travel that follows it is that gesture's, as a recording drawing a capture only
 // once its pixels commit.
 export function revealAddressed(
   source: Element,
+  widget: TravelledWidget,
   key: string,
   mayReveal: () => boolean,
-) {
+): Promise<Shown> | null {
   reveal(source, mayReveal);
   if (revealVisualPart(source, key)) return null;
-  const hydration = source.lfRevealDatum?.(key) ?? null;
-  if (hydration?.then) {
-    const release = holdRendering();
-    hydration.then(
-      () => release(),
-      () => release("cancel"),
-    );
-  }
-  return hydration;
+  const trip = askWidget(widget, key);
+  const release = holdRendering();
+  void trip.then(() => release());
+  return trip;
 }
 
-// The same for each part of a widget an anchor names: its visual part, or each datum,
-// the one a passage across data starts in (`from`) as well as `datum`.
+// The same for each part of a page widget an anchor names: its visual part, or each
+// datum, the one a passage across data starts in (`from`) and then `datum`, one trip
+// after the other, since a newer trip to a widget ends the one under way.
 export function revealAnchor(
   source: Element,
   anchor: Anchor,
   mayReveal: () => boolean,
-) {
-  const asked = [anchor.visual, anchor.from, anchor.datum].flatMap((key) =>
-    key ? [revealAddressed(source, key, mayReveal)] : [],
+): Promise<unknown> | null {
+  const keys = [anchor.visual, anchor.from, anchor.datum].filter(
+    (key) => key !== undefined,
   );
-  return asked.some((hydration) => hydration?.then) ? Promise.all(asked) : null;
+  const widget = { id: anchor.section ?? "", scope: PAGE_OUTPUT_SCOPE };
+  const from = (at: number): Promise<unknown> | null => {
+    for (const [i, key] of [...keys.entries()].slice(at)) {
+      const trip = revealAddressed(source, widget, key, mayReveal);
+      if (trip) return trip.then(() => (mayReveal() ? from(i + 1) : null));
+    }
+    return null;
+  };
+  return from(0);
 }
 
 // Whether a thread stands on what its widget gives in place of a part it hasn't drawn,
@@ -383,14 +400,10 @@ const outermostAcross = (element: Element, selector: string) => {
 // A picture inside a press is that control's rendering, so the control keeps the
 // gesture and no visual reading is offered for it. A region that holds content — a tab
 // panel, a scroll region, a stage that takes keys, a grid — leaves its pictures
-// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is not
-// what the page's reading hears, so it follows the document changing
-// (`documentPresented`) and a widget's layout (state/visual-parts.js, `layoutsChanged`).
-const claimsVisualGesture = (element: Element) => {
-  documentPresented();
-  layoutsChanged();
-  return element.matches(`${PRESSES},${PRESSABLE}`);
-};
+// pictures (dom/widget-elements.js, PRESSES). What makes a press, such as a role, is
+// read as it stands.
+const claimsVisualGesture = (element: Element) =>
+  element.matches(`${PRESSES},${PRESSABLE}`);
 
 export const unclaimedVisualGesture = (target: Node | null) => {
   if (inChrome(target) || inUi(target)) return false;
@@ -491,37 +504,52 @@ const addressableAimTarget = (addressable: Element): AimTarget => ({
 // The one coordinate minted from a projected datum. Pointer aim, passage capture, and
 // widget-local comment affordances all pass through this function so source provenance
 // cannot disappear merely because the gesture began in generated UI rather than text.
+// A datum whose key its widget draws twice names neither copy unless the rows'
+// identities tell them apart, so a comment on it keeps its words and stands detached
+// from the start, as a selection in it does. An empty key is no coordinate at all, so a
+// comment on its row keeps only its section and words.
 const anchorForDatum = (
   datum: Element,
   fields: { quote?: string; from?: string } = {},
 ): Anchor | null => {
-  const section = datum.getAttribute("data-lf-projection");
+  const owner = dataOwner(datum);
+  const section = owner?.id;
   const key = datum.getAttribute("data-lf-datum");
-  if (section === null || key === null) return null;
-  const sourceRevision = datum.getAttribute("data-lf-source-revision");
+  if (!section || key === null || !datum.hasAttribute("data-lf-projection"))
+    return null;
   const source = datum.getAttribute("data-lf-source");
-  const identity = datum.getAttribute("data-lf-identity");
-  return {
+  const revision = datum.getAttribute("data-lf-source-revision");
+  const value = datum.getAttribute("data-lf-value");
+  // An empty identity names no subject, so the row is told apart by its key alone.
+  const identity = datum.getAttribute("data-lf-identity") || null;
+  const anchor = {
     section,
     datum: key,
     ...fields,
-    ...(source && sourceRevision ? { source, source_revision: sourceRevision } : {}),
+    ...(source && {
+      source,
+      ...(revision && { source_revision: revision }),
+      ...(value && { value }),
+    }),
     ...(identity ? { identity } : {}),
   };
+  if (key && currentDatums(owner, key, identity).length <= 1) return anchor;
+  const quote = anchor.quote ?? pageText(datum).raw.trim();
+  return quote
+    ? { ...(key ? anchor : { section }), quote, detached: true }
+    : { section };
 };
 
-// Whether a widget drew two datums from one value: the same projection, source and
-// revision, which both ends of a passage across its data share.
-const DRAWN = ["data-lf-projection", "data-lf-source", "data-lf-source-revision"];
+// Whether a widget drew two datums from one source, as both ends of a passage across
+// its data are: the passage's own words say whether what stands between them still holds.
 const drawnTogether = (a: Element, b: Element) =>
-  DRAWN.every((name) => a.getAttribute(name) === b.getAttribute(name));
+  dataOwner(a) === dataOwner(b) &&
+  a.getAttribute("data-lf-source") === b.getAttribute("data-lf-source");
 
 export function datumAimTarget(datum: Node | null): AimTarget | null {
   if (!(datum instanceof Element) || !datum.matches(DATUM)) return null;
   const anchor = anchorForDatum(datum);
   if (!anchor) return null;
-  const owner = sectionOf(anchor);
-  if (!owner || !under(datum, owner)) return null;
   return {
     anchor,
     element: datum,
@@ -643,11 +671,17 @@ export function anchorForPassage(
   // Words that start in one datum and end in a later one its widget drew from the same
   // value, as a drag across two lines of a diff holds, name both: `datum` the last, which
   // the thread stands beside as it would for a comment on that datum alone, and `from`
-  // the first.
+  // the first. Each end needs a key that names it, or the words stand detached.
+  const firstKey = first?.getAttribute("data-lf-datum");
   const projected = datum
     ? anchorForDatum(datum)
-    : first && last && first !== last && drawnTogether(first, last)
-      ? anchorForDatum(last, { from: first.getAttribute("data-lf-datum") ?? "" })
+    : first &&
+        last &&
+        first !== last &&
+        firstKey &&
+        last.getAttribute("data-lf-datum") &&
+        drawnTogether(first, last)
+      ? anchorForDatum(last, { from: firstKey })
       : null;
   if (projected && !quote) return projected;
   const section = closestAcross(holder, ADDRESSABLE)?.id ?? null;
@@ -1070,33 +1104,33 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 // copy the page shows open is the one the quote names, and a hidden copy only where none
 // is open. Two copies either way are words the page shows more than once, so the quote
 // stands on its section. Which datum that is gets asked of every datum in the section,
-// as many as a long diff's lines, so the answer is kept with the anchor until the page's
-// words move (`keptEach`), though each presentation's placement asks again. Opening or
-// closing a box moves no words, so the thread keeps the copy it found until the page's
-// words next change, and travel to it opens the box again.
-const quotedDatum = keptEach((_anchor: Anchor, quote: string, section: Element) => {
+// as many as a long diff's lines, each time placement places the thread, so opening or
+// closing a box moves the thread to the copy now open, and travel to it opens the box
+// again.
+const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];
   const closed: Element[] = [];
   for (const part of partsUnder(section)) {
-    const copies = quoteCopies(pageText(part), quote);
+    const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));
   }
   const [datum, ...more] = open.length ? open : closed;
   return datum && !more.length ? datum : null;
-});
+};
 
 function quoteInData(
   quote: string,
   anchor: Anchor,
   section: Element,
+  pass: ReadingPass,
 ): PassageTarget | null {
   if (anchor.prefix !== undefined || anchor.suffix !== undefined) return null;
   if (quoteCopies(pageText(), quote, section)) return null;
-  const datum = quotedDatum(anchor, quote, section);
+  const datum = quotedDatum(quote, section, pass);
   if (!datum) return null;
-  const segments = findQuote(pageText(datum), quote, anchor, datum);
+  const segments = findQuote(pass.words(datum), quote, anchor, datum);
   const [first] = segments;
   return first
     ? {
@@ -1106,7 +1140,12 @@ function quoteInData(
     : null;
 }
 
-export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | null {
+/** Where `anchor` stands on the page now. `pass` shares what it reads with the other
+ *  anchors a pass places (`readingPass`). */
+export function resolveAnchor(
+  anchor: Anchor,
+  pass: ReadingPass = readingPass(),
+): ElementTarget | PassageTarget | null {
   // Capture exhausted the selected occurrence's real fences without identifying it.
   // Later uniqueness cannot prove that the survivor was the user's occurrence.
   if (anchor.detached) return null;
@@ -1119,33 +1158,20 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
       anchor.source ?? null,
     );
     // The emitter's subject identity follows replacements. Other projected keys can
-    // name a location within one value (such as a diff line), so those remain pinned
-    // to the value the user saw.
-    const anchoredToData =
-      typeof anchor.source === "string" && typeof anchor.source_revision === "string";
-    const basis = datums[0] ?? source;
+    // name a location within one value (such as a diff line), so those are held to the
+    // value the user saw, where the anchor names it (records/projection/data.js).
+    const anchoredToData = typeof anchor.source === "string";
+    // A datum the widget hasn't drawn is judged by the item it offers for the key
+    // (`undrawnBasis`), and by nothing where it offers none.
+    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
     const basisMatches =
       !anchoredToData ||
-      (basis !== null &&
-        basis.getAttribute("data-lf-source") === anchor.source &&
-        (anchor.identity
-          ? datums.length > 0 &&
-            basis.getAttribute("data-lf-identity") === anchor.identity
-          : basis.getAttribute("data-lf-source-revision") === anchor.source_revision));
-    // A widget that has yet to report a draw shows no revision at all, as a closed tab's
-    // document does until it draws after presentation (lf-text-document.js,
-    // `drawLater`), so an anchor on its data stands on the widget, not on earlier data.
-    if (
-      !basisMatches &&
-      source &&
-      !source.hasAttribute(PAGE_PAINT_ATTRIBUTE.drawReported)
-    )
-      return {
-        ...resolvedElement({ element: source }),
-        datumElement: null,
-        exact: false,
-        status: "fallback",
-      };
+      basis === null ||
+      (anchor.identity
+        ? datums.length > 0 &&
+          basis.getAttribute("data-lf-identity") === anchor.identity
+        : anchor.value === undefined ||
+          basis.getAttribute("data-lf-value") === anchor.value);
     if (!basisMatches) {
       const contextual = source?.lfDataDatum?.(anchor.datum, {
         outdated: true,
@@ -1172,9 +1198,19 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
     // finding it costs what the datum holds rather than what the page does.
     if (datums.length > 1) return null;
     const [datum] = datums;
+    // A widget that offers nothing for a datum it hasn't drawn shows nothing of it, as a
+    // closed tab's document does until it draws after presentation (lf-text-document.js,
+    // `drawLater`), so an anchor on it stands on what the widget gives in its place, or
+    // on the widget, not on earlier data.
     if (!datum) {
-      const virtual = source?.lfDataDatum?.(anchor.datum);
-      if (!(virtual instanceof Element) || !under(virtual, source)) return null;
+      const offered = source?.lfDataDatum?.(anchor.datum);
+      const virtual =
+        offered instanceof Element && under(offered, source)
+          ? offered
+          : anchoredToData && basis === null
+            ? source
+            : null;
+      if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
         datumElement: null,
@@ -1206,7 +1242,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
     }
     const segments =
       start === datum
-        ? findQuote(pageText(datum), anchor.quote, anchor, datum)
+        ? findQuote(pass.words(datum), anchor.quote, anchor, datum)
         : findQuote(runReading(start, datum), anchor.quote, anchor);
     const [first] = segments;
     if (!first && (anchor.prefix || anchor.suffix)) return null;
@@ -1284,7 +1320,7 @@ export function resolveAnchor(anchor: Anchor): ElementTarget | PassageTarget | n
   // not at all. A quote with no section has nowhere to stand.
   if (!first)
     return section && !settledAway(readAtom, section)
-      ? (quoteInData(anchor.quote, anchor, section) ?? {
+      ? (quoteInData(anchor.quote, anchor, section, pass) ?? {
           ...resolvedElement({
             element: section,
             surface: wholeVisualSurface(section),
@@ -1309,24 +1345,30 @@ const pageElement = (id: string) => targetElement(resolveAnchor({ section: id })
 // What a fragment names (base/anchor-coordinate.js, `fragmentKey`): the element whose id it
 // spells, as `named` finds one, which by default reads the id as the anchor `{section}`
 // is, so content a revision settled away names nothing. Failing that, a widget and a
-// key, whose `place` is the element the key addresses under the widget
-// (`addressedElements`) or null until the widget draws it (`revealAddressed`). A fresh
+// key, whose `place` is the element the widget draws for the key (`addressedElement`),
+// or for the address it answered a trip to the key with (`shown`, `revealAddressed`),
+// and null until it draws one. A fresh
 // load's arrival, a followed link, Back and Forward, and a reply's reference all read
 // their destination through this.
 export function fragmentAddress(
   fragment: string | null | undefined,
-  named: (id: string) => Element | null = pageElement,
-): { element: Element; key: string | null; place: Element | null } | null {
+  {
+    named = pageElement,
+    shown,
+  }: { named?: (id: string) => Element | null; shown?: Shown } = {},
+): { id: string; element: Element; key: string | null; place: Element | null } | null {
   if (!fragment) return null;
-  const whole = named(fragmentId(fragment));
-  if (whole) return { element: whole, key: null, place: whole };
+  const id = fragmentId(fragment);
+  const whole = named(id);
+  if (whole) return { id, element: whole, key: null, place: whole };
   const keyed = fragmentKey(fragment);
   const element = keyed && named(keyed.id);
   if (!keyed || !element) return null;
   return {
+    id: keyed.id,
     element,
     key: keyed.key,
-    place: addressedElements(element, keyed.key)[0] ?? null,
+    place: shown === null ? null : addressedElement(element, shown ?? keyed.key),
   };
 }
 
@@ -1357,10 +1399,11 @@ function elementNamedBy(
   const fragment = address.startsWith("#")
     ? address
     : `#${address.replaceAll("%", "%25")}`;
-  const found = fragmentAddress(fragment, (id) => {
+  const named = (id: string) => {
     const element = authoredElement(id, from ?? pageDocument()) ?? elementById(id);
     return element && !away(element) ? element : null;
-  });
+  };
+  const found = fragmentAddress(fragment, { named });
   return found ? (found.place ?? found.element) : null;
 }
 // The element an address names, read through `get`: it is read from the page, so the

@@ -13,9 +13,18 @@ interface DocumentInputs {
   holdsValue(node: Element): node is HTMLElement & { value: string };
   /** The state a reload carries for a control (`base/document-inputs.js`). */
   controlState(node: Element): ControlState | null;
+  /** The controls the user has changed in this document (base/document-inputs.js). */
+  readonly changed: Iterable<Element> & {
+    has(node: Element): boolean;
+    add(node: Element): void;
+    delete(node: Element): void;
+  };
+  /** Whether a field has held a password, whose words nothing carries or records. */
+  secret(node: EventTarget | null | undefined): boolean;
+  /** The words `records` carry, each after its control's label. */
+  wordsOf(records: readonly { words?: string; label?: string }[]): string;
   readonly count: number;
   readonly away: number;
-  readonly entered: number;
   /** Whether the user has changed `node` in this document (base/document-inputs.js). */
   edited(node: Element): boolean;
   observe(read: (event: Event) => void): () => boolean;
@@ -29,12 +38,6 @@ interface DocumentInputs {
 //
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
-
-/** Attributes and custom properties an element wears as one set (`dom/dress.js`). */
-interface LeafDress {
-  attributes: Record<string, string | null>;
-  properties: Record<string, string>;
-}
 
 /** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
 interface LeafStore {
@@ -77,7 +80,6 @@ interface LeafRootState {
     priority?: string,
   ): void;
   removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  wear(node: HTMLElement, dress: LeafDress): void;
   attributes(node: Element): Set<string>;
   styles(node: ElementCSSInlineStyle): Set<string>;
 }
@@ -106,13 +108,8 @@ interface Window {
     tabStore: LeafStore;
     /** The handoff the reload that loaded this document handed it (prepaint.js). */
     readonly handoff: object | null;
-    /** The carried record of the control of the page's own the handoff puts focus back
-     * in (prepaint.js). */
-    readonly handedFocus: {
-      id: string;
-      state?: { value?: string };
-      caret?: [number, number, ...unknown[]];
-    } | null;
+    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
+    readonly handedFocus: boolean;
     /** Whether the handoff puts the user back where they were, here (prepaint.js). */
     placesUser(): boolean;
     /** What this document hands on as it goes from now on (prepaint.js). */
@@ -129,30 +126,21 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** Canonical SourceElement this live element was drawn from (`readings/authored-tree.js`). */
-  lfSourceNode?: unknown;
+  /** The authored `SourceElement` this element was drawn from: every element
+   *  `drawSource` draws, a widget's `<tag>` among them (`readings/authored-tree.js`).
+   *  The runtime reads it through `drawnFrom` (`base/ui-marks.js`). */
+  lfSourceNode?: import("../runtime/state/page-source.js").SourceElement;
   /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
   lfWidgetHost?: boolean;
-  /** The reading a widget host's `Seat` drew in its last commit (`host/widget-seat.js`). */
-  lfReading?: unknown;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   lfDatumLabel?(key: string): string | null;
-  lfElementsFor?(key: string): Iterable<Element> | null;
-  lfRevealDatum?(key: string): void | null | Promise<unknown>;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
    * the block's Copy as the last mark (`records/code-copy.js`). */
   lfBar?: HTMLElement | undefined;
-  /** What pointing at this element adds, asked once as its preview shows on a route
-   * (`annotations/preview.js`): null adds nothing, false shows nothing here or around it. */
-  lfPreview?: import("../runtime/base/preview-declaration.js").Read;
-  /** True on a rendered container whose controls draw their previews themselves
-   * (`annotations/preview.js`), so Leaf waits for the pointer to settle and keeps its
-   * own preview face unseen without calling `lfPreview` while the pointer crosses. */
-  lfDrawsPreview?: boolean;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;
@@ -238,7 +226,7 @@ interface DocumentEventMap {
       { type: "step" }
     >["detail"]
   >;
-  /** Drawing a widget has under way, by the community protocol (`lib/pending-task.js`). */
+  /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
   /** A hold the user has on something in an element, until `complete` settles
    * (`lib/widget-events.js`, `HOLD`). */

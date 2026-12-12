@@ -21,6 +21,7 @@ import {
   leafSays,
   REOPEN_HINT,
   REPLY_HINT,
+  runOf,
   saidBy,
   voiceOf,
   voicedNodes,
@@ -48,6 +49,7 @@ import { versionPicker, versionsAtom } from "../features/version-picker.js";
 import { comparisonBaseAtom, comparisonChangesAtom } from "../features/version.js";
 
 import { el } from "../lib/elements.js";
+import { titleWhereCut } from "../lib/tooltip.js";
 import { actionName } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
 import { counted, excerptWords } from "../lib/words.js";
@@ -66,7 +68,7 @@ import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft,                          } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
-import { RESOLVED } from "../records/thread/workflow.js";
+import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
@@ -106,8 +108,8 @@ const REOPEN_THREAD             = {
 };
 
 // The keys that would make the press's command, read through `get` (control-keys.js,
-// `commandKeysNow`): a reading of the field that follows it follows them, and a press, a
-// preview or an ask of a box reads them as they stand. The field's end shows the press
+// `commandKeysNow`): a reading of the field that follows it follows them, and a press or
+// an ask of a box reads them as they stand. The field's end shows the press
 // with them, and shows no press without them, as on a touchscreen or with the caret in
 // a box.
 const pressKeys = (press            , get          ) =>
@@ -536,10 +538,14 @@ export function createFieldController({
     // thread's turn.
     const away = Boolean(position) && !currentLocationIn(readAtom, host);
     const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
-    const word = away ? null : drawn.resolved ? settled : drawn.attention?.word;
+    const word = away
+      ? null
+      : drawn.resolved
+        ? settled
+        : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
     const lead = !word
       ? position && leafSays(position)
-      : [word, ...(position ? [leafSays(` · ${position}`)] : [])];
+      : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
     return lead ? hint(leadNodes, lead) : null;
   }
 
@@ -585,7 +591,7 @@ export function createFieldController({
 
   // The empty words drawn as parts in the editor's light tree, in their speakers'
   // faces, where the status's exposure registers the agent's sentence (`statusNodes`)
-  // and the field's preview reads which words the field cuts (`pageEditor`), neither of
+  // and the field's `title` reads which words the field cuts (`pageEditor`), neither of
   // which reaches the native placeholder inside the editor's closed tree: the status,
   // with where the user stands drawn apart before it, so the ink a status that asks
   // wears stays the status's (floating-panel.css). The editor draws them from their
@@ -616,12 +622,9 @@ export function createFieldController({
     const input = textField();
     input.name = "comment";
     input.dataset.lfCommand = "comment.page";
-    // Pointing at the field reads its words whole where it cuts them short
-    // (floating-panel.js, "The row"); annotations/preview-reading.js drops words the field shows
-    // whole (`beyondFace`). A draft hides the words, so the field previews nothing while
-    // it holds one.
-    input.lfPreview = () =>
-      input.value ? null : { name: wordsText(fieldReading(null, input).words) };
+    // The field reads its words whole where it cuts them short (floating-panel.js, "The
+    // row").
+    titleWhereCut(input);
     const box = el("div", "lf-fp-box");
     box.append(input);
     input.value = loadDraft(PAGE_DRAFT)?.text ?? "";

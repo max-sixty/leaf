@@ -693,7 +693,6 @@ def test_check_advises_where_a_users_aim_has_nothing_to_land_on(page_dir):
         for f in findings
         if f.code.startswith("unpointable")
     ) == [
-        ("unpointable", [("h1", None), ("p", None), ("p", None)]),
         ("unpointable-section", [("section", None)]),
         (
             "unpointable-wide",

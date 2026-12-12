@@ -15,12 +15,13 @@ lf-code {
 }
 /* The authored `<pre>` shown before upgrade wears the same wrapped block frame and code
    typography as the rendered source whatever theme the page takes (`ui`, `reading`
-   or none), so upgrade keeps the block's height steady. */
+   or none), so upgrade keeps the block's height steady. Its hang is at most its width
+   (`.lf-code-line`). */
 lf-code > pre {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  text-indent: 2ch hanging each-line;
+  text-indent: min(2ch, 100%) hanging each-line;
   background: var(--lf-pre-bg);
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);
@@ -57,7 +58,7 @@ lf-code > pre > code {
    widget's own whatever look the page takes. The gutter's ground runs the block's full
    height, notes included, so a note stands inside one block of code rather than cutting
    it in two. The lines paint the same ground in their own gutter cells, over a
-   highlighted line's tint. Each line hangs its wrapped rows from its own indent
+   line's words as they scroll past. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
    the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
    crisp in scroll mode while the trailing edge fades. */
@@ -81,8 +82,7 @@ lf-code > pre > code {
   --lf-code-gutter-dir: right;
   background-image: linear-gradient(
     to var(--lf-code-gutter-dir),
-    var(--lf-code-chrome) calc(var(--lf-code-gutter) - 1px),
-    var(--lf-code-border) calc(var(--lf-code-gutter) - 1px) var(--lf-code-gutter),
+    var(--lf-code-chrome) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
@@ -95,18 +95,19 @@ lf-code > pre > code {
    line says what happened; a reader in a narrow window or on a phone saw the start of
    every line and nothing to say more was there. The gutter stands the full height of a
    wrapped line with the number on its first row, and the rows after it hang two
-   characters past the line's own indent (`--lf-code-indent`, the module's count of its
-   leading columns), so they read as the same line and keep its place in the code's
-   structure. The hang stops at 24 characters, so a deep line in a narrow frame keeps
-   room to wrap into. A line that fits keeps its columns. `anywhere` because what runs
-   long is paths, URLs and hashes, none of which offer the line box a break. */
+   characters past the line's own indent, up to 24 (`--lf-code-hang`, which the module
+   sets from the line), so they read as the same line and keep its place in the code's
+   structure. The hang is at most the line's width, as a code block's line's is
+   (marks.css, `[data-lf-pre-line]`, says why). A line that fits keeps its columns.
+   `anywhere` because what runs long is paths, URLs and hashes, none of which offer the
+   line box a break. */
 .lf-code-line {
   display: block;
   position: relative;
   padding-block: 0;
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  text-indent: calc(min(var(--lf-code-indent, 0), 22) * 1ch + 2ch) hanging;
+  text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -118,7 +119,6 @@ lf-code > pre > code {
   margin-inline-end: var(--lf-code-gap);
   padding-inline-end: 10px;
   box-sizing: border-box;
-  border-inline-end: 1px solid var(--lf-code-border);
   background: var(--lf-code-chrome);
   text-align: end;
   color: var(--lf-code-muted);
@@ -177,10 +177,14 @@ lf-code > pre > code {
   background: var(--lf-accent-tint);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-hi] {
-  background: var(--lf-hi-tint);
-}
-:is(.lf-code-line, .lf-code-elided)[data-lf-hi]::before {
-  border-inline-end-color: var(--lf-warn);
+  &,
+  &::before {
+    background: var(--lf-hi-tint);
+  }
+  &::before {
+    color: var(--lf-code-ink);
+    font-weight: 600;
+  }
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   box-shadow: inset 3px 0 0 var(--lf-accent);
@@ -188,8 +192,8 @@ lf-code > pre > code {
   font-weight: 600;
 }
 /* A note is the author's prose about a source line, not another source line. It is a
-   small card under its line, its left edge under the line's first character
-   (`--lf-code-indent`, which the module sets from the line), with a caret pointing up
+   small card under its line, its left edge under the line's first character, two
+   columns before the line's wrapped rows (`--lf-code-hang`), with a caret pointing up
    at that character, so a note about a nested key stands in the key's place in the
    code's structure. It wears the gutter's ground and the frame's line, the code block's
    own chrome, rather than a colour of its own. The gutter runs on beside it, so the
@@ -203,13 +207,15 @@ lf-code > pre > code {
    it under its line once drawn (`note`). Its block spacing is the note's padding and
    the card is drawn inside it, so frame-edge margin trimming cannot change the box. The line's
    indent is the card's inline-start margin rather than part of its box, so a card that
-   fits its words keeps the size it had at first paint. The indent stops at 22
-   characters, as a wrapped line's hang does, so a deep note in a narrow frame keeps
-   room for its words. The card fits its words, up to a measure that keeps a long note
-   readable at its size, so a short note is a short card. */
+   fits its words keeps the size it had at first paint. The indent stops where a
+   wrapped line's hang does, so a deep note in a narrow frame keeps room for its words.
+   A note with no line to stand under, at the block's foot or before the module draws,
+   takes an unindented line's hang, 2, and so stands at the code's first column.
+   The card fits its words, up to a measure that keeps a long note readable at its
+   size, so a short note is a short card. */
 lf-code > lf-note,
 .lf-code-note {
-  --lf-code-note-indent: calc(min(var(--lf-code-indent, 0), 22) * var(--lf-code-ch));
+  --lf-code-note-indent: calc((var(--lf-code-hang, 2) - 2) * var(--lf-code-ch));
   --lf-code-note-at: calc(var(--lf-code-gutter) + var(--lf-code-gap));
   display: block;
   position: relative;

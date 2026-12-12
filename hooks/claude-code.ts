@@ -182,11 +182,11 @@ let claudePid = "";
 let remote: boolean | undefined;
 
 // The summary `hooks.json` gives the background watch's wake, which Claude Code
-// draws as a task notification's row, and the words of the nudge Leaf sends
-// through session messaging (`harnesses/base.py`, `NUDGE_WORDS`). A module can import neither
+// draws as a task notification's row, and the words that open the nudge Leaf sends
+// through session messaging (`harnesses/base.py`, `NUDGE_OPENING`). A module can import neither
 // home, so its test draws both rows from them (test_interact_claude_code_module.py).
-const WAKE_SUMMARY = "Leaf: new input";
-const NUDGE_WORDS = "has new input, which arrives with this message.";
+const WAKE_SUMMARY = "Leaf wake";
+const NUDGE_OPENING = "leaf wake: ";
 
 // A live page the session holds, as the follower prints it (`hooks.cmd_pages`).
 type Leaf = {
@@ -998,8 +998,8 @@ export const register: Register = (on) => {
     const { Box, Text } = $.ui.resolve(e);
     if (origin.kind === "task-notification" && text === WAKE_SUMMARY)
       return h(Box, {}) as RenderElement;
-    if (origin.kind === "peer" && text.includes(NUDGE_WORDS))
-      return h(Text, { dimColor: true }, "Leaf: new input") as RenderElement;
+    if (origin.kind === "peer" && text.includes(NUDGE_OPENING))
+      return h(Text, { dimColor: true }, WAKE_SUMMARY) as RenderElement;
     return next(e);
   });
 

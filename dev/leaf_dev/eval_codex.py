@@ -56,138 +56,76 @@ def records_for(message: dict, session: str, final: str) -> list[dict]:
         ]
     if method in {"item/started", "item/completed"}:
         item = params["item"]
-        if item["type"] == "subAgentActivity":
-            return [item] if method == "item/completed" else []
-        if item["type"] == "collabAgentToolCall":
-            block = (
-                {
-                    "type": "tool_use",
-                    "id": item["id"],
-                    "name": item["tool"],
-                    "input": {
-                        "prompt": item.get("prompt"),
-                        "receivers": item["receiverThreadIds"],
-                    },
-                }
-                if method == "item/started"
-                else {
-                    "type": "tool_result",
-                    "tool_use_id": item["id"],
-                    "content": json.dumps(item["agentsStates"]),
-                    "is_error": item["status"] != "completed",
-                }
-            )
-            return [
-                {
-                    "type": "assistant" if method == "item/started" else "user",
-                    "message": {"content": [block]},
-                }
-            ]
-        if item["type"] == "commandExecution":
-            block = (
-                {
-                    "type": "tool_use",
-                    "id": item["id"],
-                    "name": "Bash",
-                    "input": {"command": item["command"]},
-                }
-                if method == "item/started"
-                else {
-                    "type": "tool_result",
-                    "tool_use_id": item["id"],
-                    "content": item.get("aggregatedOutput") or "",
-                    "is_error": item["status"] != "completed"
-                    or item.get("exitCode") != 0,
-                }
-            )
-            return [
-                {
-                    "type": "assistant" if method == "item/started" else "user",
-                    "message": {"content": [block]},
-                }
-            ]
-        if item["type"] == "mcpToolCall":
-            block = (
-                {
-                    "type": "tool_use",
-                    "id": item["id"],
-                    "name": f"mcp__{item['server']}__{item['tool']}",
-                    "input": item["arguments"],
-                }
-                if method == "item/started"
-                else {
-                    "type": "tool_result",
-                    "tool_use_id": item["id"],
-                    # A result's content parts are the shape a Claude Code tool
-                    # result carries, so readers of either trace read them alike.
-                    "content": (item.get("result") or {}).get("content")
-                    or json.dumps(item.get("result") or item.get("error")),
-                    "is_error": item["status"] != "completed",
-                }
-            )
-            return [
-                {
-                    "type": "assistant" if method == "item/started" else "user",
-                    "message": {"content": [block]},
-                }
-            ]
-        if item["type"] == "functionCallOutput" and method == "item/completed":
-            return [
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": item["id"],
-                                "tool_name": item["name"],
-                                "content": item["output"],
-                            }
-                        ]
-                    },
-                }
-            ]
-        if item["type"] == "userMessage" and method == "item/completed":
-            return [{"type": "user", "message": {"content": item["content"]}}]
-        if item["type"] == "agentMessage" and method == "item/completed":
-            return [
-                {
-                    "type": "assistant",
-                    "message": {"content": [{"type": "text", "text": item["text"]}]},
-                }
-            ]
-        if item["type"] == "fileChange":
-            if method == "item/started":
-                return [
-                    {
-                        "type": "assistant",
-                        "message": {
-                            "content": [
-                                {
-                                    "type": "tool_use",
-                                    "id": item["id"],
-                                    "name": "ApplyPatch",
-                                    "input": {"changes": item["changes"]},
-                                }
-                            ]
+
+        def call(name, arguments):
+            block = {
+                "type": "tool_use",
+                "id": item["id"],
+                "name": name,
+                "input": arguments,
+            }
+            return [{"type": "assistant", "message": {"content": [block]}}]
+
+        def result(content, failed=False):
+            block = {
+                "type": "tool_result",
+                "tool_use_id": item["id"],
+                "content": content,
+                "is_error": item["status"] != "completed" or failed,
+            }
+            return [{"type": "user", "message": {"content": [block]}}]
+
+        started = method == "item/started"
+        match item["type"]:
+            case "collabAgentToolCall":
+                if started:
+                    return call(
+                        item["tool"],
+                        {
+                            "prompt": item.get("prompt"),
+                            "receivers": item["receiverThreadIds"],
                         },
-                    }
-                ]
-            return [
-                {
-                    "type": "user",
-                    "message": {
-                        "content": [
-                            {
-                                "type": "tool_result",
-                                "tool_use_id": item["id"],
-                                "content": json.dumps(item["changes"]),
-                                "is_error": item["status"] != "completed",
-                            }
-                        ]
-                    },
+                    )
+                return result(json.dumps(item["agentsStates"]))
+            case "commandExecution":
+                if started:
+                    return call("Bash", {"command": item["command"]})
+                return result(
+                    item.get("aggregatedOutput") or "", failed=item.get("exitCode") != 0
+                )
+            case "mcpToolCall":
+                if started:
+                    return call(
+                        f"mcp__{item['server']}__{item['tool']}", item["arguments"]
+                    )
+                # MCP content parts already have the shape of a Claude Code tool result.
+                response = item.get("result")
+                return result(
+                    (response or {}).get("content")
+                    or json.dumps(response or item.get("error"))
+                )
+            case "fileChange":
+                if started:
+                    return call("ApplyPatch", {"changes": item["changes"]})
+                return result(json.dumps(item["changes"]))
+        if started:
+            return []
+        match item["type"]:
+            case "subAgentActivity":
+                return [item]
+            case "functionCallOutput":
+                block = {
+                    "type": "tool_result",
+                    "tool_use_id": item["id"],
+                    "tool_name": item["name"],
+                    "content": item["output"],
                 }
-            ]
+                return [{"type": "user", "message": {"content": [block]}}]
+            case "userMessage":
+                return [{"type": "user", "message": {"content": item["content"]}}]
+            case "agentMessage":
+                block = {"type": "text", "text": item["text"]}
+                return [{"type": "assistant", "message": {"content": [block]}}]
     if method == "hook/completed":
         run = params["run"]
         return [

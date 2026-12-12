@@ -18,8 +18,9 @@
    `lf-base` (`inBaseLayer`) so the guard rolls back to it rather than past it. The
    guard stands first in the chrome sheet and outside its @scope, so every chrome rule
    of the same weight wins by order or scope proximity. Custom properties are outside
-   `all`, so a token the page sets on :root still reaches the chrome, as it would reach
-   a shadow tree.
+   `all`, so a token the page sets on :root or `body` still reaches the chrome, as it
+   would reach a shadow tree. The chrome's root answers the page's rules for the body's
+   children, and what it would inherit, for itself (chrome.css, `body > div:scope`).
 
    What gets past by accident in practice is a page's state face on a bare element rule
    (`button:hover`, `button:focus`, `button:disabled`), which few pages write. Two

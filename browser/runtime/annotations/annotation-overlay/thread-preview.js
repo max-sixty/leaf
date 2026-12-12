@@ -210,7 +210,7 @@ import {
 import { markRoom } from "../../readings/mark-room.js";
 import { passageBlock, passageGeometry } from "../../readings/resolved-target.js";
 import { floatingPlacement, floatingUi, floatingGeometry } from "./floating.js";
-import { surfaceGrip } from "./surface-grip.js";
+import { DRAG_TITLE, surfaceGrip } from "./surface-grip.js";
 import {
   renderedOrder,
   renderedUnder,
@@ -364,8 +364,6 @@ const MarginCardEvent = UiSchema.TaggedEnum({
 
 
 const ThreadRef = Html.ref("margin-card-thread", "div");
-
-const DRAG_PREVIEW = () => ({ name: "Drag to move" });
 
 // Owns card-scoped keyboard routes, reply-row location tracking, and the opacity fade-out
 // wait on `<aside>`. Reopening while fading replaces `currentFade` and cancels completion.
@@ -554,7 +552,7 @@ const MarginCard = Html.component({
         h.div
           .key("grip")
           .class("lf-ui lf-surface-grip")
-          .prop("lfPreview", DRAG_PREVIEW)
+          .attr("title", DRAG_TITLE)
           .onMount(CardGripMount({ bounds: h.props.bounds })),
         h.div
           .key("face")

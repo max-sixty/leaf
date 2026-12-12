@@ -188,7 +188,7 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
 
     assert composed(page) == composed(baseline)
     assert load_registry(page)["$layer"]["packages"] == []
-    assert "user.js" not in composed(page).directory_files["widgets"]
+    assert "/widgets/user.js" not in composed(page).files
     chosen = runner.invoke(
         cli_model.cli,
         [
@@ -202,22 +202,22 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
         ],
     )
     assert chosen.exit_code == 0, chosen.output
-    theme = composed(page).top_files["theme.css"].decode()
+    theme = composed(page).files["/theme.css"].decode()
     # Selected packages follow the kernel in order, and the Layouts close the theme.
     assert (
         theme.index("--user-package")
         < theme.index("--project-package")
         < theme.index("@layer lf-layouts")
     )
-    widgets = composed(page).directory_files["widgets"]
-    assert "user.js" in widgets and "project.js" in widgets
-    assert "xdg.js" not in widgets
+    files = composed(page).files
+    assert "/widgets/user.js" in files and "/widgets/project.js" in files
+    assert "/widgets/xdg.js" not in files
     repeated = runner.invoke(cli_model.cli, ["page", "init", str(page)])
     assert repeated.exit_code == 0, repeated.output
     registry = load_registry(page)
     # The record names the page's copies of the packages selected by path.
     assert registry["$layer"]["packages"] == ["./packages/leaf", "./packages/.leaf"]
-    assert composed(page).top_files["theme.css"].decode() == theme
+    assert composed(page).files["/theme.css"].decode() == theme
     cleared = runner.invoke(cli_model.cli, ["page", "init", "--no-packages", str(page)])
     assert cleared.exit_code == 0, cleared.output
     assert composed(page) == composed(baseline)
@@ -309,7 +309,7 @@ def test_package_install_replaces_a_name_without_changing_held_readers(
     assert load_registry(page)["lf-installed"]["description"] == "Replacement snapshot."
     layer_3 = layer_record(page)
     assert layer_3 is not None
-    theme = selected_layer(layer_3, page).top_files["theme.css"].decode()
+    theme = selected_layer(layer_3, page).files["/theme.css"].decode()
     assert "lf-installed { color: purple; }" in theme
     (source / "overrides.css").write_text(".bad { color red; }\n")
     refused = runner.invoke(cli_model.cli, ["package", "install", str(source)])
@@ -470,7 +470,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     assert layer_5 is not None
     layer = selected_layer(layer_5, page)
     # The package's widget rule reaches the page among its defaults, unscoped.
-    theme = layer.top_files["theme.css"].decode()
+    theme = layer.files["/theme.css"].decode()
     assert "lf-callout {\n  display: block;" in theme
     assert theme.index("lf-callout {") < theme.index("@layer lf-overrides")
     # The package's entry, as composition completes it.
@@ -482,14 +482,13 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
         "Use them for short notices."
         in layer.vocabulary.instructions["author.md"].decode()
     )
-    widgets = layer.directory_files["widgets"]
-    assert "lf-callout.js" in widgets
+    assert "/widgets/lf-callout.js" in layer.files
     assert (
-        widgets["callout-format.js"]
+        layer.files["/widgets/callout-format.js"]
         == (package / "widgets" / "callout-format.js").read_bytes()
     )
     assert (
-        layer.directory_files["vendor"]["callout-schema.json"]
+        layer.files["/vendor/callout-schema.json"]
         == (package / "vendor" / "callout-schema.json").read_bytes()
     )
 

@@ -75,7 +75,8 @@ def test_a_registry_that_never_arrives_releases_every_authored_tab(browser, serv
     """Leaf mounts nothing in the body until its registry arrives (the authored markup
     waits in `<template id="lf-source">`), so a registry that fails reveals that source:
     every tab panel stands readable under its own label, the notice says Leaf couldn't
-    start, the page never claims to be presented, and the keyboard reaches its links. A
+    start, the page never claims to be presented, and the keyboard reaches the notice's
+    Reload and then the page's links. A
     widget module that fails alone is the widget's failure, not the page's
     (`test_render_pages.py`, `test_a_tab_set_whose_module_could_not_load_shows_every_panel`)."""
     source = _source().replace(
@@ -102,6 +103,8 @@ def test_a_registry_that_never_arrives_releases_every_authored_tab(browser, serv
         == '"Second"'
     )
     expect(page.locator("body")).not_to_have_attribute("data-lf-presented", "1")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="Reload")).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.locator("#early-link")).to_be_focused()
     consume_browser_errors(page, "registry.json", "net::ERR_FAILED", "Failed to fetch")

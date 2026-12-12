@@ -1,16 +1,17 @@
-/* Compiled from failure.ts by build/typescript.mjs; edit that file. */ /* A widget's failure: a box where the user is looking, and an `error` event its host
-   hears.
+/* Compiled from failure.ts by build/typescript.mjs; edit that file. */ /* A failure of an element that draws itself, such as a page's custom element: a box
+   where the user is looking, and an `error` event its host hears.
 
-   A widget calls `failSoft(el, err, source)` for an upgrade or a part of one that
-   failed, which does both, so the rest of the page stays usable rather than blank. A
-   widget that shows a failure its own way dispatches the event itself
-   (extending-leaf.md, "Connection and Effect lifetimes"). `showFailure` and `reportFailure`, the box
-   alone and the event alone, are for a host that catches a failure on an element it
-   drives, as Leaf does for a setter that threw.
+   The element calls `failSoft(el, err, source)` for an upgrade or a part of one that
+   failed, which does both, so the rest of the page stays usable rather than blank. One
+   that shows a failure its own way dispatches the event itself (extending-leaf.md,
+   "Connection and Effect lifetimes"). `showFailure` and `reportFailure` are the box
+   alone and the event alone. A widget's view draws its elements, so it shows a failure
+   from the view instead (effect-widget.js, `MarkHost`): `failSoft` would
+   take out nodes the view still draws.
 
-   The box names the widget and the failure, with `source` beneath it when given. Where
-   it goes is `placesFailure`'s, below; by default it replaces the element's children,
-   and the widget's next draw of them replaces it, a template render into the element
+   The box names the element and the failure, with `source` beneath it when given. It
+   replaces the element's children, or what its shadow stage holds (`stagesFailure`), and
+   the element's next draw of them replaces it, a template render into the element
    included.
 
    The event is an `ErrorEvent` named `error`, bubbling and composed, on the element. An
@@ -25,21 +26,9 @@ import { describeFailure, exceptionError } from "./exception.js";
 
 
 
-
-
 /** Format a widget failure heading identically across declarative and imperative boxes. */
 export const failureMessage = (tag        , err         ) =>
   `<${tag}> failed: ${describeFailure(err)}`;
-
-/** Plain failure data for `el`, shared by declarative hosts and fallback DOM boxes. */
-export const failureDetails = (
-  el         ,
-  err         ,
-  source         ,
-)                 => ({
-  message: failureMessage(widgetOf(el).localName, err),
-  source: source || "",
-});
 
 /** Show `err` where `el` stands and dispatch it as `el`'s `error` event. */
 export function failSoft(el         , err         , source         ) {
@@ -103,22 +92,24 @@ const widgetOf = (el         ) => {
   return owner.localName.includes("-") ? owner : el;
 };
 
-// Where a failure renders, in this order. A declarative host such as `Seat` registers
-// `placesFailure` and receives plain `FailureDetails` to draw inside its own Effect UI
-// tree, leaving nodes it drew intact and replacing the failure automatically on the next
-// draw. Next, a shadow host shows only what its stage holds (`stagesFailure`, which only
-// Leaf's shadow stage registers), and the widget's next stage replaces it. Otherwise an
-// imperative `.lf-error` box replaces the element's children.
-const placers = new WeakMap                        ();
-export const placesFailure = (el         , place               ) => {
-  placers.set(el, place);
-  return () => {
-    if (placers.get(el) === place) placers.delete(el);
-  };
-};
+// Where a shadow host shows a failure: in what its stage holds, which the host's next
+// stage replaces. Only Leaf's shadow stage registers one.
 const stages = new WeakMap                             ();
 export const stagesFailure = (host         , place                    ) =>
   stages.set(host, place);
+
+/** The box that shows `message`, with `source` beneath it where there is any. */
+export function failureBox(message        , source = "")                 {
+  const box = document.createElement("div");
+  box.className = "lf-error";
+  box.textContent = message;
+  if (source) {
+    const pre = document.createElement("pre");
+    pre.textContent = source;
+    box.append(pre);
+  }
+  return box;
+}
 
 
 
@@ -138,39 +129,19 @@ const stillShown = (el         , prior              ) => {
 /** Show `err` where `el` stands, with `source` beneath it when given, and dispatch
  * nothing. Repeating the same failure while its box still stands leaves the box in
  * place so a re-running failure does not produce unchanged DOM writes. */
-export function showFailure(el         , err         , source         ) {
-  const details = failureDetails(el, err, source);
-  const placer = placers.get(el);
-  if (placer) {
-    placer(details);
-    shown.delete(el);
-    return;
-  }
-  const { message, source: detail } = details;
+export function showFailure(el         , err         , source = "") {
+  const message = failureMessage(widgetOf(el).localName, err);
   const stage = stages.get(el) ?? null;
   const prior = shown.get(el);
   if (
     prior &&
     prior.message === message &&
-    prior.source === detail &&
+    prior.source === source &&
     prior.placer === stage &&
     stillShown(el, prior)
   )
     return;
-  const box = document.createElement("div");
-  box.className = "lf-error";
-  box.textContent = message;
-  if (detail) {
-    const pre = document.createElement("pre");
-    pre.textContent = detail;
-    box.append(pre);
-  }
+  const box = failureBox(message, source);
   const placedBy = stage?.(box) ? stage : (el.replaceChildren(box), null);
-  shown.set(el, {
-    box,
-    message,
-    source: detail,
-    placer: placedBy,
-    parent: box.parentNode,
-  });
+  shown.set(el, { box, message, source, placer: placedBy, parent: box.parentNode });
 }

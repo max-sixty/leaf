@@ -12,7 +12,7 @@
  * item holding it and the item's bullet inside the quote. Each quote and list item is a
  * ranked `BlockWrapper` box instead.
  */
-import { indentColumns } from "../../readings/code-lines.js";
+import { hangColumns } from "../../lib/syntax-tokens.js";
 import {
   formulaElement,
   formulasReady,
@@ -389,14 +389,15 @@ export function createFieldPreview(
         if (/\S/.test(placed[i] .words ?? "")) return true;
       return false;
     };
+    // Only a message's top-level paragraphs preserve spaces (rendered.css,
+    // `.lf-msg-text > p`). Their inline tokens follow them in source order.
+    let preserveSpacesUntil = 0;
     for (let placedIndex = 0; placedIndex < placed.length; placedIndex++) {
       const placement = placed[placedIndex] ;
       const { token, from, to, content, spelled, words: said } = placement;
       const item = items.get(placement);
       if (!DRAWN.has(token.type)) continue;
-      // The message draws a run of spaces between words as one space, so the spaces
-      // before the last are hidden while the caret is away from the run.
-      if (token.type === "text")
+      if (token.type === "text" && from >= preserveSpacesUntil)
         for (const run of state.doc.sliceString(from, to).matchAll(/ {2,}/g)) {
           const [a, b] = [from + run.index, from + run.index + run[0].length];
           if (!reveals(state, a, b)) add(a, b - 1, hide);
@@ -486,6 +487,7 @@ export function createFieldPreview(
             }).range(from, to),
           );
       } else if (token.type === "paragraph_open") {
+        if (token.level === 0 && state.facet(message)) preserveSpacesUntil = to;
         eachLine(state.doc, from, to, (each) => leads.push([each.from, token.level]));
       } else if (isBlockPlacement(placement, "heading_open")) {
         // Each heading's line names its level, whose size a field that edits a
@@ -545,15 +547,14 @@ export function createFieldPreview(
           ].join("");
           const kept = body[each.number - opened];
           // A code line's rows hang from its indent, as the sent block's do
-          // (marks.css, `[data-lf-pre-line]`), which the line states as the block's
-          // boxes do.
-          const indent = kept === undefined ? 0 : indentColumns(kept, state.tabSize);
+          // (marks.css, `[data-lf-pre-line]`), and the line states its hang as the
+          // block's boxes do.
           out.push(
             Decoration.line({
               class: `lf-md-code-block${ends}`,
               attributes: {
                 "data-lf-pre-line": "",
-                ...(indent && { style: `--lf-code-indent: ${indent}` }),
+                style: `--lf-code-hang: ${hangColumns(kept ?? "", state.tabSize)}`,
               },
             }).range(each.from),
           );

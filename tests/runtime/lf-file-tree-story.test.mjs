@@ -25,7 +25,7 @@ const files = [{ path: "README.md" }, { path: "src/main.py", key: "main" }];
 const props = {
   id: "files",
   attrs: { "aria-label": "Files", for: "patch" },
-  value: { files },
+  value: { value: { files }, origin: null },
 };
 
 /** @param {Record<string, unknown>} given @param {(s: any) => void} body */

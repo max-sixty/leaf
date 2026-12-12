@@ -6,7 +6,7 @@ import shlex
 from pathlib import Path
 
 import click
-from click.testing import CliRunner
+from interact_support import leaf
 from unidiff import PatchSet
 
 from leaf.base.schema import DEFAULT_PACKAGE
@@ -277,9 +277,7 @@ def test_the_event_log_page_shows_the_records_the_door_writes(page_dir):
         '<meta name="description" content="The sample."></head>'
         f"<body><main>{sample}</main></body></html>"
     )
-    stamped = CliRunner().invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "v1"]
-    )
+    stamped = leaf("page", "stamp", page_dir, "--text", "v1")
     assert stamped.exit_code == 0, stamped.output
 
     shown_text = code_block(source, "captured-log")

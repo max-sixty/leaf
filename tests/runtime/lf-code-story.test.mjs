@@ -81,14 +81,14 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   assert.deepEqual(
     rows.map((row) =>
       row.kind === "line"
-        ? [row.from, row.indent, row.notes]
+        ? [row.from, row.hang, row.notes]
         : [`${row.from}-${row.to}`, row.notes],
     ),
     [
-      [10, 0, []],
-      [11, 2, [1, 4]],
+      [10, 2, []],
+      [11, 4, [1, 4]],
       ["12-19", [3, 0]],
-      [20, 0, []],
+      [20, 2, []],
     ],
   );
   assert.deepEqual(foot, [2, 5]);

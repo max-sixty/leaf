@@ -317,7 +317,6 @@ RING_CASES = (
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
-                ("lf-diff code", ".lf-ring-frame"),
             ),
             "release-notes": (
                 ("main p[data-lf-marked]", "[data-lf-mark]"),
@@ -1235,9 +1234,14 @@ def test_the_chrome_a_key_opens_has_no_serious_violations(
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
 
-    # The command reference, which is a dialog and owes the most of any of them.
+    # The command reference, which is a dialog and owes the most of any of them, read
+    # once its fade has finished: mid-fade, axe measures its words at part of their ink.
     page.keyboard.press("?")
-    expect(page.locator(".lf-command-reference")).to_be_visible()
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    reference.evaluate(
+        "dialog => Promise.all(dialog.getAnimations({subtree: true}).map((move) => move.finished))"
+    )
     search = page.locator(".lf-command-reference-search input")
     assert search.evaluate(
         "input => input.ariaControlsElements?.[0] === document.querySelector('.lf-command-reference-results')"
@@ -1735,8 +1739,7 @@ def test_all_pages_takes_the_keyboard(browser, serve, live_leaf, one_user):
     """All pages is a list, and a user walks it without reaching for the mouse: g L
     opens it, up and down step between its links and clamp at the ends, Home and End
     reach the ends, Enter opens the focused one in its own tab, and Esc gives that press
-    back — the user is returned to the reading place they pressed `g L` from. The walk
-    shows the row's preview, which the first Escape puts away (annotations/preview.js)."""
+    back — the user is returned to the reading place they pressed `g L` from."""
     live_leaf("second", "A second leaf")
     other_url, _ = live_leaf("other", "The other leaf")
     page = open_page(browser, serve(LONG_PAGE), context=one_user)
@@ -2389,7 +2392,7 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
 
     # A failed presentation is retired too; Reset can then start a healthy child. The
     # child's page script declares the failure, and page scripts run as the child's
-    # startup ends (records/leaf-root.js, `runPageScripts`), so its report can land
+    # startup ends (records/leaf-root.js, `runHeadScripts`), so its report can land
     # once `ready` has resolved: the owner follows `ready` through `loading`, as the
     # widget does.
     page.route(re.compile(r"/api/samples/[^/]+/$"), fail_sample_startup)

@@ -252,6 +252,8 @@ ignore_names = [
   "close_connection",
   "daemon_threads",
   "handlers",
+  # html.parser.HTMLParser dispatches each opening tag to this callback.
+  "handle_starttag",
   # urllib.request calls this HTTPRedirectHandler override by name.
   "redirect_request",
   # shlex.shlex reads these lexer settings by name.

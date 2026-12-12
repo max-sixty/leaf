@@ -39,10 +39,12 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { markdownWords } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
+import { actionPress } from "/runtime/lib/controls.js";
+import { tooltip } from "/runtime/lib/tooltip.js";
+import { clockTime } from "/runtime/lib/clock-time.js";
 import type {
   CompleteUnion,
   ServedGesture,
@@ -358,14 +360,6 @@ const SyncActivity = Mount.makeStream(
     ),
 );
 
-// What a row's target previews: when its row happened, as the age at the row's end
-// previews it to a pointer, since the keyboard reaches the target and not the age.
-function rowTime(this: Element, route: "pointer" | "focus" | "hold") {
-  const age = this.closest(".lf-activity-line")?.querySelector("lf-age");
-  const said = age?.lfPreview?.(route);
-  return said && said.name ? { detail: [said.name] } : null;
-}
-
 export const Activity = Html.component({
   name: "Activity",
   props: ActivityProps,
@@ -430,14 +424,24 @@ export const Activity = Html.component({
     const live = new Set(h.reads.standing);
     const presentation = presentationOf(model, h.props, history) ?? null;
     const target = (row: ActivityRow) => {
-      if (row.thread)
-        return h.button
-          .attrs(pressAttributes("inline", "lf-activity-target"))
-          .attr("data-lf-echo", "")
-          .attr("data-lf-carry", `row-${row.id}`)
-          .prop("lfPreview", rowTime)
-          .on("click", ActivityMessage.ClickedThread({ id: row.thread }))
-          .children(row.label ?? "");
+      // When the row happened, as the age at its end says it to a pointer, since the
+      // keyboard reaches the target and not the age.
+      const when = clockTime(row.ts);
+      const { thread } = row;
+      if (thread)
+        return actionPress(
+          h,
+          "inline",
+          "lf-activity-target",
+          undefined,
+          { key: `target:${row.id}`, detail: [when] },
+          (press) =>
+            press
+              .attr("data-lf-echo", "")
+              .attr("data-lf-carry", `row-${row.id}`)
+              .on("click", ActivityMessage.ClickedThread({ id: thread }))
+              .children(row.label ?? ""),
+        );
       if (!row.widget && !row.label) return null;
       if (!row.widget)
         return h.span.class("lf-activity-target").children(row.label ?? "");
@@ -451,13 +455,16 @@ export const Activity = Html.component({
       // before its `href` arrives. So a linked row keeps `tabindex="0"`. Removed by
       // `patchAttrs` setting new attributes first (Effect-TS/effect#11443, closed
       // because it described the reverse change, `href` to `tabindex`, which keeps focus).
-      return h.a
-        .class("lf-activity-target")
-        .attr("data-lf-carry", `row-${row.id}`)
-        .attr("tabindex", href ? "0" : "-1")
-        .attr("href", href)
-        .prop("lfPreview", rowTime)
-        .children(row.label ?? "");
+      return tooltip(
+        h,
+        h.a
+          .class("lf-activity-target")
+          .attr("data-lf-carry", `row-${row.id}`)
+          .attr("tabindex", href ? "0" : "-1")
+          .attr("href", href)
+          .children(row.label ?? ""),
+        { key: `target:${row.id}`, detail: [when] },
+      );
     };
     const sync = SyncActivity({ presentation });
     const feed =
@@ -479,13 +486,20 @@ export const Activity = Html.component({
       .onMount(sync)
       .children(
         feed.children(
-          h.button
-            .attrs(pressAttributes("inline", "lf-activity-news"))
-            .attr("data-lf-carry", "notice")
-            .attr("aria-expanded", model.open ? "true" : "false")
-            .attr("data-lf-news", news ? "" : undefined)
-            .on("click", ActivityMessage.ClickedNotice({ ready, current }))
-            .children(label),
+          actionPress(
+            h,
+            "inline",
+            "lf-activity-news",
+            undefined,
+            { key: "news" },
+            (press) =>
+              press
+                .attr("data-lf-carry", "notice")
+                .attr("aria-expanded", model.open ? "true" : "false")
+                .attr("data-lf-news", news ? "" : undefined)
+                .on("click", ActivityMessage.ClickedNotice({ ready, current }))
+                .children(label),
+          ),
           // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
           // and its focus ring is not clipped by the host.
           h.ol

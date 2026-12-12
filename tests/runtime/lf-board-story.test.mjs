@@ -84,7 +84,7 @@ const said = (/** @type {string} */ words) => Announce.make({ words });
 const step = (column = 0, row = 0, crosses = false) =>
   BoardMessage.PressedStep({ column, row, crosses });
 const at = (x = 0, y = 0) => ({ x, y });
-const hand = { pointer: 1, offset: at(10, 10), width: 200, height: 120 };
+const hand = { pointer: 1, offset: at(10, 10), width: 200 };
 /** A mouse's press on `card`'s grip at `point`, at time 0. */
 const press = (/** @type {string} */ card, point = at(), more = {}) =>
   BoardMessage.PressedGrip({ card, at: point, hand, time: 0, touch: false, ...more });

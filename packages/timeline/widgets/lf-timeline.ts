@@ -101,7 +101,6 @@ type TimelineReading = typeof TimelineReading.Type;
 type TimelineEvent = TimelineReading["events"][number];
 type TimelineLane = TimelineReading["lanes"][number];
 type TimelineRun = TimelineReading["runs"][number];
-type TimelineStep = TimelineReading["steps"][number];
 
 const time = (value: string | null) =>
   value == null || value === "" ? null : Number(value);
@@ -305,31 +304,6 @@ const clamp = (step: number, reading: TimelineReading) =>
 /** What listeners hear of a step's events, and what names an event as a part. */
 const describe = (reading: TimelineReading, event: TimelineEvent) =>
   `${reading.lanes[event.lane]?.name}: ${event.label}`;
-
-/** What a short form stands for, as its preview (`lfPreview`) reads it to a pointer
- * resting on the short form or a finger holding it. The user chose this over a key
- * beside each label in the chart, the alternative that shows before anyone points. */
-const spelledOut = (label: string) => () => ({ name: label });
-
-/** A step row's preview (`lfPreview`). Its quiet words name what the timeline shows
- * elsewhere, each cell's run in the head above its column and a lane's full name in
- * the chart, so a pointer or a finger on the row previews nothing but the short form
- * it rests on. Focus, which reaches the row and none of its short forms, previews what
- * each lane's short form in the row stands for. No key reaches a row. */
-const stepPreview = (reading: TimelineReading, step: TimelineStep) => {
-  const forms = [
-    ...new Set(
-      step.events.flatMap((index) => {
-        const lane = reading.lanes[reading.events[index]!.lane];
-        return lane?.abbr ? [`${lane.abbr} = ${lane.label}`] : [];
-      }),
-    ),
-  ];
-  return (route: string) =>
-    route === "focus" && forms.length
-      ? { name: forms[0], detail: forms.slice(1) }
-      : false;
-};
 
 const TimelineProps = Schema.Struct(widgetProps);
 type TimelineProps = typeof TimelineProps.Type;
@@ -629,20 +603,36 @@ export const Timeline = Html.component({
       step: number,
       available: boolean,
     ) =>
-      actionPress(h, "symbol", `lf-timeline-${action}`, undefined, { action })
-        .ref(action === "previous" ? PreviousButton : NextButton)
-        .attr("aria-disabled", available ? undefined : "true")
-        .on("click", TimelineMessage.PressedStepControl({ step }));
+      actionPress(
+        h,
+        "symbol",
+        `lf-timeline-${action}`,
+        undefined,
+        { action, key: action },
+        (press) =>
+          press
+            .ref(action === "previous" ? PreviousButton : NextButton)
+            .attr("aria-disabled", available ? undefined : "true")
+            .on("click", TimelineMessage.PressedStepControl({ step })),
+      );
     // Compared runs each take a column of the step list, named once in the list's
     // head, so a row shows every run at its moment without repeating a run's name. A
     // run number on each row would keep one column at any width, but the reader
     // would look each number up in the chart. A timeline of bare lanes has one column.
     // The head is hidden from listeners, who hear each cell's run as its quiet word.
     // The list names a run or lane by its short form (`abbr`) where the author gives
-    // one, since the chart above names it in full; listeners hear the full name. The
+    // one, since the chart above names it in full, and the legend under it says each
+    // form's label (`forms`); listeners hear the full name. The
     // author declares the short form because letters taken from labels collide, as
     // Job A's and Job B's would.
     const columns = reading.runs.length ? reading.runs.map((_, run) => run) : [null];
+    const forms = [
+      ...new Map(
+        [...reading.runs, ...reading.lanes].flatMap(({ abbr, label }) =>
+          abbr ? [[`${abbr}=${label}`, { abbr, label }] as const] : [],
+        ),
+      ).values(),
+    ];
     /** A step's lane name. A short form is hidden from listeners, who hear the label
      * as its quiet word. */
     const laneName = (lane: TimelineLane) =>
@@ -651,10 +641,7 @@ export const Timeline = Html.component({
         .attr("data-lf-quiet", lane.abbr ? lane.label : undefined)
         .children(
           lane.abbr
-            ? h.span
-                .attr("aria-hidden", "true")
-                .prop("lfPreview", spelledOut(lane.label))
-                .children(lane.abbr)
+            ? h.span.attr("aria-hidden", "true").children(lane.abbr)
             : lane.label,
           ": ",
         );
@@ -785,7 +772,6 @@ export const Timeline = Html.component({
                       h.span
                         .class("lf-timeline-steps-run", "lf-label")
                         .style({ gridColumn: String(column + 2) })
-                        .prop("lfPreview", run.abbr ? spelledOut(run.label) : undefined)
                         .children(run.abbr ?? run.label),
                     ),
                   )
@@ -799,7 +785,6 @@ export const Timeline = Html.component({
                   .attr("tabindex", "0")
                   .attr("aria-current", index === current ? "step" : undefined)
                   .attr("data-lf-ahead", index > current ? "" : undefined)
-                  .prop("lfPreview", stepPreview(reading, step))
                   .on("focus", TimelineMessage.FocusedStep({ step: index }))
                   .on("blur", TimelineMessage.BlurredStep({ step: index }))
                   .on("click", TimelineMessage.PickedStep({ step: index }), {
@@ -839,6 +824,22 @@ export const Timeline = Html.component({
               ),
             ),
           ),
+        // The short forms the step list names lanes and runs by, each with its label,
+        // for every reader, since the list shows only the short form. Listeners hear the
+        // label in each cell already.
+        forms.length
+          ? h.dl
+              .class("lf-timeline-forms")
+              .attr("data-lf-gen", "1")
+              .attr("aria-hidden", "true")
+              .children(
+                forms.map(({ abbr, label }) =>
+                  h.div
+                    .key(`${abbr}=${label}`)
+                    .children(h.dt.children(abbr), h.dd.children(label)),
+                ),
+              )
+          : null,
       );
   },
 });

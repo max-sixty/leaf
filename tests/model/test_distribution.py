@@ -25,7 +25,7 @@ def test_a_leaf_serves_the_kernel_only_while_it_matches_the_tree(tmp_path, monke
     composition = layer_model.compose_layer(
         layer_model.checked_layer_inputs(layer_model.layer_inputs())
     )
-    assert "leaf.js" not in composition.top_files
+    assert "/leaf.js" not in composition.files
 
     runtime = runtime_selection.read_runtime()
     files = runtime.resources({}, {})

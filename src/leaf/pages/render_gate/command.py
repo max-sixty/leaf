@@ -276,8 +276,7 @@ def browser_check(
             url,
             desktop=desktop.viewport,
             scheme=scheme,
-            implementations=artifact.implementations,
-            declaration_sources=artifact.declaration_sources,
+            page_declarations=artifact.page_declarations,
             page_code=errors,
         )
         if errors:

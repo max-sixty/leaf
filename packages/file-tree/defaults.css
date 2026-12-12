@@ -17,6 +17,8 @@ lf-file-tree {
   overflow: clip;
   --lf-block-frame: 1;
   --lf-holds-height: 1;
+  /* Claims the height a question's group has left (layouts.css). */
+  --lf-full-height: inherit;
   --trees-bg-override: var(--lf-card);
   --trees-fg-override: var(--lf-ink);
   --trees-fg-muted-override: var(--lf-muted);

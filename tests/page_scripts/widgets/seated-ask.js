@@ -73,12 +73,17 @@ const SeatedVerdict = Html.component({
         key: "threads",
         props: { class: "lf-test-threads lf-ui lf-ui-face" },
       }),
-      actionPress(h, "symbol", "lf-test-comment", undefined, {
-        action: "comment",
-      })
-        .key("comment")
-        .attr("hidden", writing || !commentable ? "" : undefined)
-        .on("click", Message.PressedComment()),
+      actionPress(
+        h,
+        "symbol",
+        "lf-test-comment",
+        undefined,
+        { action: "comment", key: "comment" },
+        (press) =>
+          press
+            .attr("hidden", writing || !commentable ? "" : undefined)
+            .on("click", Message.PressedComment()),
+      ),
     );
   },
 });

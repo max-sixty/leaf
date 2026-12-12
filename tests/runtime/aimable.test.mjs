@@ -36,7 +36,7 @@ const takerAt = (id) => {
   return aimableAt(text)?.id ?? null;
 };
 
-test("a control, a title, a preview of its own or a widget's drawn content takes the pointer", () => {
+test("a control, a title, what a proxy stands for or a widget's drawn content takes the pointer", () => {
   document.body.innerHTML = `
     <p id="prose">Plain words.</p>
     <a id="link" href="#prose"><span id="in-link">Linked words.</span></a>
@@ -44,10 +44,9 @@ test("a control, a title, a preview of its own or a widget's drawn content takes
     <div id="listbox" role="listbox"><span id="in-listbox">An item.</span></div>
     <div id="edit" contenteditable>Editable words.</div>
     <span id="titled" title="Said by the browser">Titled words.</span>
-    <div id="card" tabindex="0"><p id="in-card">What the card holds.</p></div>
+    <span id="phrase">Explained words.<button class="lf-proxy"></button></span>
     <lf-code id="code"><pre id="in-code">x = 1</pre></lf-code>
     <lf-draft id="draft"><pre id="in-draft">A draft.</pre></lf-draft>`;
-  document.getElementById("card").lfPreview = () => ({ name: "The card" });
   assert.deepEqual(
     Object.fromEntries(
       [
@@ -57,7 +56,7 @@ test("a control, a title, a preview of its own or a widget's drawn content takes
         "in-listbox",
         "edit",
         "titled",
-        "in-card",
+        "phrase",
         "in-code",
         "in-draft",
       ].map((id) => [id, takerAt(id)]),
@@ -69,7 +68,7 @@ test("a control, a title, a preview of its own or a widget's drawn content takes
       "in-listbox": "listbox",
       edit: "edit",
       titled: "titled",
-      "in-card": "card",
+      phrase: "phrase",
       "in-code": "code",
       "in-draft": "draft",
     },

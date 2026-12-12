@@ -61,7 +61,7 @@ function place(press            ) {
     label: () => face()?.label ?? "",
     // The row's value is read where the menu paints, through `get`, so one that says how
     // long ago, as Undo's does, follows its age (state/presence.js, `ago`) rather than
-    // standing as the repaint frame last read it. The row previews no description: its
+    // standing as the repaint frame last read it. The row's tooltip says no description: its
     // words say what pressing it does, and the command reference explains the command.
     // The user chose that over the rows for Select mode and Design
     // mode explaining the mode over the page on every hover.

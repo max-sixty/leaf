@@ -723,7 +723,7 @@ def test_the_box_at_rest_shows_the_words_kept_on_its_target(browser, serve):
     """A comment put away on a target leaves its words where the empty box says
     Comment…, upright as the open box writes them and read as the margin reads a draft,
     before the `c` that opens the box on them. Words longer than the box are cut short
-    before the key, and its preview reads them whole."""
+    before the key, and its title reads them whole."""
     page = open_page(browser, serve(AN_ASK_THEN_READING))
     resized(page, *ROOM_IN_THE_MARGIN)
     rest = page.locator(".lf-fab-rest")
@@ -749,7 +749,7 @@ def test_the_box_at_rest_shows_the_words_kept_on_its_target(browser, serve):
     assert words.evaluate("(words) => words.scrollWidth > words.clientWidth")
 
     rest.hover()
-    expect(page.locator("#lf-preview .lf-preview-detail")).to_have_text(said)
+    expect(rest).to_have_attribute("title", said)
 
     page.keyboard.press("c")
     expect(field).to_be_focused()

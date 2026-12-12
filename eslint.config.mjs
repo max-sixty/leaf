@@ -147,6 +147,7 @@ const browserGlobals = Object.fromEntries(
     "ShadowRoot",
     "StaticRange",
     "Text",
+    "TextEncoder",
     "ToggleEvent",
     "URL",
     "URLSearchParams",
@@ -1579,6 +1580,12 @@ export default [
     },
   },
   {
+    // The bootstrap runs before the module graph, where the roles' faces live, and draws
+    // its Reload on a page whose graph failed to load.
+    files: ["browser/runtime/bootstrap.ts"],
+    rules: { "architecture/press-role": "off" },
+  },
+  {
     // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
     // suppressions, no `as any` or undocumented `as unknown as` double assertions,
     // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only
@@ -1794,7 +1801,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kept|kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {

@@ -20,7 +20,8 @@ The turn-end check queues each page's lines under the same locks as that page's
 write (`queue_locked`), so a later page's failure loses no earlier page's lines. The
 next prompt or tool-boundary hook adds the lines to the agent's context
 (`hook_transport.carry_turn`), so the agent knows what Leaf wrote and found without
-spending a turn on them. A line leaves the queue once a hook has printed it
+spending a turn on them. A line that wakes the session is the wake's own words
+(`session.watch_between_turns`). A line leaves the queue once it has been printed
 (`heard`), so a prompt that Escape drops loses its lines: what Leaf wrote stays on the
 page, as a question stays On Me and `leaf page state` lists it, but the agent isn't
 told. Confirming the lines from the transcript, as `delivery.confirm_entered` does for
@@ -42,8 +43,7 @@ QUEUED = Record(
     described(
         "The lines Leaf queued for a session's next step, in the state home's "
         "`sessions/<digest>.agent_queue` (`state.session_file`), each saying "
-        "whether it wakes the session while it is idle, until a hook has printed "
-        "the line (`wake`).",
+        "whether it wakes the session while it is idle (`wake`).",
         object_schema(
             {
                 "lines": {
@@ -93,7 +93,7 @@ def waking(session_id: str) -> list[str]:
 
 
 def heard(session_id: str, lines: list[str]) -> None:
-    """Take `lines`, which a hook handed the agent, off the queue, each once; lines
+    """Take `lines`, which a hook or a wake handed the agent, off the queue, each once; lines
     queued since stay for the next step."""
     if not lines:
         return

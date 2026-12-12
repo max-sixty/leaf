@@ -42,8 +42,16 @@ lf-chart .lf-chart-drawing svg {
 lf-chart .lf-chart-drawing svg[role="img"] {
   --plot-background: var(--lf-ground);
 }
+/* The legend has room for the label face. Inside the plot, weight distinguishes
+   axis titles from tick labels without increasing the type size. */
 lf-chart .lf-chart-drawing [class*="-swatches"] {
-  font-family: inherit;
+  margin-bottom: var(--lf-sp-1);
+  font: var(--lf-font-status);
+  color: var(--lf-ink-2);
+}
+lf-chart .lf-chart-drawing [data-lf-plot$="-axis label"] {
+  color: var(--lf-ink);
+  font-weight: 600;
 }
 /* The point the reader is on (lf-chart.js): a ring in the page's ink over the paper,
  * and a dotted rule from it to the axis it stands at. A finger slides along the drawing

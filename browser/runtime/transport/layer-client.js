@@ -27,11 +27,11 @@
    request, so the event door throws it as it throws a lost connection and the page
    status names the link that ends it.
 
-   `reportPageError` is the common runtime error surface. A widget failure may `failSoft`
-   its own element so the rest of the page and Threads remain usable, but a presentation
+   `reportPageError` is the common runtime error surface. A widget failure shows in the
+   widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
-   shown. The window error listener, module load failures, a widget's `failSoft`, the
-   application's presentation and settlement of a gesture, and the render gate all
+   shown. The window error listener, module load failures, a failure a widget shows
+   (`MarkHost`) or a custom element does (`failSoft`), the application's presentation and settlement of a gesture, and the render gate all
    report through the same page-level evidence. Do not catch an error merely to stamp
    readiness or continue accounting for pending attempts.
 
@@ -54,9 +54,10 @@ import {
   FiberSet,
   HttpClient,
   Layer,
+  Queue,
   Schema,
 } from "/vendor/effect-ui.js";
-import { documentRuntime, unhandledRunner } from "../base/effect-runtime.js";
+import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { whenNotTyping } from "../dom/focus.js";
 import { exceptionText } from "../lib/exception.js";
 import { Traffic,                     } from "./traffic.js";
@@ -809,13 +810,19 @@ export class LayerClient extends Context.Service                                
       };
       window.addEventListener("error", onError);
       window.addEventListener("unhandledrejection", onRejection);
-      const stopDefectReporter = documentRuntime.setDefectReporter((error, label) =>
-        service.reportCarried(error, label || "runtime fiber failed"),
+      // The faults Leaf's own code meets (base/effect-runtime.js, `Faults`), each under
+      // the name of what failed, once however many carriers reached it.
+      const faults = yield* Faults;
+      yield* Queue.take(faults).pipe(
+        Effect.flatMap(({ label, reason }) =>
+          Effect.sync(() => service.reportCarried(reason, label)),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
       );
 
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          stopDefectReporter();
           window.removeEventListener("error", onError);
           window.removeEventListener("unhandledrejection", onRejection);
           channel?.removeEventListener("message", onMessage);

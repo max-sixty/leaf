@@ -269,6 +269,15 @@ def javascript_language():
     return Language(tree_sitter_javascript.language())
 
 
+def javascript_nodes(root):
+    """Named nodes in source order, including the root, at any nesting depth."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.named_children))
+
+
 @cache
 def _import_query():
     """The query for the nodes `javascript_imports` reads, matched in tree-sitter's

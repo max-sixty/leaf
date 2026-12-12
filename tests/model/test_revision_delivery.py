@@ -5,7 +5,7 @@ from urllib.parse import urljoin, urlsplit
 
 import pytest
 import tinycss2
-from interact_support import PAGE, package_path, page_packages
+from interact_support import PAGE, leaf, package_path, page_packages
 
 from leaf.base.files import revision_path
 from leaf.base.schema import ASSETS
@@ -32,6 +32,7 @@ from leaf.source.revision_artifact import (
 from leaf.source.runtime_selection import executing
 from leaf.source.structure import SourceDocument
 from leaf.source.styles import rewrite_css
+from leaf_dev.page_fixtures import package_selection_args
 
 PAGE_ROOT = "/p/user"
 ROOT = PAGE_ROOT + "/revisions/r1-0123456789abcdef"
@@ -414,9 +415,6 @@ def test_authored_lazy_positioning_import_uses_the_runtimes_public_provider(page
 def test_a_package_replacement_of_a_public_provider_is_served(page_dir):
     """A package may replace a public vendor module, and the page then runs its own:
     the layer's file wins over the runtime's, and the revision captures neither."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
 
     provider = "/vendor/floating-ui.esm.js"
     own = b"export const computePosition = () => 'the package\\'s own';"
@@ -424,11 +422,7 @@ def test_a_package_replacement_of_a_public_provider_is_served(page_dir):
     (package / "vendor").mkdir(parents=True)
     (package / provider[1:]).write_bytes(own)
     selection = (*page_packages(), package_path(package))
-    initialized = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", str(page_dir)]
-        + [arg for name in selection for arg in ("--package", name)],
-    )
+    initialized = leaf("page", "init", page_dir, *package_selection_args(selection))
     assert initialized.exit_code == 0, initialized.output
     activated = revisioning_model.activate_source(page_dir)
     assert activated.error is None, activated.error
@@ -636,10 +630,8 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     """A save a read activates appends an `activation` naming its bundle, after every
     event before it, however old a revision a message names; a save a reply publishes
     takes the reply's place, the end of the wait it answers."""
-    from click.testing import CliRunner
     from interact_support import append_command, response_reference
 
-    from leaf.commands import cli as cli_model
     from leaf.log import event_log as event_log_model
     from leaf.records.revisioning import activate_source
 
@@ -676,16 +668,13 @@ def test_a_revision_takes_its_place_in_the_log_from_the_event_naming_its_bundle(
     assert place(activate_source(page_dir).revision) > asked["seq"]
 
     save("Ship dark, behind the rollout flag, off by default.")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, asked),
-            "--text",
-            "The rollout flag, off by default.",
-        ],
+    replied = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, asked),
+        "--text",
+        "The rollout flag, off by default.",
         catch_exceptions=False,
     )
     assert replied.exit_code == 0, replied.output
@@ -715,7 +704,7 @@ def test_source_template_wraps_body_and_moves_executable_head_scripts():
         "<template><script>inside()</script></template></main>"
         "</body></html>"
     )
-    served = wrap_source_template(source)
+    served = wrap_source_template(SourceDocument(source))
     doc = SourceDocument(served).tree
     head = doc.find("head")
     body = doc.find("body")
@@ -798,32 +787,20 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
     )
 
 
-def test_widget_aliases_forward_default_and_named_exports(tmp_path):
+def test_widget_aliases_forward_default_and_named_exports(page_dir):
     """Widget aliases re-export both named and default exports from the captured module."""
-    from leaf.source.revision_artifact import RevisionArtifact
+    from leaf.source.vocabulary import read_page_registry
 
-    artifact = RevisionArtifact(
-        html=b"<!doctype html><html><head></head><body></body></html>",
-        manifest=json.dumps(
-            {
-                "entries": [],
-                "implementations": {"lf-local": {"path": "/page/widgets/lf-local.js"}},
-                "declarations": {},
-                "executable": "sha256:test",
-            }
-        ).encode(),
-        resources={
-            "/page/widgets/lf-local.js": Resource(
-                b"export default function Widget() {}\n", "application/javascript"
-            )
-        },
-        page_dir=tmp_path,
-    )
-    res = delivered_resource(artifact, "/widgets/lf-local.js", ADDRESS)
+    widget = page_dir / "page/widgets/lf-options.js"
+    widget.parent.mkdir(parents=True)
+    widget.write_text("export default function Widget() {}\n")
+    registry = read_page_registry(page_dir).registry
+    artifact = capture_artifact(page_dir, SourceDocument(PAGE), registry)
+    res = delivered_resource(artifact, "/widgets/lf-options.js", ADDRESS)
     assert res is not None
     text = res.data.decode()
-    assert f'export * from "{ROOT}/page/widgets/lf-local.js";' in text
-    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-local.js";' in text
+    assert f'export * from "{ROOT}/page/widgets/lf-options.js";' in text
+    assert f'export {{ default }} from "{ROOT}/page/widgets/lf-options.js";' in text
 
 
 def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_path):
@@ -839,7 +816,9 @@ def test_capture_records_external_public_runtime_scripts_for_offline_export(tmp_
         "</head><body><main><h1>Width</h1></main></body></html>"
     )
     doc = SourceDocument(html)
-    artifact = capture_artifact(tmp_path, doc, {})
+    artifact = capture_artifact(
+        tmp_path, doc, {"$layer": {"generation": "g", "packages": []}}
+    )
     assert "/runtime/lib/text-width.js" in artifact.entries
     assert "/runtime/lib/text-width.js" not in artifact.resources
 
@@ -960,7 +939,7 @@ def test_plain_text_widget_body_stays_inert_and_keeps_executable_digest_stable(
         '<lf-code id="c"><script type="text/plain">\nx < 1\n</script></lf-code>'
         "</main></body></html>"
     )
-    wrapped = wrap_source_template(raw)
+    wrapped = wrap_source_template(SourceDocument(raw))
     assert '<script type="text/plain">\nx < 1\n</script>' in wrapped
 
     page_dir = tmp_path / "page"

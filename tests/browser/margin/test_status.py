@@ -800,7 +800,7 @@ def test_a_thread_an_open_to_do_holds_says_so_beside_the_page(browser, serve):
     told(page)
     marker = page.locator('[data-lf-margin-for="bracket"] > .lf-margin-marker')
     rendered(page)
-    assert preview_parts(marker)[-1].startswith("Still to do")
+    assert "Still to do" in preview_parts(marker)[-1]
     expect(marker).to_have_attribute("aria-label", re.compile(r"^Thread, Still to do,"))
 
     page.locator("#feed .lf-activity-news").click()

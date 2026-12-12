@@ -292,13 +292,7 @@ def check_source(page_dir: Path, events: list) -> SourceCheck:
     if registry is not None:
         assert page_registry is not None
         try:
-            artifact = capture_artifact(
-                page_dir,
-                document,
-                registry,
-                declaration_sources=page_registry.declaration_sources,
-                widget_sources=page_registry.widget_sources,
-            )
+            artifact = capture_artifact(page_dir, document, registry)
         except ArtifactError as error:
             errors.extend(error.findings)
     errors.extend(document_drops(document))

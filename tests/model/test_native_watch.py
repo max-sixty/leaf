@@ -390,7 +390,7 @@ def test_an_explicit_native_watch_follows_foreign_claim_and_lifecycle_publicatio
 
 @pytest.mark.parametrize("previous_owner", [None, "previous-owner"])
 def test_failed_claim_discovery_publication_preserves_ownership(
-    page_dir, monkeypatch, previous_owner
+    page_dir, previous_owner
 ):
     """A claim cannot commit before its owner can discover it."""
     if previous_owner:
@@ -400,17 +400,10 @@ def test_failed_claim_discovery_publication_preserves_ownership(
         claims_model.session_claims("successor")
         / claims_model.CLAIM.file(claims_model.claim_path(page_dir)).name
     )
-    replace = service_model.os.replace
-
-    def unavailable_locator(source, target):
-        if Path(target) == locator:
-            raise OSError("discovery publication interrupted")
-        return replace(source, target)
-
-    with monkeypatch.context() as interrupted:
-        interrupted.setattr(service_model.os, "replace", unavailable_locator)
-        with pytest.raises(OSError, match="discovery publication interrupted"):
-            record_claim(page_dir, id="successor")
+    # No file can be published at the locator while a directory stands there.
+    locator.mkdir(parents=True)
+    with pytest.raises(FileExistsError):
+        record_claim(page_dir, id="successor")
     assert service_model.page_claim(page_dir) == before
     assert transaction_model.owned_pages("successor") == []
     if previous_owner:

@@ -1363,7 +1363,7 @@
 
   /* A list's rows lay out as every list's do (controls.css, `.lf-rows`). A row's words
      stand on one line, cut with an ellipsis where the panel's width runs out, and its
-     hover reads them whole (annotations/preview.js). So a menu row with long words, such as Undo
+     tooltip reads them whole (runtime/lib/tooltip.js). So a menu row with long words, such as Undo
      naming the gesture it would take back, stands as tall as the rows around it. The
      user chose that over wrapping such a row's words to a second line, which pushed
      every row below it down. */
@@ -1791,20 +1791,15 @@
   .lf-fp-choice-name {
     font-weight: 600;
   }
-  /* The page's `recommended` tag, in the chip face it wears on the option (chip.css):
-     the ok tint under the ok ink, standing on the panel's ground where its choice is
-     chosen, as a chosen option's ok chip stands on the card's (options.css). */
+  /* The page's recommendation keeps the agent's ink even on a picked answer. */
   .lf-fp-choice-tag {
     display: inline-block;
     padding: var(--lf-chip-pad);
     border-radius: var(--lf-r-s);
-    background: var(--lf-ok-tint);
-    color: var(--lf-ok-ink);
+    background: var(--lf-accent-tint);
+    color: var(--lf-accent);
     font: var(--lf-font-chip);
     white-space: nowrap;
-  }
-  .lf-fp-answer[aria-pressed="true"] .lf-fp-choice-tag {
-    background: var(--lf-fp-surface);
   }
   .lf-fp-choice-says {
     display: -webkit-box;
@@ -2065,7 +2060,7 @@
   }
 
   /* The folded leaf's passing notices, since there is no field to show them; its status
-     is its preview (runtime/annotations/preview.js). */
+     is in its tooltip. */
   .lf-fp-leaf {
     anchor-name: --lf-fp-leaf;
   }

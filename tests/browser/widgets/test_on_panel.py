@@ -14,7 +14,7 @@ from render_cases_interaction import (
     ON_ITEM_SAYS,
     serve_obligations,
 )
-from render_cases_navigation import source_revision
+from render_cases_navigation import patch_value
 from render_harness import (
     PANEL,
     band_over,
@@ -382,6 +382,25 @@ def test_an_answered_boxless_obligation_is_taken_back_from_its_card(browser, ser
     round_trip(page)
     expect(page.locator("#sug-delete")).to_be_visible()
     expect_obligations_answered(page, "0/4")
+
+
+def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together(
+    browser, serve
+):
+    """Opening directly from the leaf, a card holds its height at the open width.
+    A height measured at the leaf's width puts the answers far below the question."""
+    page = open_page(browser, serve(named_source("alert-review")))
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+m")
+    panel_settled(page, view="queue")
+    cards = page.locator(f"{ON_ME} .lf-fp-on-item")
+    expect(cards.first).to_be_in_viewport(ratio=1)
+    next_top = cards.nth(1).bounding_box()["y"]
+    cards.first.locator(".lf-fp-answer").first.click()
+    round_trip(page)
+    expect(cards.first.get_by_role("button", name="Undo")).to_be_visible()
+    assert cards.nth(1).bounding_box()["y"] == pytest.approx(next_top, abs=1)
 
 
 def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):
@@ -1236,7 +1255,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     expect(told).to_have_count(2)
     done = card.get_by_role("button", name="Done", exact=True)
     expect(done).to_have_text("Done")
-    assert preview_parts(done) == ["Done", "Finish choosing options"]
+    assert preview_parts(done) == ["Finish choosing options"]
     assert done.bounding_box()["width"] < told.first.bounding_box()["width"] / 3
 
     done.click()
@@ -1338,7 +1357,9 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": source_revision(serve.page_dir, "review-patch"),
+                "value": patch_value(
+                    serve.page_dir, "review-patch", '["app.py","new",1]'
+                ),
             },
             "text": "Ship on Friday?\n\n"
             '<lf-options id="ship">'

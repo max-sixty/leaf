@@ -48,8 +48,8 @@ from render_cases_navigation import (
     address_code,
     composer_quote,
     mark_point,
+    patch_value,
     pending_text,
-    source_revision,
     wait_for_pending_mark,
 )
 from render_harness import (
@@ -72,7 +72,6 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
-    long_press,
     margins_laid_out,
     open_page,
     panel_menu,
@@ -96,7 +95,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_checks import evaluate_probe, rendered
+from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 from leaf_dev.example_data import named_source, patch_manifest
 
@@ -4716,7 +4715,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             ]
         },
     )
-    revision = source_revision(serve.page_dir, "review-patch")
+    value = patch_value(serve.page_dir, "review-patch")
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
@@ -4750,7 +4749,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
             "section": "patch",
             "datum": '["app.py","file"]',
             "source": "review-patch",
-            "source_revision": revision,
+            "value": value,
         }
     ]
     expect(outlet.locator(".lf-page-thread")).to_contain_text(
@@ -4776,7 +4775,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
                 "section": "patch",
                 "datum": '["app.py","new",1]',
                 "source": "review-patch",
-                "source_revision": revision,
+                "value": value,
             },
         },
     )
@@ -5010,6 +5009,63 @@ TWO_FILE_MANIFEST = {
     ]
 }
 
+
+def test_a_comment_on_a_line_is_earlier_data_only_once_its_own_file_changes(
+    browser, serve
+):
+    """A comment on a line of one file stays on it while other files of the patch change
+    or are added before it, and in a page opened afresh on the newer patch; once the
+    line's own file changes, even elsewhere in it, the line's number names a place in
+    another text, so the comment says it is about earlier data."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "one commented file",
+                '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
+            )
+        )
+    )
+    manifest = json.loads(json.dumps(TWO_FILE_MANIFEST))
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    page = open_page(browser, url)
+    line = page.locator("""[data-lf-datum='["second.py","new",1]']""")
+    line.click(modifiers=["Alt"])
+    write(page.locator(".lf-fab-input"), "Is this name right?")
+    with sending(page, "the comment on the line"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    [comment] = [
+        event["id"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    seated = page.locator(f'#patch [data-lf-thread="{comment}"]')
+    expect(seated).to_be_visible()
+
+    [first, second] = manifest["files"]
+    first["patch"] = first["patch"].replace("new first", "newer first")
+    added = {
+        "path": "added.py",
+        "patch": first["patch"].replace("first", "added"),
+    }
+    manifest["files"] = [added, first, second]
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    told(page)
+    expect(page.locator("#patch")).to_contain_text("newer first")
+    expect(seated).to_be_visible()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#patch")).to_contain_text("newer first")
+    expect(seated).to_be_visible()
+    status = open_panel_thread(page, comment).locator(".lf-anchor-status")
+    expect(status).to_have_count(0)
+
+    second["patch"] = second["patch"].replace("old second", "older second")
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", manifest)
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(status).to_have_text("Earlier data")
+
+
 # Hold the second file's textual rendering, which Pierre's renderer draws. Its
 # complete Git evidence is already checked before either closed row is shown.
 HOLD_SECOND_FILE = """
@@ -5162,7 +5218,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
     page_data_model.cmd_data_set(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
     page_data_model.cmd_data_set(serve.page_dir, "long-patch", long_file)
     line = '["long.py","new",280]'
-    earlier = {"source": "earlier-patch", "source_revision": "0" * 16}
+    earlier = {"source": "earlier-patch", "value": "0" * 16}
     for section, datum, anchor in (
         ("walked", line, {}),
         ("earlier", '["second.py","new",1]', earlier),
@@ -6252,7 +6308,7 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     now = page.evaluate(words, stands)
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
@@ -6324,7 +6380,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     now = page.evaluate(words, stands)
     page.mouse.move(now["left"] + 4, now["top"] + now["height"] / 2, steps=2)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(now["left"] + 4, now["top"] + now["height"] / 2)
@@ -6395,7 +6451,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
         assert page.evaluate(
             "() => document.querySelector('[data-lf-over-mark]') !== null"
         ), word
-        expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+        expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
             "About the phrase?"
         )
 
@@ -6600,7 +6656,7 @@ def test_a_mark_whose_text_node_lost_the_words_before_it_is_still_found(browser,
     )
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
@@ -6627,7 +6683,7 @@ def test_a_mark_whose_text_node_a_script_replaced_is_found_in_the_new_one(
     )
     box = page.evaluate(PHRASE_AT, "marked")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
     page.mouse.click(box["left"] + 4, box["top"] + box["height"] / 2)
@@ -6681,7 +6737,7 @@ def test_a_mark_whose_words_a_script_puts_back_is_marked_again(browser, serve):
     _rest_on(page, box)
     page.wait_for_function(f"() => ({MARKED})() === 'marked phrase'")
     assert _rest_on(page, box)
-    expect(page.locator("#lf-preview .lf-preview-word")).to_have_text(
+    expect(page.locator(".lf-preview .lf-preview-word")).to_have_text(
         "About the phrase?"
     )
 
@@ -7709,13 +7765,15 @@ def test_a_passage_running_into_a_shadow_tree_previews_by_the_line_pointed_at(
     )
     page.mouse.move(line["left"] - 30, line["top"] - 30)
     page.mouse.move(line["left"] + 6, line["top"] + line["height"] / 2, steps=3)
-    tip = page.locator("#lf-preview")
+    tip = page.locator(".lf-preview")
     expect(tip.locator(".lf-preview-word")).to_have_text("Across the root?")
     box = tip.bounding_box()
     below = 0 <= box["y"] - line["bottom"] <= 12
     above = 0 <= line["top"] - (box["y"] + box["height"]) <= 12
     assert below or above, (box, line)
-    assert abs(box["x"] - line["left"]) <= 12, (box, line)
+    # It stands over the line, wherever along it the kit centres it.
+    assert box["x"] <= line["left"] + line["width"], (box, line)
+    assert box["x"] + box["width"] >= line["left"], (box, line)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
@@ -7871,7 +7929,7 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
         )
     browser = request.getfixturevalue(engine)
     page = open_page(clocked(browser), url)
-    preview = page.locator("#lf-preview")
+    preview = page.locator(".lf-preview")
     said = preview.locator(".lf-preview-word")
     hand = page.locator("[data-lf-over-mark]")
     pic = page.locator("#pic").bounding_box()
@@ -7887,23 +7945,6 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     expect(hand).to_have_count(1)
     expect(said).to_have_text("About bold?")
     page.mouse.move(bold["x"] + bold["width"] + 35, middle, steps=2)
-    dwelt(page, "LINGER")
+    dwelt(page)
     expect(hand).to_have_count(0)
     expect(preview).to_be_hidden()
-    page.locator('[data-lf-margin-for="pic"] > .lf-margin-marker').hover()
-    dwelt(page)
-    expect(said).to_have_text("About pic?")
-    if engine != "browser":
-        return
-    context = browser.new_context(
-        viewport={"width": 1200, "height": 900}, has_touch=True
-    )
-    touched = open_page(browser, url, context=context)
-    held = touched.locator("#pic").bounding_box()
-    point = {"x": held["x"] + 60, "y": held["y"] + 50}
-    cdp = context.new_cdp_session(touched)
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [point]})
-    long_press(touched, point)
-    rendered(touched)
-    expect(touched.locator("#lf-preview")).to_be_hidden()
-    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})

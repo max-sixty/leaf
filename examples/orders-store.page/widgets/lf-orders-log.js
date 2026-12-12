@@ -6,55 +6,27 @@
  * delivery of the log redraws the rows around an open one and leaves it open. Each query
  * row is a datum: Ask opens Leaf's comment box on it, and Leaf marks and opens its
  * conversations beside the row. */
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { Kept, declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+  Kept,
+  datumMarks,
+  defineWidget,
+  widgetProps,
+  WidgetReveal,
+} from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
-import { nextRender } from "/runtime/lib/frame-pass.js";
-import {
-  Delivered,
-  ReportDrawn,
-  SHARDS,
-  clock,
-  icon,
-  lane,
-  median,
-  secs,
-} from "../orders.js";
+import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
   Chose: { field: Schema.Literals(["view", "client", "shard"]), value: Schema.String },
   Toggled: { key: Schema.String },
   ShowRuns: { client: Schema.String },
   Asked: { datum: Schema.String },
-  Revealed: { key: Schema.String },
+  Travelled: { id: Schema.Number, key: Schema.String },
 });
 
-// Leaf asks the log to draw a query a link or a thread names (`#log-table:q-123`) when
-// the view or the filters hide it: the log clears its filters and opens that row.
-const Reveal = Mount.makeStream("lf-orders-log/Reveal", { args: {} }, (el) =>
-  Stream.callback((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() =>
-        declare(el, {
-          lfRevealDatum: (key) => {
-            if (el.ownerDocument.getElementById(key)) return null;
-            Queue.offerUnsafe(queue, Msg.Revealed({ key }));
-            return new Promise((done) => nextRender(() => nextRender(done)));
-          },
-        }),
-      ),
-      (undeclare) => Effect.sync(undeclare),
-    ),
-  ),
-);
+// What the last trip Leaf made to a query here came to (`WidgetReveal`).
+const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 
 const Props = Schema.Struct({ ...widgetProps, log: Schema.optional(Delivered) });
 const Model = Schema.Struct({
@@ -62,6 +34,7 @@ const Model = Schema.Struct({
   client: Schema.String,
   shard: Schema.String,
   open: Schema.Array(Schema.String),
+  shown: Schema.NullOr(Shown),
 });
 
 const HEAD = {
@@ -106,12 +79,23 @@ const Log = Html.component({
   props: Props,
   model: Model,
   message: Msg,
+  // Leaf asks the log to draw a query a link or a thread names (`#log-table:q-123`):
+  // where the filters hide it, the log clears them and opens that row.
+  reads: {
+    reveal: {
+      provider: WidgetReveal,
+      optional: true,
+      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
+      report: (model) => model.shown,
+    },
+  },
 }).make({
   init: ({ props }) => ({
     view: kept(props, "view", "time"),
     client: kept(props, "client", ""),
     shard: kept(props, "shard", ""),
     open: kept(props, "open", []),
+    shown: null,
   }),
   update: {
     Chose: ($, { field, value }) =>
@@ -135,14 +119,27 @@ const Log = Html.component({
       );
     },
     Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
-    Revealed: ($, { key }) => {
-      const row = `q:${key.replace(/^q-/, "")}`;
+    Travelled: ($, { id, key }) => {
+      const query = ($.props.log?.value?.rows ?? []).find(
+        (r) => r.kind !== "control" && `q-${r.id}` === key,
+      );
+      if (!query) return $.evolve({ shown: () => ({ id, at: null }) });
+      const { view, client, shard } = $.model;
+      const shown = () => ({ id, at: key });
+      if (
+        view !== "sql" &&
+        (!client || query.client === client) &&
+        (!shard || query.shard === shard)
+      )
+        return $.evolve({ shown });
+      const row = `q:${query.id}`;
       const open = $.model.open.includes(row) ? $.model.open : [...$.model.open, row];
-      return $.evolve({ view: "time", client: "", shard: "", open });
+      return $.evolve({ view: "time", client: "", shard: "", open, shown });
     },
   },
   view: (h, model) => {
-    const log = h.props.log;
+    const log = h.props.log?.value ?? null;
+    const origin = h.props.log?.origin ?? null;
     const rows = log?.rows ?? [];
     const queries = rows.filter((r) => r.kind !== "control");
     const counts = new Map();
@@ -205,22 +202,11 @@ const Log = Html.component({
         body.push(groupRow(h, item, maxDur, open));
         if (open) body.push(groupDetail(h, item));
       } else {
-        body.push(queryRow(h, item, maxDur, open));
+        body.push(queryRow(h, item, maxDur, open, origin));
         if (open) body.push(queryDetail(h, item, bySql.get(item.r.statement)));
       }
     }
     return h.div.class("log-body").children(
-      h.span
-        .key("drawn")
-        .attr("hidden", "")
-        .onMount(
-          ReportDrawn({
-            property: "log",
-            value: log ?? null,
-            shown: list.map((i) => i.key).join(" "),
-          }),
-        ),
-      h.span.key("reveal").attr("hidden", "").onMount(Reveal({})),
       h.p
         .key("sub")
         .class("log-sub")
@@ -342,7 +328,7 @@ const chevron = (h, key, open, what) =>
         .children(icon(h, "i-chev")),
     );
 
-function queryRow(h, { key, r: q }, maxDur, open) {
+function queryRow(h, { key, r: q }, maxDur, open, origin) {
   const datum = `q-${q.id}`;
   const toggle = Msg.Toggled({ key });
   return h.div
@@ -350,11 +336,11 @@ function queryRow(h, { key, r: q }, maxDur, open) {
     .class(open ? "lrow q open" : "lrow q")
     .attr("id", datum)
     .attr("role", "row")
-    .attr("data-lf-datum", datum)
-    .attr("data-lf-identity", datum)
-    .attr(
-      "data-lf-datum-label",
-      `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
+    .attrs(
+      datumMarks(datum, origin, {
+        identity: datum,
+        label: `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
+      }),
     )
     .children(
       chevron(h, key, open, `the query that finished at ${clock(q.at)}`),

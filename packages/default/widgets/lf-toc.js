@@ -50,6 +50,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { atLayoutPrecision, keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { tooltip } from "/runtime/lib/tooltip.js";
 import {
   createSearchCountsFamily,
   EMPTY_SEARCH_COUNTS,
@@ -131,11 +132,18 @@ const isFirstNonBlankChild = (
   return false;
 };
 
+// The containers a heading that opens them titles: those `titledElement`
+// (`addressable-names.ts`) takes on the drawn page, a named group such as a question's
+// among them.
+const takesTitle = (node               )          =>
+  node.tag === "section" ||
+  node.tag === "article" ||
+  node.marks?.["data-lf-reading-role"] === "group";
+
 // A section's destination over `Source`: the hgroup that owns its heading, so every
 // title in the group shares one address, else the heading; then the outermost
-// authored-id element above it up to the `section`/`article` its leading title opens
-// (`addressable-names.ts`, `titledElement`), strictly inside `scope`. Never invents or
-// mutates an `id`.
+// authored-id element above it, through each container (`takesTitle`) that opens with
+// it, strictly inside `scope`. Never invents or mutates an `id`.
 function sourceDestinationFor(
   scope               ,
   path                          ,
@@ -156,7 +164,7 @@ function sourceDestinationFor(
     const container = path[titledIndex - 1] ;
     if (
       container === scope ||
-      (container.tag !== "section" && container.tag !== "article") ||
+      !takesTitle(container) ||
       !isFirstNonBlankChild(container, path[titledIndex] )
     )
       break;
@@ -1242,18 +1250,9 @@ export const Toc = Html.component({
     const changed = (held               ) => (held.changes ? "" : undefined);
     const markView = (held               ) =>
       markKind(held) ? h.span.class("lf-toc-mark").attr("aria-hidden", "true") : null;
-    const preview = (held               ) => () => {
-      const words = marksWords(held);
-      return words ? { name: words } : null;
-    };
-    const words = marksWords(first);
-    // The toggle carries these marks only while its outline is open (toc.css).
-    function beforeFirst(             ) {
-      const shown = this.checkVisibility() && this.parentElement .hasAttribute("open");
-      return words && shown
-        ? { name: "Before the first section", detail: [words] }
-        : null;
-    }
+    const firstWords = marksWords(first);
+    // The toggle shows these marks, and says them, only while its outline is open
+    // (toc.css).
     const toggleAttributes = {
       "data-lf-gen": "1",
       "data-lf-said": "",
@@ -1265,15 +1264,22 @@ export const Toc = Html.component({
       const base = h.a
         .class("lf-toc-link")
         .attr("href", row.href ?? "#")
-        .attr("aria-current", index === current ? "location" : undefined)
-        .prop("lfPreview", preview(marks[index] ));
-      return (
-        row.href === null
+        .attr("aria-current", index === current ? "location" : undefined);
+      return tooltip(
+        h,
+        (row.href === null
           ? base.on("click", () => TocMessage.SelectedUnided({ index }), {
               preventDefault: "always",
             })
           : base
-      ).children(row.label);
+        ).children(row.label),
+        // What its marks stand for. The row's words already name the place it opens.
+        {
+          key: `row:${row.key}`,
+          side: "inline-end",
+          detail: [marksWords(marks[index] )],
+        },
+      );
     };
     const [start, ...items] = rows;
     return h.nav
@@ -1297,8 +1303,14 @@ export const Toc = Html.component({
             h.summary
               .class("lf-toc-toggle lf-label lf-disclosure-marker")
               .attrs(toggleAttributes)
-              .prop("lfPreview", beforeFirst)
-              .children("On this page", markView(first))
+              .children(
+                "On this page",
+                markView(first),
+                // What stands before the first section, said where the mark stands.
+                firstWords
+                  ? h.span.class("lf-toc-start-says").children(` · ${firstWords}`)
+                  : null,
+              )
               .onMount(
                 FollowPosture().pipe(
                   Mount.map((open         ) => TocMessage.Folded({ open })),

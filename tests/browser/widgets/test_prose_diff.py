@@ -10,9 +10,11 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
+    consume_browser_errors,
     example_media,
     leaf_page,
     open_page,
+    panel_field,
     select_words,
     sending,
     write,
@@ -505,10 +507,9 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ]
 
 
-def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):
-    """A card takes inputs of its own, so a report of the diff's text reaching the
-    card's seat would fail it: the diff draws, names its text, and the card stays
-    whole."""
+def test_a_diff_on_a_card_draws_and_leaves_the_card_whole(browser, serve):
+    """A card takes inputs of its own, and the diff drawn inside it is a data widget of
+    its own: the diff draws its texts, and the card stays whole."""
     url = serve(
         leaf_page(
             "Prose diff on a card",
@@ -528,7 +529,6 @@ def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, se
     page = open_page(browser, url)
     diff = page.locator("#card-diff")
     expect(diff.locator("ins")).to_have_text(["After text."])
-    expect(diff).to_have_attribute("data-lf-source", "card-after")
     expect(page.locator("#review-card")).not_to_have_attribute("data-lf-failed", "")
     expect(page.locator("#review-card .lf-error")).to_have_count(0)
 
@@ -549,11 +549,10 @@ ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
 def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     browser, serve, subtests
 ):
-    """A revision draws each element it knows by identity in the node it had, so the
-    link the reader is on keeps its words, its focus and its place among the links when
-    a paragraph or a copy of its own arrives before it. Where its block changed, the
-    diff can't tell which new element it is, so the focus falls back: a focused link or
-    button never stays focused while it turns into another."""
+    """The link the reader is on keeps its words, its focus and its place among the
+    links when a paragraph or a copy of its own arrives before it, and when the words
+    around it change. Where another link or button stands in its place, the focus falls
+    back to the diff: a focused one never stays focused while it turns into another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -609,16 +608,12 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 2]
 
     with subtests.test("its own paragraph gains words"):
-        # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
-        # place, so the focus falls back to the diff rather than guess which paragraph
-        # it was.
-        focus_through(
+        assert focus_through(
             [ALPHA, BRAVO, CHARLIE],
             "Alpha",
             [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
             lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
-        )
-        expect(diff).to_be_focused()
+        ) == [True, *bravo, 1]
 
     with subtests.test("a copy of its paragraph arrives before it"):
         assert focus_through(
@@ -629,9 +624,8 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 4]
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
-        # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
-        # would be a guess: both draw anew, and the focus falls back rather than
-        # following a link to Charlie.
+        # Charlie's paragraph takes the place Bravo's had, and its link is a new one, so
+        # the focus falls back rather than following a link to Charlie.
         focus_through(
             [ALPHA, BRAVO],
             "Alpha",
@@ -699,3 +693,51 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             [catalog(("charlie", ""), ("bravo", " notes"))],
         )
         expect(diff).to_be_focused()
+
+
+def test_words_typed_in_a_diff_s_form_join_the_draft_where_a_new_text_redraws_it(
+    browser, serve
+):
+    """Words typed in a form a Markdown file's own HTML draws in the diff stay there as
+    the text changes around them, and join the page's own draft, once, when a new text
+    draws their field anew."""
+    url = serve(
+        leaf_page(
+            "Prose diff form",
+            '<lf-prose-diff id="form-diff" before="form-before" after="form-after">'
+            "</lf-prose-diff>",
+        )
+    )
+
+    def write_text(name, text):
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "readme.md", "text": text}
+        )
+
+    def asking(label, words):
+        return (
+            f"{words}\n\n<form><label>{label} "
+            f'<input name="{label}" autocomplete="off"></label></form>\n'
+        )
+
+    write_text("form-before", "Opening words.\n")
+    write_text("form-after", asking("City", "Opening words."))
+    page = open_page(browser, live_url(url))
+    diff = page.locator("#form-diff")
+    draft = panel_field(page)
+    diff.get_by_label("City").click()
+    page.keyboard.type("Paris")
+    write_text("form-after", asking("City", "Closing words."))
+    expect(diff).to_contain_text("Closing")
+    expect(diff.get_by_label("City")).to_have_value("Paris")
+    expect(draft).to_have_js_property("value", "")
+    page.evaluate("document.activeElement.blur()")
+    write_text("form-after", asking("Town", "Closing words."))
+    expect(diff.get_by_label("Town")).to_have_value("")
+    expect(draft).to_have_js_property("value", "City: Paris")
+    write_text("form-after", asking("Town", "Last words."))
+    expect(diff).to_contain_text("Last")
+    expect(draft).to_have_js_property("value", "City: Paris")
+    # The draft holds the words after the field's label, where the words watch doesn't
+    # follow them.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Paris"})

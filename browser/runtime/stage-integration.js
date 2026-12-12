@@ -11,16 +11,10 @@
    the shared marks sheet after renderer-owned sheets without discarding them. */
 import { installStageIntegration } from "./dom/shadow-stage.js";
 import { shadowRules } from "./dom/shadow.js";
-import { chromeSheet, marksSheet } from "./base/stylesheets.js";
+import { marksSheet } from "./base/stylesheets.js";
 import { watchCurrentLocationIn } from "./dom/focus.js";
-import { installLayerStyleIntegration } from "./dom/layer-stack.js";
 import { move } from "./dom/dom-move.js";
 import { watchPassageRoot } from "./readings/passages.js";
-
-installLayerStyleIntegration((root) => {
-  if (!root.adoptedStyleSheets.includes(chromeSheet))
-    root.adoptedStyleSheets = [...root.adoptedStyleSheets, chromeSheet];
-});
 
 const styles = new WeakMap                              ();
 installStageIntegration((root) => {

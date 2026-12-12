@@ -96,11 +96,11 @@ SESSION = Record(
                 "turn_closed": described(
                     "When the turn closed, or null while it is open.", _TIME_OR_NONE
                 ),
-                "working_since": described(
-                    "When the session's current run of work began: the opening of "
-                    "a turn its background work didn't carry it into (`advance_turn`), "
-                    "or null once a turn closed with none running on.",
-                    _TIME_OR_NONE,
+                "began": described(
+                    "When this generation began. A start the session wrote holds "
+                    "only from then on (`activity.start_holds`), so a generation that "
+                    "takes up an ended session's id revives none of its starts.",
+                    TIME,
                 ),
                 "revision": described(
                     "Incremented by every write (`write_session`).",
@@ -144,7 +144,7 @@ SESSION = Record(
             },
         ),
     ),
-    since=66,
+    since=67,
 )
 
 
@@ -430,7 +430,7 @@ def new_session(session_id: str, lifetime: dict) -> dict:
         "turn": None,
         "turn_opened": None,
         "turn_closed": None,
-        "working_since": None,
+        "began": now_iso(),
         "revision": 0,
         "provider": False,
         "lifetime": lifetime,
@@ -454,9 +454,7 @@ def ensure_session(session_id: str, lifetime: dict) -> dict:
         if lifetime.get("chat") and record and "transcript_path" in record:
             next_record["transcript_path"] = record["transcript_path"]
         opened = now_iso()
-        next_record.update(
-            turn=secrets.token_hex(8), turn_opened=opened, working_since=opened
-        )
+        next_record.update(turn=secrets.token_hex(8), turn_opened=opened)
         return write_session(next_record)
 
 
@@ -472,7 +470,6 @@ def advance_turn(
     *,
     running: bool,
     observed_at: str | None = None,
-    background: bool = False,
 ) -> dict | None:
     """Publish a turn observation under the caller's session lock, or return None
     where the record refuses it.
@@ -482,13 +479,7 @@ def advance_turn(
     open turn and mint a new identity after its ending. Callback callers validate the
     existing identity before calling this; prompts and guarded provider starts
     introduce a known replacement. A provider transcript observation supplies
-    its own timestamp so reading old evidence does not renew its lifetime.
-
-    `working_since` dates the session's run of work. A close ends the run unless the
-    harness said, as the turn ended, that a background agent or command of the
-    session's runs on past it (`background`, `Harness.background_runs`), and an
-    opening carries it on only past such a close: a turn that ended unseen, as
-    Escape ends one, or a new generation, starts a run of its own."""
+    its own timestamp so reading old evidence does not renew its lifetime."""
     at = observed_at or now_iso()
     record = session_record(session_id)
     if record is None:
@@ -503,20 +494,17 @@ def advance_turn(
             turn_id = record["turn"] if turn_open(record) else secrets.token_hex(8)
         if turn_id == record["turn"]:
             return record
-        carried = record["working_since"] if turn_closed(record) else None
         record = {
             **record,
             "turn": turn_id,
             "turn_opened": at,
             "turn_closed": None,
-            "working_since": carried or at,
             "provider": provider,
         }
     else:
         if turn_id is not None and turn_id != record["turn"]:
             return None
-        working_since = record["working_since"] if background else None
-        record = {**record, "turn_closed": at, "working_since": working_since}
+        record = {**record, "turn_closed": at}
     return write_session(record)
 
 
@@ -574,10 +562,8 @@ def close_session_turn(
     *,
     expected: dict | None | object = ...,
     ended_at: float | None = None,
-    background: bool = False,
 ) -> bool:
-    """Close the session's turn; `background` says whether the harness saw the
-    session's background work run on past it (`advance_turn`). `ended_at` is when
+    """Close the session's turn. `ended_at` is when
     the harness saw the turn end, in POSIX seconds, for a close that reaches here
     later: a turn a prompt opened or renewed since then is a newer one, which an
     unnamed close must not end, and a turn already closed keeps the close it has."""
@@ -599,10 +585,7 @@ def close_session_turn(
             )
         ):
             return False
-        return (
-            advance_turn(session_id, turn_id, running=False, background=background)
-            is not None
-        )
+        return advance_turn(session_id, turn_id, running=False) is not None
 
 
 def acting_turn(session: str | None) -> str | None:
@@ -699,8 +682,7 @@ def end_harness_instance(session_id: str) -> None:
     opens the session. Each lifetime but a pid names
     such an owner, so its claims keep their generation while that owner lives
     (`service.session_lives`); the instance's end closes only turn and hook
-    observations, and ends the session's run of work (`working_since`), since the
-    background work a turn's close carried ran in the instance.
+    observations.
     """
     if not session_id or not _session_paths(session_id):
         return
@@ -709,8 +691,6 @@ def end_harness_instance(session_id: str) -> None:
         if record and record["lifetime"] and "pid" not in record["lifetime"]:
             if not turn_closed(record):
                 advance_turn(session_id, record["turn"], running=False)
-            elif record["working_since"] is not None:
-                write_session({**record, "working_since": None})
             _retire_runtime_locked(session_id)
             return
         _end_session(session_id)

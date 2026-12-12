@@ -14,7 +14,6 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
-from xml.etree import ElementTree
 
 import pytest
 from click.testing import CliRunner
@@ -68,7 +67,6 @@ from leaf.base import state as cleanup_model
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
-from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import hooks as hooks_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
@@ -76,11 +74,8 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
 
-def _pointer_element(prompt: str) -> ElementTree.Element:
-    """Parse the `<leaf-delivery .../>` element from a `pointer_context` message."""
-    opening, sep, fenced = prompt.partition("\n\n")
-    assert sep and opening.startswith("Leaf has "), prompt
-    return ElementTree.fromstring(fenced.splitlines()[1])
+def _queued_payload(prompt: str) -> dict:
+    return delivery_model.read_delivery(prompt.removeprefix("leaf delivery read "))
 
 
 def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
@@ -180,14 +175,15 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             for line in log.read_text().splitlines()
             if "--thread" in line
         )
-        pointer = _pointer_element(
-            queued_pointer[queued_pointer.index("--message") + 1]
-        )
+        prompt = queued_pointer[queued_pointer.index("--message") + 1]
         with pytest.MonkeyPatch.context() as within_task:
             for name in CLAUDE_IDENTITY:
                 within_task.delenv(name, raising=False)
             within_task.setenv("CODEX_THREAD_ID", "codex-thread")
-            delivery_ack_model.cmd_delivery_ack(pointer.attrib["id"])
+            executable, *args = shlex.split(prompt)
+            assert executable == "leaf"
+            read = CliRunner().invoke(cli_model.cli, args)
+            assert read.exit_code == 0, read.output
         capsys.readouterr()
         assert [(item["state"], item["seen"]) for item in owed_answers(page)] == [
             ("waiting", True)
@@ -239,16 +235,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         assert len(prompts) == len(unique_prompts) + 1
         payloads = []
         for prompt in unique_prompts:
-            delivery = _pointer_element(prompt)
-            assert delivery.tag == "leaf-delivery"
-            assert delivery.attrib["operation"] == "delivery read"
-            assert set(delivery.attrib) == {"operation", "id"}
-            payload_path = delivery_model.DELIVERY.file(
-                delivery_model.delivery_path(delivery.attrib["id"])
-            )
-            assert payload_path.exists()
-            payload = files_model.read_json(payload_path)
-            assert prompt == delivery_model.pointer_context(payload)
+            payload = _queued_payload(prompt)
             assert payload["format"] == delivery_model.DELIVERY.format
             assert all(
                 set(batch)
@@ -258,7 +245,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             queue_history = codex_model.RECORD.file(
                 codex_state_model.delivery_dir("codex-thread")
                 / "history"
-                / f"{delivery.attrib['id']}.json"
+                / f"{payload['id']}.json"
             )
             # The page cursor is durable before the adapter records that receipt and
             # archives its queue. Wait for that second boundary instead of treating the
@@ -273,7 +260,6 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             assert queue["state"] == "queued"
             assert queue["pending"] == []
             payloads.append(payload)
-            assert len(prompt.encode()) < 1024
         assert [
             event["id"]
             for payload in payloads
@@ -934,12 +920,7 @@ start_server(live, harness=session_harness())
         [queued] = [call for call in calls if "--thread" in call]
         assert queued[queued.index("--thread") + 1] == "codex-thread"
         prompt = queued[queued.index("--message") + 1]
-        delivery = _pointer_element(prompt)
-        payload = files_model.read_json(
-            delivery_model.DELIVERY.file(
-                delivery_model.delivery_path(delivery.attrib["id"])
-            )
-        )
+        payload = _queued_payload(prompt)
         [delivered_comment] = payload["batches"][0]["events"]
         assert (delivered_comment["id"], delivered_comment["text"]) == (
             comment["id"],
@@ -1219,12 +1200,13 @@ from pathlib import Path
 from leaf.base.leases import wait_is_live, adapter_is_live
 from leaf.pages.hosting import handoff_page
 page = Path(sys.argv[1])
+stated_timeout = float(sys.argv[2])
 claim_page(page)
 handoff_page(page)
 watch = subprocess.Popen([sys.executable, "-m", "leaf", "wait", str(page)],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 try:
-    deadline = time.monotonic() + 30
+    deadline = time.monotonic() + stated_timeout
     while not wait_is_live(page, "codex-thread"):
         assert watch.poll() is None, watch.communicate()
         assert time.monotonic() < deadline, "the direct wait never took its lease"
@@ -1245,12 +1227,12 @@ try:
 finally:
     from leaf.base.claims import claim_path, remove_claim
     remove_claim(claim_path(page))
-    output, errors = watch.communicate(timeout=30)
+    output, errors = watch.communicate(timeout=stated_timeout)
     assert watch.returncode == 2, (output, errors)
 """
     )
     task = under_codex(
-        shlex.join([sys.executable, "-c", program, str(page)]),
+        shlex.join([sys.executable, "-c", program, str(page), str(STATED_TIMEOUT)]),
         codex_env
         | codex_queue
         | {"CODEX_THREAD_ID": "codex-thread", "PREVIEW_QUEUE_AVAILABLE": "False"},
@@ -1383,6 +1365,7 @@ from leaf_dev.commands.preview import PreviewService
 
 page, ready, done = map(Path, sys.argv[1:4])
 handoff = sys.argv[4]
+stated_timeout = float(sys.argv[5])
 preview = PreviewService(page, True)
 foreground = None
 try:
@@ -1411,7 +1394,7 @@ try:
         line = foreground.stdout.readline()
         announced = json.loads(line) if line else {}
         if "url" not in announced:
-            output, errors = foreground.communicate(timeout=30)
+            output, errors = foreground.communicate(timeout=stated_timeout)
             sys.exit(line + output + errors)
         started = (announced["url"], "")
     write_json(ready, started)
@@ -1423,7 +1406,7 @@ finally:
     else:
         cmd_stop(page)
     if foreground is not None:
-        foreground.communicate(timeout=30)
+        foreground.communicate(timeout=stated_timeout)
     if ready.exists():
         end_session(session_harness().session)
 """
@@ -1447,6 +1430,7 @@ finally:
                 str(ready),
                 str(done),
                 handoff,
+                str(STATED_TIMEOUT),
             ]
         ),
         delivery_env,

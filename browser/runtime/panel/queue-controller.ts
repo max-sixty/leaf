@@ -32,7 +32,8 @@ import {
 import { threadStateAtom } from "../records/thread/state.js";
 import { todoWord, workflowStep } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
-import { clockTime, shortAgo } from "../state/presence.js";
+import { shortAgo } from "../state/presence.js";
+import { clockTime } from "../lib/clock-time.js";
 import { planAtom, queuesAtom, type Queues } from "../state/queue-api.js";
 import {
   carriesObligation,

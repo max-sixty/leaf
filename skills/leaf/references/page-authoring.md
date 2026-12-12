@@ -8,8 +8,9 @@ page; whether it is good is your judgment on looking at it. Some things to weigh
 
 - Your skills for visual design, charts and writing apply here as they would to the same
   page in plain HTML.
-- Themes, Layouts and widgets are defaults. One saves you work where it suits the design,
-  and your own HTML and CSS are better where it doesn't.
+- Leaf's widgets, Layouts and themes, and any the user installed, are worth looking
+  through before you build a part yourself (`leaf package list`). Where none fits the
+  design, your own HTML and CSS are better than one bent to it.
 - A screenshot, an earlier version or an example shows what the page has to hold. Its
   arrangement and style may be what the user wants improved, so keep them where you would
   choose them again or the user asks for them.
@@ -38,9 +39,9 @@ reader to picture or piece it together:
 - **Wording being judged** (code, commands, messages): show the text itself. When the
   point is what code does, show its effect beside the code.
 
-Where the page's vocabulary ("Read the registry") or another package (`leaf package list`)
-has a widget for the form, it saves you drawing one, and the user can comment on its parts.
-Draw your own where the design needs something the widget can't show.
+The page's vocabulary ("Read the registry") and other packages have widgets for many of
+these forms, and the user can comment on the parts a widget draws. Draw your own where the
+design needs something the widget can't show.
 
 Add a drawing or chart only when geometry makes a relationship or pattern clearer than
 words or a table: grouped boxes with no spatial meaning show less than a grouped table,

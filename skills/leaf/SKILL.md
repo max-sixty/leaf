@@ -18,22 +18,31 @@ $ARGUMENTS
 
 ### A good web page
 
-Make the page as good as the best you could make for this user in plain HTML. Its design
-is yours, and it follows from what the user came to see, decide or do
-(`references/page-authoring.md`, "Design").
+Make the best web page you can for this user. Its design is yours, and it follows from
+what the user came to see, decide or do (`references/page-authoring.md`, "Design").
 
-### What Leaf adds
+### What Leaf gives you
 
-Leaf joins the page to your conversation. The user can comment on any passage, make
-choices that are recorded, and watch your revisions arrive while they read. Everything
-else is an ordinary web page: HTML, CSS and SVG work as you write them, and a part that a
-script draws, such as a log with filters, can be a plain custom element
-(`references/page-behavior.md`, "A page script").
+Leaf is a platform with several levels, and one page can draw on all of them:
 
-So judge each Leaf widget by what it gives the user: it records their answer, follows live
-data, or already draws the form you want. Writing a new one means learning Leaf's
-component framework, which is worth it for a part that has to record an answer or follow
-live data when no existing widget does.
+- **The core** is on every page: comments on any passage, revisions that arrive while the
+  user reads, their On Me list, and a record of it all.
+- **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
+  are on every page, and diffs, diagrams, live readings and playgrounds come with a package
+  you select. A widget brings what is slow to build well by hand: the user's answer is
+  recorded, a chart's points and a patch's lines take comments, and the keyboard works.
+- **The user's own packages** add more of both. One they installed shows how they want their
+  pages to look and work, so it comes before a bundled one that does the same job.
+- **A widget you write for one page** can record an answer or follow live data as a bundled
+  one does. It is a component in Leaf's framework, which takes time to learn. Make it a
+  package if later pages would use it.
+- **HTML, CSS and JavaScript** work as they do on any web page, and carry the content, the
+  arrangement and whatever is particular to this page (`references/page-behavior.md`, "A
+  page script").
+
+Choose the level for each part by what it gives the user and what it takes to build. Look
+first for a widget that does the job. Where none fits the design, your own HTML is better
+than a widget bent to it.
 
 ### A conversation the user can rely on
 
@@ -41,9 +50,9 @@ Give the user's questions and changes of direction priority, and keep the page c
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
 The user looks to their On Me list for what needs them, so everything waiting on them is
-an obligation there, including each decision you leave to them that your next step
-doesn't depend on. Register it before a page heading, a chat open item or a
-`needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
+an obligation there, whether or not your next step depends on it. A widget that asks puts
+itself on the list, and you register anything else before a page heading, a chat open item
+or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
 
 ## Author the page
 

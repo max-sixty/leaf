@@ -286,6 +286,7 @@ change no module in common.
    commands are state, each dialog hears that move itself (`records/dialog-opening.ts`).
    _Guides:_ `05_state/10_who-owns-the-state.ts`, `05_state/30_popups-and-modals.ts`,
    `07_browser/20_document-events.ts`.
+
 3. **Previews.** The Page Map and the media viewer are done: the root draws each, one
    dialog per opening (`panel/page-map-dialog.ts` and `records/media.ts`, and
    `records/dialog-opening.ts` for what the dialogs share). Previews remain

@@ -2,7 +2,7 @@
    observing focus moves across open shadow roots (`watchCurrentLocationIn`,
    `onCurrentLocation`, `focused`, `currentLocationIn`), lending temporary tab stops
    (`claimReachStop`, `releaseReachStop`) and a press's scroll box (`pressedScroller`),
-   holding label presses (`recoveredLabelFocus`),
+   holding label presses,
    deferring tab-panel presses, tracking press-led modality (`pressLed`, `inputInFrame`),
    and tracking recent place input (`declareFocusPlace`, `recentPlaceInput`).
 
@@ -1001,11 +1001,7 @@ startPressTracking({
 addEventListener("click", landLabelPress, { capture: true, passive: true });
 
 // A key ends a label press, since it changes the input the user works with: they go back
-// on the element the press held them on, before the key's dispatch and default run,
-// and the key's own route reads that element as its target (`recoveredLabelFocus`).
-const recoveredLabelKeys = new WeakMap<KeyboardEvent, Element>();
-export const recoveredLabelFocus = (event: KeyboardEvent) =>
-  recoveredLabelKeys.get(event) ?? null;
+// on the element the press held them on, before the key is heard and its default runs.
 addEventListener(
   "keydown",
   (event) => {
@@ -1024,7 +1020,6 @@ addEventListener(
     const returning = at !== held && held.isConnected;
     if (returning) focusDestination(held, "return");
     if (finishLabelPress()) locationMoved();
-    if (returning && deepFocus() === held) recoveredLabelKeys.set(event, held);
   },
   true,
 );

@@ -224,7 +224,7 @@ export function iconElement(icon: string, className: string = "lf-margin-entry-i
 // Discard throws an editor's unsaved words away, so it wears Undo's U-turn rather than
 // Close's ✕, which keeps them: closing a card leaves an open rewrite's words in its
 // draft, and a draft's other ways out save.
-export const ACTIONS: Record<string, { name: string; icon: string }> = {
+const ACTIONS: Record<string, { name: string; icon: string }> = {
   accept: { name: "Accept", icon: "check" },
   add: { name: "Add", icon: "add" },
   arrange: { name: "Arrange", icon: "arrange" },

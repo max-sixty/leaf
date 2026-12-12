@@ -1402,9 +1402,8 @@ before 163 (`drawsHiddenTopLayer` in `packages/default/widgets/lf-gloss.ts`), fr
 IntersectionObserver of the phrase. The card changes when the observer next reports:
 in a Firefox 159 scroll, it hid one frame after the phrase left and showed one frame
 after the phrase returned. The observer misses a phrase that a `position: fixed`
-scrolling box hides, so there the card stays drawn beside the box. The playground's
-detail card and a side list's drawer declare fallbacks too, so they likely stay pinned
-in those releases (not checked). `test_an_open_card_leaves_the_window_with_its_phrase`
+scrolling box hides, so there the card stays drawn beside the box. A side list's drawer
+declares fallbacks too, so it likely stays pinned in those releases (not checked). `test_an_open_card_leaves_the_window_with_its_phrase`
 fails in Firefox 159 without the correction. Once release Firefox and Playwright's
 Firefox are both 163 or later, delete `drawsHiddenTopLayer`, its observer and the
 `data-lf-away` rule in `gloss.css`, and check that the test still passes.

@@ -12,9 +12,8 @@
  *   and page submit/reset buttons directly from `props.children` (`SourceNode[]`) and
  *   `props.attrs` — zero `inputs(element)`.
  * - Draws every region with `drawSource(h, ...)` inside `[data-lf-authored]` containers
- *   (including `<lf-playground-preset>` buttons, `<label>`/`<legend>` detail popover rows,
- *   and `<lf-playground-output>` — authored or synthesized in the instruction popover when
- *   only `instruction` is provided).
+ *   (including `<lf-playground-preset>` buttons and `<lf-playground-output>` — authored
+ *   or synthesized in the instruction popover when only `instruction` is provided).
  * - Exposes `{ values, instruction }` to descendant widgets through `PlaygroundShare`
  *   (`shares` with `receives: ["SetValues", "SetInstruction"]` and
  *   `collects` for declarative slice registration, with optional `editor` id per slice).
@@ -381,14 +380,12 @@ const isSourceExhibit = (node: SourceElement): boolean =>
   Object.hasOwn(node.marks ?? {}, "data-lf-exhibit") ||
   Object.hasOwn(node.attrs, "data-lf-exhibit");
 
-const isDetailStop = (node: SourceElement): boolean =>
+const isOwnedStop = (node: SourceElement): boolean =>
+  node.tag === "form" ||
   node.tag === "lf-playground" ||
   node.tag === "template" ||
   Boolean(node.opaque) ||
   isSourceExhibit(node);
-
-const isOwnedStop = (node: SourceElement): boolean =>
-  node.tag === "form" || isDetailStop(node);
 
 type ParsedPreset = Readonly<{
   node: SourceElement;
@@ -1141,7 +1138,6 @@ function candidate(target: Element, host: HTMLElement, fields: readonly Field[])
   let match: { box: Element; radio: HTMLInputElement } | null = null;
   for (let at: Element | null = target; at && at !== host; at = at.parentElement) {
     if (at.localName === "label") return null;
-    if (at.matches(".lf-playground-detail-trigger, .lf-playground-detail")) return null;
     if (at.matches("fieldset, aside, .lf-playground-stage, .lf-playground-split"))
       break;
     if (match) {
@@ -1152,11 +1148,9 @@ function candidate(target: Element, host: HTMLElement, fields: readonly Field[])
         if (isGenerated(host, radio) || !member(radio)) continue;
         if (++count > 1) return match;
       }
-      if (!at.matches(".lf-playground-detail-row"))
-        match = { box: at, radio: match.radio };
+      match = { box: at, radio: match.radio };
       continue;
     }
-    if (at.matches(".lf-playground-detail-row")) continue;
     const boundary = at.closest("fieldset, aside");
     const found = new Map<string, HTMLInputElement | null>();
     for (const radio of at.querySelectorAll<HTMLInputElement>(
@@ -1474,296 +1468,7 @@ const Popover = Mount.make(
     }),
 );
 
-// Wire hover preview, click-to-pin, close button, and toggle reset on declaratively
-// rendered `[data-lf-detail-card]` popovers without reparenting any DOM nodes.
-const Details = Mount.make(
-  "PlaygroundDetails",
-  { args: { detailIds: Schema.Array(Schema.String) } },
-  (node: HTMLElement, _args, changes) =>
-    Effect.gen(function* () {
-      const host = playgroundOf(node);
-      type Item = {
-        card: HTMLElement;
-        trigger: HTMLButtonElement;
-      };
-      let pinned: Item | null = null;
-      const wired = new Map<HTMLElement, () => void>();
-
-      const clearPinned = (item: Item) => {
-        keeps(item.card, "data-lf-pinned", null);
-        keeps(item.trigger, "aria-expanded", false);
-        if (pinned === item) pinned = null;
-      };
-
-      const unpin = (item: Item) => {
-        const returnFocus =
-          pinned === item &&
-          document.activeElement instanceof Node &&
-          item.card.contains(document.activeElement);
-        clearPinned(item);
-        if (item.card.matches(":popover-open")) item.card.hidePopover();
-        if (returnFocus) focusDestination(item.trigger, "return");
-      };
-
-      const pin = (item: Item) => {
-        if (pinned && pinned !== item) unpin(pinned);
-        pinned = item;
-        keeps(item.card, "data-lf-pinned", "true");
-        keeps(item.trigger, "aria-expanded", true);
-        if (!item.card.matches(":popover-open"))
-          item.card.showPopover({ source: item.trigger });
-      };
-
-      const wireCard = (card: HTMLElement) => {
-        if (wired.has(card)) return;
-        const container = card.parentElement;
-        if (!container) return;
-        const trigger = container.querySelector<HTMLButtonElement>(
-          ":scope > .lf-playground-detail-trigger",
-        );
-        const closeBtn = card.querySelector<HTMLButtonElement>(
-          ":scope > .lf-playground-detail-head > .lf-playground-detail-close",
-        );
-        if (!trigger) return;
-        const item: Item = { card, trigger };
-
-        const controller = new AbortController();
-        const { signal } = controller;
-        closeBtn?.addEventListener("click", () => unpin(item), { signal });
-        card.addEventListener(
-          "toggle",
-          () => {
-            if (!card.matches(":popover-open") && pinned === item) clearPinned(item);
-          },
-          { signal },
-        );
-        let pinnedOnPointerDown = false;
-        trigger.addEventListener(
-          "pointerdown",
-          (event) => {
-            if (!event.isPrimary || event.button !== 0) return;
-            pinnedOnPointerDown = pinned === item && card.matches(":popover-open");
-          },
-          { signal },
-        );
-        trigger.addEventListener(
-          "click",
-          (event) => {
-            event.stopPropagation();
-            const alreadyPinned =
-              event.detail > 0
-                ? pinnedOnPointerDown
-                : pinned === item && card.matches(":popover-open");
-            pinnedOnPointerDown = false;
-            if (alreadyPinned) unpin(item);
-            else pin(item);
-          },
-          { signal },
-        );
-
-        wired.set(card, () => {
-          controller.abort();
-          if (card.matches(":popover-open")) card.hidePopover();
-          keeps(card, "data-lf-pinned", null);
-        });
-      };
-
-      const syncCards = () => {
-        const current = new Set(
-          [...host.querySelectorAll<HTMLElement>("[data-lf-detail-card]")].filter(
-            (el) => belongsTo(host, el),
-          ),
-        );
-        for (const [card, stop] of wired) {
-          if (!current.has(card)) {
-            stop();
-            wired.delete(card);
-          }
-        }
-        for (const card of current) wireCard(card);
-      };
-
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          for (const stop of wired.values()) stop();
-          wired.clear();
-        }),
-      );
-      yield* Stream.runForEach(changes, () => Effect.sync(syncCards));
-      return Component.noop;
-    }),
-);
-
-// ---------- declarative drawing of authored regions & detail popovers ----------
-
-function sourceDetailTitle(node: SourceElement): string {
-  const parts: string[] = [];
-  for (const child of node.children) {
-    if (typeof child === "string") {
-      const trimmed = child.trim();
-      if (trimmed) parts.push(trimmed);
-      continue;
-    }
-    if (child.tag === "select" || Object.hasOwn(child.attrs, "popover")) continue;
-    const text = sourceText(child).trim();
-    if (text) parts.push(text);
-  }
-  return parts.join(" ").replace(/\s+/g, " ").trim();
-}
-
-type DrawContext = {
-  readonly playgroundId: string;
-  detailIndex: number;
-  readonly detailIds: string[];
-};
-
-const drawDetailCard = (
-  h: Html.H<Msg>,
-  card: SourceElement,
-  cardId: string,
-  title: string,
-) => {
-  const classes = [
-    ...(card.attrs.class ? card.attrs.class.split(/\s+/).filter(Boolean) : []),
-    "lf-playground-detail",
-    "lf-popover",
-  ];
-  const uniqueClasses = [...new Set(classes)].join(" ");
-  const hasLabel =
-    Object.hasOwn(card.attrs, "aria-labelledby") ||
-    Object.hasOwn(card.attrs, "aria-label");
-  const head = h.div
-    .key("detail-head")
-    .class("lf-playground-detail-head")
-    .attr("data-lf-gen", "1")
-    .children(
-      title
-        ? h.div
-            .class("lf-playground-detail-title")
-            .attr("id", `${cardId}-title`)
-            .children(title)
-        : null,
-      actionPress(h, "symbol", "lf-playground-detail-close", undefined, {
-        key: `close:${cardId}`,
-        action: "close",
-      }),
-    );
-  return drawSource(h, card, {
-    attrs: {
-      id: cardId,
-      role: card.attrs.role ?? "dialog",
-      class: uniqueClasses,
-      "data-lf-detail-card": "",
-      ...(!hasLabel && title ? { "aria-labelledby": `${cardId}-title` } : {}),
-    },
-    children: [
-      head,
-      h.div
-        .key("detail-body")
-        .attr("data-lf-authored", "")
-        .children(drawSource(h, card.children) as never),
-    ],
-  });
-};
-
-// The press that pins a control's card open, whose tooltip says the card's words.
-const drawDetailTrigger = (
-  h: Html.H<Msg>,
-  card: SourceElement,
-  cardId: string,
-  title: string,
-) =>
-  actionPress(
-    h,
-    "symbol",
-    "lf-playground-detail-trigger",
-    title ? `Details: ${title}` : "Details",
-    {
-      action: "details",
-      key: `trigger:${cardId}`,
-      // The control it explains reads it too.
-      forParent: true,
-      name: title || "Details",
-      detail: [sourceText(card).replace(/\s+/g, " ").trim()],
-    },
-    (press) =>
-      press.attrs({
-        "data-lf-disc": "",
-        "aria-controls": cardId,
-        "aria-expanded": "false",
-      }),
-  );
-
-function drawPlaygroundNode(
-  h: Html.H<Msg>,
-  node: SourceNode,
-  ctx: DrawContext,
-): unknown {
-  if (typeof node === "string") return node;
-  if (isDetailStop(node)) return drawSource(h, node);
-  if (node.tag === "label" || node.tag === "legend") {
-    const card = node.children.find(
-      (child): child is SourceElement =>
-        typeof child !== "string" &&
-        Object.hasOwn(child.attrs, "popover") &&
-        !Object.hasOwn(child.attrs, "data-lf-gen"),
-    );
-    if (card) {
-      const index = ++ctx.detailIndex;
-      const cardId = card.attrs.id || `${ctx.playgroundId}-detail-${index}`;
-      ctx.detailIds.push(cardId);
-      const title = sourceDetailTitle(node);
-      const trigger = drawDetailTrigger(h, card, cardId, title);
-      const renderedCard = drawDetailCard(h, card, cardId, title);
-      const rest = node.children
-        .filter((child) => child !== card)
-        .map((child) => drawPlaygroundNode(h, child, ctx));
-      // `<button>` and `<div popover>` cannot stand inside `<label>`: HTML forbids a
-      // second labelable descendant, browsers fold trigger/popover text into the input's
-      // accessible name, and clicks inside the popover activate `<label>` even with
-      // `stopPropagation()`. Wrapping keeps `ⓘ` flush beside `<label>` across grid/flex
-      // parents (`<fieldset>`, `<aside>`, candidate cards).
-      if (node.tag === "label") {
-        return h.div
-          .key(`detail-row:${node.key}`)
-          .class("lf-playground-detail-row")
-          .children(drawSource(h, node, { children: rest }), trigger, renderedCard);
-      }
-      return drawSource(h, node, {
-        children: [...rest, trigger, renderedCard],
-      });
-    }
-  }
-  if (node.markup !== undefined || !node.children.length) return drawSource(h, node);
-  // Only transform subtrees that actually contain a `<label>` or `<legend>` with a
-  // `[popover]` child; leave every other subtree untouched so `Seat` widgets keep
-  // their canonical `SourceElement` children.
-  if (!hasDetailPopover(node)) return drawSource(h, node);
-  return drawSource(h, node, {
-    children: node.children.map((child) => drawPlaygroundNode(h, child, ctx)),
-  });
-}
-
-function hasDetailPopover(node: SourceElement): boolean {
-  if (isDetailStop(node)) return false;
-  for (const child of node.children) {
-    if (typeof child === "string") continue;
-    if (
-      (node.tag === "label" || node.tag === "legend") &&
-      Object.hasOwn(child.attrs, "popover") &&
-      !Object.hasOwn(child.attrs, "data-lf-gen")
-    )
-      return true;
-    if (hasDetailPopover(child)) return true;
-  }
-  return false;
-}
-
-const drawPlaygroundNodes = (
-  h: Html.H<Msg>,
-  nodes: readonly SourceNode[],
-  ctx: DrawContext,
-): never => nodes.map((node) => drawPlaygroundNode(h, node, ctx)) as never;
+// ---------- declarative drawing of presets and output ----------
 
 const drawPreset = (
   h: Html.H<Msg>,
@@ -2088,7 +1793,6 @@ export const Playground = Html.component({
       );
     }
 
-    const ctx: DrawContext = { playgroundId: id, detailIndex: 0, detailIds: [] };
     const railAsideItems = toolbar ? asides : [...lenses, ...asides];
     const presetsLabelId = `${id}-presets-label`;
     // With no asides, the presets scroll the controls' region.
@@ -2142,7 +1846,7 @@ export const Playground = Html.component({
               .class("lf-playground-asides")
               .attr("data-lf-authored", "")
               .pipe(asReadingRegion({ name: "controls" }))
-              .children(drawPlaygroundNodes(h, railAsideItems, ctx))
+              .children(drawSource(h, railAsideItems))
           : null,
       );
     const controlsPane = toolbar ? controlsRegion : controlsRegion.onMount(Controls());
@@ -2274,7 +1978,7 @@ export const Playground = Html.component({
           : { ...reset, message: Message.Reset() },
     ];
 
-    const stageContent = drawPlaygroundNodes(h, stage, ctx);
+    const stageContent = drawSource(h, stage);
     // The stage's own mount shows the preview, and a toolbar's rail's measures the
     // controls, so each scrolls its reading region from a part's layer beside that
     // mount.
@@ -2309,8 +2013,7 @@ export const Playground = Html.component({
     const railHasControls =
       railAsideItems.length > 0 || (toolbar && presets.length > 0);
     const hasChoiceHead = railHasControls || !pageSubmit;
-    const lensContent =
-      toolbar && lenses.length ? drawPlaygroundNodes(h, lenses, ctx) : null;
+    const lensContent = toolbar && lenses.length ? drawSource(h, lenses) : null;
     const railBase = toolbar
       ? lenses.length > 0 || hasChoiceHead
         ? h.div
@@ -2354,7 +2057,6 @@ export const Playground = Html.component({
       return toolbar ? scrolled.onMount(Controls()) : scrolled;
     };
 
-    const detailIds = [...ctx.detailIds];
     return wrapPlaygroundScope(
       h,
       model.values,
@@ -2381,7 +2083,6 @@ export const Playground = Html.component({
               .class("lf-playground-form")
               .attr("hidden", "")
               .on("submit", () => undefined, { preventDefault: "always" }),
-            h.span.attr("hidden", "").onMount(Details({ detailIds })),
             toolbar
               ? rail(regions)
               : !railAsideItems.length && presets.length

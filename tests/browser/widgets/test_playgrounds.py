@@ -2148,16 +2148,18 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
 
 
 @pytest.mark.watch_shifts
-def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_details(
+def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains_names(
     browser, serve
 ):
     """With `controls="toolbar"`, a direct `<form method="dialog">` lifts into a
     detached Preview lens (stacked labels over borderless underline tabs, bottom-aligned
     across controls) above one unified Choice frame that fuses stacked `<aside>` options
     plus a pinned right actions column directly onto the stage below, stays sticky on
-    scroll, keeps local controls out of submitted values and Reset, keeps `<select>`
-    width-stable, and opens `[popover]` detail cards below their whole fieldset in normal
-    casing while leaving candidate-body selection working."""
+    scroll, keeps local controls out of submitted values and Reset, and keeps `<select>`
+    width-stable. A name written as an `lf-gloss` pins its card below the name, in normal
+    casing inside an uppercase legend; in a candidate's
+    label it pins the card and leaves the candidate unpicked, and the candidate's body
+    still picks it."""
     source = leaf_page(
         "Toolbar playground",
         """<lf-group id="tb-ask" label="Which thin-layout design should tabs use?">
@@ -2173,29 +2175,21 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
       <button type="button" id="tb-width-narrow" aria-pressed="true">588</button>
       <button type="button" id="tb-width-wide" aria-pressed="false">900</button>
       <fieldset id="tb-case">
-        <legend>
-          Case
-          <div popover><p>Which length fixture drives the preview.</p></div>
-        </legend>
+        <legend><lf-gloss>Case<span popover>Which length fixture drives the preview.</span></lf-gloss></legend>
         <label id="tb-case-short"><input type="radio" name="local-case" value="short" /> Short</label>
         <label id="tb-case-long"><input type="radio" name="local-case" value="long" checked /> Long</label>
       </fieldset>
     </form>
     <aside>
       <fieldset id="tb-cutoff">
-        <legend>
-          Thin cutoff
-          <div popover><p>Width below which the side rail collapses.</p></div>
-        </legend>
+        <legend><lf-gloss>Thin cutoff<span popover>Width below which the side rail collapses.</span></lf-gloss></legend>
         <label id="tb-cutoff-42"><input type="radio" name="cutoff" value="42rem" /> 42rem</label>
         <label id="tb-cutoff-45"><input type="radio" name="cutoff" value="45rem" checked /> 45rem</label>
       </fieldset>
     </aside>
     <div id="tb-candidates" style="display:grid;gap:12px">
       <article id="tb-cand-a" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
-        <label id="tb-pick-a"><input type="radio" name="design" value="a" checked /> Candidate A
-          <div popover><p>Top strip below cutoff.</p></div>
-        </label>
+        <label id="tb-pick-a"><input type="radio" name="design" value="a" checked /> <lf-gloss>Candidate A<span popover>Top strip below cutoff.</span></lf-gloss></label>
         <p id="tb-cand-a-body">Candidate A preview body</p>
       </article>
       <article id="tb-cand-b" style="height:600px;border:1px solid var(--lf-rule);padding:12px">
@@ -2334,34 +2328,33 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_shows_de
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")
 
-    # Detail popovers mount in lens, Choice options, and stage; toolbar legend cards open
-    # below their whole fieldset (clearing their choices) in normal text casing, while
-    # clicking Candidate A's body still selects it despite its detail popover.
-    expect(playground.locator(".lf-playground-detail-trigger")).to_have_count(3)
+    # A candidate's body picks it; its explained name pins its card and picks nothing.
+    open_card = playground.locator(".lf-gloss-popover:popover-open")
     page.locator("#tb-cand-b-body").click()
     expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
+    page.locator("#tb-pick-a lf-gloss").click()
+    expect(open_card).to_have_text("Top strip below cutoff.")
+    expect(page.locator('#tb-pick-b input[type="radio"]')).to_be_checked()
+    page.keyboard.press("Escape")
     page.locator("#tb-cand-a-body").click()
     expect(page.locator('#tb-pick-a input[type="radio"]')).to_be_checked()
 
-    cutoff_trigger = playground.get_by_role("button", name="Details: Thin cutoff")
-    cutoff_trigger.click()
-    open_card = playground.locator(".lf-playground-detail:popover-open")
-    expect(open_card).to_have_count(1)
-    card_box = open_card.bounding_box()
-    assert card_box["y"] >= cutoff_box["y"] + cutoff_box["height"] - 1
-    page.keyboard.press("Escape")
-    expect(open_card).to_have_count(0)
-
-    case_box = playground.locator("#tb-case").bounding_box()
-    playground.get_by_role("button", name="Details: Case").click()
-    expect(open_card).to_have_count(1)
-    case_card_box = open_card.bounding_box()
-    assert case_card_box["y"] >= case_box["y"] + case_box["height"] - 1
-    assert open_card.evaluate(
-        "el => { const s = getComputedStyle(el); return [s.textTransform, s.letterSpacing]; }"
-    ) == ["none", "normal"]
-    page.keyboard.press("Escape")
-    expect(open_card).to_have_count(0)
+    # Names explained in the lens and the Choice options: pressing one pins its card
+    # below the name, set in normal casing inside an uppercase legend.
+    for name, words in (
+        ("Thin cutoff", "Width below which the side rail collapses."),
+        ("Case", "Which length fixture drives the preview."),
+    ):
+        phrase = playground.locator("lf-gloss").filter(has_text=name)
+        phrase.click()
+        expect(open_card).to_have_text(words)
+        phrase_box = phrase.bounding_box()
+        assert open_card.bounding_box()["y"] >= phrase_box["y"] + phrase_box["height"]
+        assert open_card.evaluate(
+            "el => { const s = getComputedStyle(el); return [s.textTransform, s.letterSpacing]; }"
+        ) == ["none", "normal"]
+        page.keyboard.press("Escape")
+        expect(open_card).to_have_count(0)
 
     # Scrolling down keeps the toolbar and Submit pinned at the top of the viewport.
     page.evaluate("() => window.scrollTo(0, 700)")

@@ -487,13 +487,17 @@ def test_a_short_workspace_shows_more_below_its_playground_regions(browser, serv
     expect(controls).not_to_have_attribute("data-lf-more-below", "")
 
 
-def test_aside_option_and_group_details_read_on_hover_and_pin_with_the_info_button(
+def test_a_playground_name_explains_itself_to_the_pointer_and_the_keyboard_and_pins_its_card(
     browser, serve
 ):
-    """An authored `[popover]` inside an aside `<label>` or `<legend>` reads in a tooltip
-    as the pointer rests on its control or Tab reaches its inline info button, and the
-    button pins it open with Leaf's standard dialog header and Close button, where a
-    click inside never toggles its radio."""
+    """A control's name written as an `lf-gloss`, in a `<legend>` or a `<label>`, explains
+    it. Resting the pointer on the name, or Tab onto it, shows the explanation in the
+    name's tooltip; pressing the name, or Enter on it, pins the explanation's card below
+    the name, and a second press puts it away. A press on the name or in its card leaves
+    the field its label names as it was, and the label names its field, the name before
+    its field included where the label says `for`. A pinned card stays while the pointer
+    reads another name, and an open Instruction stays while Escape puts away the tooltip
+    over it."""
     source = leaf_page(
         "Option details",
         """<lf-group id="detail-ask" label="How should panel width behave?">
@@ -501,38 +505,17 @@ def test_aside_option_and_group_details_read_on_hover_and_pin_with_the_info_butt
   <lf-playground id="detail-playground" data-width="available">
     <aside>
       <fieldset id="persist">
-        <legend>
-          When leaving a thread
-          <div popover><p>Controls whether wide mode persists across navigation.</p></div>
-        </legend>
-        <label id="persist-close">
-          <input type="radio" name="persist" value="close" checked />
-          Reset on panel close
-          <div popover><p>Returns to 540px on reopen.</p></div>
-        </label>
-        <label id="persist-sticky">
-          <input type="radio" name="persist" value="sticky" />
-          Sticky for session
-          <div popover><p>Remembers wide width until you press Fit.</p></div>
-        </label>
-        <label id="persist-thread">
-          <input type="radio" name="persist" value="thread" />
-          Reset on thread switch
-        </label>
+        <legend><lf-gloss>When leaving a thread<span popover>Controls whether wide mode persists across navigation.</span></lf-gloss></legend>
+        <label id="persist-close"><input type="radio" name="persist" value="close" checked /> <lf-gloss>Reset on panel close<span popover>Returns to 540px on reopen.</span></lf-gloss></label>
+        <label id="persist-sticky"><input type="radio" name="persist" value="sticky" /> <lf-gloss>Sticky for session<span popover>Remembers wide width until you press Fit.</span></lf-gloss></label>
+        <label id="persist-thread"><input type="radio" name="persist" value="thread" /> Reset on thread switch</label>
       </fieldset>
-      <label id="compact">
-        <input type="checkbox" name="compact" />
-        Compact padding
-        <div popover><p>Tightens vertical spacing.</p></div>
-      </label>
-      <label id="theme-field">
-        Theme
-        <select name="theme">
-          <option value="light" selected>Light</option>
-          <option value="dark">Dark</option>
-        </select>
-        <div popover><p>Sets the preview colour scheme.</p></div>
-      </label>
+      <label id="compact"><input type="checkbox" name="compact" /> <lf-gloss>Compact padding<span popover>Tightens vertical spacing.</span></lf-gloss></label>
+      <label id="theme-field" for="theme"><lf-gloss>Theme<span popover>Sets the preview colour scheme.</span></lf-gloss></label>
+      <select id="theme" name="theme">
+        <option value="light" selected>Light</option>
+        <option value="dark">Dark</option>
+      </select>
     </aside>
     <p>Active: <output for="persist"></output></p>
     <lf-playground-output>Use <output for="persist"></output>.</lf-playground-output>
@@ -542,132 +525,83 @@ def test_aside_option_and_group_details_read_on_hover_and_pin_with_the_info_butt
     page = open_page(clocked(browser), serve(source))
     resized(page, 1280, 800)
     playground = page.locator("#detail-playground")
-    triggers = playground.locator(".lf-playground-detail-trigger")
-    expect(triggers).to_have_count(5)
-    expect(
-        playground.locator("#persist-thread ~ .lf-playground-detail-trigger")
-    ).to_have_count(0)
-    expect(triggers.first.locator('svg[data-lf-icon="info"]')).to_have_count(1)
-    # A <select> label uses only its label text, not its <option> labels.
-    expect(playground.get_by_role("button", name="Details: Theme")).to_have_count(1)
+    preview = page.locator(".lf-preview")
+    card = playground.locator(".lf-gloss-popover:popover-open")
 
-    open_card = playground.locator(".lf-playground-detail:popover-open")
-    expect(open_card).to_have_count(0)
+    def name(words):
+        return playground.locator("lf-gloss").filter(has_text=words)
 
-    # Resting on an option reads its detail at its info button, and resting on one with
-    # no detail, or on empty space, reads nothing.
-    tip = page.locator(".lf-preview")
-    for option, said in (
-        ("#persist-close", ["Reset on panel close", "Returns to 540px on reopen."]),
-        ("#persist-sticky", ["Sticky for session", "Remembers wide width"]),
-        ("#persist-thread", None),
-        (".lf-playground-stage", None),
-    ):
-        playground.locator(option).hover()
-        dwelt(page)
-        expect(tip).to_have_count(1 if said else 0)
-        for words in said or ():
-            expect(tip).to_contain_text(words)
-    expect(open_card).to_have_count(0)
+    # Each label names its own field, the one whose name stands before it by `for`.
+    assert page.evaluate(
+        "() => [...document.querySelectorAll('#detail-playground aside label')]"
+        ".map(label => label.control?.name)"
+    ) == ["persist", "persist", "persist", "compact", "theme"]
 
-    # Pinning a later option then an earlier option moves the anchor to the new option.
-    compact_trigger = playground.get_by_role("button", name="Details: Compact padding")
-    close_trigger = playground.get_by_role(
-        "button", name="Details: Reset on panel close"
-    )
-    compact_trigger.click()
-    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
-        "Compact padding"
-    )
-    compact_card_y = open_card.bounding_box()["y"]
-    close_trigger.click()
-    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
-        "Reset on panel close"
-    )
-    close_card_y = open_card.bounding_box()["y"]
-    assert close_card_y < compact_card_y
-    close_trigger.click()
-    expect(open_card).to_have_count(0)
-
-    # Clicking the inline info button pins the card as an auto popover with Close;
-    # clicking text inside it neither toggles the radio nor dismisses it, and hovering
-    # a sibling does not steal the pinned card.
-    sticky_trigger = playground.get_by_role(
-        "button", name="Details: Sticky for session"
-    )
-    sticky_trigger.click()
-    expect(open_card).to_have_attribute("data-lf-pinned", "true")
-    expect(open_card).to_have_attribute("popover", "")
-    expect(sticky_trigger).to_have_attribute("aria-expanded", "true")
-    expect(open_card.locator(".lf-playground-detail-close")).to_be_visible()
-    open_card.get_by_text("Remembers wide width until you press Fit.").click()
-    expect(open_card).to_have_count(1)
-    expect(page.get_by_role("radio", name="Reset on panel close")).to_be_checked()
-    expect(page.get_by_role("radio", name="Sticky for session")).not_to_be_checked()
-    page.locator("#persist-close").hover()
+    # Resting on a name shows its explanation in the name's tooltip, which stays while
+    # the pointer moves onto it.
+    name("Reset on panel close").hover()
     dwelt(page)
-    expect(open_card.locator(".lf-playground-detail-title")).to_have_text(
-        "Sticky for session"
-    )
-    page.mouse.move(2, 2)
+    expect(preview).to_contain_text("Returns to 540px on reopen.")
+    expect(card).to_have_count(0)
+    preview.hover()
     dwelt(page)
+    expect(preview).to_contain_text("Returns to 540px on reopen.")
 
-    # Close button dismisses and returns focus to the trigger; re-pinning then clicking
-    # the info button toggles closed.
-    open_card.locator(".lf-playground-detail-close").click()
-    expect(open_card).to_have_count(0)
-    expect(sticky_trigger).to_have_attribute("aria-expanded", "false")
-    expect(sticky_trigger).to_be_focused()
+    # Pressing a name pins its card below the name and picks nothing; a press in the card
+    # picks nothing either.
+    sticky = name("Sticky for session")
+    sticky.click()
+    expect(card).to_have_text("Remembers wide width until you press Fit.")
+    expect(sticky.locator(".lf-gloss-mark")).to_have_attribute("aria-expanded", "true")
+    sticky_box = sticky.bounding_box()
+    assert card.bounding_box()["y"] >= sticky_box["y"] + sticky_box["height"]
+    card.click()
+    expect(card).to_have_count(1)
+    expect(page.get_by_role("radio").first).to_be_checked()
+    expect(page.locator('input[value="sticky"]')).not_to_be_checked()
 
-    sticky_trigger.click()
-    expect(open_card).to_have_count(1)
-    sticky_trigger.click()
-    expect(open_card).to_have_count(0)
+    # The pinned card stays while the pointer reads another name.
+    name("Reset on panel close").hover()
+    dwelt(page)
+    expect(card).to_have_text("Remembers wide width until you press Fit.")
 
-    # Escape dismisses a pinned card.
-    sticky_trigger.click()
-    expect(open_card).to_have_count(1)
+    # Pressing another name pins its card in place of the first, leaving its checkbox
+    # as it was, and a second press puts it away; Escape puts away a pinned card too.
+    compact = name("Compact padding")
+    compact.click()
+    expect(card).to_have_text("Tightens vertical spacing.")
+    expect(page.locator('input[name="compact"]')).not_to_be_checked()
+    compact.click()
+    expect(card).to_have_count(0)
+    sticky.click()
+    expect(card).to_have_count(1)
     page.keyboard.press("Escape")
-    expect(open_card).to_have_count(0)
+    expect(card).to_have_count(0)
 
-    # An option read while an auto popover (Instruction) stands leaves the popover open,
-    # and the first Escape closes only the tooltip.
+    # A name's preview over the open Instruction leaves the Instruction open, and the
+    # first Escape puts away only the preview.
     instruction = playground.locator("lf-playground-output")
     playground.get_by_role("button", name="Show instruction").click()
     expect(instruction).to_be_visible()
-    page.locator("#persist-close").hover()
+    name("Reset on panel close").hover()
     dwelt(page)
-    expect(tip).to_contain_text("Returns to 540px on reopen.")
-    expect(instruction).to_be_visible()
+    expect(preview).to_contain_text("Returns to 540px on reopen.")
     put_preview_away(page)
     expect(instruction).to_be_visible()
     page.keyboard.press("Escape")
     expect(instruction).to_be_hidden()
 
-    # Tabbing onto a <legend>'s info button reads its detail, and pressing Enter pins the
-    # card, placed immediately after the button so Tab reaches Close.
-    legend_trigger = playground.get_by_role(
-        "button", name="Details: When leaving a thread"
-    )
+    # Tab onto a name shows its explanation; Enter pins its card and Enter again puts it
+    # away, with focus staying on the name.
+    legend = playground.get_by_role("button", name="Explain “When leaving a thread”")
     page.mouse.move(2, 2)
-    tab_onto(legend_trigger)
-    expect(tip).to_contain_text("Controls whether wide mode persists")
+    tab_onto(legend)
+    expect(preview).to_contain_text(
+        "Controls whether wide mode persists across navigation."
+    )
     page.keyboard.press("Enter")
-    expect(tip).to_have_count(0)
-    expect(open_card).to_have_count(1)
-    expect(open_card).to_have_attribute("data-lf-pinned", "true")
-    page.keyboard.press("Tab")
-    expect(open_card.locator(".lf-playground-detail-close")).to_be_focused()
+    expect(card).to_have_text("Controls whether wide mode persists across navigation.")
+    expect(legend).to_have_attribute("aria-expanded", "true")
     page.keyboard.press("Enter")
-    expect(open_card).to_have_count(0)
-    expect(legend_trigger).to_be_focused()
-
-    # A quoted playground generates no detail triggers.
-    quoted = source.replace(
-        '<lf-group id="detail-ask" label="How should panel width behave?">',
-        '<lf-sample id="quoted-detail" label="Option details">',
-    ).replace("</lf-group>", "</lf-sample>")
-    page = open_page(browser, serve(quoted))
-    expect(
-        page.locator("#detail-playground .lf-playground-detail-trigger")
-    ).to_have_count(0)
+    expect(card).to_have_count(0)
+    expect(legend).to_be_focused()

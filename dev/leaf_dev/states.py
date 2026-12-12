@@ -3649,6 +3649,16 @@ def playground_controls(page: Page) -> None:
     page.locator(".lf-playground-controls-region").scroll_into_view_if_needed()
 
 
+def playground_explanation(page: Page) -> None:
+    """The playground's Tone setting explained: Enter on its name, reached from the
+    keyboard, pins the explanation's card."""
+    page.keyboard.press("Tab")
+    page.locator("#tone legend").get_by_role("button").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#tone :popover-open")).to_be_visible()
+    settle(page)
+
+
 def playground_instruction(page: Page) -> None:
     """The playground's instruction opened over the page, with its copy."""
     page.get_by_role("button", name="Show instruction").click()
@@ -4302,6 +4312,7 @@ STATES = (
     ),
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
+    State("playground-explanation", "notification-playground", playground_explanation),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(

@@ -5,7 +5,8 @@
      the view's close, standing `open` at the `panel` place.
    - The page's rows: `.` folds to the leaf, `o` presses it, and the doors Go-to reaches
      the panel's views by (`g T`, `g M`, `g A`, `g L`, `g V`), each a row of its own the
-     panel runs (`doorRows`).
+     panel runs (`doorRows`), and Versions' `l` and `v` as `g V` reaches them
+     (`versionRows`).
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row.
 
@@ -29,7 +30,13 @@ import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { overlaps } from "../lib/rect.js";
-import { versionsOffered,                      } from "../features/version-picker.js";
+import {
+  comparable,
+  offeredVersion,
+  versionsAtom,
+  versionsOffered,
+
+} from "../features/version-picker.js";
 import { leavesOffered } from "../host/live-leaves.js";
 import { renderedUnder, under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
@@ -41,8 +48,10 @@ import { getService } from "../base/document-context.js";
 import {
   FOLD,
   LEAF,
+  LATEST_VERSION_COMMAND,
   LEAF_PRESSES,
   ON_VIEW,
+  VERSIONS_COMPARE_COMMAND,
 
   threadOf,
 
@@ -301,6 +310,39 @@ export function createPanelKeyboardController({
     }),
   ).pipe(Atom.withEquality(Equal.equals));
 
+  // Versions' own `l` and `v` (panel-view.ts), which `g V` reaches from the page: the
+  // latest version, and the comparison with the version Versions opens at
+  // (`offeredVersion`). A notice's press and `?` say them as `g V l` and `g V v`, so they
+  // are listed for their keys alone, and they stand down while Versions shows, where its
+  // own rows answer.
+  const versionRows = Atom.make((get)                    => {
+    if (versionsShown(get)) return [];
+    const offered = offeredVersion(get);
+    const reached = (command        , title        , binding        , runs         ) =>
+      ({
+        command,
+        title,
+        keys: [],
+        through: { command: "version.open", binding },
+        does: runs ? "runs" : "unavailable",
+        listed: "keys",
+      })         ;
+    return [
+      reached(
+        LATEST_VERSION_COMMAND,
+        "latest version",
+        "l",
+        isLatestVersionOffered(get(versionsAtom)),
+      ),
+      reached(
+        VERSIONS_COMPARE_COMMAND,
+        "compare",
+        "v",
+        offered !== null && comparable(get, offered),
+      ),
+    ];
+  }).pipe(Atom.withEquality(Equal.equals));
+
   // `.` and `o`, and the doors. `o` presses the leaf, as a click or Enter on it does: the
   // list its marks point at, or the menu, or puts away the On view standing. The user
   // asked for keys that reach On Me and On <agent> and move through them: `o` opens the
@@ -316,6 +358,7 @@ export function createPanelKeyboardController({
           title: null,
           rows: [
             ...get(doorRows),
+            ...get(versionRows),
             {
               command: LEAF,
               title: onViewStands(get) ? "close" : LEAF_PRESSES[leafOpensNow(get)],
@@ -338,10 +381,16 @@ export function createPanelKeyboardController({
       ];
     }).pipe(Atom.withEquality(Equal.equals)),
     (row, _scope, binding) => {
+      const run =
+        row.command === FOLD
+          ? foldPanel
+          : row.command === LEAF
+            ? pressLeaf
+            : DOORS.find(({ command }) => command === row.command)?.press;
+      // Versions' keys are listed here for their keys alone, and run in Versions.
+      if (!run) return;
       sayRan(row, binding);
-      if (row.command === FOLD) return foldPanel();
-      if (row.command === LEAF) return pressLeaf();
-      DOORS.find(({ command }) => command === row.command)?.press();
+      run();
     },
   );
   const doors = {

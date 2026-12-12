@@ -77,7 +77,11 @@ import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
-import { LATEST_VERSION_COMMAND, LEAF } from "./panel-routes.js";
+import {
+  LATEST_VERSION_COMMAND,
+  LEAF,
+  VERSIONS_COMPARE_COMMAND,
+} from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
@@ -659,7 +663,6 @@ const WALK_ROWS                    = walkKeys({
   noun: "Row",
 });
 const PANEL_SCOPE = "panel";
-const VERSIONS_COMPARE = "panel.floating.versions.compare";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live         )                 => (live ? "runs" : "unavailable");
 // The keys that run a scope's commands now, as `aria-keyshortcuts` spells them.
@@ -762,7 +765,7 @@ const panelScope = (
               does: there(versions.latest),
             },
             {
-              command: VERSIONS_COMPARE,
+              command: VERSIONS_COMPARE_COMMAND,
               title: "compare",
               keys: ["v"],
               does: there(Boolean(comparedRow(versions, focus)?.comparable)),
@@ -816,7 +819,7 @@ const panelPressed =
         return emit(FloatingPanelEvents.PressedFind());
       case LATEST_VERSION_COMMAND:
         return onVersionsEvent(VersionsListEvents.RequestedLatest());
-      case VERSIONS_COMPARE: {
+      case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
           ? onVersionsEvent(

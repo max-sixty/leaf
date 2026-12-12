@@ -52,8 +52,8 @@ Leaf asks four things of page code:
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters
   and digits to focused inputs, `select`, ARIA menu/tree/listbox/combobox roles, and
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
-  boxes. Declared page widgets register shortcuts in Leaf's command reference with
-  `Contribute` (`extending-leaf.md`, "Commands and keyboard routes").
+  boxes. Declared page widgets give Leaf's command reference their shortcuts with
+  `withKeys` (`extending-leaf.md`, "Commands and keyboard routes").
 - **Survive in-place revisions**: attach listeners on `body`, which survives revisions, and
   act only on events whose target is in your own content, such as
   `event.target.closest("#board")`, since Leaf's panel stands in `body` too. Leaf also sends `lf-page-interface` to `document` after running the page's scripts and

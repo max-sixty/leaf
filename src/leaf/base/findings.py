@@ -1341,9 +1341,9 @@ _TEXT = {
         f" `{v['name']}`"
     ),
     "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts via `Contribute({{ keys }})`"
-        f" instead of global `{v['event']}` listeners so Leaf's key register and help"
-        " stay unified"
+        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
+        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
+        " command reference stay unified"
     ),
     "js-widget-time": lambda at, v: (
         f'{v["file"]}:{v["line"]}: draw `<lf-age datetime="…">` for relative ages'

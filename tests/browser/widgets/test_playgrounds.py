@@ -746,15 +746,18 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     }
 
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
 
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#card-instruction")).to_contain_text("17px radius")
     assert _field_values(playground)["title"] == "Ridge note; alert"
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     title.fill("Ridge note; alert")
     page.route(
         "**/api/event",
@@ -772,6 +775,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         playground.get_by_role("button", name="Undo choice").click()
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
 
 
@@ -1609,7 +1613,7 @@ PAGE_ACTIONS_PAGE = leaf_page(
 def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
     """A preview's contributor and instruction make a whole playground. With a
     submit button of the page's own, which a script may move, Leaf draws no rail or
-    bar; the page's buttons, which its CSS styles, submit, undo and reset, by pointer
+    frame. The page's buttons, which its CSS styles, submit, undo and reset, by pointer
     and by the playground's keys."""
     page = open_page(
         browser,
@@ -1627,6 +1631,11 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(
         playground.locator(".lf-playground-rail, .lf-playground-actions")
     ).to_have_count(0)
+    # The page owns the whole surface. It can draw up to either edge without
+    # knowing what elements Leaf generated around its controls.
+    assert tools.bounding_box()["width"] == pytest.approx(
+        playground.bounding_box()["width"], abs=0.5
+    )
     assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
     save_width = save.bounding_box()["width"]
 

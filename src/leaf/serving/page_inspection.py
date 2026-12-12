@@ -6,8 +6,8 @@ count qualified and at-rules, including nested rules, and declarations include
 custom properties. Files count
 once, even when several documents or widgets use them. Inline CSS belongs to its
 document, with sample children named separately. Selected-layer CSS stays separate
-from page CSS. Page-owned widget implementations are listed from captured
-provenance. JavaScript bytes include executable inline scripts and captured files,
+from page CSS. The vocabulary names the widgets whose modules the page
+supplies. JavaScript bytes include executable inline scripts and captured files,
 including downloads; no byte count implies execution. JavaScript is not parsed for
 strings that might become CSS. Words are the page's text reading
 (`passages.page_passages`), counted in blocks of a sentence or more, so a table
@@ -38,11 +38,10 @@ from leaf.base.files import latest_revision, list_revisions
 from leaf.base.leases import page_locked
 from leaf.base.refusals import Refused
 from leaf.serving.user_views import read_user_views
-from leaf.source.layer import selected_layer
 from leaf.source.passages import page_passages
+from leaf.source.registry.contract import MODULES
 from leaf.source.resource_urls import resolve_dependency
 from leaf.source.revision_artifact import (
-    Resource,
     RevisionArtifact,
     capture_artifact,
     read_artifact,
@@ -148,19 +147,10 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
     document = SourceDocument(artifact.html.decode("utf-8"))
     sources = []
     scripts: list[dict] = []
-    references = {}
+    pending = []
     # The layer the revision selects is the serving Leaf's, not captured, but its
     # files are what the page runs beside its own.
-    running = executing(artifact).resources
-    resources = {
-        **{
-            path: running[path]
-            for path in selected_layer(
-                json.loads(artifact.manifest)["layer"], artifact.page_dir
-            ).files
-        },
-        **artifact.resources,
-    }
+    execution = executing(artifact)
 
     def add_source(css, path, line, kind, owner, documents):
         sources.append(
@@ -181,20 +171,6 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 ],
             }
         )
-
-    def refer(path, *, document):
-        pending = [path]
-        visited = set()
-        while pending:
-            target = pending.pop()
-            if target in visited or target not in resources:
-                continue
-            visited.add(target)
-            resource = resources[target]
-            if resource.mime != "text/css":
-                continue
-            references.setdefault(target, set()).add(document)
-            pending.extend(resource_dependencies(target, resource.data, resource.mime))
 
     documents = [("index.html", document)]
     for name, authored in documents:
@@ -222,7 +198,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 sheet["css"], "index.html", sheet["line"], "style", "page", [name]
             )
             for specifier in css_dependencies(sheet["css"], "/index.html"):
-                refer(resolve_dependency(specifier, "/index.html"), document=name)
+                pending.append((resolve_dependency(specifier, "/index.html"), name))
         for inline in authoring.inline_styles:
             add_source(
                 inline["style"], "index.html", inline["line"], "inline", "page", [name]
@@ -230,21 +206,22 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
             for specifier in css_dependencies(
                 inline["style"], "/index.html", declarations=True
             ):
-                refer(resolve_dependency(specifier, "/index.html"), document=name)
+                pending.append((resolve_dependency(specifier, "/index.html"), name))
         for link in links_with_rel(authoring.links, "stylesheet"):
-            refer(
-                resolve_dependency(link["attrs"].get("href", ""), "/index.html"),
-                document=name,
-            )
+            href = link["attrs"].get("href", "")
+            pending.append((resolve_dependency(href, "/index.html"), name))
 
-    page_widgets = []
-    for tag, implementation in artifact.implementations.items():
-        if implementation["owner"] == "page":
-            page_widgets.append(
-                {"tag": tag, "path": implementation["path"].lstrip("/")}
-            )
+    page_widgets = [
+        {"tag": tag, "path": path}
+        for tag, path in execution.registry[MODULES].items()
+        if path.startswith("page/")
+    ]
 
-    for path, resource in sorted(resources.items()):
+    # Each set of readers is also the stylesheet's `documents`. The walk fills the sets
+    # before the report orders them.
+    sheets = {}
+    for path in sorted(execution.layer.files.keys() | artifact.resources.keys()):
+        resource = artifact.resources.get(path) or execution.resources[path]
         owner = "page" if path.startswith("/page/") else "layer"
         if resource.mime == "application/javascript":
             scripts.append(
@@ -253,19 +230,29 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                     "line": 1,
                     "kind": "file",
                     "owner": owner,
-                    "bytes": len(resource.data),
+                    "bytes": resource.size,
                 }
             )
         if resource.mime != "text/css":
             continue
+        data = resource.data
+        readers = set()
         add_source(
-            resource.data.decode("utf-8"),
-            path.lstrip("/"),
-            1,
-            "stylesheet",
-            owner,
-            sorted(references.get(path, ())),
+            data.decode("utf-8"), path.lstrip("/"), 1, "stylesheet", owner, readers
         )
+        sheets[path] = readers, resource_dependencies(path, data, resource.mime)
+
+    while pending:
+        path, name = pending.pop()
+        if path not in sheets:
+            continue
+        readers, dependencies = sheets[path]
+        if name not in readers:
+            readers.add(name)
+            pending.extend((target, name) for target in dependencies)
+
+    for source in sources:
+        source["documents"] = sorted(source["documents"])
 
     def total(owner):
         return {
@@ -315,7 +302,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
                 "JavaScript is not searched for strings that may become CSS.",
             ],
         },
-        "words": _words(artifact),
+        "words": _words(execution),
     }
 
 
@@ -337,41 +324,39 @@ def inspection_views(page_dir: Path, artifact_digest: str) -> dict:
     return views
 
 
-def compare_artifacts(before: RevisionArtifact, after: RevisionArtifact) -> list[dict]:
-    """Changed captured sources and their byte counts and digests.
+def compare_artifacts(
+    before: RevisionArtifact, after: RevisionArtifact
+) -> dict[str, dict]:
+    """Changed sources by path. The immutable bundle records every digest."""
 
-    This compares source inputs only. Browser geometry has an independent runtime,
-    event position and interaction state and is deliberately not subtracted here.
-    """
-
-    def files(artifact):
+    def files(artifact: RevisionArtifact):
+        manifest = json.loads(artifact.manifest)
         return {
-            "/index.html": Resource(artifact.html, "text/html"),
-            **artifact.resources,
+            "index.html": {"bytes": len(artifact.html), "digest": manifest["html"]},
+            **{
+                path.lstrip("/"): {
+                    "bytes": artifact.resources[path].size,
+                    "digest": record["digest"],
+                }
+                for path, record in manifest["resources"].items()
+            },
         }
 
     old, new = files(before), files(after)
-    changes = []
-    for path in sorted(old.keys() | new.keys()):
-        left, right = old.get(path), new.get(path)
-        if left and right and left.digest == right.digest:
-            continue
-        change = {
-            "path": path.lstrip("/"),
+    return {
+        path: {
+            "path": path,
             "status": "added"
-            if left is None
+            if path not in old
             else "removed"
-            if right is None
+            if path not in new
             else "changed",
-            "before": {"bytes": len(left.data), "digest": left.digest}
-            if left
-            else None,
-            "after": {"bytes": len(right.data), "digest": right.digest}
-            if right
-            else None,
+            "before": old.get(path),
+            "after": new.get(path),
         }
-        changes.append(change)
-    return changes
+        for path in sorted(old.keys() | new.keys())
+        if old.get(path) != new.get(path)
+    }
 
 
 def cmd_inspect(
@@ -390,13 +375,7 @@ def cmd_inspect(
             vocabulary = read_page_registry(page_dir)
             if vocabulary is None:
                 raise Refused("page has no layer; run `leaf page init` first")
-            artifact = capture_artifact(
-                page_dir,
-                document,
-                vocabulary.registry,
-                declaration_sources=vocabulary.declaration_sources,
-                widget_sources=vocabulary.widget_sources,
-            )
+            artifact = capture_artifact(page_dir, document, vocabulary.registry)
         report = inspect_artifact(artifact, revision)
         report["views"] = inspection_views(page_dir, artifact.digest)
         if compare_to is not None:
@@ -405,40 +384,29 @@ def cmd_inspect(
             previous = read_artifact(page_dir, compare_to)
             baseline = inspect_artifact(previous, compare_to)
             changes = compare_artifacts(previous, artifact)
-            for change in changes:
-                old_css = [
-                    source
-                    for source in baseline["css"]["sources"]
-                    if source["path"] == change["path"]
-                ]
-                new_css = [
-                    source
-                    for source in report["css"]["sources"]
-                    if source["path"] == change["path"]
-                ]
-                if old_css or new_css:
-                    change["css_delta"] = {
-                        key: sum(source[key] for source in new_css)
-                        - sum(source[key] for source in old_css)
-                        for key in _css_counts("")
+            for reading, sign in ((baseline, -1), (report, 1)):
+                for source in reading["css"]["sources"]:
+                    if change := changes.get(source["path"]):
+                        counts = change.setdefault(
+                            "css_delta", dict.fromkeys(reading["css"]["page"], 0)
+                        )
+                        for key in counts:
+                            counts[key] += sign * source[key]
+
+            def delta(section):
+                return {
+                    owner: {
+                        key: value - baseline[section][owner][key]
+                        for key, value in report[section][owner].items()
                     }
+                    for owner in ("page", "layer")
+                }
+
             report["comparison"] = {
                 "basis": baseline["basis"],
-                "sources": changes,
-                "css": {
-                    owner: {
-                        key: value - baseline["css"][owner][key]
-                        for key, value in report["css"][owner].items()
-                    }
-                    for owner in ("page", "layer")
-                },
-                "javascript": {
-                    owner: {
-                        key: value - baseline["javascript"][owner][key]
-                        for key, value in report["javascript"][owner].items()
-                    }
-                    for owner in ("page", "layer")
-                },
+                "sources": list(changes.values()),
+                "css": delta("css"),
+                "javascript": delta("javascript"),
                 "words": {
                     key: report["words"][key] - baseline["words"][key]
                     for key in ("shown", "collapsed", "scanned")

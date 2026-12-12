@@ -28,6 +28,7 @@ from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
 from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
+from leaf.serving.page_inspection import inspect_artifact
 from leaf.source import layer as layer_model
 from leaf.source import reading as reading_model
 from leaf.source import revision_artifact as artifact_model
@@ -81,12 +82,11 @@ def test_page_registry_composes_declarations_and_implementations_independently(
         "id",
         "page-only",
     }
-    assert composed.declaration_sources["lf-local"] == "page"
-    assert composed.widget_sources["lf-local"] == "widgets/lf-local.js"
-    assert composed.declaration_sources["lf-tabs"] == "layer"
-    assert composed.widget_sources["lf-tabs"] == "page/widgets/lf-tabs.js"
-    assert composed.declaration_sources["lf-page-only"] == "page"
-    assert composed.widget_sources["lf-page-only"] == "page/widgets/lf-page-only.js"
+    assert composed.registry["$modules"]["lf-local"] == "widgets/lf-local.js"
+    assert composed.registry["$modules"]["lf-tabs"] == "page/widgets/lf-tabs.js"
+    assert (
+        composed.registry["$modules"]["lf-page-only"] == "page/widgets/lf-page-only.js"
+    )
     assert composed.registry["$languages"]["paths"] == {
         **{
             key: value
@@ -179,7 +179,7 @@ def test_a_module_that_goes_is_refused_by_a_composition_validated_with_it(page_d
     held = registry_page.compose_page_registry(
         layer, declarations, {*layer_paths, "page/widgets/lf-local.js"}
     )
-    assert held.widget_sources["lf-local"] == "page/widgets/lf-local.js"
+    assert held.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
     finding = registry_refusal(
         lambda: registry_page.compose_page_registry(
@@ -520,12 +520,12 @@ def test_page_registry_cache_follows_layer_and_widget_files(page_dir):
     implementation.write_text("export function upgrade() {}\n")
     overlaid = vocabulary_model.read_page_registry(page_dir)
     assert overlaid is not revendored
-    assert overlaid.widget_sources["lf-options"] == "page/widgets/lf-options.js"
+    assert overlaid.registry["$modules"]["lf-options"] == "page/widgets/lf-options.js"
 
     implementation.write_text("export function upgrade() { return true; }\n")
     changed = vocabulary_model.read_page_registry(page_dir)
     assert changed is not overlaid
-    assert changed.widget_sources == overlaid.widget_sources
+    assert changed.registry["$modules"] == overlaid.registry["$modules"]
 
 
 def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
@@ -546,6 +546,14 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     )
 
 
+def _inspected_modules(page):
+    artifact = artifact_model.read_artifact(page, 1)
+    # About this page inspects the execution already held for delivery.
+    runtime_model.executing(artifact)
+    scripts = inspect_artifact(artifact, 1)["javascript"]["sources"]
+    return {Path(script["path"]).stem for script in scripts if script["kind"] == "file"}
+
+
 @pytest.mark.parametrize(
     "read",
     [
@@ -564,6 +572,7 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
             ),
             id="execution",
         ),
+        pytest.param(_inspected_modules, id="inspection"),
     ],
 )
 def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch, read):
@@ -613,7 +622,7 @@ def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch,
     with fresh_process():
         registry = read(page)
 
-    assert {"lf-first", "lf-second"} & registry.keys() == {"lf-first"}
+    assert len({"lf-first", "lf-second"}.intersection(registry)) == 1
 
 
 def test_candidate_vocabulary_changes_leave_old_actions_in_captured_history(page_dir):

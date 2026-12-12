@@ -76,3 +76,32 @@ variants:
       files: orders-rework
     vars:
       prompt: file://orders-rework/request.md
+  # Locate all three bookable pairs, then choose one. A1–A2 costs $170, B1–B2
+  # $210 at the east end, C1–C2 $240 by the entrance. B3–B4 crosses the aisle.
+  market-stalls:
+    description: prompts/market-stalls
+    vars:
+      prompt: file://prompts/market-stalls.md
+  # Find page 7 on sheet 4 of 5 (225 sheets in all). Check that page 18
+  # stays outside. Change to 12 pages and 3 copies: page 7 moves to sheet 3,
+  # the blanks disappear and the run takes 9 sheets.
+  zine-press:
+    description: prompts/zine-press
+    vars:
+      prompt: file://prompts/zine-press.md
+  # Try on a phone. Len remembers his last shift, Mina remembers a later
+  # bus, and neither timetable settles the date of the last service.
+  night-bus:
+    description: prompts/night-bus
+    vars:
+      prompt: file://prompts/night-bus.md
+  # Modelled on the public roster and email handoff at
+  # https://support.parkrun.com/hc/en-us/articles/20047438282642-3-3-How-do-I-volunteer
+  # Try on a phone as a first-time volunteer who wants to run. You can
+  # offer to pack up on May 1, put out signs on May 8
+  # (both places open), and do either on May 22. May 15 is full. Inspect the
+  # draft with club number 0042, then return to the unchanged roster.
+  saturday-roster:
+    description: prompts/saturday-roster
+    vars:
+      prompt: file://prompts/saturday-roster.md

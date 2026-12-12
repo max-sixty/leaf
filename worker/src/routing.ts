@@ -13,7 +13,7 @@ const SESSION_ID = /^[0-9a-f]{32}$/;
 // media file `check_links` proves resolves, and the title and description from the
 // page's head, which the build refuses without them. The fields the container alone
 // reads, such as each page's build directory, are left out.
-interface SitePage {
+export interface SitePage {
   /** `/_leaf-release/{release}/{key}`. */
   assets: string;
   description: string;
@@ -57,29 +57,39 @@ export interface SiteManifest {
 export type PageRoute = SitePage & {
   root: string;
   inside: string;
+  /** A document (the live page or a stamped version) can differ between sessions
+   * at the same address. A session file may exist in the container after a
+   * static miss. */
+  resource: "document" | "api" | "session" | "asset";
 };
 
 const within = (dirs: string[], inside: string): boolean =>
   dirs.some((dir) => inside === dir || inside.startsWith(`${dir}/`));
 
-function pageResource(routes: PageRoutes, inside: string): boolean {
-  return (
-    routes.files.includes(inside) ||
-    within([API_DIR, ...routes.layer, ...routes.session], inside)
-  );
+function pageResource(
+  routes: PageRoutes,
+  inside: string,
+): PageRoute["resource"] | null {
+  if (within([API_DIR], inside)) return "api";
+  const session = within(routes.session, inside);
+  if (!session && !routes.files.includes(inside) && !within(routes.layer, inside))
+    return null;
+  if (inside.startsWith(`${VERSIONS_DIR}/`)) return "document";
+  return session ? "session" : "asset";
 }
 
 export function releaseAssetRoute(
   pathname: string,
   { pages, routes }: SiteManifest,
-): { route: PageRoute; pathname: string } | null {
+): { page: SitePage; pathname: string } | null {
   for (const [root, page] of Object.entries(pages)) {
     if (!pathname.startsWith(`${page.assets}/`)) continue;
     const inside = pathname.slice(page.assets.length + 1);
-    if (!pageResource(routes, inside) || within([API_DIR], inside)) return null;
+    const resource = pageResource(routes, inside);
+    if (resource === null || resource === "api") return null;
     const publicRoot = root === "/" ? "" : root;
     return {
-      route: { root, inside, ...page },
+      page,
       pathname: `${publicRoot}/${inside}`,
     };
   }
@@ -90,45 +100,16 @@ export function pageRoute(
   pathname: string,
   { pages, routes }: SiteManifest,
 ): PageRoute | null {
-  const roots = Object.keys(pages).sort((left, right) => right.length - left.length);
-  for (const root of roots) {
-    const publicRoot = root === "/" ? "" : root;
-    let inside: string;
-    if (pathname === (publicRoot || "/") || pathname === `${publicRoot}/`) {
-      inside = "";
-    } else if (pathname.startsWith(`${publicRoot}/`)) {
-      inside = pathname.slice(publicRoot.length + 1);
-      if (!pageResource(routes, inside)) continue;
-    } else {
-      continue;
-    }
-    return { root, inside, ...pages[root] };
+  let match: PageRoute | null = null;
+  for (const root of Object.keys(pages)) {
+    if (match && root.length <= match.root.length) continue;
+    const prefix = root === "/" ? "" : root;
+    if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
+    const inside = pathname.slice(prefix.length + 1);
+    const resource = inside ? pageResource(routes, inside) : "document";
+    if (resource) match = { ...pages[root], root, inside, resource };
   }
-  return null;
-}
-
-export function isPageApiRequest(route: PageRoute | null): boolean {
-  return route !== null && within([API_DIR], route.inside);
-}
-
-/** A file the page's session writes after its publish, which a static miss may still
- * find in its container. */
-export function isPageSessionFileRequest(
-  route: PageRoute | null,
-  { routes }: SiteManifest,
-): boolean {
-  return route !== null && within(routes.session, route.inside);
-}
-
-/** The page's live document: the stable address a revision activates by reloading. */
-export function isLivePageDocumentRequest(route: PageRoute | null): boolean {
-  return route?.inside === "";
-}
-
-/** One of the page's stamped versions, `versions/vN.html` (`schema.VERSION_NAME`), the
- * session directory whose files are named by number rather than by content. */
-export function isPageVersionRequest(route: PageRoute | null): boolean {
-  return route?.inside.startsWith(`${VERSIONS_DIR}/`) ?? false;
+  return match;
 }
 
 export function needsPageSlash(pathname: string, route: PageRoute): boolean {

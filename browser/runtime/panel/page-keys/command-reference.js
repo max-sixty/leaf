@@ -74,7 +74,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { labelWords } from "../../lib/words.js";
-import { closeNativeLayer, dismissPopovers } from "../../dom/layer-stack.js";
+import { dismissPopovers } from "../../dom/layer-stack.js";
 import {
   bindingEnabledFor,
   QuickShortcuts,
@@ -103,11 +103,10 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 
-import { closeLayer, handBack } from "../../dom/focus-layers.js";
-import { focused, currentLocationIn } from "../../dom/focus.js";
+import { handBack, layerLanding } from "../../dom/focus-layers.js";
+import { focused } from "../../dom/focus.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom,               } from "../../base/state-atom.js";
-import { blurFocused, readCaret } from "../../dom/focus-targets.js";
 
 import { asSearchField } from "../../dom/control-labels.js";
 import {
@@ -122,11 +121,17 @@ import { contents, elementRef, noop, strictRef } from "../../lib/effect-helpers.
 import { pageCommand } from "../../dom/keyboard/register.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { DeclareKeys, settleKeys,                 } from "../../dom/keyboard/scopes.js";
-import { repaint } from "../../dom/repaint.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { executeCommand, pressReading } from "../../dom/keyboard/dispatch.js";
 import { pressThroughDoors } from "../../dom/keyboard/control-keys.js";
 import { returnPlace } from "../../records/history.js";
+import {
+  CaretSchema,
+  EntryPlaceSchema,
+  handOn,
+  keepPlace,
+  placeHere,
+} from "../../records/dialog-opening.js";
 
 import { ReadingRegions } from "../../readings/reading-regions.js";
 
@@ -553,22 +558,6 @@ const ElementRefSchema = elementRef();
 const PlacesSchema = strictRef                             (
   (value)                                       => value instanceof Map,
 );
-// A selection in a text field, as `readCaret` reads one (dom/focus-targets.js).
-const CaretSchema = strictRef       ((value)                 => Array.isArray(value));
-// The history entry and address the user stood on, the place the reference describes.
-const EntryPlaceSchema = Schema.Struct({
-  key: Schema.NullOr(Schema.String),
-  url: Schema.NullOr(Schema.String),
-});
-
-const placeHere = ()             => {
-  const entry = window.navigation.currentEntry;
-  return { key: entry?.key ?? null, url: entry?.url ?? null };
-};
-const standsOn = (place            ) => {
-  const here = placeHere();
-  return here.key === place.key && here.url === place.url;
-};
 // What the reference read with one quick shortcuts preference.
 const ReadingSchema = Schema.Struct({ catalog: CatalogSchema, places: PlacesSchema });
 const PlaceSchema = strictRef        (
@@ -717,11 +706,8 @@ export class CaptureReference extends UiCommand.Service                  ()(
 ) {}
 
 /** Hand the user back as the reference closes, its dialog closed by the draw that
- *  started this (`modal`), as one act (dom/focus-layers.js, `closeLayer`): to `land`,
- *  else to the place they read (`handBack`). A closed dialog's search box keeps focus
- *  until the browser's next focus fixup, so the repaint would read the user as still
- *  typing there: the close lets go of it, and lands the user once the repaint has run.
- *  Where it closes to `run` a picked command, `land` is where the user stood, and the
+ *  started this (records/dialog-opening.js, `handOn`): to `land`, else to the place
+ *  they read (`handBack`). Where it closes to `run` a picked command, `land` is where the user stood, and the
  *  command runs there in the same task, so no newer input reinterprets it, only where
  *  its id still reaches a declaration on `place`, the place it was listed for; one that
  *  doesn't opens the reference again, saying so. An opening `key` that no longer stands
@@ -784,15 +770,10 @@ export const commandReferenceLayer = Layer.mergeAll(
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key || current.ended) return;
-          const refs = yield* Renderer.Refs;
-          const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-          closeLayer(
-            () => {
-              if (currentLocationIn((atom) => registry.get(atom), dialog))
-                blurFocused();
-              repaint();
-            },
-            () => handBack(land),
+          yield* handOn(
+            (atom) => registry.get(atom),
+            DialogRef,
+            layerLanding(() => handBack(land)),
           );
           if (run !== null && !executeCommand(run, place ?? undefined))
             registry.update(
@@ -841,57 +822,27 @@ export const WireSearch = Mount.make(
     }),
 );
 
-// The reference belongs to the place it read its catalog at (`place`). A navigation
-// that commits a move to another entry or address, as the browser's Back or a page's
-// push of a fragment, ends the opening in its own task, and so does one made before
-// this starts, as the search takes focus: the dialog closes, the platform returning the
-// user to where they stood as it opened, and the opening ends, so no pick runs on the
-// place they left and the navigation places them. The words in the search and their
-// selection, read from the field as it closes, stay on the ended opening, where the
-// next `?` starts with them, since the user didn't put them away. A write to the
-// entry's state alone, or a navigation the page cancels, leaves the opening standing.
-export const KeepPlace = Mount.make(
-  "CommandReference.place",
-  { args: { key: Schema.Number } },
-  (_head             , { key }                 ) =>
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const refs = yield* Renderer.Refs;
-      const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-      const search = Option.getOrNull(yield* refs.lookup(SearchRef));
-      const place = registry.get(referenceOpening)?.captured?.place;
-      const { navigation } = window;
-      const end = () => {
-        if (!place || standsOn(place)) return;
-        navigation.removeEventListener("currententrychange", end);
-        const query = search?.value ?? "";
-        const caret = readCaret(search);
-        if (dialog) closeNativeLayer(dialog);
-        registry.update(referenceOpening, (current) =>
-          current?.key !== key
-            ? current
-            : query
-              ? {
-                  key,
-                  query,
-                  caret,
-                  ended: true,
-                  notice: null,
-                  held: null,
-                  returnTo: null,
-                  captured: null,
-                }
-              : null,
-        );
-      };
-      navigation.addEventListener("currententrychange", end);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => navigation.removeEventListener("currententrychange", end)),
-      );
-      end();
-      return Component.noop;
-    }),
-);
+// The reference belongs to the place it read its catalog at, and a move elsewhere ends
+// it (records/dialog-opening.js): no pick runs on the place the user left, and the words in
+// its search wait on the ended opening, where the next `?` starts with them.
+export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
+  dialog: DialogRef,
+  search: SearchRef,
+  place: (current) => current.captured?.place,
+  end: ({ key }, { query, caret }) =>
+    query
+      ? {
+          key,
+          query,
+          caret,
+          ended: true,
+          notice: null,
+          held: null,
+          returnTo: null,
+          captured: null,
+        }
+      : null,
+});
 
 // Each step of ↑ and ↓ (`walked`) has the panel say where the chosen command stands
 // among the commands the search shows, once the draw that chose it has committed, and

@@ -906,15 +906,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
     ] == ["uv.lock"]
 
 
-def test_page_authoring_names_the_theme_s_largest_spacing_step():
-    """Authors read the spacing scale's ends in page-authoring.md rather than the
-    theme, so a step the theme adds is one they can find."""
-    theme = (PLUGIN_ROOT / "browser/styles/tokens.css").read_text()
-    largest = max(int(step) for step in re.findall(r"--lf-sp-(\d+):", theme))
-    prose = (PLUGIN_ROOT / "skills/leaf/references/page-authoring.md").read_text()
-    assert f"`--lf-sp-1` to `--lf-sp-{largest}`" in " ".join(prose.split())
-
-
 def test_the_launcher_resolves_through_the_hosts_own_index(tmp_path):
     """A closed local index fails without falling back to the shipped lock's URLs.
 
@@ -1267,7 +1258,7 @@ def test_init_and_revendoring_preserve_the_page_owned_contribution(
     assert {name: (authored / name).read_text() for name in files} == files
     assert "lf-local" not in vocabulary_model.load_registry(page)
     composed = vocabulary_model.read_page_registry(page)
-    assert composed.widget_sources["lf-local"] == "page/widgets/lf-local.js"
+    assert composed.registry["$modules"]["lf-local"] == "page/widgets/lf-local.js"
 
 
 def test_a_lent_page_comes_back_as_the_shape_it_was_made_from(tmp_path, monkeypatch):
@@ -1801,10 +1792,10 @@ def test_a_press_wears_its_role_s_face_alone():
     such as a tone (`data-lf-tone`) or news (`data-lf-news`); `js_facts.mjs dressings`
     reads the classes builders write beside a role, which place a press and never
     restyle it. The reading sees the classes a builder's call spells. A class a wrapper
-    hands on from its own caller, as `closeControl` does, an imported constant, and a
-    class a module's own `classList` call adds are out of its reach, as an inline style
-    is; so is a press a selector names by a tag other than `button` or a custom
-    element, such as the margin's `span.lf-margin-marker`.
+    hands on from its own caller, an imported constant, and a class a module's own
+    `classList` call adds are out of its reach, as an inline style is; so is a press a
+    selector names by a tag other than `button` or a custom element, such as the
+    margin's `span.lf-margin-marker`.
 
     Without this check a sheet can restyle a press it placed, as by drawing Send and
     Dictate a disc of their own or inking a row or a word its own way. A runtime

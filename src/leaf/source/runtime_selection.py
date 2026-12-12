@@ -105,6 +105,7 @@ class _ExecutingArtifact(RevisionArtifact):
     package sources a child sample needs to compose the same layer."""
 
     identity: str
+    layer: LayerComposition
     package_copies: Mapping[str, Mapping[str, bytes]]
 
     @cached_property
@@ -122,9 +123,7 @@ class ServingRuntime:
     replaces: frozenset[str]
     probes: Mapping[str, bytes]
     # What `executing` made of each artifact something still holds.
-    _executed: weakref.WeakKeyDictionary[
-        RevisionArtifact, tuple[LayerComposition, _ExecutingArtifact]
-    ] = field(
+    _executed: weakref.WeakKeyDictionary[RevisionArtifact, _ExecutingArtifact] = field(
         default_factory=weakref.WeakKeyDictionary, init=False, repr=False, compare=False
     )
 
@@ -271,8 +270,8 @@ def named_execution(
     its load makes without `executing` reading the page's package copies again for
     each; the next document load is where a replaced copy shows."""
     held = serving_runtime()._executed.get(artifact)
-    if held is not None and held[1].identity == identity:
-        return held[1]
+    if held is not None and held.identity == identity:
+        return held
     executed = executing(artifact)
     return executed if executed.identity == identity else None
 
@@ -292,8 +291,8 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     record = manifest["layer"]
     composition = selected_layer(record, artifact.page_dir)
     held = runtime._executed.get(artifact)
-    if held is not None and held[0] is composition:
-        return held[1]
+    if held is not None and held.layer is composition:
+        return held
     layer = {
         path: Resource(data, resource_type(path))
         for path, data in composition.files.items()
@@ -312,8 +311,8 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
     # browser's bytes belong to its immutable resource address: the layer's files,
     # digested once for every revision that selects the layer, and this revision's
     # vocabulary. The revision's captured files are served at the same address, so
-    # the identity covers each by the digest its manifest records, and covers each
-    # widget alias, whose module names its implementation at that address. Media
+    # the identity covers each by the digest its manifest records. The registry
+    # already names the module behind each widget alias. Media
     # answers at the page root under a name that is its own digest, never at this
     # address, so the identity leaves it out and a revision that adds an image keeps
     # the address.
@@ -327,11 +326,6 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
                 f"capture:{path}": captured["digest"].encode()
                 for path, captured in manifest["resources"].items()
                 if not path.startswith(f"/{MEDIA_DIR}/")
-            },
-            **{
-                f"alias:{alias}": source.encode()
-                for alias, source in artifact.widget_aliases.items()
-                if alias != source
             },
         }
     ).removeprefix("sha256:")[:16]
@@ -351,7 +345,8 @@ def executing(artifact: RevisionArtifact) -> _ExecutingArtifact:
         artifact.manifest,
         artifact.page_dir,
         identity,
+        composition,
         MappingProxyType(copies),
     )
-    runtime._executed[artifact] = (composition, executed)
+    runtime._executed[artifact] = executed
     return executed

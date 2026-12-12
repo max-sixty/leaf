@@ -56,8 +56,7 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
         SERVED_TIMEOUT_MS,
         pages,
         then=leave_samples,
-        implementations=artifact.implementations,
-        declaration_sources=artifact.declaration_sources,
+        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]

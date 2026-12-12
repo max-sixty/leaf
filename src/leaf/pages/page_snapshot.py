@@ -184,7 +184,7 @@ def capture_page_snapshot(
     data_resources = {
         url: capture_local_resource(page_dir, url) for url in sorted(data_urls)
     }
-    layer = served_layer(registry["$layer"], page_dir)
+    layer = selected.layer.served(registry["$layer"])
     # The candidate is its stored revision's held reading where that holds it, and
     # otherwise the checked document under its capture's vocabulary.
     stored = read_revision(page_dir, revision) if revision in names else None
@@ -248,10 +248,4 @@ def _artifact_of(
     page_registry = read_page_registry(page_dir)
     if page_registry is None:
         raise ValueError(f"no registry.json in {page_dir}; run `leaf page init` first")
-    return capture_artifact(
-        page_dir,
-        document,
-        page_registry.registry,
-        declaration_sources=page_registry.declaration_sources,
-        widget_sources=page_registry.widget_sources,
-    )
+    return capture_artifact(page_dir, document, page_registry.registry)

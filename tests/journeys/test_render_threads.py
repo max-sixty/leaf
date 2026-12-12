@@ -305,15 +305,12 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
     )
     expect(viewer.locator("img")).to_have_attribute("alt", "Attached image")
     # Native close notification arrives after its gesture. An image opened before that
-    # notification belongs to the new opening and keeps both its pixels and focus.
-    reopened = media_open.evaluate(
+    # notification is a new opening, which keeps both its pixels and focus once the
+    # notification of the closed one arrives.
+    closed = media_open.evaluate(
         """trigger => new Promise(resolve => {
           const viewer = document.querySelector('#lf-media-viewer');
-          viewer.addEventListener('close', () => resolve({
-            open: viewer.open,
-            image: viewer.querySelector('img')?.getAttribute('src') ?? null,
-            focused: viewer.contains(document.activeElement),
-          }), {once: true});
+          viewer.addEventListener('close', () => resolve(true), {once: true});
           // The sensor sees one task ending where it began as an unchanged `open`
           // write; here the two native transitions deliberately exercise that race.
           window.lfUnwatched(() => {
@@ -322,11 +319,12 @@ def test_a_pasted_image_survives_the_reply_draft_and_renders_from_the_message(
           });
         })"""
     )
-    assert reopened == {
-        "open": True,
-        "image": "/media/051bee487bfb5d13.png",
-        "focused": True,
-    }
+    assert closed
+    expect(viewer).to_be_visible()
+    expect(viewer.locator("img.pswp__img")).to_have_attribute(
+        "src", "/media/051bee487bfb5d13.png"
+    )
+    expect(viewer.get_by_role("button", name="Close image preview")).to_be_focused()
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(media_open).to_be_focused()

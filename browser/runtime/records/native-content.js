@@ -97,9 +97,12 @@ const hidesFocus = (tree                    ) => {
   );
 };
 
-/** Mark external links on widget-drawn `<a>` elements and persist `<details data-lf-open-key>`. */
+/** Mark external links on widget-drawn `<a>` elements and persist `<details data-lf-open-key>`.
+ *  The mark is watched beside the address, since a renderer that keeps a link and writes
+ *  its own attributes onto it, as a message's edit does (`setRenderedChildren`), takes the
+ *  mark off. */
 export function watchNativeContent() {
-  watchArrivals("a, details", ["href"], {
+  watchArrivals("a, details", ["href", PAGE_PAINT_ATTRIBUTE.external], {
     arrive: (element) => {
       if (element instanceof HTMLDetailsElement) keepFold(element);
       else markExternalLink(element);

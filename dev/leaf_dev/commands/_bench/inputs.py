@@ -544,7 +544,7 @@ def focus_tree_row(tab: Tab) -> Goals:
 
 
 def focus_chart(tab: Tab) -> Goals:
-    charts = tab.page.locator("lf-chart.lf-rendered[tabindex]")
+    charts = tab.page.locator("lf-chart[data-lf-rendered][tabindex]")
     charts.nth(charts.count() // 2).focus()
     tab.quiet(600)
     return {}
@@ -572,7 +572,7 @@ def focus_film(tab: Tab) -> Goals:
 
 def aim_at_trace(tab: Tab) -> Goals:
     """Bring the middle recording's timeline into view, where a scrub presses."""
-    timelines = tab.page.locator("lf-trace.lf-rendered .lf-trace-ruler")
+    timelines = tab.page.locator("lf-trace[data-lf-rendered] .lf-trace-ruler")
     ruler = timelines.nth(timelines.count() // 2)
     ruler.scroll_into_view_if_needed()
     box = ruler.bounding_box()

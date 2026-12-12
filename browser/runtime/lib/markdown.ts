@@ -22,19 +22,15 @@ import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 import type { MarkdownIt, StateCore, StateInline, Token } from "markdown-it";
 
-/** How a host writes the links and pictures a reading admits. `link(href, children)` gives
- * attributes for a link's opening tag, receiving the link's text and child tag names so a
- * host can classify media-only or empty links; an `href` among them takes the written one's
+/** How a host writes the links and pictures a reading admits. `link(href)` gives
+ * attributes for a link's opening tag, an `href` among them taking the written one's
  * place. `picture(image)` gives the node to write for an image the reading built: the
  * image, changed or not, or an element holding it. The image stands in an inert
  * document, where the browser fetches nothing, so `picture` makes any element it adds
  * in `image.ownerDocument`: one from the live `document` would adopt the image there and
  * fetch its source. Only the markup of what `picture` returns is kept. */
 export type MarkdownLinks = {
-  link?: (
-    href: string,
-    children?: readonly (string | { readonly tag: string })[],
-  ) => Record<string, string> | undefined;
+  link?: (href: string) => Record<string, string> | undefined;
   picture?: (image: HTMLImageElement) => Element;
 };
 
@@ -1003,33 +999,11 @@ export function makeMarkdown(message: boolean, html: boolean = false) {
   // pass. Entities and escapes are text there, just as they are in document prose.
   markdown.renderer.rules.text_special = (tokens, at) =>
     markdown.utils.escapeHtml(parserItem(tokens, at).content);
-  const linkChildren = (tokens: readonly NativeToken[], openAt: number) => {
-    const children: (string | { readonly tag: string })[] = [];
-    let depth = 1;
-    for (let i = openAt + 1; i < tokens.length && depth > 0; i++) {
-      const inner = parserItem(tokens, i);
-      if (inner.type === "link_open") depth++;
-      else if (inner.type === "link_close") depth--;
-      else if (inner.type === "image")
-        children.push(
-          admittedUrl(inner.attrGet("src")) !== null ? { tag: "img" } : inner.content,
-        );
-      else if (inner.type === "text" || inner.type === "text_special")
-        children.push(inner.content);
-      else if (inner.type === "code_inline") children.push({ tag: "code" });
-      else if (inner.type === "hardbreak") children.push({ tag: "br" });
-      else if (inner.type === "html_inline") {
-        const tag = /^<([a-z][\w-]*)/i.exec(inner.content)?.[1]?.toLowerCase();
-        if (tag) children.push({ tag });
-      } else if (inner.nesting === 1 && inner.tag) children.push({ tag: inner.tag });
-    }
-    return children;
-  };
   markdown.renderer.rules.link_open = (tokens, at, options, env, renderer) => {
     const token = parserItem(tokens, at);
     const href = token.lfSource?.url;
     if (href === null || href === undefined) return "";
-    const attrs = linksOf(env)?.link?.(href, linkChildren(tokens, at));
+    const attrs = linksOf(env)?.link?.(href);
     for (const [name, value] of Object.entries(attrs ?? {})) token.attrSet(name, value);
     return renderer.renderToken(tokens, at, options);
   };

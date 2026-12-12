@@ -6,7 +6,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { CaptureMap, PageMap, PageMapSheet } from "/runtime/panel/page-map-dialog.js";
+import {
+  CaptureMap,
+  PageMapFocusedRow,
+  PageMap,
+  PageMapSheet,
+} from "/runtime/panel/page-map-dialog.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 const item = (key) => ({ kind: "item", key });
@@ -16,6 +21,8 @@ const groups = [
   { key: "intro", search: "intro waiting", actions: [status("busy"), item("ask")] },
   { key: "plan", search: "plan thread", actions: [item("thread")] },
 ];
+
+const sheet = (shown) => ({ located: [], groups: shown, headings: new Map() });
 
 const opening = (fields) => ({
   key: 1,
@@ -35,7 +42,8 @@ const opening = (fields) => ({
 const story = (steps, fields = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(PageMap, { opening: opening(fields) });
-    s.shared(PageMapSheet, { located: [], groups, headings: new Map() });
+    s.shared(PageMapSheet, sheet(groups));
+    s.shared(PageMapFocusedRow, null);
     s.resolve(CaptureMap, { _tag: "Captured", returnTo: null, spilled: null });
     steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -92,7 +100,8 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
     settleHtmlCommands(s);
     // Where each step lands, which the list's walk lands the user on (`Walk`).
     const walk = (binding, from) =>
-      s.send({ _tag: "Walked", binding, from }).model.walk?.key;
+      s.shared(PageMapFocusedRow, from).send({ _tag: "Walked", binding }).model.walk
+        ?.key;
     // From no row, both arrows enter at the first; Home and End take the ends.
     assert.deepEqual(
       [
@@ -109,11 +118,11 @@ test("the walk steps over the rows the search shows, passing a status by", () =>
     // Each step is a landing of its own, a step onto the row the walk stands on too.
     assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
     // ArrowUp on the first shown row returns focus to the search input instead of clamping.
-    s.send({ _tag: "Walked", binding: "ArrowUp", from: "ask" });
+    walk("ArrowUp", "ask");
     assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
     s.send({ _tag: "Searched", query: "plan" });
-    s.send({ _tag: "Walked", binding: "ArrowUp", from: "thread" });
+    walk("ArrowUp", "thread");
     assert.deepEqual(s.model.walk, { key: "ask", step: 7 });
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
   }));
@@ -124,4 +133,22 @@ test("clearing the search empties the query and returns focus to the search inpu
     s.send({ _tag: "Searched", query: "plan" }).send({ _tag: "ClearedSearch" });
     assert.equal(s.model.query, "");
     assert.deepEqual(settleHtmlCommands(s), [["HtmlCommand.focus", "PageMap.search"]]);
+  }));
+
+test("a refresh that takes the row the user stands on hands them to the search", () =>
+  story((s) => {
+    settleHtmlCommands(s);
+    const [intro, plan] = groups;
+    const search = [["HtmlCommand.focus", "PageMap.search"]];
+    s.shared(PageMapFocusedRow, "thread");
+    // Another row going, or its group's words changing, leaves them on it.
+    s.shared(PageMapSheet, sheet([{ ...intro, actions: [status("busy")] }, plan]));
+    assert.deepEqual([...s.pending], []);
+    s.shared(PageMapSheet, sheet([intro, { ...plan, actions: [status("thread")] }]));
+    assert.deepEqual(settleHtmlCommands(s), search);
+    // A row its group's new words hide is gone too.
+    s.shared(PageMapSheet, sheet(groups)).send({ _tag: "Searched", query: "plan" });
+    assert.deepEqual([...s.pending], []);
+    s.shared(PageMapSheet, sheet([intro, { ...plan, search: "renamed" }]));
+    assert.deepEqual(settleHtmlCommands(s), search);
   }));

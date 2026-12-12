@@ -231,6 +231,94 @@ def test_left_and_right_step_through_the_images_the_page_opens(browser, serve):
     expect(page.locator("#dark")).to_be_focused()
 
 
+def test_a_step_to_a_captioned_image_fits_it_above_its_words(browser, serve):
+    """An image takes the room its own caption leaves it, whatever the image before it
+    said, and the one on screen gives way to it with no empty frame between."""
+    plain, captioned = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600">'
+        f'<rect width="900" height="1600" fill="{fill}"/></svg>'.encode()
+        for fill in ("teal", "olive")
+    )
+    names = [media_model.media_name(data, ".svg") for data in (plain, captioned)]
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Images",
+                f"""<h1>Images</h1>
+                <p><img id="plain" src="/media/{names[0]}" width="90" height="160" alt="Plain"></p>
+                <figure><img src="/media/{names[1]}" width="90" height="160" alt="Captioned">
+                <figcaption>{"What the second image shows, at length. " * 12}</figcaption></figure>""",
+            ),
+            media={
+                f"media/{name}": data
+                for name, data in zip(names, (plain, captioned), strict=True)
+            },
+        ),
+        context=browser.new_context(viewport={"width": 1280, "height": 800}),
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    shown = viewer.locator("img.pswp__img")
+    page.locator("#plain").click()
+    expect(shown).to_have_attribute("alt", "Plain")
+    page.evaluate(
+        """() => {
+          window.emptyFrames = 0;
+          const frame = () => {
+            if (!document.querySelector('.lf-media-viewer .pswp__img')) emptyFrames++;
+            requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+        }"""
+    )
+    page.keyboard.press("ArrowRight")
+    expect(shown).to_have_attribute("alt", "Captioned")
+    rendered(page)
+    image = shown.bounding_box()
+    words = viewer.locator(".lf-media-viewer-caption").bounding_box()
+    assert image["y"] + image["height"] <= words["y"]
+    assert page.evaluate("window.emptyFrames") == 0
+
+
+def test_a_step_from_an_enlarged_image_to_one_that_cannot_show_still_steps(
+    browser, serve
+):
+    """An image that can't be read has nothing to pan, so after a step onto it from an
+    enlarged one the arrows step again."""
+    broken = b"not an image"
+    name = media_model.media_name(broken, ".png")
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Images",
+                f"""<h1>Images</h1>
+                <p><img id="drawn" src="{SHOT_SRC["before"]}" width="120" height="60" alt="Drawn"></p>
+                <p><img src="/media/{name}" width="120" height="60" alt="Broken"></p>""",
+            ),
+            media={SHOT_SRC["before"]: SHOTS["before"], f"media/{name}": broken},
+        ),
+        context=browser.new_context(viewport={"width": 520, "height": 480}),
+    )
+    viewer = page.get_by_role("dialog", name="Image preview")
+    place = viewer.locator(".lf-media-viewer-place")
+    zoom = viewer.locator(".lf-media-viewer-zoom")
+    page.locator("#drawn").click()
+    expect(viewer.locator("img.pswp__img")).to_be_visible()
+    page.keyboard.press("z")
+    expect(zoom).to_have_text("Fit")
+    viewer.get_by_role("button", name="Next image").click()
+    expect(viewer.locator(".lf-media-viewer-caption")).to_contain_text(
+        "Image preview unavailable"
+    )
+    expect(place).to_have_text("2/2")
+    expect(zoom).to_have_text("100%")
+    expect(zoom).to_have_attribute("aria-disabled", "true")
+    page.keyboard.press("ArrowLeft")
+    expect(place).to_have_text("1/2")
+    expect(viewer.locator("img.pswp__img")).to_have_attribute("alt", "Drawn")
+
+
 def test_replacing_a_preview_retires_its_pending_decode(browser, serve):
     """A second image can finish while the image it replaced is still decoding."""
     links = "".join(

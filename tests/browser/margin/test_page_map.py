@@ -1627,3 +1627,41 @@ def test_words_a_move_takes_from_the_page_map_come_back_with_its_next_opening(
     assert search.evaluate(
         "input => [input.selectionStart, input.selectionEnd, input.selectionDirection]"
     ) == [1, 4, "backward"]
+
+
+def test_a_map_opened_on_an_entry_shows_it_whatever_a_move_left_in_the_search(
+    browser, serve
+):
+    """The words a move took from the search narrow the map's next plain opening. One
+    a margin's overflow asks for names its group, so it opens on it with no search."""
+    page = open_page(browser, serve(NOTED_PAGE))
+    resized(page, 1440, 900)
+    page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
+    page.wait_for_url(re.compile(r"#second$"))
+    dialog = _open_page_map(page)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    expect(search).to_be_focused()
+    page.keyboard.type("no row says this")
+    page.go_back()
+    page.wait_for_url(re.compile(r"#first$"))
+    expect(dialog).to_be_hidden()
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "no row says this"}
+    )
+    page.evaluate(
+        """async () => {
+          const {registerContribution} = await window.__lfCheckApi();
+          registerContribution({
+            key: 'details', target: document.getElementById('p1'),
+            read: () => ({state: 'engaged', entries: Array.from({length: 24}, (_, index) => ({
+              key: `detail-${index}`, icon: 'dot', label: `Detail ${index}`,
+              rank: 'secondary'}))}),
+            activate: () => {}});
+        }"""
+    )
+    page.locator(".lf-margin-spill:visible").first.click()
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    expect(dialog.locator("button.lf-page-map-action:focus")).to_be_visible()

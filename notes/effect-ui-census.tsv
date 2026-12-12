@@ -155,7 +155,6 @@ atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	2
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	6
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	place	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	placeStanceExit	1
-atom-read	browser/runtime/panel/page-map-dialog.ts	focusedStop	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapActions	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapDialogContains	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	11
@@ -1233,6 +1232,7 @@ module-state	browser/runtime/records/history.ts	threadClaim	1
 module-state	browser/runtime/records/history.ts	threadParts	1
 module-state	browser/runtime/records/history.ts	writing	1
 module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
+module-state	browser/runtime/records/media.ts	loading	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
 module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1

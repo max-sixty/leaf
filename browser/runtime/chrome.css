@@ -504,12 +504,13 @@ html[data-lf-draw-mode] {
   .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
   }
-  /* PhotoSwipe's node and the probe stand over the viewer's own box, which the
-     image's padding reads (records/media.js, `Inspect`). */
+  /* PhotoSwipe's node stands over the viewer's own box, which the image's padding
+     reads (records/media.js, `Inspect`). */
   .lf-media-viewer-inspect {
     display: contents;
   }
-  /* Reads the image's size and whether its file states one (records/media.js). */
+  /* Where an image decodes before it shows, and its size and whether its file states
+     one are read (records/media.js, `measured`). */
   .lf-media-viewer-probe {
     position: absolute;
     width: 1px;

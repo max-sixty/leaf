@@ -20,16 +20,17 @@
    opening (document-root.js), a `<dialog>` that stands open while it is drawn, as the
    command reference does (panel/page-keys/command-reference.js). Its Model is the
    image the last press asked for, the image on screen and what the head says of it,
-   and the image's zoom. PhotoSwipe supplies zoom, pan and touch gestures on demand, in
-   a Mount on a node of the viewer's own (`Inspect`), which owns image preparation, each
-   PhotoSwipe and any temporary URL. The image first appears in PhotoSwipe, once its
-   module has loaded and the image has decoded, since PhotoSwipe needs the image's size
-   up front; a second renderer shown meanwhile would have to agree with it on every
-   box. For the same reason PhotoSwipe draws no stand-in box of its own, which would sit
-   behind the decoded image, doubling its shadow, until PhotoSwipe removed it a second
-   later. Preparation holds rendering until it finishes, or a newer image or the
-   viewer's close interrupts it. An image opened from inside a popover closes that
-   popover, as any modal dialog's opening does.
+   and the image's zoom. Two Mounts show an image. `Prepare` readies the one asked for
+   while the one on screen stands: it encodes a drawing, loads PhotoSwipe, decodes the
+   image and reads its size, which PhotoSwipe needs up front. It holds rendering until
+   it finishes, or a newer image or the viewer's close interrupts it. The viewer then
+   draws the image's place and caption, and `Inspect`, on a node keyed by the image,
+   fits it to the stage that draw left. PhotoSwipe supplies zoom, pan and touch
+   gestures. The image first appears in PhotoSwipe, since a second renderer shown
+   meanwhile would have to agree with it on every box. For the same reason PhotoSwipe
+   draws no stand-in box of its own, which would sit behind the decoded image, doubling
+   its shadow, until PhotoSwipe removed it a second later. An image opened from inside a
+   popover closes that popover, as any modal dialog's opening does.
 
    Every way out closes the dialog by its draw. Escape, Close, a press outside the image
    and the platform's close request, such as Android's back, then return the user to the
@@ -99,7 +100,6 @@ import {
   Component,
   Effect,
   Exit,
-  FiberHandle,
   Html,
   HtmlCommand,
   Mount,
@@ -368,23 +368,29 @@ const FailureSchema = Schema.Struct({
   words: Schema.String,
 });
 
+const SizeSchema = Schema.Struct({ width: Schema.Number, height: Schema.Number });
+
+// An image the viewer shows: its file's URL, once it has one, and the size PhotoSwipe
+// draws it from, or why it can't show.
+const ShownSchema = Schema.Struct({
+  step: Schema.Number,
+  image: ImageSchema,
+  url: Schema.NullOr(Schema.String),
+  size: Schema.NullOr(SizeSchema),
+  failure: Schema.NullOr(FailureSchema),
+});
+type Shown = typeof ShownSchema.Type;
+
 const MediaViewerModel = Schema.Struct({
   // The image the last press asked for, from which the next step counts, even before
   // it shows.
   asked: AskedSchema,
-  // The image on screen, its file's URL once it has one, and why it can't show, where
-  // it can't. The head, the foot and the return target follow it.
-  shown: Schema.Struct({
-    step: Schema.Number,
-    image: ImageSchema,
-    url: Schema.NullOr(Schema.String),
-    failure: Schema.NullOr(FailureSchema),
-  }),
-  // Whether PhotoSwipe shows an image yet.
-  ready: Schema.Boolean,
+  // The image on screen, which the head, the foot and the return target follow. It has
+  // neither a size nor a failure until the opening's first image has prepared.
+  shown: ShownSchema,
   // Whether the image is enlarged past its fit, whether a press of zoom would change
   // what it shows, whether it pans under the arrows, and how many presses of zoom the
-  // viewer has asked of PhotoSwipe.
+  // viewer has asked of the PhotoSwipe showing it.
   zoom: Schema.Struct({
     enlarged: Schema.Boolean,
     zoomable: Schema.Boolean,
@@ -398,22 +404,21 @@ const MediaViewerModel = Schema.Struct({
   closing: Schema.Boolean,
 });
 type Model = typeof MediaViewerModel.Type;
+// The zoom an image starts from, and one that can't show keeps.
+const UNZOOMED: Model["zoom"] = {
+  enlarged: false,
+  zoomable: false,
+  pannable: false,
+  asked: 0,
+};
 
 const MediaViewerMessage = UiSchema.TaggedEnum({
   // Previous or Next, by a press or an arrow.
   Stepped: { by: Schema.Literals([-1, 1]) },
   // The image a step asked for.
   Asked: { image: ImageSchema },
-  // A drawing's image has its temporary URL.
-  HasUrl: { step: Schema.Number, url: Schema.String },
-  // PhotoSwipe shows the image asked for as `step`.
-  Shown: { step: Schema.Number, url: Schema.String },
-  // The image asked for as `step` can't show.
-  Failed: {
-    step: Schema.Number,
-    url: Schema.NullOr(Schema.String),
-    failure: FailureSchema,
-  },
+  // An image asked for is ready to show, or can't.
+  Prepared: { shown: ShownSchema },
   Zoomed: {
     enlarged: Schema.Boolean,
     zoomable: Schema.Boolean,
@@ -470,253 +475,238 @@ const zoomable = (slide: PhotoSwipe["currSlide"]) =>
       Math.abs(slide.currZoomLevel - slide.zoomLevels.initial) > 0.01),
   );
 
-// The image the viewer prepares, and how many presses of zoom it has asked for.
-const InspectArgs = { request: AskedSchema, zoom: Schema.Number };
+// PhotoSwipe, loaded for the first image a viewer shows. Held, so the Mount that shows
+// an image has it before the next frame.
+let loading: Promise<typeof import("/vendor/photoswipe.esm.js")> | undefined;
+const photoSwipe = () => (loading ??= import("/vendor/photoswipe.esm.js"));
 
-// Show each image asked for in a PhotoSwipe of its own, on the node the viewer draws for
-// it, once the image has decoded, and tell the viewer what it shows. A drawing's pixels
-// are encoded at the press into a temporary URL, which lives as long as its image is
-// on screen. Preparation runs in a fiber of its own that a newer request interrupts
-// (`FiberHandle`), and holds rendering while it runs; the image it replaces, with its
-// PhotoSwipe and URL, stands until the new one shows or says why it can't, in a scope
-// of its own (`showing`). PhotoSwipe's styles stand in the viewer, since the authored
-// head is replaced on revision. A probe in a 1px column reads the image's size and
-// whether its file states one; it stands beside the image on screen.
+// A drawing's pixels under a temporary URL. Native encoding snapshots them at the press.
+const drawingUrl = (canvas: HTMLCanvasElement) =>
+  Effect.tryPromise({
+    try: () =>
+      new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob((blob) =>
+          blob ? resolve(blob) : reject(new Error("the drawing could not be encoded")),
+        ),
+      ),
+    catch: describeFailure,
+  }).pipe(
+    Effect.flatMap((blob) =>
+      Effect.acquireRelease(
+        Effect.sync(() => URL.createObjectURL(blob)),
+        (url) => Effect.sync(() => URL.revokeObjectURL(url)),
+      ),
+    ),
+  );
+
+// The size PhotoSwipe draws the image at `url` from, once the image has decoded in
+// `column`, 1px wide, where an image keeps a width its file states. One that states
+// none (an SVG with only a viewBox, or Mermaid's percentage width) narrows to the
+// column, and its natural size is a stand-in of its shape at 300px. Such an image takes
+// the size that covers the screen in either orientation, so it fits below 100% in any
+// window and zooms past its fit.
+const measured = (column: HTMLElement, url: string) =>
+  Effect.gen(function* () {
+    const probe = yield* Effect.acquireRelease(
+      Effect.sync(() => {
+        const image = Object.assign(document.createElement("img"), {
+          src: url,
+          alt: "",
+        });
+        column.append(image);
+        return image;
+      }),
+      (image) => Effect.sync(() => image.remove()),
+    );
+    yield* Effect.tryPromise({
+      try: () => Promise.all([photoSwipe(), probe.decode()]),
+      catch: describeFailure,
+    });
+    const { naturalWidth: width, naturalHeight: height } = probe;
+    if (probe.getBoundingClientRect().width > 1) return { width, height };
+    const cover =
+      Math.max(window.screen.width, window.screen.height) / Math.min(width, height);
+    return { width: width * cover, height: height * cover };
+  }).pipe(Effect.scoped);
+
+// Everything the viewer needs to show an image at once, or why it can't show. A
+// drawing's URL lives as long as the opening does.
+const prepared = (
+  column: HTMLElement,
+  { step, image }: Model["asked"],
+  opening: Scope.Scope,
+): Effect.Effect<Shown> =>
+  Effect.gen(function* () {
+    const { source } = image;
+    const fails = (url: string | null, failure: typeof FailureSchema.Type): Shown => ({
+      step,
+      image,
+      url,
+      size: null,
+      failure,
+    });
+    const url =
+      typeof source === "string"
+        ? source
+        : yield* drawingUrl(source).pipe(
+            Scope.provide(opening),
+            Effect.mapError((message) =>
+              fails(null, {
+                where: "stage",
+                words: `Image preview unavailable: ${message}.`,
+              }),
+            ),
+          );
+    const size = yield* measured(column, url).pipe(
+      Effect.mapError((message) =>
+        fails(url, {
+          where: "caption",
+          words: `Image preview unavailable: ${message}. Open Original to see the file.`,
+        }),
+      ),
+    );
+    return { step, image, url, size, failure: null };
+  }).pipe(Effect.catch(Effect.succeed));
+
+// Prepare each image asked for, holding rendering while it does. A newer request, or the
+// viewer's close, interrupts it.
+const Prepare = Mount.makeStream(
+  "MediaViewer.prepare",
+  { args: { request: AskedSchema } },
+  (
+    column: HTMLElement,
+    _args: unknown,
+    changes: Stream.Stream<{ request: Model["asked"] }>,
+  ) =>
+    Stream.unwrap(
+      Effect.map(Effect.scope, (opening) =>
+        Stream.switchMap(changes, ({ request }) =>
+          Stream.fromEffect(
+            Effect.acquireUseRelease(
+              Effect.sync(holdRendering),
+              () => prepared(column, request, opening),
+              (release, exit) =>
+                Effect.sync(() =>
+                  release(Exit.hasInterrupts(exit) ? "cancel" : "settle"),
+                ),
+            ).pipe(Effect.map((shown) => MediaViewerMessage.Prepared({ shown }))),
+          ),
+        ),
+      ),
+    ),
+);
+
+// Show a prepared image in a PhotoSwipe of its own, which fits it to the stage the
+// viewer has drawn for it, and tell the viewer how it stands zoomed. `zoom` counts the
+// presses of zoom asked of it. PhotoSwipe's styles stand in the viewer, since the
+// authored head is replaced on revision.
 const Inspect = Mount.makeStream(
   "MediaViewer.inspect",
-  { args: InspectArgs },
+  {
+    args: {
+      url: Schema.String,
+      alt: Schema.String,
+      size: SizeSchema,
+      zoom: Schema.Number,
+    },
+  },
   (
     node: HTMLElement,
-    _args: unknown,
-    changes: Stream.Stream<{ request: Model["asked"]; zoom: number }>,
+    { url, alt, size }: { url: string; alt: string; size: typeof SizeSchema.Type },
+    changes: Stream.Stream<{ zoom: number }>,
   ) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const tell = (message: Msg) => void Queue.offerUnsafe(queue, message);
         const refs = yield* Renderer.Refs;
-        const stage = Option.getOrNull(yield* refs.lookup(StageRef));
-        const dialog = Option.getOrNull(yield* refs.lookup(DialogRef));
-        const preparing = yield* FiberHandle.make();
-        let showing: { scope: Scope.Closeable; pswp: PhotoSwipe | null } | null = null;
-        yield* Effect.addFinalizer(() =>
-          showing ? Scope.close(showing.scope, Exit.void) : Effect.void,
-        );
-        // The image `scope` holds takes the place of the one on screen.
-        const show = (scope: Scope.Closeable, pswp: PhotoSwipe | null) =>
-          Effect.gen(function* () {
-            const before = showing;
-            showing = { scope, pswp };
-            if (before) yield* Scope.close(before.scope, Exit.void);
-          });
-        let styled = false;
-        const tools = () =>
-          import("/vendor/photoswipe.esm.js").then(({ default: Tool, styles }) => {
-            if (!styled) {
-              styled = true;
-              const style = document.createElement("style");
-              // Layered, as a dependency's defaults are, so the chrome's guard rolls
-              // back to them rather than past them (styles/chrome-guard.css).
-              style.textContent = inBaseLayer(styles);
-              node.append(style);
-            }
-            return Tool;
-          });
-
-        const prepare = ({ step, image: { source, alt } }: Model["asked"]) =>
-          Effect.gen(function* () {
-            const image = yield* Scope.make();
-            let shown = false;
-            yield* Effect.addFinalizer(() =>
-              shown ? Effect.void : Scope.close(image, Exit.void),
-            );
-            const fails = (url: string | null, failure: typeof FailureSchema.Type) =>
-              Effect.gen(function* () {
-                shown = true;
-                yield* show(image, null);
-                tell(MediaViewerMessage.Failed({ step, url, failure }));
-              });
-            let url: string;
-            if (source instanceof HTMLCanvasElement) {
-              const blob = yield* Effect.tryPromise({
-                // Native encoding snapshots the pixels at this press.
-                try: async () => {
-                  const encoded = await new Promise<Blob | null>((resolve) =>
-                    source.toBlob(resolve),
-                  );
-                  if (!encoded) throw new Error("the drawing could not be encoded");
-                  return encoded;
+        const stage = Option.getOrThrow(yield* refs.lookup(StageRef));
+        const dialog = Option.getOrThrow(yield* refs.lookup(DialogRef));
+        const { default: Tool, styles } = yield* Effect.promise(photoSwipe);
+        const style = document.createElement("style");
+        // Layered, as a dependency's defaults are, so the chrome's guard rolls back to
+        // them rather than past them (styles/chrome-guard.css).
+        style.textContent = inBaseLayer(styles);
+        node.append(style);
+        const pswp = yield* Effect.acquireRelease(
+          Effect.sync(
+            () =>
+              new Tool({
+                dataSource: [{ src: url, alt, ...size }],
+                appendToEl: node,
+                paddingFn: (viewport) => {
+                  const box = stage.getBoundingClientRect();
+                  const inset = getComputedStyle(stage);
+                  return {
+                    top: box.top + parseFloat(inset.paddingTop),
+                    right: viewport.x - box.right + parseFloat(inset.paddingRight),
+                    bottom: viewport.y - box.bottom + parseFloat(inset.paddingBottom),
+                    left: box.left + parseFloat(inset.paddingLeft),
+                  };
                 },
-                catch: describeFailure,
-              }).pipe(
-                Effect.catch((message) =>
-                  fails(null, {
-                    where: "stage",
-                    words: `Image preview unavailable: ${message}.`,
-                  }).pipe(Effect.as(null)),
-                ),
-              );
-              if (!blob) return;
-              url = yield* Effect.acquireRelease(
-                Effect.sync(() => URL.createObjectURL(blob)),
-                (temporaryUrl) => Effect.sync(() => URL.revokeObjectURL(temporaryUrl)),
-              ).pipe(Scope.provide(image));
-              tell(MediaViewerMessage.HasUrl({ step, url }));
-            } else url = source;
-
-            const probe = Object.assign(document.createElement("img"), {
-              src: url,
-              alt: "",
-            });
-            const probing = document.createElement("span");
-            probing.className = "lf-media-viewer-probe";
-            probing.append(probe);
-            node.append(probing);
-            yield* Effect.addFinalizer(() => Effect.sync(() => probing.remove()));
-            const Tool = yield* Effect.tryPromise({
-              try: () => Promise.all([tools(), probe.decode()]),
-              catch: describeFailure,
-            }).pipe(
-              Effect.map(([loaded]) => loaded),
-              Effect.catch((message) =>
-                fails(url, {
-                  where: "caption",
-                  words: `Image preview unavailable: ${message}. Open Original to see the file.`,
-                }).pipe(Effect.as(null)),
-              ),
-            );
-            if (!Tool) return;
-            // In a 1px column an image keeps a width its file states; one that states
-            // none (an SVG with only a viewBox, or Mermaid's percentage width) narrows
-            // to the column, and its natural size is a stand-in of its shape at 300px.
-            // Such an image takes the size that covers the screen in either
-            // orientation, so it fits below 100% in any window and zooms past its fit.
-            const { naturalWidth: width, naturalHeight: height } = probe;
-            const cover =
-              Math.max(window.screen.width, window.screen.height) /
-              Math.min(width, height);
-            const size =
-              probe.getBoundingClientRect().width > 1
-                ? { width, height }
-                : { width: width * cover, height: height * cover };
-            probing.remove();
-            const pswp = new Tool({
-              dataSource: [{ src: url, alt, ...size }],
-              appendToEl: node,
-              paddingFn: (viewport) => {
-                const box = stage!.getBoundingClientRect();
-                const inset = getComputedStyle(stage!);
-                return {
-                  top: box.top + parseFloat(inset.paddingTop),
-                  right: viewport.x - box.right + parseFloat(inset.paddingRight),
-                  bottom: viewport.y - box.bottom + parseFloat(inset.paddingBottom),
-                  left: box.left + parseFloat(inset.paddingLeft),
-                };
-              },
-              secondaryZoomLevel: 1,
-              close: false,
-              zoom: false,
-              counter: false,
-              arrowPrev: false,
-              arrowNext: false,
-              trapFocus: false,
-              returnFocus: false,
-              escKey: false,
-              // The native dialog owns its opening and closing. Zoom alone animates.
-              showHideAnimationType: "none",
-              zoomAnimationDuration: !motionPlays()
-                ? 0
-                : motionTime("--lf-motion-fold"),
-              clickToCloseNonZoomable: false,
-              bgClickAction: "close",
-              tapAction: "zoom",
-            });
-            const dismissed = () => tell(MediaViewerMessage.Dismissed());
-            yield* Scope.addFinalizer(
-              image,
-              Effect.sync(() => {
-                // PhotoSwipe also signals close when the viewer disposes it. Remove that
-                // callback before destruction, and leave an in-progress PhotoSwipe
-                // close to itself.
-                pswp.off("close", dismissed);
-                pswp.element?.remove();
-                if (!pswp.isDestroying) pswp.destroy();
+                secondaryZoomLevel: 1,
+                close: false,
+                zoom: false,
+                counter: false,
+                arrowPrev: false,
+                arrowNext: false,
+                trapFocus: false,
+                returnFocus: false,
+                escKey: false,
+                // The native dialog owns its opening and closing. Zoom alone animates.
+                showHideAnimationType: "none",
+                zoomAnimationDuration: !motionPlays()
+                  ? 0
+                  : motionTime("--lf-motion-fold"),
+                clickToCloseNonZoomable: false,
+                bgClickAction: "close",
+                tapAction: "zoom",
               }),
-            );
-            pswp.addFilter("useContentPlaceholder", () => false);
-            pswp.on("keydown", (event) => {
-              // PhotoSwipe owns only native panning in the active viewer. Leaf owns
-              // zoom, cancellation and scopes, and Tab stays the browser's. Its
-              // document listener must never act behind a newer layer or reinterpret
-              // text typed there.
-              const key = event.originalEvent;
-              if (
-                key.defaultPrevented ||
-                !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
-                  key.key,
-                ) ||
-                nativeLayers().at(-1)?.root !== dialog ||
-                !(key.target instanceof Node && dialog?.contains(key.target))
-              )
-                event.preventDefault();
-            });
-            pswp.on("close", dismissed);
-            pswp.on("zoomPanUpdate", ({ slide }) =>
-              tell(
-                MediaViewerMessage.Zoomed({
-                  enlarged: slide.currZoomLevel > slide.zoomLevels.initial + 0.01,
-                  zoomable: zoomable(slide),
-                  pannable: slide.isPannable(),
-                }),
-              ),
-            );
-            pswp.init();
-            // Modality belongs to the containing native dialog, not a second ARIA
-            // dialog.
-            const root = pswp.element;
-            if (!root)
-              throw new Error("PhotoSwipe did not create its image inspection surface");
-            root.removeAttribute("role");
-            root.removeAttribute("aria-modal");
-            // Both stand only within this task, so no frame shows the stage between
-            // them.
-            shown = true;
-            yield* show(image, pswp);
-            tell(MediaViewerMessage.Shown({ step, url }));
+          ),
+          // A close PhotoSwipe began itself is its own to finish.
+          (tool) =>
+            Effect.sync(() => {
+              tool.element?.remove();
+              if (!tool.isDestroying) tool.destroy();
+            }),
+        );
+        pswp.addFilter("useContentPlaceholder", () => false);
+        pswp.on("keydown", (event) => {
+          // PhotoSwipe owns only native panning in the active viewer. Leaf owns zoom,
+          // cancellation and scopes, and Tab stays the browser's. Its document listener
+          // must never act behind a newer layer or reinterpret text typed there.
+          const key = event.originalEvent;
+          if (
+            key.defaultPrevented ||
+            !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(key.key) ||
+            nativeLayers().at(-1)?.root !== dialog ||
+            !(key.target instanceof Node && dialog.contains(key.target))
+          )
+            event.preventDefault();
+        });
+        pswp.on("close", () => tell(MediaViewerMessage.Dismissed()));
+        const tellZoom = (slide: PhotoSwipe["currSlide"]) => {
+          if (slide)
             tell(
               MediaViewerMessage.Zoomed({
-                enlarged: false,
-                zoomable: zoomable(pswp.currSlide),
-                pannable: false,
+                enlarged: slide.currZoomLevel > slide.zoomLevels.initial + 0.01,
+                zoomable: zoomable(slide),
+                pannable: slide.isPannable(),
               }),
             );
-          }).pipe(
-            Effect.scoped,
-            // A painted image still owns its renderer and URL. Only preparation holds
-            // rendering.
-            (preparation) =>
-              Effect.acquireUseRelease(
-                Effect.sync(holdRendering),
-                () => preparation,
-                (release, exit) =>
-                  Effect.sync(() =>
-                    release(Exit.hasInterrupts(exit) ? "cancel" : "settle"),
-                  ),
-              ),
-          );
-
-        let step: number | null = null;
-        let zoom: number | null = null;
-        yield* Stream.runForEach(changes, ({ request, zoom: asked }) =>
-          Effect.gen(function* () {
-            if (zoom !== null && asked !== zoom) {
-              const pswp = showing?.pswp;
-              if (pswp && zoomable(pswp.currSlide)) pswp.toggleZoom();
-            }
-            zoom = asked;
-            if (request.step === step) return;
-            step = request.step;
-            yield* FiberHandle.run(preparing, prepare(request));
-          }),
+        };
+        pswp.on("zoomPanUpdate", ({ slide }) => tellZoom(slide));
+        pswp.init();
+        // Modality belongs to the containing native dialog, not a second ARIA dialog.
+        pswp.element?.removeAttribute("role");
+        pswp.element?.removeAttribute("aria-modal");
+        tellZoom(pswp.currSlide);
+        yield* changes.pipe(
+          Stream.drop(1),
+          Stream.runForEach(() =>
+            Effect.sync(() => {
+              if (zoomable(pswp.currSlide)) pswp.toggleZoom();
+            }),
+          ),
         );
       }),
     ),
@@ -804,10 +794,10 @@ export const MediaViewer = Html.component({
         step: 0,
         image,
         url: typeof image.source === "string" ? image.source : null,
+        size: null,
         failure: null,
       },
-      ready: false,
-      zoom: { enlarged: false, zoomable: false, pannable: false, asked: 0 },
+      zoom: UNZOOMED,
       said: "",
       closing: false,
     }).run(HtmlCommand.focus(CloseRef, noop));
@@ -823,25 +813,12 @@ export const MediaViewer = Html.component({
     },
     Asked: ($, { image }) =>
       $.evolve({ asked: { step: $.model.asked.step + 1, image } }),
-    HasUrl: ($, { step, url }) =>
-      step === $.model.shown.step
-        ? $.evolve({ shown: { ...$.model.shown, url } })
-        : $.model,
-    Shown: ($, { step, url }) =>
-      step !== $.model.asked.step
-        ? $.model
-        : $.evolve({
-            shown: { step, image: $.model.asked.image, url, failure: null },
-            ready: true,
-            said: step ? stepSaid($.reads.gallery, $.model.asked.image) : $.model.said,
-          }),
-    Failed: ($, { step, url, failure }) =>
-      step !== $.model.asked.step
-        ? $.model
-        : $.evolve({
-            shown: { step, image: $.model.asked.image, url, failure },
-            said: step ? stepSaid($.reads.gallery, $.model.asked.image) : $.model.said,
-          }),
+    Prepared: ($, { shown }) =>
+      $.evolve({
+        shown,
+        zoom: UNZOOMED,
+        said: shown.step ? stepSaid($.reads.gallery, shown.image) : $.model.said,
+      }),
     Zoomed: ($, { enlarged, zoomable, pannable }) =>
       $.evolve({ zoom: { enlarged, zoomable, pannable, asked: $.model.zoom.asked } }),
     PressedZoom: ($) =>
@@ -936,12 +913,12 @@ export const MediaViewer = Html.component({
         h.div
           .ref(StageRef)
           .class("lf-media-viewer-stage")
-          .attr("data-lf-preparing", !model.ready && !shown.failure ? "" : undefined)
+          .attr("data-lf-preparing", !shown.size && !shown.failure ? "" : undefined)
           .onMount(KeepPlace({ key: h.props.opening.key }))
           .children(
             shown.failure?.where === "stage"
               ? h.p.children(shown.failure.words)
-              : !model.ready && shown.url === null
+              : shown.url === null
                 ? h.p.children("Preparing image…")
                 : null,
           ),
@@ -951,12 +928,26 @@ export const MediaViewer = Html.component({
           .attr("hidden", caption ? undefined : "")
           .children(caption),
         h.span.class("lf-quiet").attr("aria-live", "polite").children(model.said),
-        // PhotoSwipe's own node, which stands over the dialog's box.
+        // Where the next image decodes, while the one on screen stands.
         model.closing
           ? null
+          : h.span
+              .class("lf-media-viewer-probe")
+              .onMount(Prepare({ request: model.asked })),
+        // The image's own PhotoSwipe, which stands over the dialog's box.
+        model.closing || shown.url === null || !shown.size
+          ? null
           : h.div
+              .key(`image ${shown.step}`)
               .class("lf-media-viewer-inspect")
-              .onMount(Inspect({ request: model.asked, zoom: zoom.asked })),
+              .onMount(
+                Inspect({
+                  url: shown.url,
+                  alt: shown.image.alt,
+                  size: shown.size,
+                  zoom: zoom.asked,
+                }),
+              ),
       );
   },
 });

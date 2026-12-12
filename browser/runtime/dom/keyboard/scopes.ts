@@ -789,7 +789,7 @@ export type DrawnCommandRow<Msg = never> = Omit<
   when?: DrawnWhen;
   routes?: readonly DrawnCommandRoute[];
 } & (
-    | { message: Msg; run?: never; runKey?: never }
+    | { message: Msg | ((binding: string) => Msg); run?: never; runKey?: never }
     | { message?: never; run: () => unknown; runKey?: never }
     | { message?: never; run?: never; runKey: (binding: string) => unknown }
     | { message?: never; run?: never; runKey?: never }

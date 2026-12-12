@@ -491,8 +491,8 @@ def claude_code_live_turn(records: list[dict]) -> dict | None:
     does not prove a turn is running. It says the session works, in its turn or,
     after the turn ends, in the background (`activity.Turn.busy`). Its `idle` is no
     proof that nothing runs: the Stop hook's own list is what Leaf takes for that
-    (`background_runs`), and a session with six agents at work was once woken as one
-    that had stopped. So `command` is never False here. The record belongs to the
+    (`background_runs`), since a session whose agents are at work can read `idle`. So
+    `command` is never False here. The record belongs to the
     worker hosting the session's current sitting, so a background job whose worker has
     retired has none."""
     record = claude_code_current_record(records)

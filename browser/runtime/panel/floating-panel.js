@@ -270,8 +270,7 @@ import { placedThread } from "../records/thread/placement.js";
 
 import { holdPagePlace } from "../records/current-target.js";
 import { gestureAtom, noticeWords } from "../transport/notifications.js";
-import { stanceWords } from "./page-keys/status-context.js";
-import { innermostStance } from "../dom/keyboard/dispatch.js";
+import { stanceSays } from "./page-keys/status-context.js";
 import { playMotion } from "../dom/motion.js";
 import {
   focusDestination,
@@ -562,8 +561,7 @@ export function createFloatingPanel({
     const closeAtFoot = Boolean(top && ON_VIEW.has(top.view));
     // A stance's ✕ in the row has the stance's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`).
-    const stanceName =
-      exit && !search ? stanceWords(get, innermostStance(get)?.scope) : null;
+    const stanceName = exit && !search ? stanceSays(get) : null;
     const mode                        = search
       ? { kind: "search", scope: search }
       : stanceName
@@ -912,8 +910,8 @@ export function createFloatingPanel({
   // The way out between the field and the leaf: a search's, or a stance's while one
   // stands, on the page and in a thread alike. An open view's Close stands on the
   // view's own line (`closeAtFoot`); the menu's search, which holds the field while the
-  // menu stands, has no ✕ of its own. It asks the dispatcher whether a stance stands now
-  // (`innermostStance`), since the stance's words and its exit row are read in the
+  // menu stands, has no ✕ of its own. It asks the keyboard's reading whether a stance
+  // stands now (`stanceSays`), since the stance's words and its exit row are read in the
   // repaint frame: for the paint a search's close makes, they still name the search,
   // and the row would draw its ✕ for that paint and take it away in the next.
   const fieldExit = (
@@ -929,7 +927,7 @@ export function createFloatingPanel({
         action: null,
       };
     if (top && menuSearching()) return null;
-    if (!search && !innermostStance(get)) return null;
+    if (!search && stanceSays(get) === null) return null;
     const exit = readPageControls(get, { exitOnly: true }).find((entry) => entry.exit);
     return exit ? { ...exit, press: () => exit.press?.(null) } : null;
   };

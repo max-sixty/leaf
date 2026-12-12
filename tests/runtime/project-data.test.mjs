@@ -536,6 +536,26 @@ test("a key drawn twice in rows drawn as their widget arrives fails the widget",
   document.body.replaceChildren();
 });
 
+// A comment names a datum by its widget's id, so a widget that draws data with no id
+// fails where its author sees it rather than leaving comments on its rows unnamed.
+test("a widget with no id that draws data fails", async () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  createDataProjection({ invalidateDom() {} });
+  document.body.innerHTML = "<main><lf-marked></lf-marked></main>";
+  const widget = document.querySelector("lf-marked");
+  const told = [];
+  widget.addEventListener("error", (event) => told.push(event.message));
+  const row = document.createElement("p");
+  row.textContent = "Row a";
+  mark(row, datumMarks("a", null));
+  widget.append(row);
+  await new Promise((resolve) => setTimeout(resolve));
+  assert.match(told.join("\n"), /<lf-marked> needs an id to name its drawn data/);
+  document.body.replaceChildren();
+});
+
 // What came or went is looked in for data along with the declared stages under it
 // alone, so drawing beside other widgets' stages costs what was drawn, however many
 // stages the page holds.

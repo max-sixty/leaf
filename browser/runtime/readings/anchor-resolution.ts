@@ -162,14 +162,17 @@ const drawnData = keptEach((source: Element) => {
   return { byKey, byIdentity };
 });
 
-/** What is wrong with the data `source` draws, as placement groups it: a key or an
- *  identity it draws twice, or an empty one; null where nothing is
+/** What is wrong with the data `source` draws, as placement groups it: data drawn by a
+ *  widget with no id, which a comment names a datum by, a key or an identity it draws
+ *  twice, or an empty one; null where nothing is
  *  (records/projection/data.js says what Leaf does with it). Rows that share a key but
  *  bear distinct identities are still distinct datums, each a comment stays on
  *  (`anchorForDatum`). */
 export function dataRefusal(source: Element) {
   const who = `<${source.localName} id=${source.id}>`;
   const { byKey, byIdentity } = drawnData(source);
+  if (!source.id && byKey.size)
+    return `<${source.localName}> needs an id to name its drawn data`;
   for (const [name, index] of [
     ["key", byKey],
     ["identity", byIdentity],

@@ -213,9 +213,10 @@ such as `["items", index]`. The marks make the row data a thread, a link or
 `ComposeThread({ datum })` finds, naming the source and revision of the value it shows,
 so a poll that leaves the value as it was keeps comments on the rows placed. A widget
 that holds a value or draws it later keeps the whole reading until it draws, and one
-that writes its own nodes applies the marks as it commits them. A key drawn twice fails
-the widget softly, naming the key, and names neither copy unless the rows' identities
-tell them apart: a comment on it then detaches.
+that writes its own nodes applies the marks as it commits them. A comment names the row
+by the widget's `id`, so a widget that draws data with no `id` fails softly. A key drawn
+twice fails the widget softly, naming the key, and names neither copy unless the rows'
+identities tell them apart: a comment on it then detaches.
 
 A verb whose action records words the user types declares them, as `record:
 { kind: "body" }` or `creates.words`. The widget keeps those words in

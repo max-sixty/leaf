@@ -244,8 +244,8 @@ export function createDrawingController({
     if (spoken)
       getService(Notifications).announce(
         on
-          ? () =>
-              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(DRAW_SAID)}`
+          ? (get) =>
+              `Draw mode: draw anywhere on the page; each stroke adds to one drawing. ${sayKeys(get, DRAW_SAID)}`
           : "Draw mode off",
       );
     paintDrawings();

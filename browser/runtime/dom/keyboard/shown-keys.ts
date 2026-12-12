@@ -6,7 +6,7 @@
    declare one key, the one it runs shows it and the other doesn't. The reading follows
    the user, so a control shows its keys while the user is where they work. */
 import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import type { AtomRead } from "../../base/state-atom.js";
 import {
   advertisesKeys,
   ariaBindings,
@@ -36,19 +36,23 @@ export const KeyboardMirror = UiAtom.share(keyboardWritable, {
 export const keyReading = (get: AtomRead) => get(keyboardWritable);
 
 /** What a listener hears of the keys that run the commands `said` names, where the user is
- *  now: "w or Escape exit Draw mode". A key a nearer scope, a focused field or an earlier
+ *  now, read through `get`, which an announcement is given as it is said
+ *  (transport/notifications.ts, `announce`): "w or Escape exit Draw mode". A key a nearer scope, a focused field or an earlier
  *  step of Escape takes is no key of the command's, so none is said. Keys are said by
  *  name, as a screen reader would otherwise read a chip's "esc" literally, or by the
  *  command's label where the keys carry no modifier ("1–3"). Commands under one title,
  *  as a mode's own key and the Escape that leaves it, are said once. A touchscreen hears
  *  no keys, as it is shown none (`advertisesKeys`). */
-export function sayKeys(said: readonly KeyAddress[] | ((to: KeyAddress) => boolean)) {
-  const mirrored = keyReading(readAtom);
-  if (!mirrored || !advertisesKeys(readAtom)) return "";
+export function sayKeys(
+  get: AtomRead,
+  said: readonly KeyAddress[] | ((to: KeyAddress) => boolean),
+) {
+  const mirrored = keyReading(get);
+  if (!mirrored || !advertisesKeys(get)) return "";
   // Read again from where the user is as it is said, since what a gesture says follows
   // the move it made: the root's reading of that move may not have drawn yet.
-  const input = { location: readAtom(keyLocation), scopes: mirrored.input.scopes };
-  const current = { input, reading: readKeys(input, readAtom(quickShortcutsAtom)) };
+  const input = { location: get(keyLocation), scopes: mirrored.input.scopes };
+  const current = { input, reading: readKeys(input, get(quickShortcutsAtom)) };
   const wanted = Array.isArray(said)
     ? (to: KeyAddress) => said.some((at) => sameAddress(at, to))
     : (said as (to: KeyAddress) => boolean);

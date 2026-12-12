@@ -351,7 +351,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
-    hints = group.locator(".lf-key-badge[data-lf-binding-badge]")
+    hints = group.locator(".lf-key-badge:not(:empty)")
     down = """es => es.map(e => { const r = e.getBoundingClientRect();
                                 return [e.textContent, r.x, r.y]; })
                      .sort((a, b) => a[2] - b[2])"""
@@ -1875,7 +1875,7 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
     page.keyboard.press("m")
     expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
     expect(
-        page.locator("#routes lf-option .lf-key-badge[data-lf-binding-badge]")
+        page.locator("#routes lf-option .lf-key-badge:not(:empty)")
     ).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
@@ -3053,7 +3053,7 @@ def test_a_thread_obligations_done_press_keeps_its_keys_and_one_workflow(
     # one stands), and its badge says the same digit ARIA names.
     expect(done).to_have_attribute("aria-keyshortcuts", re.compile(r"^\d$"))
     digit = done.get_attribute("aria-keyshortcuts")
-    expect(done.locator(".lf-key-badge[data-lf-binding-badge]")).to_have_text(digit)
+    expect(done.locator(".lf-key-badge:not(:empty)")).to_have_text(digit)
     frame = question.bounding_box()
     done_row = question.locator("lf-options-done").bounding_box()
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[

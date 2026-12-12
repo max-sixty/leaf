@@ -1791,3 +1791,42 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     # answer before either guard runs, so with the wrong reading at this door the press
     # reads exactly as it does here and the log stays empty.
     assert [event["action"] for event in actions(serve.page_dir)] == ["settle"]
+
+
+QUESTION_PAGE = leaf_page(
+    "question keys",
+    """<h1 id="title">Release</h1>
+<lf-group id="ship-ask" label="Ship when?">
+<lf-options id="ship">
+  <lf-option id="ship-friday" label="Friday" recommended>Friday</lf-option>
+  <lf-option id="ship-wait" label="Wait a week">Wait a week</lf-option>
+</lf-options>
+</lf-group>
+<p id="after">After the question.</p>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_question_s_digits_answer_it_from_anywhere_in_its_widget(
+    request, serve, engine
+):
+    """A question's answers are its widget's keys wherever the user is in the widget:
+    each option wears its digit while the user is there, and a digit picks its option
+    from another option's mark. Away from the widget the digits show nothing and run
+    nothing, so a digit typed elsewhere is the page's."""
+    page = open_page(request.getfixturevalue(engine), serve(QUESTION_PAGE))
+    badges = page.locator("#ship lf-option > .lf-key-badge")
+    expect(page.locator("#ship")).to_have_attribute(
+        "data-lf-key-scope", "question:widget:ship"
+    )
+    page.locator("#after").click()
+    page.keyboard.press("2")
+    expect(badges).to_have_text(["", ""])
+    expect(page.locator("#ship-wait")).not_to_have_attribute("selected", "")
+
+    page.locator("#ship-friday .lf-pick").focus()
+    expect(badges).to_have_text(["1", "2"])
+    page.keyboard.press("2")
+    round_trip(page)
+    expect(page.locator("#ship-wait")).to_have_attribute("selected", "")
+    expect(page.locator("#ship-friday .lf-pick")).to_be_focused()

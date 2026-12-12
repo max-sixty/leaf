@@ -2,7 +2,8 @@
    panel place these controls on their own head lines, from the thread actually shown. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { ariaBindings, spell } from "../../dom/keyboard/bindings.js";
-import { CommandKeys } from "../../dom/keyboard/outside-keys.js";
+import { KeyScopeAddress } from "../../dom/keyboard/key-reading.js";
+import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { DeclareKeys, type DeclaredKeys } from "../../dom/keyboard/scopes.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
@@ -101,23 +102,24 @@ const SettlementEvents = UiSchema.TaggedEnum({ Pressed: {} });
  *  in its preview. */
 export const Settlement = Html.component({
   name: "ThreadSettlement",
-  props: Schema.Struct({ reopen: Schema.Boolean, label: Schema.String }),
+  props: Schema.Struct({
+    at: KeyScopeAddress,
+    reopen: Schema.Boolean,
+    label: Schema.String,
+  }),
   model: Schema.Null,
   message: SettlementEvents,
   events: SettlementEvents,
   reads: {
-    keys: {
-      provider: CommandKeys,
-      select: (_model, { reopen }) =>
-        reopen ? "thread.resolution.reopen" : "thread.resolution.resolve",
-    },
+    bindings: { provider: ScopeBindings, select: (_model, { at }) => at },
   },
 }).make({
   init: () => null,
   update: ($, pressed) => $.emit(pressed),
   view: (h) => {
     const { reopen, label } = h.props;
-    const keys = h.reads.keys;
+    const command = reopen ? "thread.resolution.reopen" : "thread.resolution.resolve";
+    const keys = h.reads.bindings[command] ?? [];
     return settlementButton(h, reopen, label)
       .attr("aria-keyshortcuts", [...PRESS, ...keys].flatMap(ariaBindings).join(" "))
       .prop("lfPreview", () =>

@@ -47,12 +47,13 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  widgetKeys,
+  withKeys,
   defineWidget,
   drawSource,
   ReadingRegions,
   viewsOf,
   widgetProps,
+
 
 
 
@@ -1168,12 +1169,18 @@ export const TabSet = Html.component({
           )
       : null;
 
-    // The strip's own mount contributes its keys; a drawer that holds more tabs than it
-    // shows scrolls its list as a reading region, from a part's layer beside it.
-    const keys = widgetKeys(h, tabKeys(panels, openId, side, model));
-    const strip = (regions                                                 ) => {
-      const baseStrip = regions
-        .region(h.div, { name: side && model.holds ? "list" : "" })
+    // The keys work on the strip, which says which they are. A drawer that holds more tabs
+    // than it shows scrolls its list as a reading region, from a part's layer beside it.
+    const strip = (
+      regions                                                 ,
+      keys                ,
+    ) => {
+      const baseStrip = keys
+        .control(
+          keys.scope(
+            regions.region(h.div, { name: side && model.holds ? "list" : "" }),
+          ),
+        )
         .ref(StripRef)
         .attrs(offerAttributes("div", side ? "lf-tabstrip lf-popover" : "lf-tabstrip"))
         .attr("id", stripId)
@@ -1184,9 +1191,7 @@ export const TabSet = Html.component({
         .attr("data-lf-page-views", root ? "" : undefined)
         .attr("data-lf-root-header", flow && !side ? "" : undefined)
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
-        .attrs(keys.attributes)
         .children(
-          keys.report,
           Edge(h, "start"),
           tabs,
           Edge(h, "end"),
@@ -1238,7 +1243,12 @@ export const TabSet = Html.component({
 
     return contents(h, [
       bar,
-      ReadingRegions(h, { key: "strip", view: strip }),
+      withKeys(h, tabKeys(panels, openId, side, model), (keys) =>
+        ReadingRegions(h, {
+          key: "strip",
+          view: (regions) => strip(regions, keys),
+        }),
+      ),
       ...authoredPanels,
     ]);
   },

@@ -1126,6 +1126,7 @@ const headView = (
               ? Settlement(h, {
                   key: `settlement:${head.threadKey}`,
                   props: {
+                    at: { scope: PANEL_THREAD_SCOPE, of: head.threadId ?? undefined },
                     reopen: head.threadHead.settlement.reopen,
                     label: head.threadHead.settlement.label,
                   },

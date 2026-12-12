@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
@@ -405,6 +406,7 @@ test("TabSet badges matching and active-match panels in a Scene, grouped side li
     scene.shared(TabFacts, facts);
     scene.shared(TabSearch, EMPTY_TAB_SEARCH);
     scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
     scene.resolve(OpenPanel, Component.noop);
     scene.expectMount(TrackStrip);
     // In a side list each panel is a reading region, and so is the list once it holds

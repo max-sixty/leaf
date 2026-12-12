@@ -156,12 +156,12 @@ export const KeyInput = Schema.Struct({
 });
 
 
+const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
+/** Which scope, and what its commands act on. */
+export const KeyScopeAddress = Schema.Struct(scopeAddress);
+
 /** Which command of which scope: what a press or a pick sends its owner. */
-export const KeyAddress = Schema.Struct({
-  scope: Schema.String,
-  of: Schema.optional(Schema.String),
-  command: Schema.String,
-});
+export const KeyAddress = Schema.Struct({ ...scopeAddress, command: Schema.String });
 
 export const sameAddress = (a            , b            ) =>
   a.scope === b.scope && a.of === b.of && a.command === b.command;

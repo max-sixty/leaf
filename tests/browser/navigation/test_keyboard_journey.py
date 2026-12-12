@@ -1,6 +1,8 @@
 """One keyboard journey from end to end: a reply box in a thread open in the panel, the
 thread itself, and the command reference opened from it."""
 
+import re
+
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -94,16 +96,21 @@ def test_a_reply_leaves_for_its_thread_whose_keys_then_run(request, serve, engin
     and the page's letters nothing nearer takes each run their command."""
     page, view, _ = journey(request, serve, engine)
     field = panel_field(page)
+    resolve = page.locator(".lf-fp-head .lf-resolve")
     ran(page)
+    # Resolve names its own presses and the key that resolves the thread from here.
+    expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space r")
 
     page.keyboard.press("Enter")
     expect(field).to_be_focused()
     assert commands(page) == [["thread.primary", "Enter"]]
+    expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space")
     page.keyboard.type("r is for rollback, g?")
     expect(field).to_have_js_property("value", "r is for rollback, g?")
     assert commands(page) == []
     page.keyboard.press("Escape")
     expect(view).to_be_focused()
+    expect(resolve).to_have_attribute("aria-keyshortcuts", "Enter Space r")
     expect(field).to_have_js_property("value", "r is for rollback, g?")
     panel_settled(page, view="thread")
     assert commands(page) == [["text.leave", "Escape"]]
@@ -410,6 +417,13 @@ def test_a_widget_s_keys_run_beside_the_page_s_where_the_user_is_in_it(
     expect(strip.locator("#p0-1")).to_be_visible()
     page.keyboard.press("t")
     assert commands(page) == [["tab.next", "ArrowRight"], ["thread.next", "t"]]
+    # The strip names the keys that run there, and another names none.
+    expect(strip.get_by_role("tablist")).to_have_attribute(
+        "aria-keyshortcuts", "ArrowLeft ArrowRight Home End"
+    )
+    expect(page.locator("#tabs-1").get_by_role("tablist")).not_to_have_attribute(
+        "aria-keyshortcuts", re.compile(".")
+    )
 
     if watchers:
         page.evaluate(POPUP)
@@ -524,9 +538,10 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
               .focus({preventScroll: true})"""
         )
     )
-    # The strip entered reports, the one left stops, and each of the two draws its own
-    # tabs; the page's root and the other strips draw nothing.
+    # The strip entered reports, the one left stops, and each of the two draws itself
+    # again, for the tab focused and for the keys it now names; the page's root and the
+    # other strips draw nothing.
     assert moved["key-scopes.js:report"] == 1
     assert moved["key-scopes.js:view"] <= 4
-    assert moved["lf-tabs.js:view"] <= 2
+    assert moved["lf-tabs.js:strip"] <= 4
     assert "document-root.js:view" not in moved

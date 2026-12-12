@@ -35,12 +35,8 @@ import {
   readKeys,
 } from "./key-reading.js";
 import { KeyPress, KeyPresses, KeyPressesMessage, KeyReports } from "./key-scopes.js";
-import {
-  AskedOutside,
-  KeyboardMirror,
-  OutsideScopes,
-  TellOutside,
-} from "./outside-keys.js";
+import { AskedOutside, OutsideScopes, TellOutside } from "./outside-keys.js";
+import { KeyboardMirror } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */
 const ReportedKeys = Component.define({

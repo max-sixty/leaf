@@ -44,7 +44,7 @@ import {
   HostReport,
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
-import { listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
@@ -57,10 +57,9 @@ import {
   SourceNodes,
   sourceText,
 } from "./readings/authored-tree.js";
-import { ariaBindings } from "./dom/keyboard/bindings.js";
-import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
 import type { KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
@@ -80,6 +79,7 @@ export {
 } from "./host/leaf-services.js";
 export { WidgetOutput } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
+export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
@@ -311,11 +311,16 @@ export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"
   })[];
 };
 
-/** A widget's keys as the keyboard takes them (dom/keyboard/key-scopes.ts): the attributes
- *  of the element they stand on, and the child that reports them while the user is in it
- *  and turns each press into its row's message. The rows are what the view knows now, so a
- *  row says `when: false` from the same Model that disables its button. */
-export function widgetKeys<Msg>(h: Html.H<Msg>, { title, rows }: DrawnKeys<Msg>) {
+/** What `view` draws, with the keys that work in it (dom/keyboard/key-scopes.ts). `view`
+ *  gets the parts that mark the element they stand on and the controls they run
+ *  (dom/keyboard/shown-keys.ts, `ScopeKeys`). Each press sends its row's message. The rows
+ *  are what the view knows now, so a row says `when: false` from the same Model that
+ *  disables its button. */
+export function withKeys<Msg>(
+  h: Html.H<Msg>,
+  { title, rows }: DrawnKeys<Msg>,
+  view: (keys: ScopeKeysParts) => unknown,
+) {
   const name = `widget:${h.id("keys")}`;
   const said = (cell: unknown) => (typeof cell === "string" ? cell : undefined);
   const scope: KeyScope = {
@@ -338,27 +343,25 @@ export function widgetKeys<Msg>(h: Html.H<Msg>, { title, rows }: DrawnKeys<Msg>)
       ...(row.travels && { travels: true }),
     })),
   };
-  const spoken = scope.rows
-    .filter(({ does }) => does !== "unavailable")
-    .flatMap(({ keys }) => keys.flatMap(ariaBindings));
-  return {
-    attributes: {
-      [KEY_SCOPE]: name,
-      "aria-keyshortcuts": spoken.join(" ") || undefined,
-    },
-    report: KeyScopeHere(h, {
-      key: "keys",
-      props: { scope },
-      onEmit: {
-        Pressed: ({ command, binding }) => {
-          const message = rows.find(({ id }) => id === command)?.message;
-          return (typeof message === "function"
+  const reports = KeyScopeHere(h, {
+    key: "keys",
+    props: { scope },
+    onEmit: {
+      Pressed: ({ command, binding }) => {
+        const message = rows.find(({ id }) => id === command)?.message;
+        return (
+          typeof message === "function"
             ? (message as (binding: string | null) => Msg)(binding)
-            : message) as Msg;
-        },
+            : message
+        ) as Msg;
       },
-    }),
-  };
+    },
+  });
+  return ScopeKeys(h, {
+    key: "keyed",
+    props: { scope: name },
+    view: (keys) => contents(h, [reports, view(keys)]),
+  });
 }
 
 let unnamed = 0;

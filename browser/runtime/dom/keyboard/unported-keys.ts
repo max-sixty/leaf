@@ -53,7 +53,8 @@ import {
   type KeyRow,
   type KeyScope,
 } from "./key-reading.js";
-import { declareKeys, keyReading } from "./outside-keys.js";
+import { declareKeys } from "./outside-keys.js";
+import { keyReading } from "./shown-keys.js";
 import { BACK_OUT, pageCommandRows, scopesAtPlace } from "./register.js";
 import { invoke, scopesFor, scopesMoved } from "./scopes.js";
 

@@ -138,7 +138,7 @@ import {
 
 
 } from "../../dom/keyboard/key-reading.js";
-import { keyReading } from "../../dom/keyboard/outside-keys.js";
+import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { keyboardAnswers } from "../../dom/keyboard/unported-keys.js";
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { executeCommand, pressReading } from "../../dom/keyboard/dispatch.js";

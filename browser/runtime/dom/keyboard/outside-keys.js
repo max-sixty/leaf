@@ -27,15 +27,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
-import {
-  KeyAddress,
-  KeyScope,
-  checkedScope,
-
-
-
-} from "./key-reading.js";
+import { createStateAtom, readAtom } from "../../base/state-atom.js";
+import { KeyAddress, KeyScope, checkedScope,             } from "./key-reading.js";
 import {
   KeyPress,
   KeyPresses,
@@ -118,29 +111,6 @@ export const TellOutside = Command.make(
 const asked = createStateAtom                                         (null);
 /** A command a view outside asked for. */
 export const AskedOutside = UiAtom.share(asked.atom, { name: "AskedOutside" });
-
-const keyboardWritable = Atom.make                                                 (
-  null,
-).pipe(Atom.keepAlive);
-/** The keyboard's reading, as `Keys` keeps it for readers outside. */
-export const KeyboardMirror = UiAtom.share(keyboardWritable, {
-  name: "KeyboardMirror",
-});
-/** The keyboard's reading, for a reader the document's root doesn't draw, or null before
- *  the root stands. */
-export const keyReading = (get          ) => get(keyboardWritable);
-
-const keysOf = Atom.family((command        ) =>
-  Atom.make((get)                    =>
-    (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
-      to.command === command ? [binding] : [],
-    ),
-  ).pipe(Atom.withEquality(Equal.equals)),
-);
-/** The keys that run the command `select` names where the user is now, for the control
- *  that shows them: its `aria-keyshortcuts` and its tooltip. One member for each command,
- *  so a move redraws only the controls whose keys it changed. */
-export const CommandKeys = UiAtom.family(keysOf, { name: "CommandKeys" });
 
 // ---------------------------------------------------------------------------
 // A root of the chrome's own

@@ -1950,7 +1950,6 @@ export const TextDocument = Html.component({
     const listing = h.div
       .ref(ListingRef)
       .class("lf-text-document-listing lf-ring-frame")
-      .pipe(asReadingRegion({ name: "" }))
       .children(
         // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
         h.pre
@@ -1961,6 +1960,7 @@ export const TextDocument = Html.component({
             "data-lf-copy": "code",
             ...(preview ? marks("source", file) : { "data-lf-bound-box": "" }),
           })
+          .pipe(asReadingRegion({ name: "" }))
           .prop("lfCopy", () => source)
           .children(h.code.ref(ListingCodeRef)),
       );

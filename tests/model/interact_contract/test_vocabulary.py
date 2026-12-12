@@ -8,13 +8,13 @@ from pathlib import Path
 
 import model_folds as model
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     append_command,
     check_findings,
     element_declaration,
     fresh_process,
+    leaf,
     model_layer,
     page_packages,
     publish,
@@ -23,7 +23,6 @@ from interact_support import (
 )
 
 from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_view as page_view_model
@@ -531,13 +530,12 @@ def test_page_registry_cache_follows_layer_and_widget_files(page_dir):
 
 def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
     page = tmp_path / "reused"
-    runner = CliRunner()
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     first = vocabulary_model.read_page_registry(page)
 
     shutil.rmtree(page)
-    initialized = runner.invoke(cli_model.cli, ["page", "init", str(page)])
+    initialized = leaf("page", "init", page)
     assert initialized.exit_code == 0, initialized.output
     second = vocabulary_model.read_page_registry(page)
 
@@ -595,7 +593,7 @@ def test_a_reading_composes_one_installation_of_a_package(tmp_path, monkeypatch,
     )
     page = tmp_path / "page"
     init = ["page", "init", "--package", "swapped", str(page)]
-    made = CliRunner().invoke(cli_model.cli, init)
+    made = leaf(*init)
     assert made.exit_code == 0, made.output
     (page / "index.html").write_text(
         "<!doctype html><html><head><title>t</title></head>"
@@ -725,7 +723,7 @@ def test_candidate_vocabulary_leaves_removed_page_widgets_to_captured_history(pa
     activated = revisioning_model.activate_source(page_dir)
 
     assert activated.error is None and activated.created
-    revendored = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
+    revendored = leaf("page", "init", page_dir)
     assert revendored.exit_code == 0, revendored.output
     assert first_revision is not None
     historical = page_reading(

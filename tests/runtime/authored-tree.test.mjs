@@ -34,6 +34,7 @@ import {
 } from "/runtime/state/widget-output.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
@@ -81,6 +82,40 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     body.remove();
   }
   assert.deepEqual(counts, [1, 2, 3, 4, 5, 6]);
+});
+
+test("a widget holding bare words is named by them as drawn and in its Source", async () => {
+  const Said = Html.component({
+    name: "TreeSaid",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: UiSchema.TaggedEnum({}),
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      h.div
+        .attr("data-lf-authored", "")
+        .children(drawSource(h, h.props.children ?? [])),
+  });
+  adoptRegistry({ "lf-said": {}, $modules: { "lf-said": "widgets/lf-said.js" } });
+  defineTestWidget("lf-said", Said);
+
+  const body = document.createElement("div");
+  document.body.append(body);
+  const [section] = parseNodes(
+    '<section><h2>Rollout</h2><lf-said id="said">Ship it <em>now</em></lf-said></section>',
+  );
+  const tree = mountTree(body, [section]);
+  await settled();
+  const said = section.children[1];
+  assert.equal(addressableLabelWith(readAtom, said), "Ship it now");
+  assert.equal(
+    addressableLabelWith(readAtom, body.querySelector("#said")),
+    "Ship it now",
+  );
+  tree.close();
+  body.remove();
 });
 
 test("Seat renders authored children beside Leaf's error box when a component throws", async () => {

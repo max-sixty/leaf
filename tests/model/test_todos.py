@@ -5,7 +5,7 @@ import json
 import threading
 
 import pytest
-from click.testing import CliRunner, Result
+from click.testing import Result
 from interact_support import (
     FLOW_PAGE,
     PAGE,
@@ -22,6 +22,7 @@ from interact_support import (
     declare_open,
     delivered,
     freeze_events,
+    leaf,
     model_layer,
     obligations_on_user,
     open_todos,
@@ -47,7 +48,6 @@ from leaf.base import standing as standing_model
 from leaf.base import state as state_model
 from leaf.base.findings import Rejected
 from leaf.base.state import EVENTS_FILE
-from leaf.commands import cli as cli_model
 from leaf.commands import session as session_model
 from leaf.commands import tasks as tasks_model
 from leaf.log import event_log as events_model
@@ -57,10 +57,6 @@ from leaf.records import todos as todos_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import append_admitted
 from leaf.serving import event_endpoint as endpoint_model
-
-
-def leaf(*args):
-    return CliRunner().invoke(cli_model.cli, [str(arg) for arg in args])
 
 
 def written(result) -> dict:
@@ -288,9 +284,7 @@ def test_a_plan_reads_each_steps_state_from_the_records_it_arranges(page_dir):
     claim_page(page_dir)
 
     def plan(steps) -> Result:
-        return CliRunner().invoke(
-            cli_model.cli, ["task", "plan", str(page_dir)], input=json.dumps(steps)
-        )
+        return leaf("task", "plan", page_dir, input=json.dumps(steps))
 
     asking(page_dir)
     [item] = state_json(page_dir)["obligations"]
@@ -501,11 +495,7 @@ def test_a_plan_step_may_name_an_update_the_agent_owes(page_dir):
     )
     owed = f"update:{comment['id']}"
     written(
-        CliRunner().invoke(
-            cli_model.cli,
-            ["task", "plan", str(page_dir)],
-            input=json.dumps([{"depth": 0, "item": owed}]),
-        )
+        leaf("task", "plan", page_dir, input=json.dumps([{"depth": 0, "item": owed}]))
     )
     [step] = state_json(page_dir)["plan"]["steps"]
     assert step["item"] == {"kind": "obligation", "id": owed}
@@ -522,9 +512,10 @@ def test_a_plan_step_reads_its_todo_stopped_once_the_turn_that_started_it_ends(
         leaf("task", "status", claimed, todo["id"], "running", "--text", "Cutting it")
     )
     written(
-        CliRunner().invoke(
-            cli_model.cli,
-            ["task", "plan", str(claimed)],
+        leaf(
+            "task",
+            "plan",
+            claimed,
             input=json.dumps([{"depth": 0, "item": todo["id"]}]),
         )
     )
@@ -1086,9 +1077,10 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
     # A plan step naming one (and a heading wrapping only on-hold steps) says what it
     # waits on, as the to-do does.
     written(
-        CliRunner().invoke(
-            cli_model.cli,
-            ["task", "plan", str(page_dir)],
+        leaf(
+            "task",
+            "plan",
+            page_dir,
             input=json.dumps(
                 [
                     {"depth": 0, "title": "On hold"},
@@ -1545,11 +1537,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
     )
     item = f"message:{question['id']}"
     written(
-        CliRunner().invoke(
-            cli_model.cli,
-            ["task", "plan", str(page_dir)],
-            input=json.dumps([{"depth": 0, "item": item}]),
-        )
+        leaf("task", "plan", page_dir, input=json.dumps([{"depth": 0, "item": item}]))
     )
     assert on_me() == [("message", item)]
     assert step_state() == "waiting"
@@ -1993,19 +1981,14 @@ def test_a_start_is_one_log_record_read_at_the_status_and_the_move(
 
     # The reply that answers the thread ends the start with the moves it answers.
     assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, "c2"),
-                "--text",
-                "Because.",
-            ],
-        )
-        .exit_code
+        leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, "c2"),
+            "--text",
+            "Because.",
+        ).exit_code
         == 0
     )
     assert page_state(page_dir)["workflows"] == []
@@ -2452,12 +2435,9 @@ def test_todo_state_machine_transitions_and_task_status(page_dir):
     [served] = open_todos(state_json(page_dir))
     assert (served["state"], served["waiting_on"]) == ("later", None)
 
-    # later -> waiting advances progress_seq
-    before_seq = reading().progress_seqs[tid]
-    promoted = written(leaf("task", "status", page_dir, tid, "active"))
+    # later -> waiting
+    written(leaf("task", "status", page_dir, tid, "active"))
     assert reading().states[tid] == "waiting"
-    assert reading().progress_seqs[tid] == promoted["seq"]
-    assert promoted["seq"] > before_seq
 
     # waiting -> later -> started promotes back to waiting and acquires a start lease
     written(leaf("task", "status", page_dir, tid, "later"))

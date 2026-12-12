@@ -1109,7 +1109,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
 
         # A turn that has only just ended holds it no longer: with no word from the
         # harness that work goes on, the page stops reading working at the ending.
-        # A status written after the turn closed carries the claim past it.
+        # Nor does a start written since, as by a worker that ran on unseen.
         _, activity = declare(
             "working", "revising the plan", quiet_for=60, turn_ended=30
         )
@@ -1117,7 +1117,7 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(page_dir, dead_
         _, activity = declare(
             "working", "revising the plan", quiet_for=60, turn_ended=5 * 60
         )
-        assert activity["state"] == "running"
+        assert (activity["state"], activity["reason"]) == ("stalled", "stopped")
 
         # Waiting on the user, with input on its way.
         _, activity = declare("open")
@@ -1324,4 +1324,4 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
         "turn_closed": "2026-10-28T12:00:00+00:00",
         "turn_ended": datetime.fromisoformat("2026-10-28T12:00:00+00:00"),
     }
-    assert activity_model.left_owed(state, lambda _id, _seq: False) == [obligation]
+    assert activity_model.left_owed(state) == [obligation]

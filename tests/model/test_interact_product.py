@@ -9,7 +9,6 @@ from pathlib import Path
 
 import click
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     COMMAND_SUBJECTS,
     FLOW_PAGE,
@@ -29,6 +28,7 @@ from interact_support import (
     fetch,
     found,
     fresh_process,
+    leaf,
     markup_findings,
     owed,
     page_state,
@@ -199,36 +199,27 @@ def test_later_events_do_not_veto_source_readings(page_dir):
 def test_stamp_assigns_versions_to_the_exact_immutable_revision(page_dir):
     source = page_dir / "index.html"
     source.write_text(PAGE)
-    runner = CliRunner()
 
-    first = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "first cut"]
-    )
+    first = leaf("page", "stamp", page_dir, "--text", "first cut")
     assert first.exit_code == 0, first.output
     first_note = events_model.read_events(page_dir)[-1]
     assert (first_note["version"], first_note["revision"]) == (1, 1)
     assert files_model.revision_path(page_dir, 1).read_text() == PAGE
     assert not (page_dir / "versions").exists()
 
-    repeated = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "again"]
-    )
+    repeated = leaf("page", "stamp", page_dir, "--text", "again")
     assert repeated.exit_code != 0
     assert "already stamped as v1" in repeated.output
 
     source.write_text(PAGE.replace("</section>", ""))
-    refused = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "broken"]
-    )
+    refused = leaf("page", "stamp", page_dir, "--text", "broken")
     assert refused.exit_code != 0
     assert files_model.list_revisions(page_dir) == [1]
     assert len(events_model.read_events(page_dir)) == 1
 
     changed = PAGE.replace("<title>t</title>", "<title>second</title>")
     source.write_text(changed)
-    second = runner.invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "second cut"]
-    )
+    second = leaf("page", "stamp", page_dir, "--text", "second cut")
     assert second.exit_code == 0, second.output
     notes = [
         event for event in events_model.read_events(page_dir) if event["kind"] == "note"
@@ -248,7 +239,7 @@ def test_page_events_name_revisions_and_stamps_name_both(page_dir):
         assert "revision" in required and "version" not in required
     required = kinds["note"]["record"]["required"]
     assert "revision" in required and "version" in required
-    result = CliRunner().invoke(cli_model.cli, ["page", "--help"])
+    result = leaf("page", "--help")
     assert result.exit_code == 0
     assert "\n  stamp " in result.output and "\n  publish " not in result.output
 
@@ -649,19 +640,16 @@ def test_reply_markup_may_refer_to_an_element_on_the_page(page_dir):
     )
 
     def reply(on):
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, "c1"),
-                "--text",
-                "Assigned:\n\n"
-                f'<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"'
-                f' state="working" on="{on}"><strong>Worker</strong>'
-                "</lf-test-worker></lf-test-plan>",
-            ],
+        return leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, "c1"),
+            "--text",
+            "Assigned:\n\n"
+            f'<lf-test-plan id="quoted"><lf-test-worker id="quoted-worker"'
+            f' state="working" on="{on}"><strong>Worker</strong>'
+            "</lf-test-worker></lf-test-plan>",
         )
 
     dangling = reply("nowhere")
@@ -690,14 +678,7 @@ def test_widget_ids_are_one_universe_across_page_and_replies(page_dir):
             if for_event
             else ["thread", "reply", str(page_dir), to]
         )
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                *route,
-                "--text",
-                f"Pick:\n\n{markup}",
-            ],
-        )
+        return leaf(*route, "--text", f"Pick:\n\n{markup}")
 
     def question(decision_id, markup):
         return f'<section id="{decision_id}"><h2>Pick?</h2>{markup}</section>'
@@ -780,22 +761,19 @@ def test_the_runtimes_lf_id_namespace_is_off_limits(page_dir):
     append_carried_log_record(
         page_dir, {"kind": "comment", "id": "c1", "author": "user", "text": "hm"}
     )
-    reply = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, "c1"),
-            "--text",
-            (
-                "Pick:\n\n"
-                '<lf-group id="pick-decision" label="Pick?">\n<h2 id="pick-decision-h">Pick?</h2>'
-                '<lf-options id="lf-pick">'
-                '<lf-option id="o1" label="A"><strong>A</strong></lf-option>'
-                "</lf-options></lf-group>"
-            ),
-        ],
+    reply = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, "c1"),
+        "--text",
+        (
+            "Pick:\n\n"
+            '<lf-group id="pick-decision" label="Pick?">\n<h2 id="pick-decision-h">Pick?</h2>'
+            '<lf-options id="lf-pick">'
+            '<lf-option id="o1" label="A"><strong>A</strong></lf-option>'
+            "</lf-options></lf-group>"
+        ),
     )
     assert reply.exit_code != 0
     assert "lf- namespace" in reply.output and "lf-pick" in reply.output
@@ -806,10 +784,7 @@ def test_the_runtimes_lf_id_namespace_is_off_limits(page_dir):
 
 def test_agent_messages_preserve_a_single_space(page_dir):
     """Only the zero-length string is empty; every typed character reaches the log."""
-    empty = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "create", str(page_dir), "--text", "", "--title", "Agent thread"],
-    )
+    empty = leaf("thread", "create", page_dir, "--text", "", "--title", "Agent thread")
     assert empty.exit_code != 0
     assert json.loads(empty.stdout)["error"] == (
         "empty text (pass --text, --file PATH or a pipe on stdin; --file - reads"
@@ -820,17 +795,7 @@ def test_agent_messages_preserve_a_single_space(page_dir):
     assert opened.exit_code == 0, opened.output
     root = json.loads(opened.output)
 
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--text",
-            " ",
-        ],
-    )
+    replied = leaf("thread", "reply", page_dir, root["id"], "--text", " ")
     assert replied.exit_code == 0, replied.output
     messages = [
         event
@@ -892,31 +857,28 @@ def test_a_body_comes_from_text_a_file_or_stdin(page_dir, tmp_path):
     giving both options is refused before anything is written."""
     reply = tmp_path / "reply.md"
     reply.write_text("Checked the **label** row.\n", encoding="utf-8")
-    runner = CliRunner()
     opened = json.loads(comment(page_dir, "--text", "Opening.").output)
 
     def posted(*body, stdin=None):
-        result = runner.invoke(
-            cli_model.cli,
-            ["thread", "reply", str(page_dir), opened["id"], *body],
-            input=stdin,
-        )
+        result = leaf("thread", "reply", page_dir, opened["id"], *body, input=stdin)
         assert result.exit_code == 0, result.output
         return json.loads(result.stdout)["text"]
 
     assert posted("--file", str(reply)) == "Checked the **label** row.\n"
     assert posted("--file", "-", stdin="From stdin.") == "From stdin."
     assert posted(stdin="Piped.") == "Piped."
-    both = runner.invoke(
-        cli_model.cli,
-        ["thread", "reply", str(page_dir), opened["id"], "--text", "a"]
-        + ["--file", str(reply)],
+    both = leaf(
+        "thread", "reply", page_dir, opened["id"], "--text", "a", "--file", reply
     )
     assert both.exit_code == 2
     assert "not both" in json.loads(both.stdout)["error"]
-    renamed = runner.invoke(
-        cli_model.cli,
-        ["thread", "edit", str(page_dir), opened["id"], "--title", "Label row"],
+    renamed = leaf(
+        "thread",
+        "edit",
+        page_dir,
+        opened["id"],
+        "--title",
+        "Label row",
         input="Not the text.",
     )
     assert renamed.exit_code == 0, renamed.output
@@ -924,10 +886,8 @@ def test_a_body_comes_from_text_a_file_or_stdin(page_dir, tmp_path):
         "thread_title"
     ]
 
-    planned = runner.invoke(
-        cli_model.cli,
-        ["task", "plan", str(page_dir), "--text"]
-        + ['[{"depth": 0, "todo": "Check the rows"}]'],
+    planned = leaf(
+        "task", "plan", page_dir, "--text", '[{"depth": 0, "todo": "Check the rows"}]'
     )
     assert planned.exit_code == 0, planned.output
 
@@ -951,24 +911,13 @@ def test_each_agent_session_posts_as_its_own_voice(page_dir, monkeypatch):
     reference = response_reference(page_dir, "c1")
 
     def reply(text):
-        return CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", str(page_dir), "c1", "--text", text],
-        )
+        return leaf("thread", "reply", page_dir, "c1", "--text", text)
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
     monkeypatch.setenv("LEAF_AGENT", "Indexer")
     assert _report(page_dir, "t-parser", "status", "value=review").exit_code == 0
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "The work is ready.",
-        ],
+    answered = leaf(
+        "thread", "reply", "--done", reference, "--text", "The work is ready."
     )
     assert answered.exit_code == 0, answered.output
     assert json.loads(answered.output)["responds"] == "c1"
@@ -1019,15 +968,7 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
             if proactive
             else ["thread", "reply", reference]
         )
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                *route,
-                "--ephemeral",
-                "--text",
-                text,
-            ],
-        )
+        return leaf(*route, "--ephemeral", "--text", text)
 
     refused = progress("Checking the camera.\n\nThen the clock.")
     assert refused.exit_code != 0 and "reply event is invalid" in refused.output
@@ -1049,16 +990,8 @@ def test_ephemeral_reply_takes_the_move_in_hand_and_leaves_it_owed(claimed):
     [working] = page_state(claimed)["workflows"]
     assert working["detail"] == "Checking the clock."
 
-    answer = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            "The schedule works.",
-        ],
+    answer = leaf(
+        "thread", "reply", "--done", reference, "--text", "The schedule works."
     )
     assert answer.exit_code == 0, answer.output
     completed = json.loads(answer.output)
@@ -1082,21 +1015,15 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_obligation(page_di
     )
 
     def reply(*options):
-        return CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", str(page_dir), root["id"], *options],
-        )
+        return leaf("thread", "reply", page_dir, root["id"], *options)
 
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, root["id"]),
-            "--text",
-            "Complete.",
-        ],
+    answered = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, root["id"]),
+        "--text",
+        "Complete.",
     )
     assert answered.exit_code == 0, answered.output
     worded = reply("--text", "Which store?")
@@ -1137,16 +1064,13 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
             "text": "What about the crawl?",
         },
     )
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, user["id"]),
-            "--text",
-            "The crawl is paused.",
-        ],
+    answered = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, user["id"]),
+        "--text",
+        "The crawl is paused.",
     )
     assert answered.exit_code == 0, answered.output
     reply = json.loads(answered.output)
@@ -1157,24 +1081,12 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         (root, "The index is complete and verified."),
         (reply, "The crawl is running."),
     ]:
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "edit",
-                str(page_dir),
-                message["id"],
-                "--text",
-                text,
-            ],
-        )
+        result = leaf("thread", "edit", page_dir, message["id"], "--text", text)
         assert result.exit_code == 0, result.output
         [revision] = json.loads(result.output)["records"]
         revisions.append(revision)
 
-    history_result = CliRunner().invoke(
-        cli_model.cli, ["page", "events", str(page_dir)]
-    )
+    history_result = leaf("page", "events", page_dir)
     assert history_result.exit_code == 0, history_result.output
     events = [json.loads(line) for line in history_result.output.splitlines()]
     originals = {
@@ -1188,7 +1100,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         (reply["id"], "The crawl is running."),
     ]
 
-    state_result = CliRunner().invoke(cli_model.cli, ["page", "state", str(page_dir)])
+    state_result = leaf("page", "state", page_dir)
     assert state_result.exit_code == 0, state_result.output
     state = json.loads(state_result.output)
     assert all(
@@ -1206,9 +1118,7 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     expected = {root["id"]: [root["id"]], user["id"]: [user["id"], reply["id"]]}
     shown = {}
     for thread, ids in expected.items():
-        selected = CliRunner().invoke(
-            cli_model.cli, ["page", "state", str(page_dir), thread]
-        )
+        selected = leaf("page", "state", page_dir, thread)
         assert selected.exit_code == 0, selected.output
         content = json.loads(selected.output)["content"]
         assert [message["message"] for message in content] == ids
@@ -1221,19 +1131,13 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
     before = events_model.read_events(page_dir)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-2")
     monkeypatch.setenv("LEAF_AGENT", "Crawler")
-    foreign = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "edit", str(page_dir), root["id"], "--text", "Taken over."],
-    )
+    foreign = leaf("thread", "edit", page_dir, root["id"], "--text", "Taken over.")
     assert foreign.exit_code == 0, foreign.output
     [replacement] = json.loads(foreign.output)["records"]
     assert replacement["session"] == "worker-2"
     assert replacement["message"] == root["id"]
     before = events_model.read_events(page_dir)
-    user_edit = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "edit", str(page_dir), user["id"], "--text", "Changed."],
-    )
+    user_edit = leaf("thread", "edit", page_dir, user["id"], "--text", "Changed.")
     assert user_edit.exit_code != 0
     assert "is not agent-authored" in user_edit.output
     assert events_model.read_events(page_dir) == before
@@ -1247,16 +1151,8 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         },
     )
     before_unidentified_edit = events_model.read_events(page_dir)
-    unidentified = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "edit",
-            str(page_dir),
-            sessionless["id"],
-            "--text",
-            "Changed.",
-        ],
+    unidentified = leaf(
+        "thread", "edit", page_dir, sessionless["id"], "--text", "Changed."
     )
     assert unidentified.exit_code == 0, unidentified.output
     assert before_unidentified_edit[-1]["id"] == sessionless["id"]
@@ -1279,16 +1175,13 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "worker-1")
 
     def reply_for(event_id, text):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, event_id),
-                "--text",
-                text,
-            ],
+        result = leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, event_id),
+            "--text",
+            text,
         )
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
@@ -1357,16 +1250,13 @@ def test_a_user_revision_is_a_turn_the_agent_answers(page_dir, monkeypatch):
 
     # A question asked after the rewritten words stays the user's: a rewrite up the
     # thread is owed an answer, and answers nothing asked since.
-    asking = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            response_reference(page_dir, again["id"]),
-            "--text",
-            "Which year goes first?",
-            "--obligation",
-        ],
+    asking = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, again["id"]),
+        "--text",
+        "Which year goes first?",
+        "--obligation",
     )
     assert asking.exit_code == 0, asking.output
     typo = append_command(
@@ -1445,9 +1335,7 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
         )
 
     def edit(message, text):
-        return CliRunner().invoke(
-            cli_model.cli, ["thread", "edit", str(page_dir), message, "--text", text]
-        )
+        return leaf("thread", "edit", page_dir, message, "--text", text)
 
     asked = comment(page_dir, "--text", "Ship it?\n\n" + options("ship", "now"))
     assert asked.exit_code == 0, asked.output
@@ -1603,16 +1491,13 @@ def test_a_rewritten_message_stays_out_of_the_suggested_summary(page_dir, monkey
     )
     said = opened
     for n in (1, 2, 3):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                "--done",
-                response_reference(page_dir, said["id"]),
-                "--text",
-                f"A{n}",
-            ],
+        result = leaf(
+            "thread",
+            "reply",
+            "--done",
+            response_reference(page_dir, said["id"]),
+            "--text",
+            f"A{n}",
         )
         assert result.exit_code == 0, result.output
         if n < 3:
@@ -1748,10 +1633,7 @@ def test_edit_uses_the_captured_contract_when_the_candidate_registry_is_invalid(
     (page_dir / "page" / "registry.json").write_text("{")
     before = events_model.read_events(page_dir)
 
-    result = CliRunner().invoke(
-        cli_model.cli,
-        ["thread", "edit", str(page_dir), message["id"], "--text", "Revised."],
-    )
+    result = leaf("thread", "edit", page_dir, message["id"], "--text", "Revised.")
 
     assert result.exit_code == 0, result.output
     assert events_model.read_events(page_dir)[:-1] == before
@@ -1792,16 +1674,13 @@ def test_reply_refuses_a_missing_current_layer(page_dir, markup):
     )
     reference = response_reference(page_dir, "c1")
     before = events_model.read_events(page_dir)
-    result = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            reference,
-            "--text",
-            f"See:\n\n{markup}" if markup else "See:",
-        ],
+    result = leaf(
+        "thread",
+        "reply",
+        "--done",
+        reference,
+        "--text",
+        f"See:\n\n{markup}" if markup else "See:",
     )
     assert result.exit_code != 0, result.output
     assert "has no layer.json" in result.output
@@ -1870,24 +1749,12 @@ def test_page_state_reads_a_reaction_as_a_message(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "❌"},
     )
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            answered["id"],
-            "--text",
-            "Which part?",
-        ],
-    )
+    posted = leaf("thread", "reply", page_dir, answered["id"], "--text", "Which part?")
     assert posted.exit_code == 0, posted.output
     reply = json.loads(posted.output)
     state = state_json(page_dir)
     assert [t["id"] for t in state["threads"]] == [bare["id"], answered["id"]]
-    selected = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), answered["id"]]
-    )
+    selected = leaf("page", "state", page_dir, answered["id"])
     assert selected.exit_code == 0, selected.output
     assert [
         (m["message"], m.get("emoji"), m.get("text"))
@@ -1907,10 +1774,7 @@ def test_the_agent_answers_with_an_emoji_as_with_words(page_dir):
     reference = response_reference(page_dir, thanks)
 
     def reply(*options):
-        return CliRunner().invoke(
-            cli_model.cli,
-            ["thread", "reply", reference, *options],
-        )
+        return leaf("thread", "reply", reference, *options)
 
     both = reply("--done", "--emoji", "👍", "--text", "Glad it helps.")
     assert both.exit_code != 0 and "--emoji" in both.output
@@ -1946,17 +1810,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
     )
 
     def reply(target, text):
-        posted = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "reply",
-                str(page_dir),
-                target,
-                "--text",
-                text,
-            ],
-        )
+        posted = leaf("thread", "reply", page_dir, target, "--text", text)
         assert posted.exit_code == 0, posted.output
         return json.loads(posted.output)
 
@@ -1983,9 +1837,7 @@ def test_a_reaction_something_answered_is_taken_back_into_its_place(page_dir):
         },
     )
     # The agent closes the thread by the reaction it acted on.
-    resolved = CliRunner().invoke(
-        cli_model.cli, ["thread", "resolve", str(page_dir), loose["id"]]
-    )
+    resolved = leaf("thread", "resolve", page_dir, loose["id"])
     assert resolved.exit_code == 0, resolved.output
     undos = [
         append_command(
@@ -2026,16 +1878,13 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Too long?"},
     )
-    answer = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            response_reference(page_dir, asked),
-            "--obligation",
-            "--text",
-            "Which part?",
-        ],
+    answer = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, asked),
+        "--obligation",
+        "--text",
+        "Which part?",
     )
     assert answer.exit_code == 0, answer.output
     answer = json.loads(answer.output)
@@ -2049,16 +1898,13 @@ def test_a_message_the_user_sent_is_taken_back_into_its_place(page_dir):
             "text": "The rollout section.",
         },
     )
-    kept = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            response_reference(page_dir, said),
-            "--done",
-            "--text",
-            "Cutting it.",
-        ],
+    kept = leaf(
+        "thread",
+        "reply",
+        response_reference(page_dir, said),
+        "--done",
+        "--text",
+        "Cutting it.",
     )
     assert kept.exit_code == 0, kept.output
     kept = json.loads(kept.output)
@@ -2131,18 +1977,14 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
             "text": "I was wondering whether the workshop should use the terrace.",
         },
     )
-    runner = CliRunner()
     assert state_json(page_dir)["threads"][0]["title"] is None
-    named = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(page_dir, root),
-            "--text",
-            "The terrace works.",
-        ],
+    named = leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(page_dir, root),
+        "--text",
+        "The terrace works.",
     )
     assert named.exit_code == 0, named.output
     reply = json.loads(named.output)
@@ -2152,30 +1994,14 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
     assert state_json(page_dir)["threads"][0]["title"] == expected_title
 
     # A later reply preserves the first name. Renaming is explicit via `thread edit --title`.
-    followed = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            root["id"],
-            "--text",
-            "Check the access route.",
-        ],
+    followed = leaf(
+        "thread", "reply", page_dir, root["id"], "--text", "Check the access route."
     )
     assert followed.exit_code == 0, followed.output
     followup = json.loads(followed.output)
     assert state_json(page_dir)["threads"][0]["title"] == expected_title
-    renamed = runner.invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "edit",
-            str(page_dir),
-            root["id"],
-            "--title",
-            "Terrace accessibility",
-        ],
+    renamed = leaf(
+        "thread", "edit", page_dir, root["id"], "--title", "Terrace accessibility"
     )
     assert renamed.exit_code == 0, renamed.output
     [title] = json.loads(renamed.output)["records"]
@@ -2194,9 +2020,7 @@ def test_an_agent_names_and_renames_a_thread_without_changing_its_speech(
         followup["text"],
     ]
 
-    selected = runner.invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    selected = leaf("page", "state", page_dir, root["id"])
     assert selected.exit_code == 0, selected.output
     reading = json.loads(selected.output)
     assert [m["message"] for m in reading["content"]] == [

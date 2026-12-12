@@ -1196,7 +1196,7 @@ _TEXT = {
         ),
         "root-has": (
             "{sheet}:{line}: avoid `:has()` on `:root`, `html`, `body`, or `.lf-chrome`"
-            " in `{selector}` (except a direct-child `:root:has(> .keyed)`); carry the"
+            " in `{selector}` (except a direct-child `body:has(> .keyed)`); carry the"
             " state on the styled container or `.lf-chrome` instead"
         ),
         "unguarded-child-has": (

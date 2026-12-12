@@ -385,8 +385,7 @@ export const keepTyped = (words: string, now: Element | null, from?: Element) =>
 // typing continues while renderers settle. Generated controls become visible after
 // upgrade: their focus joins scroll in the returned post-layout correction, which
 // runs while the install still owns navigation, on the element standing for each
-// record by then: Leaf's root may have drawn the body anew in between
-// (document-root.ts).
+// record by then: a widget or a page script may have drawn it anew in between.
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(

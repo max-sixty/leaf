@@ -15,8 +15,8 @@
  * SnapDOM could not load, or a sample that could not draw itself, whose frame keeps
  * its box and stays empty. A child's warnings join its parent's.
  *
- * What a caller excludes is hidden, not removed, so the rest of the page keeps the
- * geometry it is painted with. SnapDOM's `reconcile` stays off: it measures a copy of
+ * What it leaves out, Leaf's chrome where the caller names nothing, is hidden, not
+ * removed, so the rest of the page keeps the geometry it is painted with. SnapDOM's `reconcile` stays off: it measures a copy of
  * the reconstruction inside this document, where every widget in the copy connects and
  * runs its setup, reporting page errors and registering regions that never present.
  * Without it, text in inline and table-cell boxes may wrap differently in the image.
@@ -135,7 +135,7 @@ function captureRoot(region: Box, skip: string) {
 
 export async function pageImage(
   clip: { x: number; y: number; width: number; height: number },
-  { exclude = [] }: { exclude?: string[] } = {},
+  { exclude = [".lf-chrome"] }: { exclude?: string[] } = {},
 ): Promise<PageImage> {
   const { snapdom, isSampleFrame, sampleFrameImage } = await pageRenderer();
   const warnings = new Set<string>();

@@ -692,12 +692,9 @@ def test_a_press_in_a_box_the_chrome_holds_leaves_the_page_still(
     often does, starts a drag selection in the editor and leaves the page where it was,
     as does dragging on to the window's foot. The boxes are the comment box beside a
     passage, a thread card's reply and the panel's field. Each stands in a box fixed to
-    the window, in the chrome, and CodeMirror's drag selection scrolls
-    only boxes inside it (build/vendor.mjs, "CodeMirror scroll walk"). Taking the root's own box for its
-    scrollport, which moves up as the page scrolls, it would scroll the page to its end
-    at the drift once the page is scrolled further than the window's height less the
-    pointer's height in it, so the page here is scrolled more than a window down.
-    Taking the window, it would scroll the page at the window's foot."""
+    the window, in the chrome, and CodeMirror's drag selection scrolls only boxes inside
+    it (build/vendor.mjs, "CodeMirror scroll walk"). Taking the window for its scrollport,
+    it would scroll the page at the window's foot."""
     url = serve(LONG_PAGE)
     if surface == "card":
         panel_comment(
@@ -1481,6 +1478,42 @@ def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
         "dialog": True,
         "dialogAbove": True,
     }
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_pages_rules_for_its_body_leave_the_chrome_as_it_was(
+    engine, request, serve
+):
+    """Leaf's chrome stands last in `body`, and the page's styles end at its root. A page
+    that positions and moves its body, sets its type there and dresses the body's last
+    child leaves a comment's marker where it stood beside its paragraph, and the panel's
+    words at their place and in their face."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Beside its paragraph.", {"section": "p2"})
+    page = open_page(request.getfixturevalue(engine), url)
+    expect(page.locator('[data-lf-margin-for="p2"] .lf-margin-marker')).to_be_visible()
+    read = """() => {
+      const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+      const marker = box('[data-lf-margin-for="p2"] .lf-margin-marker');
+      const paragraph = box('#p2');
+      const words = document.querySelector('.lf-floating-panel .lf-compose-placeholder-words');
+      const { x, y, width } = words.getBoundingClientRect();
+      const { textAlign, textIndent, textShadow, letterSpacing } = getComputedStyle(words);
+      return {
+        marker: [marker.left - paragraph.left, marker.top - paragraph.top].map(Math.round),
+        words: [x, y, width].map(Math.round),
+        face: [textAlign, textIndent, textShadow, letterSpacing],
+      };
+    }"""
+    before = page.evaluate(read)
+    page.add_style_tag(
+        content="body { position: relative; top: 24px; left: 16px; text-align: center;"
+        " text-indent: 3em; text-shadow: 1px 1px red; letter-spacing: 0.2em; }"
+        " body > :last-child { border: 6px solid red; margin: 3rem; }"
+    )
+    resized(page, 1180, 880)
+    resized(page, 1200, 900)
+    assert page.evaluate(read) == before
 
 
 def test_a_page_map_update_keeps_the_row_the_user_was_on(browser, serve):

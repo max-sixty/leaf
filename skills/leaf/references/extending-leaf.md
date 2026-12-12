@@ -366,7 +366,8 @@ on a page whose theme declares both, such as `reading`, in the screens
 
 ### Leaf's chrome
 
-Chrome inherits root tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`). To
+Chrome takes the tokens (`--lf-paper`, `--lf-ink`, `--lf-sans`, `--lf-r`), colour scheme
+and text direction the page sets on `:root` or `body`, and none of its other styles. To
 restyle one surface, target its public `part`:
 
 | Part       | Surface                                             |

@@ -31,7 +31,8 @@
  * or change a selected passage/comment's complete authored anchor scope. A forced fresh-
  * document reload also defers while the user is focused in a text input or composer, or
  * composing with an IME, and triggers once focus leaves (`dom/focus.js`, `whenNotTyping`).
- * Runtime chrome stays outside the drawn body and follows its own editor continuation. Unresolved delivery defers either install.
+ * Runtime chrome stands through a revision and follows its own editor continuation.
+ * Unresolved delivery defers either install.
  * Ending composition releases its hold on the next heartbeat (or as focus leaves for a
  * deferred reload); Open latest, which the floating panel's field offers at its end
  * while it says the page is an older version, and the leaf's menu's row for the latest,
@@ -69,7 +70,12 @@ import {
 } from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
-import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
+import {
+  elementById,
+  LEAF_SURFACE,
+  leafSurface,
+  pageDocument,
+} from "../readings/passages.js";
 import {
   captureCarry,
   captureTyped,
@@ -139,27 +145,13 @@ const PRIVATE_REVISION_PARAM = "_leaf-revision";
 
 // ---------- Authored document baselines, root attributes, head activation ----------
 
-function authoredAttributes(root: Element) {
-  const attributes = new Map<string, string>();
-  for (const { name, value } of root.attributes) {
-    if (name.startsWith("data-lf-")) continue;
-    if (name === "class") {
-      const authoredClasses = [...root.classList]
-        .filter((token) => !token.startsWith("lf-"))
-        .join(" ");
-      if (authoredClasses) attributes.set(name, authoredClasses);
-    } else attributes.set(name, value);
-  }
-  return attributes;
-}
-
-function sourceAttributes(root: Element): Readonly<Record<string, string>> {
-  const attributes: [string, string][] = [];
-  for (const { name, value } of root.attributes) {
-    if (!name.startsWith("data-lf-")) attributes.push([name, value]);
-  }
-  return Object.freeze(Object.fromEntries(attributes));
-}
+// What the author wrote on `<html>` or `<body>`, beside the marks Leaf writes there.
+const authoredAttributes = (root: Element) =>
+  new Map(
+    [...root.attributes]
+      .filter(({ name }) => !name.startsWith("data-lf-"))
+      .map(({ name, value }) => [name, value]),
+  );
 
 const versionedHeadNode = (node: Element) =>
   !node.hasAttribute("data-lf-runtime") &&
@@ -177,7 +169,7 @@ function captureInitialDocument() {
   const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source");
   const inert = document.implementation.createHTMLDocument("");
   const source: HTMLElement = inert.createElement("body");
-  for (const [name, value] of Object.entries(sourceAttributes(body)))
+  for (const [name, value] of authoredAttributes(body))
     source.setAttribute(name, value);
   const scripts = tpl
     ? extractExecutableScripts(tpl.content)
@@ -430,13 +422,14 @@ const comparisonHandle = documentRuntime.makeHandle("version comparison");
 const currentVersionSource = (): VersionSource => readPageSource(readAtom);
 
 // The live elements this version's source drew (`drawNodes` / `drawSource` stamps
-// `.lfSourceNode` on every drawn authored element).
+// `.lfSourceNode` on every drawn authored element, a message's on one of Leaf's surfaces
+// among them).
 export function servedElements() {
   const served = new Set<Element>();
   const root = pageDocument();
   served.add(root);
   for (const node of root.querySelectorAll("*")) {
-    if (node.lfSourceNode) served.add(node);
+    if (node.lfSourceNode && !leafSurface(node)) served.add(node);
   }
   return served;
 }

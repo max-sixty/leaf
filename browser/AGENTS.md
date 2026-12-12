@@ -128,8 +128,8 @@ header lists what it credits.
   controls in view (`records/thread/reply-landing.js`). Owners:
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
-  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root
-  over `<html>` (`head: false`) drawing the authored `<body>` and `.lf-chrome`. Each widget
+  body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
+  the parsed `<body>` (`head: false`), drawing the page and, last, `.lf-chrome`. Each widget
   renders inside a `Seat` that loads its module via
   `Component.lazy` (showing its authored children in an inert `<tag>` while the module
   or initial page data loads) and swaps in the widget once ready.
@@ -339,7 +339,8 @@ Stylesheets apply in cascade layers ranked by whose element a rule styles
 chrome"). A widget package's rules name the widgets they style, so a rule several
 packages need belongs in the kernel. The page's unlayered rules reach widget controls as
 they reach the page's own; the chrome keeps those of up to one class's weight off itself
-(`styles/chrome-guard.css`), and a package restyles the chrome by part from its
+(`styles/chrome-guard.css`), its root takes only tokens, colour scheme, direction and
+language from `body` (`runtime/chrome.css`), and a package restyles the chrome by part from its
 `chrome.css`.
 
 ### What a style rule costs
@@ -420,7 +421,7 @@ use it:
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | How large a box is, including the widest of several labels                 | grid and flex tracks, `min-content` and `max-content`, labels stacked in one grid cell, `data-lf-room`                             |
 | Where a box sits relative to another box or its scroller                   | the containing block, sticky positioning, anchor positioning, scroll timelines                                                     |
-| Which of Leaf's surfaces paints over which, with the page beneath them all | the top layer, and stacking contexts: the theme's `--lf-z-*` ladder, inside the chrome's root after `body` at the largest z-index  |
+| Which of Leaf's surfaces paints over which, with the page beneath them all | the top layer, and stacking contexts: the theme's `--lf-z-*` ladder, inside the chrome's root, last in `body` at the largest z-index |
 | Whether a box is rendered at all                                           | `checkVisibility`                                                                                                                  |
 | Whether a word in a box is drawn                                           | `checkVisibility` of the nearest box, its `content-visibility`, and the word's `visibility` (`readings/passages.js` `drawsWithin`) |
 | Where the reader's place stays as content above it changes height          | scroll anchoring, over renders that keep the nodes they don't change                                                               |
@@ -550,8 +551,8 @@ Every widget with a module, bundled, packaged, or page-local, is its declaration
 Effect UI component exported as `default` from `defineWidget(tag, component, options)`
 (`runtime/effect-widget.js`); one that draws nothing has no module, and `drawNodes`
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
-over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
-`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
+on `<body>` (`runtime/document-root.js`), drawing the page and, last, `.lf-chrome`.
+`runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the page's
 source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
 authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
 places the module's component inside it as a `Component.lazy` child (inert, showing its

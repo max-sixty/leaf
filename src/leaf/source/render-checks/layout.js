@@ -873,7 +873,9 @@ export function squeezedTables() {
     inPage(box) && box.checkVisibility() && box.scrollWidth - box.clientWidth > 1
       ? wordsOutside(box)
       : null;
-  const tables = [...page.querySelectorAll("table")].filter(scrolls);
+  const tables = [...page.querySelectorAll("table")].filter(
+    (table) => inPage(table) && scrolls(table),
+  );
   if (!tables.length) return [];
   // Each table's columns by left edge, each with its cells, before the probe.
   /** @typedef {{heading: string | null, head: boolean, width: number, first: Element, wraps: boolean}} TableColumn */

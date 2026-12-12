@@ -53,12 +53,17 @@ Leaf asks four things of page code:
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
   boxes. Declared page widgets register shortcuts in Leaf's command reference with
   `Contribute` (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body`, which survives revisions.
-  Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
+- **Survive in-place revisions**: attach listeners on `body`, which survives revisions, and
+  act only on events whose target is in your own content, such as
+  `event.target.closest("#board")`, since Leaf's panel stands in `body` too. Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
   after each in-place revision, so one listener for it can draw and bind to new elements
   both times.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
+
+Add to the page inside your own elements: replacing `document.body.innerHTML` deletes
+Leaf's panel until a reload, and an element appended to `body` at the largest `z-index`
+covers it.
 
 Leave what a Leaf widget draws to the widget, and do not drive one through imperative JS
 properties (such as `.values`, `.instruction`, or `.renderFrame`), synthetic widget `change`

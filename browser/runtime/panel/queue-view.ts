@@ -39,7 +39,7 @@
      to browse) and over showing the newest three resolved items with the rest behind a
      row. */
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
-import { questionScope } from "../records/obligations/view-elements.js";
+import { questionScope } from "../state/obligations/source.js";
 import type { View } from "effect/ui";
 import { Component, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
@@ -59,7 +59,7 @@ import {
 } from "./panel-helpers.js";
 
 // An item that asks a question carries the question's name, so its digits answer it from
-// the item as from the thread asking it (records/obligations/view-elements.ts).
+// the item as from the thread asking it (state/obligations/source.ts, `questionScope`).
 const askedHere = ({ obligationId }: { obligationId: string | null }) =>
   obligationId === null ? undefined : questionScope(obligationId);
 const PlanFace = Schema.Literals([

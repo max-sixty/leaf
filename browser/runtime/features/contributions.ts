@@ -14,15 +14,15 @@ import {
   contributionHasCurrentLocation,
   focusContributionControl,
   forgetContributionControls,
-  normalizeReading,
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
+import { normalizeContributionReading } from "../base/contribution-model.js";
 import type {
   ContributionModel,
   ContributionReading,
   OwnedEntry,
+  ReadingOptions,
 } from "../base/contribution-model.js";
-import type { ReadingOptions } from "./contribution-controls.js";
 
 export type ContributionSurface = "margin" | "map" | "inline";
 // The control the press was on, which a command the entry runs records as its origin.
@@ -68,7 +68,7 @@ function readPublication(
   source: () => ContributionSource,
 ) {
   const declared = offered.read();
-  const reading = normalizeReading(declared, offered.key);
+  const reading = normalizeContributionReading(declared, offered.key);
   if (!offered.activate && reading.entries.some((entry) => entry.behavior !== "status"))
     throw new TypeError("A contribution action needs an activate function");
   const readingActions = new Map(
@@ -103,6 +103,19 @@ function settle() {
 }
 
 export const contributionEntries = () => contributions.values();
+/** The controls that act for `source` where a surface shows them now: each action its
+ *  contributions offer, in the order each reads its entries. A widget that draws no box
+ *  is answered at these (records/obligations/view.ts, `arrivalFocus`). */
+export const sourceControls = (source: Element) =>
+  [...contributions].flatMap((offered) =>
+    offered.source() === source
+      ? offered.reading.entries.flatMap((entry) =>
+          entry.behavior === "status"
+            ? []
+            : (offered.registration.control(entry.key, null, true) ?? []),
+        )
+      : [],
+  );
 // A render that reads every contribution presents whatever change was owed.
 export function presentingContributions() {
   owed = false;

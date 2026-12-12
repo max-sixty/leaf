@@ -76,6 +76,7 @@ import {
 import { createInlineContributions } from "./features/inline-contributions.js";
 import {
   presentingContributions,
+  sourceControls,
   watchContributions,
 } from "./features/contributions.js";
 import { createMarginBars } from "./features/margin-bars.js";
@@ -897,10 +898,9 @@ function createApplication({
       overlay?.presentedControl(control) ?? control;
     items = createObligationView({
       focusForNavigation,
-      presentedControl,
       arrive: anchorTravel.arrive,
       openPageThread,
-      primaryPresentation: threadPresenter.primaryPresentation,
+      sourceControls,
     });
     queueWalk = createQueueWalk({
       arriveAtRecord: items.arriveAtRecord,

@@ -94,8 +94,8 @@ import {
 } from "./margin-layout.js";
 import { standsFolded } from "./pin-seating.js";
 
+import { contributionEntry } from "../../base/contribution-model.js";
 import {
-  contributionEntry,
   contributionEntryRecord,
   contributionEntrySource,
   presentContributionReading,

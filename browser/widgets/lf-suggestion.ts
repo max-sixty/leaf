@@ -14,13 +14,16 @@
  * The suggestion owns only those entries and their semantics. It contributes an immutable
  * reading through `registerContribution`; the margin projection joins it to comment threads,
  * decisions, delivery status, activity, and temporary reaction controls for this same
- * target.
+ * target. Accept, Reject and Undo are its question's answers (`withKeys`, `decision`),
+ * whose digits answer it wherever the user is in the question, its margin controls
+ * included; a digit presses the answer's margin entry, as a click on it would.
  *
  * Single-tree Effect UI: `Suggestion` draws the authored `<lf-old>` / `<lf-new>` slots
  * inside `[data-lf-authored]` via `drawSource` with a declarative `data-lf-quiet`
- * attribute, sends `RecordAction` / `TakeBack` through `update`, and manages the margin
- * contribution, keyboard commands, word-level highlight ranges, and block-fold motion
- * inside `SuggestionMount`. `Seat` paints the settlement declaratively: the host's
+ * attribute, sends `RecordAction` / `TakeBack` through `update`, reports its answers'
+ * keys from the state that offers them, and manages the margin contribution, word-level
+ * highlight ranges, and block-fold motion inside `SuggestionMount`, which presses the
+ * entry a key asks for (`asked`). `Seat` paints the settlement declaratively: the host's
  * `data-lf-state` and the retired slot's `data-lf-retired` commit together in one Effect
  * UI pass, so no style pass sees one without the other: a pass that did would set off
  * the slots' padding transition (elements.css) on an undo. */
@@ -42,28 +45,35 @@ import {
   SourceNodes,
   TakeBack,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { readAtom } from "../runtime/base/state-atom.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
-import {
-  refreshContributedCommands,
-  setContributedCommands,
-} from "../runtime/dom/keyboard/scopes.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { elementReading, textNodesUnder } from "../runtime/readings/passages.js";
 import type { WidgetState } from "../types/domain.js";
-import type {
-  EntryInput,
-  ReadingOptions,
-} from "../runtime/features/contribution-controls.js";
+import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
 type Outcome = typeof OutcomeSchema.Type;
+// An answer: a decision, or the Undo that withdraws the one in force.
+const AnswerSchema = Schema.Literals(["accept", "reject", "undo"]);
+type Answer = typeof AnswerSchema.Type;
 type TextSegment = ReturnType<typeof textNodesUnder>[number];
 
-const WORDS: Record<Outcome, string> = { accept: "Accept", reject: "Reject" };
+const WORDS: Record<Answer, string> = {
+  accept: "Accept",
+  reject: "Reject",
+  undo: "Undo",
+};
+
+// The answers offered now, in the order their digits count: Accept and Reject while
+// the suggestion is undecided, else the Undo of the decision in force while it can be
+// withdrawn.
+const offeredFor = (outcome: Outcome | null, undoable: boolean): Answer[] =>
+  outcome ? (undoable ? ["undo"] : []) : ["accept", "reject"];
 
 // A slot's words as its author wrote them, which name the change whatever was decided:
 // the decision in force retires a slot from what the page says (`says`).
@@ -222,7 +232,13 @@ function toRanges(
 const SuggestionMessage = UiSchema.TaggedEnum({
   Decided: { outcome: OutcomeSchema, label: Schema.String },
   Undid: {},
+  // A key asked for an answer, which the mount presses as its margin entry.
+  Asked: { answer: AnswerSchema },
 });
+// The answer a key last asked for, numbered so a second press of one key is asked again.
+const Asked = Schema.NullOr(
+  Schema.Struct({ answer: AnswerSchema, count: Schema.Number }),
+);
 type SuggestionMessage = typeof SuggestionMessage.Type;
 
 const SuggestionMountArgs = Schema.Struct({
@@ -232,6 +248,7 @@ const SuggestionMountArgs = Schema.Struct({
   undoable: Schema.Boolean,
   exhibit: Schema.Boolean,
   children: SourceNodes,
+  asked: Asked,
 });
 type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 
@@ -249,7 +266,6 @@ const SuggestionMount = Mount.makeStream(
         let presentedOutcome: Outcome | null = initial.outcome;
         let folding: Animation | null = null;
         let margin: ReturnType<typeof registerContribution> | null = null;
-        let commands: Parameters<typeof setContributedCommands>[1] = null;
         let pendingFocus = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
@@ -280,10 +296,7 @@ const SuggestionMount = Mount.makeStream(
           return cut && put ? "rewrite" : put ? "insertion" : "deletion";
         };
 
-        const offered = (): (Outcome | "undo")[] => {
-          if (current.outcome) return current.undoable ? ["undo"] : [];
-          return ["accept", "reject"];
-        };
+        const offered = () => offeredFor(current.outcome, current.undoable);
 
         const focusKey = () => (current.outcome ? "undo" : "accept");
 
@@ -313,7 +326,6 @@ const SuggestionMount = Mount.makeStream(
             accessibleLabel: `Undo ${outcome === "accept" ? "accepting" : "rejecting"} the suggested change: ${change()}`,
             rank: "primary",
             activation: "undo",
-            scope: commands,
           });
           const decisionEntry = (kind: Outcome): EntryInput => ({
             key: kind,
@@ -322,7 +334,6 @@ const SuggestionMount = Mount.makeStream(
             accessibleLabel: `${WORDS[kind]} the suggested change: ${change()}`,
             disabled: !current.available,
             activation: kind,
-            scope: commands,
           });
           return offered().map((key) =>
             key === "undo" ? undoEntry() : decisionEntry(key),
@@ -382,40 +393,22 @@ const SuggestionMount = Mount.makeStream(
         const withdrawOffer = () => {
           margin?.unregister();
           margin = null;
-          if (commands) {
-            commands = null;
-            setContributedCommands(host, null);
-          }
+        };
+
+        // A press that sends a gesture holds the user for the draw that presents its
+        // result, which arrives through the component's update and the next props,
+        // however many turns that takes. A press that sends nothing holds no one, so no
+        // later update takes focus.
+        const press = (activation: string) => {
+          if (activation === "accept" || activation === "reject")
+            pendingFocus = triggerDecide(activation);
+          else if (activation === "undo") pendingFocus = triggerUndo();
         };
 
         const ensureOffer = () => {
           if (current.exhibit || host.matches("[data-lf-exhibit] *")) {
             withdrawOffer();
             return;
-          }
-          if (!commands) {
-            const labels: [Outcome | "undo", string][] = [
-              ["accept", "Accept"],
-              ["reject", "Reject"],
-              ["undo", "Undo"],
-            ];
-            commands = {
-              title: "On a suggested change",
-              rows: labels.map(([key, title]) => ({
-                id: `suggestion.${key}`,
-                contextKeys: () => {
-                  const position = offered().indexOf(key);
-                  return position === -1 ? [] : [String(position + 1)];
-                },
-                control: () => margin?.control(key) ?? null,
-                bindingBadge: null,
-                decision: true,
-                title,
-                when: () => offered().includes(key),
-                run: () => margin?.activate(key),
-              })),
-            };
-            setContributedCommands(host, commands);
           }
           if (!margin) {
             margin = registerContribution({
@@ -430,15 +423,7 @@ const SuggestionMount = Mount.makeStream(
               },
               source: () => host,
               read: readMargin,
-              // A press that sends a gesture holds the user for the draw that
-              // presents its result, which arrives through the component's update
-              // and the next props, however many turns that takes. A press that
-              // sends nothing holds no one, so no later update takes focus.
-              activate: (activation: string) => {
-                if (activation === "accept" || activation === "reject")
-                  pendingFocus = triggerDecide(activation);
-                else if (activation === "undo") pendingFocus = triggerUndo();
-              },
+              activate: press,
             });
           }
         };
@@ -481,6 +466,12 @@ const SuggestionMount = Mount.makeStream(
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
             const prevChildren = current.children;
+            // A newer ask of a key's, pressed once this draw has settled the user,
+            // so the hold it sets waits for the decision's own draw.
+            const asked =
+              next.asked && next.asked.count !== current.asked?.count
+                ? next.asked.answer
+                : null;
             current = next;
             ensureOffer();
             const outcome = next.outcome;
@@ -519,10 +510,8 @@ const SuggestionMount = Mount.makeStream(
             } else if (next.children !== prevChildren) {
               syncEmphasis();
             }
-            if (margin) {
-              margin.update({ focus: held ? focusKey() : null });
-              refreshContributedCommands(host);
-            }
+            margin?.update({ focus: held ? focusKey() : null });
+            if (asked) margin?.activate(asked);
           }),
         );
       }),
@@ -544,10 +533,10 @@ const SuggestionProps = Schema.Struct(widgetProps);
 export const Suggestion = Html.component({
   name: "Suggestion",
   props: SuggestionProps,
-  model: Schema.Null,
+  model: Schema.Struct({ asked: Asked }),
   message: SuggestionMessage,
 }).make({
-  init: () => null,
+  init: () => ({ asked: null }),
   update: {
     Decided: ($, { outcome, label }) => {
       const state = $.props.state;
@@ -565,8 +554,10 @@ export const Suggestion = Html.component({
       if (!outcomeOf(state)) return $.model;
       return $.run(TakeBack.make({ verb: "decide" }).pipe(Command.asNoop));
     },
+    Asked: ($, { answer }) =>
+      $.evolve({ asked: { answer, count: ($.model.asked?.count ?? 0) + 1 } }),
   },
-  view: (h) => {
+  view: (h, model) => {
     const state = h.props.state;
     const outcome = outcomeOf(state);
     const decided = outcome !== null;
@@ -574,37 +565,54 @@ export const Suggestion = Html.component({
     const available = Boolean(decide?.available);
     const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
     const children = h.props.children ?? [];
-    return h.span
-      .attr("data-lf-authored", "")
-      .style({ display: "contents" })
-      .onMount(
-        SuggestionMount({
-          id: h.props.id ?? "",
-          outcome,
-          available,
-          undoable,
-          exhibit: Boolean(h.props.exhibit),
-          children,
-        }),
-      )
-      .children(
-        children.map((node) => {
-          if (
-            typeof node !== "string" &&
-            (node.tag === "lf-old" || node.tag === "lf-new")
-          ) {
-            const quiet = decided
-              ? false
-              : node.tag === "lf-old"
-                ? "proposed deletion"
-                : "proposed insertion";
-            return drawSource(h, node, {
-              attrs: { "data-lf-quiet": quiet },
-            });
-          }
-          return drawSource(h, node);
-        }),
-      );
+    // The question's answers, each live while the reading offers it, with the digit of
+    // its place among those offered.
+    const offered = offeredFor(outcome, undoable);
+    const answers = AnswerSchema.literals.map((answer) => {
+      const at = offered.indexOf(answer);
+      return {
+        id: `suggestion.${answer}`,
+        title: WORDS[answer],
+        decision: true,
+        contextKeys: at === -1 ? [] : [String(at + 1)],
+        when: at !== -1 && (answer === "undo" || available),
+        message: SuggestionMessage.Asked({ answer }),
+      };
+    });
+    return withKeys(h, { title: "On a suggested change", rows: answers }, () =>
+      h.span
+        .attr("data-lf-authored", "")
+        .style({ display: "contents" })
+        .onMount(
+          SuggestionMount({
+            id: h.props.id ?? "",
+            outcome,
+            available,
+            undoable,
+            exhibit: Boolean(h.props.exhibit),
+            children,
+            asked: model.asked,
+          }),
+        )
+        .children(
+          children.map((node) => {
+            if (
+              typeof node !== "string" &&
+              (node.tag === "lf-old" || node.tag === "lf-new")
+            ) {
+              const quiet = decided
+                ? false
+                : node.tag === "lf-old"
+                  ? "proposed deletion"
+                  : "proposed insertion";
+              return drawSource(h, node, {
+                attrs: { "data-lf-quiet": quiet },
+              });
+            }
+            return drawSource(h, node);
+          }),
+        ),
+    );
   },
 });
 

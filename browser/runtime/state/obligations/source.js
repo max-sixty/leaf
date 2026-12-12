@@ -49,6 +49,16 @@ export const hasObligationSource =
   kind   ,
 )                                              => item?.source.kind === kind;
 
+/** The key scope of the question an obligation asks, whose rows are its answers and
+ * whose keys, such as an option's digit, answer it wherever the user is in the question
+ * (records/current-target.ts, `obligationIn`). The asking widget reports it
+ * (effect-widget.ts, `withKeys`), and every place that stands for the question carries
+ * its name among its `data-lf-key-scope` names: the widget's host, the margin's controls
+ * the widget contributes (features/contribution-controls.ts), the group its author
+ * declares round it (readings/authored-tree.ts), a drawing of the thread that asks it
+ * (records/thread/thread-keys.ts, `askedScope`) and On Me's card for it. */
+export const questionScope = (obligation        ) => `question:${obligation}`;
+
 
 
 

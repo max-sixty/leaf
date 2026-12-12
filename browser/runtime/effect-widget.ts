@@ -19,7 +19,7 @@ import {
 import { sameDrawn } from "./base/command-declaration.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
-import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
+import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
 import { registerContribution } from "./features/contributions.js";
 import type { LeafServices } from "./host/leaf-services.js";
 import {
@@ -43,7 +43,7 @@ import {
 import { spell } from "./dom/keyboard/bindings.js";
 import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeHere, KeyScopeRows } from "./dom/keyboard/key-scopes.js";
-import { questionScope } from "./records/obligations/view-elements.js";
+import { questionScope } from "./state/obligations/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
@@ -214,7 +214,7 @@ export type DrawnRow<Msg> = {
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
-   *  (records/obligations/view-elements.ts, `questionScope`). Its own `keys` work only
+   *  (state/obligations/source.ts, `questionScope`). Its own `keys` work only
    *  where the view's `scope` stands. */
   readonly decision?: boolean | undefined;
   readonly contextKeys?: readonly string[] | undefined;
@@ -249,7 +249,7 @@ export type WidgetKeys = ScopeKeysParts & {
 };
 
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<EntryInput, "scope" | "activation"> & { message?: Msg })[];
+  entries?: readonly (Omit<EntryInput, "activation"> & { message?: Msg })[];
   readings?: readonly (Omit<
     NonNullable<ReadingOptions["readings"]>[number],
     "activate"
@@ -292,7 +292,7 @@ const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) reports its answers, the rows marked
  *  `decision`, always, as the question's own scope, whose name Leaf puts on the widget's
- *  host (records/obligations/view-elements.ts, `questionScope`). */
+ *  host (state/obligations/source.ts, `questionScope`). */
 export function withKeys<Msg>(
   h: Html.H<Msg>,
   { title, rows, at }: DrawnKeys<Msg>,

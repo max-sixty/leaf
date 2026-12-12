@@ -172,7 +172,13 @@ import {
 } from "./transcript.js";
 import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { messageKeysIn, nameDrawing, threadScopes } from "./thread-keys.js";
+import {
+  askedQuestion,
+  drawingScopes,
+  messageKeysIn,
+  nameDrawing,
+  threadScopes,
+} from "./thread-keys.js";
 import {
   drawThreadHead,
   type DrawnThreadHead,
@@ -1008,7 +1014,12 @@ export class ThreadView {
       // its foot, the growing tail of the region holding it, as the panel's view is
       // (tests/shift_watch.js).
       keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
-      keeps(this.node, KEY_SCOPE, host.keyScope);
+      keeps(
+        this.node,
+        KEY_SCOPE,
+        host.keyScope &&
+          drawingScopes(host.keyScope, askedQuestion(this.#model.source)),
+      );
     }
     const settlement = model.settlement
       ? settlementProps(model, model.settlement, this.#settlePress)

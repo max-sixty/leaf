@@ -43,7 +43,7 @@ import {
 import { spell } from "./dom/keyboard/bindings.js";
 
 import { KeyScopeHere, KeyScopeRows } from "./dom/keyboard/key-scopes.js";
-import { questionScope } from "./records/obligations/view-elements.js";
+import { questionScope } from "./state/obligations/source.js";
 import { ScopeKeys,                     } from "./dom/keyboard/shown-keys.js";
 
 import { registry } from "./state/registry.js";
@@ -292,7 +292,7 @@ const keyRow =      (row               , keys                   )         => ({
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) reports its answers, the rows marked
  *  `decision`, always, as the question's own scope, whose name Leaf puts on the widget's
- *  host (records/obligations/view-elements.ts, `questionScope`). */
+ *  host (state/obligations/source.ts, `questionScope`). */
 export function withKeys     (
   h             ,
   { title, rows, at }                ,

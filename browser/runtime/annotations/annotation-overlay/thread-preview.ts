@@ -234,6 +234,7 @@ import {
   type ThreadCardProps,
 } from "../../records/thread/thread-view.js";
 import { HeldNews } from "../../records/thread/held-news.js";
+import { drawingScopes, threadQuestion } from "../../records/thread/thread-keys.js";
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
 import {
   keepThreadLanding,
@@ -1015,7 +1016,11 @@ export function createThreadPreview({
         resolved: hostAttrs.resolved,
         attempt: hostAttrs.attempt,
         threadLabel: hostAttrs.ariaLabel,
-        keyScope: hostAttrs.keyScope,
+        // The card's thread stands for the question its user is in, as well as its own
+        // scopes (records/thread/thread-keys.ts, `threadQuestion`).
+        keyScope:
+          hostAttrs.keyScope &&
+          drawingScopes(hostAttrs.keyScope, threadQuestion(get, view.model.source)),
         props,
         view,
       },

@@ -12,10 +12,10 @@ import { setChildLists } from "../../dom/dom-children.js";
 import {
   clearContributionControls,
   materializeContributionControls,
-  contributionEntry,
   presentContributionEntry,
   presentContributionReceipts,
 } from "../../features/contribution-controls.js";
+import { contributionEntry } from "../../base/contribution-model.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { el } from "../../lib/elements.js";
 import { offerAction, offerActionElement } from "../../lib/controls.js";

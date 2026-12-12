@@ -11,6 +11,10 @@
    thread's own commands itself and names the messages' scope on its own elements
    (thread-card.ts, `ThreadOutlets`, `keys`).
 
+   A drawing also names the question the user in it is in (`threadQuestion`): the one
+   the thread asks now (`askedQuestion`), else the one it is about, so the question's
+   digits answer it from anywhere in the drawing.
+
    Each reports while the user is in an element carrying its name, so a focus move
    reports only the thread entered and left, and also while the user stands at the place
    the thread is drawn with, which is one place with it (destination.ts, `threadHere`): a
@@ -26,7 +30,11 @@ import { selectionAtom, userCaret } from "../../dom/native-selection.js";
 import { InKeyScope } from "../../dom/keyboard/key-location.js";
 import { KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { questionScope } from "../../state/obligations/source.js";
+import { obligationAt } from "../current-target.js";
+import { placedThread } from "./placement.js";
 import type { AtomRead } from "../../base/state-atom.js";
+import type { ThreadRecord } from "./workflow.js";
 
 const TITLE = "In a thread";
 
@@ -42,6 +50,47 @@ export const threadScopes = () => {
   const thread = `thread.${randomId()}`;
   return { thread, messages: `${thread}.messages` };
 };
+
+// The question `thread` asks now: the first still open of those its agent's latest
+// message asks through a widget, in the order the message asks them.
+const asking = (thread: ThreadRecord | null) => {
+  const latest = thread?.msgs.findLast((message) => message.author === "agent");
+  return (
+    (latest &&
+      thread?.obligations.find(
+        (item) =>
+          item.message === latest.id &&
+          item.source.kind === "widget" &&
+          item.state !== "done" &&
+          item.outcome !== "dropped",
+      )) ||
+    null
+  );
+};
+
+/** The scope of the question `thread` asks now (state/obligations/source.ts,
+ *  `questionScope`), for a drawing that answers for the thread alone, as a seat beside
+ *  the words does. */
+export function askedQuestion(thread: ThreadRecord | null) {
+  const asked = asking(thread);
+  return asked ? questionScope(asked.id) : null;
+}
+
+/** The scope of the question the user in a drawing of `thread` is in, as
+ *  records/current-target.ts, `obligationIn`, reads it: the one the thread asks now, else,
+ *  once none is open, the one holding the place the thread is about, so a digit in the
+ *  thread revises no answer given in it. */
+export function threadQuestion(get: AtomRead, thread: ThreadRecord | null) {
+  const question =
+    asking(thread) ||
+    (thread && obligationAt(get, placedThread(get, thread.id)?.place));
+  return question ? questionScope(question.id) : null;
+}
+
+/** The scope names an element standing for a drawing of a thread carries: the drawing's
+ *  own `names`, then the question the user in it is in (`threadQuestion`). */
+export const drawingScopes = (names: string, question: string | null) =>
+  question ? `${names} ${question}` : names;
 
 // ---------------------------------------------------------------------------
 // Where the user stands with a thread drawn beside them
@@ -275,12 +324,14 @@ const MessageTargets = Html.component({
   reads: { at: MessageHere },
 }).make({
   init: () => null,
-  update: ($, { command }) => {
-    const { copy, link } = targets($.props.messages, $.props.of, $.reads.at.id);
-    const target = command === "message.copy" ? copy : link;
-    if (!target) return $.model;
-    const asked = command === "message.copy" ? "copy" : "link";
-    return $.emit(Asked.Asked({ id: target.id, command: asked }));
+  update: {
+    Pressed: ($, { command }) => {
+      const { copy, link } = targets($.props.messages, $.props.of, $.reads.at.id);
+      const target = command === "message.copy" ? copy : link;
+      if (!target) return $.model;
+      const asked = command === "message.copy" ? "copy" : "link";
+      return $.emit(Asked.Asked({ id: target.id, command: asked }));
+    },
   },
   view: (h) => {
     const { messages, of, here } = h.props;

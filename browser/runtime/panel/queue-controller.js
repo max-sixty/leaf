@@ -553,7 +553,7 @@ export function createQueueController({
         const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
           ? obligationView
-              .choicesOf(readAtom, record, stage)
+              .choicesOf(readAtom, record)
               ?.find((candidate) => candidate.key === event.choiceKey)
           : null;
         if (choice) choice.press();
@@ -653,7 +653,7 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? obligationView.choicesOf(get, record, stage)
+        ? obligationView.choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);

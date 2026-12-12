@@ -1,7 +1,11 @@
 /* Compiled from contribution-controls.ts by build/typescript.mjs; edit that file. */ /* Shared contribution controls. Records carry no browser capabilities; this owner
-   retains the command scope an entry projects onto its control, and its presented
-   controls, independently of the renderer that seats them. Every projection uses this directory for control, focus and
-   containment, so a producer updates one registration whichever surface shows it. */
+   retains each entry's presented controls, independently of the renderer that seats
+   them. Every projection uses this directory for control, focus and containment, so a
+   producer updates one registration whichever surface shows it.
+
+   A control a widget that asks the user contributes stands for the widget's question, so
+   it carries the question's name among its key scopes (state/obligations/source.ts,
+   `questionScope`), and the question's digits answer it there as on the widget. */
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { iconElement, setIcon } from "../lib/icon-paths.js";
 import { el } from "../lib/elements.js";
@@ -17,23 +21,10 @@ import { readAtom } from "../base/state-atom.js";
 import { nativeFocusTarget } from "../dom/focus-targets.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { projectCommandScope, statedScope } from "../dom/keyboard/scopes.js";
-import {
-  isContributionEntry,
-  contributionEntry as normalizeContributionEntry,
-  normalizeContributionReading,
-} from "../base/contribution-model.js";
-
-
-
-
-
-
-
-
-
-/** An entry as a contributor offers it, its command scope by the keyboard's own contract
- * (dom/keyboard/scopes.js), whose rows carry the routes and scopes base can't name. */
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { declarationFor } from "../state/registry.js";
+import { questionScope } from "../state/obligations/source.js";
+import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
 
 
 
@@ -66,38 +57,13 @@ import {
 
 
 
-// Scopes belong to the browser declaration, not the immutable model record.
-const commandScopes = new WeakMap                      ();
-// The key this module projects an entry's scope onto its control under.
-const CONTRIBUTION_ENTRY = Symbol("contribution entry");
-// An entry's scope: the one kept for its record, or the one its `scope` states, which
-// a package gives as the object its element holds as `lfCommands` (`statedScope`).
-const scopeOf = (declared            ) =>
-  commandScopes.get(declared) ??
-  (declared.scope == null ? undefined : statedScope(declared.scope));
-function bindScope                  (record   , declared            ) {
-  const scope = scopeOf(declared);
-  if (scope) commandScopes.set(record, scope);
-  return record;
-}
 
-export function contributionEntry(offered            ) {
-  return bindScope(normalizeContributionEntry(offered), offered);
-}
-
-export function normalizeReading(reading                , owner        ) {
-  const entries = (reading.entries ?? []).map((entry) =>
-    isContributionEntry(entry) ? entry : contributionEntry(entry),
-  );
-  const normalized = normalizeContributionReading({ ...reading, entries }, owner);
-  const declarations = entries[Symbol.iterator]();
-  for (const entry of normalized.entries) {
-    const declared = declarations.next();
-    if (declared.done) break;
-    bindScope(entry, declared.value);
-  }
-  return normalized;
-}
+// The question a contribution's source asks, where it is a widget that declares it asks
+// (`awaits`): the scope of that widget's obligation, `widget:<id>`.
+const askedBy = (source                ) =>
+  source?.id && declarationFor(source)?.awaits
+    ? questionScope(`widget:${source.id}`)
+    : null;
 
 // Primary annotation and inline Thread seats share each native entry. Page Map
 // keeps its own modal projection in the presented directory below.
@@ -342,7 +308,6 @@ export function presentContributionHost(
   }
   keeps(control, "aria-label", accessibleLabel ?? record.accessibleLabel);
   syncAgentDescriptionBase(control, record.description || null);
-  projectCommandScope(control, CONTRIBUTION_ENTRY, commandScopes.get(record));
   return record;
 }
 
@@ -518,6 +483,7 @@ export function trackContributionControl(
   place        ,
 ) {
   controlContributions.set(control, offered);
+  keeps(control, KEY_SCOPE, askedBy(offered.source()));
   // A retained control a surface hands to another goes with the new surface's way.
   if (place) placements.set(control, place);
   else placements.delete(control);
@@ -591,7 +557,7 @@ export const contributionHasCurrentLocation = (offered                    ) =>
   presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
 
 function releaseContributionControl(control         ) {
-  projectCommandScope(control, CONTRIBUTION_ENTRY, null);
+  keeps(control, KEY_SCOPE, null);
   controlContributions.delete(control);
 }
 export function forgetContributionControls(offered                    ) {

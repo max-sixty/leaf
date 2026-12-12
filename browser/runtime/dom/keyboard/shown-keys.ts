@@ -111,7 +111,7 @@ export const ScopeBindings = UiAtom.family(scopeBindings, { name: "ScopeBindings
  *  scope's where it names none, and which command it is where it names one; `keys` gives
  *  a command's keys for a badge or a tooltip.
  *  `answers` is the address of the question its owner asks, whose commands' keys these
- *  give too (records/obligations/view-elements.ts, `questionScope`). */
+ *  give too (state/obligations/source.ts, `questionScope`). */
 export const ScopeKeys = Html.component({
   name: "ScopeKeys",
   props: ScopeAt,

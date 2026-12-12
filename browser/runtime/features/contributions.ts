@@ -14,15 +14,15 @@ import {
   contributionHasCurrentLocation,
   focusContributionControl,
   forgetContributionControls,
-  normalizeReading,
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
+import { normalizeContributionReading } from "../base/contribution-model.js";
 import type {
   ContributionModel,
   ContributionReading,
   OwnedEntry,
+  ReadingOptions,
 } from "../base/contribution-model.js";
-import type { ReadingOptions } from "./contribution-controls.js";
 
 export type ContributionSurface = "margin" | "map" | "inline";
 // The control the press was on, which a command the entry runs records as its origin.
@@ -68,7 +68,7 @@ function readPublication(
   source: () => ContributionSource,
 ) {
   const declared = offered.read();
-  const reading = normalizeReading(declared, offered.key);
+  const reading = normalizeContributionReading(declared, offered.key);
   if (!offered.activate && reading.entries.some((entry) => entry.behavior !== "status"))
     throw new TypeError("A contribution action needs an activate function");
   const readingActions = new Map(

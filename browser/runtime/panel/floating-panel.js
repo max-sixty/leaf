@@ -259,6 +259,7 @@ import { drawnThreadId, THREAD } from "../records/thread/selectors.js";
 import { dismissReply } from "../records/thread/replies.js";
 import { BESIDE_PASSAGES, wouldChoose } from "../records/thread/threads-in-panel.js";
 import { landSent } from "../records/thread/landing.js";
+import { threadQuestion } from "../records/thread/thread-keys.js";
 
 
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
@@ -1068,6 +1069,7 @@ export function createFloatingPanel({
       ...(nomination !== null ? { nomination } : {}),
       route: route.view,
       threadId: thread?.id ?? null,
+      question: threadQuestion(get, thread),
       rises: Boolean(route.thread),
       ...(route.view === "threads" && keys.length
         ? { landingGen: gen, landingKeys: keys }
@@ -1691,6 +1693,7 @@ export function createFloatingPanel({
     }
     return {
       threadId: thread?.id ?? null,
+      question: threadQuestion(get, thread),
       threadHead: state.threadHead,
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),

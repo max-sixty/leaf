@@ -617,6 +617,26 @@ def test_a_refused_undo_keeps_the_outcome_and_its_undo(browser, serve):
     ]
 
 
+def test_a_digit_answers_a_suggestion_from_its_margin_controls(browser, serve):
+    """The margin's controls stand for the suggestion's question, so its digits answer
+    it there as on the change itself: 2 rejects from Accept, and 1 takes the rejection
+    back from the Undo the user is left on."""
+    page = open_page(browser, serve(SHORT_SUGGESTION))
+    row = page.locator("[data-lf-margin-for='sug']")
+    row.locator("[data-lf-margin-entry-key=accept]").focus()
+    with sending(page, "the rejection"):
+        page.keyboard.press("2")
+    expect(page.locator("#sug")).to_have_attribute("data-lf-state", "reject")
+    expect(
+        row.get_by_role("button", name=re.compile(r"^Undo rejecting"))
+    ).to_be_focused()
+    with sending(page, "the withdrawal"):
+        page.keyboard.press("1")
+    expect(page.locator("#sug")).not_to_have_attribute(
+        "data-lf-state", re.compile(".+")
+    )
+
+
 def test_a_decision_from_another_tab_hands_a_user_in_the_retired_slot_to_undo(
     browser, serve
 ):

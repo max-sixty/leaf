@@ -14,9 +14,9 @@ import {
   contributionHasCurrentLocation,
   focusContributionControl,
   forgetContributionControls,
-  normalizeReading,
 } from "./contribution-controls.js";
 import { focusDestination } from "../dom/focus.js";
+import { normalizeContributionReading } from "../base/contribution-model.js";
 
 
 
@@ -68,7 +68,7 @@ function readPublication(
   source                          ,
 ) {
   const declared = offered.read();
-  const reading = normalizeReading(declared, offered.key);
+  const reading = normalizeContributionReading(declared, offered.key);
   if (!offered.activate && reading.entries.some((entry) => entry.behavior !== "status"))
     throw new TypeError("A contribution action needs an activate function");
   const readingActions = new Map(

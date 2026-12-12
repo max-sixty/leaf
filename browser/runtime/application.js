@@ -75,6 +75,7 @@ import {
 } from "./features/annotation-inventory.js";
 import { createInlineContributions } from "./features/inline-contributions.js";
 import {
+  contributionEntries,
   presentingContributions,
   watchContributions,
 } from "./features/contributions.js";
@@ -896,10 +897,20 @@ function createApplication({
       overlay?.presentedControl(control) ?? control;
     items = createObligationView({
       focusForNavigation,
-      presentedControl,
       arrive: anchorTravel.arrive,
       openPageThread,
-      primaryPresentation: threadPresenter.primaryPresentation,
+      // The controls that act for a widget where a surface shows them now: each action
+      // its contributions offer, as the margin's Accept and Reject for a suggestion.
+      sourceControls: (source) =>
+        [...contributionEntries()].flatMap((offered) =>
+          offered.source() === source
+            ? offered.reading.entries.flatMap((entry) =>
+                entry.behavior === "status"
+                  ? []
+                  : (offered.registration.control(entry.key, null, true) ?? []),
+              )
+            : [],
+        ),
     });
     queueWalk = createQueueWalk({
       arriveAtRecord: items.arriveAtRecord,

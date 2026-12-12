@@ -253,8 +253,8 @@ A trip is `{ id, key }`. `update` draws the place the key names and answers once
 `Answered`, where `at` is the key of the datum that shows the place, or the
 `data-lf-address` of the element that does, or null where the widget has no such
 place; Leaf waits for that answer, then lands there. Where the answer follows from what
-the widget draws now, as which file stands open, `report` gives it as `{ id, at }`
-instead, and null while it draws no answer. A place that isn't a datum, such as a
+the widget draws now, as whether a diff draws the line a trip names, `report` gives it
+as `{ id, at }` instead, and null while it draws no answer. A place that isn't a datum, such as a
 heading of a rendered file, wears its key as `data-lf-address`.
 
 A verb whose action records words the user types declares them, as `record:

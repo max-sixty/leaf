@@ -1527,8 +1527,8 @@ body { font-family: system-ui, sans-serif; }
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
-    # The receipt stands in the Banner choice, the nearest element with an id.
-    assert comment["anchor"]["section"] == "format-banner"
+    # The receipt stands in a card the page's script drew, which carries an id.
+    assert comment["anchor"]["section"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event

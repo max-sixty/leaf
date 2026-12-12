@@ -7,10 +7,7 @@
       content="Stress-test two deployment notification formats against the same live event stream, then send the chosen configuration back to the agent."
     />
     <style>
-      lf-notification-simulator {
-        display: block;
-        box-sizing: border-box;
-        width: 100%;
+      #notification-simulator {
         min-width: 0;
         container-type: inline-size;
       }
@@ -49,7 +46,7 @@
         align-content: stretch;
       }
 
-      lf-notification-simulator .notification-demo-candidates {
+      .notification-demo-candidates {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         font: var(--lf-font-ui);
@@ -62,7 +59,7 @@
         border: 0;
       }
 
-      lf-notification-simulator .notification-demo-candidates > legend {
+      .notification-demo-candidates > legend {
         padding: 0 0 var(--lf-sp-2);
         color: var(--lf-ink-2);
         font: 600 var(--lf-t-6) / 1.3 var(--lf-sans);
@@ -70,9 +67,10 @@
 
       /* Each format is a card the user selects by pressing it; the chosen one wears the
          accent. */
-      lf-notification-simulator .notification-demo-candidate {
+      .notification-demo-candidate {
         display: grid;
-        grid-template-rows: 1fr;
+        grid-template-rows: auto 1fr;
+        gap: var(--lf-sp-2);
         box-sizing: border-box;
         height: 100%;
         min-width: 0;
@@ -83,20 +81,12 @@
         background: var(--lf-card);
       }
 
-      lf-notification-candidate {
-        display: grid;
-        grid-template-rows: auto 1fr;
-        gap: var(--lf-sp-2);
-        height: 100%;
-        min-width: 0;
-      }
-
-      lf-notification-simulator .notification-demo-candidate:has(:checked) {
+      .notification-demo-candidate:has(:checked) {
         border-color: var(--lf-accent);
         box-shadow: inset 0 0 0 1px var(--lf-accent);
       }
 
-      lf-notification-simulator .notification-demo-caption {
+      .notification-demo-caption {
         display: flex;
         flex-wrap: wrap;
         gap: var(--lf-sp-2);
@@ -106,18 +96,18 @@
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
-      lf-notification-simulator .notification-demo-metric {
+      .notification-demo-metric {
         text-align: end;
       }
 
-      lf-notification-simulator .notification-demo-feed {
+      .notification-demo-feed {
         display: grid;
         align-content: start;
         gap: var(--lf-sp-2);
         min-width: 0;
       }
 
-      lf-notification-simulator .notification-demo-card {
+      .notification-demo-card {
         --lf-block-frame: 1;
         min-width: 0;
         border: 1px solid var(--lf-border);
@@ -133,7 +123,12 @@
         );
       }
 
-      lf-notification-simulator .notification-demo-card-banner {
+      #notification-playground[data-playground-show-owner="false"]
+        :is(.notification-demo-owner, .notification-demo-strip-owner) {
+        display: none;
+      }
+
+      .notification-demo-card-banner {
         padding: var(--lf-sp-3);
       }
 
@@ -152,76 +147,149 @@
         gap: var(--lf-sp-1);
       }
 
-      lf-notification-simulator .notification-demo-card-head,
-      lf-notification-simulator .notification-demo-card-status-strip {
+      .notification-demo-card-head,
+      .notification-demo-card-status-strip {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         gap: var(--lf-sp-1) var(--lf-sp-2);
         align-items: baseline;
       }
 
-      lf-notification-simulator .notification-demo-card-head {
+      .notification-demo-card-head {
         color: var(--lf-ink-2);
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
-      lf-notification-simulator .notification-demo-card-status-strip {
+      .notification-demo-card-status-strip {
         grid-template-columns: minmax(4.5rem, 0.55fr) minmax(0, 1.45fr) auto;
         padding: var(--lf-sp-2);
       }
 
-      lf-notification-simulator .notification-demo-title {
+      .notification-demo-title {
         min-width: 0;
         margin: var(--lf-sp-1) 0;
         font: 650 var(--lf-t-4) / 1.18 var(--lf-sans);
         overflow-wrap: anywhere;
       }
 
-      lf-notification-simulator
-        .notification-demo-card-status-strip
-        .notification-demo-title {
+      .notification-demo-card-status-strip .notification-demo-title {
         margin: 0;
         font-size: var(--lf-t-5);
       }
 
-      lf-notification-simulator .notification-demo-state {
+      .notification-demo-state {
         color: var(--lf-ink-2);
         font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
-      lf-notification-simulator .notification-demo-strip-owner {
+      .notification-demo-strip-owner {
         grid-column: 2 / -1;
         color: var(--lf-ink-2);
         font: var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
-      lf-notification-simulator .notification-demo-detail,
-      lf-notification-simulator .notification-demo-owner {
+      .notification-demo-detail,
+      .notification-demo-owner {
         margin: var(--lf-sp-1) 0 0;
       }
 
-      lf-notification-simulator .notification-demo-owner,
-      lf-notification-simulator .notification-demo-time {
+      .notification-demo-owner,
+      .notification-demo-time {
         color: var(--lf-ink-2);
         font-size: var(--lf-t-6);
       }
 
-      lf-notification-simulator .notification-demo-card[data-level="warn"] {
+      .notification-demo-card[data-level="warn"] {
         border-color: color-mix(in srgb, var(--lf-warn) 55%, var(--lf-border));
       }
 
-      lf-notification-simulator .notification-demo-card[data-level="bad"] {
+      .notification-demo-card[data-level="bad"] {
         border-color: color-mix(in srgb, var(--lf-danger) 55%, var(--lf-border));
       }
 
       @container (width <= 32rem) {
         /* Stacked, the formats are no longer lanes, and each keeps its own height. */
-        lf-notification-simulator .notification-demo-candidates {
+        .notification-demo-candidates {
           grid-template-columns: minmax(0, 1fr);
           height: auto;
         }
       }
     </style>
+    <script type="module">
+      const EVENTS = [
+        {
+          service: "Checkout",
+          title: "Checkout deployed",
+          detail: "Version 2.8.0 passed all 18 release checks.",
+          owner: "Payments platform",
+          time: "14:32",
+          level: "ok",
+        },
+        {
+          service: "Search",
+          title: "Index promotion delayed",
+          detail: "The new catalog index is 90 seconds behind the release.",
+          owner: "Discovery systems",
+          time: "14:34",
+          level: "warn",
+        },
+        {
+          service: "Payments",
+          title: "Authorization latency recovered",
+          detail: "P95 latency returned below 200 ms after the rollout.",
+          owner: "Payments platform",
+          time: "14:36",
+          level: "ok",
+        },
+        {
+          service: "Fraud",
+          title: "Rule synchronization blocked",
+          detail: "The eu-west ruleset needs an operator before traffic moves.",
+          owner: "Risk engineering",
+          time: "14:38",
+          level: "bad",
+        },
+      ];
+
+      const playground = () => document.getElementById("notification-playground");
+
+      // Draw one card per event into each format's feed, from that format's template.
+      // The stylesheet handles the settings that change only how a card looks.
+      function draw() {
+        const { playgroundEvents, playgroundTitle } = playground().dataset;
+        const events = EVENTS.slice(0, Number(playgroundEvents));
+        events[0] = { ...events[0], title: playgroundTitle };
+        for (const format of document.querySelectorAll(
+          ".notification-demo-candidate",
+        )) {
+          const template = format.querySelector("template").content.firstElementChild;
+          const feed = format.querySelector(".notification-demo-feed");
+          const next = feed.cloneNode();
+          for (const [index, event] of events.entries()) {
+            const card = template.cloneNode(true);
+            card.id = `${format.id}-${index + 1}`;
+            card.dataset.level = event.level;
+            card.ariaLabel = event.title;
+            for (const node of card.querySelectorAll("[data-word]"))
+              node.textContent = event[node.dataset.word];
+            next.append(card);
+          }
+          if (!next.isEqualNode(feed)) feed.replaceChildren(...next.children);
+        }
+      }
+
+      // The playground keeps its settings in its own attributes, so this hears a change
+      // by the user, a preset, Reset or another tab.
+      const settings = new MutationObserver(draw);
+
+      // Leaf sends this once it has drawn the page, and again after each revision.
+      document.addEventListener("lf-page-interface", () => {
+        settings.observe(playground(), {
+          attributeFilter: ["data-playground-events", "data-playground-title"],
+        });
+        draw();
+      });
+    </script>
   </head>
   <body>
     <main class="layout-workspace" id="notification-workspace">
@@ -305,35 +373,60 @@
             notifications. Both show the same events. Select the format to build beside
             its preview.
           </p>
-          <lf-notification-simulator id="notification-simulator">
+          <div id="notification-simulator">
             <fieldset id="format" class="notification-demo-candidates">
               <legend>Format</legend>
-              <figure
-                class="notification-demo-candidate"
-                id="format-banner"
-                data-notification-format="banner"
-              >
-                <lf-notification-candidate format="banner">
+              <figure class="notification-demo-candidate" id="format-banner">
+                <div class="notification-demo-caption">
                   <label
                     ><input type="radio" name="format" value="banner" checked />
                     Banner</label
                   >
-                </lf-notification-candidate>
+                  <span class="notification-demo-metric" aria-live="polite"
+                    ><output for="events">2</output> cards · full detail</span
+                  >
+                </div>
+                <template>
+                  <article class="notification-demo-card notification-demo-card-banner">
+                    <header class="notification-demo-card-head">
+                      <span><span data-word="service"></span> update</span>
+                      <time class="notification-demo-time" data-word="time"></time>
+                    </header>
+                    <h2 class="notification-demo-title" data-word="title"></h2>
+                    <p class="notification-demo-detail" data-word="detail"></p>
+                    <p class="notification-demo-owner">
+                      Owner: <span data-word="owner"></span>
+                    </p>
+                  </article>
+                </template>
+                <div class="notification-demo-feed"></div>
               </figure>
-              <figure
-                class="notification-demo-candidate"
-                id="format-status-strip"
-                data-notification-format="status strip"
-              >
-                <lf-notification-candidate format="status strip">
+              <figure class="notification-demo-candidate" id="format-status-strip">
+                <div class="notification-demo-caption">
                   <label
                     ><input type="radio" name="format" value="status strip" /> Status
                     strip</label
                   >
-                </lf-notification-candidate>
+                  <span class="notification-demo-metric" aria-live="polite"
+                    ><output for="events">2</output> rows · compact summary</span
+                  >
+                </div>
+                <template>
+                  <article
+                    class="notification-demo-card notification-demo-card-status-strip"
+                  >
+                    <span class="notification-demo-state" data-word="service"></span>
+                    <h2 class="notification-demo-title" data-word="title"></h2>
+                    <time class="notification-demo-time" data-word="time"></time>
+                    <span class="notification-demo-strip-owner"
+                      >Owner · <span data-word="owner"></span
+                    ></span>
+                  </article>
+                </template>
+                <div class="notification-demo-feed"></div>
               </figure>
             </fieldset>
-          </lf-notification-simulator>
+          </div>
           <section id="notification-artifact" hidden>
             <lf-text-document
               id="notification-artifact-source"

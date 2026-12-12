@@ -1511,7 +1511,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     )
     expect(page.locator('[data-total="oncall"] strong')).to_have_text("18")
     expect(page.locator("#alert-instruction")).to_contain_text(
-        "payments-p99-latency over 1,200 ms, open a ticket"
+        "payments-p99-latency over 1200ms, route ticket"
     )
 
     # A press on a control in the preview takes focus as any control's does, so the

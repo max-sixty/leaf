@@ -23,13 +23,9 @@ import {
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import {
-  dispatchKey,
-  innermostStance,
-  userIn,
-} from "/runtime/dom/keyboard/dispatch.js";
+import { innermostStance, userIn } from "/runtime/dom/keyboard/dispatch.js";
 import { pageScopes } from "/runtime/dom/keyboard/register.js";
-import { titleOf, word } from "/runtime/dom/keyboard/bindings.js";
+import { word } from "/runtime/dom/keyboard/bindings.js";
 import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { createReactionController } from "/runtime/annotations/reactions.js";
 import { createTargetPicker } from "/runtime/annotations/composing/target-picker.js";
@@ -50,9 +46,6 @@ function follow(t, read) {
     return registry.get(atom);
   };
 }
-
-const press = (key) =>
-  dispatchKey(new window.KeyboardEvent("keydown", { key, cancelable: true }));
 
 test("the stance a reading follows includes one declared after it began", async (t) => {
   const { pageScope } = await import("/runtime/dom/keyboard/register.js");

@@ -199,7 +199,7 @@ export const releaseReplyIn = (node: Element) => {
   const surface = surfaceOf(node.querySelector(SAY_ROW));
   if (surface) release(surface);
 };
-export const replyDraftContext = (node: Element | null) =>
+const replyDraftContext = (node: Element | null) =>
   surfaceOf(node)?.context ?? null;
 export const replyThreadKey = (node: Element | null) => surfaceOf(node)?.key ?? null;
 

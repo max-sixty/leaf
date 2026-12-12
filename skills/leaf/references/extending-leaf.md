@@ -344,9 +344,10 @@ shadow trees add `lf-shadow`). Scope package rules to their tags (`lf-tag .part`
 
 Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-paper`, `--lf-ink`, and `--lf-accent` (Leaf derives `--lf-card`, `--lf-muted`, and
-`--lf-border`), keep `--lf-ground` on solid surfaces, use `--lf-font-ui`,
-`--lf-font-small`, `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box
-contracts (`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+`--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
+`--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
+`--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
 `--lf-block-frame` trims edge blocks and propagates into bare wrappers automatically when
 authored children stand in `drawAuthored(h, ...)` (`[data-lf-authored]`); a widget that
 places generated chrome directly beside authored children trims direct edge blocks in its

@@ -91,7 +91,8 @@ export function sayKeys(
 }
 
 /** The keys that run each command of a scope where the user is now, by the command, and
- *  of the question its owner asks (`answers`). */
+ *  of the question its owner asks (`answers`): those Leaf runs and those the browser or
+ *  the focused control answers, as `?` lists them. */
 type ScopeBindings = Readonly<Record<string, readonly string[]>>;
 const ScopeAt = Schema.Struct({
   ...KeyScopeAddress.fields,
@@ -99,19 +100,28 @@ const ScopeAt = Schema.Struct({
 });
 type ScopeAt = typeof ScopeAt.Type;
 // The keys that run something where the user is, apart from the rest of the reading, so a
-// reading that changes only what `?` lists, as a row's title does, moves no member below.
-const keyBindings = Atom.map(
-  keyboardWritable,
-  (mirrored): KeyReading["bindings"] => mirrored?.reading.bindings ?? [],
-).pipe(Atom.withEquality(Equal.equals));
+// reading that changes only what `?` says of a command, as its title, moves no member
+// below: each key Leaf runs, with its command, and the keys of each command `?` lists for
+// its keys alone, as one the browser or the focused control answers.
+const keyBindings = Atom.map(keyboardWritable, (mirrored) => [
+  ...(mirrored?.reading.bindings ?? []).map(({ binding, to }) => ({
+    at: to,
+    keys: [binding],
+  })),
+  ...(mirrored?.reading.commands ?? []).flatMap(({ at, keys, runs }) =>
+    runs ? [] : [{ at, keys }],
+  ),
+]).pipe(Atom.withEquality(Equal.equals));
 const scopeBindings = Atom.family(({ scope, of, answers }: ScopeAt) =>
   Atom.make((get): ScopeBindings => {
     const keys: Record<string, string[]> = {};
-    const at = (to: KeyScopeAddress, address: KeyScopeAddress) =>
+    const within = (to: KeyScopeAddress, address: KeyScopeAddress) =>
       to.scope === address.scope && to.of === address.of;
-    for (const { binding, to } of get(keyBindings))
-      if (at(to, { scope, of }) || (answers && at(to, answers)))
-        (keys[to.command] ??= []).push(binding);
+    for (const { at, keys: works } of get(keyBindings)) {
+      if (!within(at, { scope, of }) && !(answers && within(at, answers))) continue;
+      const shown = (keys[at.command] ??= []);
+      for (const key of works) if (!shown.includes(key)) shown.push(key);
+    }
     return keys;
   }).pipe(Atom.withEquality(Equal.equals)),
 );

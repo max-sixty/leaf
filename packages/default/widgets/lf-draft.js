@@ -71,7 +71,7 @@ import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   markdownBodyFragment,
   markdownSourceOffset,
@@ -205,16 +205,6 @@ function selectionIn(body             , source        )               {
 
 
 
-
-// Gives `editor` the attributes `next` names, taking off those only `last` did.
-const markField = (
-  editor         ,
-  last                                  ,
-  next                                  ,
-) => {
-  for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
-    keeps(editor, name, next[name] ?? null);
-};
 
 /* The editor and everything that reaches it synchronously, for one draft element while
  * its root stands. It reports to the component what the user does, and reads the Model
@@ -426,7 +416,7 @@ class DraftEditing {
   show(args          ) {
     const { asked } = args;
     const pressed = asked && asked.count !== this.#args.asked?.count;
-    if (this.#editor) markField(this.#editor, this.#args.field, args.field);
+    keepsAttributes(this.#editor, this.#args.field, args.field);
     this.#args = args;
     // A mark's press, which its key makes too: the view drew it live (`Draft`).
     if (pressed && asked.tool === "edit")
@@ -470,7 +460,7 @@ class DraftEditing {
     const editor = offer("leaf-text", "lf-draft-edit");
     editor.dataset.lfRuntime = "";
     // The draft's keys work in the editor, ahead of the keys its text claims.
-    markField(editor, {}, this.#args.field);
+    keepsAttributes(editor, {}, this.#args.field);
     // It stands where the body did, and reads its words as the body does.
     editor.toggleAttribute("file", true);
     const saved = this.#args.saved;

@@ -301,9 +301,9 @@ for keys that stand anywhere in the widget, as a toolbar's do. `keys.control(ele
 ...ids)` puts the keys that run those rows on a control as `aria-keyshortcuts`, and
 `keys.badge(element, id)` draws the key that runs a row now in Leaf's key face, empty
 where none does; the widget's stylesheet seats it, as on its control's corner. When the
-widget's mount creates a text field, such as an editor, it gives the field
-`data-lf-key-scope` set to `keys.name`, so the same keys stand on the field, where they
-come before the keys typing claims. A view that draws two sets of keys gives each its
+widget's mount creates a text field, such as an editor, it gives the field the
+attributes in `keys.field` each time they change, so the same keys stand on the field,
+where they come before the keys typing claims, and the field says them. A view that draws two sets of keys gives each its
 own title. An editor that saves changes to existing content binds `Mod+s` to its Save; a
 box that writes a new comment or reply leaves `Mod+s` to the browser.
 

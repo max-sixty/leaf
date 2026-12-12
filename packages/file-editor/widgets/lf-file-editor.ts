@@ -966,8 +966,8 @@ const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
     args: {
-      // The name of the widget's keys, which the editor's text carries too.
-      keyScope: Schema.String,
+      // The attributes of the widget's keys, which the editor's text carries too.
+      keys: Schema.Record(Schema.String, Schema.String),
       binding: Schema.String,
       name: Schema.String,
       readOnly: Schema.Boolean,
@@ -989,7 +989,7 @@ const BindEditor = Mount.makeStream(
         const editor = createEditor(node, {
           text: args.adoptions[args.binding]?.text ?? "",
           filename: args.name,
-          keyScope: args.keyScope,
+          keys: args.keys,
           readOnly: args.readOnly,
           onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
         });
@@ -1035,6 +1035,7 @@ const BindEditor = Mount.makeStream(
                 }
               }
             }
+            editor.keys = next.keys;
             editor.readOnly = next.readOnly;
             editor.placeholder = next.placeholder;
             editor.setLabel(next.name);
@@ -1256,7 +1257,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
           .attr("data-lf-said", "")
           .onMount(
             BindEditor({
-              keyScope: keys.name,
+              keys: keys.field,
               binding: open.binding,
               name,
               adoptions: model.adoptions,

@@ -9,7 +9,7 @@ import { Atom, Component, Equal, Html, Schema, UiAtom } from "/vendor/effect-ui.
 import type { AtomRead } from "../../base/state-atom.js";
 import {
   advertisesKeys,
-  ariaBindings,
+  ariaKeys,
   parsed,
   quickShortcutsAtom,
   spokenBinding,
@@ -143,10 +143,7 @@ export const ScopeKeys = Html.component({
       control: p.part((element, ...commands: string[]) => {
         const shown = commands.length ? commands : Object.keys(p.reads.bindings);
         return element
-          .attr(
-            "aria-keyshortcuts",
-            shown.flatMap(keys).flatMap(ariaBindings).join(" ") || undefined,
-          )
+          .attr("aria-keyshortcuts", ariaKeys(shown.flatMap(keys)))
           .attr("data-lf-command", commands.length === 1 ? commands[0] : undefined);
       }),
     };

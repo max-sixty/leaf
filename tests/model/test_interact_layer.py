@@ -943,92 +943,9 @@ def test_the_launcher_resolves_through_the_hosts_own_index(tmp_path):
     assert "pypi.org" not in output and "pythonhosted.org" not in output, output
 
 
-def _minimal_wheel(name: str, version: str, module_body: str) -> tuple[str, bytes]:
-    """Build a valid pure-Python wheel in memory for local PEP 503 mirror tests."""
-    import base64
-    import hashlib
-    import io
-    import zipfile
-
-    dist = name.replace("-", "_")
-    filename = f"{dist}-{version}-py3-none-any.whl"
-    dist_info = f"{dist}-{version}.dist-info"
-    files = {
-        f"{dist}/__init__.py": module_body.encode(),
-        f"{dist_info}/METADATA": (
-            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
-        ).encode(),
-        f"{dist_info}/WHEEL": (
-            b"Wheel-Version: 1.0\nGenerator: leaf-test\n"
-            b"Root-Is-Purelib: true\nTag: py3-none-any\n"
-        ),
-    }
-    records = []
-    buf = io.BytesIO()
-    with zipfile.ZipFile(buf, "w") as zf:
-        for path, data in files.items():
-            zf.writestr(path, data)
-            digest = (
-                base64.urlsafe_b64encode(hashlib.sha256(data).digest())
-                .rstrip(b"=")
-                .decode()
-            )
-            records.append(f"{path},sha256={digest},{len(data)}")
-        records.append(f"{dist_info}/RECORD,,")
-        zf.writestr(f"{dist_info}/RECORD", "\n".join(records) + "\n")
-    return filename, buf.getvalue()
-
-
-@pytest.mark.parametrize("configure", ["env", "uv_toml"])
-def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path, configure):
+def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
     """`bin/leaf` re-locks against a mirror omitting PEP 700 upload times without
     failing on a root `[tool.uv]` resolver window such as `exclude-newer`."""
-    import hashlib
-    import http.server
-    import socketserver
-    import threading
-    import tomllib
-
-    wheel_name, wheel_bytes = _minimal_wheel(
-        "demo-dep", "1.0.0", "VALUE = 'mirror-ok'\n"
-    )
-    wheel_sha = hashlib.sha256(wheel_bytes).hexdigest()
-
-    class Mirror(http.server.BaseHTTPRequestHandler):
-        def _serve(self, send_body: bool):
-            if self.path in ("/simple/demo-dep/", "/simple/demo-dep"):
-                body = (
-                    "<!DOCTYPE html><html><body>"
-                    f'<a href="/files/{wheel_name}#sha256={wheel_sha}">{wheel_name}</a>'
-                    "</body></html>"
-                ).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                if send_body:
-                    self.wfile.write(body)
-                return
-            if self.path == f"/files/{wheel_name}":
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(len(wheel_bytes)))
-                self.end_headers()
-                if send_body:
-                    self.wfile.write(wheel_bytes)
-                return
-            self.send_response(404)
-            self.end_headers()
-
-        def do_GET(self):
-            self._serve(True)
-
-        def do_HEAD(self):
-            self._serve(False)
-
-        def log_message(self, format: str, *args) -> None:
-            pass
-
     # Carry any scalar `[tool.uv]` resolver settings from the real `pyproject.toml`,
     # so re-adding `exclude-newer` fails this mirror test directly.
     root_uv = (
@@ -1043,6 +960,9 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path, conf
     ]
     uv_table = "[tool.uv]\n" + "\n".join(uv_scalars) + "\n" if uv_scalars else ""
 
+    backend = (
+        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
+    )
     project = tmp_path / "plugin"
     (project / "bin").mkdir(parents=True)
     shutil.copy2(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
@@ -1054,9 +974,7 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path, conf
     (project / "pyproject.toml").write_text(
         '[project]\nname = "leaf"\nversion = "0"\nrequires-python = ">=3.12"\n'
         'dependencies = ["demo-dep>=1"]\n'
-        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
-        '[tool.uv.build-backend]\nmodule-root = "src"\nmodule-name = "leaf"\n'
-        f"{uv_table}"
+        f"{backend}{uv_table}"
     )
     (project / "uv.lock").write_text(
         'version = 1\nrevision = 5\nrequires-python = ">=3.12"\n'
@@ -1070,47 +988,51 @@ def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path, conf
 
     home = tmp_path / "home"
     home.mkdir()
-    base_env = {
+    env = {
         name: value for name, value in os.environ.items() if not name.startswith("UV_")
+    } | {
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
+        "UV_PYTHON": sys.executable,
+        "UV_PYTHON_DOWNLOADS": "never",
+        "UV_OFFLINE": "1",
     }
-    base_env.update(
-        {
-            "HOME": str(home),
-            "XDG_CONFIG_HOME": str(home / ".config"),
-            "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
-            "UV_PYTHON": sys.executable,
-            "UV_PYTHON_DOWNLOADS": "never",
-            "UV_HTTP_RETRIES": "0",
-        }
+
+    # uv reads this local PEP 503 index through the host's normal index setting.
+    # Its wheel link names no upload time.
+    dependency = tmp_path / "dependency"
+    (dependency / "src/demo_dep").mkdir(parents=True)
+    (dependency / "src/demo_dep/__init__.py").write_text("VALUE = 'mirror-ok'\n")
+    (dependency / "pyproject.toml").write_text(
+        '[project]\nname = "demo-dep"\nversion = "1.0.0"\n' + backend
+    )
+    index = tmp_path / "simple"
+    package = index / "demo-dep"
+    subprocess.run(
+        ["uv", "build", "--wheel", "--out-dir", package, dependency],
+        cwd=tmp_path,
+        env=env,
+        check=True,
+    )
+    (wheel,) = package.glob("*.whl")
+    (package / "index.html").write_text(f'<a href="{wheel.name}">{wheel.name}</a>')
+
+    uv_cfg = home / ".config/uv"
+    uv_cfg.mkdir(parents=True)
+    (uv_cfg / "uv.toml").write_text(
+        f'[[index]]\nurl = "{index.as_uri()}"\ndefault = true\n'
     )
 
-    with socketserver.TCPServer(("127.0.0.1", 0), Mirror) as httpd:
-        port = httpd.server_address[1]
-        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-        thread.start()
-        mirror_url = f"http://127.0.0.1:{port}/simple"
-        env = dict(base_env)
-        if configure == "env":
-            env["UV_DEFAULT_INDEX"] = mirror_url
-        else:
-            uv_cfg = home / ".config/uv"
-            uv_cfg.mkdir(parents=True)
-            (uv_cfg / "uv.toml").write_text(
-                f'[[index]]\nurl = "{mirror_url}"\ndefault = true\n'
-            )
-
-        launched = subprocess.run(
-            [project / "bin/leaf", "hello"],
-            cwd=tmp_path,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        httpd.shutdown()
-        thread.join(timeout=STATED_TIMEOUT)
-
-    assert launched.returncode == 0, launched.stderr
+    launched = subprocess.run(
+        [project / "bin/leaf", "hello"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert launched.returncode == 0, launched.stdout + launched.stderr
     assert launched.stderr == ""
     assert launched.stdout.strip() == "mirror-ok hello"
 

@@ -2,11 +2,7 @@ import {
   ADDRESSABLE,
   DIRECT_PRESSES,
   inChrome,
-  isPagePaint,
-  readPageSource,
-  RUNTIME_PROJECTED_ATTRIBUTE,
   textNodesUnder,
-  upgrades,
   commandDeclarationsWithin,
   commandRoutes,
   readAtom,
@@ -16,10 +12,10 @@ import {
   TEXT_BOX,
   takesLetters,
   typesText,
-  userScrollport,
   visualPartProblems,
   visualParts,
 } from "/runtime/check-api.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
@@ -479,208 +475,4 @@ export function nextPress(tags, pressed) {
       return { tag: holder.localName, id: holder.id, owner, name, x, y, words };
     }
   return null;
-}
-
-/** @param {string} style */
-const parsedStyle = (style) => {
-  const holder = document.createElement("div");
-  holder.setAttribute("style", style);
-  return holder.style;
-};
-
-// The anchor names Leaf gives boxes (`dom/css-anchors.js`, `nextName`).
-const LEAF_ANCHOR = /^--lf-a\d+$/;
-
-/** Whether a live inline `style` says what the authored one does, compared as the browser
- *  parses each, since the runtime writing one property back reserializes the rest
- *  (`color:red` becomes `color: red`). Once Leaf names a box as an anchor
- *  (`dom/css-anchors.js`, `anchorReading`), it writes the box's inline `anchor-name` as the
- *  names the box already had, without their `!important`, then its own. Those earlier
- *  names come from the inline style where the author wrote one there (`none` holds no
- *  names), and are compared with it; otherwise they come from a stylesheet, and the
- *  inline `anchor-name` is all Leaf's.
- *  @param {string} live
- *  @param {string} authored */
-const sameStyle = (live, authored) => {
-  const got = parsedStyle(live);
-  const want = parsedStyle(authored);
-  const names = got
-    .getPropertyValue("anchor-name")
-    .split(",")
-    .map((name) => name.trim());
-  const kept = names.filter((name) => !LEAF_ANCHOR.test(name));
-  if (kept.length < names.length) {
-    const wrote = want.getPropertyValue("anchor-name");
-    if (wrote && kept.join(", ") !== (wrote === "none" ? "" : wrote)) return false;
-    got.removeProperty("anchor-name");
-    want.removeProperty("anchor-name");
-  }
-  return got.cssText === want.cssText;
-};
-
-/** @type {ReadonlySet<string>} */
-const PROJECTED = new Set(Object.values(RUNTIME_PROJECTED_ATTRIBUTE));
-
-// A disclosure's `open` and an until-found `hidden` change as the user reads: they
-// open a disclosure, or the browser reveals a passage it found. They are the user's and
-// the browser's state rather than the runtime's projection, so they stay here.
-/** @param {Element} el @param {string} name @param {string} value */
-const readingState = (el, name, value) =>
-  (name === "open" && el.localName === "details") ||
-  (name === "hidden" && value === "until-found");
-
-/** Whether an attribute the element's Source lacks is one Leaf's runtime or the browser
- *  may hold on an `AuthoredTree`-owned plain element without violating page-script
- *  constraint P2: Leaf's own paint (`isPagePaint`), a platform attribute the runtime
- *  projects there (`RUNTIME_PROJECTED_ATTRIBUTE`), or the user's reading state.
- *  @param {Element} el
- *  @param {string} name
- *  @param {string} value
- *  @param {Record<string, string | undefined>} expected */
-const isIgnoredAuthoredAttr = (el, name, value, expected) =>
-  !(name in expected) &&
-  name !== "class" &&
-  (isPagePaint(name) || PROJECTED.has(name) || readingState(el, name, value));
-
-/** Compare settled `AuthoredTree`-owned plain elements against their immutable `Source`
- *  nodes (`readPageSource`), skipping undeclared custom elements (`opaque`), declared
- *  widget hosts (`upgrades(tag)`), atomic markup blocks (`holdsMarkup` / `<template>` /
- *  `<lf-age>`), and Leaf runtime/generated chrome (`[data-lf-gen]`, `[data-lf-runtime]`).
- *  Reports DOM mutations made by page scripts outside those boundaries (P2). */
-export function authoredDomMutations() {
-  const sourceNodes = readPageSource(readAtom);
-  if (!sourceNodes) return [];
-  /** @type {{ code: string, at: string, detail: string }[]} */
-  const found = [];
-  const MAX_FINDINGS = 20;
-
-  /** @param {Element} parent
-   *  @param {readonly import("../../../../browser/runtime/state/page-source.js").SourceNode[]} expectedChildren */
-  const checkChildren = (parent, expectedChildren) => {
-    if (found.length >= MAX_FINDINGS) return;
-    /** @type {(Element | string)[]} */
-    const live = [];
-    for (const child of parent.childNodes) {
-      if (child.nodeType === Node.COMMENT_NODE) continue;
-      if (child.nodeType === Node.TEXT_NODE) {
-        const text = child.nodeValue ?? "";
-        if (typeof live[live.length - 1] === "string") live[live.length - 1] += text;
-        else live.push(text);
-        continue;
-      }
-      if (child.nodeType === Node.ELEMENT_NODE) {
-        const el = /** @type {Element} */ (child);
-        if (
-          el.hasAttribute("data-lf-runtime") ||
-          el.hasAttribute("data-lf-gen") ||
-          el.classList.contains("lf-chrome")
-        )
-          continue;
-        live.push(el);
-      }
-    }
-    /** @type {(import("../../../../browser/runtime/state/page-source.js").SourceElement | string)[]} */
-    const expected = [];
-    for (const child of expectedChildren) {
-      if (typeof child === "string") {
-        if (typeof expected[expected.length - 1] === "string")
-          expected[expected.length - 1] += child;
-        else expected.push(child);
-      } else {
-        expected.push(child);
-      }
-    }
-    if (live.length !== expected.length) {
-      found.push({
-        code: "authored-dom-mutation",
-        at: locate(parent),
-        detail: `expected ${expected.length} authored child node(s), found ${live.length}`,
-      });
-      return;
-    }
-    for (let i = 0; i < expected.length && found.length < MAX_FINDINGS; i++) {
-      const want = expected[i];
-      const got = live[i];
-      if (want === undefined || got === undefined) continue;
-      if (typeof want === "string") {
-        if (typeof got !== "string") {
-          found.push({
-            code: "authored-dom-mutation",
-            at: locate(parent),
-            detail: `expected text node at child ${i}, found <${got.localName}>`,
-          });
-        } else if (got !== want) {
-          found.push({
-            code: "authored-dom-mutation",
-            at: locate(parent),
-            detail: `text changed from ${JSON.stringify(want.slice(0, 40))} to ${JSON.stringify(got.slice(0, 40))}`,
-          });
-        }
-        continue;
-      }
-      if (typeof got === "string") {
-        found.push({
-          code: "authored-dom-mutation",
-          at: locate(parent),
-          detail: `expected <${want.tag}> at child ${i}, found text`,
-        });
-        continue;
-      }
-      if (got.localName !== want.tag) {
-        found.push({
-          code: "authored-dom-mutation",
-          at: locate(got),
-          detail: `expected <${want.tag}>, found <${got.localName}>`,
-        });
-        continue;
-      }
-      // Skip widget hosts, undeclared custom elements, and atomic markup blocks.
-      if (want.opaque || upgrades(want.tag)) continue;
-      const expectedAttrs = { ...want.attrs, ...(want.marks ?? {}) };
-      for (const { name, value } of got.attributes) {
-        if (isIgnoredAuthoredAttr(got, name, value, expectedAttrs)) continue;
-        if (!(name in expectedAttrs)) {
-          if (name === "style" && sameStyle(value, "")) continue;
-          found.push({
-            code: "authored-dom-mutation",
-            at: locate(got),
-            detail: `added attribute ${name}=${JSON.stringify(value)}`,
-          });
-          if (found.length >= MAX_FINDINGS) return;
-          continue;
-        }
-        const wantVal = expectedAttrs[name] ?? "";
-        if (name === "style" ? !sameStyle(value, wantVal) : value !== wantVal) {
-          found.push({
-            code: "authored-dom-mutation",
-            at: locate(got),
-            detail: `attribute ${name} changed from ${JSON.stringify(wantVal)} to ${JSON.stringify(value)}`,
-          });
-          if (found.length >= MAX_FINDINGS) return;
-        }
-      }
-      for (const [name, wantVal] of Object.entries(expectedAttrs)) {
-        if (readingState(got, name, wantVal ?? "")) continue;
-        if (!got.hasAttribute(name)) {
-          found.push({
-            code: "authored-dom-mutation",
-            at: locate(got),
-            detail: `removed attribute ${name}`,
-          });
-          if (found.length >= MAX_FINDINGS) return;
-        }
-      }
-      if (
-        want.tag === "template" ||
-        want.tag === "lf-age" ||
-        want.tag === "script" ||
-        want.markup !== undefined
-      )
-        continue;
-      checkChildren(got, want.children);
-    }
-  };
-
-  checkChildren(document.body, sourceNodes);
-  return found;
 }

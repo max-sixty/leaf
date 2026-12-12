@@ -91,6 +91,29 @@ def failed_widget(page: Page) -> None:
     expect(page.locator("#failed-exhibit > .lf-error")).to_be_visible()
 
 
+def failed_widget_draft(page: Page) -> None:
+    """A widget whose module fails to load while it holds the user's unsent edit: a
+    long paragraph and a short line, which its failure view shows beneath the failure."""
+    page.evaluate("""async () => {
+        const boot = document.querySelector('script[data-lf-entry]').dataset.lfEntry;
+        const {draft} = await import(new URL('runtime/widget-api.js', new URL(boot, location.href)));
+        draft('ed-opening', 'edit').save(
+            'Last quarter our CI cache hit rate held steady at 94%, yet median build '
+            + 'time climbed from 2m 50s to 4m 36s, because hit rate only counts whether '
+            + 'a runner found an archive, not what moving that archive cost.\\n\\n'
+            + 'Split the archive before the next release.');
+    }""")
+    page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
+    page.reload()
+    wait_until_ready(page, PageClient(served_page.get().address).state())
+    failure = page.locator("#ed-opening .lf-error")
+    expect(failure).to_be_visible()
+    failure.evaluate(
+        "box => box.scrollIntoView({block: 'center', behavior: 'instant'})"
+    )
+    scroll_settled(page)
+
+
 def worktree_cases_open(page: Page) -> None:
     """The larger set of examples opened, its first workbench in view: a wide list of
     worktrees in a section inside a disclosure."""
@@ -159,6 +182,12 @@ def captured_source_by_keyboard(page: Page) -> None:
     page.locator("#bg-source-live .lf-text-document-listing > pre").focus()
 
 
+def captured_source_copy_by_keyboard(page: Page) -> None:
+    """The captured source's Copy, one Tab past its scroller, wearing its own ring."""
+    captured_source_by_keyboard(page)
+    page.keyboard.press("Tab")
+
+
 def native_code(page: Page) -> None:
     """Native fenced code using short language labels."""
     page.locator("#bg-gallery-tabs").get_by_role(
@@ -224,12 +253,12 @@ def dynamic_request_preview(page: Page) -> None:
 def tab_by_keyboard(page: Page) -> None:
     """The selected tab's focus beside its persistent selection mark."""
     keyboard_modality(page)
-    page.locator(".lf-tab-btn").first.focus()
+    page.get_by_role("tab").first.focus()
 
 
 def tab_by_pointer(page: Page) -> None:
     """The pointer's preview of an unselected tab beside the selected one."""
-    page.locator(".lf-tab-btn").nth(1).hover()
+    page.get_by_role("tab").nth(1).hover()
 
 
 def boxed_tab_by_keyboard(page: Page) -> None:
@@ -2185,7 +2214,9 @@ def retained_quote(page: Page) -> None:
     sample.scroll_into_view_if_needed()
     # Its page's body is inert until the page starts, and each attempt Playwright's
     # click retries on it scrolls with another alignment, so the press waits for it.
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     child = sample.frame_locator("iframe")
     go_to_threads(page, child)
     child.locator('.lf-fp-thread[data-lf-key="bg-retained-quote-thread"]').click()
@@ -3755,7 +3786,9 @@ def live_sample_embedded(page: Page) -> None:
     sample.evaluate(
         "sample => scrollBy(0, sample.getBoundingClientRect().top - 1.5 * innerHeight)"
     )
-    expect(sample).to_have_js_property("loadState", "ready")
+    expect(sample.locator(".lf-sample-shell")).to_have_attribute(
+        "data-lf-load-state", "ready"
+    )
     sample.scroll_into_view_if_needed()
     expect(
         sample.frame_locator("iframe").locator("#bg-live-sample-copy")
@@ -3842,6 +3875,9 @@ STATES = (
     ),
     State("printed-exhibit", "lost-update", printed_exhibit, region="main"),
     State("failed-widget", "review-a-plan", failed_widget, window=Window((1600, 900))),
+    State(
+        "failed-widget-draft", "edit-a-draft", failed_widget_draft, region="#ed-opening"
+    ),
     State("page-about", "review-a-plan", page_about, region=".lf-inspection-dialog"),
     State(
         "authored-timeline-keyboard",
@@ -3895,6 +3931,12 @@ STATES = (
         "captured-source-keyboard",
         "feature-gallery",
         captured_source_by_keyboard,
+        region="#bg-source-live",
+    ),
+    State(
+        "captured-source-copy-keyboard",
+        "feature-gallery",
+        captured_source_copy_by_keyboard,
         region="#bg-source-live",
     ),
     State(

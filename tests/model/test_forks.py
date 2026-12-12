@@ -123,7 +123,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     monkeypatch.setattr(
         claude_code_model.ClaudeCodeHarness,
         "nudge",
-        lambda harness, page, quoted, **_kw: nudged.append(page) or True,
+        lambda harness, line, **_kw: nudged.append(line()) or True,
     )
     monkeypatch.setattr(endpoint_model, "claim_harness", lambda _claim: _Untitled())
     sessions_model.close_session_turn("s1")
@@ -132,7 +132,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     )
     assert status == 200, admitted
     asked = admitted["event"]["id"]
-    assert nudged == [claimed.resolve()]
+    assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     assert deliverable(claimed) == [asked]
     assert on_it(claimed) == []
     assert listed(claimed) == [basis(claimed, asked, asked)]
@@ -164,7 +164,7 @@ def test_a_thread_message_reaches_the_session_at_once_and_its_line_goes_in_besid
     assert "start" not in line
     assert on_it(claimed) == [asked]
     assert deliverable(claimed) == [asked]
-    assert nudged == [claimed.resolve()]
+    assert [line.split()[2] for line in nudged] == [str(claimed.resolve())]
     assert [
         (row["type"], row.get("outcome"))
         for row in read_interactions(claimed, types=("fork_asked", "fork_outcome"))

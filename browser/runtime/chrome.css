@@ -499,12 +499,18 @@ html[data-lf-draw-mode] {
     box-sizing: border-box;
     background: transparent;
   }
-  /* Match PhotoSwipe's default backdrop while its module loads and the image decodes.
-     Once it takes over, its backdrop alone dims the page. */
-  .lf-media-viewer-stage:has(> .lf-media-viewer-probe) {
+  /* Match PhotoSwipe's default backdrop while its module loads and the first image
+     decodes. Once it takes over, its backdrop alone dims the page. */
+  .lf-media-viewer-stage[data-lf-preparing] {
     background: color-mix(in srgb, var(--lf-paper) 80%, transparent);
   }
-  /* Reads the image's size and whether its file states one (records/media.js). */
+  /* PhotoSwipe's node stands over the viewer's own box, which the image's padding
+     reads (records/media.js, `Inspect`). */
+  .lf-media-viewer-inspect {
+    display: contents;
+  }
+  /* Where an image decodes before it shows, and its size and whether its file states
+     one are read (records/media.js, `measured`). */
   .lf-media-viewer-probe {
     position: absolute;
     width: 1px;
@@ -563,9 +569,7 @@ html[data-lf-draw-mode] {
     column-gap: var(--lf-choice-gap);
     row-gap: 2px;
     /* A choice (controls.css) pads its ring room; the margins take that padding
-       back, so the checkbox stands on the search field's edge. Its own grid places
-       the checkbox, so the start padding holds no mark. */
-    padding-inline-start: var(--lf-choice-pad);
+       back, so the checkbox stands on the search field's edge. */
     margin: calc(4px - var(--lf-choice-pad)) 0 calc(12px - var(--lf-choice-pad))
       calc(-1 * var(--lf-choice-pad));
     flex: none;

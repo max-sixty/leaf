@@ -19,7 +19,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     HELD_LEASES,
@@ -28,6 +27,7 @@ from interact_support import (
     available_loopback_port,
     claim_page,
     fixture_service,
+    leaf,
     lock_contention,
     neighbour_page,
     read_record,
@@ -52,7 +52,6 @@ from leaf.base.detached import StartRefused
 from leaf.base.findings import Finding
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
-from leaf.commands import cli as cli_model
 from leaf.log.interaction_log import read_interactions
 from leaf.pages import hosting as hosting_model
 from leaf.pages import vendoring as vendoring_model
@@ -781,12 +780,14 @@ def follow(page_dir: Path, server_id: str, asking: dict):
     asking["server"], child = socket.socketpair()
     with asking["server"]:
         asking["server"].sendall(b"\n")
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                *("server", "_follow", str(page_dir), "--server-id", server_id),
-                *("--handshake", str(child.detach())),
-            ],
+        return leaf(
+            "server",
+            "_follow",
+            page_dir,
+            "--server-id",
+            server_id,
+            "--handshake",
+            child.detach(),
         )
 
 
@@ -1349,9 +1350,7 @@ def test_server_persistent_refuses_held_page_before_stopping(
     serving(page_dir, 1, "session")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "other-session")
     record_claim(page_dir, id="live-owner", pid=os.getpid())
-    result = CliRunner().invoke(
-        cli_model.cli, ["server", subcommand, "--lifetime", "persistent", str(page_dir)]
-    )
+    result = leaf("server", subcommand, "--lifetime", "persistent", page_dir)
     assert result.exit_code != 0
     assert "leaf page claim" in result.output
     assert read_record(page_dir / "service.json")["enabled"] is True

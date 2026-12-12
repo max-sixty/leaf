@@ -422,7 +422,7 @@ def _clipped_content(at: str, v: dict) -> str:
     if v["down"]:
         cuts.append(
             f"{v['down']}px of it below its height — let it grow to fit, move the rest"
-            " into a <details>, or give it data-bound so it scrolls"
+            " into a <details>, or give it overflow: auto so it scrolls"
         )
     if v["across"]:
         cuts.append(
@@ -827,11 +827,6 @@ _TEXT = {
         " declare it as a verb's record form (`verbs`) if a version is meant to carry"
         " it, or write the state on the chrome the module built"
     ),
-    "authored-dom-mutation": lambda at, v: (
-        f"{at} differs from its authored Source after page scripts ran ({v['detail']});"
-        " move script-drawn DOM inside a declared page widget (`page/widgets/<tag>.js`)"
-        " or an undeclared custom element (`customElements.define`)"
-    ),
     "settlement-mark": _fails(
         _STATE,
         lambda at, v: (
@@ -847,12 +842,6 @@ _TEXT = {
             f"{at} is settled `{v['outcome']}`, but its <{v['slot']}> still shows"
             f" {json_value(v['words'])}. Leaf hides a retired slot by default, so this"
             " widget's own styles or module must be showing it"
-        ),
-    ),
-    "render-threw": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} threw when its complete state was set a second time: {v['error']}"
         ),
     ),
     "relative-render": _fails(
@@ -1049,11 +1038,6 @@ _TEXT = {
         lambda at, v: (
             f"the page must have one explicit <body>; found {v['tags']} body tags"
         ),
-    ),
-    "main-count": lambda at, v: (
-        "a Layout arranges only one <main> directly under <body>; found"
-        f" {v['mains']} mains, and {v['direct']} directly under <body>, so the page"
-        " draws as the browser lays out its body"
     ),
     "unclosed": _refuses(
         _SHOWS,
@@ -1658,18 +1642,13 @@ _TEXT = {
     ),
     # What the author decides about the source.
     "unpointable-section": lambda at, v: (
-        "unpointable — no comment or reading position can hold to a section with"
+        "unpointable — a reader cannot point at a whole section with"
         f" no id: {_blocks(v)}; give each an id"
     ),
     "unpointable": lambda at, v: (
         "unpointable — these blocks have no id, nor does anything enclosing them, so"
         f" element selection has no target: {_blocks(v)}; give the page's sections ids,"
         " or each block a reader may point at alone"
-    ),
-    "unpointable-inline": lambda at, v: (
-        "unpointable — an inline wrapper has only the box of a line of text, so a"
-        f" comment aimed at {_blocks(v)} misses the block; move the id onto the block"
-        " itself"
     ),
     "unpointable-wide": lambda at, v: (
         "unpointable — a comment aimed at a block with no id lands on the whole of"

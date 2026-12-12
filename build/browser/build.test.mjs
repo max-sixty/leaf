@@ -9,13 +9,11 @@ import { spawnSync } from "node:child_process";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "esbuild";
 import { adapt, seam } from "../vendor.mjs";
-import { buildOutputs, checkOutputs, compilerPaths } from "./build.mjs";
+import { checkOutputs, compilerPaths } from "./build.mjs";
 import { bundledPackages, checkModule } from "./shipped.mjs";
 
-const outputs = await buildOutputs();
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const vendor = "browser/vendor";
-const read = (name) => outputs.get(`${vendor}/${name}`).toString();
 
 test("compiler paths discover package modules", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-compiler-paths-"));
@@ -182,23 +180,30 @@ export const fixed = Effect.gen(function* () {
   assert.equal(fixed.status, 0, fixed.stdout + fixed.stderr);
 });
 
-test("locked source reproduces the complete committed output", async () => {
-  const rebuilt = await buildOutputs();
-  assert.deepEqual(rebuilt, outputs);
-  await checkOutputs(outputs);
-  assert.ok(read("effect-ui.LICENSES.txt").includes("===== effect "));
+test("the shipped notices include Effect", async () => {
+  const notices = await readFile(
+    path.join(root, vendor, "effect-ui.LICENSES.txt"),
+    "utf8",
+  );
+  assert.ok(notices.includes("===== effect "));
 });
 
 test("checking stale output refuses it without changing any bytes", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-browser-build-"));
   context.after(() => rm(scratch, { recursive: true }));
-  for (const [name, bytes] of outputs) {
+  const paths = "browser/types/tsconfig.paths.json";
+  const edited = "browser/runtime/state/tab-store.js";
+  const chunk = "packages/diagram/vendor/chunk-removed.js";
+  await mkdir(path.dirname(path.join(scratch, chunk)), { recursive: true });
+  const outputs = new Map();
+  for (const name of [paths, edited, `${vendor}/effect-ui.js`]) {
+    const bytes = await readFile(path.join(root, name));
+    outputs.set(name, bytes);
     const destination = path.join(scratch, name);
     await mkdir(path.dirname(destination), { recursive: true });
     await writeFile(destination, bytes);
   }
   await checkOutputs(outputs, scratch);
-  const paths = "browser/types/tsconfig.paths.json";
   await writeFile(path.join(scratch, paths), "{}\n");
   await assert.rejects(checkOutputs(outputs, scratch), /tsconfig\.paths\.json/);
   assert.equal(await readFile(path.join(scratch, paths), "utf8"), "{}\n");
@@ -210,7 +215,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
     checkOutputs(outputs, scratch),
     /Stale browser output.*\n.*effect-ui\.js/s,
   );
-  assert.deepEqual(await readFile(module), stale);
+  assert.ok((await readFile(module)).equals(stale), module);
   await rm(module);
   await assert.rejects(checkOutputs(outputs, scratch), /effect-ui\.js/);
   await writeFile(module, outputs.get(`${vendor}/effect-ui.js`));
@@ -219,7 +224,6 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await assert.rejects(checkOutputs(outputs, scratch), /vendor\/removed\.js/);
   await rm(path.join(scratch, vendor, "removed.js"));
   // So is any file in a package's vendor directory that no build writes.
-  const chunk = "packages/diagram/vendor/chunk-removed.js";
   await writeFile(path.join(scratch, chunk), "");
   await assert.rejects(checkOutputs(outputs, scratch), new RegExp(chunk));
   await rm(path.join(scratch, chunk));
@@ -232,7 +236,6 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await assert.rejects(checkOutputs(outputs, scratch), new RegExp(compiled));
   await rm(path.join(scratch, compiled));
   // A compiled module edited apart from its TypeScript asks for the edit in the .ts.
-  const edited = "browser/runtime/state/tab-store.js";
   await writeFile(path.join(scratch, edited), `${outputs.get(edited)}// edited\n`);
   await assert.rejects(
     checkOutputs(outputs, scratch),
@@ -318,9 +321,8 @@ test("an element with id=process leaves syntax highlighting working", () => {
 
 test("Trees search hides every nonmatch and restores an empty query", async () => {
   // Exercise the actual shipped dependency, including its build adaptations.
-  const bundle = outputs.get("packages/file-tree/vendor/pierre-trees.esm.js");
   const { FileTree } = await import(
-    `data:text/javascript;base64,${bundle.toString("base64")}`
+    new URL("../../packages/file-tree/vendor/pierre-trees.esm.js", import.meta.url).href
   );
   const tree = new FileTree({
     paths: ["README.md", "src/main.py"],

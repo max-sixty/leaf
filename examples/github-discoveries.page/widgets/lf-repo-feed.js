@@ -2,8 +2,9 @@
  * creates no obligation. An explicit question starts agent work. Keyed story
  * cards keep comments and native disclosures attached by GitHub id.
  *
- * `HoldReading` holds new stories while their list is seen. `PresentFeed` reports
- * bound data and resolves datum navigation once the requested card draws. `StoryAges`
+ * `HoldReading` holds the reading of new stories while their list is seen, so each
+ * card names where the stories it shows came from. `PresentFeed` resolves datum
+ * navigation once the requested card draws. `StoryAges`
  * derives displayed card ages from the shared `Clock` atom for the accepted stories so
  * the feed redraws only when a card's displayed day label changes. The reading its
  * cards draw, the held one, is the element's `stories` member, an output, and the
@@ -27,7 +28,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Clock,
+  datumMarks,
   HoldReading,
+  InputReading,
   Kept,
   WidgetOutput,
   declare,
@@ -70,11 +73,16 @@ const Feed = Schema.StructWithRest(
   Schema.Struct({ items: Schema.Array(Schema.Unknown) }),
   [Schema.Record(Schema.String, Schema.Unknown)],
 );
-// Leaf identifies the bound delivery by object identity, even for equal data.
+// A delivery compared by identity, even for equal data.
 const Reading = Schema.NullOr(Feed).pipe(Schema.overrideToEquivalence(byIdentity));
+// The stories' reading, their value and where it came from: Leaf's of the bound
+// source, or the feed's own collection, which came from no source.
+const Stories = InputReading();
+/** @type {import("/runtime/effect-widget.js").InputReading<typeof Feed.Type>} */
+const NO_STORIES = Object.freeze({ value: null, origin: null });
 const Filter = Schema.Literals(["distance", "topic"]);
 const Filters = { distance: Schema.String, topic: Schema.String };
-const ReadingChoice = Schema.Struct({ shown: Reading, pending: Reading });
+const ReadingChoice = Schema.Struct({ shown: Stories, pending: Reading });
 const RepoFeedMessage = UiSchema.TaggedEnum({
   ReadFeed: ReadingChoice.fields,
   RequestedReveal: { key: Schema.String },
@@ -98,14 +106,14 @@ const M = RepoFeedMessage;
 const RepoFeedProps = Schema.Struct({
   ...widgetProps,
   id: Schema.String,
-  value: Schema.optional(Reading),
+  value: Schema.optional(Stories),
   threads: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
 const RepoFeedModel = Schema.Struct({
   ...Filters,
   limit: Schema.Number,
   reading: ReadingChoice,
-  live: Reading,
+  live: Schema.NullOr(Stories),
   liveEnabled: Schema.Boolean,
   loading: Schema.Boolean,
   paused: Schema.Boolean,
@@ -188,7 +196,7 @@ const DatumThreads = UiAtom.family(
 
 const HoldFeed = HoldReading(
   {
-    value: Reading,
+    value: Stories,
     ...Filters,
     limit: Schema.Number,
     release: Schema.Number,
@@ -198,9 +206,9 @@ const HoldFeed = HoldReading(
     release: ({ release }) => release,
     regions: (mount) => [...mount.querySelectorAll(".feed-list")],
     moves: (shown, current, args) => {
-      if (!shown || !current) return false;
-      const incoming = filtered(current, args);
-      const prefix = filtered(shown, args).slice(0, args.limit);
+      if (!shown.value || !current.value) return false;
+      const incoming = filtered(current.value, args);
+      const prefix = filtered(shown.value, args).slice(0, args.limit);
       return !prefix.every((item, index) => item.id === incoming[index]?.id);
     },
   },
@@ -210,7 +218,6 @@ const PresentFeed = Mount.makeStream(
   "PresentFeed",
   {
     args: {
-      live: Reading,
       shown: Reading,
       visible: Schema.Array(Schema.String),
       opened: Schema.Array(Schema.String),
@@ -222,7 +229,6 @@ const PresentFeed = Mount.makeStream(
         /** @type {Queue.Queue<typeof RepoFeedMessage.Type, import("/vendor/effect-ui.js").Cause.Done>} */ queue,
       ) =>
         Effect.gen(function* () {
-          const host = /** @type {HTMLElement} */ (node.closest("lf-repo-feed"));
           let current = initial;
           /** @type {Map<string, PromiseWithResolvers<void>>} */
           const reveals = new Map();
@@ -249,18 +255,8 @@ const PresentFeed = Mount.makeStream(
 
           yield* Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
-              const before = current;
               current = args;
-              const { live, shown, visible } = args;
-              // A draw that empties the feed reports too, so the cards it took away
-              // stop being its data.
-              if (shown || before.shown) {
-                host.dispatchEvent(
-                  new CustomEvent("drawn", {
-                    detail: { value: shown === live ? null : shown },
-                  }),
-                );
-              }
+              const { shown, visible } = args;
               for (const [key, reveal] of reveals) {
                 if (
                   visible.includes(key) ||
@@ -381,7 +377,7 @@ const canCollect = ({ liveEnabled, loading, error, exhausted }) =>
 /** @param {typeof RepoFeedModel.Type} model
  *  @param {boolean} refresh @param {boolean} reveal */
 function collect({ live, reading, scan, distance }, refresh, reveal) {
-  const value = live ?? reading.shown;
+  const value = (live ?? reading.shown).value;
   return value && CollectStories.make({ value, scan, distance, refresh, reveal });
 }
 
@@ -395,7 +391,7 @@ const collecting = {
 /** @param {typeof RepoFeedModel.Type} model
  *  @param {boolean} automatic */
 function advance(model, automatic) {
-  const count = filtered(model.reading.shown, model).length;
+  const count = filtered(model.reading.shown.value, model).length;
   if (automatic && (model.paused || (model.limit >= count && !canCollect(model))))
     return { changes: {}, command: null };
   if (model.limit < count) {
@@ -422,7 +418,7 @@ export const RepoFeed = Html.component({
   reads: {
     ages: {
       provider: StoryAges,
-      select: (model) => model.reading.shown,
+      select: (model) => model.reading.shown.value,
     },
     datumThreads: {
       provider: DatumThreads,
@@ -432,7 +428,7 @@ export const RepoFeed = Html.component({
       provider: WidgetOutput,
       optional: true,
       report: ({ reading }) => ({
-        stories: reading.shown,
+        stories: reading.shown.value,
       }),
     },
   },
@@ -442,7 +438,7 @@ export const RepoFeed = Html.component({
       distance: keptFilter($.props, "distance"),
       topic: keptFilter($.props, "topic"),
       limit: BATCH,
-      reading: { shown: $.props.value ?? null, pending: null },
+      reading: { shown: $.props.value ?? NO_STORIES, pending: null },
       live: null,
       liveEnabled: false,
       loading: false,
@@ -463,7 +459,7 @@ export const RepoFeed = Html.component({
     },
     RequestedReveal: ($, { key }) => {
       const index =
-        $.model.reading.shown?.items.findIndex((item) => item.id === key) ?? -1;
+        $.model.reading.shown.value?.items.findIndex((item) => item.id === key) ?? -1;
       if (index < 0) return $;
       const step = $.evolve({
         distance: "all",
@@ -494,7 +490,7 @@ export const RepoFeed = Html.component({
         $.model.liveEnabled &&
         !$.model.loading &&
         !exhausted &&
-        filtered(next.reading.shown, next).length <= 2 * BATCH
+        filtered(next.reading.shown.value, next).length <= 2 * BATCH
           ? collect(next, false, false)
           : null;
       return command ? step.evolve(collecting).run(command) : step;
@@ -516,7 +512,7 @@ export const RepoFeed = Html.component({
     ClickedNews: ($) => {
       const { shown, pending } = $.model.reading;
       if (!pending) return $;
-      const prior = new Set(shown?.items.map((item) => item.id));
+      const prior = new Set(shown.value?.items.map((item) => item.id));
       const added = pending.items.filter((item) => !prior.has(item.id)).length;
       return $.evolve({
         limit: $.model.limit + added,
@@ -527,7 +523,7 @@ export const RepoFeed = Html.component({
       const threads = $.props.threads ?? $.reads.datumThreads;
       const thread = Object.hasOwn(threads, id) ? threads[id] : null;
       if (thread) return $.run(OpenThread.make({ thread, part: "reply" }));
-      const item = $.model.reading.shown?.items.find((story) => story.id === id);
+      const item = $.model.reading.shown.value?.items.find((story) => story.id === id);
       return item
         ? $.run(
             ThreadAction.make({
@@ -545,7 +541,7 @@ export const RepoFeed = Html.component({
     ProgressedCollection: ($, { stage }) => $.evolve({ stage }),
     SucceededCollection: ($, { live, scan, added, reveal }) =>
       $.evolve({
-        live,
+        live: Object.freeze({ value: live, origin: null }),
         scan,
         loading: false,
         exhausted: !hasMore(scan, $.model.distance),
@@ -561,17 +557,18 @@ export const RepoFeed = Html.component({
   },
   view: (h, model) => {
     const { distance, topic, limit, live, opened, reading } = model;
-    const { shown, pending } = reading;
+    const { pending } = reading;
+    const shown = reading.shown.value;
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
-    const value = live ?? h.props.value ?? null;
+    const value = live ?? h.props.value ?? NO_STORIES;
     const content = (/** @type {any} */ child) =>
       h.div
         .style({ display: "contents" })
         .onMount(
           HoldFeed({ value, distance, topic, limit, release: model.release }).pipe(
             Mount.map(({ shown: next, pending }) =>
-              M.ReadFeed({ shown: next, pending: pending ? value : null }),
+              M.ReadFeed({ shown: next, pending: pending ? value.value : null }),
             ),
           ),
         )
@@ -580,7 +577,6 @@ export const RepoFeed = Html.component({
             .style({ display: "contents" })
             .onMount(
               PresentFeed({
-                live,
                 shown,
                 visible: visible.map((item) => item.id),
                 opened,
@@ -621,6 +617,7 @@ export const RepoFeed = Html.component({
                       expanded.has(item.id),
                       h.reads.ages[item.at],
                       Boolean(h.props.exhibit),
+                      reading.shown.origin,
                     ),
                   ),
                 ),
@@ -858,8 +855,9 @@ const externalLink = (h, href) =>
 
 /** @param {FeedView} h
  *  @param {number | undefined} index @param {boolean} opened
- *  @param {string | undefined} age @param {boolean} exhibit */
-function card(h, item, index, opened, age, exhibit) {
+ *  @param {string | undefined} age @param {boolean} exhibit
+ *  @param {import("/runtime/effect-widget.js").DataOrigin | null} origin */
+function card(h, item, index, opened, age, exhibit, origin) {
   const project = item.kind === "project";
   const repository = `https://github.com/${item.repo}`;
   const mark = item.repo
@@ -876,10 +874,13 @@ function card(h, item, index, opened, age, exhibit) {
     .attr("data-change", item.id)
     .attr("data-angle", item.angle)
     .attr("data-topic", item.topic)
-    .attr("data-lf-datum", item.id)
-    .attr("data-lf-identity", item.id)
-    .attr("data-lf-datum-label", item.headline)
-    .attr("data-lf-origin-path", JSON.stringify(["items", index]))
+    .attrs(
+      datumMarks(item.id, origin, {
+        label: item.headline,
+        identity: item.id,
+        place: index === undefined ? undefined : ["items", index],
+      }),
+    )
     .children(
       // The adjacent repository name supplies the same link to keyboard and AT users.
       externalLink(h, repository)

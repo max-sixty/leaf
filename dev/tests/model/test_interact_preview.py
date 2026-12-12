@@ -163,7 +163,7 @@ def test_product_previews_prepare_the_authored_layer_and_media(
     assert layer_2 is not None
     assert (
         stylesheet(package / "overrides.css", package).rstrip()
-        in selected_layer(layer_2, page).top_files["theme.css"].decode()
+        in selected_layer(layer_2, page).files["/theme.css"].decode()
     )
     watched = preview.watch_paths(source, ROOT, [])
     assert str(ROOT / "docs" / "layer.json") in watched.paths

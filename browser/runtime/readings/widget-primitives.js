@@ -1,23 +1,7 @@
 /* Compiled from widget-primitives.ts by build/typescript.mjs; edit that file. */ /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
-import {
-  Cause,
-  Command as UiCommand,
-  Component,
-  Effect,
-  Equal,
-  Html,
-  Mount,
-  Schema,
-  Stream,
-  Subscription,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
-import { failureMessage,                     } from "../lib/failure.js";
-import { drawSource, SourceNodes } from "./authored-tree.js";
-import { sealed,                                     } from "../state/page-source.js";
-import { upgrades } from "../state/registry.js";
+import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { strictRef } from "../lib/effect-helpers.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -66,22 +50,42 @@ export const DrawingScope = Html.component({
   parts: () => ({}),
 });
 
-/** A `"presented"` hold carries the id of the `HoldPresentation` that reports it, so
- *  the seat gives each its own rendering hold and one producer's landing is never
- *  credited to the input that began another's. */
+/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+ *  attempt) and what the widget's code or module threw. */
+export const FailureRef = Schema.Struct({
+  attempt: Schema.Number,
+  reason: Schema.Unknown,
+});
+
+
+/** What a seated widget's subtree reports to its `Seat`: `"mounted"` while the seat
+ *  places the widget, `"loading"` while the loading view stands in the widget's place,
+ *  the `failed` failure while the failure view stands there, `"arrived"` and each
+ *  `"presented"` hold of a `HoldPresentation`. A `"presented"` hold carries the id of the
+ *  `HoldPresentation` that reports it, so the seat gives each its own rendering hold and
+ *  one producer's landing is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
   Schema.Literals(["mounted", "arrived", "loading"]),
   Schema.Struct({ presented: Schema.Number }),
+  Schema.Struct({ failed: FailureRef }),
 ]);
 
 
 /** The ids of the `HoldPresentation`s holding first drawing among `reports`. */
 export const presentedHolds = (reports                               ) =>
-  reports.flatMap((report) => (typeof report === "object" ? [report.presented] : []));
+  reports.flatMap((report) =>
+    typeof report === "object" && "presented" in report ? [report.presented] : [],
+  );
 
-/** Share provider mounted by `Seat` collecting live `"mounted"` status, the loading
- *  view's `"loading"`, and active `HoldPresentation` reports from the seated widget
- *  subtree. */
+/** The failure the failure view stands for, where one stands in the widget's place. */
+export const failureIn = (reports                               ) =>
+  reports.find(
+    (report)                                         =>
+      typeof report === "object" && "failed" in report,
+  )?.failed;
+
+/** Share provider mounted by `Seat` collecting what its widget's subtree reports
+ *  (`PresentationReport`). */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
   model: Schema.Null,
@@ -103,6 +107,14 @@ const HostStyleValue = Schema.NullOr(
   Schema.Union([Schema.String, Schema.Literal(false)]),
 );
 
+/** A failure that stands beside what a widget draws: what went wrong, and the text it
+ *  went wrong on, where that helps the reader. */
+const FailureBeside = Schema.Struct({
+  reason: Schema.Defect({ includeStack: true }),
+  source: Schema.optional(Schema.String),
+});
+
+
 export const HostReport = Schema.Struct({
   attrs: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostAttrValue)),
@@ -110,13 +122,15 @@ export const HostReport = Schema.Struct({
   style: Schema.optional(
     Schema.Record(Schema.String, Schema.UndefinedOr(HostStyleValue)),
   ),
+  failure: Schema.optional(FailureBeside),
 });
 
 
 const ResolvedHostReport = Schema.Struct({
   attrs: Schema.Record(Schema.String, Schema.String),
   style: Schema.String,
-  error: Schema.NullOr(Schema.String),
+  // The failure the widget states, or a mark of its that Leaf refuses.
+  failure: Schema.NullOr(FailureBeside),
 });
 
 
@@ -128,13 +142,16 @@ const mergeHostReports = (
   const stylePrefix = `--${tag}-`;
   const attrs                         = {};
   const styleEntries                         = {};
-  let error                = null;
+  let failure                       = null;
   for (const report of collected) {
     if (!report) continue;
+    failure ??= report.failure ?? null;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
         if (!name.startsWith(attrPrefix)) {
-          error ??= `MarkHost: host attribute "${name}" must match ${attrPrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host attribute "${name}" must match ${attrPrefix}*`,
+          };
           continue;
         }
         if (value === false || value === null || value === undefined)
@@ -145,7 +162,9 @@ const mergeHostReports = (
     if (report.style) {
       for (const [prop, value] of Object.entries(report.style)) {
         if (!prop.startsWith(stylePrefix)) {
-          error ??= `MarkHost: host style property "${prop}" must match ${stylePrefix}*`;
+          failure ??= {
+            reason: `MarkHost: host style property "${prop}" must match ${stylePrefix}*`,
+          };
           continue;
         }
         if (!value) delete styleEntries[prop];
@@ -156,11 +175,12 @@ const mergeHostReports = (
   const declarations = Object.entries(styleEntries).map(
     ([prop, value]) => `${prop}:${value}`,
   );
-  return { attrs, style: declarations.join(";"), error };
+  return { attrs, style: declarations.join(";"), failure };
 };
 
-/** Share provider mounted by `Seat` collecting widget-owned `data-<tag>-*` attributes
- *  and `--<tag>-*` custom properties reported via `MarkHost` onto `<tag>`. */
+/** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
+ *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
+ *  failure of the widget's drawing. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
   props: Schema.Struct({ tag: Schema.String }),
@@ -178,7 +198,7 @@ export const HostMarks = Html.component({
 });
 
 /** Strict-reference schema preserving the full object of an emitted widget event. */
-const EmittedEventRef = strictRef                           (
+export const EmittedEventRef = strictRef                           (
   (v)                                 =>
     typeof v === "object" &&
     v !== null &&
@@ -191,244 +211,3 @@ export class DispatchWidgetEvent extends UiCommand.Service                     (
   "leaf/SeatDispatchWidgetEvent",
   { args: { event: EmittedEventRef } },
 ) {}
-
-const SeatedBoxEvent = UiSchema.TaggedEnum({
-  Failed: { cause: Schema.Any },
-});
-
-const SeatedBoxProps = Schema.Struct({
-  innerProps: Schema.Any,
-  quietWords: Schema.String,
-  authoredChildren: Schema.optional(SourceNodes),
-});
-
-const BoxMsg = UiSchema.TaggedEnum({
-  Retried: {},
-  Failed: { cause: Schema.Any },
-  WidgetEmitted: { event: EmittedEventRef },
-});
-
-const BoxModel = Schema.Struct({
-  attempt: Schema.Number,
-  failedProps: Schema.Any,
-  hasFailure: Schema.Boolean,
-});
-
-// Runs on the error fallback `.lf-error` element when a failed load or draw commits
-// so `SeatRoot` drops `"mounted"` and records the failure.
-export const FailedMount = Mount.make(
-  "leaf/SeatFailed",
-  { args: { cause: Schema.Any } },
-  (_node         , { cause }) => Effect.succeed(BoxMsg.Failed({ cause })),
-);
-
-/** Leaf's declarative `.lf-error` view, shared by load, input, runtime, and `failSoft`
- *  failures on a `Seat`. */
-export const renderFailureBox =
-
-
- (
-  h             ,
-  failure                ,
-  mount                                         ,
-) => {
-  // The box takes no typing where the page around it is editable.
-  const baseBox = h.div
-    .class("lf-error")
-    .attr("data-lf-gen", "1")
-    .attr("role", "alert")
-    .attr("contenteditable", "false");
-  const errorBox = mount ? baseBox.onMount(mount) : baseBox;
-  return errorBox.children(
-    failure.message,
-    failure.source ? h.pre.children(failure.source) : null,
-  );
-};
-
-// The controls HTML gives a value the user enters, which `disabled` takes out of use.
-const FIELDS = new Set(["input", "textarea", "select"]);
-// The elements that draw another document inside them.
-const FRAMES = new Set(["iframe", "object", "embed"]);
-
-// The attribute a failure view sets on an element so it takes no input the widget's
-// recovery would replace: `inert` where Leaf can't see what the element draws (a custom
-// element no seat draws, which may draw its own shadow root, or a frame's document),
-// `disabled` on a field, which keeps it visible and announced, and
-// `contenteditable="false"` on a box the author made editable.
-const fixFor = (
-  tag        ,
-  editable                           ,
-)                                   =>
-  tag.includes("-") || FRAMES.has(tag)
-    ? ["inert", ""]
-    : FIELDS.has(tag)
-      ? ["disabled", ""]
-      : editable != null && editable !== "false"
-        ? ["contenteditable", "false"]
-        : null;
-
-// Markup Leaf holds as a string (`<pre>`, math), with each element in it fixed as a
-// source element is, so a code block stays selectable and announced.
-const fixedMarkup = (markup        )         => {
-  const template = document.createElement("template");
-  template.innerHTML = markup;
-  let changed = false;
-  for (const element of template.content.querySelectorAll("*")) {
-    const fix = fixFor(element.localName, element.getAttribute("contenteditable"));
-    if (!fix || element.getAttribute(fix[0]) === fix[1]) continue;
-    element.setAttribute(fix[0], fix[1]);
-    changed = true;
-  }
-  return changed ? template.innerHTML : markup;
-};
-
-// Authored children as a failure view shows them, each element fixed (`fixFor`) and a
-// declared shadow root's host inert, so none takes input the widget's recovery would
-// replace, while the rest of its prose, links and fields stay readable, usable where
-// they are links, and announced. The host itself takes no typing either (`SeatRoot`).
-// A widget Leaf seats stands as it is: its own seat draws it, live, and answers for its
-// own loading and failure.
-const fixedSource = (nodes                       )                        =>
-  nodes.map((node) => (typeof node === "string" ? node : fixedElement(node)));
-const fixedElement = (node               )                => {
-  if (!node.opaque && upgrades(node.tag)) return node;
-  const fix = node.shadow
-    ? (["inert", ""]         )
-    : fixFor(node.tag, node.attrs.contenteditable);
-  const attrs = fix ? Object.freeze({ ...node.attrs, [fix[0]]: fix[1] }) : node.attrs;
-  if (fix?.[0] === "inert") return sealed({ ...node, attrs });
-  const markup = node.markup === undefined ? undefined : fixedMarkup(node.markup);
-  const children = fixedSource(node.children);
-  return attrs === node.attrs &&
-    markup === node.markup &&
-    children.every((child, i) => child === node.children[i])
-    ? node
-    : sealed({ ...node, attrs, markup, children: sealed(children) });
-};
-
-/** Render Leaf's uniform `.lf-error` box beside the widget's authored children so a
- *  load, input, or runtime failure never hides authored content. The authored children
- *  stay readable, and their links usable by pointer, keyboard and screen reader outside
- *  inert subtrees (`fixFor`); their fields and editable boxes take no input that the
- *  widget's recovery would replace. */
-export const renderFailureWithAuthored =
-
-
- (
-  h             ,
-  tag        ,
-  cause         ,
-  authoredChildren                        = [],
-  mount                                         ,
-)        => {
-  const reason = Cause.isCause(cause) ? Cause.squash(cause) : cause;
-  return contents(h, [
-    ...(drawSource(h, fixedSource(authoredChildren))             ),
-    renderFailureBox(h, { message: failureMessage(tag, reason), source: "" }, mount),
-  ]);
-};
-
-const callMountedComponent = (
-  Inner                         ,
-  h                            ,
-  key        ,
-  props         ,
-  tag        ,
-  authoredChildren                       ,
-)        => {
-  const invoke
-
-
-
-
-
-
-
-             = Inner         ;
-  return invoke(h, {
-    key,
-    props,
-    onEmit: (event) => BoxMsg.WidgetEmitted({ event }),
-    fallback: (result) =>
-      renderFailureWithAuthored(
-        h,
-        tag,
-        result.cause,
-        authoredChildren,
-        FailedMount({ cause: result.cause }),
-      ),
-  });
-};
-
-/** Draw a widget's `Component` directly inside `<tag>` (via `contents`, with no wrapper
- *  element) beside its optional provenance quiet span, emitting lifecycle events up to
- *  `SeatRoot`, dispatching widget events via `DispatchWidgetEvent`, and preserving
- *  authored children beside Leaf's error box if the inner component fails. Keeps `Inner`
- *  mounted while failed so its `fallback` draws the error box once (no second identical
- *  write on `<tag>`) and bumps its key only when `innerProps` changes to recover. */
-export function wrapSeatedBox(tag        , Inner                         ) {
-  return Html.component({
-    name: `${tag}:box`,
-    props: SeatedBoxProps,
-    model: BoxModel,
-    message: BoxMsg,
-    events: SeatedBoxEvent,
-    reads: {
-      presentation: {
-        provider: WidgetPresentation,
-        optional: true,
-        report: (model) => (model.hasFailure ? null : ("mounted"         )),
-      },
-    },
-  }).make({
-    init: ($) => $.set({ attempt: 0, failedProps: null, hasFailure: false }),
-    update: {
-      Retried: ($) =>
-        $.set({
-          attempt: $.model.attempt + 1,
-          failedProps: null,
-          hasFailure: false,
-        }),
-      Failed: ($, { cause }) => {
-        const retry =
-          $.model.hasFailure && !Equal.equals($.model.failedProps, $.props.innerProps);
-        const attempt = retry ? $.model.attempt + 1 : $.model.attempt;
-        return $.set({
-          attempt,
-          failedProps: $.props.innerProps,
-          hasFailure: true,
-        }).emit(SeatedBoxEvent.Failed({ cause }));
-      },
-      WidgetEmitted: ($, { event }) => $.run(DispatchWidgetEvent.make({ event })),
-    },
-    view: (h, model) => {
-      const retry =
-        model.hasFailure && !Equal.equals(model.failedProps, h.props.innerProps);
-      const widgetKey = `widget:${retry ? model.attempt + 1 : model.attempt}`;
-      return contents(h, [
-        h.props.quietWords
-          ? h.span
-              .key("quiet")
-              .class("lf-ui lf-quiet")
-              .attr("data-lf-gen", "1")
-              .children(h.props.quietWords)
-          : null,
-        callMountedComponent(
-          Inner,
-          h,
-          widgetKey,
-          h.props.innerProps,
-          tag,
-          h.props.authoredChildren ?? [],
-        ),
-      ]);
-    },
-    subscriptions: ({ props, model }) => [
-      model.hasFailure && !Equal.equals(model.failedProps, props.innerProps)
-        ? Subscription.make("leaf/SeatBoxRetry", [model.attempt], () =>
-            Stream.make(BoxMsg.Retried()),
-          )
-        : null,
-    ],
-  });
-}

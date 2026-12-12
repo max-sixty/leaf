@@ -143,19 +143,21 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix")
     expect(tabs.first).to_have_text("Ticket asev a · suggested fix")
     expect(tabs.first).to_have_accessible_description("To answer")
-    rows = (
-        "() => [...document.querySelectorAll('#queue .lf-tab-btn')]"
-        ".map((b) => b.getBoundingClientRect().height)"
-    )
-    heights = page.evaluate(rows)
+
+    def row_heights():
+        return tabs.evaluate_all(
+            "rows => rows.map(row => row.getBoundingClientRect().height)"
+        )
+
+    heights = row_heights()
     tabs.first.focus()
     page.keyboard.press("ArrowDown")
     expect(tabs.nth(1)).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowUp")
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
-    answer = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-answer")
-    on_me = page.locator("#queue .lf-tab-btn").first.locator(".lf-tab-on-me")
+    answer = tabs.first.locator(".lf-tab-answer")
+    on_me = tabs.first.locator(".lf-tab-on-me")
     expect(on_me).to_be_visible()
     expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
     page.locator("#o-a-fix .lf-pick").click()
@@ -166,7 +168,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
-    assert page.evaluate(rows) == heights
+    assert row_heights() == heights
     page.keyboard.press("Tab")
     tabs.first.focus()
     clearance = tabs.first.evaluate("""tab => {
@@ -185,7 +187,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
         """async queue => {
           const parent = queue.parentElement;
           const next = queue.nextSibling;
-          const firstTab = queue.querySelector('.lf-tab-btn');
+          const firstTab = queue.querySelector('[role=tab]');
           await new Promise(resolve => {
             const observer = new MutationObserver(() => {
               observer.disconnect(); resolve();
@@ -194,7 +196,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
             parent.insertBefore(queue, next ? null : parent.firstChild);
           });
           parent.insertBefore(queue, next);
-          return firstTab === queue.querySelector('.lf-tab-btn');
+          return firstTab === queue.querySelector('[role=tab]');
         }"""
     )
     assert moved, "moving the tab set replaced its retained answer row"
@@ -1252,7 +1254,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         )
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
-    owner = target.get_attribute("data-lf-projection")
+    owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
     revision = target.get_attribute("data-lf-source-revision")
     assert datum and owner and revision
     page.keyboard.press("e")
@@ -1525,8 +1527,8 @@ body { font-family: system-ui, sans-serif; }
         for event in reversed(events_model.read_events(serve.page_dir))
         if event["kind"] == "comment"
     )
-    # The receipt stands in the Banner choice, the nearest element with an id.
-    assert comment["anchor"]["section"] == "format-banner"
+    # The receipt stands in a card the page's script drew, which carries an id.
+    assert comment["anchor"]["section"] == "format-banner-1"
     assert comment["anchor"]["quote"] == ("Version 2.8.0 passed all 18 release checks.")
     logged_comment = next(
         event

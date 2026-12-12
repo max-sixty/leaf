@@ -338,8 +338,8 @@ export function holdPlace(
 // server took with the agent's news in it, taken once where that reading is applied and
 // kept once the page shows it, every renderer and the data its widgets read included
 // (host/state-application.js), or across a change a surface makes with no reading behind it,
-// as a widget's own contribution joining Page Map once its work finishes
-// (panel/page-map-dialog.js). The place is what the user last named: the control under a
+// as a thread's held news releasing (records/thread/held-news.js). The place is what the
+// user last named: the control under a
 // resting pointer, which rests on nothing once it has left the window (base/pointer.js), or
 // the control holding focus, whichever input came last, and then the other (dom/focus.js,
 // `recentPlaceInput`). A field the user types in comes first wherever the pointer

@@ -11,6 +11,14 @@
  * widget's own tree does. Only focus and caret cross: their widget owns their values
  * and drawing. Other unnamed elements and changed tags carry nothing.
  *
+ * The words in each editor the user wrote in, a field that takes typing or a box the
+ * page made editable (dom/focus-targets.js, `typesText`), cross beside its state, read
+ * from the editor itself (`captureTyped`). The editor is their one unit: where a
+ * replacement leaves no editor holding them, neither the one they were typed in nor,
+ * for a field with an id, the one the id names now, they join the page's own draft,
+ * once, and the editor is no longer theirs (`keepTyped`). A field that has ever held a
+ * password carries nothing (base/document-inputs.js, `secret`).
+ *
  * A control's state (`state`) crosses only where it differs from the outgoing authored
  * node's. Read both nodes through the same platform properties: reflected attributes
  * and defaultValue do not provide a consistent baseline for these controls.
@@ -53,8 +61,10 @@
 import { setScroll } from "../dom/arrivals.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { likeSelector, readCaret } from "../dom/focus-targets.js";
+import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { inputs } from "../base/inputs.js";
+import { authorWrote } from "../base/ui-marks.js";
+import { accessibleName } from "../readings/addressable-names.js";
 import {
   closestAcross,
   hostIn,
@@ -65,7 +75,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { closeNativeLayer, showNativeLayer } from "../dom/layer-stack.js";
 import { readingRegions } from "../readings/reading-regions.js";
-import { elementById, inPage, pageDocument } from "../readings/passages.js";
+import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
 import { runtime } from "../state/context.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -147,7 +157,9 @@ export function nameIn(holder         , active         )           {
     active;
   if (named && standIn === named) return { id: named.id, name: named.localName };
   const like = likeSelector(standIn);
-  const nth = placesIn(root, like).indexOf(standIn);
+  // A place names no field of the page a key would type into, since a page's own script
+  // may have put another field there.
+  const nth = page && typesText(active) ? -1 : placesIn(root, like).indexOf(standIn);
   return {
     ...(named && { id: named.id, name: named.localName }),
     ...(nth >= 0 && { at: [like, nth]                     }),
@@ -178,6 +190,9 @@ export function focusKey(active                )                  {
   }
   if (!inPage(active)) return null;
   const key = nameIn(pageDocument(), active);
+  // So a field with no name of its own stands for its named holder, without its caret.
+  if (typesText(active) && key.id !== active.id && key.part === undefined)
+    return key.id ? key : null;
   return withCaret(key.at ? { ...key, revision: runtime.currentRevision } : key);
 }
 
@@ -259,6 +274,9 @@ function keyedFocus(
   );
 }
 
+// The words in an editor the user wrote in, after its label, with its id where it has
+// one (`captureTyped`).
+
 
 
 
@@ -311,9 +329,57 @@ export function captureCarry(root            , authored            ) {
 // scroll offsets, which belong to the entry the records were read on
 // (features/version-continuity.js, `installArrival`).
 export const documentState = (
-  records                                           ,
-)                =>
-  (records ?? []).map(({ id, name, state }) => ({ id, name, ...(state && { state }) }));
+  records                                                          ,
+)                               =>
+  (records ?? []).map((record) =>
+    "words" in record
+      ? record
+      : {
+          id: record.id,
+          name: record.name,
+          ...(record.state && { state: record.state }),
+        },
+  );
+
+// Whether an editor takes the user's words: one that takes typing and has never held a
+// password.
+const takesWords = (node         ) => typesText(node) && !inputs.secret(node);
+// The words an editor holds as the user reads them: a field's value, or a box's words,
+// line by line, whether or not it is drawn now, as in a disclosure the user has closed.
+const said = (node         ) =>
+  holdsValue(node) ? node.value : says(node, { format: "lines" });
+
+// The page's editors under `root` the user wrote in, with their words.
+export const captureTyped = (root         )                          =>
+  [
+    root,
+    ...root.querySelectorAll("input, textarea, [contenteditable], [role]"),
+  ].flatMap((node) => {
+    if (!inputs.edited(node) || !takesWords(node)) return [];
+    if (!inPage(node) || !authorWrote(node)) return [];
+    const words = said(node);
+    const label = accessibleName(node) || node.getAttribute("name");
+    return words.trim()
+      ? [[node, { words, ...(label && { label }), ...(node.id && { id: node.id }) }]]
+      : [];
+  });
+
+// What a reload carries of the page: its controls' states and the user's words.
+export const carriedAcross = (root         , authored            ) => [
+  ...captureCarry(root, authored).records,
+  ...captureTyped(root).map(([, words]) => words),
+];
+
+// Whether `now`, standing where the user typed `words` (`from`, where known, as it
+// stood then), holds them as an editor; they stay the user's there, and the editor they
+// were typed in is theirs no longer (the header).
+export const keepTyped = (words        , now                , from          ) => {
+  const held =
+    now !== null && now.isConnected && takesWords(now) && said(now) === words;
+  if (from && (!held || from !== now)) inputs.changed.delete(from);
+  if (held) inputs.changed.add(now);
+  return held;
+};
 
 // Restore authored values, disclosures, focus and caret in the replacement turn, so
 // typing continues while renderers settle. Generated controls become visible after
@@ -324,7 +390,7 @@ export const documentState = (
 // A kept node keeps its state, apart from a select's choice (the header), and a
 // changed tag is a different control.
 export function restoreCarry(
-  records                                           ,
+  records                                                          ,
   held                               = new Map(),
   handoffFocus                                = (move) => move(),
 ) {
@@ -334,6 +400,7 @@ export function restoreCarry(
   };
   const positions                = [];
   for (const record of records ?? []) {
+    if ("words" in record) continue;
     const arrived = standing(record);
     if (!arrived) continue;
     const kept = arrived === held.get(record.id);

@@ -1,6 +1,7 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `Contribute`, `declare`, `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`,
-   `Kept`, `Clock`, `PageSearch`, and Leaf Command services). Leaf's `Seat`
+   `InputReading`, `datumMarks`, `Contribute`, `declare`, `HoldReading`,
+   `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
   type AtomRegistry,
@@ -59,7 +60,8 @@ import {
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
-import type { WidgetState } from "../types/domain.js";
+import type { DataOrigin, WidgetState } from "../types/domain.js";
+import type { InputReading as Reading } from "./host/data.js";
 
 export {
   Announce,
@@ -81,6 +83,9 @@ export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
+export type { DataOrigin };
+
+export { datumMarks } from "./records/projection/data.js";
 export { sourceDataBody, sourceText };
 export type { WidgetState };
 
@@ -107,6 +112,16 @@ export const widgetProps = {
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
 };
+
+/** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
+ *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
+ *  item it shows from the value (`datumMarks`). */
+export type InputReading<T = unknown> = Reading<T>;
+export const InputReading = <T = unknown>() =>
+  strictRef(
+    (reading: unknown): reading is Reading<T> =>
+      isRecord(reading) && "value" in reading && "origin" in reading,
+  );
 
 /** Draw authored `children` inside Leaf's standard `<div data-lf-authored>` slot so
  *  widgets do not repeat `data-lf-authored` wrappers by hand. */
@@ -484,9 +499,14 @@ export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
 }) => Mount.Issued<Msg, never, Element>) &
   Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;
 
-/** Place in a widget's `view` (at most once per widget) to set widget-owned
- *  `data-<tag>-*` attributes and `--<tag>-*` custom properties on `<tag>` without
- *  wrapping authored children. */
+/** Place in a widget's `view` (at most once per widget) to say what stands of the widget
+ *  as a whole: widget-owned `data-<tag>-*` attributes (`attrs`) and `--<tag>-*` custom
+ *  properties (`style`), which Leaf sets on `<tag>` without wrapping authored children,
+ *  and a `failure` while the widget can't draw what it was given. Leaf shows the failure's
+ *  `reason` in an error box after what the view draws, with `source`, the text it failed
+ *  on, beneath it, marks the widget failed, and tells the agent once for as long as the
+ *  failure stands. The view decides how long that is, so work that began on an earlier
+ *  value than the view now draws has no failure to state. */
 export const MarkHost = Component.define({
   name: "MarkHost",
   props: HostReport,

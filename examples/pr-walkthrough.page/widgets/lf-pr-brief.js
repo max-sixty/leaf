@@ -1,18 +1,23 @@
 /* The review packet draws the forge facts from its bound value. The article's key
- * retains its nodes across updates to the same pull request. The committed article
- * reports the exact delivery it drew for comments. */
+ * retains its nodes across updates to the same pull request, and its datum marks name
+ * where the value came from, for comments. */
 import {
-  Component,
   Effect,
   Equivalence,
   Html,
   Mount,
   Schema,
   Stream,
+  UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  defineWidget,
+  HoldPresentation,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { dressCode, pageLinks } from "/runtime/widget-api.js";
 
 const PullRequest = Schema.Struct({
@@ -35,8 +40,7 @@ const PullRequest = Schema.Struct({
   checks: Schema.Record(Schema.String, Schema.String),
 });
 
-// Identical fields can come from different deliveries. Leaf stamps each article with
-// the source revision that supplied the object passed to its drawn event.
+// Identical fields can come from different deliveries, so each is compared as itself.
 const Value = Schema.NullOr(PullRequest).pipe(
   Schema.overrideToEquivalence(Equivalence.strictEqual),
 );
@@ -47,19 +51,18 @@ const TONES = new Map([
   ["failure", "danger"],
 ]);
 
-// A bound delivery redraws without sending an update message. The Mount reports each
-// delivery the view drew, and holds the page's presentation while its code dresses.
-const Present = Mount.makeStream(
-  "PresentPrBrief",
+// Dresses the code of each value the view draws. The page waits on it, since the view
+// holds the page's presentation until the value it shows is the one last dressed.
+const Message = UiSchema.TaggedEnum({ Dressed: { value: Value } });
+const Dress = Mount.makeStream(
+  "DressPrBrief",
   { args: { value: Value } },
   (/** @type {HTMLElement} */ node, _args, changes) =>
     Stream.mapEffect(changes, ({ value }) =>
-      Effect.sync(() => {
-        const host = /** @type {HTMLElement} */ (node.closest("lf-pr-brief"));
-        host.dispatchEvent(new CustomEvent("drawn", { detail: { value } }));
-        if (value) host.dispatchEvent(new PendingTaskEvent(dressCode(node)));
-        return Component.noop;
-      }),
+      Effect.as(
+        Effect.promise(() => dressCode(node)),
+        Message.Dressed({ value }),
+      ),
     ),
 );
 
@@ -67,20 +70,21 @@ const PrBrief = Html.component({
   name: "PrBrief",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(Value),
+    value: Schema.optional(InputReading()),
   }),
-  model: Schema.Null,
-  message: Schema.Never,
+  model: Schema.Struct({ dressed: Value }),
+  message: Message,
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const value = h.props.value ?? null;
-    const drawing = h.div.style({ display: "contents" }).onMount(Present({ value }));
+  init: () => ({ dressed: null }),
+  update: { Dressed: ($, { value }) => $.evolve({ dressed: () => value }) },
+  view: (h, { dressed }) => {
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
+    const drawing = h.div.style({ display: "contents" }).onMount(Dress({ value }));
     if (!value)
       return drawing.children(
         h.p
-          .attr("data-lf-datum", "unavailable")
+          .attrs(datumMarks("unavailable", null))
           .children("Waiting for pull request data."),
       );
 
@@ -94,9 +98,9 @@ const PrBrief = Html.component({
           "aria-label",
           `${value.repository} pull request ${value.number}: ${value.title}`,
         )
-        .attr("data-lf-datum", identity)
-        .attr("data-lf-identity", identity)
+        .attrs(datumMarks(identity, origin, { identity }))
         .children(
+          dressed !== value && HoldPresentation(h, {}),
           h.header.children(
             h.p.children(`${value.repository} · PR #${value.number} · ${value.status}`),
             h.h3.children(value.title),

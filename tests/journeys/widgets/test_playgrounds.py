@@ -325,26 +325,9 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
     nudge(serve.page_dir)
     told(page)
     expect(field).to_have_value("unsent-region")
-    playground.evaluate("""root => lfUnwatched(() => {
-      window.detachedQuery = {root, parent:root.parentNode, next:root.nextSibling};
-      root.remove();
-    })""")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
-    consume_browser_errors(
-        page,
-        {
-            "code": "words-left-screen",
-            "words": "unsent-region",
-            "place": ["input#region-filter"],
-        },
-    )
-    page.evaluate("""() => lfUnwatched(() => {
-      const {root, parent, next} = window.detachedQuery;
-      parent.insertBefore(root, next);
-      delete window.detachedQuery;
-    })""")
-    rendered(page)
-    expect(field).to_have_value("unsent-region")
+    # The user leaves the field, which records its words, so no unsent edit stands.
+    field.blur()
+    round_trip(page)
     # Another tab's settings replace the working values here, and its choice of them
     # is this tab's choice too. Undo steps the settings back one gesture, and a reload
     # draws the settings the log holds.
@@ -367,6 +350,15 @@ def test_playground_keeps_contributor_drafts_until_reset_or_a_new_choice(
         )
         assert response.ok
     expect(field).to_have_value("chosen-region")
+    # The render check reports the recorded words the other tab's settings replaced.
+    consume_browser_errors(
+        page,
+        {
+            "code": "words-left-screen",
+            "words": "unsent-region",
+            "place": ["input#region-filter"],
+        },
+    )
     expect(playground.get_by_role("button", name="Undo choice")).to_be_enabled()
     billing = playground.get_by_role("radio", name="Billing", exact=True)
     billing.click()

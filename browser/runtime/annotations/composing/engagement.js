@@ -1,5 +1,7 @@
 /* Compiled from engagement.ts by build/typescript.mjs; edit that file. */ /* User gestures and drafts that a document replacement would discard. */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
+import { inputs } from "../../base/inputs.js";
+import { typesText } from "../../dom/focus-targets.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
 import { readAtom,               } from "../../base/state-atom.js";
@@ -28,7 +30,9 @@ export function createEngagement({
 
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
-  // preserving a paragraph alone can still leave its durable quote ambiguous.
+  // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
+  // of the page the user has written in and stands in needs kept whole, as the one unit
+  // a carry keeps or moves their words by (records/carry.js, `keepTyped`).
   function midComposition(
     retains                                                = () => false,
   ) {
@@ -50,7 +54,11 @@ export function createEngagement({
         !retains(active) &&
         (replyDraft === true ||
           draftOf(active) !== "" ||
-          (replyDraft === null && active.hasAttribute("data-lf-offer"))))
+          (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
+      (active !== null &&
+        typesText(active) &&
+        inputs.edited(active) &&
+        !retains(active))
     );
   }
 

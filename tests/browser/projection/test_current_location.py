@@ -978,7 +978,7 @@ def test_escape_lets_go_of_the_obligation_the_users_current_location_names(
         )
     ).to_contain_text("Let go")
     page.keyboard.press("Escape")  # the reference's own rung, which hands focus back
-    expect(page.locator(".lf-command-reference")).not_to_have_class(re.compile("open"))
+    expect(page.locator(".lf-command-reference")).to_have_count(0)
     expect(page.locator("#live-question-decision[data-lf-obligation]")).to_have_count(1)
 
     page.keyboard.press("Escape")

@@ -325,9 +325,10 @@ reached like the page around it.
 - **A necessary scroller works like part of the document.** It passes scrolling on at
   its edges, except at a bounded task or a modal. Wheel and touch keep moving through
   content, and pan and zoom need a deliberate control. It has visible bounds and visible
-  focus (`reachScrollers` in `runtime/dom/reach.js` paints sticky-header slots and
+  focus (`runtime/dom/reach.js` paints sticky-header slots and
   continuation marks; native keyboard-focusable scrollers under Leaf's Chrome 132 floor
-  supply the Tab route, `browser/browser-support.md`). An object taken out of flow for
+  supply the Tab route, `browser/browser-support.md`, and a press focuses the innermost
+  one under it, `runtime/dom/focus.js`). An object taken out of flow for
   inspection restores the selection and the document position on return. Checks: the
   reach tests; `/ui-sweep` reviews scroll chaining.
 
@@ -552,9 +553,9 @@ sets its declared marks on the element. Leaf draws the document from one Effect 
 over `<html>` (`runtime/document-root.js`), drawing `<body>` and `.lf-chrome` after it.
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the body's
 source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
-authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), loads
-its module lazily via `Component.lazy` (inert, showing its authored children, while the
-module or initial page data loads), and wraps its inner view. Every
+authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
+places the module's component inside it as a `Component.lazy` child (inert, showing its
+authored children, while the module or initial page data loads). Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree

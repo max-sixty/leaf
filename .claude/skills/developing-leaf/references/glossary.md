@@ -263,9 +263,9 @@ presses, prefix included (`g d`), and the only word visible text uses. A *keyboa
 route* is any keyboard path to an action, including Tab to a native control. A row's
 `routes` are its extra keyed meanings, each with its own id and binding.
 
-The **command reference** is the keyboard help: the searchable catalog of all
-commands, including pointer and platform ones with no key, opened by `?` or Keyboard
-shortcuts in the leaf's menu.
+The **command reference** is the keyboard help: the searchable catalog of the
+commands that work where it was opened, including pointer and platform ones with no
+key, opened by `?` or Keyboard shortcuts in the leaf's menu.
 
 ## Related terms
 

@@ -107,9 +107,11 @@ const recording = {
 const phase = (/** @type {string} */ action, /** @type {string} */ name) =>
   `trace-${sha}-phase-${action}-${name}`;
 
+// A recording as the reading Leaf hands the trace.
+const read = (/** @type {object} */ value) => ({ value, origin: null });
 const props = {
   id: "walk",
-  value: recording,
+  value: read(recording),
   bookmarks: [],
   exhibit: false,
 };
@@ -206,7 +208,7 @@ test("playback runs while the Model plays, waits on the image on screen, and end
       url: `https://example.com${entry.url}`,
     })),
   };
-  const scene = Scene.start(Trace, { ...props, value: withUrls });
+  const scene = Scene.start(Trace, { ...props, value: read(withUrls) });
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
   scene.mounted(ViewPicture, {
     _tag: "CommittedPicture",
@@ -335,7 +337,7 @@ test("a view the tab kept waits for its recording to arrive", () =>
   story(
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
-      s.props((given) => ({ ...given, value: recording }));
+      s.props((given) => ({ ...given, value: read(recording) }));
       s.send({ _tag: "Stepped", delta: 0 });
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "before"));
@@ -351,7 +353,7 @@ test("a paired moment lands once a later delivery of the archive holds its targe
       assert.equal(here(s.model).selected, before);
       s.props((given) => ({
         ...given,
-        value: { ...recording },
+        value: read({ ...recording }),
         bookmarks: [
           {
             index: 0,
@@ -417,7 +419,7 @@ test("a page with no image shows none, so no capture stands for it", () =>
       assert.equal(here(s.model).selected, phase("type", "before"));
       assert.deepEqual([s.model.shown, s.model.viewed], [null, false]);
     },
-    { value: twoPages },
+    { value: read(twoPages) },
   ));
 
 const settled = async () => {
@@ -567,7 +569,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
       settleKept(s);
       s.props((given) => ({
         ...given,
-        value: { ...recording },
+        value: read({ ...recording }),
         bookmarks: [
           ...given.bookmarks,
           {
@@ -596,7 +598,7 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
   story(
     (s) => {
       s.send({ _tag: "SetInspection", view: null }).expectNone();
-      s.props((given) => ({ ...given, value: recording }));
+      s.props((given) => ({ ...given, value: read(recording) }));
       s.send({ _tag: "Stepped", delta: 0 });
       settleKept(s);
       assert.equal(here(s.model).image, null);
@@ -782,7 +784,7 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
       );
     },
     {
-      value: prefixedRecording,
+      value: read(prefixedRecording),
       bookmarks: [
         {
           index: 0,

@@ -15,7 +15,7 @@ from functools import cache
 from leaf.base.findings import Finding
 from leaf.base.schema import ASSETS
 from leaf.source.css_lint import layout_class_re
-from leaf.source.resource_urls import javascript_language
+from leaf.source.resource_urls import javascript_language, javascript_nodes
 
 _SPELLED_KEY_RE = re.compile(r"(?:—|;)\s+(?:g\s+)?[^\s\daAI]\s+[a-z]+s\b")
 _VENDOR_IMPORT_RE = re.compile(r"(?:^|/)vendor/[^/]+\.js$")
@@ -56,8 +56,8 @@ def _action_face_re() -> re.Pattern[str]:
     return re.compile(rf"(?<![\w-])({pattern})(?![\w-])")
 
 
-def _text(data: bytes, node) -> str:
-    return data[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
+def _text(node) -> str:
+    return node.text.decode("utf-8", errors="replace")
 
 
 _JS_ESCAPE_RE = re.compile(
@@ -76,24 +76,24 @@ def _decode_js_escapes(raw: str) -> str:
     return _JS_ESCAPE_RE.sub(_sub, raw)
 
 
-def _string_value(data: bytes, node) -> str | None:
+def _string_value(node) -> str | None:
     if node is None:
         return None
     if node.type == "string":
-        raw = _text(data, node)
+        raw = _text(node)
         return _decode_js_escapes(raw[1:-1]) if len(raw) >= 2 else ""
     if node.type == "template_string":
         # Only decode static templates without interpolations when a single string is needed.
         if any(c.type == "template_substitution" for c in node.named_children):
             return None
-        raw = _text(data, node)
+        raw = _text(node)
         return _decode_js_escapes(raw[1:-1]) if len(raw) >= 2 else ""
     return None
 
 
-def _template_text(data: bytes, node) -> str:
+def _template_text(node) -> str:
     parts = [
-        _decode_js_escapes(_text(data, child))
+        _decode_js_escapes(_text(child))
         for child in node.named_children
         if child.type == "string_fragment"
     ]
@@ -107,7 +107,7 @@ def _call_args(call_node) -> list:
     return [c for c in arguments.named_children if c.type != "comment"]
 
 
-def _member_parts(data: bytes, node) -> tuple[str | None, str | None]:
+def _member_parts(node) -> tuple[str | None, str | None]:
     """For `obj.prop` or `obj["prop"]`, return `(obj_text_if_ident_else_None, prop_name)`."""
     if node is None:
         return None, None
@@ -116,19 +116,15 @@ def _member_parts(data: bytes, node) -> tuple[str | None, str | None]:
         prop = node.child_by_field_name("property")
         if prop is None or prop.type != "property_identifier":
             return None, None
-        obj_name = (
-            _text(data, obj) if obj is not None and obj.type == "identifier" else None
-        )
-        return obj_name, _text(data, prop)
+        obj_name = _text(obj) if obj is not None and obj.type == "identifier" else None
+        return obj_name, _text(prop)
     if node.type == "subscript_expression":
         obj = node.child_by_field_name("object")
         index = node.child_by_field_name("index")
-        prop_name = _string_value(data, index)
+        prop_name = _string_value(index)
         if prop_name is None:
             return None, None
-        obj_name = (
-            _text(data, obj) if obj is not None and obj.type == "identifier" else None
-        )
+        obj_name = _text(obj) if obj is not None and obj.type == "identifier" else None
         return obj_name, prop_name
     return None, None
 
@@ -196,37 +192,34 @@ def _in_function(node) -> bool:
     return False
 
 
-def _is_options_like(data: bytes, node) -> bool:
+def _is_options_like(node) -> bool:
     if node is None:
         return False
     if node.type in ("object", "spread_element"):
         return True
-    if node.type == "identifier" and _OPTIONS_ID_RE.match(_text(data, node)):
+    if node.type == "identifier" and _OPTIONS_ID_RE.match(_text(node)):
         return True
     return False
 
 
-def _has_behavior_option(data: bytes, obj_node) -> bool:
+def _has_behavior_option(obj_node) -> bool:
     for prop in obj_node.named_children:
         if prop.type == "spread_element":
             return True
-        if (
-            prop.type == "shorthand_property_identifier"
-            and _text(data, prop) == "behavior"
-        ):
+        if prop.type == "shorthand_property_identifier" and _text(prop) == "behavior":
             return True
         if prop.type == "pair":
             key = prop.child_by_field_name("key")
             if key is None:
                 continue
-            if key.type == "property_identifier" and _text(data, key) == "behavior":
+            if key.type == "property_identifier" and _text(key) == "behavior":
                 return True
-            if key.type == "string" and _string_value(data, key) == "behavior":
+            if key.type == "string" and _string_value(key) == "behavior":
                 return True
     return False
 
 
-def _is_capture_option(data: bytes, node) -> bool:
+def _is_capture_option(node) -> bool:
     if node is None:
         return False
     if node.type == "true":
@@ -239,7 +232,7 @@ def _is_capture_option(data: bytes, node) -> bool:
                 if (
                     key is not None
                     and key.type == "property_identifier"
-                    and _text(data, key) == "capture"
+                    and _text(key) == "capture"
                     and val is not None
                     and val.type == "true"
                 ):
@@ -247,7 +240,7 @@ def _is_capture_option(data: bytes, node) -> bool:
     return False
 
 
-def _is_iframe_receiver(data: bytes, node) -> bool:
+def _is_iframe_receiver(node) -> bool:
     """True when a receiver chain builds or references an `<iframe>` element
     (e.g. `h.iframe.class(...).attr(...)` or `iframe.setAttribute(...)`)."""
     cur = node
@@ -260,33 +253,71 @@ def _is_iframe_receiver(data: bytes, node) -> bool:
             continue
         if cur.type == "member_expression":
             prop = cur.child_by_field_name("property")
-            if prop is not None and _text(data, prop) == "iframe":
+            if prop is not None and _text(prop) == "iframe":
                 return True
             cur = cur.child_by_field_name("object")
             continue
         if cur.type == "identifier":
-            name = _text(data, cur).lower()
+            name = _text(cur).lower()
             return name == "iframe" or name.endswith("iframe")
         break
     return False
 
 
-def _object_has_key(data: bytes, obj_node, target_key: str) -> bool:
+def _object_has_key(obj_node, target_key: str) -> bool:
     for prop in obj_node.named_children:
-        if (
-            prop.type == "shorthand_property_identifier"
-            and _text(data, prop) == target_key
-        ):
+        if prop.type == "shorthand_property_identifier" and _text(prop) == target_key:
             return True
         if prop.type == "pair":
             key = prop.child_by_field_name("key")
             if key is None:
                 continue
-            if key.type == "property_identifier" and _text(data, key) == target_key:
+            if key.type == "property_identifier" and _text(key) == target_key:
                 return True
-            if key.type == "string" and _string_value(data, key) == target_key:
+            if key.type == "string" and _string_value(key) == target_key:
                 return True
     return False
+
+
+def _bindings(root) -> tuple[set[str], set[str]]:
+    # Resolve shadowed globals and aliases before checking calls or references.
+    vendor_reveal_names: set[str] = set()
+    declared_locals: set[str] = set()
+    for statement in root.named_children:
+        vendor = False
+        if statement.type == "import_statement":
+            source = _string_value(statement.child_by_field_name("source"))
+            vendor = bool(source and _VENDOR_IMPORT_RE.search(source))
+        for node in javascript_nodes(statement):
+            match node.type:
+                case (
+                    "variable_declarator" | "function_declaration" | "class_declaration"
+                ):
+                    name = node.child_by_field_name("name")
+                case "arrow_function":
+                    name = node.child_by_field_name("parameter")
+                case "formal_parameters":
+                    for param in node.named_children:
+                        if param.type == "assignment_pattern":
+                            param = param.child_by_field_name("left")
+                        if param is not None and param.type == "identifier":
+                            declared_locals.add(_text(param))
+                    continue
+                case "import_specifier":
+                    imported = node.child_by_field_name("name")
+                    name = node.child_by_field_name("alias") or imported
+                    if (
+                        vendor
+                        and imported is not None
+                        and _text(imported) in ("EditorView", "HtmlCommand")
+                    ):
+                        vendor_reveal_names.add(_text(name))
+                case _:
+                    continue
+            if name is not None and name.type == "identifier":
+                declared_locals.add(_text(name))
+
+    return declared_locals, vendor_reveal_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,7 +350,6 @@ def lint_js(
         return enabled is None or code in enabled
 
     findings: list[Finding] = []
-    source_text = data.decode("utf-8", errors="replace")
 
     def add(code: str, line: int, **values) -> None:
         if want(code):
@@ -329,6 +359,7 @@ def lint_js(
 
     # 1. Text-level `controls-by-role` check (matches original ESLint rule exactly).
     if want("js-controls-by-role"):
+        source_text = data.decode("utf-8", errors="replace")
         if opts.is_control_faces:
             block = _ACTION_FACES_BLOCK_RE.search(source_text)
             roles = (
@@ -348,76 +379,9 @@ def lint_js(
     tree = Parser(javascript_language()).parse(data)
     root = tree.root_node
 
-    # Collect imported bindings from `/vendor/*.js` for `EditorView` / `HtmlCommand`
-    # so `EditorView.scrollIntoView` and `HtmlCommand.scrollIntoView` stay allowed.
-    vendor_reveal_names: set[str] = set()
-    # Track local identifiers bound by declarations/params to avoid false positives on
-    # shadowed locals.
-    declared_locals: set[str] = set()
-
-    for child in root.named_children:
-        if child.type == "import_statement":
-            source = _string_value(data, child.child_by_field_name("source"))
-            if source is None:
-                continue
-            if _VENDOR_IMPORT_RE.search(source):
-                stack = [child]
-                while stack:
-                    n = stack.pop()
-                    if n.type == "import_specifier":
-                        imported = n.child_by_field_name("name")
-                        alias = n.child_by_field_name("alias")
-                        if imported is not None and _text(data, imported) in (
-                            "EditorView",
-                            "HtmlCommand",
-                        ):
-                            vendor_reveal_names.add(
-                                _text(data, alias if alias is not None else imported)
-                            )
-                    else:
-                        stack.extend(n.named_children)
-
+    declared_locals, vendor_reveal_names = _bindings(root)
     layout_re = layout_class_re()
-
-    # Pre-scan local variable/function/parameter names so shadowed locals do not trip
-    # global-identifier checks.
-    def _collect_locals(node) -> None:
-        ntype = node.type
-        if ntype in (
-            "variable_declarator",
-            "function_declaration",
-            "class_declaration",
-        ):
-            name = node.child_by_field_name("name")
-            if name is not None and name.type == "identifier":
-                declared_locals.add(_text(data, name))
-        elif ntype == "formal_parameters":
-            for p in node.named_children:
-                if p.type == "identifier":
-                    declared_locals.add(_text(data, p))
-                elif p.type == "assignment_pattern":
-                    left = p.child_by_field_name("left")
-                    if left is not None and left.type == "identifier":
-                        declared_locals.add(_text(data, left))
-        elif ntype == "arrow_function":
-            param = node.child_by_field_name("parameter")
-            if param is not None and param.type == "identifier":
-                declared_locals.add(_text(data, param))
-        elif ntype == "import_specifier":
-            alias = node.child_by_field_name("alias") or node.child_by_field_name(
-                "name"
-            )
-            if alias is not None and alias.type == "identifier":
-                declared_locals.add(_text(data, alias))
-        for c in node.named_children:
-            _collect_locals(c)
-
-    _collect_locals(root)
-
-    # Iterative DFS in source order.
-    stack = [root]
-    while stack:
-        node = stack.pop()
+    for node in javascript_nodes(root):
         ntype = node.type
         line = node.start_point[0] + 1
 
@@ -448,7 +412,7 @@ def lint_js(
         # arrivals apart for itself answers a question `dom/focus.js` (`onCurrentLocation`)
         # already answers.
         if ntype == "string":
-            val = _string_value(data, node)
+            val = _string_value(node)
             if val is not None:
                 if want("js-layout-isolation") and not opts.allow_layout_classes:
                     if m := layout_re.search(val):
@@ -463,7 +427,7 @@ def lint_js(
             for child in node.named_children:
                 if child.type != "string_fragment":
                     continue
-                chunk = _decode_js_escapes(_text(data, child))
+                chunk = _decode_js_escapes(_text(child))
                 cline = child.start_point[0] + 1
                 if want("js-layout-isolation") and not opts.allow_layout_classes:
                     if m := layout_re.search(chunk):
@@ -485,7 +449,7 @@ def lint_js(
         # its scroll events (`runtime/dom/arrivals.js`).
         elif ntype in ("assignment_expression", "augmented_assignment_expression"):
             left = node.child_by_field_name("left")
-            obj_name, prop = _member_parts(data, left)
+            obj_name, prop = _member_parts(left)
             if want("js-scroll-write") and not opts.allow_scroll_assign:
                 if prop in ("scrollTop", "scrollLeft"):
                     add("js-scroll-write", line, kind="assign", name=prop)
@@ -504,13 +468,13 @@ def lint_js(
                 and prop == "title"
                 and obj_name != "document"
                 and left is not None
-                and not _is_iframe_receiver(data, left.child_by_field_name("object"))
+                and not _is_iframe_receiver(left.child_by_field_name("object"))
             ):
                 add("js-no-title-attr", line)
 
         # --- Member / subscript expressions ---
         elif ntype in ("member_expression", "subscript_expression"):
-            obj_name, prop_name = _member_parts(data, node)
+            obj_name, prop_name = _member_parts(node)
             if prop_name == "randomUUID" and want("js-random-uuid"):
                 add("js-random-uuid", line)
             if (
@@ -549,7 +513,7 @@ def lint_js(
 
         # --- Bare identifier references ---
         elif ntype == "identifier" and _is_bare_identifier_ref(node):
-            name = _text(data, node)
+            name = _text(node)
             if (
                 name in _RENDERING_GLOBALS
                 and name not in declared_locals
@@ -582,10 +546,8 @@ def lint_js(
             fn = node.child_by_field_name("function")
             args = _call_args(node)
 
-            fn_ident = (
-                _text(data, fn) if fn is not None and fn.type == "identifier" else None
-            )
-            obj_name, prop_name = _member_parts(data, fn)
+            fn_ident = _text(fn) if fn is not None and fn.type == "identifier" else None
+            obj_name, prop_name = _member_parts(fn)
 
             # --- js-children-spread ---
             # Effect UI's `.children` takes a list as one argument and flattens it; a
@@ -619,8 +581,7 @@ def lint_js(
                     prop_name == "focus"
                     and not opts.allow_focus
                     and (
-                        len(args) == 0
-                        or (len(args) == 1 and _is_options_like(data, args[0]))
+                        len(args) == 0 or (len(args) == 1 and _is_options_like(args[0]))
                     )
                 ):
                     add("js-placement", line, kind="focus")
@@ -636,7 +597,7 @@ def lint_js(
                     unsaid = len(args) == 2 or (
                         len(args) >= 1
                         and args[0].type == "object"
-                        and not _has_behavior_option(data, args[0])
+                        and not _has_behavior_option(args[0])
                     )
                     if unsaid:
                         add(
@@ -660,23 +621,23 @@ def lint_js(
                 recv = fn.child_by_field_name("object") if fn is not None else None
                 if (
                     prop_name in ("attr", "setAttribute")
-                    and _string_value(data, args[0]) == "title"
-                    and not _is_iframe_receiver(data, recv)
+                    and _string_value(args[0]) == "title"
+                    and not _is_iframe_receiver(recv)
                 ):
                     add("js-no-title-attr", line)
                 elif (
                     prop_name == "attrs"
                     and args[0].type == "object"
-                    and _object_has_key(data, args[0], "title")
-                    and not _is_iframe_receiver(data, recv)
+                    and _object_has_key(args[0], "title")
+                    and not _is_iframe_receiver(recv)
                 ):
                     add("js-no-title-attr", line)
 
             # Focus listeners: `document.addEventListener("focus"|"blur", ...)` or capture: true
             if prop_name == "addEventListener" and want("js-focus-listener") and args:
-                ev = _string_value(data, args[0])
+                ev = _string_value(args[0])
                 if ev in ("focus", "blur") and ev not in opts.allowed_focus_events:
-                    capturing = len(args) >= 3 and _is_capture_option(data, args[2])
+                    capturing = len(args) >= 3 and _is_capture_option(args[2])
                     if obj_name == "document" or capturing:
                         add("js-focus-listener", line, event=ev)
 
@@ -693,7 +654,7 @@ def lint_js(
                         and obj_name in ("window", "document", "globalThis")
                     )
                     if is_global_listener:
-                        ev = _string_value(data, args[0])
+                        ev = _string_value(args[0])
                         if ev in _KEY_EVENTS:
                             add("js-widget-keyboard", line, event=ev)
                 # Direct `attachShadow`
@@ -721,16 +682,12 @@ def lint_js(
                         and prop_name == "matchMedia"
                     ):
                         if args:
-                            q = _string_value(data, args[0]) or (
-                                _template_text(data, args[0])
+                            q = _string_value(args[0]) or (
+                                _template_text(args[0])
                                 if args[0].type == "template_string"
                                 else ""
                             )
                             if _WIDTH_MEDIA_RE.search(q):
                                 add("js-widget-viewport-width", line, query=q)
-
-        # Push children in reverse order for left-to-right DFS.
-        for child in reversed(node.named_children):
-            stack.append(child)
 
     return findings

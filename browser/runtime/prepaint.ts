@@ -100,6 +100,33 @@
     for (const script of fragment.querySelectorAll("script")) script.remove();
     source.replaceWith(fragment);
   };
+  // A page that can't start takes no typing or choices until a load starts it, since none
+  // would reach the page that does; its links, disclosures and selection still work. One
+  // that has started keeps its own words (records/carry.js).
+  const lockPage = () => {
+    if (document.body.hasAttribute("data-lf-upgraded")) return;
+    for (const field of document.querySelectorAll("input, textarea, select"))
+      field.toggleAttribute("disabled", true);
+    for (const box of document.querySelectorAll("[contenteditable]"))
+      box.setAttribute("contenteditable", "false");
+    // What the document before this one carried: the handoff's, or where a reload hands
+    // none, as the user's own does, the record its entry keeps (records/history.js,
+    // `controls`).
+    const carried =
+      handoff?.carry ??
+      (
+        window.navigation?.currentEntry?.getState() as
+          | { controls?: Carried[] }
+          | undefined
+      )?.controls ??
+      [];
+    keepWords(inputs.wordsOf(carried));
+  };
+  const onceParsed = (work: () => void) => {
+    if (document.readyState === "loading")
+      document.addEventListener("DOMContentLoaded", work, { once: true });
+    else work();
+  };
   const fault = (
     reason: string,
     incomplete: boolean,
@@ -107,10 +134,10 @@
     page: boolean = false,
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
-      if (document.readyState === "loading")
-        document.addEventListener("DOMContentLoaded", revealSource, { once: true });
-      else revealSource();
+      onceParsed(revealSource);
       if (incomplete) {
+        // The first such fault still finds the mark it takes off.
+        if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);
         root.toggleAttribute("data-lf-interactive", false);
         for (const member of document.querySelectorAll("[data-lf-view]"))
           member.removeAttribute("hidden");
@@ -278,10 +305,8 @@
   // back on departure or tab hide through `handOnWith`.
   const HANDOFF_KEY = "lf-revision-handoff";
   const entryId = () => window.navigation?.currentEntry?.id ?? null;
-  const handoff: {
-    carry?: { id: string; focus?: boolean; part?: string }[];
-    entry?: unknown;
-  } | null = (() => {
+  type Carried = { focus?: boolean; part?: string; words?: string; label?: string };
+  const handoff: { carry?: Carried[]; entry?: unknown } | null = (() => {
     const storedHandoff = tabStore.get(HANDOFF_KEY);
     tabStore.set(HANDOFF_KEY, null);
     try {
@@ -293,33 +318,32 @@
   })();
   const placesUser = () =>
     handoff?.entry != null && handoff.entry === window.navigation?.currentEntry?.key;
-  const handedFocus =
-    handoff?.carry?.find((record) => record.focus && record.part === undefined) ?? null;
-  // Prepaint is an inline classic `<script>` that runs before ES modules load — and
-  // specifically runs this handoff on startup failure when `records/carry.js` failed to
-  // load — so it cannot import `captureCarry`. Keep this fallback minimal (`{id, name,
-  // state}`) so edits typed into a revealed startup-failure fallback survive recovery.
-  const changedState = (node: Element) => {
-    const state = inputs.controlState(node);
-    return { id: node.id, name: node.localName, ...(state && { state }) };
-  };
-  let handingOn: () => object | null = () => {
-    const changed = [...document.querySelectorAll("[id]")].filter((node) =>
-      inputs.edited(node),
-    );
-    if (!handoff && !changed.length) return null;
-    return {
-      ...handoff,
-      carry: [
-        ...(handoff?.carry ?? []).filter(({ id }) => {
-          const node = document.getElementById(id);
-          return !node || !inputs.edited(node);
-        }),
-        ...changed.map(changedState),
-      ],
-      ...(inputs.count !== inputs.away && { entry: null }),
-    };
-  };
+  const handedFocus = Boolean(
+    handoff?.carry?.some((record) => record.focus && record.part === undefined),
+  );
+  // A page whose runtime never starts hands on what came before as it came, apart from
+  // where the user was, once they have acted here (`entry`), until the runtime says what
+  // it hands on (`handOnWith`), and shows the words in it where the user can copy them
+  // (`keepWords`); a page that starts puts them back.
+  let handingOn: () => object | null = () =>
+    handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };
+  // The words a reload carried into a page that couldn't start, after the notice that
+  // says so, in a box the user can copy them from.
+  function keepWords(words: string) {
+    if (!words) return;
+    const kept = document.createElement("label");
+    kept.className = "lf-chrome";
+    kept.setAttribute("data-lf-runtime", "");
+    const box = document.createElement("textarea");
+    box.readOnly = true;
+    box.value = words;
+    box.rows = Math.min(8, words.split("\n").length + 1);
+    box.style.display = "block";
+    box.style.width = "100%";
+    box.style.boxSizing = "border-box";
+    kept.append("What you typed, kept until Leaf starts", box);
+    document.body.prepend(kept);
+  }
   const handOn = (value: object | null) =>
     tabStore.set(
       HANDOFF_KEY,

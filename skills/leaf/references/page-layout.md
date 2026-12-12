@@ -25,8 +25,12 @@ narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `
 
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
-your own grid or flex rules. Without a Layout, Leaf sets no page geometry: the body keeps
-the browser's margin, and nothing caps the prose or hands blocks room past `main`.
+your own grid, flex, sticky or scrolling rules, as on any page: a checklist that stays
+beside a log is a grid with a sticky `aside`. Without a Layout, Leaf sets no page
+geometry: the body keeps the browser's margin and its own background, and nothing caps
+the prose or hands blocks room past `main`. Under a page tab strip, `--lf-top` is the
+height of the headers stuck at the window's top: add it to a sticky box's `top` and take
+it off the box's height.
 
 ## Page views
 
@@ -112,66 +116,6 @@ the column's width plus twice the note's room, it stands in the column instead:
 Where sidenotes fill the margin, set `data-rail="none"` on `body` ("The rail and the
 margin") so comment markers sit on their passages instead.
 
-## A region kept in view
-
-To keep a short region in view beside the body while the reader scrolls the body, such
-as a checklist beside a log or a status rail beside a board, lay `main` out as a grid of
-the two and make the region sticky. The page scrolls as a whole, so `main` takes no
-Layout:
-
-```html
-<main>
-  <article>
-    <h1>…</h1>
-    <!-- the log -->
-  </article>
-  <aside id="checks">
-    <h2>Checks</h2>
-    <ul data-bound="start">
-      <li id="check-backup">…</li>
-      <li id="check-canary">…</li>
-    </ul>
-  </aside>
-</main>
-```
-
-```css
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2rem;
-  align-items: start;
-}
-#checks ul {
-  --lf-bound: none;
-}
-@media screen and (width >= 50rem) {
-  main {
-    grid-template-columns: minmax(0, 1fr) 18rem;
-  }
-  #checks {
-    position: sticky;
-    top: calc(var(--lf-top) + 1rem);
-    display: flex;
-    flex-direction: column;
-    max-block-size: calc(100dvh - var(--lf-top) - 2rem);
-  }
-  #checks > :not(ul) {
-    flex-shrink: 0;
-  }
-}
-```
-
-`--lf-top` is the height of the headers stuck at the window's top, so the aside stops
-below them and ends within the window. The checklist alone gives way: it shrinks to the
-room the rest of the aside leaves and scrolls there. Because it carries `data-bound` and
-each row an id, Leaf keeps the reader's place in it when a revision adds rows above
-("Bounds and widths"). `--lf-bound: none` sets no height of its own, so below 50rem and
-on paper, where the grid keeps one column and the regions stack in source order, the
-checklist runs its full length. To put the aside on the left, write it before the body
-and list the track widths in the same order (`18rem minmax(0, 1fr)`); a phone reader
-then meets it first.
-
 ## A workspace
 
 `<main class="layout-workspace">` fills the window so the reader works in its regions
@@ -234,10 +178,10 @@ tabs contiguously so adjacent items share one heading.
 Share one page scroll by default; add bounded regions only when independent scroll
 positions help the task, preserving reading place and input as content grows.
 
-Make a box scroll vertically with `data-bound` rather than `overflow` alone so Leaf keeps
-the reader's place across revisions. `data-bound="start"` opens at the top, and
-`data-bound="end"` follows the newest entry while at the end; set its height with
-`max-block-size` or `--lf-bound` (default `28rem`).
+Bound a box with ordinary CSS, such as `max-block-size` and `overflow: auto`. For a log,
+write `data-bound="end"` on the box instead: it opens at the newest entry and follows it
+while the reader is at the end. Set its height with `max-block-size` or `--lf-bound`
+(default `28rem`).
 
 `data-width` widens a block on a column page, overriding its widget default;
 put it on the block itself (`table`, `lf-code`, playground) without copying its widths or

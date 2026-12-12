@@ -55,10 +55,9 @@ import {
 } from "../state/page-source.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
-import { dressBlock } from "./code-dressing.js";
-import { clearHighlights } from "./syntax.js";
+import { dressEach } from "./code-dressing.js";
 import { SeatFeature, SeatFlush, type DrawOverrides } from "./seat.js";
-import { ReadingRegion, ReadingRegions } from "./reading-regions.js";
+import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
   attrs: Readonly<Record<string, string>>;
@@ -481,11 +480,7 @@ export const seatFocusSubscription = (
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
-  (element: Element, _args, changes) =>
-    Stream.runForEach(changes, () => Effect.sync(() => dressBlock(element))).pipe(
-      Effect.ensuring(Effect.sync(() => clearHighlights(element))),
-      Effect.as(Component.noop),
-    ),
+  (element: Element, _args, changes) => dressEach(element, changes),
 );
 
 /** Attaches a declared shadow root (`<template shadowrootmode>`) directly to its host
@@ -527,14 +522,12 @@ const DeclaredShadow = Mount.make(
 const OpaqueMount = Mount.make(
   "leaf/OpaqueMount",
   { args: { markup: Schema.String } },
-  (element: Element, args) =>
-    Effect.sync(() => {
-      if (args.markup) {
-        element.setHTMLUnsafe(args.markup);
-        dressBlock(element);
-      }
-      return Component.noop;
-    }),
+  (element: Element, { markup }) =>
+    markup
+      ? dressEach(element, Stream.concat(Stream.make(markup), Stream.never), (markup) =>
+          element.setHTMLUnsafe(markup),
+        )
+      : Effect.succeed(Component.noop),
 );
 
 // ---------- Drawing ----------
@@ -629,7 +622,7 @@ const drawPlainElement = (
   // elements, so a node that changes between the two, as a formula edited into plain
   // code does, is drawn anew rather than patched under the markup a Mount dressed.
   const attrs = mergeSourceAttrs(node, overrides?.attrs);
-  const region = attrs[PAGE_PAINT_ATTRIBUTE.scrollSurface];
+  const region = regionArgs(attrs);
   const element = h
     .el(node.tag)
     .key(node.markup === undefined ? node.key : `${node.key}/markup`)
@@ -652,13 +645,11 @@ const drawPlainElement = (
         ? CodeBlock({ markup: node.markup })
         : undefined;
   if (!dressing)
-    return region === undefined
-      ? drawn
-      : drawn.onMount(ReadingRegion({ name: region }));
+    return region === undefined ? drawn : drawn.onMount(ReadingRegion(region));
   return ReadingRegions(h, {
     key: node.key,
     view: (regions) =>
-      (region === undefined ? drawn : regions.region(drawn, { name: region })).onMount(
+      (region === undefined ? drawn : regions.region(drawn, region)).onMount(
         dressing as never,
       ) as never,
   });

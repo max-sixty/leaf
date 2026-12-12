@@ -6,7 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import mark_edges, token_colour
+from render_cases_layout import SHOT_SRC, SHOTS, mark_edges, token_colour
 from render_harness import (
     displayed,
     expect_obligations_answered,
@@ -30,6 +30,7 @@ from browser.widgets import (
 )
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 
@@ -284,7 +285,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     browser, serve, opening, closing
 ):
     """A grid of panes that a box filling the workspace's height passes that height to,
-    as a page tab's one block or a question group's answer, keeps the regions on the
+    as a page tab's one block or a question group's child, keeps the regions on the
     screen as the body's grid does: it takes what the strip or the heading leaves, each
     pane's body scrolls on its own, and the box around it has nothing to scroll. So
     material beside the regions' work, such as a list of open items, can take a tab of
@@ -648,12 +649,15 @@ def test_a_package_pane_is_held_where_an_lf_pane_is(browser, serve):
     scroll_behaviors()
 
 
-def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, serve):
-    """A question's section as the workspace's body gives its last part, the answer,
-    what its heading and context leave, and never less than the answer's own height:
-    below a context taller than the window the options keep theirs, nothing is drawn
-    over them, and the body scrolls to their end. A playground below a premise fits
-    itself to what is left, its controls scrolling within the window."""
+def test_a_question_filling_a_workspace_gives_its_height_to_the_children_that_fill_it(
+    browser, serve
+):
+    """A question that is the workspace's body shares the height its words leave among
+    the children that fill a height, wherever they stand. Options don't: below a context
+    taller than the window nothing is drawn over them and the body scrolls to their end,
+    and in a window with room to spare they grow no taller. A playground between a
+    premise and a note takes all the two leave, its controls scrolling within the
+    window."""
     page = open_page(browser, serve(THREE_PART_OBLIGATION_PAGE))
     resized(page, 1280, 720)
     geometry = page.evaluate(
@@ -672,23 +676,97 @@ def test_a_question_section_gives_its_answer_what_its_context_leaves(browser, se
                   document.querySelector('#workspace-ask').getBoundingClientRect().bottom]"""
     )
     assert options_end <= ask_end + 1, (options_end, ask_end)
+    resized(page, 1280, 1400)
+    assert ask.evaluate("node => node.scrollHeight <= node.clientHeight")
+    roomy = page.locator("#workspace-options").bounding_box()
+    assert roomy["height"] == pytest.approx(geometry["options"]["height"], abs=1)
     page.close()
 
-    with_premise = (
+    between_words = (
         PLAYGROUND_PAGE.replace("<h1>Card playground</h1>\n", "")
         .replace(
-            "<h2>How should the card look?</h2>",
-            "<h2>How should the card look?</h2>\n  <p>The card leads the release page.</p>",
+            "look?</h2>\n",
+            'look?</h2>\n  <p id="premise">The card leads the release page.</p>\n',
+        )
+        .replace(
+            "</lf-playground>\n</lf-group>",
+            '</lf-playground>\n<p id="note">The release ships on Friday.</p>\n</lf-group>',
         )
         .replace('<main class="layout-column">', '<main class="layout-workspace">')
     )
-    page = open_page(browser, serve(with_premise))
+    page = open_page(browser, serve(between_words))
     resized(page, 1280, 720)
     expect(page.locator("#card-playground-ask")).to_have_css("display", "flex")
     pane_scroll_behavior(
         page, page.locator(".lf-playground-controls-region"), "bounded"
     )
     fills_the_window(page, page.locator("main"), True)
+    ask, premise, playground, note = (
+        page.locator(selector).bounding_box()
+        for selector in (
+            "#card-playground-ask",
+            "#premise",
+            "#card-playground",
+            "#note",
+        )
+    )
+    assert note["height"] == pytest.approx(premise["height"], abs=1), (premise, note)
+    assert 0 <= note["y"] - (playground["y"] + playground["height"]) < 24, (
+        playground,
+        note,
+    )
+    assert 0 <= ask["y"] + ask["height"] - (note["y"] + note["height"]) < 24, (
+        note,
+        ask,
+    )
+
+
+def test_a_widget_that_fills_a_height_fills_a_question_below_its_heading(
+    browser, serve, subtests, tmp_path
+):
+    """A widget that fills a definite height takes all that a question's heading leaves
+    it, however short its contents, and ends where the question does, so nothing runs
+    past the window."""
+    widgets = {
+        "shot": f'<lf-shot id="shot" alt="the navigation rail"'
+        f' before="{SHOT_SRC["before"]}" after="{SHOT_SRC["after"]}"></lf-shot>',
+        "document": '<lf-text-document id="document" label="Notes"><pre>One line.</pre>'
+        "</lf-text-document>",
+        "editor": '<lf-file-editor id="editor" binding="notes"></lf-file-editor>',
+        "tree": '<lf-file-tree id="tree" for="editor" aria-label="Files"></lf-file-tree>',
+    }
+    tabs = "".join(
+        f'<lf-tab id="tab-{name}" label="{name}"><lf-group id="ask-{name}"'
+        f' label="About the {name}"><h2>About the {name}</h2>{markup}</lf-group></lf-tab>'
+        for name, markup in widgets.items()
+    )
+    url = serve(
+        leaf_page(
+            "filling widgets",
+            f'<header><h1>Filling widgets</h1></header><lf-tabs id="all" flow="page">{tabs}</lf-tabs>',
+            layout="workspace",
+        ),
+        media=dict(zip(SHOT_SRC.values(), SHOTS.values(), strict=True)),
+        packages=["file-editor", "file-tree"],
+    )
+    (tmp_path / "notes.txt").write_text("One line.\n")
+    bind_file(serve.page_dir, "notes", tmp_path / "notes.txt")
+    page = open_page(browser, live_url(url))
+    resized(page, 1280, 900)
+    for name in widgets:
+        with subtests.test(name):
+            page.get_by_role("tab", name=name, exact=True).click()
+            widget = page.locator(f"#{name}")
+            expect(widget).to_have_attribute("data-lf-rendered", "")
+            rendered(page)
+            group = page.locator(f"#ask-{name}")
+            assert group.evaluate("node => node.scrollHeight <= node.clientHeight")
+            box, ask = widget.bounding_box(), group.bounding_box()
+            assert box["height"] > 600, box
+            assert 0 <= ask["y"] + ask["height"] - (box["y"] + box["height"]) < 24, (
+                box,
+                ask,
+            )
 
 
 @pytest.mark.parametrize(
@@ -1138,20 +1216,30 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
     the refilled log short of its end. A wheel across the log does hold the keeper's
     writes until its scroll ends, and a keeper that stopped reading the box meanwhile
     would take that clamp for the reader's move and leave the log at its top."""
-    page = open_page(browser, live_url(serve(FEED_PAGE)))
+    entries = "<p>Entry</p>" * 60
+    lines = "\n".join(f"line {i}" for i in range(60))
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Logs that follow their ends",
+                    "<h1>Logs</h1>"
+                    '<pre id="text-log" data-bound="end"'
+                    f' style="max-block-size: 200px; overflow: auto">{lines}</pre>'
+                    '<div id="undrawn" style="display: none">'
+                    f'<div id="late-log" data-bound="end">{entries}</div></div>'
+                    f'<div id="keyed-log" data-bound="end" tabindex="0">{entries}</div>'
+                    f'<div id="wheeled-log" data-bound="end">{entries}</div>',
+                )
+            )
+        ),
+    )
     resized(page, 1280, 900)
     at_end = """(id) => { const log = document.getElementById(id);
       return log.scrollHeight > log.clientHeight
         && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; }"""
     with subtests.test(log="text"):
-        page.evaluate(
-            """() => { const pre = document.createElement('pre');
-              pre.id = 'text-log'; pre.dataset.lfBound = 'end';
-              pre.style.cssText = 'max-block-size: 200px; overflow: auto';
-              pre.textContent = Array.from({length: 60}, (_, i) => `line ${i}`)
-                .join('\\n');
-              document.querySelector('main').append(pre); }"""
-        )
         page.wait_for_function(at_end, arg="text-log")
         page.evaluate(
             """() => { const pre = document.getElementById('text-log');
@@ -1159,25 +1247,12 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
         )
         page.wait_for_function(at_end, arg="text-log")
     with subtests.test(log="drawn late"):
-        page.evaluate(
-            """() => { const wrap = document.createElement('div');
-              wrap.id = 'undrawn'; wrap.style.display = 'none';
-              wrap.innerHTML = '<div id="late-log" data-lf-bound="end">'
-                + '<p>Entry</p>'.repeat(60) + '</div>';
-              document.querySelector('main').append(wrap); }"""
-        )
         rendered(page)
         page.evaluate(
             "() => { document.getElementById('undrawn').style.display = ''; }"
         )
         page.wait_for_function(at_end, arg="late-log")
     with subtests.test(log="refilled after a key at its end"):
-        page.evaluate(
-            """() => { const log = document.createElement('div');
-              log.id = 'keyed-log'; log.dataset.lfBound = 'end'; log.tabIndex = 0;
-              log.innerHTML = '<p>Entry</p>'.repeat(60);
-              document.querySelector('main').append(log); }"""
-        )
         page.wait_for_function(at_end, arg="keyed-log")
         page.locator("#keyed-log").focus()
         # Held frames keep End's scroll under way, however slow the machine.
@@ -1192,12 +1267,6 @@ def test_a_log_follows_text_it_gains_and_opens_at_its_end_once_drawn(
             )
         page.wait_for_function(at_end, arg="keyed-log")
     with subtests.test(log="refilled during a wheel across it"):
-        page.evaluate(
-            """() => { const log = document.createElement('div');
-              log.id = 'wheeled-log'; log.dataset.lfBound = 'end';
-              log.innerHTML = '<p>Entry</p>'.repeat(60);
-              document.querySelector('main').append(log); }"""
-        )
         page.wait_for_function(at_end, arg="wheeled-log")
         # The wheel across holds the keeper's writes until its scroll ends, and the log
         # is emptied and refilled as the wheel is heard, inside that scroll: the clamp
@@ -1308,16 +1377,20 @@ def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):
     makes the browser style the hidden panel first, and in Chromium that forced pass can
     leave a decided suggestion's retired words showing."""
     entry = "<p>Entry: the deploy copied a shard to the new key format.</p>"
-    url = serve(
-        leaf_page(
+
+    def source(later):
+        arrived = (
+            f'<div id="later" data-bound="end">{entry * 30}</div>' if later else ""
+        )
+        return leaf_page(
             "Logs in a hidden tab",
             '<h1>Deploy</h1><section><lf-tabs id="views">'
             '<lf-tab id="summary" label="Summary"><p>Running.</p></lf-tab>'
             f'<lf-tab id="history" label="History"><div id="log" data-bound="end">'
-            f"{entry * 30}</div></lf-tab></lf-tabs></section>",
+            f"{entry * 30}</div>{arrived}</lf-tab></lf-tabs></section>",
         )
-    )
-    page = open_page(browser, live_url(url))
+
+    page = open_page(browser, live_url(serve(source(False))))
     resized(page, 1280, 900)
     tabs = page.locator("#views")
     summary = tabs.get_by_role("tab", name="Summary", exact=True)
@@ -1348,17 +1421,14 @@ def test_logs_in_a_hidden_tab_open_on_their_newest_entries(browser, serve):
     grow = """([id, count]) => document.getElementById(id).append(
       ...Array.from({length: count}, (_, i) => Object.assign(
         document.createElement('p'), {textContent: `Arrived ${i}`})))"""
-    arrive = """() => document.getElementById('history').append(Object.assign(
-      document.createElement('div'), {id: 'later'}))"""
     at_end = """() => ['log', 'later'].every((id) => {
       const log = document.getElementById(id);
       return log.scrollHeight > log.clientHeight
         && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; })"""
 
     expect(summary).to_have_attribute("aria-selected", "true")
-    page.evaluate(arrive)
-    page.evaluate("() => document.getElementById('later').dataset.lfBound = 'end'")
-    page.evaluate(grow, ["later", 30])
+    stamp_page(serve.page_dir, source(True), "a second log arrives")
+    wait_for_revision(page, 2)
     for _ in range(2):
         expect(summary).to_have_attribute("aria-selected", "true")
         page.evaluate(grow, ["log", 20])
@@ -1463,6 +1533,146 @@ def test_a_revision_leaves_a_following_log_at_its_end_and_a_reader_on_their_line
     )
     assert after == pytest.approx(before, abs=2), "the reader lost their line"
     assert not log.evaluate(at_end)
+
+
+def test_a_revision_that_rebounds_a_log_changes_how_it_follows(browser, serve):
+    """A revision that changes a log's bound in place takes effect on the log as it
+    stands: bounded at its start, entries arriving below a reader at its end leave them
+    where they were; rebounded at its end, entries arriving keep a reader at its end
+    there; unbounded, it is no reading region, and bounded again it is the same region
+    it was."""
+
+    def source(bound):
+        attr = f' data-bound="{bound}"' if bound else ""
+        entries = "".join(f"<p>Entry {n}</p>" for n in range(60))
+        return leaf_page(
+            "A rebounded log",
+            f'<h1>Deploy</h1><div id="log"{attr}>{entries}</div>',
+            head="<style>#log { --lf-bound: 160px; }</style>",
+        )
+
+    page = open_page(browser, live_url(serve(source("start"))))
+    log = page.locator("#log")
+    at_end = """log => log.scrollHeight > log.clientHeight
+      && log.scrollHeight - log.scrollTop - log.clientHeight <= 2"""
+    append = """(log, count) => log.append(...Array.from({length: count}, (_, n) =>
+      Object.assign(document.createElement('p'), {textContent: `Arrived ${n}`})))"""
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:log:bound')?.body.id ?? null"""
+    assert page.evaluate(region) == "log"
+    log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
+    scroll_settled(page, "#log")
+    log.evaluate(append, 10)
+    rendered(page)
+    assert not log.evaluate(at_end), "a log bounded at its start followed its entries"
+
+    stamp_page(serve.page_dir, source("end"), "bound the log at its end")
+    wait_for_revision(page, 2)
+    expect(log).to_have_attribute("data-lf-bound", "end")
+    log.evaluate("log => { log.scrollTop = log.scrollHeight; }")
+    scroll_settled(page, "#log")
+    log.evaluate(append, 10)
+    page.wait_for_function(f"({at_end})(document.getElementById('log'))")
+
+    stamp_page(serve.page_dir, source(None), "unbound the log")
+    wait_for_revision(page, 3)
+    expect(log).not_to_have_attribute("data-lf-bound", re.compile(".*"))
+    assert page.evaluate(region) is None
+
+    stamp_page(serve.page_dir, source("end"), "bound the log again")
+    wait_for_revision(page, 4)
+    expect(log).to_have_attribute("data-lf-bound", "end")
+    assert page.evaluate(region) == "log"
+
+
+def test_a_log_a_widget_bounds_under_a_slow_provider_opens_at_its_end(browser, serve):
+    """A widget whose provider is yet to be built draws its log at once, and a log bounded
+    at its end shows its newest entry in the first frame it is drawn in, rather than its
+    first entries until the provider is built and then a jump."""
+    module = """import {Component, Effect, Html, Layer, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, widgetProps, asReadingRegion} from '/runtime/effect-widget.js';
+const Log = Html.component({
+  name: 'SlowLog', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) => h.div.attr('id', 'log')
+  .style({'max-block-size': '120px', overflow: 'auto'})
+  .pipe(asReadingRegion({name: '', bound: 'end'}))
+  .children(Array.from({length: 60}, (_, n) => h.p.children(`Entry ${n}`)))});
+export default defineWidget('lf-slow-log',
+  Log.pipe(Component.provide(Layer.effectDiscard(Effect.promise(() => window.lfBuilt)))));"""
+    entry = {
+        "description": "A log under a provider that takes a while to build.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "empty",
+    }
+    # The provider is built once the first frame that draws the log has read how far
+    # the log stands from its end.
+    frames = """(() => {
+      let build;
+      window.lfBuilt = new Promise((resolve) => { build = resolve; });
+      const read = () => {
+        const log = document.getElementById('log');
+        if (!log || log.scrollHeight <= log.clientHeight)
+          return requestAnimationFrame(read);
+        window.lfFirstFrame = log.scrollHeight - log.scrollTop - log.clientHeight;
+        build();
+      };
+      requestAnimationFrame(read);
+    })()"""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("A slow log", '<lf-slow-log id="probe"></lf-slow-log>'),
+            layer_widgets={"lf-slow-log.js": module},
+            layer_registry={"lf-slow-log": entry},
+        ),
+        init_script=frames,
+    )
+    page.wait_for_function("() => window.lfFirstFrame !== undefined")
+    assert page.evaluate("window.lfFirstFrame") <= 2
+
+
+def test_a_bound_a_revision_gives_a_log_s_part_takes_its_box_from_the_log(
+    browser, serve
+):
+    """A log scrolls an inner box its widget marks `data-lf-bound-box`. A revision that
+    bounds the part holding that box hands the box to the part, and the log scrolls
+    itself again, so a reading key over the log's own words scrolls the log. The part
+    keeps the box's cues for what it holds above and below where it stands."""
+
+    def source(bound_part):
+        part = ' data-bound="start"' if bound_part else ""
+        return leaf_page(
+            "A log whose part takes a bound",
+            '<h1>Logs</h1><div id="outer" data-bound="end">'
+            + "<p>Outer entry</p>" * 30
+            + f'<div id="part"{part}><div id="listing">'
+            + "<p>Part entry</p>" * 30
+            + "</div></div></div>",
+            head="<style>#outer, #part { --lf-bound: 160px; }</style>",
+        )
+
+    page = open_page(browser, live_url(serve(source(False))))
+    page.evaluate(
+        "() => document.getElementById('listing').setAttribute('data-lf-bound-box', '')"
+    )
+    page.evaluate("async () => { window.regionsApi = await window.__lfCheckApi(); }")
+    body = """id => window.regionsApi.readingRegions()
+      .find(({host}) => host.id === id)?.body.id ?? null"""
+    page.wait_for_function(f"() => ({body})('outer') === 'listing'")
+    stamp_page(serve.page_dir, source(True), "bound the part")
+    wait_for_revision(page, 2)
+    page.wait_for_function(
+        f"() => ({body})('outer') === 'outer' && ({body})('part') === 'listing'"
+    )
+    page.wait_for_function(
+        """() => { const box = document.getElementById('listing');
+          const above = box.scrollTop > 2;
+          const below = box.scrollHeight - box.scrollTop - box.clientHeight > 2;
+          return (above || below)
+            && box.hasAttribute('data-lf-more-above') === above
+            && box.hasAttribute('data-lf-more-below') === below; }"""
+    )
 
 
 def test_monitoring_evidence_moves_without_stealing_position_or_the_summary(

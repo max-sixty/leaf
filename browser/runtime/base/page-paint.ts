@@ -4,10 +4,9 @@
 
 // Attributes the runtime may paint onto elements the page owns: the source each runtime
 // writer uses, and with the declared marks (`$marks`) the vocabulary `isPagePaint` reads,
-// which the replay signature and `page check --render` leave out of authored markup, so
-// a new kind of paint has one place to join. A mark missing here reads to the render
-// check as a page script's change to the author's element. The rest of data-lf-* is not
-// implicitly ours — a widget can carry real state there, and replay must see it.
+// which the replay signature leaves out of authored markup, so a new kind of paint has
+// one place to join. The rest of data-lf-* is not implicitly ours — a widget can carry
+// real state there, and replay must see it.
 // Attributes whose values belong entirely to runtime presentation. Source snapshots
 // remove these, while retaining authored classes and delivery/module declarations.
 export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
@@ -22,9 +21,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   dataVersion: "data-lf-data-version",
   source: "data-lf-source",
   sourceRevision: "data-lf-source-revision",
-  // A data widget that has reported a draw (records/projection/data.js, `projectMarked`), so
-  // its source stamps say which revision it shows (readings/anchor-resolution.js).
-  drawReported: "data-lf-draw-reported",
   userOverride: "data-lf-user-override",
   presented: "data-lf-presented",
   reported: "data-lf-reported",
@@ -132,8 +128,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
 // names (features/details-shelf.js), the keys that reach the element
 // (dom/keyboard/scopes.js), and the keyboard stop focus lends an arrival or a code
 // block or zoomable image claims (dom/focus.js). An author may write each of these too,
-// so unlike the paint above no reading removes them from authored markup; the render
-// check passes one over only on an element whose Source lacks it.
+// so unlike the paint above no reading removes them from authored markup.
 export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
   details: "aria-details",
   keyShortcuts: "aria-keyshortcuts",

@@ -18,7 +18,6 @@ import contextlib
 import functools
 import html as html_module
 import json
-import os
 import re
 import shutil
 import urllib.error
@@ -30,7 +29,6 @@ import pytest
 
 # The suite's own page primitives, so a navigation here waits on what every other
 # navigation waits on. tests/AGENTS.md, "Waits".
-from conftest import LENT_LINKED_DIRS
 from interact_support import (
     running_http_server,
     stored_file,
@@ -382,7 +380,7 @@ def test_published_examples_keep_the_site_theme_out_of_their_layer(site, monkeyp
         assert record is not None
         theme = (
             selected_layer(record, site / "examples" / source.stem)
-            .top_files["theme.css"]
+            .files["/theme.css"]
             .decode()
         )
         assert context_theme not in theme, source
@@ -492,21 +490,19 @@ def test_the_asset_site_is_the_live_immutable_half_of_each_page(site):
 
     # A captured page widget's import of a public runtime module is bound to the
     # page's release address, as every module it loads from the layer is.
-    notification_root = assets / "examples" / "notification-playground"
-    notification = manifest["pages"]["/examples/notification-playground"]
-    notification_revision = active_revision_directory(
-        site / "examples" / "notification-playground"
-    )
-    notification_widget = (
-        notification_root
-        / notification_revision
+    explorer_root = assets / "examples" / "data-explorer"
+    explorer = manifest["pages"]["/examples/data-explorer"]
+    explorer_revision = active_revision_directory(site / "examples" / "data-explorer")
+    explorer_widget = (
+        explorer_root
+        / explorer_revision
         / "page"
         / "widgets"
-        / "lf-notification-candidate.js"
+        / "lf-release-query-explorer.js"
     ).read_text()
     assert (
-        f'from "{notification["assets"]}/{notification_revision}/runtime/effect-widget.js"'
-        in notification_widget
+        f'from "{explorer["assets"]}/{explorer_revision}/runtime/effect-widget.js"'
+        in explorer_widget
     )
 
     # Public paths remain page-scoped, but repeated immutable payload bytes occupy one
@@ -770,7 +766,7 @@ def test_a_nested_page_keeps_one_draft_across_its_version_addresses(
     expect(page_comment(page)).to_have_js_property("value", "Kept across addresses")
 
 
-def test_the_published_notification_example_runs_its_authored_module(
+def test_published_examples_run_their_page_script_and_page_widget(
     served_example, browser
 ):
     _, url = served_example("notification-playground")
@@ -783,6 +779,12 @@ def test_the_published_notification_example_runs_its_authored_module(
 
     expect(page.locator(".notification-demo-card-banner")).to_have_count(4)
     expect(page.locator(".notification-demo-card-status-strip")).to_have_count(4)
+
+    _, url = served_example("data-explorer")
+    page = open_page(browser, url)
+    expect(page.locator(".query-row")).to_have_count(2)
+    page.get_by_role("button", name="Add filter").click()
+    expect(page.locator(".query-row")).to_have_count(3)
 
 
 def test_published_typed_media_loads_from_its_page(served_example, browser):
@@ -1245,31 +1247,6 @@ def test_every_product_route_is_a_live_leaf_page(site, hosted, browser):
         assert not failed, f"{name}: {failed[:3]}"
 
 
-@pytest.fixture(name="staged_site")
-def staged_site(site, tmp_path):
-    """The module's built site, copied for one test to break files in.
-
-    `build` links the vendored layer into every page it publishes rather than writing it
-    again. A plain `copytree` copies bytes and breaks every one of those links, so each
-    copy holds the layer again for every page. Sharing the layer the way `build` does,
-    and the way a lent page shares it, keeps the links. It saves disk rather than time,
-    since the cost can lie in the directory entry rather than the bytes, and everything
-    outside the layer is still copied, so a test rewrites the file it is here to break
-    without that write reaching the build the rest of the module reads.
-    """
-    staged = tmp_path / "staged"
-
-    def share_layer(source, target):
-        relative = Path(source).relative_to(site).parts
-        if LENT_LINKED_DIRS.isdisjoint(relative):
-            shutil.copy2(source, target)
-        else:
-            os.link(source, target)
-
-    shutil.copytree(site, staged, copy_function=share_layer)
-    return staged
-
-
 def test_the_public_catalog_is_a_visual_index_of_full_page_routes(
     site, hosted, browser
 ):
@@ -1466,7 +1443,7 @@ def test_an_example_paints_while_site_state_is_held(served_example, browser):
     expect(page.locator("#pr-exact-patch details").first).to_be_visible()
     wait_until_ready(page)
     expect(page.locator("#pr-reviewed-request .pr-brief")).to_have_attribute(
-        "data-lf-projection", "pr-reviewed-request"
+        "data-lf-projection", ""
     )
     presented_shell = {
         key: page.locator("body > main").bounding_box()[key] for key in mounted_shell

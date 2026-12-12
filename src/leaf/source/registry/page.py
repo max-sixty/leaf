@@ -16,18 +16,17 @@ from typing import NamedTuple
 from leaf.source.registry.contract import (
     MODULES,
     complete_declarations,
-    is_element_name,
     module_paths,
     registry_error,
     validate_modules,
 )
 from leaf.source.registry.layer import merge_layer_declarations, stamp_composition
 
+PAGE_WIDGETS = "page/widgets/lf-*.js"
+
 
 class PageRegistry(NamedTuple):
     registry: dict
-    declaration_sources: dict[str, str]
-    widget_sources: dict[str, str]
     # The page's own declarations, as composed over the layer.
     declarations: dict
 
@@ -50,11 +49,9 @@ def compose_page_registry(
 
     ``widget_paths`` contains available page-root-relative file names, including
     ``widgets/<tag>.js`` from the layer and ``page/widgets/<tag>.js`` from the
-    authored page. ``declaration_sources`` records ``layer`` or ``page`` for each
-    element and each ``$data.contracts.<name>`` declaration; ``widget_sources``
-    records the winning relative path for each element a module upgrades, the
-    vocabulary's ``contract.MODULES``. Inputs and their nested declarations remain
-    untouched.
+    authored page. The vocabulary's ``contract.MODULES`` records the winning
+    path for each element a module upgrades. Inputs and their nested declarations
+    remain untouched.
     """
     if "$layer" in page_declarations:
         raise registry_error("page-layer", source)
@@ -65,18 +62,6 @@ def compose_page_registry(
         registry, set(widget_paths), "page/widgets", "widgets"
     )
     complete_declarations(registry)
-    # A page's widget module is named for a tag the page or its layer declares. One
-    # under another name is loaded by nothing, and its widget would draw as plain
-    # markup with nothing else to say so.
-    unnamed = sorted(
-        path
-        for path in widget_paths
-        if path.startswith("page/widgets/")
-        and path.endswith(".js")
-        and path not in registry[MODULES].values()
-    )
-    if unnamed:
-        raise registry_error("unnamed-module", source, modules=unnamed)
     # Compared by input, since the stamps make a composition unequal to the
     # unstamped merge of the same inputs.
     fresh = (layer_registry, page_declarations) != validated
@@ -90,17 +75,4 @@ def compose_page_registry(
         validate_modules(registry, source)
     if fresh or page_declarations:
         stamp_composition(registry)
-    declaration_sources = {
-        f"$data.contracts.{name}": (
-            "page"
-            if name in page_declarations.get("$data", {}).get("contracts", {})
-            else "layer"
-        )
-        for name in registry.get("$data", {}).get("contracts", {})
-    }
-    for tag in registry:
-        if is_element_name(tag):
-            declaration_sources[tag] = "page" if tag in page_declarations else "layer"
-    return PageRegistry(
-        registry, declaration_sources, dict(registry[MODULES]), page_declarations
-    )
+    return PageRegistry(registry, page_declarations)

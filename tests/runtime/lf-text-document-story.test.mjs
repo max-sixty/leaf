@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Contribute, Navigate } from "/runtime/effect-widget.js";
+import { Contribute, MarkHost, Navigate } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ReadingsMount,
@@ -23,8 +23,11 @@ const config = {
   name: "config.toml",
   text: "a = 1\nb = 2\nc = 3\nd = 4\n",
 };
+// Each file as the reading Leaf hands the view, which it compares as itself.
+const readmeReading = Object.freeze({ value: readme, origin: null });
+const configReading = Object.freeze({ value: config, origin: null });
 const props = {
-  value: readme,
+  value: readmeReading,
   id: "readme-view",
   attrs: {
     for: "editor",
@@ -36,6 +39,7 @@ const props = {
 const rest = {
   drawn: undefined,
   settled: undefined,
+  failed: null,
   all: false,
   overflows: false,
   previewBlock: null,
@@ -108,13 +112,13 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     const s = yield* Scene.make(TextDocument, props);
     s.expectMount(SyncPreviewTabs);
     s.expectMount(Contribute);
-    // Each tab's panel and the listing scroll.
-    for (const box of [
-      Locator.attr("aria-label", "Preview"),
-      Locator.attr("aria-label", "Source"),
-      Locator.className("lf-text-document-listing"),
-    ])
-      s.expectMount(box, ReadingRegion({ name: "" }));
+    // Each tab's panel scrolls within the document's bound, and the listing scrolls.
+    for (const tab of ["Preview", "Source"])
+      s.expectMount(
+        Locator.attr("aria-label", tab),
+        ReadingRegion({ name: "", bound: "start" }),
+      );
+    s.expectMount(Locator.tag("pre"), ReadingRegion({ name: "" }));
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
       s
         .expect(Locator.tag("figcaption"))
@@ -125,16 +129,30 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.tag("button"))
         .toHaveText(`Show all ${count} lines`);
-    s.expectMount(readings(readme, undefined));
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readme }));
-    s.expectMount(readings(readme, readme));
-    named(readme, "4");
+    s.expectMount(readings(readmeReading, undefined));
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: readmeReading }));
+    s.expectMount(readings(readmeReading, readmeReading));
+    named(readme, "3");
     // The editor opens another file: the readings start drawing it, and until its rows
     // stand, what the view says is of the file on screen.
-    s.props({ ...props, value: config });
-    s.expectMount(readings(config, readme));
-    named(readme, "4");
-    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: config }));
-    s.expectMount(readings(config, config));
-    named(config, "5");
+    s.props({ ...props, value: configReading });
+    s.expectMount(readings(configReading, readmeReading));
+    named(readme, "3");
+    s.mounted(ReadingsMount, TextDocumentMessage.Drew({ value: configReading }));
+    s.expectMount(readings(configReading, configReading));
+    named(config, "4");
+    // A drawing that fails shows why, unless its file has given way to another.
+    const failures = () =>
+      Scene.children(s.view, MarkHost).map(({ props }) => props.failure);
+    const reason = new Error("a row broke");
+    s.mounted(
+      ReadingsMount,
+      TextDocumentMessage.Failed({ value: readmeReading, reason }),
+    );
+    assert.deepEqual(failures(), []);
+    s.mounted(
+      ReadingsMount,
+      TextDocumentMessage.Failed({ value: configReading, reason }),
+    );
+    assert.deepEqual(failures(), [{ reason, source: config.text }]);
   }).pipe(Effect.scoped, Effect.runSync));

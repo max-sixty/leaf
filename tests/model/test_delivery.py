@@ -5,7 +5,6 @@ that keeps its envelope small, and its id."""
 import json
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     COMMAND_SUBJECTS,
     PAGE,
@@ -20,6 +19,7 @@ from interact_support import (
     delivered,
     freeze_events,
     last_deliverable_seq,
+    leaf,
     let_a_pick_settle_a_thread,
     owed_answers,
     page_state,
@@ -36,7 +36,6 @@ from interact_support import (
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import schema as schema_model
-from leaf.commands import cli as cli_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -222,18 +221,15 @@ def test_the_users_resolve_is_delivered_only_where_it_changes_what_is_owed(page_
     assert write("unresolve", parent=question["id"])["attention"]
     # A task begun after the answer is separate work, with no pending response, and
     # it stands through the user closing and reopening the thread.
-    opened = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            question["id"],
-            "--text",
-            "Checking the change.",
-            "--todo",
-            "Check the change",
-        ],
+    opened = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        question["id"],
+        "--text",
+        "Checking the change.",
+        "--todo",
+        "Check the change",
     )
     assert opened.exit_code == 0, opened.output
     assert owed_answers(page_dir) == []
@@ -279,12 +275,9 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
     receive_through(page_dir, completed["seq"])
     # The agent takes the answered pick on as a task on its widget.
     assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            ["task", "create", str(page_dir), "choice", "--title", "Build the choice"],
-        )
-        .exit_code
+        leaf(
+            "task", "create", page_dir, "choice", "--title", "Build the choice"
+        ).exit_code
         == 0
     )
     undone = append_command(
@@ -312,12 +305,7 @@ def test_delivery_distinguishes_composing_an_obligation_from_changing_input_in_h
     )["attention"]
     quiet = action("draft", "edit", {"value": "Red room."}, answered=True)
     assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            ["task", "create", str(page_dir), "draft", "--title", "Edit the draft"],
-        )
-        .exit_code
+        leaf("task", "create", page_dir, "draft", "--title", "Edit the draft").exit_code
         == 0
     )
     assert action("draft", "edit", {"value": "Orange room."}, answered=True)[
@@ -502,20 +490,10 @@ def test_first_delivery_carries_thread_title_without_repeating_messages(page_dir
             "text": "Which space will be easier for everyone to find?",
         },
     )
-    named = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "edit",
-            str(page_dir),
-            root["id"],
-            "--title",
-            "Workshop venue",
-        ],
-    )
+    named = leaf("thread", "edit", page_dir, root["id"], "--title", "Workshop venue")
     assert named.exit_code == 0, named.output
     claim_page(page_dir)
-    waited = CliRunner().invoke(cli_model.cli, ["wait", str(page_dir)])
+    waited = leaf("wait", page_dir)
     assert waited.exit_code == 0, waited.output
     _, header, shown = woken(waited.output)
     assert [event["id"] for event in shown] == [root["id"]]
@@ -888,7 +866,7 @@ def test_a_delivered_gesture_says_what_the_user_chose_on_their_version(
     [chosen] = freeze_events(page_dir, [chose])["batches"][0]["events"]
     assert chosen["names"] == {"flag-first": "Flag first"}
     # A session that missed the delivery reads the same facts on the choice in force.
-    read = CliRunner().invoke(cli_model.cli, ["page", "state", str(page_dir)])
+    read = leaf("page", "state", page_dir)
     assert read.exit_code == 0, read.output
     [in_force] = [
         entry
@@ -1481,9 +1459,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     # A session that never got those deliveries reads the same work on each message
     # of the thread, an edited message reading what stood at its latest edit.
     def read(thread):
-        result = CliRunner().invoke(
-            cli_model.cli, ["page", "state", str(page_dir), thread]
-        )
+        result = leaf("page", "state", page_dir, thread)
         assert result.exit_code == 0, result.output
         return {
             message["message"]: message.get("unsent")
@@ -1631,9 +1607,7 @@ def test_section_thread_carries_about_excerpt_and_viewing_names(page_dir):
     assert reply_batch["threads"][0]["about"] == sec_about
 
     # `leaf page state <page> <thread>` exposes the exact same thread `about`.
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), section_comment["id"]]
-    )
+    result = leaf("page", "state", page_dir, section_comment["id"])
     assert result.exit_code == 0, result.output
     assert json.loads(result.output)["thread"]["about"] == sec_about
 
@@ -1848,28 +1822,15 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     from leaf.serving import user_views
 
     publish(page_dir)
-    runner = CliRunner()
 
     # Open and finished to-dos.
     open_todo = json.loads(
-        runner.invoke(
-            cli_model.cli,
-            ["task", "create", str(page_dir), "page", "--title", "Keep open"],
-        ).output
+        leaf("task", "create", page_dir, "page", "--title", "Keep open").output
     )
     done_todo = json.loads(
-        runner.invoke(
-            cli_model.cli,
-            ["task", "create", str(page_dir), "page", "--title", "Finish this"],
-        ).output
+        leaf("task", "create", page_dir, "page", "--title", "Finish this").output
     )
-    assert (
-        runner.invoke(
-            cli_model.cli,
-            ["task", "status", str(page_dir), done_todo["id"], "done"],
-        ).exit_code
-        == 0
-    )
+    assert leaf("task", "status", page_dir, done_todo["id"], "done").exit_code == 0
 
     # Open thread, user-resolved thread that still owes an answer, and settled
     # resolved thread.
@@ -1986,8 +1947,6 @@ def test_page_state_omits_settled_history_and_stale_views_by_default(
     assert len(full["user_views"]["sessions"]) == 3
 
     # `--all` with a thread or widget target is refused.
-    refused = runner.invoke(
-        cli_model.cli, ["page", "state", str(page_dir), open_thread["id"], "--all"]
-    )
+    refused = leaf("page", "state", page_dir, open_thread["id"], "--all")
     assert refused.exit_code != 0
     assert "--all" in refused.output

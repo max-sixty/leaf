@@ -10,7 +10,13 @@
 
        if (scrollMoves(box, at)) box.scrollTo({ ...at, behavior: "instant" });
 
-   Leaf's own writer asks it too (dom/arrivals.js, `setScroll`). */
+   Leaf's own writer asks it too (dom/arrivals.js, `setScroll`).
+
+   What the user, rather than a script, can scroll is read here too: an axis whose
+   computed overflow is `auto` or `scroll` (`userScrollport`), which edge marks
+   (dom/reach.js, `paintSlot`) and the render checks read, and a box holding more than it
+   shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
+   (`userScrollsDown`), which the reading keys and the wheel move. */
 // The positions a box's scroll takes on each axis, as the browser clamps a write: from
 // zero to the side where the box's content flows from, the negative one where that is
 // the bottom or right edge (`scrollsBack`). Off zero, where the box stands says which;
@@ -91,3 +97,18 @@ export const scrollMoves = (
     along(top, box.scrollTop, range.top) || along(left, box.scrollLeft, range.left)
   );
 };
+
+// Whether the user can scroll along an axis whose computed overflow is `overflow`:
+// `auto` and `scroll`, not `hidden`, which only a script or a landing scrolls.
+export const userScrollport = (overflow: string) => /^(auto|scroll)$/.test(overflow);
+// Whether the user can scroll `box` down: it holds more than it shows there.
+export const userScrollsDown = (box: Element, { overflowY } = getComputedStyle(box)) =>
+  userScrollport(overflowY) && box.scrollHeight > box.clientHeight;
+// Whether the user can scroll `box` along either axis.
+export function userScrolls(box: Element) {
+  const style = getComputedStyle(box);
+  return (
+    (userScrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
+    userScrollsDown(box, style)
+  );
+}

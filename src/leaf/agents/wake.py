@@ -1,11 +1,20 @@
-"""Canonical wake and interrupt-recovery policy for unwatched sessions.
+"""What wakes a session for a page, and what the wake says.
 
-Owns every nudge sent when no live wait lease covers a session's turn ending,
-and shares the claim's `wake` state machine (`wake_due`, `mark_nudged`,
-`mark_failed`, `wake_retry_at`) with between-turn watches (`note_woken`) so
-admission and watches never double-wake one turn incarnation, and failed
-asynchronous wakes back off exponentially to a terminal `failed` state rather
-than looping on every server tick.
+A session is woken for new input, or for what its closed turn left owed (`left_owed`).
+The second is a reminder, which nothing but the agent settles, so the watch that gives
+one records it on the page as it does (`record_reminder`): left to the turn the wake
+opened, it would come again after each turn that recorded none. The words a wake
+carries name what it is for (`input_line`, `left_line`), so the agent can act on it
+whatever its prompt hook reads a moment later. A nudge's sending can fail after the
+fact, so there the prompt hook that names the item records it
+(`hook_transport.pick_up_acknowledged`).
+
+Between turns a watch wakes the session (`session.watch_between_turns`). This module
+owns every nudge sent when no live wait lease covers the turn's ending, and shares the
+claim's `wake` state machine (`wake_due`, `mark_nudged`, `mark_failed`,
+`wake_retry_at`) with the watches (`note_woken`), so admission and watches never
+double-wake one turn incarnation, and failed asynchronous wakes back off exponentially
+to a terminal `failed` state rather than looping on every server tick.
 """
 
 from __future__ import annotations
@@ -13,19 +22,30 @@ from __future__ import annotations
 import contextlib
 import time
 from pathlib import Path
+from typing import NamedTuple
 
-from leaf.agents.delivery import deliverable, quoted_input, reminded, wake_inputs
+from leaf.agents.delivery import (
+    deliverable,
+    quoted_input,
+    record_pickup,
+    reminded,
+    wake_inputs,
+)
 from leaf.agents.presence import claimant_reading, read_work, turn_ending
 from leaf.base.detached import retry_delay
 from leaf.base.harness import claim_harness
+from leaf.base.harnesses.base import NUDGE_OPENING
 from leaf.base.leases import wait_is_live
 from leaf.base.refusals import PageUnreadable, reading_page
 from leaf.base.service import claim_is_active, claim_records, page_claim
-from leaf.base.sessions import turn_closed
+from leaf.base.sessions import end_run, turn_closed
 from leaf.log.interaction_log import note as record_observation
 from leaf.records.activity import (
     due_todos,
+    item_ids,
     nudge_due,
+    todo_choices,
+    unanswered,
 )
 from leaf.records.activity import (
     left_owed as owed_updates,
@@ -119,47 +139,89 @@ def wake_retry_at(claim: dict | None) -> float | None:
     return backoff["retry_at"] if backoff is not None else None
 
 
-def left_owed_page(page: PageTransaction, work=None) -> tuple[list[dict], list[dict]]:
-    """The updates and active to-dos the claimant's closed turn left owed and no
-    prompt has named since their newest progress (`activity.left_owed`,
-    `activity.due_todos`, `delivery.reminded`).
+class Left(NamedTuple):
+    """What a closed turn left owed on a page and the agent has not been reminded of
+    since it last moved: the updates no start holds (`activity.left_owed`) and the
+    active to-dos nothing has in hand (`activity.due_todos`)."""
 
-    Returned as `(update_events, todo_events)` in log order. Both between-turn
-    watches (`session.watch_between_turns`) and unwatched turn-close wakes
-    (`wake_pending_page`) read this one decision.
+    updates: list[dict]
+    todos: list[dict]
 
-    None on a page whose log this Leaf may not write
-    (`event_contracts.write_refusal`): a reminder wakes a turn only where its prompt
-    can record naming the items (`hook_transport.pick_up_acknowledged`), or each
-    turn it woke would wake the next."""
-    if not turn_closed(page.active_claim) or write_refusal(page.page_dir):
-        return [], []
+
+def left_owed(page: PageTransaction, work=None) -> Left | None:
+    """What the claimant's closed turn left owed that a wake reminds it of, or None
+    where there is nothing. Both between-turn watches (`session.watch_between_turns`)
+    and unwatched turn-close wakes (`wake_pending_page`) read this one decision.
+
+    Each item is named once since it last moved (`delivery.reminded`), so an agent
+    that leaves it is reminded once rather than after every turn. None on a page whose
+    log this Leaf may not write (`event_contracts.write_refusal`), where nothing can
+    record the reminder."""
+    claim = page.active_claim
+    if not turn_closed(claim) or write_refusal(page.page_dir):
+        return None
     work = work or read_work(page.page_dir, page.events)
     state = work.activity_state()
+    # Work the close said runs on carried the turn's starts past it, so one that has
+    # lapsed since is news. Any other start of the turn's lapsed with it.
+    ended = claim["turn"] if claim["working_since"] is None else None
 
-    def is_reminded(item_id: str, since_seq: int) -> bool:
-        return reminded(page.events, item_id, since_seq=since_seq)
+    def fresh(item: dict) -> bool:
+        return not reminded(page.events, item_ids(item), claim["id"], ended=ended)
 
-    by_id = {event["id"]: event for event in page.events}
-    updates = [
-        by_id[obligation["input"]]
-        for obligation in owed_updates(state, is_reminded)
-        if obligation["input"] in by_id
-    ]
-    todos = [
-        by_id[todo["id"]]
-        for todo in due_todos(state, is_reminded)
-        if todo["id"] in by_id
-    ]
-    return updates, todos
+    left = Left(
+        [item for item in owed_updates(state) if fresh(item)],
+        [item for item in due_todos(state) if fresh(item)],
+    )
+    return left if any(left) else None
+
+
+def record_reminder(page: PageTransaction, left: Left) -> None:
+    """Record that the session was reminded of what `left` names, as the wake that
+    names it is given (`delivery.reminded`)."""
+    named = {item["input"] for item in left.updates} | {
+        item["id"] for item in left.todos
+    }
+    record_pickup(
+        page, [event for event in page.events if event["id"] in named], reminder=True
+    )
+
+
+def left_line(page: PageTransaction, left: Left) -> str:
+    """What a wake says of what the session's turn left owed: each update with what
+    answers it and the user's words, and each to-do with what the agent can do with
+    it."""
+    said = []
+    if left.updates:
+        inputs = {item["input"] for item in left.updates}
+        said.append(
+            f"your turn left {unanswered(left.updates, page.page_dir)}, and Leaf sees no "
+            f"work of yours going on for {'it' if len(inputs) == 1 else 'them'}."
+        )
+        said.append(
+            quoted_input(
+                page.page_dir,
+                page.events,
+                [event for event in page.events if event["id"] in inputs],
+            )
+        )
+    if left.todos:
+        said.append(f"{todo_choices(left.todos, page.page_dir)}.")
+    return f"{page.page_dir}: {' '.join(filter(None, said))}"
+
+
+def input_line(page: PageTransaction, inputs: list[dict]) -> str:
+    """What a wake says of new input, whose delivery the prompt hook of the turn it
+    opens carries: what the user said or chose in it (`delivery.quoted_input`)."""
+    quoted = quoted_input(page.page_dir, page.events, inputs)
+    return f"{page.page_dir} has new input, which arrives with this message. {quoted}".rstrip()
 
 
 def _unwatched_input(page: PageTransaction) -> str:
-    """What the user said or chose in the input a nudge carries, quoted lazily
-    only when the claimant's harness has a message to put it in."""
+    """The input a nudge carries to the claimant, read only when its harness has a
+    message to put it in."""
     work = read_work(page.page_dir, page.events)
-    inputs = wake_inputs(deliverable(page, work), work)
-    return quoted_input(page.page_dir, page.events, inputs)
+    return input_line(page, wake_inputs(deliverable(page, work), work))
 
 
 def _record_wake_failure(
@@ -200,10 +262,10 @@ def _sibling_nudged(session_id: str, page_dir: Path, ending: str) -> bool:
     return False
 
 
-def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
-    """Message the claimant of `page` when nothing else will carry its input, at
-    most once per ending of its turn across the session's pages (with bounded
-    backoff on async failure), and return whether a nudge was sent.
+def wake_page(page: PageTransaction, left: Left | None = None) -> bool:
+    """Message the claimant of `page` when nothing else will carry its input, or what
+    its turn `left` owed, at most once per ending of its turn across the session's
+    pages (with bounded backoff on async failure), and return whether a nudge was sent.
 
     Nothing carries it when no wait lease is held and the activity fold reads a
     nudge as due (`activity.nudge_due`): the claimant takes no input because its
@@ -212,9 +274,7 @@ def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
     sibling claims), so a user acting across pages queues one turn rather than
     several, while a turn interrupted again after a new prompt is messaged again.
 
-    Quotes the pending input lazily only when the claimant's harness accepts a
-    nudge, so a nudge for owed work goes out with no new page input. Runs under the
-    page's lock so `update_wake` is exact."""
+    Runs under the page's lock so `update_wake` is exact."""
     claim, page_dir = page.active_claim, page.page_dir
     if not claim:
         return False
@@ -241,9 +301,10 @@ def wake_page(page: PageTransaction, *, kind: str = "input") -> bool:
         return False
     harness_name = harness.name
     if not harness.nudge(
-        page_dir,
-        lambda: _unwatched_input(page),
-        kind=kind,
+        lambda: (
+            NUDGE_OPENING + (left_line(page, left) if left else _unwatched_input(page))
+        ),
+        title="Leaf: reminder" if left else "Leaf: new input",
         on_failure=lambda code, detail: _record_wake_failure(
             page_dir, mark, harness_name, code, detail
         ),
@@ -285,12 +346,9 @@ def wake_pending_page(page_dir: Path, *, only_interrupted: bool = False) -> bool
                 return settle_backoff()
         work = read_work(page_dir, page.events)
         if wake_inputs(deliverable(page, work), work):
-            return wake_page(page, kind="input")
-        updates, todos = left_owed_page(page, work)
-        if updates:
-            return wake_page(page, kind="owed")
-        if todos:
-            return wake_page(page, kind="due")
+            return wake_page(page)
+        if left := left_owed(page, work):
+            return wake_page(page, left)
         return settle_backoff()
 
 
@@ -309,13 +367,19 @@ def wake_interrupted(page_dir: Path, live: dict) -> None:
     harness publishes no `live_turn` (`server_rows.RowPublisher.refresh`).
 
     No hook runs on an interrupt, so the page's server calls this whenever its
-    live presence facts move or a backoff retry deadline arrives."""
+    live presence facts move or a backoff retry deadline arrives. Nor does one run as
+    the last background work of a session ends with no turn to report it, so a record
+    that proves nothing runs ends the session's run of work here (`sessions.end_run`),
+    before the turn a wake opens could carry it on."""
     if live["listening"]:
         return
-    if (live["live_turn"] or {}).get("state") == "idle":
+    claim, turn = page_claim(page_dir), live["live_turn"] or {}
+    if turn.get("state") == "idle":
+        if claim and turn.get("command") is False:
+            end_run(claim["id"])
         wake_pending_page(page_dir, only_interrupted=True)
         return
-    retry_at = wake_retry_at(page_claim(page_dir))
+    retry_at = wake_retry_at(claim)
     if retry_at is not None and time.time() >= retry_at:
         wake_pending_page(page_dir, only_interrupted=True)
 

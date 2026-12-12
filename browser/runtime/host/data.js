@@ -19,7 +19,6 @@ import { AsyncResult, Atom, Effect, Equal, Schema } from "/vendor/effect-ui.js";
 import { immutable } from "../base/snapshot.js";
 import { createStateAtom,               } from "../base/state-atom.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { settledAway } from "../readings/passages.js";
 import { runtime } from "../state/context.js";
 import {
   inputBinding,
@@ -38,8 +37,14 @@ import { readWidgetOutput } from "../state/widget-output.js";
 
 // The regions that hold the data version until they have drawn a delivery, one entry
 // for each registration, so one that retires as another of the same region joins
-// leaves the other standing.
-const joined = new Set                   ();
+// leaves the other standing. A delivery waits on the regions standing at each step of its
+// wait, so it takes in work that begins as the delivery is drawn.
+const joined = new Set                             ();
+const joinedRegions = {
+  *[Symbol.iterator]() {
+    for (const { region } of joined) yield region;
+  },
+};
 // Single writer-owned atom for the last delivered data; every reading and
 // `deliveredDataRead` derive from it through `get`.
 const deliveredData = createStateAtom                     (runtime.data);
@@ -51,10 +56,11 @@ export function acceptData(
   return applicationState.acceptData(candidate, taken);
 }
 
-export function joinDataDelivery(...regions          ) {
-  joined.add(regions);
+export function joinDataDelivery(region        ) {
+  const registration = { region };
+  joined.add(registration);
   return () => {
-    joined.delete(regions);
+    joined.delete(registration);
   };
 }
 
@@ -63,7 +69,7 @@ export async function notifyDataSubscribers() {
   const version = snapshot.version;
   deliveredData.set(snapshot);
   await whenApplicationRegionsPresented(
-    [...joined].flat(),
+    joinedRegions,
     () => runtime.data.version === version,
   );
   if (version !== null && runtime.data.version === version)
@@ -111,14 +117,10 @@ export function awaitsDataAttrs(
 
 
 
-/** Which value an input's value came from: the revision of its source, or the widgets
- *  whose output it is. Its binding (`inputBinding`) says the rest. */
-
-
-
-
-/** What an input reads: the value, `null` where there is none, and where it came from,
- *  `null` where no source or output supplied it. */
+/** What an input reads, and what a widget receives under the input's property: the
+ *  value, `null` where there is none, and where it came from (`DataOrigin`), `null`
+ *  where no source or output supplied it. One reading is one object, so a widget can
+ *  compare readings as themselves. */
 
 
 
@@ -126,7 +128,11 @@ export function awaitsDataAttrs(
 
 
 
-const NO_READING               = immutable({ value: null, snapshot: null });
+/** The reading of an input no source or output supplies. */
+export const NO_READING               = immutable({ value: null, origin: null });
+
+// The place a binding names, as an origin carries it.
+const at = (path          ) => (path.length > 0 ? { path } : {});
 
 const valueAt = (value         , path          ) => {
   let at = value;
@@ -141,7 +147,7 @@ const valueAt = (value         , path          ) => {
 // and a reading from a source equals none from a source that holds no value.
 const sameReading = (a               , b               ) => {
   if (!AsyncResult.isSuccess(a) || !AsyncResult.isSuccess(b)) return Equal.equals(a, b);
-  const [was, now] = [a.value.snapshot, b.value.snapshot];
+  const [was, now] = [a.value.origin, b.value.origin];
   return (
     a.waiting === b.waiting &&
     (was === null || now === null
@@ -177,7 +183,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
     return Effect.succeed(
       immutable({
         value: valueAt(reading.value, path),
-        snapshot: { revision: reading.revision },
+        origin: { source, contract, revision: reading.revision, ...at(path) },
       }),
     );
   }).pipe(Atom.withEquality(sameReading)),
@@ -190,7 +196,7 @@ const readingAtom = Atom.family(({ source, contract, path }            ) =>
 
 
 // The output of `contract` a producer widget publishes, read from `Output(scopedId)`
-// atoms (message-first, page-second), skipping settled producers. Its consumers in one
+// atoms (message-first, page-second). Its consumers in one
 // scope share one frozen copy of each value the producer publishes, which keeps the
 // producer's own value out of their hands.
 const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
@@ -203,10 +209,7 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
     const name = Object.keys(outputs).find(
       (key) => outputs[key]?.contract === contract,
     );
-    const value =
-      !published || !name || (published.host && settledAway(get, published.host))
-        ? null
-        : published.outputs[name];
+    const value = published && name ? published.outputs[name] : null;
     if (value === null || value === undefined) {
       // A value withdrawn and published again is copied again, changed or not.
       read = undefined;
@@ -228,7 +231,7 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
         );
       }
       read = value;
-      copied = immutable({ value: copy, snapshot: { derived: [{ widget }] } });
+      copied = immutable({ value: copy, origin: { derived: [{ widget }] } });
     }
     return Effect.succeed(copied);
   }).pipe(Atom.withEquality(Equal.equals));
@@ -238,9 +241,9 @@ const outputAtom = Atom.family(({ scope, widget, contract }           ) => {
 const outputPlaceAtom = Atom.family(
   ({ path, ...output }                                         ) =>
     Atom.map(outputAtom(output), (result) =>
-      AsyncResult.map(result, ({ value, snapshot }) => ({
+      AsyncResult.map(result, ({ value, origin }) => ({
         value: valueAt(value, path),
-        snapshot,
+        origin: origin && { ...origin, ...at(path) },
       })),
     ).pipe(Atom.withEquality(Equal.equals)),
 );

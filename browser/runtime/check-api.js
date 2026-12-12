@@ -3,11 +3,8 @@
    at their source owner in Node; optional physical geometry lives in the overlay's
    check-api.js so core checks never load that renderer. */
 export { startNearWork } from "./readings/presentation.js";
-export { declarationFor, registry, upgrades } from "./state/registry.js";
+export { declarationFor, registry } from "./state/registry.js";
 export { observePublishedOutputs } from "./state/widget-output.js";
-export { readPageSource } from "./state/page-source.js";
-export { isPagePaint } from "./readings/declared-marks.js";
-export { RUNTIME_PROJECTED_ATTRIBUTE } from "./base/page-paint.js";
 export { validationWidgetStates } from "./validation.js";
 export { drawsAbsentParts, visualPartProblems } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
@@ -42,7 +39,6 @@ export {
   shownRect,
   visibleBand,
   landingBand,
-  userScrollport,
   seenRect,
   growthAfterIsSeen,
   stuckBox,
@@ -174,13 +170,12 @@ export {
   readSampleVisibility,
 } from "./base/frame-visibility.js";
 export { createDocumentPass } from "./base/presentation.js";
-export { reachScrollers } from "./dom/reach.js";
 export { releaseReachStop } from "./dom/focus.js";
 export { reveal, dragHeld } from "./dom/widget-elements.js";
 export { replyIsEditing } from "./records/thread/replies.js";
 export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
-export { replaySeat } from "./host/widget-seat.js";
+export { replayWidgets } from "./host/widget-seat.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
 export {
@@ -199,12 +194,7 @@ export { leavesOffered } from "./host/live-leaves.js";
 // The mounted application's Effect services, with every option they take: the render
 // gate opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export {
-  CommandDispatch,
-  PageNavigation,
-  ThreadActions,
-  WidgetProjection,
-} from "./host/app-services.js";
+export { CommandDispatch, PageNavigation, ThreadActions } from "./host/app-services.js";
 export { getService, provideDocumentLayer } from "./base/document-context.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { CommandDispatch } from "./host/app-services.js";

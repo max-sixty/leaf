@@ -4,51 +4,8 @@
    and `setChildLists` puts the page's selection back with `holdSelection`. dom-move.js
    is the runtime's, and a library module imports only the modules beside it, so this
    module stays in the runtime (browser/runtime/AGENTS.md, "The library of shared web code"). */
-import { diffArrays } from "/vendor/jsdiff.esm.js";
+import { elementKind, matchSiblings,              } from "../lib/sibling-match.js";
 import { holdSelection, move } from "./dom-move.js";
-
-/** Source/live correspondence retains the native kind established by capture and matching. */
-class SourcePairs extends WeakMap             {
-  constructor() {
-    super();
-  }
-
-
-
-  get(source      ) {
-    return super.get(source);
-  }
-
-
-
-  set(source      , live      ) {
-    return super.set(source, live);
-  }
-
-
-
-
-  require(source      ) {
-    const live = this.get(source);
-    if (!live) throw new Error("The authored source has no paired native node");
-    return live;
-  }
-
-  /** Pair native nodes at the source-capture boundary. */
-  pair(source      , live      ) {
-    if (source instanceof Element && live instanceof Element)
-      return this.set(source, live);
-    if (
-      source instanceof CharacterData &&
-      live instanceof CharacterData &&
-      source.nodeType === live.nodeType
-    )
-      return this.set(source, live);
-    throw new Error(
-      "An authored source and its live node must have the same native kind",
-    );
-  }
-}
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.
 export function setChildren(parent                   , nodes                ) {
@@ -115,29 +72,23 @@ export function orderChildren(parent                   , nodes                ) 
 
 // Replace a renderer-owned subtree with `nodes`, keeping every node the new subtree
 // leaves alone and rewriting a changed text node's differing run in place (`writeText`),
-// matched as `matchNodes` matches siblings. The caller owns every descendant's
-// attributes and contents; controls with independent state belong outside it. A caller
-// that drew its subtree whole before, as setting `innerHTML` does, passes `bounded`: a
-// list whose diff would cost more than `BOUNDED_DIFF_WORK` is then replaced, so an edit
-// rewriting every paragraph costs the list's length rather than its square.
-export function setRenderedChildren(
-  parent                   ,
-  nodes                ,
-  { bounded = false }                        = {},
-) {
+// matched as a page revision's siblings are (lib/sibling-match.ts, `matchSiblings`). The
+// caller owns every descendant's attributes and contents; controls with independent
+// state belong outside it.
+export function setRenderedChildren(parent                   , nodes                ) {
   const after = document.createDocumentFragment();
   after.append(...nodes);
-  reconcile(parent, after, bounded ? BOUNDED_DIFF_WORK : Infinity);
+  reconcile(parent, after);
 }
 
 // Makes `live`'s children the nodes `after` holds, keeping each live node a node of
 // `after` matches and writing what differs into it. A stylesheet's parsed rules belong
 // to CSSOM, so a changed one is replaced rather than written.
-function reconcile(live                   , after      , work        ) {
+function reconcile(live                   , after      ) {
   const held = [...live.childNodes];
   const wanted = [...after.childNodes];
-  const matches = matchNodes(held, wanted, work);
-  const kept = new Set(wanted.map((node) => matches.get(node)));
+  const matches = matchSiblings(held.map(sibling), wanted.map(sibling));
+  const kept = new Set(matches.values());
   for (const node of held) if (!kept.has(node)) live.removeChild(node);
   const placed         = [];
   for (const node of wanted) {
@@ -155,7 +106,7 @@ function reconcile(live                   , after      , work        ) {
       placed.push(node);
     } else if (match instanceof Element && node instanceof Element) {
       patchAttributes(match, node);
-      reconcile(tree(match), tree(node), work);
+      reconcile(tree(match), tree(node));
       placed.push(match);
     }
   }
@@ -306,133 +257,18 @@ function writeText(node               , next        ) {
   );
 }
 
-/** Each node of `wanted` paired with the node of `held` it stands for (`wanted` to
- *  `held`): an element by its id first, since an id is a name the author gave; then the
- *  siblings that did not change at all, pinned by an exact signature (`signature`), so a
- *  list of paragraphs stays still when one is inserted among them; then, in each gap
- *  between those pins, by kind alone (`pairInGap`), which pairs a paragraph with its own
- *  rewrite. `work` bounds what one sibling diff may cost (`editBudget`). */
-function matchNodes(held                 , wanted                 , work        ) {
-  const matches = new SourcePairs();
-  const matched = new Set      ();
-  const byId = new Map                 ();
-  for (const node of held)
-    if (node instanceof Element && node.id && !byId.has(node.id))
-      byId.set(node.id, node);
-  for (const node of wanted) {
-    if (!(node instanceof Element) || !node.id) continue;
-    const match = byId.get(node.id);
-    if (!match || match.localName !== node.localName || matched.has(match)) continue;
-    matches.set(node, match);
-    matched.add(match);
-  }
-  alignRest(
-    held.filter((node) => !matched.has(node)),
-    wanted.filter((node) => !matches.has(node)),
-    matches,
-    work,
-  );
-  return matches;
-}
-
-// A sibling diff costs the lists' length times the edits between them: an edit that
-// rewrote every paragraph cost the square of the list's length.
-const BOUNDED_DIFF_WORK = 2 ** 18;
-const editBudget = (
-  held                    ,
-  wanted                    ,
-  work        ,
-) => Math.max(1, Math.floor(work / (held.length + wanted.length + 1)));
-
-/** jsdiff's unchanged runs pair these two source positions. */
-function diffNode(nodes                 , index        ) {
-  const node = nodes[index];
-  if (!node) throw new Error("A child diff named a source position outside its input");
-  return node;
-}
-
 const COLLAPSE = /\s+/g;
 
-// Exact enough that two of them being equal means the revision left this sibling alone,
-// and loose enough that reindenting the source does not unpin the whole list. Both sides
-// are authored markup, so every word under the node is the author's to compare.
-const signature = (node      ) => {
-  if (node instanceof CharacterData) return `${node.nodeType}:${node.data}`;
+// A node and what says another is the same one: its `id`, or else its words, which a
+// reindented source leaves equal, with where a link leads.
+const sibling = (node      )                => {
+  if (node instanceof CharacterData)
+    return { node, key: `${node.nodeType}:${node.data}`, kind: `#${node.nodeType}` };
   if (!(node instanceof Element))
     throw new Error("Authored child nodes must be elements or character data");
-  const words = tree(node).textContent;
-  return `1:${node.localName}#${node.id}:${words.replace(COLLAPSE, " ").trim()}`;
+  const kind = elementKind(node.localName, (name) => node.getAttribute(name));
+  if (node.id) return { node, key: `${node.localName}#${node.id}`, kind };
+  const words = tree(node).textContent.replace(COLLAPSE, " ").trim();
+  const href = node.getAttribute("href") ?? "";
+  return { node, key: `1:${node.localName}:${href}:${words}`, kind };
 };
-
-function alignRest(
-  held                 ,
-  wanted                 ,
-  matches             ,
-  work        ,
-) {
-  let heldAt = 0;
-  let wantedAt = 0;
-  let gapHeld         = [];
-  let gapWanted         = [];
-  const closeGap = () => {
-    pairInGap(gapHeld, gapWanted, matches, work);
-    gapHeld = [];
-    gapWanted = [];
-  };
-  const runs = diffArrays(held.map(signature), wanted.map(signature), {
-    maxEditLength: editBudget(held, wanted, work),
-  });
-  for (const run of runs ?? []) {
-    const count = run.value.length;
-    if (run.added) gapWanted.push(...wanted.slice(wantedAt, (wantedAt += count)));
-    else if (run.removed) gapHeld.push(...held.slice(heldAt, (heldAt += count)));
-    else {
-      closeGap();
-      for (let at = 0; at < count; at++)
-        matches.pair(diffNode(wanted, wantedAt + at), diffNode(held, heldAt + at));
-      heldAt += count;
-      wantedAt += count;
-    }
-  }
-  closeGap();
-}
-
-// Inside one edited stretch: these are the siblings the revision rewrote, and a rewrite
-// is still the element it rewrote. Diffed rather than walked in step, because a stretch
-// holds insertions too and a cursor meets them in the two ways that cost a user their
-// node. A sibling of another kind above the one they are reading — a heading, a list, an
-// unnamed widget — is nothing the cursor can pair, so it spends the cursor and the
-// user's own paragraph is left with no partner and removed. A sibling of the same kind
-// above it takes the pairing that belonged to the paragraph below.
-//
-// Compared rather than keyed, because what may pair here is not an equality. Two elements
-// the source names differently are never each other; an element named on one side only is
-// that name being given or taken away, which is a thing to do to an element. A key can
-// state the first or the second and not both — `p#a` would have to equal `p` while `p#a`
-// differs from `p#b` — so the rule travels as the comparator it is.
-function pairInGap(held        , wanted        , matches             , work        ) {
-  let heldAt = 0;
-  let wantedAt = 0;
-  const runs = diffArrays(held, wanted, {
-    comparator: interchangeable,
-    maxEditLength: editBudget(held, wanted, work),
-  });
-  for (const run of runs ?? []) {
-    const count = run.value.length;
-    if (run.added) wantedAt += count;
-    else if (run.removed) heldAt += count;
-    else {
-      for (let at = 0; at < count; at++)
-        matches.pair(diffNode(wanted, wantedAt + at), diffNode(held, heldAt + at));
-      heldAt += count;
-      wantedAt += count;
-    }
-  }
-}
-
-const interchangeable = (held      , wanted      ) =>
-  held.nodeType === wanted.nodeType &&
-  (!(held instanceof Element) ||
-    (wanted instanceof Element &&
-      held.localName === wanted.localName &&
-      !(held.id && wanted.id)));

@@ -7,8 +7,6 @@ import {
   SESSION_COOKIE,
   activeCookie,
   activeFromCookie,
-  isPageApiRequest,
-  isPageSessionFileRequest,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -55,43 +53,32 @@ describe("website page routing", () => {
       routes: { ...routes, session: [...routes.session, "drafts"] },
     };
     const at = (pathname: string) => pageRoute(pathname, grown);
-    expect(isPageSessionFileRequest(at("/examples/drafts/d1.html"), grown)).toBe(true);
-    expect(isPageSessionFileRequest(at("/examples/runtime/a.js"), grown)).toBe(false);
+    expect(at("/examples/drafts/d1.html")?.resource).toBe("session");
+    expect(at("/examples/runtime/a.js")?.resource).toBe("asset");
+  });
+
+  it("uses the deepest page that owns the requested resource", () => {
+    const nested = { ...manifest, pages: { ...pages, "/media": page("product") } };
+    expect(pageRoute("/media/api/event", nested)?.root).toBe("/media");
+    expect(pageRoute("/media/upload.png", nested)?.root).toBe("/");
   });
 
   it("sends product and concrete example routes to Leaf", () => {
-    expect(route("/")).not.toBeNull();
-    expect(route("/api/state")).not.toBeNull();
-    expect(route("/examples/")).not.toBeNull();
-    expect(isPageApiRequest(route("/examples/api/state"))).toBe(true);
-    expect(isPageApiRequest(route("/examples/triage-board/api/state"))).toBe(true);
-    expect(
-      isPageApiRequest(route("/examples/triage-board/runtime/host/state-feed.js")),
-    ).toBe(false);
-    expect(isPageSessionFileRequest(route("/media/upload.png"), manifest)).toBe(true);
-    expect(
-      isPageSessionFileRequest(
-        route("/examples/triage-board/revisions/r3-aabbccdd.html"),
-        manifest,
-      ),
-    ).toBe(true);
-    expect(
-      isPageSessionFileRequest(
-        route("/examples/triage-board/versions/v3.html"),
-        manifest,
-      ),
-    ).toBe(true);
-    // The layer's own files are routed to the page and served from it, rather than
-    // held as session files. Both sheets: a page reads /theme.css, and a `shadow`
-    // widget reads /shadow.css for the tree no document selector reaches.
-    expect(route("/examples/triage-board/theme.css")?.inside).toBe("theme.css");
-    expect(route("/examples/triage-board/shadow.css")?.inside).toBe("shadow.css");
-    expect(
-      isPageSessionFileRequest(route("/examples/triage-board/theme.css"), manifest),
-    ).toBe(false);
-    expect(
-      isPageSessionFileRequest(route("/examples/triage-board/shadow.css"), manifest),
-    ).toBe(false);
+    expect(route("/")?.resource).toBe("document");
+    expect(route("/api/state")?.resource).toBe("api");
+    expect(route("/examples/")?.resource).toBe("document");
+    expect(route("/examples/api/state")?.resource).toBe("api");
+    expect(route("/examples/triage-board/api/state")?.resource).toBe("api");
+    expect(route("/examples/triage-board/runtime/host/state-feed.js")?.resource).toBe(
+      "asset",
+    );
+    expect(route("/media/upload.png")?.resource).toBe("session");
+    expect(route("/examples/triage-board/revisions/r3-aabbccdd.html")?.resource).toBe(
+      "session",
+    );
+    expect(route("/examples/triage-board/versions/v3.html")?.resource).toBe("document");
+    expect(route("/examples/triage-board/theme.css")?.resource).toBe("asset");
+    expect(route("/examples/triage-board/shadow.css")?.resource).toBe("asset");
     expect(route("/examples.html")).toBeNull();
     // Only the namespace the manifest names: a page serves no instructions.
     expect(route("/examples/triage-board/instructions/author.md")).toBeNull();
@@ -107,11 +94,13 @@ describe("website page routing", () => {
     expect(route("/examples/api/event")).toEqual({
       root: "/examples",
       inside: "api/event",
+      resource: "api",
       ...pages["/examples"],
     });
     expect(route("/examples/triage-board/api/event")).toEqual({
       root: "/examples/triage-board",
       inside: "api/event",
+      resource: "api",
       ...pages["/examples/triage-board"],
     });
     expect(isPrivatePageRequest("/_leaf/pages/index/index.html")).toBe(true);

@@ -607,7 +607,6 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     typo.close();
   }
 
-  // Omitting both `<lf-playground-output>` and `playground.instruction` reports a failure via afterPresentation.
   /** @type {unknown[]} */
   const missingErrors = [];
   const onMissingError = (event) => missingErrors.push(event.error);
@@ -622,9 +621,7 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     await whenArrived();
     assert.ok(
       missingErrors.some((err) =>
-        /lf-playground needs an <lf-playground-output> or playground\.instruction/.test(
-          String(err),
-        ),
+        String(err).includes("lf-playground needs an <lf-playground-output>"),
       ),
       `expected missing instruction error, got ${JSON.stringify(missingErrors.map(String))}`,
     );

@@ -37,9 +37,9 @@
    one element may hold passes from one to the other. A connection also ends the
    batch, so an element removed before it and put back after it leaves and returns.
    The runtime's own subscriptions (data, projections, widget controllers, the layer
-   stack's layers, a sample's frame) hold it directly. Widgets hold it through
-   `whileConnected`, for resources, and `frameFor`, for scheduled paints, which
-   `widget-api.js` exports in its place.
+   stack's layers) hold it directly, or through `whileConnected` for a resource. A
+   widget's own work lives as long as Leaf's view draws the widget, in its component's
+   scope, so `widget-api.js` exports only `frameFor`, for scheduled paints.
 
    An owner stands wherever it is connected, in any shadow tree. The platform has no
    event for an element leaving a tree, and a MutationObserver hears only the tree it

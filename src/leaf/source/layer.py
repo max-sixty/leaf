@@ -17,7 +17,7 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache, cached_property, lru_cache
@@ -239,17 +239,13 @@ def overlapping_inputs(inputs: list[Path]):
     return None
 
 
-def composed_dir_files(inputs: list[Path], sub: str) -> dict[str, Path]:
-    """The winning input for every file in one composed directory."""
-    winners = {}
-    for root in inputs:
-        source_dir = root / sub
-        if not source_dir.is_dir():
-            continue
-        for path in sorted(source_dir.rglob("*")):
+def _directory(root: Path, sub: str) -> Iterator[Path]:
+    """Each file the layer composes from one directory of an input."""
+    directory = root / sub
+    if directory.is_dir():
+        for path in directory.rglob("*"):
             if path.is_file() and composed(path):
-                winners[path.relative_to(source_dir).as_posix()] = path
-    return winners
+                yield path
 
 
 # The document's cascade tiers rank each of Leaf's rules by whose element it styles, and
@@ -706,8 +702,12 @@ class LayerVocabulary:
 @dataclass(frozen=True, eq=False)
 class LayerComposition:
     vocabulary: LayerVocabulary
-    top_files: dict[str, bytes]
-    directory_files: dict[str, dict[str, bytes]]
+    # Every file the layer serves, by its rooted page path.
+    files: dict[str, bytes]
+
+    def served(self, metadata: dict) -> dict:
+        """The selected layer as About this page names it."""
+        return {**metadata, "fingerprint": self.fingerprint, "producer": running_leaf()}
 
     @cached_property
     def fingerprint(self) -> str:
@@ -718,18 +718,6 @@ class LayerComposition:
         """Identify the bytes the layer serves (`files`), which a browser runs,
         without the instructions `fingerprint` names too."""
         return files_identity(self.files)
-
-    @property
-    def files(self) -> dict[str, bytes]:
-        """Every file the layer serves, by its rooted page path."""
-        return {
-            **{f"/{name}": data for name, data in self.top_files.items()},
-            **{
-                f"/{directory}/{name}": data
-                for directory, entries in self.directory_files.items()
-                for name, data in entries.items()
-            },
-        }
 
 
 def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
@@ -751,9 +739,7 @@ def selected_layer(record: dict, page_dir: Path) -> LayerComposition:
         return once(
             held,
             "layer",
-            lambda: _composition(
-                checked_layer_inputs(list(inputs)), lambda: _vocabulary(inputs, held)
-            ),
+            lambda: _composition(checked_layer_inputs(list(inputs)), held),
         )
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
@@ -771,7 +757,10 @@ def selected_vocabulary(record: dict, page_dir: Path) -> LayerVocabulary:
     needs several of the layer's facts takes them all from one call, which it passes
     to `layer_vocabulary` and `layer_widgets`."""
     try:
-        return _vocabulary(*_held(tuple(record["packages"]), page_dir))
+        inputs, held = _held(tuple(record["packages"]), page_dir)
+        return once(
+            held, "vocabulary", lambda: compose_vocabulary(checked_inputs(list(inputs)))
+        )
     except Refused as error:
         raise registry_error("layer-unavailable", error=str(error)) from None
 
@@ -793,20 +782,8 @@ def layer_widgets(vocabulary: LayerVocabulary) -> list[str]:
 
 
 def served_layer(metadata: dict, page_dir: Path) -> dict:
-    """`metadata` as the served state names the layer the page at `page_dir` is read
-    under: with the fingerprint of the layer this Leaf composes for it, and this Leaf
-    as its producer, the one About this page shows (`runtime/panel/page-about.js`)."""
-    return {
-        **metadata,
-        "fingerprint": selected_layer(metadata, page_dir).fingerprint,
-        "producer": running_leaf(),
-    }
-
-
-def _vocabulary(inputs: tuple[Path, ...], held: dict) -> LayerVocabulary:
-    return once(
-        held, "vocabulary", lambda: compose_vocabulary(checked_inputs(list(inputs)))
-    )
+    """Resolve the page's selection against the packages installed now."""
+    return selected_layer(metadata, page_dir).served(metadata)
 
 
 class _Layers(Stamped):
@@ -863,18 +840,15 @@ def layer_fingerprint(composition: LayerComposition) -> str:
     """Identify the complete composed layer independently of its generation."""
     return files_identity(
         {
-            **composition.top_files,
+            **{
+                path.removeprefix("/"): data for path, data in composition.files.items()
+            },
             "registry.json": json.dumps(
                 composition.vocabulary.registry,
                 ensure_ascii=False,
                 separators=(",", ":"),
                 sort_keys=True,
             ).encode(),
-            **{
-                f"{directory}/{name}": data
-                for directory, entries in composition.directory_files.items()
-                for name, data in entries.items()
-            },
             **{
                 f"{INSTRUCTIONS_DIR}/{name}": data
                 for name, data in composition.vocabulary.instructions.items()
@@ -1065,29 +1039,32 @@ def compose_vocabulary(roots: list[Path]) -> LayerVocabulary:
     doesn't validate it."""
     from leaf.source.registry.layer import merged_registry, stamp_composition
 
-    incoming = stamp_composition(merged_registry(roots)[0])
-    widgets = frozenset(composed_dir_files(roots, "widgets"))
+    return _vocabulary(roots, stamp_composition(merged_registry(roots)[0]))
+
+
+def _vocabulary(roots: list[Path], incoming: dict) -> LayerVocabulary:
+    widgets = frozenset(
+        path.relative_to(root / "widgets").as_posix()
+        for root in roots
+        for path in _directory(root, "widgets")
+    )
     return LayerVocabulary(incoming, widgets, composed_instructions(roots))
 
 
 def compose_layer(roots: list[Path]) -> LayerComposition:
     """Read and validate the complete layer produced by checked inputs: its
-    vocabulary (`compose_vocabulary`) and every file it serves.
+    vocabulary (`LayerVocabulary`) and every file it serves.
 
     The kernel's own runtime, `leaf.js` and its `runtime/` and `vendor/` files, is
     not part of it: the Leaf serving a page supplies that (`runtime_selection`), so
     the layer holds what packages add beside it, and the registry, theme and widgets
     every root contributes."""
-    return _composition(roots, lambda: compose_vocabulary(roots))
+    return _composition(roots, {})
 
 
-def _composition(
-    roots: list[Path], vocabulary_of: Callable[[], LayerVocabulary]
-) -> LayerComposition:
-    """The layer `roots` produce: its registry validated as every reader composes it,
-    then the vocabulary `vocabulary_of` composes, whose stamping reads the registry
-    as valid, its modules checked for private kernel and unavailable imports, and
-    its sheets and browser files read."""
+def _composition(roots: list[Path], held: dict) -> LayerComposition:
+    """Validate the registry even when a reader already holds the vocabulary.
+    Use the held vocabulary if any, otherwise build it from this registry."""
     from leaf.source.registry.validation import incoming_registry
     from leaf.source.resource_urls import (
         PUBLIC_MODULES,
@@ -1095,40 +1072,37 @@ def _composition(
         javascript_imports,
     )
 
-    incoming_registry(roots)
-    vocabulary = vocabulary_of()
+    incoming = incoming_registry(roots)
+    vocabulary = once(held, "vocabulary", lambda: _vocabulary(roots, incoming))
 
     private_modules = {
         "/leaf.js",
         *(f"/runtime/{name}" for name in kernel_runtime_paths()),
     } - set(PUBLIC_MODULES)
-    kernel_modules = set(PUBLIC_MODULES) | {
+    available = set(PUBLIC_MODULES) | {
         "/" + entry.relative_to(ASSETS).as_posix()
-        for entry in (ASSETS / "vendor").rglob("*")
-        if entry.is_file() and composed(entry)
+        for entry in _directory(ASSETS, "vendor")
     }
-    root_files = {
-        root: {
-            "/" + entry.relative_to(root).as_posix(): entry
-            for sub in LAYER_DIRS
-            if (root / sub).is_dir()
-            for entry in (root / sub).rglob("*")
-            if entry.is_file() and composed(entry)
-        }
-        for root in roots
-        if root.resolve() != ASSETS.resolve()
-    }
-    available = set(kernel_modules)
-    # Every module path an import in the layer names. Each composed root may import
-    # from itself, earlier roots in composition order (starting with the mandatory
-    # `default` package), and public kernel modules.
     imported = set()
-    for own_files in root_files.values():
-        available |= own_files.keys()
-        for path, module in own_files.items():
-            if module.suffix not in JAVASCRIPT_SUFFIXES:
+    files = {}
+    for root in roots:
+        kernel = root.resolve() == ASSETS.resolve()
+        own = {
+            "/" + entry.relative_to(root).as_posix(): entry.read_bytes()
+            for sub in LAYER_DIRS
+            if not (kernel and sub in RUNTIME_DIRS)
+            for entry in sorted(_directory(root, sub))
+        }
+        files.update(own)
+        if kernel:
+            continue
+        # Each package may import from itself, earlier packages and the public kernel.
+        available.update(own)
+        for path, data in own.items():
+            if Path(path).suffix not in JAVASCRIPT_SUFFIXES:
                 continue
-            for _, _, specifier in javascript_imports(module.read_bytes(), path):
+            module = root / path.removeprefix("/")
+            for _, _, specifier in javascript_imports(data, path):
                 dependency = dependency_reference(specifier, path, module=True)
                 if dependency is None:
                     continue
@@ -1169,27 +1143,6 @@ def _composition(
             "imports them. A widget's module is `widgets/<tag>.js`:\n"
             + "\n".join(f"  - widgets/{name}" for name in unloaded)
         )
-    directory_sources = {
-        sub: composed_dir_files(
-            [
-                root
-                for root in roots
-                if sub not in RUNTIME_DIRS or root.resolve() != ASSETS.resolve()
-            ],
-            sub,
-        )
-        for sub in LAYER_DIRS
-    }
-    kernel = roots[0]
-    top_files = composed_sheets(roots) | {
-        # Leaf's mark, which the runtime paints with the page's status
-        # (`runtime/panel/page-status.js`).
-        "icon.svg": (kernel / "icon.svg").read_bytes(),
-    }
-    directory_files = {
-        sub: {
-            name: source.read_bytes() for name, source in directory_sources[sub].items()
-        }
-        for sub in LAYER_DIRS
-    }
-    return LayerComposition(vocabulary, top_files, directory_files)
+    files |= {f"/{name}": data for name, data in composed_sheets(roots).items()}
+    files["/icon.svg"] = (roots[0] / "icon.svg").read_bytes()
+    return LayerComposition(vocabulary, files)

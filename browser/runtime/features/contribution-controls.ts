@@ -674,17 +674,27 @@ export function clearContributionControls(
   surface: Surface,
   liveKeys: ReadonlySet<string>,
 ) {
+  for (const [key, control] of presented.get(offered)?.get(surface) ?? [])
+    if (!liveKeys.has(key)) untrackContributionControl(offered, surface, key, control);
+}
+
+/** Take `control` off what `surface` presents of `offered` under `key`, where it still
+ *  stands there, as a view that drew it stops drawing it; a control no other surface
+ *  presents lets go of its availability and command scope. */
+export function untrackContributionControl(
+  offered: ContributionSource,
+  surface: Surface,
+  key: string,
+  control: Element,
+) {
   const surfaces = presented.get(offered);
   const controls = surfaces?.get(surface);
-  if (!surfaces || !controls) return;
-  for (const [key, control] of controls) {
-    if (liveKeys.has(key)) continue;
-    controls.delete(key);
-    const retained = [...surfaces.values()].some((seats) =>
-      [...seats.values()].includes(control),
-    );
-    if (!retained) releaseContributionControl(control);
-  }
+  if (!surfaces || controls?.get(key) !== control) return;
+  controls.delete(key);
+  const retained = [...surfaces.values()].some((seats) =>
+    [...seats.values()].includes(control),
+  );
+  if (!retained) releaseContributionControl(control);
 }
 
 export function contributionControl(

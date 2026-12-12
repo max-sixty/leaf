@@ -610,6 +610,22 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
         expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[1]}")).to_be_focused()
         expect(first).not_to_have_attribute("tabindex", re.compile(".*"))
 
+    with subtests.test("a landing with no focus event still gives its stop back"):
+        # Focus placed while the page lacks system focus, as while the user is in
+        # another app, moves the active element with no `focus` event. Playwright's
+        # focus emulation always fires one, so the test drops the landing's.
+        landed = page.locator(f"#{OBLIGATIONS_IN_ORDER[2]}")
+        page.evaluate(
+            "addEventListener('focus', (e) => e.stopImmediatePropagation(),"
+            " {capture: true, once: true})"
+        )
+        page.keyboard.press("m")
+        expect(landed).to_be_focused()
+        expect(landed).to_have_attribute("tabindex", "-1")
+        page.keyboard.press("m")
+        expect(page.locator(f"#{OBLIGATIONS_IN_ORDER[3]}")).to_be_focused()
+        expect(landed).not_to_have_attribute("tabindex", re.compile(".*"))
+
     # Off the walk and back at the page's start, so it starts from its first stop.
     page.locator("#h").click()
     page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
@@ -662,7 +678,6 @@ def test_a_key_walks_the_page_s_open_obligations(browser, serve, subtests):
     ), "a lent tab stop was left on a decision the user has walked off"
 
     # The overlay and the dispatcher offer it because there is something to reach.
-    page.keyboard.press("?")
     page.keyboard.press("?")
     expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
     page.keyboard.press("Escape")
@@ -871,18 +886,6 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
         }"""
     )
 
-    # The source scope keeps its intrinsic presentation in the global reference.
-    page.keyboard.press("?")
-    page.keyboard.press("?")
-    inspect_reference = page.locator(
-        '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
-    )
-    expect(inspect_reference.locator("kbd")).to_have_text("I")
-    expect(inspect_reference.locator(".lf-binding-sequence")).to_have_attribute(
-        "aria-label", "I"
-    )
-    page.keyboard.press("Escape")
-
     inspect = page.get_by_role("button", name="Inspect")
     page.keyboard.press("m")
     expect(page.locator("#sug")).to_be_focused()
@@ -942,14 +945,27 @@ def test_obligation_contextual_bindings_are_independent_of_widget_bindings(
     page.keyboard.press("3")
     expect(inspect).to_have_attribute("data-activated", "1")
 
-    # The complete reference preserves the command's keycap override while its
-    # contextual and intrinsic bindings still refer to one command identity.
-    page.keyboard.press("?")
+    # On the command's own control, the reference shows the one key of the command's
+    # own that still works there, beside the obligation's digit, which presses the same
+    # control; once the nearer declaration goes, both of its own keys work, and it
+    # wears the command's keycap override for them, its contextual and intrinsic
+    # bindings still one command identity.
     page.keyboard.press("?")
     focused_inspect = page.locator(
         '.lf-command-reference [role=option][data-lf-command="test.inspect"]'
     )
-    expect(focused_inspect.locator("kbd")).to_have_text("I")
+    expect(focused_inspect.locator("kbd")).to_have_text(["y", "3"])
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-command-reference")).to_be_hidden()
+    page.evaluate(
+        """async () => {
+          const { setContributedCommands } = await window.__lfCheckApi();
+          setContributedCommands(document.getElementById('inspect-action'), null);
+        }"""
+    )
+    inspect.focus()
+    page.keyboard.press("?")
+    expect(focused_inspect.locator("kbd")).to_have_text(["I", "3"])
 
 
 def test_a_widget_digit_shadows_only_the_matching_obligation_alias(browser, serve):

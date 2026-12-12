@@ -50,7 +50,26 @@ import { Presence } from "./state/presence.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
+import { pendingTasksLayer } from "./host/pending-tasks.js";
+import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import {
+  CommandReference,
+  commandReferenceLayer,
+  referenceOpening,
+  type ReferenceOpening as Opening,
+} from "./panel/page-keys/command-reference.js";
+import {
+  PageMap,
+  mapOpening,
+  type MapOpening as Mapping,
+  type PressMapItem,
+} from "./panel/page-map-dialog.js";
+import {
+  MediaViewer,
+  viewerOpening,
+  type ViewerOpening as Viewing,
+} from "./records/media.js";
 import { Errors } from "./transport/errors.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
@@ -67,6 +86,9 @@ const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
 export const AboutOpening = UiAtom.share(aboutOpening, { name: "AboutOpening" });
+const ReferenceOpening = UiAtom.share(referenceOpening, { name: "ReferenceOpening" });
+const MapOpening = UiAtom.share(mapOpening, { name: "MapOpening" });
+const ViewerOpening = UiAtom.share(viewerOpening, { name: "ViewerOpening" });
 
 const ElementRefSchema = elementRef();
 const IntentSchema = callbackRef<ReturnType<typeof retainUserIntent>>();
@@ -80,6 +102,12 @@ export const ChromeMessage = UiSchema.TaggedEnum({
   },
   AboutLoadFailed: { error: Schema.Unknown },
   AboutFailed: { error: Schema.Unknown },
+  // The command reference opened as `key` has closed; a newer opening stands.
+  ClosedReference: { key: Schema.Number },
+  // The Page Map opened as `key` has closed.
+  ClosedMap: { key: Schema.Number },
+  // The image viewer opened as `key` has closed.
+  ClosedViewer: { key: Schema.Number },
 });
 
 export class ReportAboutError extends Command.Service<ReportAboutError>()(
@@ -132,6 +160,43 @@ export const ShowOnPage = Command.make(
  *  failures or About keeps load errors in place. */
 const AboutLoadFailed = Mount.make("Chrome.aboutLoadFailed", {}, () => Effect.void);
 
+// The command reference stands open while an opening stands, each opening a new
+// instance (panel/page-keys/command-reference.js).
+const referenceView = (h: Html.H<typeof ChromeMessage.Type>, opening: Opening | null) =>
+  opening && !opening.ended
+    ? CommandReference(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () => ChromeMessage.ClosedReference({ key: opening.key }),
+        },
+      })
+    : null;
+
+// The Page Map stands open while an opening stands, each opening a new instance
+// (panel/page-map-dialog.js).
+const mapView = (h: Html.H<typeof ChromeMessage.Type>, opening: Mapping | null) =>
+  opening && !opening.ended
+    ? PageMap(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: { RequestedClose: () => ChromeMessage.ClosedMap({ key: opening.key }) },
+      })
+    : null;
+
+// The image viewer stands open while an opening stands, each opening a new instance
+// (records/media.js).
+const viewerView = (h: Html.H<typeof ChromeMessage.Type>, opening: Viewing | null) =>
+  opening
+    ? MediaViewer(h, {
+        key: String(opening.key),
+        props: { opening },
+        onEmit: {
+          RequestedClose: () => ChromeMessage.ClosedViewer({ key: opening.key }),
+        },
+      })
+    : null;
+
 export const ChromeRoot = Html.component({
   name: "leaf/Chrome",
   model: Schema.Null,
@@ -139,11 +204,24 @@ export const ChromeRoot = Html.component({
   reads: {
     hidden: AnnotationsHidden,
     about: AboutOpening,
+    reference: ReferenceOpening,
+    map: MapOpening,
+    viewer: ViewerOpening,
   },
 }).make({
   init: () => null,
   update: {
     ClosedAbout: ($) => $.run(AboutOpening.set(null)),
+    ClosedReference: ($, { key }) =>
+      $.reads.reference?.key === key && !$.reads.reference.ended
+        ? $.run(ReferenceOpening.set(null))
+        : $.model,
+    ClosedMap: ($, { key }) =>
+      $.reads.map?.key === key && !$.reads.map.ended
+        ? $.run(MapOpening.set(null))
+        : $.model,
+    ClosedViewer: ($, { key }) =>
+      $.reads.viewer?.key === key ? $.run(ViewerOpening.set(null)) : $.model,
     ShowRequested: ($, { target, revision, intent }) =>
       $.run(AboutOpening.set(null)).run(ShowOnPage.make({ target, revision, intent })),
     AboutLoadFailed: ($, { error }) =>
@@ -184,6 +262,9 @@ export const ChromeRoot = Html.component({
                   : contents(h, []),
             })
           : null,
+        referenceView(h, h.reads.reference),
+        mapView(h, h.reads.map),
+        viewerView(h, h.reads.viewer),
       ),
 });
 
@@ -220,10 +301,15 @@ const coreTelemetryLayer = Layer.mergeAll(
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
-/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests.
- *  `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
+/** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
+ *  services other Layers build on, the presentation of code drawn outside every seat, and
+ *  the page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
  *  compose above this core at the document root or test boot layer. */
-export const coreServicesLayer = Drafts.layer.pipe(Layer.provideMerge(coreClientLayer));
+export const coreServicesLayer = Layer.mergeAll(
+  Drafts.layer.pipe(Layer.provideMerge(coreClientLayer)),
+  pageDressingLayer,
+  pendingTasksLayer,
+);
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across
  *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
@@ -257,7 +343,7 @@ export async function acquireEnvironment<Env = never, E = never>(
  *  complete context once before removing the body the document parsed, and reloading if
  *  the root fails. */
 export async function mountDocument<A>(
-  rootLayer: Layer.Layer<Errors | A, never, AtomRegistry.AtomRegistry>,
+  rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
@@ -266,7 +352,9 @@ export async function mountDocument<A>(
   try {
     const docContext = openDocumentLayer(
       document,
-      reportAboutErrorLayer.pipe(Layer.provideMerge(rootLayer)),
+      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
+        Layer.provideMerge(rootLayer),
+      ),
       scope,
       memoMap,
     );

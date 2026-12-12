@@ -15,6 +15,8 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
+import { acceptData, notifyDataSubscribers } from "/runtime/host/data.js";
+import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
@@ -46,7 +48,7 @@ const props = {
   host: document.createElement("lf-diff"),
   commentable: true,
   notes: [],
-  value: patch("a.py") + patch("b.py"),
+  value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
@@ -249,7 +251,10 @@ test("a step reads each walked file's hunks, and lands once its gesture still st
         .resolve(Announce, Component.noop);
       assert.equal(s.model.step, null);
     },
-    { collapsed: true, value: patch("a.py", 3) + patch("b.py", 3) },
+    {
+      collapsed: true,
+      value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
+    },
   ));
 
 /** Let the Seat mount and Effect UI's draws and Mounts settle. */
@@ -262,7 +267,12 @@ const settled = async () => {
 /** @param {string} id @param {string} diffText */
 const mountDiff = (id, diffText) => {
   adoptRegistry({
-    "lf-diff": { content: "data" },
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
     $modules: { "lf-diff": true },
   });
   const host = document.createElement("div");
@@ -494,6 +504,9 @@ test("a file drawn again for a thread on one of its lines reuses the rows of eve
     seats: "",
     lineNotes: "",
     footNotes: "",
+    before: null,
+    after: null,
+    current: true,
   };
   // What the file's instance keeps between its draws (`View.LazyStore`).
   const store = { lazy: undefined };
@@ -637,11 +650,12 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
         ],
       });
     },
-    { value },
+    { value: { value, origin: null } },
   );
-  const scene = Scene.start(Diff, { ...props, value });
+  const reading = { value, origin: null };
+  const scene = Scene.start(Diff, { ...props, value: reading });
   assert.equal(Scene.children(scene.view, HoldPresentation).length, 1);
-  scene.props({ ...props, value, collapsed: true });
+  scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, HoldPresentation), []);
 });
 
@@ -711,4 +725,131 @@ test("toExpandedMap and expansionForLine map hidden lines across leading, middle
     [...toExpandedMap(revised, [{ start: 34, end: 53 }]).entries()],
     [[2, { fromStart: 0, fromEnd: 20 }]],
   );
+});
+
+// The parse of a source's text is the diff's to keep, but where the text came from is the
+// reading's: rebound to another source that holds the same text, the diff's rows name
+// the source they now show, so a comment on them names a source the page binds.
+test("a diff rebound to the same text from another source names the new source", async () => {
+  adoptRegistry({
+    "lf-diff": {
+      content: "data",
+      inputs: {
+        document: { contract: "unified-diff", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-diff": true },
+  });
+  const text = patch("a.py");
+  acceptData(
+    {
+      version: "rebound-1",
+      sources: {
+        "patch-old": { contract: "unified-diff", revision: "r-old", value: text },
+        "patch-new": { contract: "unified-diff", revision: "r-new", value: text },
+      },
+    },
+    90,
+  );
+  await notifyDataSubscribers();
+  const host = document.createElement("div");
+  document.body.append(host);
+  const parse = (/** @type {string} */ source) => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<lf-diff id="rebound" source="${source}"></lf-diff>`;
+    return walkSource(tpl.content);
+  };
+  const named = () => [
+    ...new Set(
+      [...host.querySelectorAll("[data-lf-projection][data-lf-datum]")].map(
+        (row) => /** @type {HTMLElement} */ (row).dataset.lfSource,
+      ),
+    ),
+  ];
+  const before = parse("patch-old");
+  const tree = mountTree(host, before);
+  try {
+    await settled();
+    assert.deepEqual(named(), ["patch-old"]);
+    tree.revise(reviseSource(before, parse("patch-new"), { held: "", arriving: "" }));
+    await settled();
+    assert.deepEqual(named(), ["patch-new"]);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+// A file's rows keep the reading they were last shown with. A capture that leaves a
+// file's text as it was shows the same rows under the new reading, which their
+// rendering then records (`reshown`); a later capture that changes the file names that
+// reading still while the new parse draws, not the one the rows were first drawn under.
+test("a file's rows keep the reading they were last shown with while a later parse draws", () => {
+  const origin = (/** @type {string} */ revision) =>
+    Object.freeze({ source: "review", contract: "patch-manifest", revision });
+  const capture = (
+    /** @type {number} */ a,
+    /** @type {number} */ b,
+    /** @type {string} */ revision,
+  ) => ({
+    ...props,
+    value: {
+      value: {
+        files: [
+          { path: "a.txt", patch: patch("a.txt", a) },
+          { path: "b.txt", patch: patch("b.txt", b) },
+        ],
+      },
+      origin: origin(revision),
+    },
+  });
+  const first = capture(1, 1, "r1");
+  story((s) => {
+    s.send(DiffMessage.DrewFiles());
+    /** b.txt's file component as the diff draws it under `given`. @param {any} given */
+    const fileB = (given) => keyed(Diff.view({ ...s.model }, given), "b.txt", true);
+    // b.txt's rows arrive as its Subscription draws them, under the first reading.
+    // A Subscription's name joins `render`, the path, the overflow, the parse's serial
+    // and the expansion (`renderOne`).
+    const key = s.subscriptions.find((name) => name.startsWith("render::b.txt::"));
+    const [, , overflow, , ...expanded] = key.split("::");
+    const rendering = {
+      ...drawn([1], null),
+      fileKey: fileB(first).props.source.fileKey,
+      overflow,
+      expandedKey: expanded.join("::"),
+      drawnFrom: { before: null, after: origin("r1"), place: 1 },
+    };
+    s.subscription(key, DiffMessage.RenderedFile({ path: "b.txt", rendering }));
+    // The second capture changes a.txt alone: b.txt's rows stand for its parse still,
+    // shown under the second reading, which the diff asks to record.
+    const second = capture(2, 1, "r2");
+    s.props(second);
+    assert.equal(fileB(second).props.current, true);
+    const shown = s.subscriptions.find((name) => name.startsWith("shown::b.txt::"));
+    assert.match(shown ?? "", /"revision"::?"r2"/);
+    s.subscription(
+      shown,
+      DiffMessage.RenderedFile({
+        path: "b.txt",
+        rendering: {
+          ...rendering,
+          drawnFrom: { before: null, after: origin("r2"), place: 1 },
+        },
+      }),
+    );
+    // The third changes b.txt too, whose new rows are still drawing: they name the
+    // reading they were last shown with.
+    const third = capture(2, 2, "r3");
+    s.props(third);
+    const pending = fileB(third).props;
+    assert.equal(pending.current, false);
+    const row = keyed(
+      DiffFile.view(null, pending, undefined, undefined, undefined, undefined, {
+        lazy: undefined,
+      }),
+      "row:a:1",
+    );
+    assert.equal(row?.children[1].attrs["data-lf-source-revision"], "r2");
+  }, first);
 });

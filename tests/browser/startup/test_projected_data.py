@@ -84,7 +84,6 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
     api = page.locator('[data-lf-datum="api"]')
     seen = source_revision(serve.page_dir, "deployments")
     origin = {
-        "input": "rows",
         "source": "deployments",
         "contract": "deployment-rows",
         "revision": seen,
@@ -192,19 +191,8 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
         },
     }
     module = """
-import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-
-const ReportDrawn = Mount.make(
-  'test/FeedDrawn',
-  { args: { value: Schema.Any } },
-  (node, _initial, changes) =>
-    Stream.runForEach(changes, ({ value }) =>
-      Effect.sync(() => {
-        node.closest('lf-feed')?.dispatchEvent(new CustomEvent('drawn', { detail: { value } }));
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const Feed = Html.component({
   name: 'Feed',
@@ -215,17 +203,16 @@ const Feed = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
+    const origin = h.props.value?.origin ?? null;
     const rows = value?.rows ?? [];
     return h.div
       .style({ display: 'contents' })
-      .onMount(ReportDrawn({ value }))
       .children(
         ...rows.map((row) =>
           h.p
             .key(`${row.id}-${row.updated}`)
-            .attr('data-lf-datum', `${row.id}-${row.updated}`)
-            .attr('data-lf-identity', row.id)
+            .attrs(datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }))
             .children(`${row.label} ${row.updated}`),
         ),
       );
@@ -492,33 +479,22 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
 const DerivedMsg = UiSchema.TaggedEnum({ Show: { rows: Schema.Array(Row) } });
 
-const DerivedHost = Mount.makeStream(
-  'test/DerivedHost',
-  { args: { rows: Schema.Any } },
-  (node, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        const host = node.closest('lf-derived');
-        if (!host) return;
-        window.lfDerived = {
-          show(rows) {
-            Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
-          },
-        };
-        const emit = (rows) =>
-          host.dispatchEvent(new CustomEvent('drawn', { detail: { value: rows } }));
-        emit(initial.rows);
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ rows }) =>
-          Effect.sync(() => emit(rows)),
-        );
-      }),
-    ),
+const DerivedHost = Mount.makeStream('test/DerivedHost', {}, () =>
+  Stream.callback((queue) =>
+    Effect.sync(() => {
+      window.lfDerived = {
+        show(rows) {
+          Queue.offerUnsafe(queue, DerivedMsg.Show({ rows }));
+        },
+      };
+    }),
+  ),
 );
 
 const Derived = Html.component({
@@ -539,12 +515,12 @@ const Derived = Html.component({
   view: (h, model) =>
     h.div
       .style({ display: 'contents' })
-      .onMount(DerivedHost({ rows: model.rows }))
+      .onMount(DerivedHost())
       .children(
         ...model.rows.map(({ key, value }) =>
           h.p
             .key(key)
-            .attr('data-lf-datum', key)
+            .attrs(datumMarks(key, null))
             .children(
               value,
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
@@ -657,7 +633,6 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("lf-text-document figcaption")).to_have_text(long_label)
     origin = {
-        "input": "document",
         "source": "leaf-skill",
         "contract": "text-document",
         "revision": source_revision(serve.page_dir, "leaf-skill"),
@@ -1072,7 +1047,7 @@ const Feed = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const value = h.props.value ?? null;
+    const value = h.props.value?.value ?? null;
     return h.span
       .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
       .children(JSON.stringify(value));
@@ -1408,20 +1383,13 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
     page = open_page(browser, data_projection_page(serve))
     page.evaluate("""async () => {
       const {PendingTaskEvent} = await window.__lfLibImport('pending-task.js');
-      const {failSoft} = await window.__lfLibImport('failure.js');
       const widget = document.querySelector('lf-feed');
       window.beforeDataVersion = document.body.dataset.lfDataVersion;
       window.mountDeliveries = 0;
-      const failing = (error) => {
-        const work = Promise.reject(error);
-        work.catch(() => {});
-        return work.then(() => undefined, (caught) => failSoft(widget, caught));
-      };
-      window.failing = failing;
       window.PendingTaskEvent = PendingTaskEvent;
       widget.show = () => {
         mountDeliveries += 1;
-        widget.dispatchEvent(new PendingTaskEvent(failing(new Error('mount projection failed'))));
+        widget.dispatchEvent(new PendingTaskEvent(Promise.reject(new Error('mount projection failed'))));
       };
       widget.show();
     }""")
@@ -1439,7 +1407,7 @@ def test_data_readiness_settles_and_reports_failed_drawings(browser, serve):
                 draws[failure] = (draws[failure] ?? 0) + 1;
                 const error = new Error(`${failure} projection failed`);
                 if (failure === 'update')
-                  widget.dispatchEvent(new PendingTaskEvent(failing(error)));
+                  widget.dispatchEvent(new PendingTaskEvent(Promise.reject(error)));
                 else throw error;
               };
             }""",
@@ -1487,15 +1455,16 @@ def test_widget_errors_keep_exception_evidence(browser, serve):
     throw site."""
     page = open_page(browser, data_projection_page(serve))
     page.evaluate(
-        """async () => {
-          const {failSoft} = await window.__lfLibImport('failure.js');
+        """() => {
           const widget = document.querySelector('lf-feed');
           function widgetProjection() { throw new TypeError('projection rejected'); }
-          let error;
-          try { widgetProjection(); } catch (caught) { error = caught; }
-          failSoft(widget, error);
+          widget.show = (value) => value[0].value === 'Broken' && widgetProjection();
         }"""
     )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "deployments", [{"key": "api", "value": "Broken"}]
+    )
+    told(page)
     expect(page.locator("lf-feed .lf-error")).to_have_text(
         "<lf-feed> failed: projection rejected"
     )
@@ -1585,3 +1554,123 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
     nudge(d)
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
     expect(page.locator("#lede")).to_have_text("Live status follows now.")
+
+
+# A data widget that draws row `a` and two rows keyed `dup`, and draws any other row
+# the moment Leaf asks it to reveal one (`lfRevealDatum`), in the task that asks; and a
+# declared tag that refers to it, which navigation names as its caller.
+REVEALING_MODULE = """
+import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+
+const marked = (key, words) => {
+  const row = document.createElement('p');
+  row.textContent = words;
+  for (const [name, value] of Object.entries(datumMarks(key, null)))
+    if (value !== undefined) row.setAttribute(name, value);
+  return row;
+};
+
+const Reveals = Mount.make('test/Reveals', {}, (node) =>
+  Effect.sync(() => {
+    node.closest('lf-revealing').lfRevealDatum = (key) => {
+      if (!node.querySelector(`[data-lf-datum="${key}"]`))
+        node.append(marked(key, `Row ${key}`));
+      return null;
+    };
+    return Component.noop;
+  }),
+);
+
+const Revealing = Html.component({
+  name: 'Revealing',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.onMount(Reveals()).children(
+      h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
+      h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
+      h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
+    ),
+});
+
+export default defineWidget('lf-revealing', Revealing);
+"""
+REVEALING_LAYER = {
+    "lf-revealing": {
+        "description": "Rows drawn from data, one drawn as Leaf reveals it.",
+        "attributes": {"properties": {"source": {"type": "string"}}},
+        "content": "empty",
+        "inputs": {"rows": {"contract": "text-document", "source": "source"}},
+        "example": '<lf-revealing id="example"></lf-revealing>',
+    },
+    "lf-jumper": {
+        "description": "A reference to the rows.",
+        "attributes": {"properties": {"for": {"type": "string"}}},
+        "content": "empty",
+        "refers": {"for": {}},
+        "example": '<lf-jumper id="example-jump" for="example"></lf-jumper>',
+    },
+}
+
+
+def open_revealing(page_browser, serve):
+    page = open_page(
+        page_browser,
+        serve(
+            leaf_page(
+                "Revealed rows",
+                '<h1>Rows</h1><lf-revealing id="revealing"></lf-revealing>'
+                '<lf-jumper id="jump" for="revealing"></lf-jumper>',
+            ),
+            layer_registry=REVEALING_LAYER,
+            layer_widgets={"lf-revealing.js": REVEALING_MODULE},
+        ),
+    )
+    # The rows draw a key twice, which the widget is told once.
+    consume_browser_errors(page, '<lf-revealing id="revealing"> failed: ')
+    return page
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_row_a_widget_draws_as_it_reveals_it_is_found_on_the_first_press(
+    request, serve, engine
+):
+    """Travel asks the widget to reveal a datum and then looks for it, in one task. The
+    row the widget draws as it reveals it is found then, on the first press, and travel
+    lands on it, though an earlier trip read the widget's data before the row stood."""
+    page = open_revealing(request.getfixturevalue(engine), serve)
+    travel = """async (key) => {
+      const check = await window.__lfCheckApi();
+      return check.getService(check.PageNavigation).navigateToDatum(
+        { id: 'jump', tag: 'lf-jumper', scope: { kind: 'page' } }, 'for', key);
+    }"""
+    assert page.evaluate(travel, "a") is True
+    expect(page.locator('lf-revealing [data-lf-datum="a"]')).to_be_focused()
+    assert page.evaluate(travel, "c") is True
+    expect(page.locator('lf-revealing [data-lf-datum="c"]')).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_comment_on_a_whole_row_drawn_twice_is_saved_detached(request, serve, engine):
+    """A row whose key the widget draws twice names neither copy, so a comment on the
+    whole row keeps its words and stands detached, as a selection in it does, rather
+    than moving to the other copy once one goes."""
+    page = open_revealing(request.getfixturevalue(engine), serve)
+    page.get_by_text("First copy").click(modifiers=["Alt"])
+    field = page.locator(".lf-fab-input")
+    expect(field).to_be_focused()
+    with sending(page, "the comment on a row drawn twice"):
+        write(field, "Which copy is this?")
+        page.keyboard.press("ControlOrMeta+Enter")
+    comment = events_model.read_events(serve.page_dir)[-1]
+    assert comment["anchor"] == {
+        "section": "revealing",
+        "datum": "dup",
+        "quote": "First copy",
+        "detached": True,
+    }

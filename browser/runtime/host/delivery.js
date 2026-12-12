@@ -195,7 +195,8 @@ function createDelivery({
 
   // That the change is not through yet stands as an error while the tries go on, and
   // leaves when the change is through or refused. Racing `entry.read` around the retry
-  // loop also interrupts a retry pause as soon as a state read observes admission;
+  // loop ends delivery as soon as a state read observes admission: it interrupts a retry
+  // pause, or cancels a POST still in flight, whose answer that state already supersedes.
   // `raceFirst` lets an unexpected defect fail fast instead of waiting on `entry.read`.
   const deliver = (entry       )                                =>
     Effect.acquireUseRelease(

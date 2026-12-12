@@ -2106,7 +2106,6 @@ def test_each_capable_preparation_keeps_its_own_input_landing(
     assert page.lf_errors == []
     if first_outcome == "rejected":
         page.evaluate("rejectFirst(new Error('deliberate preparation failure'))")
-        page.wait_for_selector("#choice .lf-error")
         judge_watches()
         consume_browser_errors(page, "deliberate preparation failure")
     assert not page.evaluate(

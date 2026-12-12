@@ -1321,16 +1321,20 @@ def test_r_resolves_the_focused_thread_while_x_is_unbound(browser, serve):
     comment("Second thought.")
     page = open_page(browser, url)
 
-    # The thread route is contextual: the complete reference teaches it before focus.
+    # The thread route is contextual: the reference teaches it once the user stands in
+    # a thread, where it works, and not before.
     page.keyboard.press("?")
-    expect(page.locator(".lf-command-reference")).to_contain_text("In a thread")
-    thread_section = command_reference_rows(page, "In a thread")
-    expect(thread_section.get_by_text("Resolve", exact=True)).to_have_count(1)
+    expect(page.locator(".lf-command-reference")).not_to_contain_text("In a thread")
     page.keyboard.press("Escape")
 
     # x has no command. r resolves the thread the walk stands on.
     page.keyboard.press("t")
     first = page.locator(f'{PANEL_THREAD}[data-lf-thread="{c1}"]')
+    expect(first).to_be_focused()
+    page.keyboard.press("?")
+    thread_section = command_reference_rows(page, "In a thread")
+    expect(thread_section.get_by_text("Resolve", exact=True)).to_have_count(1)
+    page.keyboard.press("Escape")
     expect(first).to_be_focused()
     page.keyboard.press("x")
     rendered(page)

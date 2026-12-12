@@ -9,7 +9,7 @@ import {
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
-import { placesFailure, showFailure } from "/runtime/lib/failure.js";
+import { showFailure } from "/runtime/lib/failure.js";
 
 test("failure replacement replaces children and supports native recovery", () => {
   const host = document.createElement("test-widget");
@@ -57,32 +57,6 @@ test("repeating an identical failure leaves its box in place across every placem
   showFailure(host, new Error("different failure"), "line 1");
   assert.equal(host.firstElementChild?.className, "lf-error");
 
-  // Declarative placer path: receives plain FailureDetails instead of a DOM box, and
-  // stops receiving once its cleanup runs or a later registration replaces it.
-  const placedHost = document.createElement("test-widget");
-  const seen = [];
-  const stopPlacer = placesFailure(placedHost, (failure) => {
-    seen.push(failure);
-  });
-  showFailure(placedHost, new Error("placed failure"), "line 1");
-  assert.deepEqual(seen, [
-    { message: "<test-widget> failed: placed failure", source: "line 1" },
-  ]);
-  assert.equal(placedHost.childNodes.length, 0);
-
-  let secondPlacerCalls = 0;
-  placesFailure(placedHost, () => {
-    secondPlacerCalls += 1;
-  });
-  showFailure(placedHost, new Error("placed failure"));
-  assert.equal(seen.length, 1);
-  assert.equal(secondPlacerCalls, 1);
-
-  // An earlier cleanup does not clear a newer registration.
-  stopPlacer();
-  showFailure(placedHost, new Error("still placed"));
-  assert.equal(secondPlacerCalls, 2);
-
   // Shadow stage path: keeps the exact box and data-lf-failed until restaged.
   const stagedHost = document.createElement("test-widget");
   document.body.append(stagedHost);
@@ -101,17 +75,6 @@ test("repeating an identical failure leaves its box in place across every placem
   assert.ok(secondStagedBox);
   assert.notEqual(secondStagedBox, stagedBox);
   stagedHost.remove();
-});
-
-test("an owner that registers its failure placer on every connection keeps one", () => {
-  const host = document.createElement("test-widget");
-  const asked = [];
-  for (const connection of ["first", "second"])
-    placesFailure(host, () => {
-      asked.push(connection);
-    });
-  showFailure(host, new Error("failed"));
-  assert.deepEqual(asked, ["second"]);
 });
 
 test("a staged widget shows each failure in its stage and its next stage replaces it", () => {
@@ -290,14 +253,10 @@ test("leading children that already stand as given are left alone, the selection
 
 // Draws `markup` as `parent`'s children, as a message's rendered markup is drawn again
 // (records/thread/messages.js).
-function drawMarkup(
-  /** @type {Element} */ parent,
-  /** @type {string} */ markup,
-  /** @type {{ bounded?: boolean }} */ options = {},
-) {
+function drawMarkup(/** @type {Element} */ parent, /** @type {string} */ markup) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
-  setRenderedChildren(parent, parsed.content.childNodes, options);
+  setRenderedChildren(parent, parsed.content.childNodes);
 }
 
 // A moved element is laid out afresh, and Firefox then anchors its scrolling on
@@ -347,23 +306,32 @@ test("rendered markup redrawn keeps the nodes an edit leaves and its rewritten w
   // A paragraph that goes takes only itself.
   draw("<p>First, grown.</p>\n<p>Third.</p>");
   assert.deepEqual([...words.children], [first, third]);
+  // A link keeps its node as the words around it change, and is another one once it
+  // leads elsewhere, so a press on a focused link never follows a new address.
+  draw('<p>See <a href="/b">Guide</a>.</p>');
+  const link = words.querySelector("a");
+  draw('<p>Now see <a href="/b">Guide</a>.</p>');
+  assert.equal(words.querySelector("a"), link);
+  draw('<p>Now see <a href="/c">Guide</a>.</p>');
+  assert.notEqual(words.querySelector("a"), link);
 });
 
-test("bounded rendered markup rewritten past the diff's bound is replaced", () => {
+test("rendered markup whose every paragraph changed keeps each paragraph by its place", () => {
   // Completing a Markdown reference definition turns a reference in every paragraph
-  // into a link. A diff over every paragraph costs the square of their number, so a
-  // bounded caller's list past the bound is replaced, as `innerHTML` would replace it.
+  // into a link. Pairing the paragraphs costs the square of how many changed, so past a
+  // bound they pair by place alone.
   const words = document.createElement("div");
   document.body.replaceChildren(words);
-  const draw = (/** @type {string} */ markup) =>
-    drawMarkup(words, markup, { bounded: true });
-  const said = Array.from({ length: 2000 }, (_, at) => at);
-  draw(said.map((at) => `<p>Paragraph ${at} says [reference].</p>`).join("\n"));
+  const said = Array.from({ length: 600 }, (_, at) => at);
+  drawMarkup(
+    words,
+    said.map((at) => `<p>Paragraph ${at} says [reference].</p>`).join("\n"),
+  );
   const linked = said
     .map((at) => `<p>Paragraph ${at} says <a href="https://example.com">it</a>.</p>`)
     .join("\n");
-  const before = words.firstElementChild;
-  draw(linked);
+  const before = [...words.children];
+  drawMarkup(words, linked);
   assert.equal(words.innerHTML, linked);
-  assert.notEqual(words.firstElementChild, before);
+  assert.deepEqual([...words.children], before);
 });

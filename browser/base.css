@@ -101,9 +101,8 @@
    in print CSS. */
 
 :root {
-  /* The root and body are important against the page's own rules (body, below): Leaf's
-     document-anchored paint takes the initial containing block as its origin, so neither
-     may become a containing block. */
+  /* Leaf's chrome stands beside body under the root (elements.css). Keep its
+     origin at the initial containing block even if the page positions the root. */
   position: static !important;
 }
 
@@ -120,10 +119,8 @@
  * about the content is an inset the box did not state, and it is the whole of the
  * marking on a quotation, where it shows as bar running past the exhibit at each end.
  *
- * Native `margin-trim` is not available in every served browser and does not share
- * this contract for generated children and non-collapsing layout contexts
- * (browser/browser-support.md, "Frame margin trimming"), so the trim is written here.
- * A list of the boxes that frame what they
+ * Firefox has no `margin-trim` (browser/browser-support.md, "Frame margin trimming"), so
+ * the trim is written here (rendered.css). A list of the boxes that frame what they
  * hold is the closed list the norms forbid: a layer's stylesheet can only name that
  * layer's own, so a project's card is outside it and the failure is a silent 13px rather
  * than an error. A box says so itself instead, in the same declaration where it draws the
@@ -133,32 +130,17 @@
  * value for each: `1` draws a frame, and `trim` only trims. The trim reads both.
  * `--lf-block-frame` inherits, so the reset inside holds the claim to the box's own
  * children; a nested frame outranks the reset, which is `*` in the lowest layer of its
- * tier (code-face.css, prose-face.css).
+ * tier (element-marks.css).
  *
- * Which child is at the edge is a question about the page's own blocks, and `:first-child`
- * / `:last-child` are the DOM's answers to it. The two are the same only where no module
- * has written anything. A widget's drawn box is prepended to its children, a quiet word
- * for a screen reader is placed before an element's words, and an option's block reference
- * follows its words, and each would take the trim off the block the user sees. So both
- * edges skip generated children on widget outlets, quiet-word hosts, and widgets that mix
- * generated controls directly beside authored children (rendered.css, options.css,
- * board.css), while ordinary author frames use plain `:first-child` and `:last-child`.
- * The markers are chrome and widget apparatus (`.lf-ui, [data-lf-gen]`), excluding
- * projected datums (`[data-lf-projection]`): datums are visible content blocks even though
- * `GENERATED` (base/ui-marks.js) keeps them out of authored `wrote` text. That also
- * dissolves the sample's two arrangements into one, its "quoted ·" note being a
- * generated child on a live page and a pseudo-element on a page carrying no script.
- *
- * A first or last child can also hand its own children's margins on rather than
- * reserving room itself: a bare wrapper, through which a grandchild's margin collapses to
- * the frame's edge unchanged. So the trim follows the edge down: a block the trim reached
+ * The frame's `:first-child` and `:last-child` stand at its edges. One that is a bare
+ * wrapper reserves no room itself, and a grandchild's margin collapses through it to the
+ * frame's edge unchanged. So the trim follows the edge down: a block the trim reached
  * marks itself as standing at that edge (--lf-frame-start, --lf-frame-end), and its own
  * first or last child is trimmed in turn, with no declaration from the wrapper. A box
  * that draws an inset declares the frame, and the frame trims what it holds the same
  * way, so following the edge into a drawn box trims nothing the box would keep; a
  * heading's margin inside an undeclared padded box is the trapped margin this exists to
- * remove. The tokens do
- * not inherit: each step must itself be an edge child.
+ * remove. The tokens do not inherit: each step must itself be an edge child.
  *
  * A box that lays its children out side by side (a flex row, a grid) is where following
  * the edge stops being right: its first item at the frame's edge would lose its margin
@@ -290,21 +272,16 @@
   inherits: false;
   initial-value: 0px;
 }
-/* Containment keeps the body's background off the canvas (`body`, below), so the root
- * paints the page's ground itself from `--lf-paper` (`Canvas` on an unstyled page,
- * styles/tokens.css). Zero specificity keeps any page or theme `html` background above it. */
-:where(html) {
+/* A page Layout's body is a size container (layouts.css), which keeps its background off
+ * the canvas, so there the root paints the page's ground itself. The rule stands here, in
+ * the themes' layer and at zero specificity, so a theme's or page's `html` background
+ * outranks it. */
+:where(html[data-lf-layout]) {
   background: var(--lf-paper);
 }
-/* The body's position and box are important against the page's own rules: Leaf's
- * document-anchored paint takes the initial containing block as its origin, so it may
- * not become a containing block, and block samples pad the body's foot, which its height
- * includes only at border-box. It is the shell, the inline-size container a narrow
- * column and a widget's `100cqi` ask (`lf-shell`, panel/page-geometry.js). */
+/* A block sample's height includes the padding below the body content. */
 body {
-  position: static !important;
   box-sizing: border-box !important;
-  container: lf-shell / inline-size;
 }
 /* What the page's body and Leaf's chrome after it both inherit from the root.
  *
@@ -344,10 +321,8 @@ body {
  * document
  * scrollport on both axes. A page wider than the window scrolls sideways to its far
  * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` refuses such a page (`page-scrolls`). Its definite height
- * lets the body's minimum fill a short viewport while a longer body still overflows it.
- * Document layouts keep a scrollbar to prevent a later height change from recentering
- * the page; a workspace
+ * `page check --render` refuses such a page (`page-scrolls`). Document layouts keep a
+ * scrollbar to prevent a later height change from recentering the page; a workspace
  * scrolls its own regions and needs a root scrollbar only when it flows. A served
  * page's bootstrap marks it live before its graph has loaded (runtime/bootstrap.js);
  * an export draws no chrome,
@@ -356,13 +331,12 @@ body {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
      * reset leaves the safe-area room intact, and a page laying its body out as a grid or
-     * flex row finds no box of Leaf's among its items. `border-box` keeps `height: 100%`
-     * at the viewport height so `body` fills `100% - var(--lf-head-room)` without
-     * overflowing. The foot keeps no room: the floating panel stands over the page
-     * (browser/AGENTS.md, "The page holds still under the user's aim") and folds where it
-     * covers what the user reads. */
+     * flex row finds no box of Leaf's among its items. `border-box` keeps a root of
+     * `height: 100%`, a page's own or a Layout's (layouts.css), at the window's height
+     * with that room inside it. The foot keeps no room: the floating panel stands over
+     * the page (browser/AGENTS.md, "The page holds still under the user's aim") and folds
+     * where it covers what the user reads. */
     box-sizing: border-box;
-    height: 100%;
     padding-top: var(--lf-head-room);
     overflow-y: scroll;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
@@ -392,17 +366,6 @@ body {
      * (`test_entering_and_leaving_a_floating_comment_box_restyles_only_the_chrome`). */
     &[data-lf-floating-editor] {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
-    }
-    /* Every live body but a block sample's (below) fills the window less its own
-     * margins, with or without a Layout. The body is a size container (`lf-shell`),
-     * and containment keeps its background off the canvas, so a short body the page
-     * coloured would otherwise end above a band of the root's colour; a page that
-     * paints the root and the body apart sees its body reach the window's foot.
-     * Firefox lacks `stretch` in the block axis, so there only a Layout's body, which
-     * has no margin, fills the window (layouts.css), and a page with no Layout keeps
-     * the band. */
-    &:not([data-lf-sample-block]) body {
-      min-height: stretch;
     }
   }
   html[data-lf-live][data-lf-layout~="workspace"] {
@@ -541,7 +504,7 @@ body {
  * (dom/reach.js, `paintSlot`). The mark restarts the slot ([data-lf-scrolls],
  * state.css). Each value it changes is one everything in the box inherits, so a box
  * that holds thousands of elements states the whole restart beside its overflow and
- * the mark changes nothing there (a text document's listing). The runtime reads no
+ * the mark changes nothing there (a text document's listing). The marking pass reads no
  * other box's overflow, so a box CSS makes scroll without stating a restart or
  * carrying either keeps the slot it met, and a header
  * inside it sticks that far below the box's top. The mark sits above packages and

@@ -328,18 +328,16 @@ export function landOn(
   if (row !== was) landed?.(row);
 }
 
-// The two register rows of such a walk, whose keys `step` answers with the key pressed:
-// a list that keeps its rows as nodes walks them with `rowWalk`, and a view that draws
-// them sends itself the step and lands with `walkTarget` and `landOn`.
+// The two register rows of such a walk, each of which its caller gives what the key
+// pressed does: a list that keeps its rows as nodes walks them with `rowWalk`, and a
+// view that draws them sends itself the step and lands with `walkTarget` and `landOn`.
 export function walkKeys({
   id,
   noun,
   plural,
   steps = STEPS,
   scroll = true,
-  step,
 }
-
 
 
 
@@ -360,7 +358,6 @@ export function walkKeys({
       title: `walk the ${plural}`,
       repeat: true,
       travels: scroll,
-      runKey: step,
     },
     {
       id: `${id}.edge`,
@@ -368,7 +365,6 @@ export function walkKeys({
       routes: [route("Home", home), route("End", end)],
       title: `${home} / ${end}`,
       travels: scroll,
-      runKey: step,
     },
   ];
 }
@@ -422,15 +418,12 @@ export function rowWalk({
     const all = rows();
     return [all[0], all.at(-1)];
   };
-  return walkKeys({
-    id,
-    noun,
-    plural,
-    steps,
-    scroll,
-    step: (binding) => {
-      const row = walkTarget(rows(), from(), binding);
-      if (row) landOn(row, { id, noun, position, list: ends, landed, scroll });
-    },
-  });
+  const runKey = (binding        ) => {
+    const row = walkTarget(rows(), from(), binding);
+    if (row) landOn(row, { id, noun, position, list: ends, landed, scroll });
+  };
+  return walkKeys({ id, noun, plural, steps, scroll }).map((row) => ({
+    ...row,
+    runKey,
+  }));
 }

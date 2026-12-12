@@ -229,8 +229,7 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        implementations=artifact.implementations,
-        declaration_sources=artifact.declaration_sources,
+        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -388,8 +387,7 @@ def test_page_output_declaration_keeps_its_owner_beside_the_package_implementati
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        implementations=artifact.implementations,
-        declaration_sources=artifact.declaration_sources,
+        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -451,7 +449,8 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     page.goto(url)
     page.wait_for_function("() => typeof window.releaseDrawing === 'function'")
     pending = """async () => (await window.__lfCheckApi())
-        .readApplicationPresentation().pending.includes('widget:proof:render')"""
+        .readApplicationPresentation().pending
+        .some((region) => region.startsWith('widget:proof:render'))"""
     assert page.evaluate(pending), "the page must hold the widget's drawing"
     page.evaluate("releaseDrawing()")
     wait_until_ready(page)

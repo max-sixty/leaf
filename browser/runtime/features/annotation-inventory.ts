@@ -32,12 +32,14 @@ import { livePoint } from "../readings/pointed-place.js";
 import { agoAt, namesMoment } from "../state/presence.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
+  DATUM,
   elementById,
   findEach,
   quoteFrom,
   readsElement,
   textNodesUnder,
 } from "../readings/passages.js";
+import { dataOwner } from "../readings/anchor-resolution.js";
 import { keptEach } from "../state/kept.js";
 import { addressableLabel } from "../readings/addressable-names.js";
 import { addressableWord } from "../lib/element-word.js";
@@ -265,10 +267,10 @@ export function createAnnotationInventory({
     let from = "path:";
     for (let node = target; ;) {
       // A projected datum's node is generated, so it stands at no authored position
-      // among its siblings; it is named by its projection and key, which also survive a
+      // among its siblings; it is named by its widget and key, which also survive a
       // renderer replacing it (records/projection/data.js).
-      const projection = node.getAttribute("data-lf-projection");
-      if (projection && node.hasAttribute("data-lf-datum")) {
+      const projection = node.matches(DATUM) ? dataOwner(node)?.id : undefined;
+      if (projection) {
         from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
         break;
       }

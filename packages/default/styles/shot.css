@@ -425,9 +425,9 @@ lf-shot {
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 30px;
+  inline-size: 24px;
   block-size: 30px;
-  border-radius: 50%;
+  border-radius: var(--lf-r);
   border: 1px solid var(--lf-ink-2);
   background: var(--lf-card);
   color: var(--lf-ink-2);
@@ -470,10 +470,11 @@ lf-shot {
 .lf-shot-handle {
   display: block;
   box-sizing: border-box;
-  inline-size: 12px;
-  block-size: 12px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
+  inline-size: 7px;
+  block-size: 10px;
+  padding-inline: 2px;
+  border-inline: 1px solid currentColor;
+  background: currentColor content-box;
   pointer-events: none;
 }
 .lf-shotdiff {
@@ -539,8 +540,11 @@ lf-shot {
 }
 @container style(--lf-full-height:1) {
   lf-shot {
+    /* Claims the height a question's group has left (layouts.css). */
+    --lf-full-height: inherit;
     --lf-holds-height: 1;
     block-size: 100%;
+    margin-block: 0;
     overflow: clip;
   }
 }

@@ -298,6 +298,45 @@ A formula <code class="language-math"><a id="install">x</a></code> beside words.
 
 IDS_AFTER = IDS_BEFORE.replace('id="first"', 'id="second"')
 
+ATTRS_BEFORE = """<p>Greet them with <span lang="ar" dir="rtl">مرحبا</span> on arrival.</p>
+
+<table>
+<tr><th scope="col" class="word">Word</th><th scope="col">Use</th></tr>
+<tr valign="top"><td lang="fr" align="center">bonjour</td><td>on arrival</td></tr>
+</table>
+
+Pictures of a greeting on arrival:
+"""
+
+ATTRS_AFTER = (
+    ATTRS_BEFORE.replace("on arrival", "at the door").replace(
+        "</table>",
+        '<tr valign="top"><td lang="fr">salut</td><td>to friends</td></tr>\n</table>',
+    )
+    # Beside the paragraph's changed words, so the diff takes the two apart and rebuilds
+    # them rather than drawing a new paragraph whole.
+    + f"![Twin](/media/{NEW_PICTURE})![Twin](/media/{NEW_PICTURE})\n"
+)
+
+# Nothing a thead or the first tbody holds changes: only the caption, a later group's
+# cell, a group one text holds, and a foot one text holds.
+TABLE_BEFORE = """<table>
+<caption>Requests by region</caption>
+<colgroup><col width="260"><col></colgroup>
+<thead><tr><th>Place</th><th>Requests</th></tr></thead>
+<tbody><tr><td>Dublin</td><td>120</td></tr></tbody>
+<tbody><tr><td>Tokyo</td><td>200</td></tr><tr><td>Osaka</td><td>40</td></tr></tbody>
+<tfoot><tr><td>Total</td><td>360</td></tr></tfoot>
+</table>
+"""
+
+TABLE_AFTER = (
+    TABLE_BEFORE.replace("by region", "by city")
+    .replace("<td>40</td>", "<td>45</td>")
+    .replace("<tfoot>", "<tbody><tr><td>Boston</td><td>310</td></tr></tbody>\n<tfoot>")
+    .replace("<tfoot><tr><td>Total</td><td>360</td></tr></tfoot>\n", "")
+)
+
 
 def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_html(
     browser, serve, subtests
@@ -308,6 +347,8 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             '<lf-prose-diff id="folds-diff" before="folds-before" after="folds-after"></lf-prose-diff>'
             '<lf-prose-diff id="html-diff" before="html-before" after="html-after"></lf-prose-diff>'
             '<lf-prose-diff id="ids-diff" before="ids-before" after="ids-after"></lf-prose-diff>'
+            '<lf-prose-diff id="attrs-diff" before="attrs-before" after="attrs-after"></lf-prose-diff>'
+            '<lf-prose-diff id="table-diff" before="table-before" after="table-after"></lf-prose-diff>'
             '<p id="install">The page\'s own install notes.</p>',
         )
     )
@@ -318,6 +359,10 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         ("html-after", HTML_AFTER),
         ("ids-before", IDS_BEFORE),
         ("ids-after", IDS_AFTER),
+        ("attrs-before", ATTRS_BEFORE),
+        ("attrs-after", ATTRS_AFTER),
+        ("table-before", TABLE_BEFORE),
+        ("table-after", TABLE_AFTER),
     ]:
         page_data_model.cmd_data_set(
             serve.page_dir, name, {"name": "notes.md", "text": text}
@@ -411,11 +456,58 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
             "The page's own install notes."
         )
 
+    with subtests.test("what a change rebuilds keeps the attributes its file wrote"):
+        body = page.locator("#attrs-diff .lf-prose-diff-body")
+        greeting = body.locator("p > span")
+        expect(greeting).to_have_text("مرحبا")
+        expect(greeting).to_have_attribute("lang", "ar")
+        expect(greeting).to_have_attribute("dir", "rtl")
+        expect(body.locator("th.word[scope=col]")).to_have_text("Word")
+        expect(body.locator("tr[valign=top] > td[lang=fr][align=center]")).to_have_text(
+            "bonjour"
+        )
+        expect(
+            body.locator("tr.lf-prose-diff-row-ins[valign=top] > td[lang=fr]")
+        ).to_have_text("salut")
 
-def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, serve):
-    """A card takes inputs of its own, so a report of the diff's text reaching the
-    card's seat would fail it: the diff draws, names its text, and the card stays
-    whole."""
+    with subtests.test("two pictures alike, side by side, each open on their own"):
+        openers = page.locator("#attrs-diff button.lf-media-open")
+        expect(openers).to_have_count(2)
+        expect(openers.locator("img")).to_have_count(2)
+
+    with subtests.test("a table keeps every part it holds, and a change in any shows"):
+        expect(page.locator("#table-diff .lf-prose-diff-summary")).to_have_text(
+            "1 changed block"
+        )
+        parts = page.locator("#table-diff .lf-prose-diff-body > table").evaluate(
+            """(table) => {
+              const read = (node) => [...node.childNodes].map((child) =>
+                child.nodeType === Node.TEXT_NODE ? child.data
+                  : child.localName === "del" ? `[-${child.textContent}-]`
+                  : child.localName === "ins" ? `[+${child.textContent}+]`
+                  : read(child) + (child.matches("td, th") ? " " : "")).join("");
+              return [...table.children].map((part) => [
+                part.localName,
+                part.localName === "colgroup"
+                  ? part.firstElementChild.getAttribute("width")
+                  : read(part).trim(),
+              ]);
+            }"""
+        )
+        assert parts == [
+            ["caption", "Requests by [-region-][+city+]"],
+            ["colgroup", "260"],
+            ["thead", "Place Requests"],
+            ["tbody", "Dublin 120"],
+            ["tbody", "Tokyo 200 Osaka [-40-][+45+]"],
+            ["tbody", "[+Boston+] [+310+]"],
+            ["tfoot", "[-Total-] [-360-]"],
+        ]
+
+
+def test_a_diff_on_a_card_draws_and_leaves_the_card_whole(browser, serve):
+    """A card takes inputs of its own, and the diff drawn inside it is a data widget of
+    its own: the diff draws its texts, and the card stays whole."""
     url = serve(
         leaf_page(
             "Prose diff on a card",
@@ -435,7 +527,6 @@ def test_a_diff_on_a_card_tells_only_its_own_seat_which_text_it_drew(browser, se
     page = open_page(browser, url)
     diff = page.locator("#card-diff")
     expect(diff.locator("ins")).to_have_text(["After text."])
-    expect(diff).to_have_attribute("data-lf-source", "card-after")
     expect(page.locator("#review-card")).not_to_have_attribute("data-lf-failed", "")
     expect(page.locator("#review-card .lf-error")).to_have_count(0)
 
@@ -456,11 +547,10 @@ ALPHA, BRAVO, CHARLIE = (link(name) for name in ("Alpha", "Bravo", "Charlie"))
 def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     browser, serve, subtests
 ):
-    """A revision draws each element it knows by identity in the node it had, so the
-    link the reader is on keeps its words, its focus and its place among the links when
-    a paragraph or a copy of its own arrives before it. Where its block changed, the
-    diff can't tell which new element it is, so the focus falls back: a focused link or
-    button never stays focused while it turns into another."""
+    """The link the reader is on keeps its words, its focus and its place among the
+    links when a paragraph or a copy of its own arrives before it, and when the words
+    around it change. Where another link or button stands in its place, the focus falls
+    back to the diff: a focused one never stays focused while it turns into another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -516,16 +606,12 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 2]
 
     with subtests.test("its own paragraph gains words"):
-        # A reworded paragraph matches nothing it was, and a diff pairs no siblings by
-        # place, so the focus falls back to the diff rather than guess which paragraph
-        # it was.
-        focus_through(
+        assert focus_through(
             [ALPHA, BRAVO, CHARLIE],
             "Alpha",
             [ALPHA, link("Bravo", " Revised guidance."), CHARLIE],
             lambda: expect(diff.get_by_text("Revised guidance.")).to_be_visible(),
-        )
-        expect(diff).to_be_focused()
+        ) == [True, *bravo, 1]
 
     with subtests.test("a copy of its paragraph arrives before it"):
         assert focus_through(
@@ -536,9 +622,8 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
         ) == [True, *bravo, 4]
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
-        # Bravo's paragraph no longer matches itself, so which new paragraph is Bravo's
-        # would be a guess: both draw anew, and the focus falls back rather than
-        # following a link to Charlie.
+        # Charlie's paragraph takes the place Bravo's had, and its link is a new one, so
+        # the focus falls back rather than following a link to Charlie.
         focus_through(
             [ALPHA, BRAVO],
             "Alpha",

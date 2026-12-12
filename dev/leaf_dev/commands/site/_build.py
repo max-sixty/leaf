@@ -46,14 +46,13 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable
 from functools import partial
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-from leaf.base.files import latest_revision, list_revisions, revision_path
+from leaf.base.files import revision_names
 from leaf.base.schema import (
     BROWSER_DIRS,
     DATA_DIR,
@@ -62,7 +61,6 @@ from leaf.base.schema import (
     SESSION_ROUTE_DIRS,
 )
 from leaf.base.state import kernel_protocol, record_name
-from leaf.log.event_log import initialized
 from leaf.serving.drafts import DRAFTS
 from leaf.source.resource_urls import javascript_imports
 from leaf_dev import ROOT, docs
@@ -71,12 +69,7 @@ from leaf_dev.commands.site._distribution import prepare
 from leaf_dev.docs import catalog_preview, media_url, product_route, product_sources
 from leaf_dev.example_data import catalog_sources, document_metadata, published_sources
 from leaf_dev.leaf_assets import pinned_assets
-from leaf_dev.page_fixtures import (
-    package_selection_args,
-    prepare_page,
-    read_fixture,
-    source_packages,
-)
+from leaf_dev.page_fixtures import prepare_page, read_fixture
 from leaf_dev.website import asset_site, install_tree, site_lock
 from leaf_website import SITE_MANIFEST
 from leaf_website.live_shell import write_live_shell
@@ -128,26 +121,6 @@ def local_targets(html: str) -> list[str]:
             continue  # absolute, protocol-relative, data:, or a bare #fragment
         targets.append(unquote(parts.path))
     return targets
-
-
-def published_pages(
-    out: Path, *, include_products: bool = True
-) -> list[tuple[Path, str]]:
-    """The page directories and clean public roots the website server projects."""
-    product = (
-        [
-            (product_page(out, source.name), product_route(source).rstrip("/"))
-            for source in product_sources()
-        ]
-        if include_products
-        else []
-    )
-    examples = [
-        (page, f"/examples/{page.name}")
-        for page in sorted((out / "examples").iterdir())
-        if initialized(page)
-    ]
-    return product + examples
 
 
 def check_links(out: Path) -> None:
@@ -306,61 +279,42 @@ def deduplicate_tree(
         os.link(existing, path)
 
 
-def publish_examples(out: Path, run: Callable, *, assets: Path) -> None:
-    """Publish worked examples and developer references without product pages."""
-    for source in published_sources():
-        published = out / "examples" / source.stem
-        fixture = read_fixture(source)
+def publish_pages(
+    out: Path, run: Callable, assets: Path, *, include_products: bool
+) -> None:
+    """Prepare the private pages and publish those same routes at the edge."""
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    pages = {}
+
+    def publish(source: Path, target: Path, root: str) -> None:
         prepare_page(
-            published,
-            fixture,
+            target,
+            read_fixture(source),
             run,
             current_note="As published",
             assets=assets,
         )
-        print(f"  {source.stem}")
+        pages[root] = target
 
-
-def publish_pages(out: Path, run: Callable, assets: Path) -> None:
-    """Publish product documents with their authored companions.
-
-    The supplied asset tree provides the media their markup selects, including the
-    catalog previews their composition names (`leaf_dev.docs`).
-    """
-    with tempfile.TemporaryDirectory() as tmp:
-        template = Path(tmp) / "product-page"
-        selection = package_selection_args(source_packages(docs.DOCS / "index.html"))
-        run("page", "init", *selection, str(template))
-        # Reuse the initialized layer; each document prepares its own authored inputs.
+    if include_products:
         for source in product_sources():
             target = product_page(out, source.name)
-            shutil.copytree(template, target)
-            prepare_page(
-                target,
-                read_fixture(source),
-                run,
-                initialize=False,
-                current_note="As published",
-                assets=assets,
-            )
+            publish(source, target, product_route(source).rstrip("/"))
             run("page", "check", str(target))
-    publish_examples(out, run, assets=assets)
+        # Only the site metadata names this image, so the fixture didn't import it.
+        run("page", "media", str(pages[""]), str(assets / SOCIAL_CARD))
+
+    for source in published_sources():
+        publish(source, out / "examples" / source.stem, f"/examples/{source.stem}")
+        print(f"  {source.stem}")
+    publish_live_shells(out, pages, social_images(assets))
 
 
 def publish_live_shells(
-    out: Path, run: Callable, assets: Path, *, include_products: bool = True
-) -> Path:
+    out: Path, pages: dict[str, Path], images: dict[str, str]
+) -> None:
     """Materialize the public bytes of every private page directory."""
-    images = social_images(assets)
-    if include_products:
-        # This image belongs to website-generated social metadata. Authored images
-        # have already been materialized by the shared fixture preparation.
-        run(
-            "page",
-            "media",
-            str(product_page(out, "index.html")),
-            str(assets / SOCIAL_CARD),
-        )
     digest = hashlib.sha256()
     for path in sorted(
         candidate for candidate in out.rglob("*") if candidate.is_file()
@@ -389,14 +343,15 @@ def publish_live_shells(
         },
         "pages": {},
     }
-    for page_dir, page_root in published_pages(out, include_products=include_products):
+    for page_root, page_dir in pages.items():
         destination = assets / page_root.lstrip("/")
         key = "root" if page_root == "" else page_root.strip("/").replace("/", "--")
         asset_root = f"/_leaf-release/{release}/{key}"
         kind = "example" if page_root.startswith("/examples/") else "product"
         states = {}
-        current = latest_revision(page_dir)
-        for revision in list_revisions(page_dir):
+        revisions = revision_names(page_dir)
+        # The active revision comes last, so its initial state supplies the manifest.
+        for revision in revisions:
             state_path = f"/_leaf/state/{key}--r{revision}.json"
             state = initial_state(page_dir, page_root, release, revision)
             state_file = assets / state_path.lstrip("/")
@@ -405,8 +360,6 @@ def publish_live_shells(
                 json.dumps(state, ensure_ascii=False), encoding="utf-8"
             )
             states[str(revision)] = state_path
-        state_path = states[str(current)]
-        state = initial_state(page_dir, page_root, release)
         title, description = document_metadata(page_dir / "index.html")
         entry = {
             "directory": page_dir.relative_to(out).as_posix(),
@@ -417,10 +370,7 @@ def publish_live_shells(
             "states": states,
             # The revision files published beside this release's runtime, which a
             # visitor's record may hold beside revisions an earlier release published.
-            "revisions": [
-                revision_path(page_dir, revision).stem
-                for revision in list_revisions(page_dir)
-            ],
+            "revisions": [Path(name).stem for name in revisions.values()],
             "title": title,
             "description": description,
             "image": images.get(page_root, images[""]),
@@ -444,24 +394,11 @@ def publish_live_shells(
         out,
         mutable_names={"index.html", DATA_DIR, *PAGE_STATE_FILES},
     )
-    return assets
-
-
-def build_examples(out: Path, run: Callable, *, assets: Path) -> None:
-    """Build only the public example routes used to record catalog previews."""
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    publish_examples(out, run, assets=assets)
-    publish_live_shells(out, run, assets, include_products=False)
 
 
 def build(out: Path, run: Callable, *, assets: Path | None = None) -> None:
     """Build one site from the pinned assets, or from a draft asset tree."""
-    assets = assets or pinned_assets()
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    publish_pages(out, run, assets)
-    publish_live_shells(out, run, assets)
+    publish_pages(out, run, assets or pinned_assets(), include_products=True)
     check_links(out)
 
 

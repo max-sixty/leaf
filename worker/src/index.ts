@@ -70,10 +70,6 @@ import { proxyModelRequest } from "./model-proxy";
 import {
   activeCookie,
   activeFromCookie,
-  isLivePageDocumentRequest,
-  isPageVersionRequest,
-  isPageApiRequest,
-  isPageSessionFileRequest,
   isPrivatePageRequest,
   needsPageSlash,
   hex,
@@ -83,6 +79,7 @@ import {
   sessionFromCookie,
   sessionReference,
   type PageRoute,
+  type SitePage,
   type SiteManifest,
 } from "./routing";
 
@@ -806,11 +803,11 @@ function recordAcceptedEvent(
 // it answers when it answers one. Leaf-Session stays with each caller.
 function stampDelivery(
   headers: Headers,
-  route: PageRoute,
+  page: SitePage,
   manifest: SiteManifest,
   reference?: string,
 ): void {
-  headers.set("Leaf-Layer", route.layer);
+  headers.set("Leaf-Layer", page.layer);
   headers.set("Leaf-Release", manifest.release);
   if (reference !== undefined) headers.set("Leaf-Session-Reference", reference);
 }
@@ -837,11 +834,11 @@ async function siteManifest(request: Request, env: Env): Promise<SiteManifest> {
 // edge answer makes; the stamps after it edit that copy in place.
 function stampedStaticResponse(
   response: Response,
-  route: PageRoute,
+  page: SitePage,
   manifest: SiteManifest,
 ): Response {
   const answer = new Response(response.body, response);
-  stampDelivery(answer.headers, route, manifest);
+  stampDelivery(answer.headers, page, manifest);
   return answer;
 }
 
@@ -902,7 +899,7 @@ export default {
       assetUrl.pathname = releasedAsset.pathname;
       const response = stampedStaticResponse(
         await env.ASSETS.fetch(new Request(assetUrl, request)),
-        releasedAsset.route,
+        releasedAsset.page,
         manifest,
       );
       response.headers.set("Cache-Control", "public, max-age=31536000, immutable");
@@ -1008,11 +1005,10 @@ export default {
     // release's published ones of the same number are not. Revisions and media are
     // named by their content, so a published copy is the same file. The DO can serve
     // these documents while the container sleeps.
-    const privateDocument =
-      active && (isLivePageDocumentRequest(route) || isPageVersionRequest(route));
+    const privateDocument = active && route.resource === "document";
     if (
       (request.method === "GET" || request.method === "HEAD") &&
-      !isPageApiRequest(route) &&
+      route.resource !== "api" &&
       !privateDocument
     ) {
       const response = stampedStaticResponse(
@@ -1022,7 +1018,7 @@ export default {
       );
       if (
         response.status !== 404 ||
-        !isPageSessionFileRequest(route, manifest) ||
+        route.resource !== "session" ||
         existing === null ||
         !active
       ) {

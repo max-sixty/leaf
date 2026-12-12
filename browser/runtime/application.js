@@ -31,7 +31,6 @@ import {
   MarginLayout,
   PageNavigation,
   ThreadActions,
-  WidgetProjection,
 
 
 
@@ -41,6 +40,7 @@ import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
+import { refuseData } from "./host/widget-seat.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
@@ -107,7 +107,13 @@ import { createDesignMode } from "./annotations/design.js";
 import { ANNOTATIONS_TOGGLE } from "./annotations/annotation-layer.js";
 import { createPageGeometry } from "./panel/page-geometry.js";
 import { createFloatingPanel } from "./panel/floating-panel.js";
-import { createPageMapDialog } from "./panel/page-map-dialog.js";
+import {
+  leavePageMap,
+  openPageMap,
+  pageMapDialogContains,
+  pageMapActions,
+  presentPageMapEntries,
+} from "./panel/page-map-dialog.js";
 import { createQueueWalk } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
@@ -172,7 +178,6 @@ function createApplication({
   let threadDestinations                                             ;
   let overlay                                                                      ;
   let engagement                                     ;
-  let pageMapDialog                                        ;
   let items                                         ;
   let queueWalk                                    ;
   let floatingPanel                                        ;
@@ -213,7 +218,7 @@ function createApplication({
   };
 
   createProjectionPresentation();
-  const { projectMarked } = createDataProjection({ invalidateDom });
+  createDataProjection({ invalidateDom, refuse: refuseData });
 
   const presentThread = () => threadPresenter.present();
   // A paint a caller waits for before it places a thread, or one for a change no state
@@ -542,7 +547,7 @@ function createApplication({
     presentingContributions();
     inlineContributions.present();
     const entries = annotations.collect(reading);
-    pageMapDialog.renderPageMapDialog(entries);
+    presentPageMapEntries(entries, annotations.targetFor);
     return entries;
   }
   // The margin's annotations, which the margin's own geometry also redraws directly,
@@ -596,9 +601,9 @@ function createApplication({
     designModeActive: designMode.active,
     pointerModeActive: () =>
       designMode.active() || drawing.drawModeActive() || regionCapture.active(),
-    leavePageMap: (...args) => pageMapDialog.leavePageMap(...args),
-    openPageMap: (...args) => pageMapDialog.openPageMap(...args),
-    pageMapDialogContains: (...args) => pageMapDialog.pageMapDialogContains(...args),
+    leavePageMap,
+    openPageMap,
+    pageMapDialogContains,
     threadCommands: inlineView,
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
@@ -903,13 +908,6 @@ function createApplication({
   // Defer eager chrome view creation (notably `mountChrome(FloatingPanelView, ...)`) until
   // `mountDocument` has published the document's complete service context once.
   function mountChrome() {
-    pageMapDialog = createPageMapDialog({
-      inventory: annotations,
-      activeInAnnotations: overlay?.pageMapActive,
-      releaseAnnotations: overlay?.releaseForMap,
-      annotationFocus: overlay?.mapFocusTarget,
-    });
-
     // The control the user sees for `control`: the margin's copy of one it presents.
     const presentedControl = (control         ) =>
       overlay?.presentedControl(control) ?? control;
@@ -1022,7 +1020,7 @@ function createApplication({
     goToSequence = createGoToSequence({
       doors: floatingPanel.doors,
       heldByStance: floatingPanel.heldByStance,
-      openPageMap: (...args) => pageMapDialog.openPageMap(...args),
+      openPageMap,
       directDestinations: () => [
         writingResume.command,
         passageSelection.command,
@@ -1085,7 +1083,6 @@ function createApplication({
       reactions,
       targets,
       drawing,
-      pageMapDialog,
       items,
       commandHints,
       writingResume,
@@ -1108,6 +1105,11 @@ function createApplication({
       startThread,
       threadActions,
     }),
+    pageMapActions({
+      activate: annotations.activate,
+      release: overlay?.releaseForMap,
+      destination: overlay?.mapFocusTarget,
+    }),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1122,10 +1124,6 @@ function createApplication({
           ? queueWalk.nextWithin({ within: region })
           : Promise.resolve(false);
       },
-    }),
-    Layer.succeed(WidgetProjection, {
-      projectMarked,
-      invalidateDom,
     }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );

@@ -181,7 +181,7 @@ def message_script_bodies(frag: SourceDocument, registry: dict) -> list[Finding]
     inserts `<br />` or `<p>` into inline or blank-line-separated widget markup. HTML
     treats `<p>` inside `<script>` as literal text rather than an element, so
     `split_preformatted` cannot catch the corruption and messages do not run through
-    page delivery (`revision_delivery.rewrite_plain_text_bodies`). Message widgets use `<pre>`."""
+    page delivery (`revision_delivery.rebase_document`). Message widgets use `<pre>`."""
     findings = []
     for element in frag.tree.descendants:
         if (

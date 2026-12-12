@@ -46,12 +46,14 @@ const value = {
     score_components: [],
   })),
 };
+// The stories as the reading Leaf hands the feed, which it compares as itself.
+const reading = Object.freeze({ value, origin: null });
 
 const story = (run, kept) =>
   Effect.gen(function* () {
     const steps = yield* Story.make(RepoFeed, {
       id: "repo-feed",
-      value,
+      value: reading,
       exhibit: false,
       threads: { 1: "discussion" },
       ...(kept && { kept }),
@@ -113,15 +115,17 @@ test("only an explicit request starts live exploration and a held refresh stays 
       reveal: false,
     })
       .end(CollectStories)
-      .send({ _tag: "ReadFeed", shown: value, pending: live })
+      .send({ _tag: "ReadFeed", shown: reading, pending: live })
       .expectNone();
-    assert.equal(s.model.reading.shown, value);
+    assert.equal(s.model.reading.shown, reading);
     const previousLimit = s.model.limit;
     s.send({ _tag: "ClickedNews" }).expectNone();
     assert.equal(s.model.limit, previousLimit + 1);
     assert.equal(s.model.release, 1);
-    s.send({ _tag: "ReadFeed", shown: live, pending: null }).expectNone();
-    assert.equal(s.model.reading.shown, live);
+    // The stories the feed collected came from no source.
+    assert.deepEqual(s.model.live, { value: live, origin: null });
+    s.send({ _tag: "ReadFeed", shown: s.model.live, pending: null }).expectNone();
+    assert.equal(s.model.reading.shown, s.model.live);
   }));
 
 test("discussing a story opens its existing discussion or starts a thread on its GitHub id", () =>
@@ -142,10 +146,10 @@ test("discussing a story opens its existing discussion or starts a thread on its
       .resolve(ThreadAction, "admitted");
   }));
 
-// The cards a feed draws are its data on a Leaf page, read as the feed last reported
-// them (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that takes every card away
-// reports too, while a feed that has drawn none reports nothing.
-test("a feed whose source empties reports the empty draw", async () => {
+// The cards a feed draws are its data on a Leaf page, each naming the stories it shows
+// (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"), so a draw that
+// takes every card away leaves none of them data.
+test("a feed whose source empties leaves no card its data", async () => {
   let dataSeq = 0;
   adoptRegistry({
     "lf-repo-feed": {
@@ -182,48 +186,36 @@ test("a feed whose source empties reports the empty draw", async () => {
   const tpl = document.createElement("template");
   tpl.innerHTML =
     '<lf-repo-feed id="emptied-feed" source="discoveries"></lf-repo-feed>';
-  // Each draw the feed reports, by how many items it drew, or null for none.
-  /** @type {(number | null)[]} */
-  const reported = [];
-  let heard = () => {};
   const tree = mountTree(container, walkSource(tpl.content));
   const feed = /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
   assert.ok(feed);
-  feed.addEventListener("drawn", (event) => {
-    reported.push(
-      /** @type {CustomEvent} */ (event).detail.value?.items.length ?? null,
+  // The feed's data: how many cards it draws as data, and the sources and revisions
+  // they name.
+  const data = () => {
+    const cards = [...feed.querySelectorAll("[data-lf-projection][data-lf-datum]")];
+    const named = cards.map(
+      (card) => `${card.dataset.lfSource}@${card.dataset.lfSourceRevision}`,
     );
-    heard();
-  });
-  // Settles once the feed reports a draw of `items`, or fails, naming it, if none has in
+    return [cards.length, [...new Set(named)]];
+  };
+  // Settles once the feed's data reads `expected`, or fails, naming it, if it hasn't in
   // ten seconds, hundreds of times what a draw takes.
-  /** @param {number | null} items */
-  const reports = (items) =>
-    new Promise((resolve, reject) => {
-      const check = () => {
-        if (reported.at(-1) !== items) return false;
-        clearTimeout(deadline);
-        resolve(undefined);
-        return true;
-      };
-      const deadline = setTimeout(
-        () => reject(new Error(`the feed reported no draw of ${items} items`)),
-        10_000,
-      );
-      if (check()) return;
-      heard = check;
-    });
+  /** @param {unknown[]} expected */
+  const reads = async (expected) => {
+    const deadline = Date.now() + 10_000;
+    while (JSON.stringify(data()) !== JSON.stringify(expected)) {
+      if (Date.now() > deadline)
+        throw new Error(`the feed's data read ${JSON.stringify(data())}`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  };
   try {
-    // The feed's first draw, of no value, is in before a value arrives.
     await afterDraw(() => {});
-    const populated = reports(value.items.length);
     await setFeedData(value);
-    await populated;
-    assert.deepEqual(reported, [value.items.length]);
-    const emptied = reports(null);
+    // The feed draws its first batch of twelve cards.
+    await reads([12, ["discoveries@rev-2"]]);
     await setFeedData(null);
-    await emptied;
-    await afterDraw(() => {});
+    await reads([0, []]);
     assert.equal(feed.querySelector("[data-lf-datum]"), null);
   } finally {
     tree.close();

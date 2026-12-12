@@ -43,6 +43,7 @@ import {
   HoldPresentation,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
@@ -151,25 +152,14 @@ function followFocus(
       if (!signal.aborted && host.matches(":focus-visible"))
         send(Message.Focused({ step }));
     });
-  // A page whose startup failed (prepaint took `data-lf-interactive` off the root) may
-  // lack the runtime this would load, so the chart follows native focus there.
-  if (!host.ownerDocument.documentElement.hasAttribute("data-lf-interactive")) {
-    host.addEventListener("focus", () => focus(false), { signal });
-    return Effect.void;
-  }
-  return Effect.gen(function* () {
-    const { onCurrentLocation } = yield* Effect.promise(
-      () => import("/runtime/widget-api.js"),
-    );
-    yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        onCurrentLocation((node, cause) => {
-          if (node === host) focus(cause === "step");
-        }),
-      ),
-      (release) => Effect.sync(release),
-    );
-  });
+  return Effect.acquireRelease(
+    Effect.sync(() =>
+      onCurrentLocation((node, cause) => {
+        if (node === host) focus(cause === "step");
+      }),
+    ),
+    (release) => Effect.sync(release),
+  );
 }
 
 function walkPlace(
@@ -316,7 +306,7 @@ const ChartSurface = Mount.makeStream(
         );
         host.addEventListener("pointerleave", leave, { signal });
         host.addEventListener("blur", () => send(Message.Blurred()), { signal });
-        yield* Effect.forkScoped(followFocus(host, send, signal));
+        yield* followFocus(host, send, signal);
         host.addEventListener(
           PREVIEW_ENDED,
           (event) => {

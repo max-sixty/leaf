@@ -132,7 +132,9 @@ def test_a_markdown_document_switches_between_rendered_content_and_exact_source(
     expect(document.locator("pre")).to_be_visible()
     assert document.locator("code").text_content() == text
     # Numbering stays in its own visible column and outside the exact source text.
-    number = document.locator(".lf-text-document-run > *").first.evaluate(NUMBER)
+    rows = document.locator(".lf-text-document-run > *")
+    assert rows.all_text_contents() == text.splitlines(keepends=True)
+    number = rows.first.evaluate(NUMBER)
     assert number["content"] == 'counter(lf-line) / ""', number
     assert 0 < number["end"] < number["words"], number
     source.press("ArrowLeft")
@@ -375,9 +377,9 @@ def test_a_written_markdown_source_takes_its_preview_s_height(browser, serve):
     assert page.evaluate(read) == first
 
 
-# Forty paragraphs, eighty lines: longer than a document's default bound in either
-# reading.
+# Longer than a document's default bound in either reading.
 LONG_RULES = "\n\n".join(f"Paragraph {n} of the quoted rules." for n in range(1, 41))
+SHOW_ALL_RULES = f"Show all {len(LONG_RULES.splitlines())} lines"
 
 
 @pytest.mark.parametrize("preview", ["markdown", None], ids=["preview", "listing"])
@@ -407,7 +409,7 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
     box = shown.evaluate("box => [box.clientHeight, box.scrollHeight]")
     assert box[0] <= bound + 1 < box[1], (box, bound)
     assert shown.evaluate("box => getComputedStyle(box).overflowY") == "auto"
-    press = document.get_by_role("button", name="Show all 80 lines")
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
     below = press.evaluate(
         "(press, box) => press.getBoundingClientRect().top"
         " >= box.getBoundingClientRect().bottom",
@@ -447,7 +449,7 @@ def test_a_long_document_reloaded_on_its_source_offers_the_press(browser, serve)
     document.get_by_role("tab", name="Source", exact=True).click()
     page.reload()
     wait_until_ready(page)
-    press = document.get_by_role("button", name="Show all 80 lines")
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
     expect(press).to_be_visible()
     after = "() => document.getElementById('after').getBoundingClientRect().top"
     before = page.evaluate(after)
@@ -521,7 +523,7 @@ def test_travel_to_a_comment_past_a_document_s_bound_scrolls_to_it(browser, serv
         }"""
     )
     assert shown.evaluate("tab => tab.scrollTop") > 0
-    expect(document.get_by_role("button", name="Show all 80 lines")).to_be_visible()
+    expect(document.get_by_role("button", name=SHOW_ALL_RULES)).to_be_visible()
 
 
 def test_a_widget_document_updates_both_readings_and_keeps_the_selected_view(
@@ -1156,9 +1158,9 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
     """A document in a tab nobody opened draws once the page has presented, each in a
     task of its own, so presentation waits only for the document in view. Drawn first,
     many long documents in tabs would hold presentation for seconds in Firefox, which
-    can then restyle every row of every closed tab as the page presents. Each announces
-    its draw as it draws (`drawn`), which stamps its data's provenance then
-    (records/projection/data.js says when the page presents the stamps)."""
+    can then restyle every row of every closed tab as the page presents. Each draws its
+    data's provenance with its words (records/projection/data.js says when the page
+    presents them)."""
     tabs = "".join(
         f'<lf-tab id="tab-{at}" label="Doc {at}"><lf-text-document id="doc-{at}" '
         f'source="text-{at}"></lf-text-document></lf-tab>'
@@ -1173,8 +1175,6 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
         )
     order = """(() => {
       window.order = [];
-      document.addEventListener('drawn', ({target}) => order.push('announced ' + target.id),
-                                {capture: true});
       new MutationObserver((records) => {
         for (const {target, attributeName} of records)
           if (attributeName === 'data-lf-presented') order.push('presented');
@@ -1190,15 +1190,7 @@ def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, 
         page.locator("lf-text-document[data-lf-rendered]:has(.lf-text-document-run)")
     ).to_have_count(3)
     expect(page.locator("#doc-2 figure")).to_have_attribute("data-lf-source", "text-2")
-    assert page.evaluate("order") == [
-        "announced doc-0",
-        "doc-0",
-        "presented",
-        "announced doc-1",
-        "doc-1",
-        "announced doc-2",
-        "doc-2",
-    ]
+    assert page.evaluate("order") == ["doc-0", "presented", "doc-1", "doc-2"]
 
 
 # Closed tabs' documents draw once the page has presented, one a task after a
@@ -1427,7 +1419,6 @@ def test_an_exported_markdown_document_keeps_its_preview_and_source_switch(
     page.keyboard.press("?")
     rendered(page)
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(page.locator(".lf-chrome > #lf-media-viewer:not([open])")).to_have_count(1)
     expect(page.locator(".lf-floating-panel")).to_have_count(0)
     document.get_by_role("tab", name="Preview", exact=True).press("ArrowRight")
     expect(source).to_have_attribute("aria-selected", "true")

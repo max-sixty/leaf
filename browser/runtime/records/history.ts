@@ -211,7 +211,7 @@ import { LayerClient } from "../transport/layer-client.js";
 
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey } from "./carry.js";
+import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
@@ -247,7 +247,7 @@ type EntryRecord = {
   selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
-  controls?: readonly CarryRecord[] | null;
+  controls?: readonly (CarryRecord | TypedWords)[] | null;
 };
 type TraversalHandler = () => void | boolean | Promise<void | boolean>;
 export type ThreadClaim = (
@@ -799,7 +799,7 @@ let draftReturn:
       intent: ReturnType<typeof retainUserIntent>,
     ) => unknown)
   | null = null;
-let readControls: (() => readonly CarryRecord[] | null) | null = null;
+let readControls: (() => readonly (CarryRecord | TypedWords)[] | null) | null = null;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -962,7 +962,7 @@ export function mountHistory({
     key: NonNullable<ReturnType<typeof draftFocus>>,
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
-  controls?: () => readonly CarryRecord[] | null;
+  controls?: () => readonly (CarryRecord | TypedWords)[] | null;
 }) {
   if (mounted) return;
   mounted = true;
@@ -1001,15 +1001,21 @@ export function mountHistory({
     if (!writing || event.navigationType !== "replace") restoring?.abort();
     if (event.navigationType === "traverse") {
       const record = event.destination.getState() as EntryRecord | undefined;
-      const restoration = beginRestoration(
-        record ?? null,
-        retainUserIntent({ count: entryInputCount }),
-        event.signal,
-      );
-      const mayReturn = restoration.intent;
-      const claim = entryView?.(url, mayReturn) ?? null;
       const applied = traversalApplied(event.signal);
-      const traverse = async () => {
+      // The return reads the user's intent once the step has committed, from where
+      // that leaves them: a layer that belongs to the place the step leaves closes as
+      // it commits, returning them to where they stood as it opened, as the command
+      // reference does (panel/page-keys/command-reference.js, `KeepPlace`).
+      const start = () => {
+        const restoration = beginRestoration(
+          record ?? null,
+          retainUserIntent({ count: entryInputCount }),
+          event.signal,
+        );
+        return restoration.run(traverse(restoration.intent));
+      };
+      const traverse = (mayReturn: Restoration["intent"]) => async () => {
+        const claim = entryView?.(url, mayReturn) ?? null;
         // A traversal taken while the page still starts returns once it has presented.
         if (!pagePresented()) await afterPresentation(() => undefined);
         if (!mayReturn()) return;
@@ -1078,11 +1084,7 @@ export function mountHistory({
             }),
           );
       };
-      event.intercept({
-        scroll: "manual",
-        focusReset: "manual",
-        handler: () => restoration.run(traverse),
-      });
+      event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       return;
     }
     // A followed link again to the fragment already shown is a `replace` with no hash

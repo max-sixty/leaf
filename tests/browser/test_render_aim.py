@@ -242,17 +242,17 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
 def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width):
     """On Me stands over the page without moving its coordinate plane.
 
-    A broad authored rule may position ordinary divs, and the view may arrive over a
-    target without another pointer event. Neither may move the chrome's document origin or
-    leave its reading of the page behind. Keep the whole comment route on the item the
-    user pointed at.
+    The page positions its status against the body. The chrome beside the body
+    keeps the document origin even when the page positions divs. Keep the whole
+    comment route on the item the user pointed at as the view opens over it.
     """
     source = OBLIGATIONS_PAGE.replace(
         "</head>",
         "<style>html { position: relative; margin-left: 40px; "
         "border-left: 30px solid transparent; } "
-        "div { position: relative; }</style></head>",
-    )
+        "body, div { position: relative; } "
+        "footer { position: absolute; top: 0; left: 0; }</style></head>",
+    ).replace("</body>", "<footer>Draft</footer></body>")
     page = open_page(browser, serve(source))
     # 900 leaves the composer no side lane, so it takes the vertical route; at 1200 the
     # root's margin can put it 40px left of its lane, over the item.
@@ -272,17 +272,13 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
         """() => {
           const chrome = document.querySelector('.lf-chrome');
           const origin = chrome.getBoundingClientRect();
-          return { rootPosition: getComputedStyle(document.documentElement).position,
-                   bodyPosition: getComputedStyle(document.body).position,
+          const status = document.querySelector('body > footer').getBoundingClientRect();
+          return { statusLeft: status.left,
+                   bodyLeft: document.body.getBoundingClientRect().left,
                    chromeOrigin: [origin.left + scrollX, origin.top + scrollY] };
         }"""
     )
-    assert aligned["rootPosition"] == "static", (
-        "authored root positioning captured the document coordinate plane"
-    )
-    assert aligned["bodyPosition"] == "static", (
-        "body became a moving containing block for document-attached chrome"
-    )
+    assert aligned["statusLeft"] == aligned["bodyLeft"] > 0, aligned
     assert aligned["chromeOrigin"] == [0, 0], (
         "authored div positioning captured the chrome's document coordinate plane"
     )
@@ -2173,6 +2169,10 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"]')
     ).to_have_count(0)
+    # A keyless gesture row keeps its keycap.
+    expect(
+        reference.locator('[role=option][data-lf-command="design.mode.comment"] kbd')
+    ).to_have_text("click")
     page.keyboard.press("Escape")
     expect_design_mode(page)
 

@@ -611,14 +611,12 @@ with caching enabled when changing the policy or sample lifetime.
 
 ### Frame margin trimming
 
-The frame-edge rules in `browser/base.css` traverse bare wrappers,
-skip generated apparatus and stop at declared rows. Native `margin-trim`
-cannot replace that behavior across the checked engines: on 2026-10-08,
-Chrome 155 trimmed block-flow margins but left flex and grid item margins;
-a generated child could prevent trimming the authored paragraph. On 2026-12-10
-Playwright Chromium 159.0.8154.6 and WebKit 27.2 accepted `margin-trim: block`;
-Firefox 159.0 did not.
-Recheck wrapper and row behavior, not just parser support, against
+The frame-edge rules in `browser/styles/components/rendered.css` stand in for
+`margin-trim: block`. On 2026-12-11 Firefox 162 lacked it (bug 1506241). Playwright
+Chromium 159.0.8154.6 and WebKit 27.2 trimmed through a wrapper or a `display: contents`
+outlet and past a floated, absolute or undisplayed sibling, and left the margins of a flex
+or grid box's items. Once Firefox ships it, weigh it against the rules, the edge tokens and
+`--lf-holds-edge`, rechecking
 `test_block_margins_follow_density_frames_and_the_column_on_one_page` and
 `test_a_row_at_a_frame_edge_holds_the_trim_by_declaring_it` in
 `tests/browser/test_render_gate.py`.
@@ -1091,23 +1089,6 @@ fold/unfold journey with a stationary fixed marker, native screenshots and a
 native-window recording when available; filtering missing frames would conceal
 the unresolved gap.
 
-### A short body's colour stops above the window's foot in Firefox
-
-A live page with no Layout whose body the page coloured, and which is shorter
-than the window, ends above a band of the root's colour in Firefox: the body is
-a size container (`lf-shell`), containment keeps its background off the canvas,
-and base.css fills the window with `min-height: stretch`, which subtracts the
-body's own margins. Playwright Firefox 157 (build 1555) rejected `stretch`
-and treated `-moz-available` as `auto` in the block axis on 2026-10-29;
-Chromium 156 (build 1248) and WebKit 27.2 (build 2370) filled the window less
-the default 8px margin with no scroll. A
-Layout's body has no margin, so its `min-height: 100%` (layouts.css) fills the
-window there too; 100% would make a body that keeps the browser's margin scroll
-by it. Recheck with `leaf-dev probe --browser firefox` on a short page that
-colours `body` and keeps its margin, reading the body's bottom against
-`innerHeight` and the root's scroll height; once Firefox fills it, the Layout
-rule can go.
-
 ### A subgrid scroller's `auto` scrollbar
 
 Chromium (156 on macOS, 153 on Linux) and Firefox 155 on Linux lay a subgrid's
@@ -1242,9 +1223,9 @@ Playwright Chromium 158.0.8127.18 (build 1254) answers `getComputedStyle` for an
 element whose style is out of date inside a size container by laying out everything out
 of date in that container, once a size query is evaluated against the container,
 whether it matches or not; a style query doesn't do it. Playwright Firefox 159 does it
-for the size container alone. Leaf's `body` is the `lf-shell` inline-size container
-(base.css), and `@container lf-shell (width < 640px)` queries it (`layouts.css`,
-`packages/default/styles/tabs.css`), so on a Leaf page a script's style read inside
+for the size container alone. Under a page Layout, `body` is the `lf-shell` inline-size
+container, and `@container lf-shell (width >= 44rem)` queries it (`layouts.css`), so on
+such a page a script's style read inside
 `body` pays for layout too, inside a `hidden="until-found"` fold as well, which the
 read unlocks. On 2026-11-16, 20,000 `div` rows in such a fold, shown again
 after `display: none`, took 20 ms of style and 46 ms of the layout the read forced in
@@ -1252,7 +1233,7 @@ Chromium (a trace's `UpdateLayoutTree` and `Layout`), and 6.5 ms for the whole r
 with no Leaf sheets. Page search's first read inside a fold pays it for the
 whole fold (`readings/passage-search.ts`, `searchableWords`). Leaf leaves it for now, since the
 container gives a narrow column and a widget's `100cqi` the shell's width. Rewriting
-the two `lf-shell` size queries would cost less than giving up the container and may
+its `lf-shell` size queries would cost less than giving up the container and may
 lift it in Chromium, though not in Firefox; it is untested on a Leaf page, where the
 `cqi` lengths read the same container. Recheck on a plain page of 20,000 `div` rows
 under `body { container-type: inline-size }`, timing `getComputedStyle(lastRow).color`
@@ -1286,12 +1267,12 @@ sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
 `main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms with the trims
 written as `:first-child` and `:last-child` and the two sibling rules taken out. The
 first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
-or a heading's place in it, and the frame-edge trims (`rendered.css`, `options.css`,
-`board.css`) now use `:first-child` and `:last-child` outside outlets, quiet-word hosts,
-and individual widget selectors (keeping `:nth-*(… of …)` out of `:is()` parents and
-off `[data-lf-rendered]` so Stylo's ancestor Bloom filter fast-rejects them on `main`
-and inside page-wrapping widgets); rewriting `.lf-inspection-body :is(h2, h3) + *`
-(`chrome.css`) remains open (#5194).
+or a heading's place in it. The frame-edge trims (`rendered.css`) use `:first-child` and
+`:last-child`, and the one `+` among them names its parent's tag, `lf-old` or `lf-new`:
+Stylo drops a rule at once for an element whose ancestors lack a tag it names, before it
+matches the `+`. Written with no parent, that `+` took an insertion at the top of a
+150-section page from under 1 ms to 20 in Playwright Firefox 159 on 2026-12-11. Rewriting
+`.lf-inspection-body :is(h2, h3) + *` (`chrome.css`) remains open (#5194).
 
 To recheck, build a `pre` of 97,000 `div` rows in runs of 128 with
 `content-visibility: auto`, each row numbered by a `::before` counter, let it paint,
@@ -1605,6 +1586,10 @@ containers keyboard-focusable natively.
   code blocks still take Tab through `claimReachStop` in `dom/focus.ts`). Accepted under
   the maintainer's Chrome 132 floor decision; clicking into the box and using arrow keys
   still scrolls it.
+- **A press focuses no scroller:** in Chromium and Firefox a natively keyboard-focusable
+  scroller without a `tabindex` takes no focus from a click, which focuses the nearest
+  ancestor with a `tabindex` or nothing. `dom/focus.ts` lends the innermost overflowing
+  box under a primary press a `-1` stop for the press (`pressedScroller`).
 - **Chromium shadow-host edge case:** on 2026-12-10 in Playwright Chromium 159 (build
   1255), Tab skipped an overflowing scroller whose only focusable descendant sat inside
   an open shadow root hosted on an element with `tabindex="-1"`, whereas Playwright

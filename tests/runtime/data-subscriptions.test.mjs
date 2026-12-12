@@ -97,7 +97,7 @@ function makeFeedWidget(draw) {
     update: {},
     view: (h) =>
       h.span
-        .onMount(Report({ id: h.props.id ?? "", value: h.props.value ?? null }))
+        .onMount(Report({ id: h.props.id ?? "", value: h.props.value?.value ?? null }))
         .children("feed"),
   });
   adopt({
@@ -363,7 +363,7 @@ function makeOutputPair(drawConsumer) {
         provider: WidgetOutput,
         optional: true,
         report: (model, props) => ({
-          rows: model.rows !== undefined ? model.rows : (props.value ?? null),
+          rows: model.rows !== undefined ? model.rows : (props.value?.value ?? null),
         }),
       },
     },
@@ -425,7 +425,9 @@ function makeOutputPair(drawConsumer) {
     init: () => null,
     update: {},
     view: (h) =>
-      h.span.onMount(ConsReport({ value: h.props.value ?? null })).children("cons"),
+      h.span
+        .onMount(ConsReport({ value: h.props.value?.value ?? null }))
+        .children("cons"),
   });
 
   adopt({

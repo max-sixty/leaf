@@ -113,9 +113,8 @@ export const declarationFor = (
  *  does), its contract, and, for an input `Seat` delivers as a prop, the place in that
  *  value the widget's module selects from them (`select`, `[]` for the whole value); or
  *  null where markup binds it to nothing. Delivery and readiness (`host/data.ts`),
- *  revision matching (`records/source-revision.ts`, `drawnAnew`), version comparison
- *  (`features/version-comparison.ts`) and the stamp of what a widget drew
- *  (`host/widget-seat.ts`, `projectDrawn`) all read this one answer. */
+ *  revision matching (`records/source-revision.ts`, `drawnAnew`) and version comparison
+ *  (`features/version-comparison.ts`) all read this one answer. */
 
 
 
@@ -143,6 +142,42 @@ export const inputBinding = (
 // nothing here re-derives it.
 export const decisionFor = (tag        )                  =>
   registry.$decisions?.[tag] ?? null;
+
+/** What a decision in force did: its `outcome`, and the tags of the widget's children
+ *  that left the page under it (`retires`). */
+
+
+/** What the decision that `state`, the state of a widget of `tag`, holds in force did, or
+ *  null where the tag decides nothing or no decision stands. */
+export const settlementIn = (
+  tag        ,
+  state                                   ,
+)                    => {
+  const decision = decisionFor(tag);
+  if (!decision) return null;
+  // A decision verb's state is an action value, which carries the detail.
+  const held = state[decision.verb]                                                  ;
+  const outcome = held?.detail?.outcome;
+  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
+    ? { outcome, retires: decision.retires[outcome]  }
+    : null;
+};
+
+/** Whether a decision left a holder nothing: it retired some of `children`, and each
+ *  other shows nothing of its own. `read` says which of these a child is, or that it
+ *  still `stands`. */
+export const emptied =        (
+  children                 ,
+  read                                                  ,
+)          => {
+  let retired = false;
+  for (const child of children) {
+    const as = read(child);
+    if (as === "stands") return false;
+    retired ||= as === "retired";
+  }
+  return retired;
+};
 
 // The widgets at or under `root` whose declaration `holds` answers for, in document
 // order. The browser matches their tags, so a root holding a long document of plain

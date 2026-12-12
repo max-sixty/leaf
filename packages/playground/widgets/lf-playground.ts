@@ -44,6 +44,7 @@ import {
   defineWidget,
   drawSource,
   Kept,
+  MarkHost,
   asReadingRegion,
   RecordAction,
   sourceText,
@@ -65,7 +66,6 @@ import {
   readAtom,
   says,
   wear,
-  whileConnected,
 } from "/runtime/widget-api.js";
 import { actionPress, pressAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -591,7 +591,6 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Edited: { name: Schema.String, value: Schema.Json },
   Blanked: { name: Schema.String },
   Ended: {},
-  Paused: {},
   Left: {},
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
@@ -720,7 +719,7 @@ const Model = Schema.Struct({
 type Model = typeof Model.Type;
 
 export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
-  Effect.as(Effect.sleep(PAUSE_MS), Message.Paused()),
+  Effect.as(Effect.sleep(PAUSE_MS), Message.Ended()),
 );
 
 const SplitRef = Html.ref("Playground.split", "div");
@@ -1462,22 +1461,8 @@ const Show = Mount.makeStream(
               { signal },
             );
 
-            // An edit that waited while a script held the playground out of the document
-            // records as it comes back.
-            let away = false;
-            const stopConnected = args.interactive
-              ? whileConnected(host, () => {
-                  if (away) Queue.offerUnsafe(queue, Message.Paused());
-                  away = false;
-                  return () => {
-                    away = true;
-                  };
-                })
-              : null;
-
             return () => {
               controller.abort();
-              stopConnected?.();
               restoreSubmit();
               if (wiredReset) keeps(wiredReset, ACTION, null);
               wiredSubmit = null;
@@ -1951,10 +1936,6 @@ export const Playground = Html.component({
       const { unsent, commands } = commit($.props, $.model);
       return $.evolve({ unsent }).run(...commands);
     },
-    Paused: ($) => {
-      const { unsent, commands } = commit($.props, $.model);
-      return $.evolve({ unsent }).run(...commands);
-    },
     Left: ($) => {
       if (!$.model.unsent.length) return $;
       const { unsent, commands } = commit($.props, $.model);
@@ -2088,9 +2069,7 @@ export const Playground = Html.component({
     ReadInstruction: ($, { text }) => $.evolve({ authoredInstruction: text }),
     SetInstruction: ($, { text }) => $.evolve({ instruction: text }),
     MeasuredControls: ($, { height }) => $.evolve({ controlsHeight: height }),
-    // After page scripts finish initial setup, report any preset target that still
-    // matches no field or declared slice, and any playground missing both an authored
-    // `<lf-playground-output>` and a script-supplied `instruction`.
+    // Child widgets can supply slices and an instruction during setup.
     SettledSetup: ($) => {
       const { props, model } = $;
       if (model.settled) return $;
@@ -2103,7 +2082,7 @@ export const Playground = Html.component({
               refused.push(`preset ${preset.label} names no field or slice ${name}`);
       if (parsed.output === null && !instructionOf(model))
         refused.push(
-          "lf-playground needs an <lf-playground-output> or playground.instruction",
+          "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
         );
       const step = $.evolve({ settled: true });
       return refused.length
@@ -2439,6 +2418,9 @@ export const Playground = Html.component({
           )
           .onMount(Contribute<Msg>({ keys: { title: "In a playground", rows } }))
           .children(
+            MarkHost(h, {
+              props: { attrs: { "data-lf-playground-chosen": chosen } },
+            }),
             // Empty hidden sibling form scopes owned radios across playgrounds and keeps
             // Enter's implicit submission inside the playground without nesting authored
             // `<form method="dialog">` lenses inside an outer `<form>`.

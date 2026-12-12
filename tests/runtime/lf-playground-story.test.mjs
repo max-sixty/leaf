@@ -95,7 +95,7 @@ test("an edit is recorded once input pauses, as one tune of the whole configurat
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Ridge note" }));
     assert.deepEqual(s.model.unsent, ["title"]);
-    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args, {
       verb: "tune",
       detail: { values: { title: "Ridge note", tone: "quiet" } },
@@ -120,13 +120,13 @@ test("a tune from elsewhere replaces only the fields this tab has no unrecorded 
 test("an edit made while no tune can be recorded is recorded once one can", () =>
   story(verbs({ available: false }), (s) => {
     s.send(Message.Edited({ name: "tone", value: "bold" }));
-    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.ok(!names(s).includes("leaf/RecordAction"));
     assert.deepEqual(s.model.unsent, ["tone"]);
     settleKept(s);
     s.props((current) => ({ ...current, state: verbs() }));
     s.send(Message.ReadTune());
-    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.equal(command(s, "leaf/RecordAction").args.verb, "tune");
   }));
 
@@ -157,7 +157,7 @@ test("a preset pressed while no tune can be recorded is recorded once one can", 
     }));
     s.send(Message.ReadTune());
     assert.equal(s.model.values.tone, "bold");
-    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     assert.deepEqual(command(s, "leaf/RecordAction").args.detail, {
       values: { title: "Field note", tone: "bold" },
     });
@@ -302,7 +302,7 @@ test("SettledSetup refuses unknown preset targets on field-only playgrounds and 
       .map(({ command }) => command.args.words);
     assert.deepEqual(refusals, [
       "preset Typo names no field or slice cutoff",
-      "lf-playground needs an <lf-playground-output> or playground.instruction",
+      "lf-playground needs an <lf-playground-output> or a child widget that sends PlaygroundMessage.SetInstruction({ text })",
     ]);
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
@@ -311,7 +311,7 @@ test("kept unsent edits are pruned once the recorded tune holds them", () =>
   story(verbs(), (s) => {
     s.send(Message.Edited({ name: "title", value: "Ridge note" }));
     settleKept(s);
-    s.resolve(command(s, "PlaygroundPause"), Message.Paused());
+    s.resolve(command(s, "PlaygroundPause"), Message.Ended());
     settle(s);
     s.props((current) => ({
       ...current,

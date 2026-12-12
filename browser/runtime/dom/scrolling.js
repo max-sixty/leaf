@@ -115,11 +115,13 @@ export const scrollsFor = (event       ) => {
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
-// sequences doesn't make the next one layout's.
+// sequences doesn't make the next one layout's. A box is watched while it stands in the
+// page (`extents` holds the boxes watched): one a render takes out and puts back is
+// watched afresh from its next scroll, so what its size did while it was away, and the
+// offset it lost, don't make the reader's first scroll in it layout's.
 const ended = new WeakMap                 ();
 const scrollSteps = new WeakMap                 ();
 const layoutMoved = new WeakSet         ();
-const watchedLayout = new WeakSet         ();
 const extents = new WeakMap                   ();
 const extentOf = (box         ) => [
   box.scrollHeight,
@@ -129,8 +131,7 @@ const extentOf = (box         ) => [
 const changedExtent = (before                      , after          ) =>
   before?.some((value, index) => value !== after[index]);
 function watchLayout(box         ) {
-  if (watchedLayout.has(box)) return;
-  watchedLayout.add(box);
+  if (extents.has(box)) return;
   extents.set(box, extentOf(box));
   const root = box === pageScroller ? document.documentElement : box;
   const sizes = new WeakMap                          ();
@@ -171,11 +172,13 @@ function watchLayout(box         ) {
   });
   mutation.observe(root, { childList: true });
   if (box === pageScroller) return;
-  watchOwner(box, {
+  // Each watch ends as its box leaves, so a box put back is watched afresh by one watch.
+  const stop = watchOwner(box, {
     disconnect() {
       observer.disconnect();
       mutation.disconnect();
-      watchedLayout.delete(box);
+      extents.delete(box);
+      stop();
     },
   });
 }

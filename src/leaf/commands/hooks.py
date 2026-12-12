@@ -222,7 +222,11 @@ def _cmd_hook(harness: str, payload: dict) -> None:
         # watch that answers this runs after it, when a prompt may already have
         # renewed the turn (`cmd_watch`).
         close_session_turn(
-            sid, turn_id, expected=expected, ended_at=payload.get("ended_at")
+            sid,
+            turn_id,
+            expected=expected,
+            ended_at=payload.get("ended_at"),
+            background=bool(hooked.background_runs(payload)),
         )
         return
     if (

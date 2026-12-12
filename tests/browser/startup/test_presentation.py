@@ -171,31 +171,8 @@ def test_a_projected_external_link_wears_the_mark_its_href_earns(browser, serve)
     module = serve.page_dir / "page" / "widgets" / "lf-feed.js"
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text("""
-import { Component, Effect, Equal, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
-
-const RefSchema = Schema.declare((value) => true);
-const ReportDrawn = Mount.make(
-  'test/FeedLinkDrawn',
-  { args: { token: RefSchema } },
-  (node, initial, changes) =>
-    Effect.sync(() => {
-      node.closest('lf-feed')?.dispatchEvent(
-        new CustomEvent('drawn', { detail: { value: initial.token.value } }),
-      );
-    }).pipe(
-      Effect.andThen(
-        Stream.runForEach(Stream.drop(changes, 1), ({ token }) =>
-          Effect.sync(() => {
-            node.closest('lf-feed')?.dispatchEvent(
-              new CustomEvent('drawn', { detail: { value: token.value } }),
-            );
-          }),
-        ),
-      ),
-      Effect.as(Component.noop),
-    ),
-);
+import { Html, Schema } from '/vendor/effect-ui.js';
+import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
 
 const FeedLinks = Html.component({
   name: 'FeedLinks',
@@ -209,18 +186,15 @@ const FeedLinks = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const raw = h.props.value ?? null;
+    const raw = h.props.value?.value ?? null;
     const list = Array.isArray(raw) ? raw : [];
-    const token = Equal.byReferenceUnsafe({ value: raw });
     return h.div
       .style({ display: 'contents' })
-      .onMount(ReportDrawn({ token }))
       .children(
         list.map(({ key, value }) =>
           h.p
             .key(key)
-            .attr('data-lf-datum', key)
-            .attr('data-lf-datum-label', key)
+            .attrs(datumMarks(key, h.props.value?.origin ?? null, { label: key }))
             .children(
               h.a
                 .attr('href', value === 'Ready' ? 'https://example.com/status' : '#title')
@@ -628,10 +602,11 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           const [{Effect, Mount}, {ReadingRegion}] = await Promise.all([
             import('/vendor/effect-ui.js'), import('/runtime/readings/reading-regions.js')]);
           // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
-          const hold = (box, name) => {
+          const hold = (box, name, bound) => {
             box.setAttribute('data-lf-scroll', name);
             Effect.runFork(Mount.run(ReadingRegion, {
-              node: box, args: {name}, send: () => Effect.void,
+              node: box, args: {name, ...(bound === undefined ? {} : {bound})},
+              send: () => Effect.void,
             }).pipe(Effect.scoped));
           };
           const frames = () => new Promise(resolve =>
@@ -707,7 +682,7 @@ def test_reading_regions_read_scroll_behavior_from_the_stylesheet_and_announce_a
           message.className = 'lf-msg-body';
           message.innerHTML = '<section id="in-message" data-lf-bound></section>';
           main.append(staged, message);
-          hold(message.firstElementChild, 'list');
+          hold(message.firstElementChild, 'list', '');
           // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
           leaf.shadowStage(staged, ['first', 'second'].map((id) => {
             const holder = document.createElement('div');
@@ -1062,7 +1037,7 @@ def test_a_bound_s_inner_box_scrolls_with_its_edges_and_slot(browser, serve):
     """A widget hands its bound to an inner box with `data-lf-bound-box` alone, and that
     box, which scrolls the bound, fades the edge it holds more beyond and starts its own
     sticky-header slot."""
-    view = """(h) => h.section.attr('data-lf-bound', 'start').children(
+    view = """(h) => h.section.pipe(asReadingRegion({name: '', bound: 'start'})).children(
     h.p.children('Toggle'),
     h.div.attr('id', 'inner').attr('data-lf-bound-box', '')
       .attr('style', 'width:140px;white-space:nowrap')
@@ -1079,7 +1054,7 @@ def test_a_bounded_box_that_scrolls_itself_has_its_edges_and_slot(browser, serve
     """A bounded box a widget draws with no inner box scrolls the bound itself, so it
     starts its own sticky-header slot and fades each edge it holds more beyond, though
     nothing marks it a scroller."""
-    view = """(h) => h.section.attr('id', 'own').attr('data-lf-bound', 'start')
+    view = """(h) => h.section.attr('id', 'own').pipe(asReadingRegion({name: '', bound: 'start'}))
     .attr('style', 'max-block-size:60px;overflow:auto;width:140px;white-space:nowrap')
     .children(h.span.attr('style', 'display:inline-block;width:320px')
       .children('Wide'))"""
@@ -1173,8 +1148,9 @@ export default defineWidget('lf-built', Html.component({
     expect(built).to_have_attribute("data-lf-scrolls", re.compile(".*"))
 
 
-def widget_page(serve, tag, view, *, model="Schema.Null", update="{}"):
-    """A page holding one layer widget `tag` whose component draws `view`."""
+def widget_page(serve, tag, view, *, model="Schema.Null", update="{}", content=""):
+    """A page holding one layer widget `tag` whose component draws `view`, and
+    `content` after it."""
     module = f"""import {{Html, Schema, UiSchema}} from '/vendor/effect-ui.js';
 import {{defineWidget, widgetProps, asReadingRegion}} from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({{Next: {{}}}});
@@ -1188,9 +1164,137 @@ export default defineWidget('{tag}', Html.component({{
         "content": "empty",
     }
     return serve(
-        leaf_page("Probe", f'<{tag} id="probe"></{tag}>'),
+        leaf_page("Probe", f'<{tag} id="probe"></{tag}>{content}'),
         layer_widgets={f"{tag}.js": module},
         layer_registry={tag: entry},
+    )
+
+
+def test_words_that_widen_a_scroller_mark_the_edge_they_pass(browser, serve):
+    """Words that grow past a scroller's width, without resizing the scroller or any box
+    it holds, mark the edge they pass: words a widget's view draws anew, the line of a
+    `pre` a revision lengthens, and text a page's script adds to a line."""
+    view = """(h, wide) => h.section.children(
+    h.button.on('click', Message.Next()).children('Widen'),
+    h.div.attr('id', 'box')
+      .attr('style', 'width:200px;overflow-x:auto;white-space:nowrap')
+      .pipe(asReadingRegion({name: ''}))
+      .children(h.span.children(wide ? 'wide words '.repeat(40) : 'short')))"""
+
+    def content(line):
+        return "".join(
+            f'<pre id="{id}" style="width:200px;white-space:pre">{text}</pre>'
+            for id, text in (("code", line), ("scripted", "short"))
+        )
+
+    url = widget_page(
+        serve,
+        "lf-widen",
+        view,
+        model="Schema.Int",
+        update="{Next: ($) => $.set($.model + 1)}",
+        content=content("short"),
+    )
+    page = open_page(browser, live_url(url))
+    box, code = page.locator("#box"), page.locator("#code")
+    scripted = page.locator("#scripted")
+    rendered(page)
+    for scroller in (box, code, scripted):
+        expect(scroller).not_to_have_attribute("data-lf-more-after", "")
+
+    page.get_by_role("button", name="Widen").click()
+    expect(box).to_have_attribute("data-lf-more-after", "")
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Probe",
+            '<lf-widen id="probe"></lf-widen>' + content("a long line of code " * 30),
+        ),
+        "lengthen the line",
+    )
+    wait_for_revision(page, 2)
+    expect(code).to_have_attribute("data-lf-more-after", "")
+    scripted.evaluate(
+        """pre => { const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+          let last = null;
+          while (words.nextNode()) last = words.currentNode;
+          last.appendData(' and more words'.repeat(30)); }"""
+    )
+    expect(scripted).to_have_attribute("data-lf-more-after", "")
+
+
+def test_a_box_a_view_rebounds_and_names_keeps_both_its_regions(browser, serve):
+    """A box its view bounds, unbounds, then names `bound` and bounds again holds the
+    named region and the bound's region at once, each under an id of its own, and its
+    widget stays drawn."""
+    states = "[{name: '', bound: 'start'}, {name: ''}, {name: 'bound', bound: 'end'}]"
+    view = f"""(h, shown) => h.section.children(
+    h.button.on('click', Message.Next()).children('Next'),
+    h.div.attr('id', 'box').style({{height: '120px', overflow: 'auto'}})
+      .pipe(asReadingRegion({states}[Math.min(shown, 2)]))
+      .children(Array.from({{length: 40}}, (_, row) => h.p.children(`Row ${{row}}`))))"""
+    page = open_page(
+        browser,
+        widget_page(
+            serve,
+            "lf-rebound",
+            view,
+            model="Schema.Int",
+            update="{Next: ($) => $.set($.model + 1)}",
+        ),
+    )
+    regions = """async () => (await window.__lfCheckApi()).readingRegions()
+      .filter(({body}) => body.id === 'box').map(({id}) => id).sort()"""
+    held = [page.evaluate(regions)]
+    for _ in range(2):
+        page.get_by_role("button", name="Next").click()
+        rendered(page)
+        held.append(page.evaluate(regions))
+    expect(page.locator("#probe")).not_to_have_attribute(
+        "data-lf-failed", re.compile(".*")
+    )
+    assert held[:2] == [["lf-region:box:bound"], []], held
+    assert len(held[2]) == 2 and "lf-region:box:bound" in held[2], held
+
+
+def test_a_bound_a_widget_draws_on_an_authored_child_holds_its_region(browser, serve):
+    """A widget that bounds an authored child through `drawSource`'s overrides makes it a
+    bounded reading region, which opens at its end."""
+    module = """import {Html, Schema} from '/vendor/effect-ui.js';
+import {defineWidget, drawSource, widgetProps} from '/runtime/effect-widget.js';
+export default defineWidget('lf-bounds-child', Html.component({
+  name: 'BoundsChild', props: Schema.Struct(widgetProps), model: Schema.Null,
+  message: Schema.Never,
+}).make({init: () => null, update: {}, view: (h) =>
+  h.span.attr('data-lf-authored', '').style({display: 'contents'}).children(
+    (h.props.children ?? []).map((child) => typeof child === 'string' ? child
+      : drawSource(h, child, {attrs: {'data-lf-bound': 'end'}})))}));"""
+    entry = {
+        "description": "A widget that bounds its authored child.",
+        "attributes": {"properties": {}, "required": ["id"]},
+        "content": "markup",
+        "example": '<lf-bounds-child id="example"><div id="x"></div></lf-bounds-child>',
+    }
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A bounded child",
+                '<lf-bounds-child id="probe"><div id="child" style="--lf-bound: 120px">'
+                + "<p>Entry</p>" * 40
+                + "</div></lf-bounds-child>",
+            ),
+            layer_widgets={"lf-bounds-child.js": module},
+            layer_registry={"lf-bounds-child": entry},
+        ),
+    )
+    region = """async () => (await window.__lfCheckApi())
+      .readingRegion('lf-region:child:bound')?.body.id ?? null"""
+    assert page.evaluate(region) == "child"
+    page.wait_for_function(
+        """() => { const log = document.getElementById('child');
+          return log.scrollHeight > log.clientHeight
+            && log.scrollHeight - log.scrollTop - log.clientHeight <= 2; }"""
     )
 
 
@@ -1259,10 +1363,9 @@ def test_a_subject_regains_its_place_on_a_box_another_region_also_holds(browser,
     """On a bounded box that a widget's named region also holds, a reader who returns to
     a subject is returned to where they left it, not where they read the other one."""
     view = """(h, shown) => {
-  const box = h.div.attr('id', 'reader').attr('data-lf-bound', '')
-    .style({height: '240px', overflow: 'auto'});
-  const held = shown === 0 ? box
-    : box.pipe(asReadingRegion(shown % 2 ? {name: 'reader', subject: 'a'} : {name: 'reader'}));
+  const box = h.div.attr('id', 'reader').style({height: '240px', overflow: 'auto'});
+  const held = box.pipe(asReadingRegion(shown === 0 ? {name: '', bound: ''}
+    : shown % 2 ? {name: 'reader', subject: 'a', bound: ''} : {name: 'reader', bound: ''}));
   return h.section.children(
     h.button.on('click', Message.Next()).children('Switch'),
     held.children(Array.from({length: 130}, (_, row) =>

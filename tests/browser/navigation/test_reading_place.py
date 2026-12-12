@@ -1495,27 +1495,39 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
     record = (
         "The projected record is the first visible passage the reader should keep. "
     )
+    # `<lf-projecting>`'s tag declares bound data, so the data the test marks in it are
+    # its own.
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Projected reading places",
-                '<section id="source"><p id="paragraph">'
+                '<lf-projecting id="source"><p id="paragraph">'
                 '<span style="display:block;height:1100px">Earlier paragraph words.</span>'
                 '<span id="record" style="display:block">'
                 + record
                 * 4
                 + '</span><span style="display:block">'
                 "The later continuation follows the record and must not take its place."
-                '</span></p></section><div style="height:900px"></div>'
-                '<pre id="rows">'
+                '</span></p></lf-projecting><div style="height:900px"></div>'
+                '<lf-projecting id="row-data"><pre id="rows">'
                 + "".join(
                     f'<span id="row-{n}" style="display:block">'
                     "The same words occur on every independently addressed row.</span>"
                     for n in range(80)
                 )
-                + '</pre><div style="height:900px"></div>',
-            )
+                + '</pre></lf-projecting><div style="height:900px"></div>',
+            ),
+            layer_registry={
+                "lf-projecting": {
+                    "description": "An element whose tag declares bound data.",
+                    "attributes": {"properties": {"source": {"type": "string"}}},
+                    "inputs": {
+                        "text": {"contract": "text-document", "source": "source"}
+                    },
+                    "example": '<lf-projecting id="example"></lf-projecting>',
+                }
+            },
         ),
     )
 
@@ -1523,7 +1535,7 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
         page.evaluate("""() => {
           const record = document.querySelector('#record');
           record.dataset.lfGen = '1';
-          record.dataset.lfProjection = 'source';
+          record.dataset.lfProjection = '';
           record.dataset.lfDatum = 'record';
           window.scrollBy(0, record.getBoundingClientRect().top - 80);
         }""")
@@ -1537,7 +1549,7 @@ def test_reading_place_names_a_projected_datum(browser, serve, subtests):
     with subtests.test(case="a row among repeated words"):
         page.evaluate("""() => {
           for (const row of document.querySelector('#rows').children) {
-            row.dataset.lfProjection = 'rows';
+            row.dataset.lfProjection = '';
             row.dataset.lfDatum = row.id;
           }
           window.scrollBy(0, document.querySelector('#row-40').getBoundingClientRect().top - 100);
@@ -3202,3 +3214,50 @@ def test_a_traversal_left_before_its_part_is_drawn_doesnt_travel_to_it(serve, br
     expect(page.locator('#items [data-item="a"][data-part="2"]')).to_be_attached()
     scroll_settled(page)
     assert page.evaluate("scrollY") < 50
+
+
+def test_a_box_put_back_keeps_the_reader_s_first_scroll(browser, serve):
+    """A box the reader scrolled that leaves the page and comes back loses the offset it
+    had, and its size may change while it is away. Neither is layout moving the box under
+    the reader: their first scroll in it once it is back is theirs, so Leaf's hold of
+    their place, released after that scroll, leaves the box where they scrolled it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "A box put back", "<h1>Box</h1><section></section><aside></aside>"
+            )
+        ),
+    )
+    after = page.evaluate(
+        """async () => {
+          const { holdUserPlace } = await import('/runtime/readings/user-place.js');
+          const { registerReadingRegion } =
+            await import('/runtime/readings/reading-regions.js');
+          const box = document.createElement('div');
+          box.style.cssText = 'height: 90px; width: 150px; overflow: auto';
+          box.innerHTML =
+            '<p style="height: 1000px; margin: 0"><button>Reader</button></p>';
+          document.querySelector('section').append(box);
+          const scrolled = (top) => {
+            const ended = new Promise(resolve =>
+              box.addEventListener('scrollend', resolve, { once: true }));
+            box.scrollTop = top;
+            return ended;
+          };
+          await scrolled(200);
+          box.remove();
+          await Promise.resolve();
+          box.firstChild.style.height = '1500px';
+          document.querySelector('aside').append(box);
+          box.querySelector('button').focus({ preventScroll: true });
+          const stop = registerReadingRegion({ id: 'returned-box', body: box, host: box });
+          const release = holdUserPlace();
+          await scrolled(260);
+          release();
+          const top = box.scrollTop;
+          stop();
+          return top;
+        }"""
+    )
+    assert after == 260

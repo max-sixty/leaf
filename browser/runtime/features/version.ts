@@ -45,6 +45,7 @@
 import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { inputs } from "../base/inputs.js";
 import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { isTyping, whenNotTyping } from "../dom/focus.js";
@@ -70,7 +71,15 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, LEAF_SURFACE, pageDocument } from "../readings/passages.js";
-import { captureCarry, documentState, restoreCarry } from "../records/carry.js";
+import {
+  captureCarry,
+  captureTyped,
+  carriedAcross,
+  documentState,
+  keepTyped,
+  restoreCarry,
+} from "../records/carry.js";
+import { keepOnPage } from "../records/draft-resume.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -816,6 +825,7 @@ export function createVersionController({
     const outgoingNodes = readPageSource(readAtom);
     const source = pageDocument(doc);
     const carry = captureCarry(live, outgoing);
+    const typed = captureTyped(live);
     const restoreSelection = keepSelectionAcross();
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
@@ -898,6 +908,18 @@ export function createVersionController({
           carry.held,
           currentIntent.handoff,
         );
+        // Words the user typed that the revision leaves in no control, where they typed
+        // them or where their field's id names now, join the page's own draft, once
+        // (records/carry.js, the header).
+        const displaced = typed.flatMap(([node, words]) => {
+          const now = node.isConnected
+            ? node
+            : words.id === undefined
+              ? null
+              : elementById(words.id, pageDocument());
+          return keepTyped(words.words, now, node) ? [] : [words];
+        });
+        keepOnPage(inputs.wordsOf(displaced));
         pruneScopedElements();
         authoredSource = source;
         authoredRoot = arrivingRoot;
@@ -1065,8 +1087,7 @@ export function createVersionController({
     PICKER,
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () =>
-      documentState(captureCarry(pageDocument(), authoredSource).records),
+    captureControls: () => documentState(carriedAcross(pageDocument(), authoredSource)),
     mount,
   };
 }

@@ -28,7 +28,6 @@ import { buildPageSource } from "./runtime/records/leaf-root.js";
 import { pageBodyAttributesAtom, pageSourceAtom } from "./runtime/state/page-source.js";
 import { readNavigationKind } from "./runtime/records/document-arrival.js";
 import { entryView } from "./runtime/records/views.js";
-import { holdArrivingBounds } from "./runtime/readings/bounds.js";
 import {
   chromeSheet,
   marksSheet,
@@ -105,10 +104,8 @@ import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequen
 // owner contributes its own as it is constructed in `mountApplication`.
 import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import {
-  commandReferenceDialog,
-  mountCommandReference,
-} from "./runtime/panel/page-keys/command-reference.js";
+import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
+import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
@@ -121,7 +118,6 @@ import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
 import { liveEl, Notifications } from "./runtime/transport/notifications.js";
-import { mediaViewer } from "./runtime/records/media.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
@@ -167,7 +163,6 @@ async function boot() {
     // Keep `entryScope` open if the registry names another generation: `sameLayer`
     // starts `LayerClient`'s source probe to decide and run `location.reload()`.
     if (!(await prepareDocument(initialDocument, layerClient))) return;
-    holdArrivingBounds();
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -333,13 +328,7 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(
-        aimLayer,
-        liveEl,
-        mediaViewer,
-        commandReferenceDialog,
-        inspectEl,
-      );
+      chromeForeground.append(aimLayer, liveEl, inspectEl);
       chromeRoot.append(
         legendRoot,
         marginBarLayer,
@@ -356,7 +345,6 @@ async function boot() {
         reactions,
         targets,
         drawing,
-        pageMapDialog,
         items,
         commandHints,
         goToSequence,
@@ -373,7 +361,6 @@ async function boot() {
       anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
-      pageMapDialog.mount(chromeForeground);
       items.mount();
       commandHints.mount();
       app.mountAnnotations();
@@ -388,7 +375,8 @@ async function boot() {
       );
       app.mountRead();
       goToSequence.mountGoToSequence();
-      mountCommandReference({
+      declarePageMap();
+      declareCommandReference({
         beforeOpening: () => {
           goToSequence.setGoToSequence(false);
           reactions.setReact(false);
@@ -397,7 +385,6 @@ async function boot() {
       mountRepaint(liveRepaintPainters);
     } else {
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
-      chromeRoot.append(mediaViewer);
       await mountDocument(rootLayer, entryScope, memoMap);
       chrome = app.mountChrome();
       // Exports retain image inspection, but no page controls. Their other current location is

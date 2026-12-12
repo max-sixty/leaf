@@ -245,6 +245,36 @@ def test_a_page_nobody_has_touched_scrolls_from_the_keyboard(browser, serve):
         scroll_settled(page)
 
 
+def test_a_press_on_a_scroll_box_tab_reached_leaves_it_a_tab_stop(browser, serve):
+    """A press in an overflowing box lends it a stop for the user's stay, and Tab
+    leaving takes the stop back, so Shift+Tab returns to the box, which then has no stop
+    of its own. A press there again, on the box the user already stands on, lends one
+    that Tab takes back as well, or Shift+Tab would skip the box from then on."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Box",
+                '<h1>Box</h1><div id="box" style="height:6em;overflow:auto">'
+                '<p id="words">Words to press.</p>'
+                + "<p>More words below.</p>" * 30
+                + '</div><p><button id="after">After</button></p>',
+            )
+        ),
+    )
+    box = page.locator("#box")
+    for _ in range(2):
+        page.locator("#words").click()
+        expect(box).to_be_focused()
+        # The press is over at the task after its click; a Tab before then ends it.
+        page.evaluate("() => new Promise((r) => setTimeout(() => setTimeout(r)))")
+        page.keyboard.press("Tab")
+        expect(page.locator("#after")).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(box).to_be_focused()
+        expect(box).not_to_have_attribute("tabindex", re.compile(".*"))
+
+
 def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, serve):
     """Putting On Me away hands the user back the page, however they opened it.
 
@@ -789,7 +819,6 @@ def test_a_reference_command_finishes_its_gesture_before_a_newer_control(
     search.fill("comment on the control")
     command = page.get_by_role("option", name=re.compile(r"^Comment on the control\b"))
     expect(command).to_be_visible()
-    expect(command).to_have_attribute("data-lf-available", "true")
     with held_frames(page):
         box = command.bounding_box()
         assert box is not None

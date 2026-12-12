@@ -1,14 +1,9 @@
 /* Compiled from widget-loader.ts by build/typescript.mjs; edit that file. */ /* Registry loading, dynamic widget imports, and initial widget/script upgrade. */
 import { Component } from "/vendor/effect-ui.js";
-import { reachScrollers } from "../dom/reach.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
 import { dressCode } from "../readings/code-dressing.js";
-import {
-  wrapSeatedBox,
-
-} from "../readings/widget-primitives.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -43,42 +38,38 @@ export async function loadWidgetDependencies(scope       ) {
   if (widgetImports(scope, registry).shadow) await loadShadowRules();
 }
 
+// A widget's component, the `export default` of its module, which loads the first time
+// a seat draws the tag. Its type names no requirements: `defineWidget` admits only Leaf's
+// services, which each seat's Layer provides, the document's `AtomRegistry`, and an
+// ancestor widget's shares.
+
+
+const loadWidget = (tag        ) =>
+  Component.lazy(tag, async ()                  => {
+    const mod = await import(widgetUrl(tag));
+    const widget = mod?.default                      ;
+    if (!widget) {
+      throw new Error(
+        `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
+      );
+    }
+    return widget;
+  });
 
 
 
+const lazyWidgets = new Map                    ();
 
-
-
-
-
-// Cache one `Component.lazy` descriptor per widget tag. The fulfilled ES module's
-// `export default` is the sole component authority.
-const lazyWidgets = new Map                       ();
-
-export const lazyWidgetFor = (tag        )                => {
+export const lazyWidgetFor = (tag        )             => {
   let lazy = lazyWidgets.get(tag);
-  if (!lazy) {
-    lazy = Component.lazy(tag, async ()                              => {
-      const mod = await import(widgetUrl(tag));
-      const Inner = mod?.default                                       ;
-      if (!Inner) {
-        throw new Error(
-          `leaf: widget module /widgets/${tag}.js must export defineWidget(...) as default`,
-        );
-      }
-      return wrapSeatedBox(tag, Inner);
-    });
-    lazyWidgets.set(tag, lazy);
-  }
+  if (!lazy) lazyWidgets.set(tag, (lazy = loadWidget(tag)));
   return lazy;
 };
 
 /** Begin downloading declared widget modules for `scope` without awaiting them. */
 export function warmWidgetModules(scope       ) {
   for (const tag of widgetImports(scope, registry).modules)
-    void lazyWidgetFor(tag)
-      .preload()
-      .catch(() => {});
+    void lazyWidgetFor(tag).preload();
 }
 
 
@@ -115,8 +106,7 @@ export async function prepareDocument(
 }
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, dress any script-inserted code blocks, and open
- *  scrollers. */
+ *  `<head>`, attach native watchers, and dress any script-inserted code blocks. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -140,12 +130,11 @@ export async function upgradeWidgets({
   watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
-  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements dress
-  // via `CodeBlock` / `OpaqueMount` and report completion through `pending-task` (awaited
-  // by `whenApplicationPresented`); only authored `<script>`s can insert undressed blocks
-  // outside `LeafDocument`.
+  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements are
+  // dressed by the Mounts that draw them, which hold the presentation awaited above
+  // (readings/code-dressing.js, `FinishDrawing`); only authored `<script>`s can insert
+  // undressed blocks outside `LeafDocument`.
   if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
-  reachScrollers(scope);
   return true;
 }

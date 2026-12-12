@@ -29,7 +29,6 @@ commit, however late it lands, puts an older store back.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import os
@@ -79,7 +78,7 @@ from leaf.source.data import PUBLICATION
 from leaf.source.file_bindings import BINDINGS
 from leaf.source.page_inputs import source_readings
 from leaf.source.revision_artifact import read_revision
-from leaf.source.runtime_selection import executing, execution_identity
+from leaf.source.runtime_selection import executing
 from leaf_website import SITE_MANIFEST
 from leaf_website.server import (
     WebsitePageEndpoint,
@@ -373,7 +372,7 @@ def _record(page_dir: Path, blobs: _BlobSet) -> dict:
     return record
 
 
-def _responses(
+async def _responses(
     page: PageTransaction,
     site_root: Path,
     manifest: dict,
@@ -415,11 +414,9 @@ def _responses(
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root
         # (below), never there.
-        artifact = snapshot.artifact(item)
-        served = assets_path(execution_identity(artifact)).lstrip("/")
-        for logical in set(executing(artifact).resources) | set(
-            artifact.widget_aliases
-        ):
+        artifact = executing(snapshot.artifact(item))
+        served = assets_path(artifact.identity).lstrip("/")
+        for logical in artifact.resources.keys() | artifact.widget_aliases.keys():
             if not logical.startswith(f"/{MEDIA_DIR}/"):
                 paths.add(f"{served}{logical}")
     paths.update(
@@ -434,27 +431,19 @@ def _responses(
     result = {}
     for path in sorted(paths):
         address = urlsplit(f"{root.rstrip('/')}/{path}")
-        request_sent = False
-
-        async def receive():
-            nonlocal request_sent
-            if not request_sent:
-                request_sent = True
-                return {"type": "http.request", "body": b"", "more_body": False}
-            # This capture has no client to disconnect while a file streams.
-            await asyncio.Event().wait()
-
         request = Request(
             {
                 "type": "http",
+                # ASGI 2.4 reports disconnect through send. A saved GET needs no
+                # body reader and has no waiting client to poll.
+                "asgi": {"spec_version": "2.4"},
                 "method": "GET",
                 "scheme": "https",
                 "server": ("leaf.page", 443),
                 "path": address.path,
                 "query_string": address.query.encode(),
                 "headers": [],
-            },
-            receive,
+            }
         )
         endpoint = WebsitePageEndpoint(
             request,
@@ -471,7 +460,7 @@ def _responses(
         async def capture(message, messages=messages):
             messages.append(message)
 
-        anyio.run(endpoint, request.scope, request.receive, capture)
+        await endpoint(request.scope, request.receive, capture)
         response, *body = messages
         if response["status"] != 200:
             raise RuntimeError(
@@ -494,7 +483,10 @@ def _capture(
     activation = activate_source(page.page_dir, transaction=page)
     reading = _current(page.page_dir)
     record = _record(page.page_dir, blobs)
-    responses = _responses(page, site_root, manifest, root, activation.error, blobs)
+    # Serve the frozen GETs on one private loop, reusing its worker threads.
+    responses = anyio.run(
+        _responses, page, site_root, manifest, root, activation.error, blobs
+    )
     return {"root": root, "record": record, "responses": responses}, reading
 
 

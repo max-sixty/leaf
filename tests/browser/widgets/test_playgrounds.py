@@ -746,15 +746,18 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     }
 
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
 
     page.reload()
     wait_until_ready(page)
     expect(page.locator("#card-instruction")).to_contain_text("17px radius")
     assert _field_values(playground)["title"] == "Ridge note; alert"
     expect(playground.get_by_role("button", name="Undo choice")).to_be_visible()
+    expect(playground).to_have_attribute("data-lf-playground-chosen", "")
     title = playground.get_by_label("Title", exact=True)
     title.fill("Another title")
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     title.fill("Ridge note; alert")
     page.route(
         "**/api/event",
@@ -772,6 +775,7 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         playground.get_by_role("button", name="Undo choice").click()
     assert events_model.read_events(serve.page_dir)[-1]["undoes"] == action["id"]
     expect(playground.get_by_role("button", name="Use these settings")).to_be_visible()
+    expect(playground).not_to_have_attribute("data-lf-playground-chosen")
     expect(title).to_have_value("Ridge note; alert")
 
 
@@ -1194,26 +1198,6 @@ def test_notification_playground_sets_regions_side_by_side_while_its_workspace_i
     expect(page.locator(".notification-demo-card-banner")).to_have_count(2)
     expect(page.locator(".notification-demo-card-status-strip")).to_have_count(2)
     expect(page.locator(".notification-demo-strip-owner")).to_have_count(2)
-    assert playground.evaluate(
-        """owner => lfUnwatched(() => {
-          const parent = owner.parentNode;
-          const next = owner.nextSibling;
-          const nodes = [...owner.querySelectorAll('*')];
-          const attrs = () => JSON.stringify([...owner.attributes]
-            .filter(a => a.name.startsWith('data-playground-'))
-            .map(a => [a.name, a.value]));
-          const values = attrs();
-          owner.remove();
-          parent.insertBefore(owner, next);
-          return values === attrs()
-            && nodes.every((node, index) => owner.querySelectorAll('*')[index] === node);
-        })"""
-    )
-    reattached = page.evaluate(reading)
-    assert (reattached["controlsId"], reattached["previewId"]) == (
-        "lf-region:notification-playground:controls",
-        "lf-region:notification-playground:preview",
-    )
     regular_strip_padding = page.locator(
         ".notification-demo-card-status-strip"
     ).first.evaluate("card => getComputedStyle(card).paddingTop")
@@ -1527,7 +1511,7 @@ def test_a_playground_field_written_in_the_preview_stands_beside_its_item(
     )
     expect(page.locator('[data-total="oncall"] strong')).to_have_text("18")
     expect(page.locator("#alert-instruction")).to_contain_text(
-        "payments-p99-latency over 1,200 ms, open a ticket"
+        "payments-p99-latency over 1200ms, route ticket"
     )
 
     # A press on a control in the preview takes focus as any control's does, so the
@@ -1629,7 +1613,7 @@ PAGE_ACTIONS_PAGE = leaf_page(
 def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serve):
     """A preview's contributor and instruction make a whole playground. With a
     submit button of the page's own, which a script may move, Leaf draws no rail or
-    bar; the page's buttons, which its CSS styles, submit, undo and reset, by pointer
+    frame. The page's buttons, which its CSS styles, submit, undo and reset, by pointer
     and by the playground's keys."""
     page = open_page(
         browser,
@@ -1647,6 +1631,11 @@ def test_a_page_draws_the_actions_of_a_playground_without_controls(browser, serv
     expect(
         playground.locator(".lf-playground-rail, .lf-playground-actions")
     ).to_have_count(0)
+    # The page owns the whole surface. It can draw up to either edge without
+    # knowing what elements Leaf generated around its controls.
+    assert tools.bounding_box()["width"] == pytest.approx(
+        playground.bounding_box()["width"], abs=0.5
+    )
     assert save.evaluate("button => getComputedStyle(button).fontSize") == "19px"
     save_width = save.bounding_box()["width"]
 
@@ -2494,9 +2483,7 @@ export default defineWidget("lf-lab-stage", LabStage);
 def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     browser, serve
 ):
-    """After presentation, a field-only playground reports an unknown preset `for`
-    (such as a typo) and a playground missing both `<lf-playground-output>` and
-    `playground.instruction` reports that refusal through `reportFailure`."""
+    """The author learns about a misspelled preset and a missing instruction at load."""
     page = open_page(
         browser,
         serve(
@@ -2519,7 +2506,7 @@ def test_playground_reports_unknown_preset_for_and_missing_instruction_at_load(
     consume_browser_errors(
         page,
         "preset Strict names no field or slice cutoff",
-        "lf-playground needs an <lf-playground-output> or playground.instruction",
+        "lf-playground needs an <lf-playground-output>",
     )
 
 

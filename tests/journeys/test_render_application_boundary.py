@@ -390,7 +390,7 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
           return document.querySelector('.lf-floating-panel #thread-local') &&
             pending.includes('thread') &&
             pending.some(name => name === 'widget:thread-local:render' || name.startsWith('widget:thread-local:render:')) &&
-            pending.includes('widget:page-local:render');
+            pending.some(name => name.startsWith('widget:page-local:render'));
         }""",
     )
     page.evaluate(
@@ -407,7 +407,10 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
         "data-rendered-choice", "chosen"
     )
     assert page.evaluate("allReady") is False
-    assert "widget:page-local:render" in page.evaluate("readLeafPresentation().pending")
+    assert any(
+        region.startswith("widget:page-local:render")
+        for region in page.evaluate("readLeafPresentation().pending")
+    )
     page.evaluate("pagePreparation.release('page')")
     page.wait_for_function("allReady")
 
@@ -458,7 +461,8 @@ def test_thread_presentation_waits_for_its_own_widgets_only(browser, serve):
     expect(page.locator(".lf-floating-panel #thread-failing")).to_have_count(1)
     expect_open_threads(page, 2)
     reported_browser_errors(
-        page, "leaf: Presentation failed: thread descendant failure"
+        page,
+        'leaf: <lf-local id="thread-failing"> failed: thread descendant failure',
     )
 
 

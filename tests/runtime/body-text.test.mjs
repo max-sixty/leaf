@@ -177,28 +177,44 @@ test("a rendered Markdown caret keeps its exact source position in long and stru
   }
 });
 
-test("pageLinks stamps data-lf-external only on external links with non-media content", async () => {
-  const { renderMarkdown } = await import("/runtime/lib/markdown.js");
+test("a link that leaves the page opens a new tab, and takes the external mark where it shows words", async () => {
   const { markdownFileFragment } = await import("/widgets/markdown-file.js");
-  const { pageLinks } = await import("/runtime/records/page-markdown.js");
-  const body = document.createElement("div");
-  body.innerHTML = renderMarkdown(
-    "[text](https://example.com) [](https://example.com) [![alt](/p.png)](https://example.com) [![alt](/p.png) label](https://example.com) [local](/x)",
-    pageLinks,
-    false,
+  const { markdownSource, pageLinks } =
+    await import("/runtime/records/page-markdown.js");
+  /** @param {readonly import("../../browser/runtime/state/page-source.js").SourceNode[]} nodes
+   * @returns {unknown[]} */
+  const links = (nodes) =>
+    nodes.flatMap((node) =>
+      typeof node === "string"
+        ? []
+        : node.tag === "a"
+          ? [[node.attrs.target, node.marks?.["data-lf-external"] === ""]]
+          : links(node.children),
+    );
+  assert.deepEqual(
+    links(
+      await bodySource(
+        "[text](https://example.com) [`code`](https://example.com) [](https://example.com) [![alt](/p.png)](https://example.com) [![alt](/p.png) label](https://example.com) [local](/x)",
+      ),
+    ),
+    [
+      ["_blank", true],
+      ["_blank", true],
+      ["_blank", false],
+      ["_blank", false],
+      ["_blank", true],
+      [undefined, false],
+    ],
   );
-  const marked = [...body.querySelectorAll("a")].map((a) =>
-    a.hasAttribute("data-lf-external"),
-  );
-  assert.deepEqual(marked, [true, false, false, true, false]);
-  const frag = markdownFileFragment(
+  const file = markdownFileFragment(
     '<a href="https://example.com">Docs</a><a href="https://example.com"><svg></svg></a><a href="https://example.com"></a>',
     pageLinks,
   );
-  assert.deepEqual(
-    [...frag.querySelectorAll("a")].map((a) => a.hasAttribute("data-lf-external")),
-    [true, false, false],
-  );
+  assert.deepEqual(links(markdownSource(file, "md")), [
+    ["_blank", true],
+    ["_blank", false],
+    ["_blank", false],
+  ]);
 });
 
 test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds its source", async () => {

@@ -1646,7 +1646,6 @@ export function createMarginProjection({
         touch: false,
         keys: ["Escape"],
         title: "dismiss thread",
-        commandReferenceWhen: () => Boolean(pageMapRung(readAtom, false)),
         when: (get) => Boolean(pageMapRung(get)),
         run: () => pageMapRung(readAtom)?.out(),
       },
@@ -2138,8 +2137,6 @@ export function createMarginProjection({
     move(chromeRoot, nav, chromeForeground);
   }
   return {
-    pageMapActive: () =>
-      roving.availableRows().some((row) => row === focused(readAtom)),
     releaseForMap: (entry       ) => {
       if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
       closePreview();

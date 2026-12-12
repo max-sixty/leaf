@@ -35,6 +35,7 @@ from render_harness import (
     panel_view,
     refuse,
     reported_browser_errors,
+    said,
     selection_field,
     sending,
     take_browser_errors,
@@ -701,11 +702,13 @@ SHOW_AS = """(state) => {
 
 
 def carried_values(page):
-    """The values the tab's stored handoff carries, by control id."""
+    """The values the tab's stored handoff carries, by control id, apart from the words
+    typed there it carries beside them."""
     stored = page.evaluate(STORED_HANDOFF) or {}
     return {
         record["id"]: record.get("state", {}).get("value")
         for record in stored.get("carry", [])
+        if "words" not in record
     }
 
 
@@ -775,13 +778,16 @@ def reload_before_leaf_starts(page, serve, meanwhile, by_leaf=True):
     page.remove_listener("request", navigated)
 
 
-def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
-    browser, serve
-):
-    """Words the user typed into a page whose module failed on its way, which no reload
-    had handed anything, come back after startup recovery reloads it."""
-    url = live_url(serve(leaf_page("Restarted", NAME_AND_TOWN)))
-    page = open_page(browser, url)
+# The notice the readable page a failed entry module leaves shows.
+WAITING = "Leaf couldn't start. Waiting for Leaf to update."
+
+
+def recover_from_a_failed_entry(page, replacement, meanwhile):
+    """Reload `page` into a document whose entry module fails to load, run `meanwhile`
+    in the readable page it reveals while startup recovery's probe of the source, the
+    registry at the server's root, waits, then let recovery reload it. Returns once the
+    document recovery asks for is ready, where `replacement` is "starts", or shows its
+    own readable page, where its entry fails too ("fails too")."""
     documents = {"count": 0}
     held, failed = [], []
 
@@ -790,14 +796,12 @@ def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
             documents["count"] += 1
 
     def lose(route):
-        if documents["count"] == 1 and not failed:
+        if documents["count"] == 1 or replacement == "fails too":
             failed.append(route.request.url)
             route.abort("internetdisconnected")
         else:
             route.continue_()
 
-    # Recovery's probe of the source, the registry at the server's root, waits while the
-    # user types.
     def probe(route):
         if documents["count"] == 1 and urlsplit(route.request.url).path == (
             "/registry.json"
@@ -809,19 +813,863 @@ def test_startup_recovery_s_reload_keeps_words_typed_before_leaf_started(
     page.on("request", navigated)
     page.route("**/runtime/base/rendering.js", lose)
     page.route("**/registry.json", probe)
-    with page.expect_navigation(wait_until="commit"):
-        page.goto(url, wait_until="commit")
+    page.reload(wait_until="commit")
     holding(page, held, 1, "startup recovery's probe")
-    page.locator("#who").fill("Grace")
+    expect(page.get_by_text(WAITING)).to_be_visible()
+    meanwhile()
     with page.expect_navigation(wait_until="commit"):
         held.pop().continue_()
-    wait_until_ready(page)
+    if replacement == "starts":
+        wait_until_ready(page)
+    else:
+        page.wait_for_function("() => !document.getElementById('lf-source')")
+        expect(page.get_by_text(WAITING)).to_be_visible()
     page.unroute("**/runtime/base/rendering.js")
     page.unroute("**/registry.json")
     page.remove_listener("request", navigated)
-    assert len(failed) == 1, failed
+    assert len(failed) == (1 if replacement == "starts" else 2), failed
     take_browser_errors(page)
-    expect(page.locator("#who")).to_have_value("Grace")
+
+
+# Every kind of editable a page can author, none of which the browser keeps a value of
+# across a reload: a field the page names by `id`, one it names only by `name`, and a
+# box the page made editable, which holds words of its own; and a disclosure.
+EVERY_EDITABLE = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Town <input id="town"></label></p>'
+    '<p><label>Name <input name="who"></label></p></form>'
+    '<div id="notes" contenteditable="true"><p>Notes</p><p>Two</p></div>'
+    "<details><summary>More</summary><p>Inside.</p></details>"
+)
+
+
+def type_everywhere(page):
+    """Type into each of `EVERY_EDITABLE`'s editables, then leave them."""
+    page.locator("#town").fill("Paris")
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#notes p").first.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    page.evaluate("document.activeElement.blur()")
+
+
+# What the user typed into `EVERY_EDITABLE` that nothing puts back in place: the field
+# only its name names, after its label, and the box's words as they read.
+TYPED_KEPT = "Name: Grace\n\nNotes for Monday\nTwo"
+
+
+def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
+    browser, serve
+):
+    """The readable page a failed entry module leaves takes no typing and no choices,
+    since nothing done there would reach the page that starts, while its words still
+    select and its disclosures open. The page startup recovery's reload starts takes
+    typing again."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+
+    def readable():
+        expect(page.locator("#town")).to_be_disabled()
+        expect(page.locator('[name="who"]')).to_be_disabled()
+        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
+        page.get_by_text("More").click()
+        expect(page.locator("details")).to_have_js_property("open", True)
+        page.locator("h1").select_text()
+        assert page.evaluate("getSelection().toString()") == "Form"
+
+    recover_from_a_failed_entry(page, "starts", readable)
+    expect(page.locator("#town")).to_be_editable()
+    expect(page.locator("#notes")).to_have_js_property("isContentEditable", True)
+
+
+# An error thrown on the page before its modules run, which stops nothing Leaf needs.
+EARLY_THROW = """document.addEventListener("readystatechange", () => {
+  throw new Error("thrown early");
+}, {once: true});"""
+
+
+def test_a_page_that_starts_after_an_early_error_takes_typing(browser, serve):
+    """An error thrown before Leaf starts doesn't stop it, so the page that starts takes
+    typing in its fields and boxes, and a reload keeps the words."""
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        init_script=EARLY_THROW,
+    )
+    type_everywhere(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    take_browser_errors(page)
+
+
+def test_an_early_error_before_a_failed_entry_leaves_the_page_locked(browser, serve):
+    """A page whose entry module fails takes no typing, and shows the words a reload
+    carried into it, where an earlier error had already revealed its content."""
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        init_script=EARLY_THROW,
+    )
+    page.locator("#town").fill("Paris")
+
+    def locked():
+        expect(page.locator("#town")).to_be_disabled()
+        expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
+        kept = page.locator("label[data-lf-runtime] textarea")
+        expect(kept).to_have_count(1)
+        expect(kept).to_have_value("Town: Paris")
+
+    recover_from_a_failed_entry(page, "starts", locked)
+    expect(page.locator("#town")).to_have_value("Paris")
+
+
+def test_a_failed_page_takes_no_words_and_offers_its_reload(browser, serve):
+    """A page whose entry module failed takes no words where its body is editable, its
+    failure notice included, and its notice offers the reload that would start it."""
+    source = leaf_page("Restarted", "<h1>Notes</h1><p>One</p>").replace(
+        "<body", '<body contenteditable="true"', 1
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.route("**/runtime/base/rendering.js", lambda route: route.abort("failed"))
+
+    # Recovery's own reload waits on its probe of the source, the registry at the
+    # server's root, so the press is what reloads the page.
+    def probe(route):
+        if urlsplit(route.request.url).path != "/registry.json":
+            route.continue_()
+
+    page.route("**/registry.json", probe)
+    page.reload(wait_until="commit")
+    notice = page.get_by_text(WAITING)
+    expect(notice).to_have_js_property("isContentEditable", False)
+    expect(page.locator("body")).to_have_js_property("isContentEditable", False)
+    with page.expect_navigation(wait_until="commit"):
+        notice.get_by_role("button", name="Reload").click()
+    page.close()
+    take_browser_errors(page)
+
+
+@pytest.mark.parametrize("replacement", ["starts", "fails too"])
+def test_words_a_reload_carries_into_a_page_that_can_t_start_stay_copyable(
+    browser, serve, replacement
+):
+    """Words typed into a running page that the user's reload carries into a document
+    whose entry module fails show in a box they can copy them from, through each failed
+    attempt, and come back once a document starts: a field's with an id in place, the
+    rest in the page's own draft."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    type_everywhere(page)
+    kept = page.locator("label[data-lf-runtime] textarea")
+    shown = f"Town: Paris\n\n{TYPED_KEPT}"
+    recover_from_a_failed_entry(
+        page, replacement, lambda: expect(kept).to_have_value(shown)
+    )
+    if replacement == "fails too":
+        expect(kept).to_have_value(shown)
+    else:
+        expect(page.locator("#town")).to_have_value("Paris")
+        expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+
+
+@pytest.mark.parametrize("reload", ["the user's", "Leaf's"])
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_once(
+    request, serve, engine, reload
+):
+    """A reload, the user's or one Leaf asks for, puts the words typed into a field with
+    an id back in it, and moves those typed into a field only a name names and into a
+    box to the page's own draft, line by line as they read, once: a later reload adds
+    nothing. Each engine reads the words as the user types them, so two run the case."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+    )
+    type_everywhere(page)
+    if reload == "Leaf's":
+        restart_under_another_runtime(page, serve)
+    else:
+        page.reload()
+        wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator('[name="who"]')).to_have_value("")
+    expect(page.locator("#notes p")).to_have_text(["Notes", "Two"])
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+
+
+def test_carried_words_reach_the_draft_though_the_arrival_fails(browser, serve):
+    """Words a reload carries join the page's own draft though a later step of the
+    arrival fails, as putting the caret back does here."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))))
+    page.locator('[name="who"]').fill("Grace")
+    page.locator("#town").click()
+    page.keyboard.type("Paris")
+    page.add_init_script(
+        """HTMLInputElement.prototype.setSelectionRange = () => {
+          throw new Error("caret refused");
+        };"""
+    )
+    page.reload()
+    wait_until_ready(page)
+    [error] = reported_browser_errors(page, "caret refused")
+    assert "Revision continuity failed" in error.values["text"], error
+    expect(panel_field(page)).to_have_js_property("value", "Name: Grace")
+
+
+def revise(page, serve, source):
+    """Make `source` the page's newest revision, behind a page that hears nothing of it,
+    as the server's next answer for the page has it."""
+    (serve.page_dir / "index.html").write_text(source)
+    origin = urlsplit(page.url)
+    assert page.request.get(f"{origin.scheme}://{origin.netloc}/api/state").ok
+
+
+def held_back(page, serve, source):
+    """Make `source` the page's newest revision while the page hears nothing of it, so
+    the user's next reload is the first to bring it."""
+    page.route("**/api/**", lambda route: None)
+    revise(page, serve, source)
+    page.unroute("**/api/**")
+
+
+# A box in a disclosure whose words the next revision rewrites, one paragraph a link out
+# of the page, which Leaf marks as it draws it, and lines a break and a list keep apart.
+LINKED_NOTE = (
+    '<h1>Note</h1><details id="more" open><summary>More</summary>'
+    '<div id="note" contenteditable="true">'
+    '<p><a href="https://example.com/">Original link</a></p><p>red<br>oaks</p>'
+    "<ul><li>one</li><li>two</li></ul><p>on Monday</p></div></details>"
+)
+
+
+def rewrite_the_note(source):
+    """The next revision of a page holding `LINKED_NOTE`, correcting its words."""
+    return source.replace("Original link", "Revision two").replace("Monday", "Friday")
+
+
+def edit_the_note(page):
+    """Write words at the end of the note's last paragraph, then close its disclosure,
+    which leaves the words drawn nowhere."""
+    page.locator("#note > p").last.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" with Bob")
+    page.get_by_text("More").click()
+
+
+# The note's words as they read when the user last wrote in it, which keep its lines
+# apart.
+NOTE_KEPT = "Original link\nred\noaks\none\ntwo\non Monday with Bob"
+
+
+@pytest.mark.parametrize("edits", [False, True])
+def test_a_reload_into_a_revision_that_rewrote_a_box_shows_the_author_s_words(
+    browser, serve, edits
+):
+    """A reload into a revision that rewrote an editable box shows the box as the
+    revision wrote it. A box the user left alone carries nothing, though Leaf's drawing
+    marked its link; words they wrote in it join the page's own draft, line by line as
+    they read, rather than undo the author's correction."""
+    source = leaf_page("Restarted", LINKED_NOTE)
+    page = open_page(browser, live_url(serve(source)))
+    if edits:
+        edit_the_note(page)
+    held_back(page, serve, rewrite_the_note(source))
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#note > p")).to_have_text(
+        ["Revision two", "redoaks", "on Friday"]
+    )
+    expect(panel_field(page)).to_have_js_property("value", NOTE_KEPT if edits else "")
+
+
+@pytest.mark.parametrize("edits", [False, True])
+def test_a_live_revision_that_draws_a_box_anew_shows_the_author_s_words(
+    browser, serve, edits
+):
+    """A live revision that draws an editable box anew, as inside a section it
+    replaces, shows the box as the revision wrote it, as a reload into it does."""
+    source = leaf_page("Restarted", f'<section id="part">{LINKED_NOTE}</section>')
+    page = open_page(browser, live_url(serve(source)))
+    if edits:
+        edit_the_note(page)
+    revised = rewrite_the_note(source).replace(
+        '<section id="part">', '<article id="part">'
+    )
+    (serve.page_dir / "index.html").write_text(
+        revised.replace("</section>", "</article>")
+    )
+    told(page)
+    expect(page.locator("#note > p")).to_have_text(
+        ["Revision two", "redoaks", "on Friday"]
+    )
+    expect(panel_field(page)).to_have_js_property("value", NOTE_KEPT if edits else "")
+
+
+def test_a_revision_around_where_the_user_writes_keeps_their_words_and_caret(
+    browser, serve
+):
+    """A live revision that changes the page around the box the user writes in applies
+    while they write, and leaves their words and caret where they are and nothing in
+    the page's own draft."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Notes</h1><div id="notes" contenteditable="true"><p>Notes</p>'
+        '<p>Two</p></div><p id="after">After.</p>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.locator("#notes p").first.click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    (serve.page_dir / "index.html").write_text(
+        source.replace("After.", "After, revised.")
+    )
+    told(page)
+    expect(page.locator("#after")).to_have_text("After, revised.")
+    expect(page.locator("#notes p")).to_have_text(["Notes for Monday", "Two"])
+    expect(page.locator("#notes")).to_be_focused()
+    assert page.evaluate("getSelection().anchorOffset") == len("Notes for Monday")
+    page.keyboard.type("!")
+    expect(page.locator("#notes p").first).to_have_text("Notes for Monday!")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
+def test_a_revision_that_would_rewrite_what_the_user_writes_waits_for_them(
+    browser, serve
+):
+    """A live revision that would rewrite a paragraph of the box the user is writing in,
+    one they wrote in before moving to the next, waits while they write, and once they
+    leave the box, it shows the author's words and puts the box's in the page's own
+    draft, once: a later revision adds nothing to it."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Notes</h1><div id="notes" contenteditable="true"><p>Original</p>'
+        '<p>Second</p></div><p id="after">After.</p>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    for paragraph in page.locator("#notes p").all():
+        paragraph.click()
+        page.keyboard.press("End")
+        page.keyboard.type(" plans")
+    revised = source.replace("<p>Original</p>", "<p>Replacement</p>")
+    (serve.page_dir / "index.html").write_text(revised)
+    told(page)
+    page.keyboard.type(" too")
+    expect(page.locator("#notes p")).to_have_text(
+        ["Original plans", "Second plans too"]
+    )
+    expect(panel_field(page)).to_have_js_property("value", "")
+    page.evaluate("document.activeElement.blur()")
+    expect(page.locator("#notes p").first).to_have_text("Replacement")
+    kept = "Original plans\nSecond plans too"
+    expect(panel_field(page)).to_have_js_property("value", kept)
+    (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
+    told(page)
+    expect(page.locator("#after")).to_have_text("Later.")
+    expect(panel_field(page)).to_have_js_property("value", kept)
+    # The draft holds the box's paragraphs on lines of their own, where the words watch,
+    # which reads the box's text run together, doesn't follow them.
+    consume_browser_errors(
+        page, {"code": "words-left-screen", "words": "Original plansSecond plans too"}
+    )
+
+
+def test_a_live_revision_that_replaces_a_field_only_a_name_names_keeps_its_words(
+    browser, serve
+):
+    """A live revision that draws a field only its name names anew, inside a section it
+    replaces, puts the words the user typed there in the page's own draft."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Trip</h1><section id="part"><p><label>Plan <input name="plan" '
+        'autocomplete="off"></label></p></section>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("Paris trip")
+    page.evaluate("document.activeElement.blur()")
+    (serve.page_dir / "index.html").write_text(
+        source.replace('<section id="part">', '<article id="part">').replace(
+            "</section>", "</article>"
+        )
+    )
+    told(page)
+    expect(page.get_by_label("Plan")).to_have_value("")
+    expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+    # The draft holds the words after the field's label, where the words watch doesn't
+    # follow them.
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "Paris trip"})
+
+
+# A field the page names by its id, which the next revision takes away or makes a date
+# input, which can't hold the words typed into it.
+PLAN = '<p><label>Plan <input id="plan" autocomplete="off"></label></p>'
+REVISIONS = {
+    "takes the field away": lambda source: source.replace(PLAN, ""),
+    "makes it a date input": lambda source: source.replace(
+        'id="plan"', 'id="plan" type="date"'
+    ),
+    "makes it a checkbox": lambda source: source.replace(
+        'id="plan"', 'id="plan" type="checkbox"'
+    ),
+    "hides it": lambda source: source.replace('id="plan"', 'id="plan" type="hidden"'),
+}
+
+
+@pytest.mark.parametrize("revision", REVISIONS)
+@pytest.mark.parametrize("arrives", ["live", "by the user's reload"])
+def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
+    browser, serve, revision, arrives
+):
+    """Words typed into a field the page names by its id join the page's own draft
+    where a revision, live or met by the user's reload, takes the field away or makes it
+    one that takes no words: an id names where words go back, not a reason to lose them
+    where that place goes."""
+    source = leaf_page("Restarted", f'<h1>Trip</h1>{PLAN}<p id="after">After.</p>')
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").fill("Paris trip")
+    page.evaluate("document.activeElement.blur()")
+    revised = REVISIONS[revision](source)
+    if arrives == "live":
+        (serve.page_dir / "index.html").write_text(revised)
+        told(page)
+    else:
+        held_back(page, serve, revised)
+        page.reload()
+        wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+    # Chromium says so as a date input refuses the words, and the words watch doesn't
+    # follow words the draft holds after their field's label.
+    errors = take_browser_errors(page)
+    assert all(
+        "does not conform to the required format" in (said(error) or "")
+        or error.values.get("words") == "Paris trip"
+        for error in errors
+    ), errors
+
+
+@pytest.mark.parametrize("shown", ["before they type", "while they type"])
+def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
+    browser, serve, shown
+):
+    """Words typed into a field that has held a password stay out of what a reload
+    carries, though a show-password control made it a text field before the user typed,
+    and it still is one, or while they typed."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Sign in</h1><p><label>Secret <input name="secret" '
+                    'type="password" autocomplete="off" autofocus></label>'
+                    '<button type="button" id="show">Show</button></p>'
+                    "<script>0</script><script>"
+                    "document.getElementById('show').onclick = () => {"
+                    " const field = document.querySelector('[name=secret]');"
+                    " field.type = field.type === 'password' ? 'text' : 'password'; };"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    secret = page.get_by_label("Secret")
+    expect(secret).to_be_focused()
+    if shown == "while they type":
+        page.keyboard.type("hunter")
+    page.get_by_role("button", name="Show").click()
+    secret.press("End")
+    page.keyboard.type("2")
+    if shown == "while they type":
+        page.get_by_role("button", name="Show").click()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Secret")).to_have_value("")
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
+@pytest.mark.parametrize("stops", ["input", "beforeinput and input"])
+def test_words_a_page_handler_keeps_to_itself_still_reach_the_draft(
+    browser, serve, stops
+):
+    """Words typed into a field whose page handlers stop the edit's events from going
+    further, as an editor isolating its input does, are still the user's: their reload
+    puts them in the page's own draft whole."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><label>Name <input name="who" autocomplete="off">'
+                    "</label></p><script>0</script><script>"
+                    f"for (const type of {stops.split(' and ')!r})"
+                    " document.querySelector('[name=who]')"
+                    ".addEventListener(type, (event) => event.stopPropagation());"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    page.get_by_label("Name").click()
+    page.keyboard.type("Abc")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Name: Abc")
+
+
+def test_a_slider_the_user_moved_puts_nothing_in_the_draft(browser, serve):
+    """A slider the user moved takes no words, so a reload puts nothing of it in the
+    page's own draft."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><label>Count <input type="range" name="count" '
+                    'min="0" max="100" value="50"></label></p>',
+                )
+            )
+        ),
+    )
+    page.get_by_label("Count").focus()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_label("Count")).to_have_value("51")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "")
+
+
+def test_words_in_a_field_inside_an_editable_box_are_its_own(browser, serve):
+    """Words typed into a field that stands inside a box the page made editable are the
+    field's: the user's reload puts them in the page's own draft."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><div contenteditable="true"><p>Notes</p>'
+                    '<p><label>Name <input name="who" autocomplete="off"></label></p>'
+                    "</div>",
+                )
+            )
+        ),
+    )
+    page.get_by_label("Name").click()
+    page.keyboard.type("Abc")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Name: Abc")
+
+
+def test_a_revision_that_rewrites_a_script_edited_box_moves_its_words_once(
+    browser, serve
+):
+    """A live revision that rewrites a box whose page script makes each edit itself, and
+    leaves the caret on the paragraph rather than in its words, moves the box's words to
+    the page's own draft, once. The revision draws only what it wrote, so the nodes the
+    script added stand on in the box."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Form</h1><div id="editor" contenteditable="true"><p>Draft</p></div>'
+        '<p id="after">After.</p><script>0</script><script>'
+        "const editor = document.getElementById('editor');"
+        "editor.addEventListener('beforeinput', (event) => {"
+        " event.preventDefault(); const p = editor.querySelector('p');"
+        " p.append(event.data.toUpperCase());"
+        " getSelection().collapse(p, p.childNodes.length); });"
+        "</script>",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.locator("#editor p").click()
+    page.keyboard.type("abc")
+    expect(page.locator("#editor p")).to_have_text("DraftABC")
+    page.evaluate("document.activeElement.blur()")
+    revised = source.replace("<p>Draft</p>", "<p>New</p>")
+    (serve.page_dir / "index.html").write_text(revised)
+    told(page)
+    expect(page.locator("#editor p")).to_contain_text("New")
+    expect(panel_field(page)).to_have_js_property("value", "DraftABC")
+    (serve.page_dir / "index.html").write_text(revised.replace("After.", "Later."))
+    told(page)
+    expect(page.locator("#after")).to_have_text("Later.")
+    expect(panel_field(page)).to_have_js_property("value", "DraftABC")
+
+
+def test_a_revision_that_would_take_away_the_field_the_user_types_in_waits(
+    browser, serve
+):
+    """A live revision that would take away the field the user is typing in, one only a
+    name names, waits while they type, and once they leave it takes the field away and
+    puts their words in the page's own draft."""
+    source = leaf_page(
+        "Restarted",
+        '<h1>Trip</h1><p><label>Plan <input name="plan" autocomplete="off"></label></p>'
+        '<p id="after">After.</p>',
+    )
+    page = open_page(browser, live_url(serve(source)))
+    page.get_by_label("Plan").click()
+    page.keyboard.type("Paris")
+    (serve.page_dir / "index.html").write_text(
+        source.replace(
+            '<p><label>Plan <input name="plan" autocomplete="off"></label></p>', ""
+        )
+    )
+    told(page)
+    page.keyboard.type(" trip")
+    expect(page.get_by_label("Plan")).to_have_value("Paris trip")
+    page.evaluate("document.activeElement.blur()")
+    expect(page.get_by_label("Plan")).to_have_count(0)
+    expect(panel_field(page)).to_have_js_property("value", "Plan: Paris trip")
+    take_browser_errors(page)
+
+
+def test_a_reload_into_a_revision_takes_its_defaults_where_the_body_is_named(
+    browser, serve
+):
+    """A field the user left alone takes the next revision's default after a reload,
+    on a page whose body has an id of its own."""
+    content = (
+        '<h1>Form</h1><p><label>Plan <input name="plan" value="Starter"></label></p>'
+    )
+    source = leaf_page("Restarted", content).replace("<body", '<body id="main-body"', 1)
+    page = open_page(browser, live_url(serve(source)))
+    held_back(page, serve, source.replace('value="Starter"', 'value="Team"'))
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Plan")).to_have_value("Team")
+
+
+# A form whose script adds a field of the same name as one the author wrote, as a list
+# of travellers grows, beside a box the page made editable and names nothing by.
+TRAVELLERS = (
+    '<h1>Trip</h1><form id="trip" autocomplete="off">'
+    '<p><label>Original traveller <input name="traveller"></label></p>'
+    '<button type="button" id="add">Add traveller</button></form>'
+    '<div contenteditable="true"><p>Notes</p></div>'
+    "<script>0</script><script>"
+    "document.getElementById('add').onclick = () => {"
+    " const more = document.createElement('p');"
+    " more.innerHTML = '<label>Extra traveller <input name=\"traveller\"></label>';"
+    " document.getElementById('add').before(more); };"
+    "</script>"
+)
+
+
+def test_words_in_a_field_a_script_drew_or_a_nameless_box_join_the_page_draft(
+    browser, serve
+):
+    """Words typed into a field a page's script added, or into a box nothing names,
+    join the page's own draft after the user's reload, the field's after its label,
+    rather than go into a field the author wrote."""
+    page = open_page(browser, live_url(serve(leaf_page("Trip", TRAVELLERS))))
+    page.get_by_role("button", name="Add traveller").click()
+    page.get_by_label("Extra traveller").fill("Ada")
+    page.locator("[contenteditable] p").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" for Monday")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Original traveller")).to_have_value("")
+    expect(page.locator("[contenteditable] p")).to_have_text("Notes")
+    expect(panel_field(page)).to_have_js_property(
+        "value", "Extra traveller: Ada\n\nNotes for Monday"
+    )
+
+
+# A field whose script writes each key the user types in capitals, as an input mask
+# does, and a count a button steps.
+SCRIPTED = (
+    '<h1>Form</h1><form autocomplete="off">'
+    '<p><label>Code <input id="code"></label></p>'
+    '<p><label>Count <input id="count" value="10"></label>'
+    '<button type="button" id="more">Add one</button></p></form>'
+    "<script>0</script><script>"
+    "const code = document.getElementById('code');"
+    "code.addEventListener('beforeinput', (event) => {"
+    " event.preventDefault(); code.value += event.data.toUpperCase(); });"
+    "document.getElementById('more').onclick = () => {"
+    " const count = document.getElementById('count');"
+    " count.value = Number(count.value) + 1; };"
+    "</script>"
+)
+
+
+def test_a_value_a_page_script_writes_as_the_user_acts_rides_their_reload(
+    browser, serve
+):
+    """A value a page's script writes as the user acts, as a mask capitalizing what they
+    type or a button stepping a count, comes back after their reload, though no
+    keystroke of theirs wrote it: it differs from what the author wrote."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", SCRIPTED))))
+    page.get_by_label("Code").click()
+    page.keyboard.type("grace")
+    expect(page.get_by_label("Code")).to_have_value("GRACE")
+    page.get_by_role("button", name="Add one").click()
+    expect(page.get_by_label("Count")).to_have_value("11")
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_label("Code")).to_have_value("GRACE")
+    expect(page.get_by_label("Count")).to_have_value("11")
+
+
+# A field that names nothing, whose script writes each key the user types in capitals,
+# as a mask does, and a box whose script makes each edit itself, as an editor does.
+SCRIPT_EDITED = (
+    '<h1>Form</h1><p><label>Code <input autocomplete="off"></label></p>'
+    '<div id="editor" contenteditable="true"><p>Draft</p></div>'
+    "<script>0</script><script>"
+    "const code = document.querySelector('label input');"
+    "code.addEventListener('beforeinput', (event) => {"
+    " event.preventDefault(); code.value += event.data.toUpperCase(); });"
+    "const editor = document.getElementById('editor');"
+    "editor.addEventListener('beforeinput', (event) => {"
+    " event.preventDefault(); editor.querySelector('p').append(event.data.toUpperCase()); });"
+    "</script>"
+)
+
+
+def test_typing_a_page_script_makes_itself_reaches_the_draft(browser, serve):
+    """Words the user types into a field or box whose page script cancels the browser's
+    edit and makes its own, as a mask or an editor does, are theirs: after their reload
+    they wait in the page's own draft."""
+    page = open_page(browser, live_url(serve(leaf_page("Restarted", SCRIPT_EDITED))))
+    page.get_by_label("Code").click()
+    page.keyboard.type("grace")
+    expect(page.get_by_label("Code")).to_have_value("GRACE")
+    page.locator("#editor p").click()
+    page.keyboard.type("grace")
+    expect(page.locator("#editor p")).to_have_text("DraftGRACE")
+    page.evaluate("document.activeElement.blur()")
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator("#editor p")).to_have_text("Draft")
+    expect(panel_field(page)).to_have_js_property("value", "Code: GRACE\n\nDraftGRACE")
+
+
+# A page script that draws the field it finds anew, holding the words it held.
+REDRAW = (
+    "const old = document.getElementById('who'); const fresh = old.cloneNode();"
+    " fresh.value = old.value; fresh.dataset.drawn = performance.now();"
+    " old.replaceWith(fresh);"
+)
+
+
+def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carried(
+    browser, serve
+):
+    """Words the user types after a reload put back what they typed before it, while a
+    page script that draws their field anew still loads, stay once the script has run:
+    the reload's words are older than theirs."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Restarted",
+                '<h1>Form</h1><p><label>Who <input id="who" autocomplete="off">'
+                '</label></p><script src="page/redraw.js"></script>',
+            ),
+            page_files={"redraw.js": REDRAW},
+        )
+    )
+    held, hold = [], {"script": False}
+
+    def script(route):
+        if hold["script"]:
+            held.append(route)
+        else:
+            route.fulfill(content_type="text/javascript", body=REDRAW)
+
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route("**/redraw.js", script)
+    page = open_page(browser, url, context=context)
+    who = page.get_by_label("Who")
+    who.fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    hold["script"] = True
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the page's script")
+    expect(who).to_have_value("Ada")
+    who.press("End")
+    page.keyboard.type(" local")
+    held.pop().fulfill(content_type="text/javascript", body=REDRAW)
+    wait_until_ready(page)
+    expect(who).to_have_value("Ada local")
+
+
+def test_a_reload_returns_focus_to_a_control_its_place_alone_names(browser, serve):
+    """Focus on a control that takes no typing, which nothing names, comes back after a
+    reload by the control's place among those like it."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><p><button type="button">One</button>'
+                    ' <button type="button">Two</button></p>',
+                )
+            )
+        ),
+    )
+    page.get_by_role("button", name="Two").click()
+    expect(page.get_by_role("button", name="Two")).to_be_focused()
+    page.reload()
+    wait_until_ready(page)
+    expect(page.get_by_role("button", name="Two")).to_be_focused()
+
+
+def test_a_reload_returns_focus_to_no_field_its_place_alone_names(browser, serve):
+    """After a reload whose page script puts a field before the one the user was in, the
+    user's next key goes into no field, since only its place among fields named theirs."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted",
+                    '<h1>Form</h1><form id="form" autocomplete="off">'
+                    '<p><input name="first"></p><p><input name="second"></p></form>'
+                    "<script>0</script><script>"
+                    "if (performance.getEntriesByType('navigation')[0].type === 'reload')"
+                    " document.getElementById('form').prepend("
+                    "Object.assign(document.createElement('input'), {name: 'added'}));"
+                    "</script>",
+                )
+            )
+        ),
+    )
+    page.locator('[name="second"]').click()
+    page.reload()
+    wait_until_ready(page)
+    page.keyboard.type("x")
+    for name in ("added", "first", "second"):
+        expect(page.locator(f'[name="{name}"]')).to_have_value("")
+
+
+def test_recovery_reloads_where_the_tab_keeps_nothing_and_nothing_needs_keeping(
+    browser, serve
+):
+    """A page whose entry module failed, in a tab whose storage the browser refuses,
+    reloads onto the answering server where the user typed nothing for the reload to
+    keep."""
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))),
+        init_script="""
+          Object.defineProperty(window, "sessionStorage", {
+            configurable: true,
+            get() { throw new DOMException("blocked", "SecurityError"); },
+          });
+        """,
+    )
+    recover_from_a_failed_entry(page, "starts", lambda: None)
+    expect(page.locator("#who")).to_have_value("")
 
 
 @pytest.mark.parametrize("arrives", ["back at its entry", "at another entry"])
@@ -880,12 +1728,11 @@ def test_a_handoff_written_as_the_page_hid_comes_back_only_to_its_entry(
 def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     browser, serve
 ):
-    """A reload that hands the document only the values the user typed, as startup
-    recovery's does after a document that never started, hands back no place. So a key
-    the user presses while the page starts ends its arrival, as on a fresh load: the
-    thread its address names, the page's first, doesn't open on arrival, and pressing `t`
-    once the page is ready walks to that first thread rather than on from it to the
-    next."""
+    """A reload from a document that never started, where the user acted, hands back no
+    place. So a key the user presses while the page starts ends its arrival, as on a
+    fresh load: the thread its address names, the page's first, doesn't open on arrival,
+    and pressing `t` once the page is ready walks to that first thread rather than on
+    from it to the next."""
     url = live_url(
         serve(
             leaf_page(
@@ -923,7 +1770,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
         else:
             route.continue_()
 
-    # Recovery's probe of the source waits while the user types into the document that
+    # Recovery's probe of the source waits while the user acts in the document that
     # never started, and the reloaded document's first reading waits while the user
     # presses a key.
     def probe(route):
@@ -946,8 +1793,7 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     page.route("**/api/state*", state)
     page.goto(f"{url}&thread=one", wait_until="commit")
     holding(page, probes, 1, "startup recovery's probe")
-    page.locator("#who").fill("Grace")
-    page.evaluate("document.activeElement.blur()")
+    page.locator("#first").click()
     with page.expect_navigation(wait_until="commit"):
         probes.pop().continue_()
     holding(page, states, 1, "the reloaded document's first reading")
@@ -962,7 +1808,6 @@ def test_a_key_typed_while_a_page_handed_only_values_starts_ends_its_arrival(
     page.remove_listener("request", navigated)
     assert len(failed) == 1, failed
     take_browser_errors(page)
-    expect(page.locator("#who")).to_have_value("Grace")
     thread_one = page.locator(
         f'{PANEL_THREAD}[data-lf-thread="one"], '
         '.lf-margin-preview .lf-page-thread[data-lf-thread="one"]'
@@ -1045,8 +1890,7 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     browser, serve
 ):
     """Values a reload Leaf asks for carries come back after startup recovery reloads
-    the document it brought, whose module failed on its way, where the user changed one
-    of them meanwhile: the others as they were, and theirs as they changed it."""
+    the document it brought, whose module failed on its way."""
     page = open_page(browser, live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))))
     page.locator("#who").fill("Ada")
     page.locator("#town").fill("Paris")
@@ -1074,7 +1918,7 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
 
     # The live document hears from a server restarted under another Leaf and reloads;
     # the document that brings loses a module on its way, and recovery's probe of the
-    # source, the registry at the server's root, waits while the user types.
+    # source, the registry at the server's root, waits.
     def answer(route):
         if documents["count"] == 0:
             another(route)
@@ -1095,7 +1939,6 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
             {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
         )
     holding(page, held, 1, "startup recovery's probe")
-    page.locator("#who").fill("Grace")
     with page.expect_navigation(wait_until="commit"):
         held.pop().continue_()
     wait_until_ready(page)
@@ -1106,7 +1949,7 @@ def test_startup_recovery_s_reload_carries_on_the_values_a_reload_brought(
     assert len(failed) == 1, failed
     take_browser_errors(page)
     expect(page.locator("#town")).to_have_value("Paris")
-    expect(page.locator("#who")).to_have_value("Grace")
+    expect(page.locator("#who")).to_have_value("Ada")
 
 
 def test_a_reload_s_arrival_leaves_no_handoff_in_the_tab(browser, serve):

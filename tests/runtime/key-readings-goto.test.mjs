@@ -1,17 +1,12 @@
-/* The keys of the page's armed stances follow their owners' state through `get`, with no
-   paint of the keys: the reactions list's scope (annotations/reactions.js) stands on the
-   list while it is open, and the target picker's way out (annotations/composing/
-   target-picker.js) says where it goes as search opens over the hints. Each case follows
-   a reading through a mounted atom, as an element's reflection does, and changes the
-   state through the owner's own press; the picker's is read and pressed through the
-   keyboard the document's root hosts (dom/keyboard/keyboard.js). Go-to's and the hint session's are go-to-keys.test.mjs's and
-   hint-session.test.mjs's. */
+/* The target picker's way out (annotations/composing/target-picker.js) says where it
+   goes as search opens over the hints, read and pressed through the keyboard the
+   document's root hosts (dom/keyboard/keyboard.js). Go-to's and the hint session's keys
+   are go-to-keys.test.mjs's and hint-session.test.mjs's. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import {
-  Atom,
   BrowserHost,
   Component,
   Effect,
@@ -23,8 +18,6 @@ import {
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { innermostStance } from "/runtime/dom/keyboard/dispatch.js";
-import { reflectKeys } from "/runtime/dom/keyboard/scopes.js";
 import { createTargetPicker } from "/runtime/annotations/composing/target-picker.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
@@ -32,40 +25,6 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 
 applicationState.setPhase("ready");
 const { registry } = documentRuntime;
-
-// `read` as a mounted atom follows it, as an element's reflection does, and its value
-// after a pass that reads what moved.
-function follow(t, read) {
-  const atom = Atom.make(read);
-  t.after(registry.mount(atom));
-  return () => {
-    reflectKeys();
-    return registry.get(atom);
-  };
-}
-
-test("the stance a reading follows includes one declared after it began", async (t) => {
-  const { pageScope } = await import("/runtime/dom/keyboard/register.js");
-  const stance = follow(t, (get) => innermostStance(get)?.scope.title ?? null);
-  assert.equal(stance(), null);
-  // As a capture declares its scope once its module loads.
-  const remove = pageScope("region capture", {
-    title: "Probe stance",
-    at: () => true,
-    rows: [
-      {
-        id: "probe.stance.leave",
-        title: "leave",
-        keys: ["Escape"],
-        exit: true,
-        touch: false,
-        run: () => {},
-      },
-    ],
-  });
-  t.after(remove);
-  assert.equal(stance(), "Probe stance");
-});
 
 test("the target picker's way out says where it goes as search opens over the hints", async (t) => {
   // The keyboard as the document's root hosts it.

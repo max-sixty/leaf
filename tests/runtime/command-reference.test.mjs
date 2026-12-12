@@ -23,52 +23,36 @@ import {
   WireSearch,
 } from "/runtime/panel/page-keys/command-reference.js";
 
-/** @param {string} id @param {string} title @param {object} [facts] */
-const entry = (id, title, facts = {}) => ({
-  id,
-  sectionId: "section-0",
-  sectionTitle: "On this page",
-  sequenceControl: false,
-  steps: [],
-  keySequence: null,
-  description: "",
-  actionable: true,
-  bindingForms: [],
-  directWords: `${id} ${title}`.toLowerCase(),
-  familyWords: `${id} ${title}`.toLowerCase(),
-  title,
-  ...facts,
-});
-/** @param {ReturnType<typeof entry>[]} listed */
-const catalogOf = (listed) => ({
-  sections: [
+const NOWHERE = { types: false, yields: [], names: false, steps: [], presses: [] };
+// Where `?` was pressed: the page offers Next section by F2, Align by `a`, a printed key
+// the quick shortcuts preference turns off, and Caret browsing, which the browser answers.
+const PAGE = {
+  location: { on: [], control: NOWHERE, around: [] },
+  scopes: [
     {
-      id: "section-0",
-      title: "On this page",
-      words: "on this page",
-      entries: listed,
+      scope: "page",
+      title: null,
+      stands: /** @type {const} */ ("page"),
+      rows: [
+        { command: "page.next", title: "Next section", keys: ["F2"], does: "runs" },
+        {
+          command: "browser.caret",
+          title: "Caret browsing",
+          keys: ["F7"],
+          does: "browser",
+        },
+        {
+          command: "page.align",
+          title: "Align",
+          description: "Align the page",
+          keys: ["a"],
+          does: "runs",
+        },
+      ],
     },
   ],
-});
-const on = catalogOf([
-  entry("page.next", "Next section"),
-  entry("browser.caret", "Caret browsing", { actionable: false }),
-  entry("page.align", "Align", { description: "Align the page" }),
-]);
-const off = catalogOf([entry("page.next", "Next section")]);
-// The places the catalogs' commands run on, as the register holds them.
-const page = {};
-const toolbar = {};
-const readings = {
-  on: {
-    catalog: on,
-    places: new Map([
-      ["page.next", page],
-      ["page.align", toolbar],
-    ]),
-  },
-  off: { catalog: off, places: new Map([["page.next", page]]) },
 };
+const ALIGN = { scope: "page", command: "page.align" };
 /** @param {object} [facts] @param {object} [read] */
 const opening = (facts = {}, read = {}) => ({
   key: 1,
@@ -76,11 +60,10 @@ const opening = (facts = {}, read = {}) => ({
   ended: false,
   caret: null,
   notice: null,
-  standing: null,
+  standing: PAGE,
   held: null,
   returnTo: null,
   captured: {
-    ...readings,
     origin: null,
     place: { key: null, url: null },
     close: false,
@@ -100,7 +83,6 @@ const read = (s, facts, read) => {
 // Where the keyboard says the user is and what it would run: a thread offering Resolve,
 // unless `does` says otherwise.
 const RESOLVE = { scope: "thread", of: "T1", command: "thread.resolve" };
-const NOWHERE = { types: false, names: false, steps: [], presses: [] };
 /** @param {string} [does] @param {string} [of] */
 const onThread = (does = "runs", of = "T1") => {
   const input = {
@@ -206,20 +188,13 @@ test("clearing the search empties the query and returns focus to the search inpu
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
   }));
 
-test("a press closes the reference and runs the declaration it listed, from where the user stood", () =>
+test("a press closes the reference and asks for the command it listed, by its address", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "PressedCommand", id: "page.align" });
     assert.equal(s.model.closing, true);
     s.expectExact(CloseReference).keepPending(CloseReference);
-    assert.deepEqual(s.pending[0].command.args, {
-      key: 1,
-      land: null,
-      picked: null,
-      run: "page.align",
-      place: toolbar,
-      returnTo: null,
-    });
+    assert.deepEqual(s.pending[0].command.args, { key: 1, land: null, picked: ALIGN });
     // A second press while it closes runs nothing.
     s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
     s.resolve(CloseReference, null);
@@ -231,14 +206,7 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
     s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Dismissed" }).keepPending(CloseReference);
     s.send({ _tag: "Dismissed" }).expectExact(CloseReference);
-    assert.deepEqual(s.pending[0].command.args, {
-      key: 1,
-      land: null,
-      picked: null,
-      run: null,
-      place: null,
-      returnTo: null,
-    });
+    assert.deepEqual(s.pending[0].command.args, { key: 1, land: null, picked: null });
     s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));
@@ -249,7 +217,6 @@ test("a command picked for a thread runs there once its owner offers it again", 
       s.resolve(HtmlCommand.Focus, { found: true });
       s.send({ _tag: "PressedCommand", id: "thread.resolve" });
       assert.deepEqual(s.pending[0].command.args.picked, RESOLVE);
-      assert.equal(s.pending[0].command.args.run, null);
       // The user is handed back before the keyboard has read that they are.
       s.resolve(CloseReference, RESOLVE);
       s.shared(Keyboard, onThread());
@@ -285,7 +252,7 @@ test("an opening that keeps the user's passage starts them on Close", () =>
     { close: true },
   ));
 
-test("the quick shortcuts preference shows the other catalog the opening read", () =>
+test("the quick shortcuts preference reads the catalog again where `?` was pressed", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Stepped", step: -1, from: null }).resolve(
@@ -293,11 +260,11 @@ test("the quick shortcuts preference shows the other catalog the opening read", 
       { found: true },
     );
     assert.equal(s.model.selectedCommandId, "page.align");
+    // With the printed keys off, Align is listed with no key of its own, and still the
+    // one Enter presses.
     s.shared(QuickShortcuts, false);
-    // The choice the other catalog no longer shows leaves Enter the first command shown.
     s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
-    assert.equal(s.pending[0].command.args.run, "page.next");
-    assert.equal(s.pending[0].command.args.place, page);
+    assert.deepEqual(s.pending[0].command.args.picked, ALIGN);
     s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));

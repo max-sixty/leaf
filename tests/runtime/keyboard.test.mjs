@@ -126,7 +126,10 @@ test("an announcement names the keys of a command whose place several owners sha
   after(stop);
   await settled();
   const said = () =>
-    sayKeys(({ command }) => command === "page.walk" || command === "page.fold");
+    sayKeys(
+      (atom) => documentRuntime.registry.get(atom),
+      ({ command }) => command === "page.walk" || command === "page.fold",
+    );
   assert.equal(said(), ". page.fold, t walk");
   // A touchscreen hears no keys, as it is shown none.
   Object.defineProperty(coarsePointer, "matches", {

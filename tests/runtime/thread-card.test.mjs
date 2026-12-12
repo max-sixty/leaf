@@ -38,7 +38,13 @@ const cardModel = (name = "A thread") => ({
   working: null,
   news: null,
   settlement: { kind: "resolve", label: "Resolve", word: "Resolve" },
-  source: { id: "card-presentation", anchor: null, root: {} },
+  source: {
+    id: "card-presentation",
+    anchor: null,
+    root: {},
+    msgs: [],
+    obligations: [],
+  },
 });
 
 test("a thread card's output updates its commands without invalidating its presenter", async () => {
@@ -49,6 +55,8 @@ test("a thread card's output updates its commands without invalidating its prese
       id: "card-presentation",
       anchor: { section: "card-data", datum: "row" },
       root: {},
+      msgs: [],
+      obligations: [],
     },
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
@@ -110,6 +118,8 @@ test("a thread card's quote follows a renamed heading once the document is prese
       id: "card-presentation",
       anchor: { section: "quoted-part" },
       root: {},
+      msgs: [],
+      obligations: [],
     },
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
@@ -169,7 +179,7 @@ test("a thread card's quote follows placement once a later presentation anchors 
     actionAnchor: null,
     saved: [],
   });
-  const source = { id: "card-placement", anchor, root: {} };
+  const source = { id: "card-placement", anchor, root: {}, msgs: [], obligations: [] };
   const unanchored = { ...cardModel(), source: { ...source, anchor: null } };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, unanchored);
   const status = () => view.node.querySelector(".lf-anchor-status")?.textContent ?? "";

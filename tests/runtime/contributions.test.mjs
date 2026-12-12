@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-
 test("a contribution owns current focus across its controls' shadow roots", async () => {
   const { registerContribution, contributionEntries } =
     await import("../../browser/runtime/features/contributions.js");
@@ -121,7 +120,7 @@ test("a margin entry refuses what its grammar and its owner cannot state", async
   const { registerContribution } =
     await import("../../browser/runtime/features/contributions.js");
   const { contributionEntry } =
-    await import("../../browser/runtime/features/contribution-controls.js");
+    await import("../../browser/runtime/base/contribution-model.js");
   const entry = { key: "cancel", icon: "cross", label: "Cancel" };
   // Every axis has a default, so an axis named wrongly, the way a rename of this
   // vocabulary reaches a call site, would otherwise state nothing and say nothing.

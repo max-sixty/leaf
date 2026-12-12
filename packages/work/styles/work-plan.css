@@ -1,0 +1,86 @@
+lf-work-plan {
+  container-type: inline-size;
+  font: var(--lf-font-widget);
+}
+.lf-plan-columns,
+.lf-plan-goal {
+  display: grid;
+  grid-template-columns: 18% minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--lf-sp-4);
+  padding-block: var(--lf-sp-2);
+}
+.lf-plan-columns {
+  font: var(--lf-font-heading);
+  color: var(--lf-muted);
+}
+.lf-plan-goal {
+  border-block-start: 1px solid var(--lf-rule);
+}
+.lf-plan-name {
+  font-weight: 600;
+}
+.lf-plan-people,
+.lf-plan-transfer {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.lf-plan-transfer {
+  grid-column: 1 / -1;
+}
+.lf-plan-arrow {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  color: var(--lf-accent);
+}
+.lf-plan-transfer .lf-plan-record {
+  grid-column: 1;
+  grid-row: 1;
+  margin-inline-end: var(--lf-sp-4);
+}
+lf-work-plan .lf-plan-request {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--lf-aim-floor);
+  padding: 0;
+  font: var(--lf-font-choice);
+}
+.lf-plan-action {
+  color: var(--lf-ok-ink);
+}
+.lf-plan-record,
+.lf-plan-detail,
+.lf-plan-task[data-lf-done] {
+  color: var(--lf-muted);
+}
+.lf-plan-value {
+  color: var(--lf-ink);
+  font-weight: 500;
+}
+.lf-plan-status {
+  color: var(--lf-accent);
+  font: var(--lf-font-status);
+}
+.lf-plan-task[data-lf-done] .lf-plan-status {
+  color: inherit;
+}
+.lf-plan-detail {
+  display: block;
+  font: var(--lf-font-small);
+}
+@container (width < 42rem) {
+  .lf-plan-columns,
+  .lf-plan-goal {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--lf-sp-2);
+  }
+  .lf-plan-columns > :first-child {
+    display: none;
+  }
+  .lf-plan-name,
+  .lf-plan-people {
+    grid-column: 1 / -1;
+  }
+}

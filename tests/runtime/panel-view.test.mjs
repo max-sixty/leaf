@@ -342,31 +342,38 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
           kind: "queue",
           props: {
             kind: "list",
-            plans: [
+            empty: null,
+            groups: [
               {
-                key: "goal:0",
-                item: false,
-                title: "Ship",
-                done: 0,
-                total: 1,
-                steps: [
+                key: "plan",
+                title: "Plan · Ship",
+                count: "0 of 1",
+                folds: true,
+                open: true,
+                items: [
                   {
-                    key: "goal:0.0",
-                    face: "waiting",
-                    word: "Waiting",
-                    mark: null,
-                    title: "Approve",
-                    onUser: true,
-                    runningAge: null,
-                    runningText: null,
-                    detail: null,
-                    steps: [],
+                    key: "goal:0",
+                    item: false,
+                    title: "Ship",
+                    done: 0,
+                    total: 1,
+                    steps: [
+                      {
+                        key: "goal:0.0",
+                        face: "waiting",
+                        word: "Waiting",
+                        mark: null,
+                        title: "Approve",
+                        onUser: true,
+                        runningAge: null,
+                        runningText: null,
+                        detail: null,
+                        steps: [],
+                      },
+                    ],
                   },
                 ],
               },
-            ],
-            empty: null,
-            groups: [
               {
                 key: "done:you",
                 title: "Done",
@@ -411,7 +418,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       assert.deepEqual(settleHtmlCommands(s), [
         ["HtmlCommand.focus", "FloatingPanel.tab[you]"],
       ]);
-      s.click(Locator.attr("data-lf-band", ""));
+      s.click(Locator.attr("data-lf-walk-key", "group:done:you"));
       s.emitted({
         _tag: "QueueEvent",
         event: { _tag: "ToggledGroup", key: "done:you" },
@@ -979,7 +986,6 @@ test("story: list walk skips rules, disabled menu rows, self/unlinked pages, and
       kind: "queue",
       props: {
         kind: "list",
-        plans: [],
         groups: [
           {
             key: "open",
@@ -1601,7 +1607,6 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
         kind: "queue",
         props: {
           kind: "list",
-          plans: [],
           groups: [
             {
               key: "open",

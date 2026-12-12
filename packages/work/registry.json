@@ -1,0 +1,26 @@
+{
+  "lf-my-work": {
+    "description": "The questions and requests that need the reader on this page, with routes to answer them.",
+    "attributes": {
+      "properties": {}
+    },
+    "content": "empty",
+    "example": "<lf-my-work id=\"decisions\"></lf-my-work>"
+  },
+  "lf-agent-work": {
+    "description": "What the agent is doing on this page, what it has planned and how work ended.",
+    "attributes": {
+      "properties": {}
+    },
+    "content": "empty",
+    "example": "<lf-agent-work id=\"progress\"></lf-agent-work>"
+  },
+  "lf-work-plan": {
+    "description": "A shared view of decisions and agent work by goal, including what follows a recorded answer.",
+    "attributes": {
+      "properties": {}
+    },
+    "content": "empty",
+    "example": "<lf-work-plan id=\"plan\"></lf-work-plan>"
+  }
+}

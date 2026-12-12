@@ -242,6 +242,20 @@ speak as page content with `data-lf-said`. When a widget renders a generated vie
 reads only its active view. Quotes that name no datum resolve only in its first view,
 while explicit `datum` anchors still resolve in any view.
 
+For a page-wide work list, call `readWork(get)` from
+`/runtime/widget-api.js`. Wait for its `phase` to be `ready` before showing
+counts. The other phases are `waiting` and `offline`. Each row of `on_user`,
+`on_agent` or `done` has an `id`, an `owner` and its `obligation`. One request can
+carry related questions in `also` (ids in `readObligations(get).byId`). Count rows
+to match the panel. Rows in `on_agent` and `done` include the agent's
+`status` as `{text, voice}`, the `result` and the `question` whose answer an open
+update delivers, each null when absent. A reply can answer several questions.
+Only the first carries the link. The reading's `plan` can be null.
+Its nested `steps` give the agent's order
+and goals across both lists. Match `step.item?.id` to a row without assuming all
+work belongs to a plan. Use `Navigate` with `to: { obligation: row.id }` for a
+destination on the page. A page-wide to-do has no destination.
+
 ## Keyboard commands, focus, and input
 
 ### Commands and keyboard routes

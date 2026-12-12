@@ -1,0 +1,158 @@
+/* Compiled from lf-agent-work.ts by build/typescript.mjs; edit that file. */ /* The work reading puts active tasks first. Keep its order, including
+ * replies and to-dos outside the plan. */
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import {
+  agentName,
+  answerWords,
+  nameOf,
+  readWork,
+  sourceById,
+} from "/runtime/widget-api.js";
+import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import { OpenThread } from "/runtime/threads.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
+
+
+
+const Work = UiAtom.share(
+  Atom.make((get) => {
+    const agent = agentName(get);
+    const queues = readWork(get);
+    const describe = (row     ) => {
+      const { id, obligation: item, subject, thread, workflow } = row;
+      const { state, outcome, reason } = item;
+      const { question, status } = row;
+      const title = nameOf(get, item);
+      const running = state === "running" && reason === null;
+      const detail = running
+        ? (item.start?.text ?? workflow?.detail)
+        : state === "on_hold"
+          ? status?.text
+          : row.result;
+      return {
+        id,
+        title,
+        // Only the current answer has words. Earlier updates to the same widget
+        // and a pending answer without an event have no attributable value.
+        answer: question?.source.kind === "widget" ? answerWords(get, question) : "",
+        detail: detail === title ? null : detail,
+        status: state === "on_hold" ? "On hold" : status?.text,
+        voice: status?.voice,
+        tone: running
+          ? "active"
+          : outcome === "failed"
+            ? "failed"
+            : reason || state === "stalled" || state === "on_hold"
+              ? "held"
+              : undefined,
+        time: running ? item.start?.ts : (item.end ?? item.answer)?.event?.ts,
+        thread,
+        message: item.answer?.event?.id ?? item.message,
+        linked:
+          thread !== null || (subject.kind !== "page" && !!sourceById(get, subject.id)),
+      };
+    };
+    const open = queues.on_agent.map(describe);
+    const results = queues.done.filter((row) => row.owner === "agent").map(describe);
+    return { agent, phase: queues.phase, open, results };
+  }),
+  { name: "AgentWork" },
+);
+
+const Message = UiSchema.TaggedEnum({
+  Show: { id: Schema.String },
+  Conversation: {
+    thread: Schema.String,
+    message: Schema.NullOr(Schema.String),
+  },
+});
+
+const AgentWork = Html.component({
+  name: "AgentWork",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Message,
+  reads: { work: Work },
+}).make({
+  init: () => null,
+  update: {
+    Show: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+    Conversation: ($, { thread, message }) =>
+      $.run(OpenThread.make({ thread, ...(message && { message }) })),
+  },
+  view: (h) => {
+    const { agent, phase, open, results } = h.reads.work;
+    const line = (row                       ) => {
+      const { id, title, answer, status, detail, time, thread, message } = row;
+      const holder = row.linked
+        ? h.button
+            .attrs(pressAttributes("row", "lf-agent-line"))
+            .attr("disabled", h.props.exhibit ? "" : undefined)
+            .on(
+              "click",
+              thread ? Message.Conversation({ thread, message }) : Message.Show({ id }),
+            )
+        : h.div.class("lf-agent-line");
+      return holder
+        .key(id)
+        .attr("data-lf-tone", row.tone)
+        .children(
+          h.span
+            .class("lf-agent-status")
+            .attr("data-lf-voice", row.voice)
+            .children(status),
+          h.span
+            .class("lf-agent-task")
+            .children(
+              h.span.class("lf-agent-title").children(title),
+              answer ? h.span.class("lf-agent-answer").children(answer) : null,
+              detail ? h.span.class("lf-agent-detail").children(detail) : null,
+            ),
+          h.span
+            .class("lf-agent-meta")
+            .children(
+              time ? h.el("lf-age").attr("datetime", time) : null,
+              row.linked ? h.span.attr("aria-hidden", "true").children("→") : null,
+            ),
+        );
+    };
+    const empty =
+      phase === "offline"
+        ? `On ${agent} is unavailable offline`
+        : phase === "waiting"
+          ? `Loading On ${agent}…`
+          : `Nothing waiting on ${agent}`;
+    return h.div
+      .attr("data-lf-gen", "1")
+      .attr("role", "region")
+      .attr("aria-label", `On ${agent}`)
+      .children(
+        h.div
+          .class("lf-work-heading")
+          .children(
+            h.span.children(`On ${agent}`),
+            open.length
+              ? h.span
+                  .class("lf-chip")
+                  .attr("data-lf-tone", "accent")
+                  .children(String(open.length))
+              : null,
+          ),
+        open.length ? open.map(line) : h.span.class("lf-work-empty").children(empty),
+        results[0] ? h.div.class("lf-agent-latest").children(line(results[0])) : null,
+        results.length > 1
+          ? h.details
+              .key("earlier")
+              .attr("data-lf-open-key", "earlier")
+              .children(
+                h.summary
+                  .class("lf-disclosure-marker lf-work-summary")
+                  .children(`Earlier results · ${results.length - 1}`),
+                results.slice(1).map(line),
+              )
+          : null,
+      );
+  },
+});
+
+export default defineWidget("lf-agent-work", AgentWork);

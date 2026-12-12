@@ -4483,13 +4483,12 @@ def test_obligations_are_answered_where_they_are_read_on_me(browser, serve):
     expect(view).to_have_count(0)
 
 
-def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
+def test_on_me_groups_by_plan_and_on_claude_shows_planned_work_by_state(browser, serve):
     """While the agent's plan gives the user a step, On Me groups by it until the user
     picks another grouping: under each goal's band the items its steps name, in step
     order, and those no goal names last, each card saying its item's place. On Claude
-    opens with the goal and its steps over its list, which leaves out what the plan
-    names; a finished step says what its end said, and a step waiting on the user
-    turns the view to On Me, and focus with it."""
+    lists work by state. The outline shows where a task fits in the plan and takes
+    the user to On Me for a step that needs them."""
     url = serve(OBLIGATION_PAGE)
 
     def leaf(*args) -> dict:
@@ -4533,8 +4532,18 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
 
     tabs = page.locator(".lf-fp-filters button")
     expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 0"])
-    panel_tab(page, "On Claude").click()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+a")
     expect(page.locator(".lf-fp-title")).to_have_text("On Claude")
+    expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
+    expect(view.locator(".lf-fp-latest")).to_contain_text(tidied)
+    outline = view.get_by_role("button", name=re.compile(r"^Plan · Ship the migration"))
+    expect(outline).to_contain_text("2 of 4")
+    expect(outline).to_have_attribute("aria-expanded", "false")
+    expect(view.locator(".lf-fp-on-line")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(outline).to_be_focused()
+    page.keyboard.press("Enter")
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -4546,8 +4555,6 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     expect(plan_steps.nth(0).locator(".lf-fp-plan-detail")).to_have_text(
         "Notes in #old"
     )
-    # The open to-do stands in the plan only.
-    expect(view.locator(".lf-fp-on-item")).to_have_count(0)
     # A to-do at the top is drawn as a step, and the words its end gave read whole.
     tidy = page.locator(".lf-fp-plan").nth(1).locator(".lf-fp-plan-step")
     expect(tidy.get_by_role("img")).to_have_accessible_name("Done")
@@ -4557,6 +4564,10 @@ def test_on_me_groups_by_the_plan_and_the_plan_heads_on_claude(browser, serve):
     plan_steps.nth(2).locator(".lf-fp-plan-tag").click()
     expect(page.locator(".lf-fp-title")).to_have_text("On Me")
     expect(panel_tab(page, "On Me")).to_be_focused()
+    panel_tab(page, "On Claude").click()
+    expect(outline).to_have_attribute("aria-expanded", "true")
+    expect(detail).to_be_visible()
+    expect(show_done(page)).to_have_count(3)
 
 
 def test_only_an_open_thread_says_new_in_threads(browser, serve):
@@ -4674,11 +4685,9 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     )
     expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
         [
-            re.compile(r"^On it \S+$"),
+            re.compile(r"^\s*\S+$"),
             re.compile(r"^Stopped \S+$"),
-            re.compile(r"^Still to do \S+$"),
-            re.compile(r"^Later \S+$"),
-            re.compile(r"^Waiting on its review \S+$"),
+            "Waiting on its review",
             re.compile(r"^Done \S+$"),
         ]
     )
@@ -4702,7 +4711,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     expect(summary).to_contain_text(
         "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line."
     )
-    expect(summary).to_contain_text("Last done: Tidy the wording")
+    expect(summary.locator(".lf-fp-latest")).to_contain_text("Tidy the wording")
     # Its age is a time, which says when to a pointer, as every age the panel shows:
     # its weekday, date, year, time of day and zone, as the browser writes them.
     assert re.fullmatch(
@@ -4710,7 +4719,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         preview_text(summary.locator("time")),
     )
     expect(summary.locator('[data-lf-voice="agent"]')).to_have_text(
-        ["Drafting the note's first line", "Tidy the wording"]
+        ["Drafting the note's first line", "Done"]
     )
     expect(view.locator(".lf-fp-on-line")).to_have_count(0)
 

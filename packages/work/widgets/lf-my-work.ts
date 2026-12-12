@@ -1,0 +1,182 @@
+/* On Me counts destinations, the same ones the m walk visits. A question about a
+ * choice shares its destination, but takes its own reply. Keep each prompt on a
+ * separate press so the reader can go straight to either source. */
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, Navigate, widgetProps } from "/runtime/effect-widget.js";
+import { pressAttributes } from "/runtime/lib/controls.js";
+import { markdownWords } from "/runtime/lib/markdown.js";
+import { readThreads } from "/runtime/threads.js";
+import {
+  agentName,
+  answerWords,
+  nameOf,
+  readWork,
+  readObligations,
+} from "/runtime/widget-api.js";
+import { gatingTasks, planIndex } from "./plan.js";
+
+type Question = ReturnType<typeof readWork>["on_user"][number]["obligation"];
+
+const MyWorkReading = UiAtom.share(
+  Atom.make((get) => {
+    const { phase, on_user, done, plan: outline } = readWork(get);
+    const { byId, unanswered } = readObligations(get);
+    const plan = planIndex(outline);
+    const topics = new Map(
+      readThreads(get).threads.map((thread) => [thread.id, thread.title]),
+    );
+    const title = (question: Question) => {
+      const name = nameOf(get, question);
+      return question.source.kind === "message" ? markdownWords(name).trim() : name;
+    };
+    const prompt = (question: Question, related: boolean) => {
+      const { id, source, thread } = question;
+      const name = title(question);
+      const label = source.kind === "widget" ? nameOf(get, source.id) : "";
+      const context =
+        (label !== name && label) ||
+        plan.get(id)?.goal ||
+        (thread && topics.get(thread));
+      return {
+        id,
+        name,
+        context: context !== name ? context : null,
+        related,
+        action:
+          source.kind === "message"
+            ? "Reply"
+            : source.kind === "update"
+              ? "Review resend"
+              : "Answer",
+      };
+    };
+    const requests = on_user.flatMap(({ obligation, also }) => [
+      prompt(obligation, false),
+      ...also.map((id) => prompt(byId.get(id)!, true)),
+    ]);
+
+    const gates = get(gatingTasks);
+    const waiting = unanswered
+      .filter((q) => q.source.kind === "widget" && q.next_actor === "agent")
+      .map((q) => ({ id: q.id, name: title(q), tasks: gates.get(q.id) }));
+    const finished = done
+      .filter((row) => row.owner === "user")
+      .map(({ id, obligation }) => ({
+        id,
+        name: title(obligation),
+        answer: answerWords(get, obligation),
+        withdrawn: obligation.outcome === "dropped",
+      }));
+    return {
+      phase,
+      count: on_user.length,
+      requests,
+      waiting,
+      finished,
+      agent: agentName(get),
+    };
+  }),
+  { name: "MyWork.reading" },
+);
+
+const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
+const MyWork = Html.component({
+  name: "MyWork",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Message,
+  reads: { work: MyWorkReading },
+}).make({
+  init: () => null,
+  update: {
+    Open: ($, { id }) => $.run(Navigate.make({ to: { obligation: id } })),
+  },
+  view: (h) => {
+    const { phase, count, requests, waiting, finished, agent } = h.reads.work;
+    const empty = (text: string) => h.div.class("lf-work-empty").children(text);
+    const body = h.div
+      .attr("data-lf-gen", "1")
+      .attr("role", "region")
+      .attr("aria-label", "On Me");
+    if (phase !== "ready")
+      return body.children(
+        empty(phase === "offline" ? "On Me is unavailable offline" : "Loading On Me…"),
+      );
+    return body.children(
+      h.div
+        .class("lf-work-heading")
+        .children(
+          h.span.children("On Me"),
+          count
+            ? h.span.class("lf-chip").attr("data-lf-tone", "ok").children(String(count))
+            : null,
+        ),
+      count
+        ? h.div.class("lf-rows").children(
+            requests.map(({ id, name, action, context, related }, index) =>
+              h.button
+                .key(id)
+                .attrs(pressAttributes("row", "lf-my-work-request"))
+                .attr("data-lf-related", related ? "" : undefined)
+                .attr("disabled", h.props.exhibit ? "" : undefined)
+                .on("click", Message.Open({ id }))
+                .children(
+                  context && context !== requests[index - 1]?.context
+                    ? h.span.class("lf-row-main lf-my-work-context").children(context)
+                    : null,
+                  h.span.class("lf-row-main").children(name),
+                  h.span
+                    .class("lf-row-end lf-my-work-action")
+                    .children(
+                      action,
+                      h.span.attr("aria-hidden", "true").children(" →"),
+                    ),
+                ),
+            ),
+          )
+        : empty("Nothing waiting on me"),
+      waiting.length
+        ? h.details
+            .key("waiting")
+            .attr("data-lf-open-key", "waiting")
+            .children(
+              h.summary
+                .class("lf-disclosure-marker lf-work-summary")
+                .children(`Questions waiting on ${agent} · ${waiting.length}`),
+              waiting.map(({ id, name, tasks }) =>
+                h.div
+                  .key(id)
+                  .class("lf-my-work-record")
+                  .children(
+                    h.span.children(name),
+                    h.span
+                      .class("lf-my-work-context")
+                      .children(tasks?.join(" · ") ?? "Awaiting a reply"),
+                  ),
+              ),
+            )
+        : null,
+      finished.length
+        ? h.details
+            .key("done")
+            .attr("data-lf-open-key", "done")
+            .children(
+              h.summary
+                .class("lf-disclosure-marker lf-work-summary")
+                .children(`Done · ${finished.length}`),
+              finished.map(({ id, name, answer, withdrawn }) =>
+                h.div
+                  .key(id)
+                  .class("lf-my-work-record")
+                  .children(
+                    h.span.class("lf-my-work-context").children(name),
+                    answer || h.i.children(withdrawn ? "Withdrawn" : "Answered"),
+                  ),
+              ),
+            )
+        : null,
+    );
+  },
+});
+
+export default defineWidget("lf-my-work", MyWork);

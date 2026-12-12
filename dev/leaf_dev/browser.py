@@ -667,8 +667,8 @@ def choose_threads_in_panel(page: Page, on: bool = True) -> None:
 
 def panel_tab(page: Page | FrameLocator, name: str):
     """The On view's tab `name` at the foot of the menu, On and Threads, each one of
-    its tabs: `Menu`, `On Me`, `On <agent>`, `Threads` and, while a plan exists,
-    `Plan`. Each but Menu and Plan says its count after its name, in `.lf-fp-count`."""
+    its tabs: `Menu`, `On Me`, `On <agent>` and `Threads`. Each but Menu says its
+    count after its name, in `.lf-fp-count`."""
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
@@ -787,10 +787,11 @@ def show_done(page: Page | FrameLocator):
     under its Done band (`.lf-fp-settled`) until the user presses it, and return its
     items."""
     view = page.locator('.lf-fp-view[data-lf-route="queue"]')
-    heading = view.locator(".lf-fp-settled")
+    done = '[data-lf-walk-key^="group:done:"]'
+    heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(".lf-rows-head:has(> .lf-fp-settled) ~ .lf-fp-on-item")
+    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-on-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

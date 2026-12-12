@@ -1,0 +1,35 @@
+@import "styles/work-plan.css";
+@import "styles/my-work.css";
+@import "styles/agent-work.css";
+
+lf-work-plan,
+lf-my-work,
+lf-agent-work {
+  display: block;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.lf-work-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  font-weight: 600;
+}
+.lf-work-summary {
+  cursor: pointer;
+  padding-block: var(--lf-sp-2);
+  font: var(--lf-font-heading);
+}
+.lf-work-empty {
+  color: var(--lf-muted);
+  font-style: italic;
+}
+
+.lf-agent-title,
+.lf-agent-detail,
+.lf-plan-detail {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

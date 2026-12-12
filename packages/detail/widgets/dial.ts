@@ -312,9 +312,6 @@ const sourceRank = (node: SourceElement): number => {
 const isSourceClosedDetails = (node: SourceElement): boolean =>
   node.tag === "details" && !Object.hasOwn(node.attrs, "open");
 
-const isSourcePhrasing = (node: SourceElement): boolean =>
-  phrasing({ localName: node.tag } as Element);
-
 const isSourceLine = (node: SourceElement): boolean => {
   for (const child of node.children) {
     if (typeof child === "string" && /\S/.test(child)) return true;
@@ -323,7 +320,7 @@ const isSourceLine = (node: SourceElement): boolean => {
     (child): child is SourceElement =>
       typeof child !== "string" && !isSourceStands(child),
   );
-  return elements.length > 0 && elements.every(isSourcePhrasing);
+  return elements.length > 0 && elements.every(phrasing);
 };
 
 const sourceEnters = (node: SourceElement): boolean =>

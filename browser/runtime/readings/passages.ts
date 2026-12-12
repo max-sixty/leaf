@@ -626,8 +626,10 @@ const isEditing = (el: Element | null) =>
 // (`$passages.phrasing`), or a widget declared to stand among the words around it
 // (`inline`). Every other element, a widget included, starts a block of its own,
 // its words parted from those around it (`enter`).
-export const phrasing = (element: Element) =>
-  PHRASING.has(element.localName) || Boolean(registry[element.localName]?.inline);
+export const phrasing = (element: Element | SourceElement) => {
+  const tag = "localName" in element ? element.localName : element.tag;
+  return PHRASING.has(tag) || Boolean(registry[tag]?.inline);
+};
 // One element's rules applied to the context over it. `inFrame` is false only for a
 // point query's ancestors above the reading's frame, where chrome and the generated
 // marks are somebody else's (`frameOf`). An element that starts nothing — most spans,
@@ -1387,7 +1389,7 @@ function sourceNamedText(node: SourceElement, settled: Settlements): string {
       parts.push(" ");
       return;
     }
-    const block = !PHRASING.has(child.tag) && !registry[child.tag]?.inline;
+    const block = !phrasing(child);
     const edge = block ? " " : inTextBlock ? "" : EDGE_MARK;
     parts.push(edge);
     if (child.markup !== undefined) {

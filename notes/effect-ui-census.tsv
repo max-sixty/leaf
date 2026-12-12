@@ -166,7 +166,6 @@ atom-read	browser/runtime/panel/queue-controller.ts	ageProps	1
 atom-read	browser/runtime/panel/queue-controller.ts	answerGesture	1
 atom-read	browser/runtime/panel/queue-controller.ts	createQueueController	12
 atom-read	browser/runtime/panel/queue-controller.ts	emptyListText	1
-atom-read	browser/runtime/panel/queue-controller.ts	planProgress	1
 atom-read	browser/runtime/panel/queue-controller.ts	walkedStop	1
 atom-read	browser/runtime/panel/queue-walk.ts	createQueueWalk	17
 atom-read	browser/runtime/panel/threads-controller.ts	createThreadsController	11

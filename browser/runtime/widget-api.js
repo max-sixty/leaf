@@ -81,6 +81,7 @@ export { onPress, onPressAway } from "./dom/press.js";
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readObligations } from "./records/obligations/place.js";
+export { readWork } from "./panel/queue-title.js";
 export { comparisonChanges } from "./features/version.js";
 export { answerWordsWith as answerWords } from "./records/obligations/answer.js";
 export { wireInput } from "./annotations/composing/input.js";

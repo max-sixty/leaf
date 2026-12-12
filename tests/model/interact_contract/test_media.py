@@ -5,10 +5,16 @@ import json
 import re
 
 import pytest
-from click.testing import CliRunner
-from interact_support import PAGE, check_findings, comment, fetch, found, publish
+from interact_support import (
+    PAGE,
+    check_findings,
+    comment,
+    fetch,
+    found,
+    leaf,
+    publish,
+)
 
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.serving import media as media_model
 
@@ -86,16 +92,13 @@ def test_the_reply_door_refuses_a_picture_the_page_directory_has_not_got(page_di
     publish(page_dir)
     opened = comment(page_dir, "--text", "show me?")
     assert opened.exit_code == 0, opened.output
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(page_dir),
-            json.loads(opened.output)["id"],
-            "--text",
-            f"here:\n\n{shot}",
-        ],
+    posted = leaf(
+        "thread",
+        "reply",
+        page_dir,
+        json.loads(opened.output)["id"],
+        "--text",
+        f"here:\n\n{shot}",
     )
     assert posted.exit_code == 1, (
         f"the reply door let a picture the page has not got into the log:\n"
@@ -148,17 +151,14 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
     destination that isn't one renders as a picture no request will ever answer."""
     publish(page_dir)
     missing = "/media/deadbeefdeadbeef.png"
-    posted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"the panel now:\n\n![shot]({missing})",
-            "--title",
-            "Agent thread",
-        ],
+    posted = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"the panel now:\n\n![shot]({missing})",
+        "--title",
+        "Agent thread",
     )
     assert posted.exit_code == 1, (
         f"the comment door froze a picture the page has not got into the log:\n"
@@ -167,85 +167,70 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
     assert f"{missing} isn't in the page directory" in posted.output, posted.output
     assert not [e for e in events_model.read_events(page_dir) if e["kind"] == "comment"]
 
-    mention = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"write it as `{missing}` in the message",
-            "--title",
-            "Agent thread",
-        ],
+    mention = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"write it as `{missing}` in the message",
+        "--title",
+        "Agent thread",
     )
     assert mention.exit_code == 0, (
         f"a path named in a sentence is the author's words, the reading the markup "
         f"door already keeps, not a picture the page owes:\n{mention.output}"
     )
 
-    quoted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"Here is the source:\n\n```md\n![shot]({missing})\n```\n\n[unused]: {missing}",
-            "--title",
-            "Agent thread",
-        ],
+    quoted = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"Here is the source:\n\n```md\n![shot]({missing})\n```\n\n[unused]: {missing}",
+        "--title",
+        "Agent thread",
     )
     assert quoted.exit_code == 0, (
         f"code and an unused reference definition render no media, so neither "
         f"requires a file:\n{quoted.output}"
     )
 
-    indented = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"the panel now:\n\n    ![shot]({missing})",
-            "--title",
-            "Agent thread",
-        ],
+    indented = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"the panel now:\n\n    ![shot]({missing})",
+        "--title",
+        "Agent thread",
     )
     assert indented.exit_code == 1, (
         f"a message reads a line's leading spaces as typed, not as code, so an "
         f"indented picture still loads:\n{indented.output}"
     )
 
-    linked = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f'[the panel](<{missing}> "shot")',
-            "--title",
-            "Agent thread",
-        ],
+    linked = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f'[the panel](<{missing}> "shot")',
+        "--title",
+        "Agent thread",
     )
     assert linked.exit_code == 1, (
         f"a link destination points at the same file an image does, angle brackets "
         f"and title included:\n{linked.output}"
     )
 
-    referenced = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"![shot][ref]\n\n[ref]: {missing}",
-            "--title",
-            "Agent thread",
-        ],
+    referenced = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"![shot][ref]\n\n[ref]: {missing}",
+        "--title",
+        "Agent thread",
     )
     assert referenced.exit_code == 1, (
         f"a reference definition is where a reference-style image keeps its "
@@ -258,17 +243,14 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
     (page_dir / "media").mkdir(exist_ok=True)
     for unserved in ("screenshot.png", "deadbeefdeadbeef.PNG"):
         (page_dir / "media" / unserved).write_bytes(b"\x89PNG\r\n\x1a\n")
-        unnamed = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(page_dir),
-                "--text",
-                f"look:\n\n![shot](/media/{unserved})",
-                "--title",
-                "Agent thread",
-            ],
+        unnamed = leaf(
+            "thread",
+            "create",
+            page_dir,
+            "--text",
+            f"look:\n\n![shot](/media/{unserved})",
+            "--title",
+            "Agent thread",
         )
         assert unnamed.exit_code == 1, (
             f"the server answers only a digest name, so a destination under /media/ "
@@ -281,17 +263,14 @@ def test_the_text_door_refuses_a_picture_the_page_directory_has_not_got(page_dir
         (page_dir / "media" / unserved).unlink()
 
     (page_dir / "media" / "deadbeefdeadbeef.png").write_bytes(b"\x89PNG\r\n\x1a\n")
-    answered = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "create",
-            str(page_dir),
-            "--text",
-            f"the panel now:\n\n![shot]({missing})",
-            "--title",
-            "Agent thread",
-        ],
+    answered = leaf(
+        "thread",
+        "create",
+        page_dir,
+        "--text",
+        f"the panel now:\n\n![shot]({missing})",
+        "--title",
+        "Agent thread",
     )
     assert answered.exit_code == 0, (
         f"a reference the directory answers is the whole point of the door:\n"

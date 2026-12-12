@@ -4,7 +4,6 @@ resolution events exact history and a wait share."""
 import json
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     _interaction_prompt_evidence,
     append_carried_log_record,
@@ -13,6 +12,7 @@ from interact_support import (
     consume_pending_input,
     delivered,
     last_deliverable_seq,
+    leaf,
     owed,
     page_state,
     publish,
@@ -24,7 +24,6 @@ from interact_support import (
 
 from leaf.agents import thread as thread_model
 from leaf.base.refusals import Refused
-from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -51,10 +50,7 @@ def test_thread_read_is_exact_and_paginated(page_dir):
         {"kind": "comment", "id": "neighbor", "author": "user", "text": "else"},
     )
 
-    first = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "state", str(page_dir), root["id"], "--limit", "2"],
-    )
+    first = leaf("page", "state", page_dir, root["id"], "--limit", "2")
     assert first.exit_code == 0, first.output
     reading = json.loads(first.output)
     assert reading["thread"]["id"] == root["id"]
@@ -80,18 +76,15 @@ def test_thread_read_is_exact_and_paginated(page_dir):
     second_seq = reading["content"][1]["source"]["seq"]
     assert reading["history"]["next_after"] == second_seq
 
-    second = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "state",
-            str(page_dir),
-            root["id"],
-            "--after",
-            str(second_seq),
-            "--limit",
-            "2",
-        ],
+    second = leaf(
+        "page",
+        "state",
+        page_dir,
+        root["id"],
+        "--after",
+        second_seq,
+        "--limit",
+        "2",
     )
     assert second.exit_code == 0, second.output
     continued = json.loads(second.output)
@@ -129,9 +122,7 @@ def test_a_page_threads_later_readings_keep_what_the_user_had_on_screen(page_dir
         [latest],
         page_view_model.PageView(page_dir).within,
     )
-    reading = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    reading = leaf("page", "state", page_dir, root["id"])
     assert reading.exit_code == 0, reading.output
     assert digest["anchor"] is None
     assert digest["messages"][0]["viewing"] == ["results"]
@@ -165,19 +156,16 @@ def test_thread_summary_is_admitted_as_one_ordered_thread_range(page_dir):
         end: str,
         text: str = "The first exchange.",
     ):
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "summarize",
-                str(page_dir),
-                "--from",
-                start,
-                "--through",
-                end,
-                "--text",
-                text,
-            ],
+        return leaf(
+            "thread",
+            "summarize",
+            page_dir,
+            "--from",
+            start,
+            "--through",
+            end,
+            "--text",
+            text,
         )
 
     def refused(start: str, end: str) -> str:
@@ -234,10 +222,7 @@ def test_thread_summary_is_admitted_as_one_ordered_thread_range(page_dir):
         "text": "The first exchange.",
     }
 
-    read = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "state", str(page_dir), root["id"]],
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     [projected] = json.loads(read.output)["thread"]["summaries"]
     assert projected["id"] == summary["id"]
@@ -277,24 +262,14 @@ def test_the_agents_edit_leaves_its_summary_standing_and_names_it(page_dir):
     summary = thread_model.cmd_summarize(
         page_dir, root["id"], reply["id"], "Settled on LRU."
     )
-    edited = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "edit",
-            str(page_dir),
-            reply["id"],
-            "--text",
-            "LRU, capped at 1,000.",
-        ],
+    edited = leaf(
+        "thread", "edit", page_dir, reply["id"], "--text", "LRU, capped at 1,000."
     )
     assert edited.exit_code == 0, edited.output
     [named] = json.loads(edited.output)["findings"]
     assert (named["code"], named["severity"]) == ("edit-under-summary", "advice")
     assert summary["id"] in named["text"] and "leaf thread summarize" in named["text"]
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert [s["text"] for s in json.loads(read.output)["thread"]["summaries"]] == [
         "Settled on LRU."
     ]
@@ -330,9 +305,7 @@ def test_a_summary_folds_the_range_its_agent_names(page_dir):
         "The regions.",
     )
     assert findings == []
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     [summary] = json.loads(read.output)["thread"]["summaries"]
     assert summary["covers"] == [second["id"], third["id"]]
@@ -374,7 +347,7 @@ def test_a_summary_replaces_whole_the_summaries_it_overlaps(page_dir, start):
     assert summarize(m[1], m[5]) == []
     assert summarize(m[6], m[10]) == []
     assert summarize(m[start], m[3]) == []
-    read = CliRunner().invoke(cli_model.cli, ["page", "state", str(page_dir), m[0]])
+    read = leaf("page", "state", page_dir, m[0])
     assert read.exit_code == 0, read.output
     summaries = json.loads(read.output)["thread"]["summaries"]
     covered = [identity for summary in summaries for identity in summary["covers"]]
@@ -407,11 +380,11 @@ def test_summary_cli_can_fold_without_prose_only_when_explicit(page_dir, label):
     if label is not None:
         command.extend(["--label", label])
 
-    missing = CliRunner().invoke(cli_model.cli, command)
+    missing = leaf(*command)
     assert missing.exit_code != 0
     assert "empty text" in missing.output
 
-    result = CliRunner().invoke(cli_model.cli, [*command, "--text", ""])
+    result = leaf(*command, "--text", "")
     assert result.exit_code == 0, result.output
     event = json.loads(result.output)
     assert event["text"] == ""
@@ -419,9 +392,7 @@ def test_summary_cli_can_fold_without_prose_only_when_explicit(page_dir, label):
         assert "label" not in event
     else:
         assert event["label"] == label
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     [agent_fold] = json.loads(read.output)["thread"]["summaries"]
     [thread] = served_thread(page_state(page_dir)["browser"])["threads"]
@@ -573,9 +544,7 @@ def test_a_summary_hint_takes_in_a_run_left_in_full_above_a_summary(
         )
         == []
     )
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     assert [s["text"] for s in json.loads(read.output)["thread"]["summaries"]] == [
         "Earlier."
@@ -646,9 +615,7 @@ def test_a_summary_hint_spans_the_summaries_above_its_run(page_dir):
     thread_model.cmd_summarize(
         page_dir, progress[0]["id"], spoken[-3]["id"], "All of it."
     )
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     [summary] = json.loads(read.output)["thread"]["summaries"]
     assert summary["text"] == "All of it."
@@ -690,9 +657,7 @@ def test_a_summary_hint_replaces_whole_the_summaries_it_reaches_into(page_dir):
     hint = digest["summary_hint"]
     assert hint == {"from": root["id"], "through": m[5]["id"]}
     thread_model.cmd_summarize(page_dir, hint["from"], hint["through"], "Earlier.")
-    read = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(page_dir), root["id"]]
-    )
+    read = leaf("page", "state", page_dir, root["id"])
     assert read.exit_code == 0, read.output
     summaries = json.loads(read.output)["thread"]["summaries"]
     assert [summary["text"] for summary in summaries] == ["Earlier.", ""]

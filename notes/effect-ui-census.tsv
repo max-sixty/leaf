@@ -779,7 +779,6 @@ module-state	browser/runtime/base/chrome.ts	chromeRoot	1
 module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
-module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
 module-state	browser/runtime/base/frame-visibility.ts	admitted	1
@@ -812,9 +811,6 @@ module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
 module-state	browser/runtime/bootstrap.ts	<module>	4
-module-state	browser/runtime/bootstrap.ts	arrived	1
-module-state	browser/runtime/bootstrap.ts	root	1
-module-state	browser/runtime/bootstrap.ts	script	1
 module-state	browser/runtime/dom/arrivals.ts	askedPaints	1
 module-state	browser/runtime/dom/arrivals.ts	endListeners	1
 module-state	browser/runtime/dom/arrivals.ts	heardAt	1
@@ -1097,11 +1093,6 @@ module-state	browser/runtime/panel/queue-view.ts	pendingSeats	1
 module-state	browser/runtime/panel/user-view.ts	loading	1
 module-state	browser/runtime/panel/user-view.ts	reading	1
 module-state	browser/runtime/panel/user-view.ts	sequence	1
-module-state	browser/runtime/prepaint.ts	root	1
-module-state	browser/runtime/prepaint.ts	runtimeAttributes	1
-module-state	browser/runtime/prepaint.ts	runtimeStyles	1
-module-state	browser/runtime/prepaint.ts	tabStore	1
-module-state	browser/runtime/prepaint.ts	worn	1
 module-state	browser/runtime/readings/anchor-resolution.ts	anchoringReady	1
 module-state	browser/runtime/readings/authored-tree.ts	keys	1
 module-state	browser/runtime/readings/bounds.ts	byBox	1

@@ -156,7 +156,6 @@ const ReferenceEntrySchema = Schema.Struct({
   id: Schema.String,
   sectionId: Schema.String,
   sectionTitle: Schema.String,
-  sequenceControl: Schema.Boolean,
   steps: Schema.Array(Schema.String),
   keySequence: Schema.NullOr(KeySequenceSchema),
   title: Schema.String,
@@ -167,8 +166,7 @@ const ReferenceEntrySchema = Schema.Struct({
   bindingForms: Schema.Array(
     Schema.Struct({ display: Schema.String, spoken: Schema.String }),
   ),
-  directWords: Schema.String,
-  familyWords: Schema.String,
+  words: Schema.String,
 });
 type ReferenceEntry = typeof ReferenceEntrySchema.Type;
 const CatalogSchema = Schema.Struct({
@@ -255,7 +253,6 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
               id: at.command,
               sectionId,
               sectionTitle: title,
-              sequenceControl: false,
               steps,
               keySequence: steps.length
                 ? keySequenceModel(referenceKeySteps(keySteps, keys))
@@ -272,8 +269,7 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                   ? [{ display: shown.join(" "), spoken: shown.join(" ") }]
                   : []),
               ],
-              directWords: words,
-              familyWords: words,
+              words,
             };
           }),
       };
@@ -308,8 +304,6 @@ function rankCatalog(catalog: ReferenceCatalog, words: string) {
   const bindingQuery = commandReferenceBinding(words);
   const foldedBindingQuery = bindingQuery.toLocaleLowerCase();
   const entries = catalog.sections.flatMap((section) => section.entries);
-  const directMatch =
-    Boolean(query) && entries.some((entry) => entry.directWords.includes(query));
   const scored = catalog.sections.map((section) => {
     const sectionMatch = Boolean(query) && section.words.includes(query);
     return {
@@ -328,11 +322,9 @@ function rankCatalog(catalog: ReferenceCatalog, words: string) {
                     spoken.toLocaleLowerCase().startsWith(foldedBindingQuery),
                   )
                 ? 2
-                : sectionMatch || entry.directWords.includes(query)
+                : sectionMatch || entry.words.includes(query)
                   ? 3
-                  : !directMatch && entry.familyWords.includes(query)
-                    ? 4
-                    : Infinity;
+                  : Infinity;
         return { entry, rank };
       }),
     };
@@ -862,13 +854,17 @@ const EntryView = (
       ? h.span.class("lf-command-reference-description").children(entry.description)
       : null,
   ];
-  const rowClass = `lf-command-reference-row${entry.sequenceControl ? " lf-sequence-command" : ""}`;
   const row = entry.actionable
     ? tooltip(
         h,
         h.button
           .ref(RowRef.at(entry.id))
-          .attrs(pressAttributes("row", `${rowClass} lf-command-reference-command`))
+          .attrs(
+            pressAttributes(
+              "row",
+              "lf-command-reference-row lf-command-reference-command",
+            ),
+          )
           .attr("role", "option")
           .attr("data-lf-command", entry.id)
           .attr("aria-selected", selected ? "true" : "false")
@@ -878,7 +874,7 @@ const EntryView = (
         { key: entry.id, side: "inline-end" },
       )
     : h.div
-        .attrs(offerAttributes("div", actionClass("row", rowClass)))
+        .attrs(offerAttributes("div", actionClass("row", "lf-command-reference-row")))
         .attr("role", "option")
         .attr("data-lf-command", entry.id)
         .attr("aria-disabled", "true")

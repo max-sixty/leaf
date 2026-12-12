@@ -25,7 +25,8 @@
 
    Escape closes one step rather than naming a command, so it passes a step that is
    unavailable. After the user's own scopes it takes the surfaces standing `open` beside
-   them and the page's, in the order of `PLACES`.
+   them and the page's, in the order of `PLACES`. A step the browser answers, as a
+   dialog of the page's closes itself, takes Escape from Leaf, and `?` lists it there.
 
    A mode standing at a place may say it is one (`stance`), with the words the panel names
    it by and the row its ✕ runs. The reading names the innermost, in the same order.
@@ -381,8 +382,8 @@ const addressOf = ({ from, row }: Offer): KeyAddress => ({
   command: row.command,
 });
 
-// The step Escape takes: the innermost that would run, up to one still waiting for its
-// input or a layer the browser closes itself.
+// The step Escape takes: the innermost that would run or that the browser answers, up to
+// one still waiting for its input or a layer the browser closes itself.
 function closing({ location, scopes }: KeyInput, steps: readonly Step[]): Offer | null {
   const here = new Set([
     ...location.on,
@@ -401,10 +402,9 @@ function closing({ location, scopes }: KeyInput, steps: readonly Step[]): Offer 
     if ("layer" in step) return null;
     if ("control" in step) continue;
     const next = step.offers.find(
-      ({ row }) =>
-        row.keys.includes("Escape") && (row.does === "runs" || row.does === "pending"),
+      ({ row }) => row.keys.includes("Escape") && row.does !== "unavailable",
     );
-    if (next) return next.row.does === "runs" ? next : null;
+    if (next) return next.row.does === "pending" ? null : next;
     if (step.claims) return null;
   }
   return null;
@@ -492,7 +492,9 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
       misses = step.offers.find(({ row }) => row.misses && row.does === "runs") ?? null;
     }
   }
-  const closes = closing(input, steps);
+  const escape = closing(input, steps);
+  // Leaf's own step; one the browser answers leaves Escape to it.
+  const closes = escape?.row.does === "runs" ? escape : null;
   const held = placed(input.scopes, "over", "open", "page").find(
     (scope) => scope.stance,
   );
@@ -522,10 +524,7 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     commands: offered.flatMap(({ offer, keys }, at) => {
       const { row, from } = offer;
       if (row.listed === "never") return [];
-      const works = [
-        ...keys,
-        ...(closes?.row === row && row.keys.includes("Escape") ? ["Escape"] : []),
-      ];
+      const works = [...keys, ...(escape?.row === row ? ["Escape"] : [])];
       const unkeyed = row.keys.every((key) => !bindingEnabledFor(key, quick));
       if (!works.length && !unkeyed) return [];
       const prior = offered

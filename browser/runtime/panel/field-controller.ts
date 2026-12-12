@@ -103,10 +103,10 @@ const REOPEN_THREAD: FieldPress = {
 // The keys that would make the press's command, read through `get` from the keyboard's
 // reading (page-keys/touch-controls.ts, `pressesOf`): a reading of the field that
 // follows it follows them, and a press or an ask of a box reads them as they stand. The
-// field's end shows the press with them, and shows no press without them, as on a
-// touchscreen or with the caret in a box.
+// field's end shows the press with them, and shows no press without them, as with the
+// caret in a box, or on a touchscreen, which is shown no keys (`advertisesKeys`).
 const pressKeys = (press: FieldPress, get: AtomRead) =>
-  press.command === null ? [] : pressesOf(get, press.command);
+  press.command === null || !advertisesKeys(get) ? [] : pressesOf(get, press.command);
 // Make the command `id`'s press, as its key would, wherever the caret stands.
 const pressCommand = (id: string) => {
   const at = addressOf(readAtom, id);

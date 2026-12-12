@@ -222,16 +222,18 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
         "() => !document.querySelector('.lf-floating-panel').contains(document.activeElement)"
     )
 
-    # A view a pointer opens names its keys as one a key opens does: the field its
-    # Escape, and Threads its `/`.
+    # A view a pointer opens names its keys as one a key opens does: the panel Threads'
+    # `/`, and the field its Escape once the caret is in it, where Escape leaves it.
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     expect(inventory).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute(
+        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
+    )
+    field(page).click()
     expect(page.locator(".lf-fp-editors")).to_have_attribute(
         "aria-keyshortcuts", "Escape"
     )
-    expect(page.locator(".lf-fp-opened")).to_have_attribute("aria-keyshortcuts", "/")
-    field(page).click()
     page.keyboard.press("Escape")
     expect(inventory).to_be_visible()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
@@ -4801,10 +4803,10 @@ def test_a_finger_reads_a_version_s_note_whole(browser, serve):
     }""")
 
 
-def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, serve):
-    """While Versions holds focus the page's keys rest, where d and j scrolled the page
-    under it and c left it for the field. A version's number shows that version, not
-    the row in that place, and `?` lists the numbers among the panel's keys."""
+def test_versions_takes_a_version_s_number(browser, serve):
+    """A version's number shows that version, not the row in that place, and `?` lists
+    the numbers among the panel's keys. The page's other keys answer in Versions as
+    they do in Threads."""
     url = serve(LONG_PAGE)
     for words, note in (("Paragraph zero.", "two"), ("Paragraph nought.", "three")):
         stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 0.", words), note)
@@ -4814,12 +4816,6 @@ def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, se
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     expect(view.locator(".lf-fp-version")).to_have_count(3)
-    document = "() => document.scrollingElement.scrollTop"
-    before = page.evaluate(document)
-    for key in "djc":
-        page.keyboard.press(key)
-    one_frame(page)
-    assert page.evaluate(document) == before
     # The tab shows v1, the last row, which the key stands on.
     shown = view.locator(".lf-fp-version[data-lf-current] > .lf-fp-item")
     expect(shown).to_have_accessible_name(re.compile(r"^v1\b"))

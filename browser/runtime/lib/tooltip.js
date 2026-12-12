@@ -321,9 +321,10 @@ const ControlTooltip = Html.component({
  *  as any child's, and the `side` it stands on first, where the kit's own would cover
  *  what the user reaches for next, as a row's next row in a column. `forParent` opens it
  *  as the pointer rests anywhere on the control's parent, which the control stands for,
- *  as a phrase stands for its explanation. `keys` are ones a control's own field
- *  answers, which the page's reading can't find; `face` is a component that draws the
- *  whole face with `tooltipFace`, reading what it says only while the tooltip stands; and
+ *  as a phrase stands for its explanation. `keys` are the chips it shows, as Send names
+ *  one of the keys that send; with none, it shows the keys the page's reading gives the
+ *  control as it opens. `face` is a component that draws the whole face with
+ *  `tooltipFace`, reading what it says only while the tooltip stands; and
  *  `disabled`, as the kit's, holds it closed while what it says stands beside it already. */
 
 
@@ -362,7 +363,7 @@ export const tooltip =                                                          
     view: (tip) => {
       const chips = [
         ...new Map(
-          [...keys, ...tip.keys].map((steps) => [steps.join(" "), steps]),
+          [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
       const name = words.name || tip.cut;

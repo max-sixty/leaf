@@ -306,7 +306,8 @@ const LeafDocument = Html.component({
 // (`recentPlaceInput`). Its keys are those that run what the control presses now, from
 // the keyboard's reading (dom/keyboard/shown-keys.js), as the control says them
 // (`aria-keyshortcuts`, which its view draws from the same reading), and those of the
-// command it names (`data-lf-command`), less those its face already draws.
+// command it names (`data-lf-command`), or the presses through the door that reaches a
+// command no key of its own does, as `g A`, less those its face already draws.
 const tooltipReadingLayer = Layer.succeed(TooltipReading, {
   opens: (control) =>
     control.matches(":hover") && recentPlaceInput() === "pointer"
@@ -333,7 +334,9 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
     const named = reading.bindings
       .filter(({ to }) => command !== null && to.command === command)
       .map(({ binding }) => spell(binding));
-    return [...own, ...(named.length ? [named] : [])].filter(
+    const door = reading.commands.find(({ at }) => at.command === command)?.through;
+    const reached = named.length ? named : (door ?? []).map(spell);
+    return [...own, ...(reached.length ? [reached] : [])].filter(
       (steps) => !steps.every((key) => drawn.has(key)),
     );
   },

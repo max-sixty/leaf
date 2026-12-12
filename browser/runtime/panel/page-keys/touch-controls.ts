@@ -11,6 +11,7 @@
  * frame (`paintTouchControls`), and from then on reads the reading through `get` where
  * the menu reads it, so a row says what its owner reports now.
  */
+import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
 import {
   PAGE_CONTROL_RANK,
@@ -18,8 +19,13 @@ import {
   registerPageControl,
 } from "../../base/page-controls.js";
 import { returnPlace } from "../../records/history.js";
-import { spell } from "../../dom/keyboard/bindings.js";
-import { sameAddress, type KeyAddress } from "../../dom/keyboard/key-reading.js";
+import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
+import {
+  readKeys,
+  sameAddress,
+  type KeyAddress,
+  type KeyLocation,
+} from "../../dom/keyboard/key-reading.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -31,10 +37,36 @@ export const pressesOf = (get: AtomRead, id: string): readonly string[] => {
   const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
   return (listed?.keys.length ? listed.keys : (listed?.through ?? [])).map(spell);
 };
-/** The presses a menu row shows for the command `id`: its first key, or the doors that
- *  lead to it one after another, as `g H`. */
+// The page itself, with nothing on it focused.
+const ON_THE_PAGE: KeyLocation = {
+  on: [],
+  control: {
+    types: false,
+    yields: [],
+    names: false,
+    steps: [],
+    presses: [],
+    expanded: null,
+    rtl: false,
+  },
+  around: [],
+};
+// What `?` would list on the page itself: the page's controls are the page's commands, so
+// a menu row names the keys that run its command there, wherever in the panel the user
+// reads the menu, as its search box keeps every letter while they type in it.
+const onThePage = Atom.make((get) => {
+  const mirrored = keyReading(get);
+  return mirrored
+    ? readKeys(
+        { location: ON_THE_PAGE, scopes: mirrored.input.scopes },
+        get(quickShortcutsAtom),
+      ).commands
+    : [];
+});
+/** The presses a menu row shows for the command `id`, as they work on the page: its first
+ *  key, or the doors that lead to it one after another, as `g H`. */
 export const shortcutOf = (get: AtomRead, id: string): readonly string[] => {
-  const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
+  const listed = get(onThePage).find(({ at }) => at.command === id);
   return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
     spell,
   );
@@ -69,12 +101,13 @@ function place(command: string) {
     group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,
-    // A command that acts on where the reader stood gets that place back before it runs.
-    press: (held: Parameters<typeof returnPlace>[0] | null) => {
+    // A command that acts on where the reader stood gets that place back before it runs,
+    // and is asked for with the key that pressed the row, if any.
+    press: (held: Parameters<typeof returnPlace>[0] | null, binding = null) => {
       const row = touchRow(readAtom, command);
       if (!row?.runs) return;
       if (row.retains && held) returnPlace(held);
-      askKey(row.at);
+      askKey(row.at, binding);
     },
   });
 }

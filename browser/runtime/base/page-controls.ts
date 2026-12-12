@@ -13,7 +13,8 @@
  * it copies where it copies one (`copies`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
- * presentation held when the user opened it (records/history.js, `readPlace`). A row that is a
+ * presentation held when the user opened it (records/history.js, `readPlace`) and the key
+ * that pressed the row, as Enter in the menu's search does, or null. A row that is a
  * view of the panel's own, such as Threads, has no press: the panel opens the view.
  *
  * An `exit` row is the way out of the stance the user is in, such as page search or
@@ -96,7 +97,7 @@ type PageControl = {
   disabled?: PageControlField<boolean>;
   exit?: boolean;
   action?: PageControlField<string>;
-  press?: (held: WorkingPlace | null) => unknown;
+  press?: (held: WorkingPlace | null, binding?: string | null) => unknown;
 };
 
 /** Register one row of the page's controls. */

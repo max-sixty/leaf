@@ -51,7 +51,11 @@ import {
 import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { ariaBindings, cycledRow } from "../dom/keyboard/bindings.js";
-import { ScopeBindings, ScopeKeys } from "../dom/keyboard/shown-keys.js";
+import {
+  ScopeBindings,
+  ScopeKeys,
+  type ScopeKeysParts,
+} from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
 import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -73,7 +77,11 @@ import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
-import { LATEST_VERSION_COMMAND } from "./panel-routes.js";
+import {
+  LATEST_VERSION_COMMAND,
+  LEAF,
+  VERSIONS_COMPARE_COMMAND,
+} from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
@@ -397,7 +405,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
-  OpenedMatch: {},
+  OpenedMatch: { binding: Schema.String },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -522,8 +530,10 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
   }),
 );
 
-// Enter in a list's search opens the match the combobox names, as a click on it does: the
-// option's own press, in the key's gesture, so its command attributes to Enter.
+// Enter in a list's search opens the match the combobox names, as a click on it does. A
+// menu row that runs a page command asks for it with the key, so its owner says the
+// command ran under Enter (`MenuViewEvents.PressedControl`); any other row's click runs
+// no command.
 const OpenMatch = Command.make(
   "FloatingPanel.openMatch",
   { args: { key: Schema.String } },
@@ -655,7 +665,6 @@ const WALK_ROWS: readonly KeyRow[] = walkKeys({
   noun: "Row",
 });
 const PANEL_SCOPE = "panel";
-const VERSIONS_COMPARE = "panel.floating.versions.compare";
 const VERSIONS_PICK = "panel.floating.versions.pick";
 const there = (live: boolean): KeyRow["does"] => (live ? "runs" : "unavailable");
 // The keys that run a scope's commands now, as `aria-keyshortcuts` spells them.
@@ -678,10 +687,11 @@ const comparedRow = (versions: VersionsListProps, { row }: PanelFocusFacts) => {
 };
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// walk through the open view's rows, the On tabs, Versions' column and keys, and the
-// views' own `/`. Versions is a list for choosing, so a digit shows that version pinned,
-// `l` opens the live latest version and `v` compares with the version the user is on;
-// the page's other keys answer there as they do in Threads.
+// views' own `/`, the walk through the open view's rows, the On tabs from the open view,
+// a row of it or a tab, and Versions' column and keys. Versions is a list for choosing,
+// so a digit shows that version pinned, `l` opens the live latest version and `v`
+// compares with the version the user is on; the page's other keys answer there as they
+// do in Threads.
 const panelScope = (
   props: FloatingPanelProps,
   { focus }: FloatingPanelModel,
@@ -692,7 +702,8 @@ const panelScope = (
   const tabs = controls?.tabs ?? [];
   const column =
     focus.row !== null && (compareFor.has(focus.row) || versionFor.has(focus.row));
-  const atTabs = tabs.length > 0 && (focus.tab !== null || inList) && !column;
+  const atTabs =
+    tabs.length > 0 && (focus.tab !== null || focus.view || inList) && !column;
   const names = tabs.map(({ label }) => label);
   const versions = stage?.body.kind === "versions" ? stage.body.props : null;
   const view = stage?.body.kind;
@@ -703,22 +714,6 @@ const panelScope = (
     title: "In the floating panel",
     stands: "around",
     rows: [
-      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
-      {
-        command: "panel.floating.tabs",
-        title: "move through the tabs",
-        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
-        keys: ["ArrowLeft", "ArrowRight"],
-        does: there(atTabs),
-        travels: true,
-      },
-      {
-        command: "panel.floating.versions.column",
-        title: "switch between version and Compare",
-        keys: ["ArrowLeft", "ArrowRight"],
-        does: there(column),
-        travels: true,
-      },
       ...(view === "menu"
         ? [
             {
@@ -738,6 +733,22 @@ const panelScope = (
               },
             ]
           : []),
+      ...WALK_ROWS.map((row) => ({ ...row, does: there(inList) })),
+      {
+        command: "panel.floating.tabs",
+        title: "move through the tabs",
+        description: `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`,
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(atTabs),
+        travels: true,
+      },
+      {
+        command: "panel.floating.versions.column",
+        title: "switch between version and Compare",
+        keys: ["ArrowLeft", "ArrowRight"],
+        does: there(column),
+        travels: true,
+      },
       ...(versions
         ? [
             {
@@ -756,7 +767,7 @@ const panelScope = (
               does: there(versions.latest),
             },
             {
-              command: VERSIONS_COMPARE,
+              command: VERSIONS_COMPARE_COMMAND,
               title: "compare",
               keys: ["v"],
               does: there(Boolean(comparedRow(versions, focus)?.comparable)),
@@ -803,14 +814,12 @@ const panelPressed =
         return FloatingPanelMessage.SteppedSearch({
           direction: binding === "ArrowUp" ? -1 : 1,
         });
-      case "panel.floating.search.open":
-        return FloatingPanelMessage.OpenedMatch();
       case "panel.floating.menu.find":
       case "panel.floating.threads.find":
         return emit(FloatingPanelEvents.PressedFind());
       case LATEST_VERSION_COMMAND:
         return onVersionsEvent(VersionsListEvents.RequestedLatest());
-      case VERSIONS_COMPARE: {
+      case VERSIONS_COMPARE_COMMAND: {
         const row = versions && comparedRow(versions, focus);
         return row?.comparable
           ? onVersionsEvent(
@@ -1065,14 +1074,14 @@ export const PanelSearchField = Mount.makeStream(
     ),
 );
 
-// The search field's own keys while Menu or Threads search holds it, ahead of what the
-// field keeps for its words: Enter opens the match the combobox names, ArrowDown and
-// ArrowUp choose one, and, while the field is empty, ArrowLeft and ArrowRight turn the
-// panel's tabs.
+// The search field's keys while Menu or Threads search holds it, ahead of what the field
+// keeps for its words: ArrowDown and ArrowUp choose a match, and, while the field is
+// empty, ArrowLeft and ArrowRight turn the panel's tabs. Enter, which presses the match
+// the combobox names, is the field's own key (`FloatingPanelView`), as Enter in the
+// command reference's search is, since the row it presses says which command ran.
 const SEARCH_SCOPE = "panel.search";
 const searchScope = (
   { searchMode, query, controls }: FloatingPanelProps,
-  activeKey: string | null,
   optionKeys: readonly string[],
 ): KeyScope | null =>
   isListSearch(searchMode)
@@ -1081,12 +1090,6 @@ const searchScope = (
         title: "In the panel's search",
         stands: "around",
         rows: [
-          {
-            command: "panel.floating.search.open",
-            title: "open selected match",
-            keys: ["Enter"],
-            does: there(activeKey !== null),
-          },
           {
             command: "panel.floating.search.step",
             title: "choose match",
@@ -1539,10 +1542,25 @@ export const FloatingPanelView = Html.component({
     LeftField: ($) => $.run(ReturnToLeaf.make({})),
     Focused: ($, { at }) =>
       Equal.equals(at, $.model.focus) ? $.model : $.evolve({ focus: () => at }),
-    OpenedMatch: ($) => {
-      const stops = searchOptionKeys($.props.stage, $.props.searchMode);
-      const active = activeSearchKey($.props, $.model, stops);
-      return active === null ? $.model : $.run(OpenMatch.make({ key: active }));
+    OpenedMatch: ($, { binding }) => {
+      const { stage, searchMode } = $.props;
+      const active = activeSearchKey(
+        $.props,
+        $.model,
+        searchOptionKeys(stage, searchMode),
+      );
+      if (active === null) return $.model;
+      const row =
+        stage?.body.kind === "menu"
+          ? stage.body.props.rows.find(({ key }) => key === active)
+          : undefined;
+      return row?.kind === "control"
+        ? $.emit(
+            FloatingPanelEvents.MenuEvent({
+              event: MenuViewEvents.PressedControl({ key: row.row, binding }),
+            }),
+          )
+        : $.run(OpenMatch.make({ key: active }));
     },
     AskedOfThread: ($, { command }) => {
       const { threadHead } = $.props.head ?? {};
@@ -1620,6 +1638,22 @@ export const FloatingPanelView = Html.component({
             : undefined,
       )
       .on("input", ({ value }) => FloatingPanelMessage.UpdatedQuery({ value }))
+      .on(
+        "keydown",
+        (key) =>
+          listSearching &&
+          activeKey !== null &&
+          key.key === "Enter" &&
+          !key.shift &&
+          !key.ctrl &&
+          !key.alt &&
+          !key.meta &&
+          !key.composing &&
+          !key.repeat
+            ? FloatingPanelMessage.OpenedMatch({ binding: "Enter" })
+            : undefined,
+        { preventDefault: true },
+      )
       .attr(KEY_SCOPE, listSearching ? SEARCH_SCOPE : undefined)
       .onMount(PanelSearchField({ listSearching, activeKey }));
     // The picker takes edits as they are typed. Its published search query is trimmed
@@ -1646,7 +1680,7 @@ export const FloatingPanelView = Html.component({
         : null,
     );
     const thread = threadScope(props);
-    const search = searchScope(props, activeKey, optionKeys);
+    const search = searchScope(props, optionKeys);
     const asked = {
       Pressed: ({ command }: { command: string }) =>
         FloatingPanelMessage.AskedOfThread({ command }),
@@ -1671,6 +1705,64 @@ export const FloatingPanelView = Html.component({
               .style({ display: "contents" })
               .onMount(Adopt({ nodes: [props.activeEditor] }))
           : h.div.key("live").style({ display: "contents" }),
+      );
+    // The leaf names `o`, the page's key that presses it, where that key runs it
+    // (`aria-keyshortcuts`), and so does its tooltip.
+    const leafPress = (keys: ScopeKeysParts) =>
+      actionPress(
+        h,
+        "symbol",
+        "lf-fp-leaf",
+        leaf.name,
+        {
+          action: "menu",
+          key: "leaf",
+          name: leaf.says?.name ?? "",
+          face:
+            leaf.says &&
+            LeafSays(h, {
+              props: {
+                counts: leaf.says.counts,
+                status: leaf.says.status,
+                observeFeedback: leaf.says.observeFeedback,
+              },
+            }),
+          disabled: leaf.says === null,
+        },
+        (press) =>
+          keys.control(
+            press
+              .ref(LeafRef)
+              .attr("data-lf-tone", leaf.tone || undefined)
+              .attr(
+                "aria-expanded",
+                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
+              )
+              .on("click", emit(FloatingPanelEvents.PressedLeaf()))
+              .children(
+                h.span
+                  .class("lf-badges")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    h.span
+                      .class("lf-fp-error-dot")
+                      .attr("data-lf-shown", badges.unseen ? "" : undefined),
+                    h.span
+                      .class("lf-fp-news-dot lf-unread-dot")
+                      .attr(
+                        "data-lf-shown",
+                        badges.news > 0 || badges.kept > 0 ? "" : undefined,
+                      )
+                      .attr("data-lf-drafts", !badges.news ? "" : undefined)
+                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
+                    h.span
+                      .class("lf-fp-badge lf-badge-count")
+                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
+                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                  ),
+              ),
+            LEAF,
+          ),
       );
     return h
       .el("leaf-floating-panel")
@@ -1759,7 +1851,13 @@ export const FloatingPanelView = Html.component({
                   .key("field")
                   .class("lf-fp-field")
                   .children(
-                    editors,
+                    // The field's editors name its Escape while it would leave the
+                    // field (`aria-keyshortcuts`).
+                    ScopeKeys(h, {
+                      key: "field-keys",
+                      props: { scope: FIELD_SCOPE },
+                      view: (keys) => keys.control(editors),
+                    }),
                     h.div
                       .class(
                         `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
@@ -1816,67 +1914,11 @@ export const FloatingPanelView = Html.component({
                           .on("click", emit(FloatingPanelEvents.PressedExit())),
                     )
                   : null,
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-fp-leaf",
-                  leaf.name,
-                  {
-                    action: "menu",
-                    key: "leaf",
-                    name: leaf.says?.name ?? "",
-                    face:
-                      leaf.says &&
-                      LeafSays(h, {
-                        props: {
-                          counts: leaf.says.counts,
-                          status: leaf.says.status,
-                          observeFeedback: leaf.says.observeFeedback,
-                        },
-                      }),
-                    disabled: leaf.says === null,
-                  },
-                  (press) =>
-                    press
-                      .ref(LeafRef)
-                      .attr("data-lf-tone", leaf.tone || undefined)
-                      .attr(
-                        "aria-expanded",
-                        leaf.expanded === null
-                          ? undefined
-                          : leaf.expanded
-                            ? "true"
-                            : "false",
-                      )
-                      .on("click", emit(FloatingPanelEvents.PressedLeaf()))
-                      .children(
-                        h.span
-                          .class("lf-badges")
-                          .attr("aria-hidden", "true")
-                          .children(
-                            h.span
-                              .class("lf-fp-error-dot")
-                              .attr("data-lf-shown", badges.unseen ? "" : undefined),
-                            h.span
-                              .class("lf-fp-news-dot lf-unread-dot")
-                              .attr(
-                                "data-lf-shown",
-                                badges.news > 0 || badges.kept > 0 ? "" : undefined,
-                              )
-                              .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                              .attr(
-                                "data-lf-turn",
-                                badges.newsOnUser ? "user" : undefined,
-                              ),
-                            h.span
-                              .class("lf-fp-badge lf-badge-count")
-                              .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                              .children(
-                                badges.onUser > 0 ? String(badges.onUser) : undefined,
-                              ),
-                          ),
-                      ),
-                ),
+                ScopeKeys(h, {
+                  key: "leaf-keys",
+                  props: { scope: "page" },
+                  view: leafPress,
+                }),
               ),
             ),
           ),

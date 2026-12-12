@@ -145,25 +145,19 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     leaves Tab to the browser, which walks the reference and its own interface, while
     Escape closes and restores the opener."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
+    page.evaluate(TEST_KEYS)
     page.evaluate(
-        """async () => {
-          const {presentContributionEntry} = await window.__lfWidgetApi();
+        """() => {
           const control = document.createElement('button');
           control.id = 'projected-only-command';
+          control.textContent = 'Projected command';
           document.querySelector('main').append(control);
-          const scope = {title: 'On a projected-only control', rows: [{
-            id: 'test.projected-only',
+          window.__lfKeys(control, {title: 'On a projected-only control', rows: [{
+            command: 'test.projected-only',
             keys: ['Mod+Alt+0'],
-            title: 'Exercise the generated command scope',
-            line: 'exercise projected command',
+            title: 'Exercise the control scope',
             run: () => {},
-          }]};
-          presentContributionEntry(control, {
-            key: 'projected-only',
-            icon: 'question',
-            label: 'Projected command',
-            scope,
-          });
+          }]});
         }"""
     )
     panel_control(page, "keyboard").click()
@@ -500,10 +494,10 @@ def test_the_reference_revalidates_a_captured_command_before_running_it(browser,
     )
 
 
-def test_options_appear_as_one_capability_row_across_multiple_groups(browser, serve):
-    """Any number of option groups on a page collapse to one 1–9 capability row in `?`,
-    with no accrued per-option rows, while On Me still lists options 10+ and runs
-    Another option through its command route."""
+def test_the_reference_lists_the_options_of_the_group_the_user_is_in(browser, serve):
+    """`?` lists each option of the group the user stands in by its digit and name, and
+    none of the page's other groups, however many it has, while On Me still lists
+    options 10+ and runs Another option through its command route."""
     single_html = leaf_page(
         "single option group",
         """<h1 id="title">Single</h1>
@@ -578,11 +572,11 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
         single_catalog["rows"],
         multi_catalog["rows"],
     )
-    assert multi_catalog["rows"][0] == ["option.choose", "Choose an option", ["1–9"]]
-    assert not any(
-        cmd.startswith("option.choose-") or cmd in {"option.write", "option.done"}
-        for cmd, _, _ in multi_catalog["rows"]
-    ), multi_catalog["rows"]
+    assert multi_catalog["rows"] == [
+        ["option.choose-o1-a", "Alpha", ["1"]],
+        ["option.choose-o1-b", "Beta", ["2"]],
+        ["option.write", "Another option", ["3"]],
+    ]
     assert "While answering" not in multi_catalog["headings"]
     assert "On a reaction" not in multi_catalog["headings"]
 
@@ -591,9 +585,6 @@ def test_options_appear_as_one_capability_row_across_multiple_groups(browser, se
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
-    expect(
-        reference.locator('[role=option][data-lf-command="option.choose"]')
-    ).to_have_attribute("aria-disabled", "true")
     multi.keyboard.press("Escape")
 
     # On Me still exposes option 10+ and Another option (both keyless in a 10-option
@@ -618,11 +609,11 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
 ):
     """Opening `?` inside an option group or thread puts its active scope first above
     On this page, keeps the order of the rest when toggling Quick shortcuts, and still
-    dispatches the group's digit routes."""
+    dispatches the group's digits."""
     page = open_page(browser, serve_obligations(serve, comments=1))
 
     # Focused on an option group: `In the options` promotes to section #1 without splitting
-    # into `While answering`, and toggling Quick shortcuts off takes its 1–9 away while
+    # into `While answering`, and toggling Quick shortcuts off takes its digits away while
     # keeping the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
     page.keyboard.press("m")
@@ -635,23 +626,23 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     assert headings[:3] == [
         "In the options",
         "On a section heading",
-        "Current location",
+        "On this page",
     ], headings
-    assert headings.index("Current location") < headings.index("On this page"), headings
     assert "While answering" not in headings
-    choose = reference.locator('[role=option][data-lf-command="option.choose"]')
-    expect(choose).to_have_attribute("aria-disabled", "true")
-    expect(choose.locator("kbd")).to_have_text("1–9")
+    choose = reference.locator(
+        '[role=option][data-lf-command="option.choose-lq-token"]'
+    )
+    expect(choose.locator("kbd")).to_have_text("2")
 
-    # With quick shortcuts off the digits do nothing, so the row that names them goes,
-    # and its section with it; the gesture chip stays.
+    # With quick shortcuts off the digits do nothing, so the option's row names none,
+    # and stays for `?` to press; the gesture chip stays.
     quick = reference.get_by_role("checkbox", name="Quick keyboard shortcuts")
     quick.uncheck()
     headings_quick_off = page.evaluate(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
-    assert headings_quick_off == headings[1:], (headings, headings_quick_off)
-    expect(choose).to_have_count(0)
+    assert headings_quick_off == headings, (headings, headings_quick_off)
+    expect(choose.locator("kbd")).to_have_count(0)
     expect(
         reference.locator('[role=option][data-lf-command="aim.comment"] kbd')
     ).to_have_text(re.compile(r"^(⌥|Alt) click$"))
@@ -660,7 +651,7 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
         "() => [...document.querySelectorAll('.lf-command-reference h3')].map(h => h.textContent)"
     )
     assert headings_quick_on == headings, (headings, headings_quick_on)
-    expect(choose.locator("kbd")).to_have_text("1–9")
+    expect(choose.locator("kbd")).to_have_text("2")
     page.keyboard.press("Escape")
 
     # Pressing the group's digit after closing still picks the exact option.

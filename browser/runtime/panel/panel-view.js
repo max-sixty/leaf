@@ -51,7 +51,11 @@ import {
 import { DocumentHoldsKeys, drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { ariaBindings, cycledRow } from "../dom/keyboard/bindings.js";
-import { ScopeBindings, ScopeKeys } from "../dom/keyboard/shown-keys.js";
+import {
+  ScopeBindings,
+  ScopeKeys,
+
+} from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
 import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -73,7 +77,7 @@ import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
-import { LATEST_VERSION_COMMAND } from "./panel-routes.js";
+import { LATEST_VERSION_COMMAND, LEAF } from "./panel-routes.js";
 import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
@@ -1674,6 +1678,64 @@ export const FloatingPanelView = Html.component({
               .onMount(Adopt({ nodes: [props.activeEditor] }))
           : h.div.key("live").style({ display: "contents" }),
       );
+    // The leaf names `o`, the page's key that presses it, where that key runs it
+    // (`aria-keyshortcuts`), and so does its tooltip.
+    const leafPress = (keys                ) =>
+      actionPress(
+        h,
+        "symbol",
+        "lf-fp-leaf",
+        leaf.name,
+        {
+          action: "menu",
+          key: "leaf",
+          name: leaf.says?.name ?? "",
+          face:
+            leaf.says &&
+            LeafSays(h, {
+              props: {
+                counts: leaf.says.counts,
+                status: leaf.says.status,
+                observeFeedback: leaf.says.observeFeedback,
+              },
+            }),
+          disabled: leaf.says === null,
+        },
+        (press) =>
+          keys.control(
+            press
+              .ref(LeafRef)
+              .attr("data-lf-tone", leaf.tone || undefined)
+              .attr(
+                "aria-expanded",
+                leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",
+              )
+              .on("click", emit(FloatingPanelEvents.PressedLeaf()))
+              .children(
+                h.span
+                  .class("lf-badges")
+                  .attr("aria-hidden", "true")
+                  .children(
+                    h.span
+                      .class("lf-fp-error-dot")
+                      .attr("data-lf-shown", badges.unseen ? "" : undefined),
+                    h.span
+                      .class("lf-fp-news-dot lf-unread-dot")
+                      .attr(
+                        "data-lf-shown",
+                        badges.news > 0 || badges.kept > 0 ? "" : undefined,
+                      )
+                      .attr("data-lf-drafts", !badges.news ? "" : undefined)
+                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
+                    h.span
+                      .class("lf-fp-badge lf-badge-count")
+                      .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
+                      .children(badges.onUser > 0 ? String(badges.onUser) : undefined),
+                  ),
+              ),
+            LEAF,
+          ),
+      );
     return h
       .el("leaf-floating-panel")
       .attrs({
@@ -1761,7 +1823,13 @@ export const FloatingPanelView = Html.component({
                   .key("field")
                   .class("lf-fp-field")
                   .children(
-                    editors,
+                    // The field's editors name its Escape while it would leave the
+                    // field (`aria-keyshortcuts`).
+                    ScopeKeys(h, {
+                      key: "field-keys",
+                      props: { scope: FIELD_SCOPE },
+                      view: (keys) => keys.control(editors),
+                    }),
                     h.div
                       .class(
                         `lf-fp-search-surface${searchMode === "page" ? " lf-page-search" : ""}`,
@@ -1818,67 +1886,11 @@ export const FloatingPanelView = Html.component({
                           .on("click", emit(FloatingPanelEvents.PressedExit())),
                     )
                   : null,
-                actionPress(
-                  h,
-                  "symbol",
-                  "lf-fp-leaf",
-                  leaf.name,
-                  {
-                    action: "menu",
-                    key: "leaf",
-                    name: leaf.says?.name ?? "",
-                    face:
-                      leaf.says &&
-                      LeafSays(h, {
-                        props: {
-                          counts: leaf.says.counts,
-                          status: leaf.says.status,
-                          observeFeedback: leaf.says.observeFeedback,
-                        },
-                      }),
-                    disabled: leaf.says === null,
-                  },
-                  (press) =>
-                    press
-                      .ref(LeafRef)
-                      .attr("data-lf-tone", leaf.tone || undefined)
-                      .attr(
-                        "aria-expanded",
-                        leaf.expanded === null
-                          ? undefined
-                          : leaf.expanded
-                            ? "true"
-                            : "false",
-                      )
-                      .on("click", emit(FloatingPanelEvents.PressedLeaf()))
-                      .children(
-                        h.span
-                          .class("lf-badges")
-                          .attr("aria-hidden", "true")
-                          .children(
-                            h.span
-                              .class("lf-fp-error-dot")
-                              .attr("data-lf-shown", badges.unseen ? "" : undefined),
-                            h.span
-                              .class("lf-fp-news-dot lf-unread-dot")
-                              .attr(
-                                "data-lf-shown",
-                                badges.news > 0 || badges.kept > 0 ? "" : undefined,
-                              )
-                              .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                              .attr(
-                                "data-lf-turn",
-                                badges.newsOnUser ? "user" : undefined,
-                              ),
-                            h.span
-                              .class("lf-fp-badge lf-badge-count")
-                              .attr("data-lf-shown", badges.onUser > 0 ? "" : undefined)
-                              .children(
-                                badges.onUser > 0 ? String(badges.onUser) : undefined,
-                              ),
-                          ),
-                      ),
-                ),
+                ScopeKeys(h, {
+                  key: "leaf-keys",
+                  props: { scope: "page" },
+                  view: leafPress,
+                }),
               ),
             ),
           ),

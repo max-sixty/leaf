@@ -222,16 +222,18 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
         "() => !document.querySelector('.lf-floating-panel').contains(document.activeElement)"
     )
 
-    # A view a pointer opens names its keys as one a key opens does: the field its
-    # Escape, and Threads its `/`.
+    # A view a pointer opens names its keys as one a key opens does: the panel Threads'
+    # `/`, and the field its Escape once the caret is in it, where Escape leaves it.
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     expect(inventory).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute(
+        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
+    )
+    field(page).click()
     expect(page.locator(".lf-fp-editors")).to_have_attribute(
         "aria-keyshortcuts", "Escape"
     )
-    expect(page.locator(".lf-fp-opened")).to_have_attribute("aria-keyshortcuts", "/")
-    field(page).click()
     page.keyboard.press("Escape")
     expect(inventory).to_be_visible()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()

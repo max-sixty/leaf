@@ -153,6 +153,19 @@ export function readWidgetOutput(
     : get(outputAtom(widgetKey(at, producerId)));
 }
 
+/** What a widget's data holds for a key its view hasn't drawn, from the key and the data
+ *  the widget draws from (its `id` and `scope` and the readings its inputs give it, as
+ *  its props carry them):
+ *  the keys of the places that stand in for it, nearest first, of which Leaf takes the
+ *  first the widget has drawn, as a diff's file head stands in for a line of a folded
+ *  file; none, where the data holds the key but shows nothing for it, which stands on
+ *  the widget; or `"gone"`, where the data no longer holds it, which reads as outdated.
+ *  Whether a place is drawn is the page's to say, not the data's. */
+
+
+
+
+
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
  *  obligation wording and completion checks over `(source, state)`, kept names, the
  *  place in each input's value an element reads (`select`, by input name, from the
@@ -161,8 +174,10 @@ export function readWidgetOutput(
  *  the widget or an item of its data, drawn or not: the word for its kind (`word`), as
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
- *  read through the caller's `get`; and what it calls the item of its data a key names
- *  (`datumLabel`), or null. */
+ *  read through the caller's `get`; what it calls the item of its data a key names
+ *  (`datumLabel`), or null; and, for a key the widget hasn't drawn, what its data
+ *  holds for it (`standIn`). */
+
 
 
 

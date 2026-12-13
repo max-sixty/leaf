@@ -621,15 +621,16 @@ export const drawNodes =      (
   )         ;
 
 /** The element a view draws for `node`, associated with it in the commit that draws it:
- *  the one association of each drawn occurrence with its Source, which `drawnFrom` and
- *  `isWidgetHost` read (base/ui-marks.js). Each element `drawPlainElement` draws takes
- *  it, and a widget's `<tag>` takes it from its seat (`widget`). The renderer writes it
- *  with the element and again on every patch, so the element a revision keeps holds the
- *  new Source. */
+ *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
+ *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
+ *  with the data the widget draws from and its module's `standIn` (`widget`). The
+ *  renderer writes it with the element and again on every patch, so the element a
+ *  revision keeps holds the new Source, and a widget's `<tag>` its newest data. */
 export const withSource =                                                  (
   element   ,
   source               ,
-  widget = false,
+  widget                            ,
 )    => element.prop("lfDrawn", { source, widget }                          );
 
 const drawElement = (

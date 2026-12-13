@@ -26,7 +26,7 @@ function parseAndBind(markup, toc = "") {
   const bySourceId = indexSourceById(pageNodes);
   for (const [id, src] of bySourceId) {
     const el = document.getElementById(id);
-    if (el) el.lfDrawn = { source: src, widget: false };
+    if (el) el.lfDrawn = { source: src };
   }
   const maxMatch = /max-level="(\d+)"/.exec(toc);
   const maxLevel = maxMatch ? Number(maxMatch[1]) : 6;

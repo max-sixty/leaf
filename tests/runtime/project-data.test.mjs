@@ -426,9 +426,62 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   document.body.replaceChildren();
 });
 
-// A datum a widget hasn't drawn is judged by the item the widget offers for it, and by
-// nothing else it drew: another row says nothing of what the datum shows.
-test("an undrawn datum is judged by the item its widget offers for it alone", () => {
+// A widget's seat associates its `<tag>` with the data the widget draws and its module's
+// `standIn` option (host/widget-seat.js), as this stands in for here.
+const seatedData = (widget, standIn, data = {}) => {
+  widget.lfDrawn = {
+    source: { tag: widget.localName, key: widget.id, attrs: {}, children: [] },
+    widget: { data, standIn },
+  };
+};
+
+// A datum a widget hasn't drawn stands where its data says: on the first drawn place
+// its module's `standIn` names for it, on the widget as outdated once the data no
+// longer holds it, and on the widget where the data holds it but shows nothing of it.
+test("an undrawn datum stands where its widget's data says, and is outdated once the data no longer holds it", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
+      <p>Other row</p><p>Head</p>
+    </lf-marked></main>`;
+  const widget = document.querySelector("#partial");
+  const [other, head] = widget.querySelectorAll("p");
+  mark(other, datumMarks("other", null));
+  mark(head, datumMarks("head", null));
+  const anchor = { section: "partial", datum: "line" };
+  const data = { rows: { value: "the rows", origin: null } };
+  const asked = [];
+  // The nearest place first: a line its file's head stands in for, the line itself not
+  // drawn, as a diff's folded file shows its head alone.
+  seatedData(
+    widget,
+    (key, held) => {
+      asked.push([key, held]);
+      return key === "line" ? ["line-alias", "head"] : "gone";
+    },
+    data,
+  );
+  const folded = resolveAnchor(anchor);
+  assert.equal(folded?.status, "fallback");
+  assert.equal(folded?.element, head);
+  assert.deepEqual(asked[0], ["line", data]);
+  // A line the data no longer holds, as a revision removes it, reads as outdated.
+  seatedData(widget, () => "gone", data);
+  const removed = resolveAnchor(anchor);
+  assert.equal(removed?.status, "outdated");
+  assert.equal(removed?.element, widget);
+  // A key the data holds but shows nothing for stands on the widget.
+  seatedData(widget, () => [], data);
+  const held = resolveAnchor(anchor);
+  assert.equal(held?.status, "fallback");
+  assert.equal(held?.element, widget);
+  document.body.replaceChildren();
+});
+
+// A datum a widget hasn't drawn is judged by the place its data says stands in for it,
+// and by nothing else it drew: another row says nothing of what the datum shows.
+test("an undrawn datum is judged by the place its widget's data says stands in for it alone", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -447,16 +500,13 @@ test("an undrawn datum is judged by the item its widget offers for it alone", ()
     source: "rows",
     value: "aaaaaaaaaaaaaaaa",
   };
+  seatedData(widget, () => []);
   assert.equal(resolveAnchor(anchor)?.status, "fallback");
-  // The widget offers the head of the line's file, drawn from the later revision.
-  widget.lfDataDatum = (key) => (key === "line" ? head : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
-  // Or it offers the closed file itself, judged by the head it holds.
-  const file = document.createElement("section");
-  head.replaceWith(file);
-  file.append(head);
-  widget.lfDataDatum = (key) => (key === "line" ? file : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
+  // The head of the line's file stands in, drawn from the later revision.
+  seatedData(widget, (key) => (key === "line" ? ["head"] : "gone"));
+  const outdated = resolveAnchor(anchor);
+  assert.equal(outdated?.status, "outdated");
+  assert.equal(outdated?.element, head);
   document.body.replaceChildren();
 });
 

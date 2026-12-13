@@ -138,7 +138,7 @@ export type WidgetOptions = WidgetMeta;
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts", "lfCopy", "lfBar", "lfDataDatum"] as const;
+const DECLARED = ["lfParts", "lfCopy", "lfBar"] as const;
 
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
@@ -723,7 +723,8 @@ type WidgetRequirements =
   | Component.Shared.Any;
 
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
- *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`; state/widget-output.js,
+ *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`, `standIn`;
+ *  state/widget-output.js,
  *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry, and returns `component` (export the return value as `default`). */
 export function defineWidget<

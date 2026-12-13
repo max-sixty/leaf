@@ -1061,7 +1061,7 @@ test("Source-region readObligations and readThreads file once in O(1) and preser
     const byId = indexSourceById(nodes);
     for (const [id, src] of byId) {
       const el = document.getElementById(id);
-      if (el) el.lfDrawn = { source: src, widget: false };
+      if (el) el.lfDrawn = { source: src };
     }
     documentRuntime.registry.set(pageSourceAtom, nodes);
     publish(ids.map((id) => served(`${id}-ask`)));

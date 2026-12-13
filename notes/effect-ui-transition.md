@@ -605,23 +605,22 @@ maintainer, 12 Dec).
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets**: done but a missing row.
-      `records/projection/data.ts` holds what a datum's marks say and when a
-      comment on it is outdated, by the digest of what its row shows, which the widget
-      takes as the value arrives; `readings/references.ts` how a service finds its
-      caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
-      travel asks a widget to draw a place: a trip in the widget's member of a document
-      atom family, keyed by its identity and drawing, which its seat's `WidgetReveal`
-      shares. Readers find the rows a widget drew through the walk (`widgetData`), which
-      keeps them as it keeps the rest of what the page draws: Effect UI hands nothing
-      outside a view the nodes it draws, and a Mount on every row would start late on a
-      large draw. Open: a comment on a row the widget has removed and one on a key it has
-      never drawn both resolve to `fallback` on the widget (`resolveAnchor`). The widget
-      tells them apart from its data, in a `defineWidget` option that reads the key and
-      the widget's data and says what stands in for a key the data holds but the widget
-      hasn't drawn, such as a folded file's header for one of its lines, or that the data
-      no longer holds the key. It replaces the function a widget sets on an element it
-      draws (`lfDataDatum`). A cache of the rows the page once drew is ruled out, as a
+    - **B. Drawn data and physical targets**: done. `records/projection/data.ts`
+      holds what a datum's marks say and when a comment on it is outdated, by the digest
+      of what its row shows, which the widget takes as the value arrives;
+      `readings/references.ts` how a service finds its caller's own drawing from the
+      seat's identity; `readings/widget-reveals.ts` how travel asks a widget to draw a
+      place: a trip in the widget's member of a document atom family, keyed by its
+      identity and drawing, which its seat's `WidgetReveal` shares. Readers find the
+      rows a widget drew through the walk (`widgetData`), which keeps them as it keeps
+      the rest of what the page draws: Effect UI hands nothing outside a view the nodes
+      it draws, and a Mount on every row would start late on a large draw. What stands
+      for a key the widget hasn't drawn is its data's to say, in its `standIn` option
+      (state/widget-output.ts, `StandIn`), which the seat hands Leaf with the data on
+      `<tag>`: the keys that stand in, of which resolution takes the first the walk finds
+      drawn, as a folded file's header for one of its lines, nothing where the data
+      holds the key but shows nothing for it, or that the data no longer holds the key,
+      which reads as outdated. A cache of the rows the page once drew is ruled out, as a
       second copy of the widget's state that goes stale with the next value. What a
       widget calls a datum is its `datumLabel` option. A walking widget says each step's
       place by applying the walk-stop part to its stop (`records/walk-position.ts`).

@@ -5241,7 +5241,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
             },
         )
     page = open_page(browser, url)
-    marker = '[data-lf-margin-for^="id:{}/"] .lf-margin-marker'
+    marker = '[data-lf-margin-for^="datum:{}/"] .lf-margin-marker'
     in_seat = """section => {
       const at = document.activeElement;
       return at?.closest('lf-diff')?.id === section &&
@@ -5558,7 +5558,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
     page.evaluate("location.hash = 'title'")
     page.evaluate("scrollTo(0, 0)")
     entries = page.evaluate("history.length")
-    page.locator('[data-lf-margin-for^="id:patch/"] .lf-margin-marker').click()
+    page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click()
     page.wait_for_function("typeof window.__leafReleaseSecond === 'function'")
     page.go_back()
     page.wait_for_function("location.hash === ''")
@@ -5994,7 +5994,9 @@ new file mode 120000
         page.keyboard.press("Escape")
         assert (
             page.locator("lf-diff").evaluate(
-                "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+                  resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                    .element.textContent.trim())""",
                 [path, "source", side, 1],
             )
             == text

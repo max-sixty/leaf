@@ -454,9 +454,10 @@ const namesWhatItHolds = (container         , scope         ) =>
 // (`partOver`), then the heading of a higher rank over each heading (the outline's
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
-// `partOver` does, so a trail costs its length times that. It is read through `get`, as
-// `partOver` reads each part.
+// `partOver` does, so a trail costs its length times that. Read through `get`, it
+// follows the page's outline, though no step reads a part, as on a top-level heading.
 export function partTrail(get          , node         )            {
+  followFiling(get);
   const over = (at         )                 => {
     const { above } = outlineOf(at);
     if (!above.has(at)) return partOver(get, at);

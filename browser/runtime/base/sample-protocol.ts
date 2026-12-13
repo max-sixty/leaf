@@ -92,11 +92,12 @@ export type ParentNotice =
         | ({ id: number; visible: true } & Box);
     };
 export type ParentMessage = CompleteUnion<SampleRequest | ParentNotice>;
-export type SampleMountOptions = (
+// What a sample shows: a declared template or a whole document, as a block or a window.
+export type SampleFrameOptions = (
   | { template: string; source?: never }
   | { source: string; template?: never }
-) & {
-  window?: boolean;
+) & { window?: boolean };
+export type SampleMountOptions = SampleFrameOptions & {
   // The sample's lifetime: aborting it destroys the host, whoever made the frame.
   signal: AbortSignal;
 };

@@ -1067,6 +1067,7 @@ module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
 module-state	browser/runtime/stage-integration.ts	styles	1
 module-state	browser/runtime/state/page-source.ts	indexKeys	1
+module-state	browser/runtime/state/page-source.ts	indexLabels	1
 module-state	browser/runtime/state/page-source.ts	indexParents	1
 module-state	browser/runtime/state/presence.ts	clock	1
 module-state	browser/runtime/state/registry.ts	registry	1

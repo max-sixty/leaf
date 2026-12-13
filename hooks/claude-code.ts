@@ -136,6 +136,21 @@
  * the user's own clipboard, which OSC 52 reaches. Other surfaces draw the link as
  * an anchor their keyboard reaches.
  *
+ * Where the user turns on the plugin option `on_me_in_title`, the session's name
+ * also carries how much is On the user, so `claude agents`, which lists every
+ * session by its name and nothing a plugin draws, shows which sessions wait on
+ * them. Leaf decides the name, from the name Claude Code or the user gave the
+ * session (`claude_code.on_me_title`), and the follower lists it where the name
+ * must change. The module renames the session to it through `/rename`, which
+ * Claude Code runs at once while the session waits and holds to the end of a
+ * running turn, starting no turn either way, so a session that asked the user
+ * something stays in Needs input. Each rename shows as a `/rename` row in the
+ * session and tells the model at its next turn that the user named the session.
+ * A plugin's `sessionTitle` starts no turn either, but takes only as a turn
+ * starts, so the question a turn ends on would stay out of the name until the
+ * user answered it, and the user chose the rename's note over that (measured at
+ * 2.1.346).
+ *
  * In the terminal one link runs from the word Leaf through the title. The desktop
  * app draws a `Link` as plain text unless it goes to https or localhost, but links
  * any http URL in `Markdown`, which takes no color, so there the title alone is a
@@ -220,8 +235,9 @@ type SpawnForkRequest = { prompt: string };
 type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
-// and the instructions Leaf has for the module.
-type Listing = { pages: Leaf[]; do: Instruction[] };
+// the instructions Leaf has for the module, and the name the session takes to show
+// how much is On the user, where its name must change.
+type Listing = { pages: Leaf[]; do: Instruction[]; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
 // (`activity.py`), in Claude Code's theme: the tone the page's Leaf panel paints its
@@ -252,6 +268,12 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
 let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
+// Whether the user has the session's name carry how much is On them (the plugin
+// option `on_me_in_title`), and the name the module last renamed the session to,
+// which the follower lists again until Claude Code holds it, kept until the follower
+// lists none or the session ends.
+let onMeInTitle = false;
+let named: string | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
@@ -525,6 +547,10 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
+        if (onMeInTitle && listed.title !== named) {
+          named = listed.title;
+          if (named) void $.command.run({ command: "rename", args: named });
+        }
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -867,7 +893,9 @@ async function spawnFork(
   return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
-export const register: Register = (on) => {
+export const register: Register = (on, options) => {
+  onMeInTitle = options.on_me_in_title === true;
+
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
     if (!paused) return next(e);
     generation++;
@@ -888,6 +916,7 @@ export const register: Register = (on) => {
     e.source === "compact" ? delivered($, e, next) : next(e),
   );
   on("classic.SessionEnd", async ($, e, next) => {
+    named = undefined;
     const [, ended] = await Promise.all([
       hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
       next(e),

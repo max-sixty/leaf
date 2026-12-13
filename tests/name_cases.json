@@ -117,6 +117,16 @@
     "name": "Deploy a walking skeleton"
   },
   {
+    "id": "a tag chip is no part of a heading's name",
+    "markup": "<section id=\"it\"><h2>Before and after <small class=\"lf-tag warn\">new</small></h2><p>Body words.</p></section>",
+    "name": "Before and after"
+  },
+  {
+    "id": "a tag chip is no part of a summary's name",
+    "markup": "<details id=\"it\"><summary><small class=\"lf-tag\">settled</small> Method</summary><p>Steps.</p></details>",
+    "name": "Method"
+  },
+  {
     "id": "a popover is named by its own heading",
     "markup": "<section id=\"it\" popover><h2>Help</h2><p>Body words.</p></section>",
     "name": "Help"
@@ -137,6 +147,16 @@
       }
     },
     "markup": "<lf-group id=\"it\"><h2>Which cache?</h2><p>Both hold a day.</p></lf-group>",
+    "name": "Which cache?"
+  },
+  {
+    "id": "a reading-role group's name leaves out its heading's tag chip",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><h2>Which cache? <small class=\"lf-tag\">new</small></h2><p>Both hold a day.</p></lf-group>",
     "name": "Which cache?"
   },
   {

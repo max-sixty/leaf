@@ -118,9 +118,13 @@ test("a caption or label names its element without a gloss's explanation", () =>
   const gloss = '<lf-gloss>p99<span popover="hint">the slowest 1%</span></lf-gloss>';
   const figure = `<figure id="it"><img alt=""><figcaption>${gloss} by hour</figcaption></figure>`;
   assert.equal(labelled(figure), "p99 by hour");
-  // A control's <label> is read off the page, which lists it for the control.
-  const [control] = both(`<label for="it">${gloss} budget</label><input id="it">`);
-  assert.equal(addressableLabelWith(readAtom, control), "p99 budget");
+  // A control is named by its <label>, the one whose `for` names it or the one around
+  // it, alike as the page draws it and in the Source a thread's place reads.
+  assert.equal(
+    labelled(`<label for="it">${gloss} budget</label><input id="it">`),
+    "p99 budget",
+  );
+  assert.equal(labelled(`<label><input id="it" type="radio"> after</label>`), "after");
 });
 
 test("a drawing's part is a figure, named by its aria-label", () => {

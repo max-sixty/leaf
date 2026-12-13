@@ -8,9 +8,11 @@
  * (lib/element-word.js, `addressableWord`).
  *
  * A name and a label are read by one rule from either form of an element (`Nameable`):
- * the element the page draws, or the authored Source a widget reads while it draws. The
- * Source holds only what the author wrote, so the words and holders a widget draws, and
- * the <label> the page matches to a form control, name an element only as drawn.
+ * the element the page draws, or the authored Source a widget reads while it draws. A
+ * control in the Source is named by the <label> HTML associates with it there, the one
+ * whose `for` names its id, else the label around it. The Source holds only what the
+ * author wrote, so the words and holders a widget draws are all that name an element
+ * only as drawn.
  *
  * What a widget's authored Source settles about it, its module says from that Source
  * through options it registers with `defineWidget` (state/widget-output.js,
@@ -38,7 +40,11 @@ import {
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { PAGE_OUTPUT_SCOPE, sourceParentsOf } from "../state/page-source.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceLabelsOf,
+  sourceParentsOf,
+} from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
@@ -95,8 +101,9 @@ export const kindWord = (node                             ) =>
 // for their sections" without saying which element is the section, and an element that
 // opens with its heading is the case where the two agree. No other element is named by
 // a heading inside it, and a <strong> names nothing. The words are the ones the author
-// wrote less a popover's (the `named` reading), so a gloss's explanation is no part of
-// a heading's name, and generated chrome names nothing: chrome inside the element,
+// wrote less a popover's and a tag chip's (the `named` reading), so neither a gloss's
+// explanation nor a "new" chip is part of a heading's name, and generated chrome names
+// nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names an obligation's
@@ -246,10 +253,44 @@ function accessibleNaming(get          , node          )                        
   const label = attributeOf(node, "aria-label");
   if (label) return { words: label };
   const alt = PICTURED.has(tagOf(node)) ? attributeOf(node, "alt") : "";
-  return (
-    namedBy(get, (node                             ).labels?.[0]) ??
-    (alt ? { words: alt } : null)
-  );
+  return namedBy(get, labelOf(get, node)) ?? (alt ? { words: alt } : null);
+}
+// The <label> that names a control: the first the page lists for a drawn one, and for
+// one in the Source, the label whose `for` names its id, else the label around it
+// whose first control it is, as HTML associates them.
+function labelOf(get          , node          )                  {
+  if (drawn(node)) return (node                             ).labels?.[0] ?? null;
+  if (!labelable(node)) return null;
+  const index = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
+  const forIt = node.attrs.id ? sourceLabelsOf(index).get(node.attrs.id) : undefined;
+  if (forIt) return forIt;
+  const parents = sourceParentsOf(index);
+  for (let at = parents.get(node); at; at = parents.get(at))
+    if (at.tag === "label")
+      return !Object.hasOwn(at.attrs, "for") && firstControlIn(at) === node ? at : null;
+  return null;
+}
+// The elements a <label> can name (HTML's labelable elements).
+const LABELABLE = new Set([
+  "button",
+  "input",
+  "meter",
+  "output",
+  "progress",
+  "select",
+  "textarea",
+]);
+const labelable = (node               ) =>
+  LABELABLE.has(node.tag) && node.attrs.type?.toLowerCase() !== "hidden";
+// The first element under `node` a <label> can name, in the Source's order.
+function firstControlIn(node               )                       {
+  for (const child of node.children) {
+    if (typeof child === "string" || child.tag === "template") continue;
+    if (labelable(child)) return child;
+    const inner = firstControlIn(child);
+    if (inner) return inner;
+  }
+  return null;
 }
 export const accessibleName = (element         ) =>
   namingWords(readAtom, accessibleNaming(readAtom, element));

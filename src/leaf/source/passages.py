@@ -725,15 +725,20 @@ def _node_children(node):
 
 
 def _text(node, root: bool = True) -> str:
-    """A node's words as a name reads them: a popover's below it, such as a gloss's
-    explanation, stand apart until shown and name nothing (readings/passages.js, `named`)."""
+    """A node's words as a name reads them. Two kinds of words below the node name
+    nothing: a popover's, such as a gloss's explanation, which stand apart until shown,
+    and a `.lf-tag` chip's, such as "new" beside a heading, which label the element
+    (readings/passages.js, `named`)."""
     if isinstance(node, str):
         return node
     if isinstance(node, turbohtml.Text):
         return node.data
     if not _is_element(node):
         return ""
-    if not root and "popover" in _node_attrs(node):
+    attrs = _node_attrs(node)
+    if not root and (
+        "popover" in attrs or "lf-tag" in (attrs.get("class") or "").split()
+    ):
         return ""
     return "".join(_text(child, root=False) for child in _node_children(node))
 

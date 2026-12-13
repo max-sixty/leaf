@@ -875,10 +875,13 @@ def lint_css(
         # scroller restyled 4 and 3 elements with a child or a descendant argument, as
         # with a mark the runtime wrote, on a page of one frame over 3,000 rows and on
         # one of 200 frames of 20 focusable rows each, a move between rows the argument
-        # doesn't name restyling nothing more; Firefox exposes no such count. The one
-        # cost this doesn't see is a property the rule sets that inherits, such as
-        # `--lf-msg-offered`, which restyles everything under the subject when the match
-        # flips, as a mark would.
+        # doesn't name restyling nothing more; Firefox exposes no such count. What this
+        # doesn't see: a property the rule sets that inherits, such as
+        # `--lf-msg-offered`, restyles everything under the subject when the match flips,
+        # as a mark would; and Chromium asks again every other `:has()` of each box round
+        # the moved focus that hosts one, restyling what those rules style there, as a
+        # Tab between the picks of a joined `lf-options` showed (68 elements a move,
+        # against 22 with the marks, 4 with no `:has()` reading focus inside the group).
         #
         # Before the subject, as `.a:has(:focus-visible) .b`, a `:has()` reading focus
         # makes each focus move restyle what lies under `.a`, and the whole page

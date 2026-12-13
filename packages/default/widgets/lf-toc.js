@@ -394,11 +394,20 @@ const readings =    (changes                  ) =>
 
 
 
+/** Which outline a contents widget reads: its id and deepest heading level. */
+
+
+
+
+
+const tocKeyFor = (props                      )         => ({
+  tocId: props.id ?? props.attrs?.id ?? "",
+  maxLevel: maxLevelOf(props.attrs),
+});
+
 export const TocOutlineAtom = UiAtom.family(
-  (key        ) => {
-    const [tocId = "", rawMax = "6"] = key.split("\0");
-    const maxLevel = Number(rawMax) || 6;
-    return Atom.make((get)                  => {
+  Atom.family(({ tocId, maxLevel }        ) =>
+    Atom.make((get)                  => {
       const pageNodes = readPageSource(get);
       const { scope, sections } = readSourceOutline(get, pageNodes, tocId, maxLevel);
       if (!scope || !sections.length) return { rows: [] };
@@ -416,18 +425,13 @@ export const TocOutlineAtom = UiAtom.family(
           marks: marks[index] ?? NO_MARKS,
         })),
       };
-    });
-  },
+    }),
+  ),
   { name: "Toc.outline" },
 );
 
 
 export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
-
-
-
-
-
 
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -437,7 +441,7 @@ export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
   revision: (get) => get(tocDomRevision),
-  build: (scope                ) => {
+  build: (scope        ) => {
     const host = (
       scope.tocId
         ? document.getElementById(scope.tocId)
@@ -1187,15 +1191,11 @@ export const Toc = Html.component({
   reads: {
     outline: {
       provider: TocOutlineAtom,
-      select: (_model, props) =>
-        `${props.id ?? props.attrs?.id ?? ""}\0${maxLevelOf(props.attrs)}`,
+      select: (_model, props) => tocKeyFor(props),
     },
     search: {
       provider: TocSearch,
-      select: (_model, props)                 => ({
-        tocId: props.id ?? props.attrs?.id ?? "",
-        maxLevel: maxLevelOf(props.attrs),
-      }),
+      select: (_model, props) => tocKeyFor(props),
     },
   },
 }).make({

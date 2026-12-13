@@ -482,8 +482,9 @@ const ThreadCardNoDeps = Html.component({
   }),
   model: Schema.Struct({
     helpers: Schema.NullOr(HelpersSchema),
-    // Whether the card has shown its thread yet.
-    shown: Schema.Boolean,
+    // Whether the thread stood resolved as the card last told its surface, null
+    // before it first shows the thread.
+    told: Schema.NullOr(Schema.Boolean),
   }),
   message: ThreadCardMessage,
   events: ThreadCardEvents,
@@ -492,18 +493,17 @@ const ThreadCardNoDeps = Html.component({
     shown: { provider: CardShown, select: (_model, props) => props.thread },
   },
 }).make({
-  init: () => ({ helpers: null, shown: false }),
+  init: () => ({ helpers: null, told: null }),
   update: {
+    // A release clears what the cards show before the card decides again, so the
+    // card compares with what it last told, not with the registry.
     Decided: ($, { shown }) => {
-      const { reading } = $.reads.source;
-      const was = $.reads.shown ?? (reading && plain(reading));
-      const first = !$.model.shown;
-      const step = $.evolve({ shown: () => true }).run(
-        CardShown.set($.props.thread, shown),
-      );
-      return first || was?.resolved !== shown.resolved
-        ? step.emit(ThreadCardEvents.Shown({ resolved: shown.resolved }))
-        : step;
+      const store = CardShown.set($.props.thread, shown);
+      return $.model.told === shown.resolved
+        ? $.run(store)
+        : $.evolve({ told: () => shown.resolved })
+            .run(store)
+            .emit(ThreadCardEvents.Shown({ resolved: shown.resolved }));
     },
     ShowAll: ($) =>
       $.reads.shown ? $.run(CardShown.set($.props.thread, null)) : $.model,
@@ -596,7 +596,7 @@ const ThreadCardNoDeps = Html.component({
                   keptOpen: drawn.keptOpen,
                   working: drawn.working,
                   surface: h.props.surface,
-                  arrived: model.shown,
+                  arrived: model.told !== null,
                   awaited: null,
                   region: null,
                   keys: { scope: messages, of: drawn.id, at: scope },

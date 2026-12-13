@@ -12,13 +12,13 @@
 /** A field that may follow the page: a value, or a function of the page read through the
  *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
 
-/** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
- * by what the wiring reads of it and does to it. */
 /** What a field holds as data another field takes up: its words, with whatever else its
  *  kind keeps, as `<leaf-text>` keeps its caret and undo history
  *  (annotations/composing/text-field.js, `FieldHeld`). */
 
 
+/** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
+ * by what the wiring reads of it and does to it. */
 
 
 

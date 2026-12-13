@@ -176,10 +176,11 @@ const liveSurface = (context        ) => {
     : ([...state.surfaces].find(available) ?? null);
 };
 
-// What the thread's reply holds now: the owner's field where it stands, else what that
-// field held as it left.
+// What the thread's reply holds now: the owner's field while it stands, connected or
+// not, since a field a move has taken out of the page still holds its words, caret and
+// history; else what that field held as it left.
 const heldNow = (state            ) =>
-  available(state.owner) ? state.owner .input.held : state.field;
+  state.owner && !state.owner.disposed ? state.owner.input.held : state.field;
 // A field takes up what the reply held where it shows the same words, as a draft saved
 // meanwhile from another tab would not.
 const carry = (held                              , target            ) => {
@@ -190,6 +191,8 @@ function adopt(context        , surface              ) {
   const state = readAtom(replyStateAtom(context));
   if (state.owner !== surface) carry(heldNow(state), surface.input);
   state.owner = surface;
+  // The owner's field holds the reply now.
+  state.field = null;
   setSessionOpen(context, true);
   remember(surface);
 }
@@ -328,6 +331,8 @@ function endSession(context        ) {
   const owner = state.owner;
   const anySurface = owner ?? [...state.surfaces][0] ?? null;
   state.owner = null;
+  // An ended session carries nothing to the next field on the thread.
+  state.field = null;
   state.editing = undefined;
   setSessionOpen(context, false);
   return { owner, anySurface };

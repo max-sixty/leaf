@@ -1337,6 +1337,24 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
     expect(field(page)).to_have_js_property("value", "I think the export")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_key_go_to_leaves_unanswered_closes_it_and_walks_threads(
+    engine, request, serve
+):
+    """A key Go-to doesn't answer closes it and does what it does without it: ↓ on a
+    row of Threads walks to the next row."""
+    page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.keyboard.press("g")
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(rows.nth(1)).to_be_focused()
+
+
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
     """Threads takes the height of what it lists, three open threads and a resolved
     fourth under Resolved, so no blank row stands under the last. Resolved stands

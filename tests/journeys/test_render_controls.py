@@ -665,7 +665,7 @@ AIM_BOXES = browser_function("aims.js", "offeredAims")
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-    '.lf-copyable-text:has(pre[aria-label="Preview diagnostics"]) button',
+    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",

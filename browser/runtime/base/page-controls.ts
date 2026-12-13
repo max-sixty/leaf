@@ -66,9 +66,22 @@ const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
 const revision = invalidation();
 
+export type PageControlFact = {
+  readonly label: string;
+  readonly value: string;
+};
+
 type PageControlField<T> = T | ((get: AtomRead) => T);
 
-const read = <T extends string | boolean | readonly string[] | null | undefined>(
+const read = <
+  T extends
+    | string
+    | boolean
+    | readonly string[]
+    | readonly PageControlFact[]
+    | null
+    | undefined,
+>(
   value: PageControlField<T>,
   get: AtomRead,
 ): T => (typeof value === "function" ? value(get) : value);
@@ -83,6 +96,7 @@ type PageControl = {
   command?: string;
   shortcut?: PageControlField<readonly string[]>;
   copies?: PageControlField<string>;
+  facts?: PageControlField<readonly PageControlFact[] | null>;
   offered?: PageControlField<boolean>;
   urgent?: PageControlField<string | null>;
   disabled?: PageControlField<boolean>;
@@ -128,6 +142,7 @@ export function readPageControls(
         shortcut: read(row.shortcut, get) ?? EMPTY,
         group: includeGroup ? read(row.group, get) : null,
         copies: read(row.copies, get) ?? "",
+        facts: read(row.facts, get) ?? null,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,

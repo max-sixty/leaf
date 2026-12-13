@@ -68,10 +68,24 @@ const revision = invalidation();
 
 
 
-const read =                                                                    (
+
+
+
+
+
+const read =
+
+
+
+
+
+
+
+ (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
+
 
 
 
@@ -128,6 +142,7 @@ export function readPageControls(
         shortcut: read(row.shortcut, get) ?? EMPTY,
         group: includeGroup ? read(row.group, get) : null,
         copies: read(row.copies, get) ?? "",
+        facts: read(row.facts, get) ?? null,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,

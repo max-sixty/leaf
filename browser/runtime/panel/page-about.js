@@ -1,16 +1,24 @@
 /* Compiled from page-about.ts by build/typescript.mjs; edit that file. */ /* What a user who meets a problem copies to say which page and which Leaf they are on:
  * the page's access link, the agent session its comments reach, a developer preview's
  * diagnostics, the Leaf version the page runs, and the website's session reference.
- * Each is one row of the page's controls
- * (base/page-controls.js) whose press copies its text, derived from the state reading where
- * it is read, so a presentation follows the reading. */
+ * Each is one row of the page's controls (base/page-controls.js) whose press copies
+ * its text, derived from the state reading where it is read, so a presentation follows
+ * the reading. Multi-field rows build their facts once and derive both About this
+ * page's structured display (`facts`) and the plain-text clipboard block (`copies`) from
+ * that one table. */
 import { Atom, Component } from "/vendor/effect-ui.js";
 import { pageIdentity } from "../state/page-identity.js";
 import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import {
+  PAGE_CONTROL_RANK,
+  registerPageControl,
+
+} from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 
 import { retainUserIntent } from "../dom/user-intent.js";
+
+
 
 
 
@@ -44,14 +52,27 @@ registerPageControl({
   },
 });
 
+const field = (key        , label        , value        )             => ({
+  key,
+  label,
+  value,
+});
+
+const formatDiagnostics = (heading        , fields                       ) =>
+  [heading, ...fields.map(({ key, value }) => `${key}: ${value}`)].join("\n");
+
 // When a Leaf payload was made, so a user who meets a problem can tell whether it
 // predates the fixes since. A payload read from Git carries its commit's date; a harness's
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
-const payloadDateLines = (provenance                  ) =>
-  Object.entries({ committed: provenance.committed, installed: provenance.installed })
-    .filter(([, value]) => value)
-    .map(([kind, value]) => `${kind}: ${value}`);
+const payloadDateFields = (provenance                  )               => [
+  ...(provenance.committed
+    ? [field("committed", "Committed", provenance.committed)]
+    : []),
+  ...(provenance.installed
+    ? [field("installed", "Installed", provenance.installed)]
+    : []),
+];
 // A payload's commit as a row names it, `+` marking uncommitted changes.
 const shortCommit = (provenance                  ) =>
   provenance.commit
@@ -75,20 +96,25 @@ if (SHARE_ROOT) {
 // sessions open can tell which one to turn to (`presence.page_list` lists the same for
 // every page). A session that ended still holds the page until another claims it, so
 // the row says so rather than going.
-export function claimantDiagnostics(state               ) {
+function claimantFields(state               )               {
   return [
-    "Agent session",
-    `agent: ${state.agent}`,
-    ...(state.session_name ? [`name: ${state.session_name}`] : []),
-    `id: ${state.claim_session}`,
-    ...(state.session_cwd ? [`directory: ${state.session_cwd}`] : []),
-    `running: ${state.session_alive !== false}`,
-  ].join("\n");
+    field("agent", "Agent", state.agent),
+    ...(state.session_name ? [field("name", "Name", state.session_name)] : []),
+    field("id", "ID", state.claim_session ?? ""),
+    ...(state.session_cwd ? [field("directory", "Directory", state.session_cwd)] : []),
+    field("running", "Running", String(state.session_alive !== false)),
+  ];
+}
+export function claimantDiagnostics(state               ) {
+  return formatDiagnostics("Agent session", claimantFields(state));
 }
 const claimed = (get          ) => {
   const state = get(runtimeAtoms.state);
   return state?.claim_session ? state : null;
 };
+const toFacts = (fields                       )                    =>
+  fields.map(({ label, value }) => ({ label, value }));
+
 registerPageControl({
   key: "claimant",
   rank: PAGE_CONTROL_RANK.claimant,
@@ -96,6 +122,10 @@ registerPageControl({
   copies: (get) => {
     const state = claimed(get);
     return state ? claimantDiagnostics(state) : "";
+  },
+  facts: (get) => {
+    const state = claimed(get);
+    return state ? toFacts(claimantFields(state)) : null;
   },
   offered: (get) => !!claimed(get),
   group: "about",
@@ -105,28 +135,34 @@ registerPageControl({
 // claims the page, so every press on it, the agent's own screenshots included, comes
 // back to the session as user input; that is the mode worth marking.
 const preview = (get          ) => get(runtimeAtoms.state)?.preview ?? null;
-function previewDiagnostics(preview                                       ) {
+function previewFields(reading                                       )               {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
-  const { example, checkout, interaction, started } = preview;
+  const { example, checkout, interaction, started } = reading;
   return [
-    "Leaf preview",
-    `example: ${example}`,
-    `checkout: ${checkout}`,
-    `interaction: ${interaction}`,
-    ...(producer.commit ? [`commit: ${producer.commit}`] : []),
-    ...(producer.dirty !== undefined ? [`dirty: ${producer.dirty}`] : []),
-    ...payloadDateLines(producer),
-    `started: ${started}`,
-    ...runtimeLines(),
-    `layer generation: ${identity.layer?.generation}`,
-    ...(identity.layer?.fingerprint
-      ? [`layer fingerprint: ${identity.layer.fingerprint}`]
+    field("example", "Example", example),
+    field("checkout", "Checkout", checkout),
+    field("interaction", "Interaction", interaction),
+    ...(producer.commit ? [field("commit", "Commit", producer.commit)] : []),
+    ...(producer.dirty !== undefined
+      ? [field("dirty", "Dirty", String(producer.dirty))]
       : []),
-    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
-    `event sequence: ${runtime.lastEventSeq ?? 0}`,
-    `url: ${identity.url}`,
-  ].join("\n");
+    ...payloadDateFields(producer),
+    field("started", "Started", started),
+    ...runtimeFields(),
+    field("layer generation", "Layer generation", String(identity.layer?.generation)),
+    ...(identity.layer?.fingerprint
+      ? [field("layer fingerprint", "Layer fingerprint", identity.layer.fingerprint)]
+      : []),
+    ...(runtime.currentRevision
+      ? [field("revision", "Revision", String(runtime.currentRevision))]
+      : []),
+    field("event sequence", "Event sequence", String(runtime.lastEventSeq ?? 0)),
+    field("url", "URL", identity.url),
+  ];
+}
+function previewDiagnostics(reading                                       ) {
+  return formatDiagnostics("Leaf preview", previewFields(reading));
 }
 registerPageControl({
   key: "preview",
@@ -138,15 +174,21 @@ registerPageControl({
     get(runtimeAtoms.revision);
     return previewDiagnostics(reading);
   },
+  facts: (get) => {
+    const reading = preview(get);
+    if (!reading) return null;
+    get(runtimeAtoms.revision);
+    return toFacts(previewFields(reading));
+  },
   offered: (get) => Boolean(preview(get)),
   group: "about",
 });
 
 // The runtime this document runs, which the server serving it supplied
 // (`runtime_selection.py`); a website release names it instead.
-function runtimeLines() {
+function runtimeFields()               {
   const { delivery } = pageIdentity();
-  return delivery.runtime ? [`runtime: ${delivery.runtime}`] : [];
+  return delivery.runtime ? [field("runtime", "Runtime", delivery.runtime)] : [];
 }
 
 // The layer names the Leaf that composed this page's registry, theme and widgets:
@@ -167,21 +209,27 @@ const layerShown = (get          ) => {
   const identity = pageIdentity();
   return Boolean(identity.layer && !identity.preview && layerIdentity(identity));
 };
-function layerDiagnostics() {
+function layerFields()               {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
   const fingerprint = identity.layer?.fingerprint;
   return [
-    "Leaf layer",
-    ...(producer.commit ? [`commit: ${producer.commit}`] : []),
-    ...(producer.dirty !== undefined ? [`dirty: ${producer.dirty}`] : []),
-    ...payloadDateLines(producer),
-    ...(fingerprint ? [`fingerprint: ${fingerprint}`] : []),
-    `generation: ${identity.layer?.generation}`,
-    ...runtimeLines(),
-    ...(runtime.currentRevision ? [`revision: ${runtime.currentRevision}`] : []),
-    `url: ${identity.url}`,
-  ].join("\n");
+    ...(producer.commit ? [field("commit", "Commit", producer.commit)] : []),
+    ...(producer.dirty !== undefined
+      ? [field("dirty", "Dirty", String(producer.dirty))]
+      : []),
+    ...payloadDateFields(producer),
+    ...(fingerprint ? [field("fingerprint", "Fingerprint", fingerprint)] : []),
+    field("generation", "Generation", String(identity.layer?.generation)),
+    ...runtimeFields(),
+    ...(runtime.currentRevision
+      ? [field("revision", "Revision", String(runtime.currentRevision))]
+      : []),
+    field("url", "URL", identity.url),
+  ];
+}
+function layerDiagnostics() {
+  return formatDiagnostics("Leaf layer", layerFields());
 }
 registerPageControl({
   key: "layer",
@@ -191,6 +239,11 @@ registerPageControl({
     if (!layerShown(get)) return "";
     get(runtimeAtoms.revision);
     return layerDiagnostics();
+  },
+  facts: (get) => {
+    if (!layerShown(get)) return null;
+    get(runtimeAtoms.revision);
+    return toFacts(layerFields());
   },
   offered: layerShown,
   group: "about",

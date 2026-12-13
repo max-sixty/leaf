@@ -16,6 +16,7 @@
    still stands, it closes the modal inside the click's user activation (`CheckShowTarget`)
    and emits `RequestedShow` to `ChromeRoot` (`ShowOnPage`) so revealing and scrolling
    outlive unmount. */
+
 import {
   AsyncResult,
   Command,
@@ -86,11 +87,25 @@ import { hangColumns } from "../lib/syntax-tokens.js";
 
 
 
+
+
+
+
+
+
+
+
+
 // What the owner captured, which no one decodes, so each Schema checks only its shape.
+const IdentityFactSchema = Schema.Struct({
+  label: Schema.String,
+  value: Schema.String,
+});
 const IdentityRowSchema = Schema.Struct({
   label: Schema.String,
   copies: Schema.String,
   title: Schema.String,
+  facts: Schema.NullOr(Schema.Array(IdentityFactSchema)),
 });
 
 const ViewSchema = Schema.declare             (
@@ -159,8 +174,8 @@ const PageInspectionProps = Schema.Struct({
 
 const PageInspectionModel = Schema.Struct({
   opening: Schema.NullOr(OpeningSchema),
-  // How the head's copy of the whole report went, once pressed.
-  copied: Schema.NullOr(Schema.Literals(["success", "error"])),
+  // True when clipboard copy of the whole report failed, showing the manual selection bar.
+  copyError: Schema.Boolean,
   // Whether a Show on page found its target gone since opening capture.
   moved: Schema.Boolean,
   // True once close or show has started tearing down `<dialog>`.
@@ -235,12 +250,15 @@ const captureOpeningLayer = CaptureOpening.toLayer(
           !offlineInteractive &&
           layerClient.sessionIsActive() &&
           Number.isInteger(view.revision);
+        // Single-value copy rows (share link, session reference) lead structured fact blocks.
         const identity                = pageControls()
           .filter((entry) => entry.copies)
+          .sort((a, b) => Number(Boolean(a.facts)) - Number(Boolean(b.facts)))
           .map((entry) => ({
             label: capitalized(entry.label),
             copies: entry.copies,
-            title: entry.title ?? "",
+            title: entry.title,
+            facts: entry.facts ? [...entry.facts] : null,
           }));
         return PageInspectionMessage.Captured({
           opening: {
@@ -329,45 +347,239 @@ export const RefetchSource = Command.make("RefetchSource", {}, () =>
 
 const number = (value        ) => value.toLocaleString();
 
-const Counts = (h   , values                        ) =>
-  h.dl
-    .class("lf-facts")
-    .children(
-      Object.entries(values).map(([label, value]) =>
-        h.div.children(h.dt.children(label), h.dd.children(number(value))),
+const plural = (count        , singular        , pluralForm = `${singular}s`) =>
+  count === 1 ? singular : pluralForm;
+
+const formatBytes = (bytes        ) => {
+  if (bytes < 1024) return `${number(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const exactBytesTitle = (bytes        ) =>
+  bytes >= 1024 ? `${number(bytes)} bytes` : undefined;
+
+const sourceLocation = (path        , line        , kind        ) =>
+  (kind === "stylesheet" || kind === "file") && line <= 1 ? path : `${path}:${line}`;
+
+const copyButton = (h   , label        , value        , className = "") =>
+  actionPress(
+    h,
+    "symbol",
+    className,
+    `Copy ${label}`,
+    { key: `copy:${label}`, action: "copy" },
+    (press) =>
+      press.onMount(
+        PresentCopy({
+          value,
+          success: `${capitalized(label)} copied`,
+          error: `${capitalized(label)} not copied · select the text to copy`,
+        }),
       ),
+  );
+
+const Section =            (
+  h   ,
+  label        ,
+  body                                      ,
+  meta         ,
+) =>
+  h.section
+    .class("lf-inspection-section lf-rows-group")
+    .attr("aria-label", label)
+    .children(
+      h.h2
+        .class("lf-rows-head")
+        .children(
+          h.span.class("lf-row-main").children(label),
+          meta ? h.span.class("lf-row-end").children(meta) : null,
+        ),
+      h.div.class("lf-inspection-section-body").children(body),
     );
 
-const Metrics = (h   , values           ) =>
-  Counts(h, {
-    "UTF-8 bytes": values.bytes,
-    "CSS rules": values.rules,
-    Declarations: values.declarations,
-    "Inline styles": values.inline_styles,
-    "!important": values.important,
-  });
+// Single-value identity items (share link, session reference) render as a copyable
+// read-only field with Copy seated inside its trailing edge; multi-fact identity items
+// (agent session, Leaf version, preview diagnostics) render as wrapping fact rows with
+// Copy on their sub-heading so long hashes move whole onto their own full-width line.
+const IdentityDetail = (h   , entry             ) =>
+  entry.facts
+    ? h.div
+        .key(entry.label)
+        .class("lf-inspection-detail")
+        .children(
+          h.div
+            .class("lf-inspection-subhead")
+            .children(
+              h.h3.class("lf-inspection-subheading").children(entry.label),
+              copyButton(h, entry.label, entry.copies),
+            ),
+          h.dl
+            .class("lf-inspection-facts")
+            .attr("aria-label", entry.label)
+            .children(
+              entry.facts.map((item) =>
+                h.div.children(h.dt.children(item.label), h.dd.children(item.value)),
+              ),
+            ),
+          entry.title ? h.p.class("lf-inspection-caption").children(entry.title) : null,
+        )
+    : h.div
+        .key(entry.label)
+        .class("lf-inspection-detail")
+        .children(
+          h.span.class("lf-inspection-detail-label").children(entry.label),
+          h.div
+            .class("lf-inspection-field")
+            .children(
+              h.pre
+                .attr("tabindex", "0")
+                .attr("aria-label", entry.label)
+                .children(entry.copies),
+              copyButton(h, entry.label, entry.copies),
+            ),
+          entry.title ? h.p.class("lf-inspection-caption").children(entry.title) : null,
+        );
+
+
+
+
+
+
+
+
+const MetricStrip = (h   , items                       ) =>
+  h.dl.class("lf-inspection-metrics").children(
+    items.map((item) =>
+      h.div.class("lf-inspection-metric").children(
+        h.dt.children(item.label),
+        h.dd
+          .attr("data-lf-zero", item.zero ? "" : undefined)
+          .attr("title", item.title)
+          .children(item.value),
+      ),
+    ),
+  );
+
+const CssMetrics = (h   , values           ) =>
+  MetricStrip(h, [
+    {
+      label: "Bytes",
+      value: formatBytes(values.bytes),
+      zero: values.bytes === 0,
+      title: exactBytesTitle(values.bytes),
+    },
+    { label: "Rules", value: number(values.rules), zero: values.rules === 0 },
+    {
+      label: "Declarations",
+      value: number(values.declarations),
+      zero: values.declarations === 0,
+    },
+    {
+      label: "Inline",
+      value: number(values.inline_styles),
+      zero: values.inline_styles === 0,
+    },
+    {
+      label: "!important",
+      value: number(values.important),
+      zero: values.important === 0,
+    },
+  ]);
 
 const sourcesOf = (css           , owner        ) =>
   css.sources.filter((source) => source.owner === owner);
 
-const SourceRows = (h   , css           , owner        ) =>
-  h.dl.children(
-    sourcesOf(css, owner).flatMap((source) => [
-      h.dt.children(h.code.children(`${source.path}:${source.line}`)),
-      h.dd.children(
-        `${number(source.bytes)} bytes · ${number(source.rules)} rules · ` +
-          `${number(source.declarations)} declarations · ${number(source.inline_styles)} ` +
-          `inline · ${number(source.important)} !important`,
-        h.br,
-        [source.kind, ...source.documents].join(" · "),
-        source.syntax_errors.map((finding) => h.p.children(finding.text)),
-      ),
-    ]),
+const CssSourceList = (h   , sources                      ) =>
+  h.ul.class("lf-rows lf-inspection-rows").children(
+    sources.map((source) => {
+      const readers = source.documents.filter((doc) => doc !== source.path);
+      const details = [
+        source.kind,
+        ...readers,
+        ...(source.kind === "inline"
+          ? []
+          : [`${number(source.rules)} ${plural(source.rules, "rule")}`]),
+        `${number(source.declarations)} ${plural(source.declarations, "declaration")}`,
+        ...(source.kind !== "inline" && source.inline_styles
+          ? [`${number(source.inline_styles)} inline`]
+          : []),
+        ...(source.important ? [`${number(source.important)} !important`] : []),
+      ].join(" · ");
+      return h.li.class("lf-row-plain").children(
+        h.div.class("lf-row-main").children(
+          h.code
+            .class("lf-inspection-path")
+            .children(sourceLocation(source.path, source.line, source.kind)),
+          h.div.class("lf-inspection-source-meta").children(details),
+          source.syntax_errors.map((finding) =>
+            h.p.class("lf-inspection-finding-error").children(finding.text),
+          ),
+        ),
+        h.span
+          .class("lf-row-end")
+          .attr("title", exactBytesTitle(source.bytes))
+          .children(formatBytes(source.bytes)),
+      );
+    }),
   );
 
-// A text the user reads and copies: its name, Leaf's copy control beside it, and the
-// text, one box to a line, which `ref` names where a Command acts on it.
-const CopyableText = (
+const JsSourceList = (h   , sources                         ) =>
+  h.ul
+    .class("lf-rows lf-inspection-rows")
+    .children(
+      sources.map((script) =>
+        h.li
+          .class("lf-row-plain")
+          .children(
+            h.div
+              .class("lf-row-main")
+              .children(
+                h.code
+                  .class("lf-inspection-path")
+                  .children(sourceLocation(script.path, script.line, script.kind)),
+                h.div
+                  .class("lf-inspection-source-meta")
+                  .children(`${script.owner} · ${script.kind}`),
+              ),
+            h.span
+              .class("lf-row-end")
+              .attr("title", exactBytesTitle(script.bytes))
+              .children(formatBytes(script.bytes)),
+          ),
+      ),
+    );
+
+const jsSourcesMeta = (sources                         ) => {
+  const pageCount = sources.filter((source) => source.owner === "page").length;
+  const layerCount = sources.length - pageCount;
+  return [
+    ...(pageCount ? [`${number(pageCount)} page`] : []),
+    ...(layerCount ? [`${number(layerCount)} layer`] : []),
+  ].join(" · ");
+};
+
+const CoverageDisclosure = (h   , notes                   ) =>
+  notes.length
+    ? h.details
+        .class("lf-inspection-details")
+        .children(
+          h.summary
+            .class("lf-disclosure-marker lf-inspection-summary")
+            .children(
+              h.span
+                .class("lf-inspection-summary-label")
+                .children("What these counts cover"),
+            ),
+          h.ul
+            .class("lf-inspection-coverage")
+            .children(notes.map((note) => h.li.children(note))),
+        )
+    : null;
+
+// A collapsible JSON reading with its Copy symbol on the summary line so a user can
+// copy without expanding, and expanding gives the JSON the dialog's full width.
+const CopyableDisclosure = (
   h   ,
   label        ,
   value        ,
@@ -375,143 +587,186 @@ const CopyableText = (
 ) =>
   h.div
     .key(label)
-    .class("lf-copyable-text")
+    .class("lf-inspection-disclosure-row")
     .children(
-      h.div.class("lf-copyable-head").children(
-        h.span.children(label),
-        actionPress(
-          h,
-          "symbol",
-          "",
-          `Copy ${label}`,
-          { key: `copy:${label}`, action: "copy" },
-          (press) =>
-            press.onMount(
-              PresentCopy({
-                value,
-                success: `${capitalized(label)} copied`,
-                error: `${capitalized(label)} not copied · select the text to copy`,
-              }),
-            ),
-        ),
-      ),
-      (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
-        .attr("tabindex", "0")
-        .attr("aria-label", label)
-        .children(
-          value.split(/(?<=\n)/).map((line) =>
-            h.span
-              .attr("data-lf-pre-line", "")
-              .attr("style", `--lf-code-hang: ${hangColumns(line, 8)}`)
-              .children(line),
+      h.details.class("lf-inspection-details").children(
+        h.summary
+          .class("lf-disclosure-marker lf-inspection-summary")
+          .children(
+            h.span.class("lf-inspection-summary-label").children(capitalized(label)),
           ),
-        ),
+        (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
+          .class("lf-inspection-json")
+          .attr("tabindex", "0")
+          .attr("aria-label", label)
+          .children(
+            value.split(/(?<=\n)/).map((line) =>
+              h.span
+                .attr("data-lf-pre-line", "")
+                .attr("style", `--lf-code-hang: ${hangColumns(line, 8)}`)
+                .children(line),
+            ),
+          ),
+      ),
+      copyButton(h, label, value, "lf-inspection-disclosure-copy"),
     );
 
-const Observations =                        (
+const ObservationGroup =                        (
   h   ,
   located                                            ,
   label        ,
   rows              ,
   describe                    ,
+  { warn = false }                     = {},
 ) => [
-  h.dt.children(label),
-  h.dd.children(
-    rows.length
-      ? h.ul.children(
+  h.div.class("lf-row-plain").children(
+    h.span.class("lf-row-main").children(label),
+    h.span
+      .class("lf-row-end lf-inspection-check-value")
+      .attr("data-lf-zero", rows.length === 0 ? "" : undefined)
+      .attr("data-lf-warn", warn && rows.length > 0 ? "" : undefined)
+      .children(rows.length ? number(rows.length) : "None"),
+  ),
+  rows.length
+    ? h.ul
+        .class("lf-inspection-observations")
+        .children(
           rows.map((row, index) =>
-            h.li.children(
-              h.code.children(row.at),
-              `: ${describe(row)} `,
-              located.has(row)
-                ? actionPress(
-                    h,
-                    "symbol",
-                    "",
-                    "Show on page",
-                    { key: `show:${label}:${index}`, action: "show" },
-                    (press) =>
-                      press.on(
-                        "click",
-                        PageInspectionMessage.PressedShow({ observation: row }),
-                      ),
-                  )
-                : null,
-            ),
+            h.li
+              .class("lf-inspection-observation")
+              .children(
+                h.span
+                  .class("lf-inspection-observation-text")
+                  .children(
+                    h.code.class("lf-inspection-path").children(row.at),
+                    `: ${describe(row)}`,
+                  ),
+                located.has(row)
+                  ? actionPress(
+                      h,
+                      "symbol",
+                      "lf-inspection-show",
+                      "Show on page",
+                      { key: `show:${label}:${index}`, action: "show" },
+                      (press) =>
+                        press.on(
+                          "click",
+                          PageInspectionMessage.PressedShow({ observation: row }),
+                        ),
+                    )
+                  : null,
+              ),
           ),
         )
-      : "None observed",
-  ),
+    : null,
 ];
 
-const BrowserReading = (
+const BrowserSection = (
   h   ,
   view             ,
   located                                            ,
+  moved         ,
 ) => {
-  if (!("viewport" in view)) return [h.p.children(view.unavailable)];
+  if (!("viewport" in view)) {
+    return Section(h, "This tab at opening", [
+      h.p.class("lf-inspection-caption").children(view.unavailable),
+    ]);
+  }
   const checks = view.checks?.reading.checks;
-  return [
-    h.p.children(
-      `Captured ${new Date(view.observed_at).toLocaleString()} · ` +
-        `${view.revision === null ? "export" : `r${view.revision}`} · ` +
-        `${view.viewport.width} × ${view.viewport.height} · ${view.color_scheme}`,
-    ),
-    h.details.children(
-      h.summary.class("lf-disclosure-marker").children("Rendering environment"),
-      CopyableText(h, "rendering environment", JSON.stringify(view.identity, null, 2)),
-    ),
-    view.unavailable ? h.p.children(view.unavailable) : null,
-    view.readiness
-      ? h.p.children(`Captured while the page was settling: ${view.readiness}.`)
-      : null,
-    checks
-      ? h.dl.children(
-          h.dt.children("Horizontal overflow"),
-          h.dd.children(`${number(checks.horizontal_overflow_px)} px`),
-          Observations(
+  const meta =
+    `${view.revision === null ? "export" : `r${view.revision}`} · ` +
+    `${view.viewport.width} × ${view.viewport.height} · ${view.color_scheme}`;
+  return Section(
+    h,
+    "This tab at opening",
+    [
+      h.p
+        .class("lf-inspection-caption")
+        .children(`Captured ${new Date(view.observed_at).toLocaleString()}`),
+      moved
+        ? h.p
+            .class("lf-callout warn lf-inspection-callout")
+            .attr("role", "status")
+            .children(
+              "This location changed. Close and reopen diagnostics to inspect the current page.",
+            )
+        : null,
+      view.unavailable
+        ? h.p.class("lf-callout warn lf-inspection-callout").children(view.unavailable)
+        : null,
+      view.readiness
+        ? h.p
+            .class("lf-callout warn lf-inspection-callout")
+            .children(`Captured while the page was settling: ${view.readiness}.`)
+        : null,
+      checks
+        ? h.div.class("lf-rows lf-inspection-rows").children(
+            h.div.class("lf-row-plain").children(
+              h.span.class("lf-row-main").children("Horizontal overflow"),
+              h.span
+                .class("lf-row-end lf-inspection-check-value")
+                .attr(
+                  "data-lf-zero",
+                  checks.horizontal_overflow_px === 0 ? "" : undefined,
+                )
+                .attr(
+                  "data-lf-warn",
+                  checks.horizontal_overflow_px > 0 ? "" : undefined,
+                )
+                .children(`${number(checks.horizontal_overflow_px)} px`),
+            ),
+            ObservationGroup(
+              h,
+              located,
+              "Overflowing regions",
+              checks.overflowing_regions,
+              (row) => `${row.over} px beyond its scrollport`,
+              { warn: true },
+            ),
+            ObservationGroup(
+              h,
+              located,
+              "Scrollbar clearance",
+              checks.scrollbar_clearance,
+              (row) =>
+                `${row.clear} px available; ${row.required} px needed for ${row.content}`,
+              { warn: true },
+            ),
+            ObservationGroup(
+              h,
+              located,
+              `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
+              checks.shrunk_labels.drawings,
+              (row) =>
+                `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
+              { warn: true },
+            ),
+            ObservationGroup(
+              h,
+              located,
+              "Arrangement",
+              view.checks?.reading.layout.arrangement ?? [],
+              (row) => `${row.rows} items by row · ${row.path}`,
+            ),
+          )
+        : null,
+      h.div
+        .class("lf-inspection-disclosures")
+        .children(
+          CopyableDisclosure(
             h,
-            located,
-            "Overflowing regions",
-            checks.overflowing_regions,
-            (row) => `${row.over} px beyond its scrollport`,
+            "rendering environment",
+            JSON.stringify(view.identity, null, 2),
           ),
-          Observations(
+          CopyableDisclosure(
             h,
-            located,
-            "Scrollbar clearance",
-            checks.scrollbar_clearance,
-            (row) =>
-              `${row.clear} px available; ${row.required} px needed for ${row.content}`,
+            "browser observations and locations",
+            JSON.stringify(view, null, 2),
           ),
-          Observations(
-            h,
-            located,
-            `Scaled labels below ${checks.shrunk_labels.threshold_px} px (heuristic)`,
-            checks.shrunk_labels.drawings,
-            (row) =>
-              `${row.labels} labels; smallest ${row.drawn} px, authored ${row.set} px; “${row.words}”`,
-          ),
-          Observations(
-            h,
-            located,
-            "Arrangement",
-            view.checks?.reading.layout.arrangement ?? [],
-            (row) => `${row.rows} items by row · ${row.path}`,
-          ),
-        )
-      : null,
-    h.details.children(
-      h.summary
-        .class("lf-disclosure-marker")
-        .children("Browser observations and locations"),
-      CopyableText(
-        h,
-        "browser observations and locations",
-        JSON.stringify(view, null, 2),
-      ),
-    ),
-  ];
+        ),
+    ],
+    meta,
+  );
 };
 
 // The source's sections, read for the revision the opening captured, and what went
@@ -521,80 +776,149 @@ const SourceSections = (
   source                     ,
   failure               ,
   retries         ,
-) => [
-  h.section.attr("aria-label", "Authored CSS").children(
-    h.h2.class("lf-label").children("Authored CSS"),
-    failure ? h.p.attr("role", "status").children(failure) : null,
-    failure && retries
-      ? actionPress(
-          h,
-          "symbol",
-          "",
-          "Retry source inspection",
-          { key: "retry", action: "retry" },
-          (press) => press.on("click", PageInspectionMessage.PressedRetry()),
-        )
-      : null,
-    // What the counts cover stands over them, and the page's sources under them
-    // where it has any; its counts already say where it has none.
+) => {
+  const pageCssSources = source ? sourcesOf(source.css, "page") : [];
+  const layerCssSources = source ? sourcesOf(source.css, "layer") : [];
+  return [
+    Section(
+      h,
+      "Authored CSS",
+      [
+        failure
+          ? h.div
+              .class(
+                retries
+                  ? "lf-callout danger lf-inspection-callout"
+                  : "lf-callout lf-inspection-callout",
+              )
+              .children(
+                h.p.attr("role", "status").children(failure),
+                retries
+                  ? actionPress(
+                      h,
+                      "symbol",
+                      "",
+                      "Retry source inspection",
+                      { key: "retry", action: "retry" },
+                      (press) =>
+                        press.on("click", PageInspectionMessage.PressedRetry()),
+                    )
+                  : null,
+              )
+          : null,
+        ...(source
+          ? [
+              CssMetrics(h, source.css.page),
+              ...(pageCssSources.length
+                ? [
+                    h.div
+                      .class("lf-inspection-subgroup")
+                      .children(
+                        h.h3.class("lf-inspection-subheading").children("Page sources"),
+                        CssSourceList(h, pageCssSources),
+                      ),
+                  ]
+                : []),
+              h.div
+                .class("lf-inspection-disclosures")
+                .children(
+                  h.details
+                    .class("lf-inspection-details")
+                    .children(
+                      h.summary
+                        .class("lf-disclosure-marker lf-inspection-summary")
+                        .children(
+                          h.span
+                            .class("lf-inspection-summary-label")
+                            .children("Selected layer CSS"),
+                          h.span
+                            .class("lf-inspection-summary-meta")
+                            .children(
+                              `${formatBytes(source.css.layer.bytes)} · ${number(layerCssSources.length)} ${plural(layerCssSources.length, "file")}`,
+                            ),
+                        ),
+                      h.div
+                        .class("lf-inspection-disclosure-body")
+                        .children(
+                          CssMetrics(h, source.css.layer),
+                          layerCssSources.length
+                            ? CssSourceList(h, layerCssSources)
+                            : null,
+                        ),
+                    ),
+                  CoverageDisclosure(h, source.css.coverage),
+                ),
+            ]
+          : []),
+      ],
+      source ? `Source captured for r${source.basis.revision}` : undefined,
+    ),
     source
-      ? [
-          h.p.children(
-            [
-              `Source captured for r${source.basis.revision}.`,
-              ...source.css.coverage,
-            ].join(" "),
-          ),
-          Metrics(h, source.css.page),
-          ...(sourcesOf(source.css, "page").length
-            ? [
-                h.h3.children("Page sources and locations"),
-                SourceRows(h, source.css, "page"),
-              ]
-            : []),
-          h.details.children(
-            h.summary.class("lf-disclosure-marker").children("Selected layer CSS"),
-            Metrics(h, source.css.layer),
-            SourceRows(h, source.css, "layer"),
-          ),
-        ]
-      : [],
-  ),
-  source
-    ? h.section.attr("aria-label", "Authored JavaScript").children(
-        h.h2.class("lf-label").children("Authored JavaScript"),
-        Counts(h, {
-          "Page-owned bytes": source.javascript.page.bytes,
-          "Inline scripts": source.javascript.page.inline_scripts,
-          Files: source.javascript.page.files,
-        }),
-        h.details.children(
-          h.summary.class("lf-disclosure-marker").children("JavaScript sources"),
-          h.dl.children(
-            source.javascript.sources.flatMap((script) => [
-              h.dt.children(h.code.children(`${script.path}:${script.line}`)),
-              h.dd.children(
-                `${script.owner} · ${script.kind} · ${number(script.bytes)} bytes`,
+      ? Section(h, "Authored JavaScript", [
+          MetricStrip(h, [
+            {
+              label: "Page bytes",
+              value: formatBytes(source.javascript.page.bytes),
+              zero: source.javascript.page.bytes === 0,
+              title: exactBytesTitle(source.javascript.page.bytes),
+            },
+            {
+              label: "Inline scripts",
+              value: number(source.javascript.page.inline_scripts),
+              zero: source.javascript.page.inline_scripts === 0,
+            },
+            {
+              label: "Page files",
+              value: number(source.javascript.page.files),
+              zero: source.javascript.page.files === 0,
+            },
+          ]),
+          source.javascript.sources.length || source.javascript.coverage.length
+            ? h.div
+                .class("lf-inspection-disclosures")
+                .children(
+                  source.javascript.sources.length
+                    ? h.details
+                        .class("lf-inspection-details")
+                        .children(
+                          h.summary
+                            .class("lf-disclosure-marker lf-inspection-summary")
+                            .children(
+                              h.span
+                                .class("lf-inspection-summary-label")
+                                .children("JavaScript sources"),
+                              h.span
+                                .class("lf-inspection-summary-meta")
+                                .children(jsSourcesMeta(source.javascript.sources)),
+                            ),
+                          h.div
+                            .class("lf-inspection-disclosure-body")
+                            .children(JsSourceList(h, source.javascript.sources)),
+                        )
+                    : null,
+                  CoverageDisclosure(h, source.javascript.coverage),
+                )
+            : null,
+        ])
+      : null,
+    source?.page_widgets.length
+      ? Section(h, "Page-owned widgets", [
+          h.ul
+            .class("lf-rows lf-inspection-rows")
+            .children(
+              source.page_widgets.map((widget) =>
+                h.li
+                  .class("lf-row-plain")
+                  .children(
+                    h.code.class("lf-row-main lf-inspection-path").children(widget.tag),
+                    h.code.class("lf-row-end lf-inspection-path").children(widget.path),
+                  ),
               ),
-            ]),
-          ),
-        ),
-      )
-    : null,
-  source?.page_widgets.length
-    ? h.section
-        .attr("aria-label", "Page-owned widgets")
-        .children(
-          h.h2.class("lf-label").children("Page-owned widgets"),
-          h.dl.children(
-            source.page_widgets.flatMap((widget) => [
-              h.dt.children(h.code.children(widget.tag)),
-              h.dd.children(h.code.children(widget.path)),
-            ]),
-          ),
-        )
-    : null,
-];
+            ),
+        ])
+      : null,
+  ];
+};
 
 // What the opening read of the page: the source, the tab and the whole report, or that
 // the source is still being read. It is drawn again only when what it reads changes,
@@ -610,33 +934,17 @@ const SourceView = (
 ) =>
   h.div.attr("aria-busy", loading ? "true" : "false").children(
     loading
-      ? [h.p.attr("role", "status").children("Reading source…")]
+      ? [
+          h.p
+            .class("lf-inspection-loading")
+            .attr("role", "status")
+            .children("Reading source…"),
+        ]
       : [
-          h.p.children(
-            "Source inventory and passive browser observations. Counts " +
-              "describe the page; they do not rate its design.",
-          ),
-          moved
-            ? h.p
-                .attr("role", "status")
-                .children(
-                  "This location changed. Close and reopen diagnostics to inspect the current page.",
-                )
-            : null,
           ...SourceSections(h, source, failure, revision !== null),
-          h.section
-            .attr("aria-label", "Browser observation")
-            .children(
-              h.h2.class("lf-label").children("This tab at opening"),
-              BrowserReading(h, view, located),
-              h.p.children(
-                "The captured view stays fixed while this dialog is open. " +
-                  "Close and reopen to inspect again.",
-              ),
-            ),
-          h.details.children(
-            h.summary.class("lf-disclosure-marker").children("Structured report"),
-            CopyableText(
+          BrowserSection(h, view, located, moved),
+          Section(h, "Diagnostics", [
+            CopyableDisclosure(
               h,
               "Structured diagnostics",
               JSON.stringify(
@@ -654,7 +962,7 @@ const SourceView = (
               ),
               ReportRef,
             ),
-          ),
+          ]),
         ],
   );
 
@@ -677,7 +985,7 @@ export const PageInspectionNoDeps = Html.component({
   init: ($) =>
     $.set({
       opening: null,
-      copied: null,
+      copyError: false,
       moved: false,
       closing: false,
     }).run(CaptureOpening.make({ intent: $.props.intent })),
@@ -707,8 +1015,8 @@ export const PageInspectionNoDeps = Html.component({
         PageInspectionEvents.RequestedShow({ target, revision, intent }),
       ),
     PressedSelectReport: ($) => $.run(SelectReport.make({})),
-    CopiedReport: ($) => $.evolve({ copied: "success" }),
-    FailedCopyingReport: ($) => $.evolve({ copied: "error" }),
+    CopiedReport: ($) => $.evolve({ copyError: false }),
+    FailedCopyingReport: ($) => $.evolve({ copyError: true }),
   },
   view: (h, model) => {
     const opening = model.opening;
@@ -737,13 +1045,17 @@ export const PageInspectionNoDeps = Html.component({
       .onMount(StandLayer({}))
       .children(
         h.div.class("lf-inspection-view").children(
-          h.div.class("lf-dialog-head").children(
+          h.div.class("lf-dialog-head lf-inspection-head").children(
             h.strong.class("lf-dialog-title").children("About this page"),
             // It copies the report the dialog draws, which stands once the source is read.
-            actionPress(h, "word", "", undefined, { key: "copy-all" }, (press) =>
-              press
-                .prop("disabled", loading)
-                .onMount(
+            actionPress(
+              h,
+              "symbol",
+              "",
+              "Copy diagnostics",
+              { key: "copy-all", action: "copy" },
+              (press) =>
+                press.prop("disabled", loading).onMount(
                   WatchCopy({
                     from: REPORT,
                     success: COPIED,
@@ -755,8 +1067,7 @@ export const PageInspectionNoDeps = Html.component({
                         : PageInspectionMessage.FailedCopyingReport(),
                     ),
                   ),
-                )
-                .children("Copy diagnostics"),
+                ),
             ),
             actionPress(
               h,
@@ -768,31 +1079,36 @@ export const PageInspectionNoDeps = Html.component({
                 press.ref(CloseRef).on("click", PageInspectionMessage.Dismissed()),
             ),
           ),
-          // The page's status line is behind this modal, so a copy's outcome stands
-          // beside its press; Leaf's copy control still owns the clipboard and announcement.
-          model.copied
-            ? h.p.children(
-                h.span.children(model.copied === "success" ? COPIED : NOT_COPIED),
-                " ",
-                model.copied === "error"
-                  ? actionPress(h, "word", "", undefined, { key: "select" }, (press) =>
-                      press
-                        .on("click", PageInspectionMessage.PressedSelectReport())
-                        .children("Select report text"),
-                    )
-                  : null,
-              )
+          // When clipboard access fails inside the modal, show a manual selection route
+          // directly below the head.
+          model.copyError
+            ? h.div
+                .key("copy-error")
+                .class(
+                  "lf-callout danger lf-inspection-callout lf-inspection-copy-error",
+                )
+                .children(
+                  h.span.children(NOT_COPIED),
+                  actionPress(h, "word", "", undefined, { key: "select" }, (press) =>
+                    press
+                      .on("click", PageInspectionMessage.PressedSelectReport())
+                      .children("Select report text"),
+                  ),
+                )
             : null,
-          h.div.class("lf-inspection-body").children(
-            h.section.attr("aria-label", "Page details").children(
-              h.h2.class("lf-label").children("Page details"),
-              opening.identity.flatMap((entry) => [
-                h.lazy(CopyableText, entry.label, entry.copies),
-                entry.title ? h.p.children(entry.title) : null,
-              ]),
+          h.div
+            .key("body")
+            .class("lf-inspection-body")
+            .children(
+              opening.identity.length
+                ? Section(
+                    h,
+                    "Page details",
+                    opening.identity.map((entry) => h.lazy(IdentityDetail, entry)),
+                  )
+                : null,
+              h.lazy(SourceView, source, failure, loading, opening, model.moved),
             ),
-            h.lazy(SourceView, source, failure, loading, opening, model.moved),
-          ),
         ),
       );
   },

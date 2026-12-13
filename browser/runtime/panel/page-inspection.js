@@ -712,7 +712,7 @@ const BrowserSection = (
       moved
         ? h.p
             .class("lf-callout lf-inspection-callout")
-            .attr("data-lf-notice", "warn")
+            .attr("data-lf-tone", "warn")
             .attr("role", "status")
             .children(
               "This location changed. Close and reopen diagnostics to inspect the current page.",
@@ -721,13 +721,13 @@ const BrowserSection = (
       view.unavailable
         ? h.p
             .class("lf-callout lf-inspection-callout")
-            .attr("data-lf-notice", "warn")
+            .attr("data-lf-tone", "warn")
             .children(view.unavailable)
         : null,
       view.readiness
         ? h.p
             .class("lf-callout lf-inspection-callout")
-            .attr("data-lf-notice", "warn")
+            .attr("data-lf-tone", "warn")
             .children(`Captured while the page was settling: ${view.readiness}.`)
         : null,
       checks
@@ -818,7 +818,7 @@ const SourceSections = (
         failure
           ? h.div
               .class("lf-callout lf-inspection-callout")
-              .attr("data-lf-notice", retries ? "danger" : undefined)
+              .attr("data-lf-tone", retries ? "danger" : undefined)
               .children(
                 h.p.attr("role", "status").children(failure),
                 retries
@@ -1101,7 +1101,7 @@ export const PageInspectionNoDeps = Html.component({
             ? h.div
                 .key("copy-error")
                 .class("lf-callout lf-inspection-callout lf-inspection-copy-error")
-                .attr("data-lf-notice", "danger")
+                .attr("data-lf-tone", "danger")
                 .children(
                   h.span.children(NOT_COPIED),
                   actionPress(h, "word", "", undefined, { key: "select" }, (press) =>

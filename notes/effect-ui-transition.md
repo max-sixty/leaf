@@ -376,9 +376,12 @@ maintainer, 12 Dec).
    A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
    Leaf merely restores. Retires `held-news.ts`'s release race, the focus holds around every
-   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and
-   `dom/focus.ts`'s reader sets and suppression counters; an imperative owner's own
-   `holdFocus` goes with the item that moves the owner.
+   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
+   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
+   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
+   empty as items 8 to 11 and 13 move their readers into components, its suppression
+   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
+   with the last owner's `holdFocus`.
    A completion compares an input count the root's input Layer keeps ("Kept outside
    Effect UI"), in place of the closure `retainUserIntent` returns
    (`dom/user-intent.ts:55`), and showing the news a seat or reader holds back is state it

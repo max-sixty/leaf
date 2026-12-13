@@ -5994,7 +5994,9 @@ new file mode 120000
         page.keyboard.press("Escape")
         assert (
             page.locator("lf-diff").evaluate(
-                "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+                  resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                    .element.textContent.trim())""",
                 [path, "source", side, 1],
             )
             == text

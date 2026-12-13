@@ -3795,7 +3795,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
             cleanups.push(
               declare(node, {
                 lfCopy: () => nextLabel,
-                lfDataDatum: () => (nextLabel === "first" ? node : null),
+                lfParts: { read: () => [], find: () => null, label: () => nextLabel },
               }),
             );
           }),
@@ -3826,7 +3826,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     assert.equal(el.lfCopy?.(), "first");
-    assert.ok(el.lfDataDatum?.("key"));
+    assert.equal(el.lfParts?.label("part"), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
     label.set("second");
@@ -3836,13 +3836,13 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     const layoutsBefore = layouts;
     cleanups[0]();
     assert.equal(el.lfCopy?.(), "second");
-    assert.equal(el.lfDataDatum?.("key"), null);
+    assert.equal(el.lfParts?.label("part"), "second");
     assert.equal(layouts, layoutsBefore);
 
     // Running the owning cleanup withdraws both keys and fires lf-layout.
     cleanups[1]();
     assert.equal(el.lfCopy, undefined);
-    assert.equal(el.lfDataDatum, undefined);
+    assert.equal(el.lfParts, undefined);
     assert.equal(layouts, layoutsBefore + 1);
   } finally {
     mountedTree.host.removeEventListener("lf-layout", onLayout);

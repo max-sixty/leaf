@@ -12,7 +12,8 @@ import {
 } from "../lib/shadow-tree.js";
 
 /** What the authored rendering boundary says of an element it drew: the `Source`
- *  element it was drawn from, and whether it is a widget's `<tag>`
+ *  element it was drawn from, and for a widget's `<tag>`, the data the widget draws from
+ *  and what its module says that data holds for a key it hasn't drawn
  *  (readings/authored-tree.js, `withSource`). */
 export type DrawnOccurrence = NonNullable<Element["lfDrawn"]>;
 
@@ -28,7 +29,15 @@ export const drawnFrom = (node: Node) =>
   (node as Partial<Element>).lfDrawn?.source ?? null;
 
 /** Whether `element` is a widget's `<tag>`, as its seat draws it. */
-export const isWidgetHost = (element: Element) => element.lfDrawn?.widget === true;
+export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+
+/** What the data of the widget `element` is the `<tag>` of holds for `key`, which it
+ *  hasn't drawn (state/widget-output.js, `StandIn`): the keys of the places that stand
+ *  in for it, nearest first, or `"gone"`; undefined where its module says nothing. */
+export const standInsFor = (element: Element, key: string) => {
+  const widget = element.lfDrawn?.widget;
+  return widget?.standIn?.(key, widget.data);
+};
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a

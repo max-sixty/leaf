@@ -126,7 +126,6 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   datumMarks,
-  declare,
   defineWidget,
   drawSource,
   Busy,
@@ -655,6 +654,44 @@ const datumLabel = (key        ) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   return coordinate.file ? fileLabel(coordinate) : lineLabel(coordinate);
+};
+
+// What the data a diff draws from holds for a key it hasn't drawn (`standIn`, an option
+// of `defineWidget`). A line the data holds stands on the row drawn for it under its
+// own key where the key names it another way, as an old-side line names a context row,
+// and else on its file's head, as a folded file shows its head alone; a line hidden
+// between hunks stands on the head too. A file's own key, a file the data can't parse
+// and a key two files could own stand on the widget. A key no file of the data holds,
+// as a line a revision removed, is gone. Whether the row or the head is drawn is the
+// page's to say. The data is parsed as the view's is (`recordsOf`).
+const standIn = (key        , data             ) => {
+  const records = recordsOf(data);
+  if (!records || !("files" in records)) return [];
+  const coordinate = readDiffCoordinate(key);
+  if (!coordinate) return "gone";
+  const files = records.files.map((source) => ({
+    path: source.path,
+    record: "file" in source ? source.file.record : { path: source.path },
+    parsed: "file" in source ? source.file : null,
+  }));
+  const entry = findDiffFile(files, coordinate);
+  if (!entry)
+    return files.some(
+      ({ record }) =>
+        record.path === coordinate.path ||
+        ("previousPath" in record && record.previousPath === coordinate.path),
+    )
+      ? []
+      : "gone";
+  const head = fileKey(entry.path);
+  if (coordinate.file) return [];
+  if (!entry.parsed) return [head];
+  const line = findDiffLine(sourceLines(entry.parsed), coordinate);
+  if (line) {
+    const own = diffDatumKey(line);
+    return own === key ? [head] : [own, head];
+  }
+  return expansionForLine(entry.parsed, coordinate) ? [head] : "gone";
 };
 
 function operationWord(record             ) {
@@ -1918,20 +1955,9 @@ function stepSubscriptions(
   ];
 }
 
-const ParsedFileRef = Schema.NullOr(
-  strictRef((value)                      => isObject(value)),
-);
-
 /** Each file the element's declarations read, as the view drew it. */
 const ConnectFile = Schema.Struct({
   path: Schema.String,
-  // What a datum key names the file by (`findDiffFile`).
-  record: Schema.Struct({
-    path: Schema.String,
-    previousPath: Schema.optional(Schema.String),
-    operation: Schema.optional(Schema.String),
-  }),
-  parsed: ParsedFileRef,
   filtered: Schema.Boolean,
   loaded: Schema.Boolean,
   open: Schema.Boolean,
@@ -1939,9 +1965,10 @@ const ConnectFile = Schema.Struct({
 });
 
 
-// What Leaf reads off the element for as long as it stands: what stands for a datum not
-// drawn, each file's fold and find-in-page reveal heard, and `lf-layout` as the shown
-// files or the folds change. What a datum is called is the module's (`datumLabel`).
+// What Leaf reads off the element for as long as it stands: each file's fold and
+// find-in-page reveal heard, and `lf-layout` as the shown files or the folds change.
+// What a datum is called and what stands for one not drawn are the module's
+// (`datumLabel`, `standIn`).
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
@@ -1955,44 +1982,6 @@ const Connect = Mount.makeStream(
         const send = (message             ) => Queue.offerUnsafe(queue, message);
         const host = body.closest("lf-diff") ;
         let current = args;
-        const fileOf = (key        ) => {
-          const coordinate = readDiffCoordinate(key);
-          const entry = findDiffFile(current.files, coordinate);
-          return coordinate && entry ? { coordinate, entry } : null;
-        };
-        const fileNode = (path        ) => fileIn(body, path);
-        const lineNode = (path        , coordinate                ) => {
-          const rows = [
-            ...(fileNode(path)?.querySelectorAll             (
-              "[data-lf-hunk-row] > [data-lf-datum]",
-            ) ?? []),
-          ];
-          const line = findDiffLine(
-            rows.map((node) => {
-              const {
-                side = "",
-                oldLine,
-                newLine,
-              } = readDiffCoordinate(node.dataset.lfDatum ?? "") ?? {};
-              return { node, side, oldLine, newLine };
-            }),
-            coordinate,
-          );
-          return line?.node ?? null;
-        };
-        const dataDatum = (key        , { outdated = false } = {}) => {
-          const found = fileOf(key);
-          if (!found) return null;
-          const { coordinate, entry } = found;
-          const node = fileNode(entry.path);
-          if (coordinate.file) return node && headerOf(node);
-          if (outdated || !entry.loaded || entry.filtered) return node;
-          const line = lineNode(entry.path, coordinate);
-          if (line) return line;
-          return expansionForLine(entry.parsed, coordinate) ? node : null;
-        };
-
-        const undeclare = declare(body, { lfDataDatum: dataDatum });
 
         const toggled = (event       ) => {
           const fold = event.target;
@@ -2014,7 +2003,6 @@ const Connect = Mount.makeStream(
         body.addEventListener("beforematch", matched);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            undeclare();
             body.removeEventListener("toggle", toggled, true);
             body.removeEventListener("beforematch", matched);
           }),
@@ -3103,8 +3091,6 @@ function view(h   , props           , model           ) {
       Connect({
         files: derived.entries.map((entry) => ({
           path: entry.path,
-          record: entry.record,
-          parsed: "file" in entry.source ? entry.source.file : null,
           filtered: entry.filtered,
           loaded: entry.rendering !== null,
           open: entry.open,
@@ -3730,4 +3716,5 @@ const DiffHost = Html.component({
 export default defineWidget("lf-diff", DiffHost, {
   kept: ["filter", "folds", "expanded"],
   datumLabel,
+  standIn,
 });

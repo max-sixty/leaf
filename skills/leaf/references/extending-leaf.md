@@ -141,13 +141,13 @@ const Demo = Html.component({
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
-`defineWidget`'s options say what the widget's authored Source or data settles, which
-Leaf reads wherever it names the widget, drawn or not, and follows as a revision changes
-the Source: `kept` (the Model fields the tab keeps), `answerWords` and `answered` (what
-a gesture answers), `word` (the word for its kind, from its Source, as a suggestion is
-a rewrite), `says` (the words that name it where its author gave it none, as a
-suggestion says the change it suggests) and `datumLabel` (what it calls the item of
-its data a key names, as a diff names a line it hasn't drawn).
+`defineWidget`'s options say what the widget's Source or data settles, which Leaf
+reads wherever it names the widget, drawn or not: `kept` (the Model fields the tab
+keeps), `answerWords` and `answered` (what a gesture answers), `word` (its kind's word,
+as a suggestion is a rewrite), `says` (the words that name it where its author gave it
+none), `datumLabel` (what it calls the item a key names, as a diff names a line it
+hasn't drawn) and `standIn(key, data)` (for a key it hasn't drawn, the keys of drawn
+places that stand in, nearest first, or `"gone"` once its data no longer holds it).
 
 ### Connection and Effect lifetimes
 

@@ -126,17 +126,19 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** The authored `SourceElement` this element was drawn from, and whether it is a
-   *  widget's `<tag>`: every element `drawSource` draws (`readings/authored-tree.js`,
-   *  `withSource`). The runtime reads it through `drawnFrom` and `isWidgetHost`, and a
+  /** The authored `SourceElement` this element was drawn from, and for a widget's
+   *  `<tag>`, the data its seat hands the widget and its module's `standIn` option:
+   *  every element `drawSource` draws (`readings/authored-tree.js`, `withSource`). The
+   *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
    *  package through `drawnFrom` (`base/ui-marks.js`). */
   lfDrawn?: Readonly<{
     source: import("../runtime/state/page-source.js").SourceElement;
-    widget: boolean;
+    widget?: Readonly<{
+      data: Readonly<Record<string, unknown>>;
+      standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
+    }>;
   }>;
   cloneNode(deep?: boolean): Element;
-  /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
-  lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands

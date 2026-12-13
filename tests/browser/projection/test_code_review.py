@@ -489,6 +489,53 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
     visit_missing()
 
 
+def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
+    browser, serve
+):
+    """A line of a folded file stands on its file's head, one a revision removes reads
+    as outdated, and a key the data holds but shows nothing for stands on the diff."""
+    url = serve(
+        leaf_page(
+            "undrawn lines",
+            '<h1 id="title">Patch</h1>'
+            '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    patch = (
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        "@@ -5,4 +8,4 @@\n shifted()\n-removed()\n+added()\n next()\n last()\n"
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    page = open_page(browser, url)
+    head = '["app.py","file"]'
+    expect(page.locator(f"#patch [data-lf-datum='{head}']")).to_be_visible()
+
+    def placed(key):
+        return page.locator("#patch").evaluate(
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) => {
+              const at = resolveAnchor({ section: diff.id, datum: key });
+              return at && { status: at.status, on: at.element === diff
+                ? "diff" : at.element.dataset.lfDatum };
+            })""",
+            key,
+        )
+
+    line = '["app.py","new",9]'
+    expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
+    assert placed(line) == {"status": "fallback", "on": head}
+    # A line of a file the data doesn't hold is gone from it.
+    assert placed('["other.py","new",1]') == {"status": "outdated", "on": "diff"}
+    # A revision whose patch no longer holds the line leaves a comment on it outdated.
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "patch-data",
+        patch.replace("@@ -5,4 +8,4 @@", "@@ -50,4 +50,4 @@"),
+    )
+    told(page)
+    assert placed(line) == {"status": "outdated", "on": "diff"}
+
+
 def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser, serve):
     """An analyzer's old-source fallback must never retarget a durable new address."""
     url = serve(
@@ -520,9 +567,14 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     page = open_page(browser, url)
     diff = page.locator("#patch")
 
+    # The datum a comment on `key` stands on, as Leaf resolves it: the row drawn for it,
+    # or the one the diff's data says stands in for it, or none where the data holds no
+    # such line (lf-diff.js, `standIn`).
     def resolved(key):
         return diff.evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key))?.dataset.lfDatum ?? null",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                ?.element?.dataset.lfDatum ?? null)""",
             key,
         )
 
@@ -741,7 +793,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     # Source navigation never replaces the projection's destination identity.
     assert (
         page.locator("#patch").evaluate(
-            'diff => diff.lfDataDatum(\'["b.py","old",2]\').textContent.trim()'
+            """diff => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: '["b.py","old",2]' })
+                .element.textContent.trim())"""
         )
         == "removed_a()"
     )
@@ -789,12 +843,16 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         "a.py:2 is not present in the exact patch"
     )
     assert page.locator("#patch").evaluate(
-        "(diff, key) => diff.lfDataDatum(JSON.stringify(key)) === null",
+        """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+            .element === diff)""",
         ["a.py", "source", "old", 2],
     )
     assert (
         page.locator("#patch").evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                .element.textContent.trim())""",
             ["c.py", "old", 2],
         )
         == "removed_b()"
@@ -826,12 +884,16 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
             "a.py:2 is not present in the exact patch"
         )
         assert page.locator("#patch").evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key)) === null",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+            .element === diff)""",
             ["a.py", "source", "old", 2],
         )
         assert (
             page.locator("#patch").evaluate(
-                "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                .element.textContent.trim())""",
                 ["b.py", "old", 2],
             )
             == "removed_a()"

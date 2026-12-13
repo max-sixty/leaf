@@ -34,7 +34,7 @@ import {
   upFrom,
   viewHolder,
 } from "../lib/shadow-tree.js";
-import { ADDRESS, inUi, inChrome } from "../base/ui-marks.js";
+import { ADDRESS, inUi, inChrome, standInsFor } from "../base/ui-marks.js";
 import {
   registeredVisualPart,
   registeredVisualPartLabel,
@@ -184,24 +184,37 @@ function currentDatums(
     : drawn.filter((datum) => datum.getAttribute("data-lf-source") === dataSource);
 }
 
+// Where the data of the widget `source` says a key it hasn't drawn stands
+// (base/ui-marks.js, `standInsFor`): the first place it names that the widget has
+// drawn, as a diff's file head for a line of a folded file; `"gone"` where the data no
+// longer holds the key; `"held"` where it holds it but no place it names is drawn; and
+// undefined where its module says nothing.
+function standingIn(
+  source: Element | null,
+  key: string,
+): Element | "gone" | "held" | undefined {
+  const keys = source ? standInsFor(source, key) : undefined;
+  if (keys === undefined || keys === "gone") return keys;
+  for (const stand of keys) {
+    const [drawn] = currentDatums(source, stand);
+    if (drawn) return drawn;
+  }
+  return "held";
+}
+
 // What stands for a datum a widget hasn't drawn as the anchor names it
 // (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
-// anchor's key, where the anchor names an identity no row now bears, or else the item
-// it offers for the key; null otherwise. An offered item that isn't a datum itself is
-// judged by the first datum it holds, as a diff offers a closed file for a line in it
-// and the file's head names the revision it shows. Another item the widget drew says
+// anchor's key, where the anchor names an identity no row now bears, or else the place
+// its data says stands in for the key (`standingIn`), as a diff's file head names the
+// revision its folded file shows; null otherwise. Another item the widget drew says
 // nothing of the datum's own revision.
 function undrawnBasis(source: Element | null, anchor: Anchor) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
     ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
     : [];
-  const item = keyed ?? source?.lfDataDatum?.(anchor.datum);
-  const offered =
-    item instanceof Element && !item.matches(DATUM) ? item.querySelector(DATUM) : item;
+  const offered = keyed ?? standingIn(source, anchor.datum);
   return offered instanceof Element &&
-    offered.matches(DATUM) &&
-    dataOwner(offered) === source &&
     offered.getAttribute("data-lf-source") === anchor.source
     ? offered
     : null;
@@ -1172,8 +1185,8 @@ export function resolveAnchor(
     // name a location within one value (such as a diff line), so those are held to the
     // value the user saw, where the anchor names it (records/projection/data.js).
     const anchoredToData = typeof anchor.source === "string";
-    // A datum the widget hasn't drawn is judged by the item it offers for the key
-    // (`undrawnBasis`), and by nothing where it offers none.
+    // A datum the widget hasn't drawn is judged by the place its data says stands in
+    // for the key (`undrawnBasis`), and by nothing where none is drawn.
     const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
     const basisMatches =
       !anchoredToData ||
@@ -1184,13 +1197,8 @@ export function resolveAnchor(
         : anchor.value === undefined ||
           basis.getAttribute("data-lf-value") === anchor.value);
     if (!basisMatches) {
-      const contextual = source?.lfDataDatum?.(anchor.datum, {
-        outdated: true,
-      });
-      const fallback =
-        contextual instanceof Element && under(contextual, source)
-          ? contextual
-          : source;
+      const contextual = standingIn(source, anchor.datum);
+      const fallback = contextual instanceof Element ? contextual : source;
       if (!(fallback instanceof Element)) return null;
       return {
         ...resolvedElement({ element: fallback }),
@@ -1209,16 +1217,26 @@ export function resolveAnchor(
     // finding it costs what the datum holds rather than what the page does.
     if (datums.length > 1) return null;
     const [datum] = datums;
-    // A widget that offers nothing for a datum it hasn't drawn shows nothing of it, as a
-    // closed tab's document does until it draws after presentation (lf-text-document.js,
-    // `drawLater`), so an anchor on it stands on what the widget gives in its place, or
-    // on the widget, not on earlier data.
+    // A datum the widget hasn't drawn stands where its data says (`standingIn`): on the
+    // place drawn in its stead, on the widget where its data holds the key but shows
+    // nothing of it, and on the widget as outdated where its data no longer holds it, as
+    // a revision that removes a line leaves it. Where the module says nothing, a datum
+    // from a source stands on the widget, not on earlier data, as a closed tab's
+    // document does until it draws after presentation (lf-text-document.js,
+    // `drawLater`).
     if (!datum) {
-      const offered = source?.lfDataDatum?.(anchor.datum);
+      const stand = standingIn(source, anchor.datum);
+      if (stand === "gone" && source)
+        return {
+          ...resolvedElement({ element: source }),
+          datumElement: null,
+          exact: false,
+          status: "outdated",
+        };
       const virtual =
-        offered instanceof Element && under(offered, source)
-          ? offered
-          : anchoredToData && basis === null
+        stand instanceof Element
+          ? stand
+          : stand === "held" || (anchoredToData && basis === null)
             ? source
             : null;
       if (!virtual) return null;
@@ -1242,8 +1260,8 @@ export function resolveAnchor(
     // widget; once that datum is gone, the passage is too.
     const start = anchor.from ? runStart(source, anchor.from, datum) : datum;
     if (!start) {
-      const virtual = anchor.from ? source?.lfDataDatum?.(anchor.from) : null;
-      if (!(virtual instanceof Element) || !under(virtual, source)) return null;
+      const held = anchor.from ? standingIn(source, anchor.from) : undefined;
+      if (!(held instanceof Element || held === "held")) return null;
       return {
         ...resolvedElement({ element: datum }),
         datumElement: null,

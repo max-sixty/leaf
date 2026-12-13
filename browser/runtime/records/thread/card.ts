@@ -360,10 +360,13 @@ function floatingNewsMoves(
 
 // Whether `change` would move what the reader sees of the card `node`, its reply box
 // `reply` (held-news.ts, the header): nothing while it stands folded in a closed
-// disclosure, and for a reader in it only its settling, which moves it between a seat's
-// open threads and its Resolved disclosure. A reply pinned to its scrollport takes
-// growth at the thread's end. The panel's view makes room for the answer to the user's
-// last turn itself, so that answer moves nothing there.
+// disclosure, and, in a seat, for a reader in it only its settling, which moves it
+// between the seat's open threads and its Resolved disclosure, since the page's flow
+// holds the control a reader in it is on (readings/user-place.js); a card in a box of
+// its own, as a reader's or the panel's view, holds what would move for a reader in it
+// too. A reply pinned to its scrollport takes growth at the thread's end. The panel's
+// view makes room for the answer to the user's last turn itself, so that answer moves
+// nothing there.
 function newsMoves(
   node: Element,
   reply: Element,
@@ -372,7 +375,8 @@ function newsMoves(
 ) {
   if (folded) return false;
   if (surface === PANEL && change.answers) return false;
-  if (!change.news.settled && currentLocationIn(readAtom, node)) return false;
+  if (surface === SEAT && !change.news.settled && currentLocationIn(readAtom, node))
+    return false;
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
   const pinned = pinnedReply(reply);

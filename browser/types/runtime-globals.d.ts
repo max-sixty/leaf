@@ -190,12 +190,6 @@ interface WindowEventMap {
         element: Element | null;
       }
   >;
-  /** Where a step of a widget's own walk landed, which Leaf's panel says, or null
-   * where the user has left that stop (`lib/widget-events.js`, `WALK`;
-   * `records/walk-position.js`). */
-  "lf-walk": CustomEvent<
-    import("../runtime/records/walk-position.js").SaidPlace | null
-  >;
   /** A widget's words for something the user did that has not taken, which Leaf keeps
    * in its Errors list (`transport/errors.js`). */
   "lf-error": CustomEvent<string>;

@@ -19,30 +19,30 @@
    the walk stands where it landed after its step's moment, as On Me's ring and the
    place before an open thread's Reply show.
 
-   A package widget's walk says each step's place with an `lf-walk` event (`WALK`,
-   lib/widget-events.js) on the stop the step landed on, so a widget calls nothing of
-   Leaf's. The event carries a place and no
-   reader, so Leaf can't tell when a list that changed has made the place wrong. The
-   place therefore stands for its step's moment alone (transport/notifications.js, `answerStep`),
-   which is as long as the page's field says any step. So a widget's place before an
-   open thread's Reply goes with the moment, where a walk of Leaf's own stands. Within
-   the moment, the place ends as soon as the user is no longer at it:
+   A package widget's walk says each step's place by applying the walk-stop part
+   (`WalkStop`) to the stop the step landed on, with the place as its args, so a widget
+   calls nothing of Leaf's. The widget keeps the place current as its list changes,
+   but the place still stands for its step's moment alone (transport/notifications.js,
+   `answerStep`), which is as long as the page's field says any step. So a widget's
+   place before an open thread's Reply goes with the moment, where a walk of Leaf's own
+   stands. Within the moment, the place ends as soon as the user is no longer at it:
 
    - when the user steps again;
-   - when its stop leaves the page, as when a redraw replaces it;
+   - when its stop leaves the page, as when a redraw replaces it, which closes the
+     part's scope;
    - when focus leaves the stop, once the stop or something inside it has held focus,
      as a tab holds it, and a diff's hunk;
-   - when the widget says the user has left the stop without stepping, with an
-     `lf-walk` on the same stop that carries no place. A chart's points take no focus,
-     so only the chart knows that its pointer has taken the reader to another point.
+   - when the widget says the user has left the stop without stepping, by no longer
+     applying the part. A chart's points take no focus, so only the chart knows that
+     its pointer has taken the reader to another point.
 
    Each of these ends the place sooner, and none keeps it past the moment. Rejected:
-   the place standing while focus stays on the stop. Leaf can't tell when the list has
-   changed under a place, and a chart keeps focus while its reading moves, so such a
-   place could stand wrong for as long as the user stayed. The moment bounds it. */
+   the place standing while focus stays on the stop. A chart keeps focus while its
+   reading moves, so such a place could stand wrong for as long as the user stayed.
+   The moment bounds it. */
+import { Atom, Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
-import { watchOwner } from "../dom/arrivals.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { clampedRow } from "../dom/keyboard/bindings.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
@@ -61,15 +61,8 @@ import {
   focused,
   onCurrentLocation,
 } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom,               } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { WALK } from "../lib/widget-events.js";
-
-
-
-
-
-
 
 
 
@@ -94,6 +87,8 @@ import { WALK } from "../lib/widget-events.js";
 
 
 let walking                 = null;
+// The key of a walk a widget said, by applying `WalkStop`.
+const SAID = "said";
 
 // "Thread 2 of 5"; for a walk over several kinds, which names its list in the
 // qualifier, "2 of 5 waiting on me".
@@ -148,17 +143,9 @@ export function walkPosition() {
   };
 }
 
-// The place a widget's latest step said (the `WALK` listener), while it stands: the
-// stop it was said on, whether the user's focus has been on that stop or inside it
-// since, and what stops the watch on the stop.
-let said                                                                              =
-  null;
-function endSaid() {
-  const ended = said;
-  if (!ended) return;
-  said = null;
-  ended.unwatch();
-  if (walking !== ended.walk) return;
+// Have the panel stop saying `walk`, where it still does.
+function endWalk(walk         ) {
+  if (walking !== walk) return;
   walking = null;
   repaint();
 }
@@ -174,7 +161,7 @@ function endSaid() {
 // says its place even where the landing brings the rest into view, and by each end's
 // own box, since whether the user sees it doesn't hang on the room its ring would take.
 function stepTo(walk         , ends                             ) {
-  endSaid();
+  if (walking?.key === SAID) endWalk(walking);
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
   walking = walk;
@@ -225,55 +212,121 @@ export function beginWalk(
   return walkPositionLabel(noun, position.position, position.total, position.qualifier);
 }
 
-// A widget's step says where it landed, on the stop it landed on. The place has no
-// reader to retire it, so what ends it is the header's list. A widget that says the user
-// has left some other stop ends nothing, since the place it speaks of has already gone.
-addEventListener(WALK, (event) => {
-  const [stop] = event.composedPath();
-  if (!(stop instanceof Element)) return;
-  if (!event.detail) {
-    if (said?.stop === stop) endSaid();
-    return;
-  }
-  const { noun, position, total, list } = event.detail;
-  const place = { target: stop, position, total, qualifier: "" };
-  const walk = {
-    key: "said",
-    noun,
-    read: () => place,
-    about: null,
-    press: null,
-    stance: null,
-    target: stop,
-  };
-  stepTo(walk, list);
-  if (walking === walk) {
-    const stopWatch = watchOwner(stop, { disconnect: endSaid });
-    const stopStep = documentRuntime.registry.subscribe(answeringStepAtom, (active) => {
-      if (!active) endSaid();
-    });
-    said = {
-      walk,
-      stop,
-      held: currentLocationIn(readAtom, stop),
-      unwatch: () => {
-        stopWatch();
-        stopStep();
-      },
+/** A place a widget's walk stands at (`WalkStop`): what one stop is (`noun`), "Point",
+ *  its place among `total`, the step that landed there (`step`, a count the widget moves
+ *  at each step, so a step that lands where the last did is a step of its own), and,
+ *  for a list on screen, the ids of its first and last stops (`list`), which a step
+ *  within a list standing whole in view is declined by (`stepTo`). */
+
+const WalkPlace = Schema.Struct({
+  noun: Schema.String,
+  position: Schema.Number,
+  total: Schema.Number,
+  step: Schema.Number,
+  list: Schema.optional(Schema.Tuple([Schema.String, Schema.String])),
+});
+
+// The place a widget's walk stands at, from its step until it ends (the header's list),
+// whether or not the panel says it. A reading of what a widget names on its focused
+// element follows it, as the comment target follows a chart's keys
+// (annotations/composing/current-target.ts).
+const standingPlace = Atom.make                  (null).pipe(Atom.keepAlive);
+/** The place a widget's walk stands at now, or null where none does. */
+export const widgetPlace = (get          ) => get(standingPlace);
+
+// The stops `list` names, found in the tree the stop stands in.
+const endsOf = (stop         , list                   ) => {
+  const tree = stop.getRootNode();
+  if (!list || !(tree instanceof Document || tree instanceof ShadowRoot)) return null;
+  return list.map((id) => tree.getElementById(id));
+};
+
+/** The walk-stop part: a widget applies it to the stop its walk's step landed on, with
+ *  the place as its args, for as long as the reader stands there (the header), and
+ *  moves `step` at each step. A view applies it with `onMount`, and a Mount that hosts
+ *  a tree another library draws runs it on a node there with `Mount.run`. It needs no
+ *  service, so it starts as the stop is drawn (`beforeCommit`), before a Command the
+ *  same update issued lands on the stop and scrolls: whether the list stands whole in
+ *  view is measured before that landing. */
+export const WalkStop = Mount.make(
+  "leaf/WalkStop",
+  { args: WalkPlace.fields, beforeCommit: true },
+  (node         , _initial, changes) => {
+    const { registry } = documentRuntime;
+    // The step the args last named, and the place it said, while it stands, with the
+    // walk the panel says it by and whether the user's focus has been on the stop or
+    // inside it since. Args that move the place without a new step, as a list that
+    // changed under it, follow a place that stands and say nothing once it has ended.
+    let stepped                = null;
+    let said                                                            = null;
+    const end = () => {
+      const ended = said;
+      if (!ended) return;
+      said = null;
+      if (registry.get(standingPlace) === ended.place)
+        registry.set(standingPlace, null);
+      endWalk(ended.walk);
     };
-  }
-});
-// Focus leaving a stop that has held it is the user leaving the place said there. A
-// widget may say its place before it moves focus to the stop, so the stop counts as
-// holding focus from whenever focus reaches it. A stop that never holds focus, as a
-// chart's drawing never does, is its widget's to end. A drop is a change taking the
-// focused node away, not the user leaving it, so it ends nothing here. A stop the
-// change removed ends its place through the watch on the stop.
-onCurrentLocation((node, cause) => {
-  if (!said || cause === "drop") return;
-  if (renderedUnder(node, said.stop)) said.held = true;
-  else if (said.held) endSaid();
-});
+    const reading = () =>
+      said && {
+        target: node,
+        position: said.place.position,
+        total: said.place.total,
+        qualifier: "",
+      };
+    const stand = (place           ) => {
+      if (place.step === stepped) {
+        if (!said) return;
+        said.place = place;
+        registry.set(standingPlace, place);
+        if (walking === said.walk) repaint();
+        return;
+      }
+      stepped = place.step;
+      end();
+      const walk          = {
+        key: SAID,
+        noun: place.noun,
+        read: reading,
+        about: null,
+        press: null,
+        stance: null,
+        target: node,
+      };
+      said = { place, walk, held: currentLocationIn(readAtom, node) };
+      registry.set(standingPlace, place);
+      stepTo(walk, endsOf(node, place.list));
+    };
+    // Focus leaving a stop that has held it is the user leaving the place said there.
+    // A widget may apply the part before it moves focus to the stop, so the stop counts
+    // as holding focus from whenever focus reaches it. A stop that never holds focus, as
+    // a chart's drawing never does, is its widget's to end. A drop is a change taking
+    // the focused node away, not the user leaving it, so it ends nothing here.
+    const left = (at                , cause        ) => {
+      if (!said || cause === "drop") return;
+      if (at && renderedUnder(at, node)) said.held = true;
+      else if (said.held) end();
+    };
+    return Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const unfocus = onCurrentLocation(left);
+        const unmoment = registry.subscribe(answeringStepAtom, (active) => {
+          if (!active) end();
+        });
+        return () => {
+          unfocus();
+          unmoment();
+        };
+      }),
+      () => Stream.runForEach(changes, (place) => Effect.sync(() => stand(place))),
+      (unwatch) =>
+        Effect.sync(() => {
+          unwatch();
+          end();
+        }),
+    ).pipe(Effect.as(Component.noop));
+  },
+);
 
 // What a surface of the panel says of a walk's step, which the walk's owner declared
 // (`beginWalk`): its place alone where the surface's own words say the fact the list

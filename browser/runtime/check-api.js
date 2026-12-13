@@ -132,7 +132,7 @@ export {
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
 export { walkOrigin, heldObligation, placeOf } from "./records/current-target.js";
-export { beginWalk, walkPosition } from "./records/walk-position.js";
+export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";

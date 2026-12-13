@@ -1,25 +1,59 @@
-/* How long the place a widget's step says stands (runtime/records/walk-position.js): for the
-   step's moment, no longer than the stop it was said on stays in the page, no longer
-   than focus stays on a stop that held it, and no longer than the widget says the user
-   stays on that stop. A step that says none ends it too, which takes a laid-out page to
-   show (tests/browser/test_render_floating_panel.py). */
+/* How long the place a widget's walk stop says stands (runtime/records/walk-position.js,
+   `WalkStop`): for the step's moment, no longer than the part stands on its stop and no
+   longer than focus stays on a stop that held it, and a step onto the place the last one
+   said is a step of its own. A step whose list stands whole in view says none, which
+   takes a laid-out page to show (tests/browser/test_render_floating_panel.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers";
 
 import "./boot.mjs";
+import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { NOTICE_MS } from "/runtime/transport/notifications.js";
-import { walkPosition } from "/runtime/records/walk-position.js";
+import { walkPosition, WalkStop, widgetPlace } from "/runtime/records/walk-position.js";
 
-/** @param {Element} stop @param {number} position */
-const say = (stop, position) =>
-  stop.dispatchEvent(
-    new CustomEvent("lf-walk", {
-      bubbles: true,
-      composed: true,
-      detail: { noun: "Hunk", position, total: 7 },
-    }),
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+/** @param {number} position @param {number} [step] */
+const hunk = (position, step = position) => ({
+  noun: "Hunk",
+  position,
+  total: 7,
+  step,
+});
+const said = () => walkPosition()?.text ?? null;
+
+/** Stands the walk stop on `stop` at `place`, as a widget's view applies it, and returns
+ *  what moves it on and what takes it away.
+ *  @param {import("node:test").TestContext} t @param {Element} stop
+ *  @param {ReturnType<typeof hunk>} place */
+async function stand(t, stop, place) {
+  const places = Effect.runSync(Queue.unbounded());
+  const fiber = Effect.runFork(
+    Effect.scoped(
+      Mount.run(WalkStop, {
+        node: stop,
+        args: place,
+        changes: Stream.fromQueue(places),
+        send: () => Effect.void,
+      }),
+    ),
   );
+  const away = async () => {
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    await settled();
+  };
+  t.after(away);
+  await settled();
+  return {
+    /** @param {ReturnType<typeof hunk>} next */
+    to: async (next) => {
+      Queue.offerUnsafe(places, next);
+      await settled();
+    },
+    away,
+  };
+}
 // A stop in the page, on a clock the test runs, so no step's moment outlives its test.
 /** @param {import("node:test").TestContext} t */
 function row(t) {
@@ -28,46 +62,71 @@ function row(t) {
   t.after(() => stop.remove());
   return stop;
 }
+/** @param {import("node:test").TestContext} t @param {number} ms */
+async function wait(t, ms) {
+  t.mock.timers.tick(ms);
+  await settled();
+}
 
-test("a place a widget's step says stands for the step's moment", (t) => {
+test("a place a widget's walk stop says stands for the step's moment", async (t) => {
   const stop = row(t);
-  say(stop, 3);
-  assert.deepEqual(
-    [walkPosition()?.text, walkPosition()?.target],
-    ["Hunk 3 of 7", stop],
-  );
+  const walk = await stand(t, stop, hunk(3));
+  assert.deepEqual([said(), walkPosition()?.target], ["Hunk 3 of 7", stop]);
   // A later step's moment runs from that step.
-  t.mock.timers.tick(NOTICE_MS - 1);
-  say(stop, 4);
-  t.mock.timers.tick(NOTICE_MS - 1);
-  assert.equal(walkPosition()?.text, "Hunk 4 of 7");
-  t.mock.timers.tick(1);
-  assert.equal(walkPosition(), null);
+  await wait(t, NOTICE_MS - 1);
+  await walk.to(hunk(4));
+  await wait(t, NOTICE_MS - 1);
+  assert.equal(said(), "Hunk 4 of 7");
+  await wait(t, 1);
+  assert.equal(said(), null);
+  assert.equal(widgetPlace(readAtom), null);
 });
 
-test("a place goes as the stop it was said on leaves the page", async (t) => {
+test("a step onto the place the last one said is a step of its own", async (t) => {
   const stop = row(t);
-  say(stop, 3);
-  assert.equal(walkPosition()?.text, "Hunk 3 of 7");
-  stop.remove();
-  // The page hears a departure with its next batch of mutations.
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(walkPosition(), null);
+  const walk = await stand(t, stop, hunk(3, 1));
+  await wait(t, NOTICE_MS - 1);
+  await walk.to(hunk(3, 2));
+  await wait(t, NOTICE_MS - 1);
+  assert.equal(said(), "Hunk 3 of 7");
+  await wait(t, 1);
+  assert.equal(said(), null);
 });
 
-test("a place goes as the widget says the user has left its stop", (t) => {
+test("a place the widget keeps current follows its list within the moment", async (t) => {
   const stop = row(t);
-  const other = document.body.appendChild(document.createElement("div"));
-  t.after(() => other.remove());
-  /** @param {Element} left */
-  const leave = (left) =>
-    left.dispatchEvent(new CustomEvent("lf-walk", { bubbles: true, composed: true }));
-  say(stop, 3);
-  // Said on another stop, it is about a place that has already gone.
-  leave(other);
-  assert.equal(walkPosition()?.text, "Hunk 3 of 7");
-  leave(stop);
-  assert.equal(walkPosition(), null);
+  const walk = await stand(t, stop, hunk(3, 1));
+  await wait(t, NOTICE_MS - 1);
+  // The list lost a stop before this one: the same step, at a new place.
+  await walk.to({ noun: "Hunk", position: 2, total: 6, step: 1 });
+  assert.equal(said(), "Hunk 2 of 6");
+  assert.deepEqual(widgetPlace(readAtom), {
+    noun: "Hunk",
+    position: 2,
+    total: 6,
+    step: 1,
+  });
+  await wait(t, 1);
+  assert.equal(said(), null);
+});
+
+test("a list that changes after the moment says no place again", async (t) => {
+  const stop = row(t);
+  const walk = await stand(t, stop, hunk(3, 1));
+  await wait(t, NOTICE_MS);
+  assert.equal(said(), null);
+  await walk.to({ noun: "Hunk", position: 2, total: 6, step: 1 });
+  assert.equal(said(), null);
+  assert.equal(widgetPlace(readAtom), null);
+});
+
+test("a place goes as its part does, as when the stop leaves", async (t) => {
+  const stop = row(t);
+  const walk = await stand(t, stop, hunk(3));
+  assert.equal(said(), "Hunk 3 of 7");
+  await walk.away();
+  assert.equal(said(), null);
+  assert.equal(widgetPlace(readAtom), null);
 });
 
 // A box the test can focus, in the page until the test ends.
@@ -78,29 +137,29 @@ function stopIn(t, within = document.body) {
   return box;
 }
 
-test("a place goes as focus leaves a stop that held it", (t) => {
+test("a place goes as focus leaves a stop that held it", async (t) => {
   const stop = row(t);
   const [inside, also, away] = [stopIn(t, stop), stopIn(t, stop), stopIn(t)];
   inside.focus();
-  say(stop, 3);
+  const walk = await stand(t, stop, hunk(3));
   // Focus that moves within the stop is the user still at it.
   also.focus();
-  assert.equal(walkPosition()?.text, "Hunk 3 of 7");
+  assert.equal(said(), "Hunk 3 of 7");
   away.focus();
-  assert.equal(walkPosition(), null);
-  // A widget may say its place before it moves focus to the stop.
-  say(stop, 4);
+  assert.equal(said(), null);
+  // A widget may stand its stop before it moves focus there.
+  await walk.to(hunk(4));
   inside.focus();
-  assert.equal(walkPosition()?.text, "Hunk 4 of 7");
+  assert.equal(said(), "Hunk 4 of 7");
   away.focus();
-  assert.equal(walkPosition(), null);
+  assert.equal(said(), null);
 });
 
-test("focus moving elsewhere leaves a place said on a stop that never held it", (t) => {
+test("focus moving elsewhere leaves a place said on a stop that never held it", async (t) => {
   const stop = row(t);
   const [here, there] = [stopIn(t), stopIn(t)];
   here.focus();
-  say(stop, 3);
+  await stand(t, stop, hunk(3));
   there.focus();
-  assert.equal(walkPosition()?.text, "Hunk 3 of 7");
+  assert.equal(said(), "Hunk 3 of 7");
 });

@@ -782,16 +782,20 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
         ("Home", ["week w1", "kind fixes", "hours 9"]),
         ("ArrowUp", ["week w1", "kind features", "hours 21"]),
         ("End", ["week w2", "kind features", "hours 18"]),
+        ("End", ["week w2", "kind features", "hours 18"]),
     ):
         page.keyboard.press(key)
         expect(preview.locator(".lf-preview-detail")).to_have_text(words[1:])
         assert said(page) == words, key
-    # Each step said its point's place in its series to the page.
+    # Each step said its point's place in its series to the page, from the shape Plot
+    # drew for the point, and a step onto the point the last one reached says it again.
+    page.wait_for_function("() => window.__lfWalksSaid.length >= 6")
     assert walks_said(page) == [
         "Point 2 of 2",
         "Point 2 of 2",
         "Point 1 of 2",
         "Point 1 of 2",
+        "Point 2 of 2",
         "Point 2 of 2",
     ]
 
@@ -957,6 +961,46 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
     assert "Point 2 of" not in panel_says(page), (
         "a step along a series standing in the window said its place"
     )
+
+
+def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, serve):
+    """A key's step on a bar chart stands Leaf's walk stop on the bar Plot drew for the
+    point it reached (`WalkStop`, which the chart runs on its drawing's node), so the
+    place the panel says names that bar. The chart is taller than the window, so its
+    series runs past both edges and the step says its place. The page's clock stands
+    still from the step on, so the step's moment doesn't end."""
+    loads = [3, 5, 8, 12, 17, 23, 30, 38, 47, 57, 68, 80]
+    body = f"""{{
+  ariaLabel: "Load by hour",
+  marks: [Plot.barY({loads}.map((load, hour) => ({{hour, load}})), {{x: "hour", y: "load"}})],
+}}"""
+    source = leaf_page(
+        "a bar chart",
+        '<h1 id="t">Load</h1>'
+        + chart_markup("tall", body).replace(
+            '<lf-chart id="tall">', '<lf-chart id="tall" data-height="1600">'
+        ),
+    )
+    page = open_page(clocked(browser), serve(source))
+    tall = page.locator("#tall")
+    expect(tall.locator("svg[role=img]")).to_be_visible()
+    tall.evaluate(
+        """el => { const r = el.querySelector('svg[role=img]').getBoundingClientRect();
+                   scrollBy(0, r.top + r.height / 2 - innerHeight / 2);
+                   el.focus({preventScroll: true}); }"""
+    )
+    render_checks_model.rendered(page)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.keyboard.press("ArrowRight")
+    page.clock.run_for(100)
+    assert "Point 2 of 12" in panel_says(page)
+    assert page.evaluate(
+        """async () => {
+          const walk = (await window.__lfCheckApi()).walkPosition();
+          const bars = document.querySelectorAll('#tall svg[role=img] g[data-lf-plot=bar] rect');
+          return walk?.target === bars[1];
+        }"""
+    ), "the walk stop stands somewhere other than the bar the step reached"
 
 
 def test_a_finger_on_a_chart_reads_no_point(browser, serve):

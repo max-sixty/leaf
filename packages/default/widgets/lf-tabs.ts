@@ -52,8 +52,10 @@ import {
   drawSource,
   ReadingRegions,
   viewsOf,
+  WalkStop,
   widgetProps,
   type DrawnKeys,
+  type WalkPlace,
   type ScopeKeysParts,
   type SourceElement,
   type SourceNode,
@@ -68,7 +70,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
-import { WALK, layoutChanged } from "/runtime/lib/widget-events.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { counted } from "/runtime/lib/words.js";
 import { tally } from "/runtime/lib/obligation-tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
@@ -137,6 +139,9 @@ const TabsModel = Schema.Struct({
   rtl: Schema.Boolean,
   // Whether a thin side list or page-of-parts vertical overlay popover drawer is open.
   drawerOpen: Schema.Boolean,
+  // The panel a key's step last opened, while the reader stands on its tab, and the
+  // count of steps that names each (`WalkStop`).
+  walked: Schema.NullOr(Schema.Struct({ id: Schema.String, step: Schema.Number })),
 });
 type TabsModel = typeof TabsModel.Type;
 
@@ -383,27 +388,7 @@ export const OpenPanel = Command.make(
         revealFlash.get(host)?.cancel();
       }
       if (tab) {
-        if (how === "step" && open) {
-          focusDestination(tab, "move");
-          const first = panels[0]
-            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels[0].id)))
-            : null;
-          const last = panels.at(-1)
-            ? Option.getOrNull(yield* refs.lookup(TabRef.at(panels.at(-1)!.id)))
-            : null;
-          tab.dispatchEvent(
-            new CustomEvent(WALK, {
-              bubbles: true,
-              composed: true,
-              detail: {
-                noun: "Tab",
-                position: panels.indexOf(open) + 1,
-                total: panels.length,
-                list: [first, last],
-              },
-            }),
-          );
-        }
+        if (how === "step" && open) focusDestination(tab, "move");
         if (strip.checkVisibility()) showTab(tab, how === "step" ? null : strip);
         const name =
           open && Option.getOrNull(yield* refs.lookup(TabNameRef.at(open.id)));
@@ -518,7 +503,10 @@ function opened(
     how,
     flow: opts.flow,
   });
-  return { model: { ...model, open: id, travel }, command };
+  // A key's step stands on the tab it opens; any other opening leaves the place the
+  // last step said.
+  const walked = how === "step" ? { id, step: (model.walked?.step ?? 0) + 1 } : null;
+  return { model: { ...model, open: id, travel, walked }, command };
 }
 
 // The counts of a panel whose markup asks the user nothing.
@@ -710,6 +698,20 @@ const Edge = (h: Html.H<TabsMessage>, to: "start" | "end") =>
           Icon(h, to === "start" ? "previous" : "next", "lf-tabstrip-scroll-icon"),
         ),
     );
+
+// A tab says its cut words from a mount of its own (`TitleWhereCut`), so the walk stop
+// a key's step stands on joins it from a part's layer beside it.
+const TabStops = Html.component({
+  name: "TabStops",
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  parts: (p) => ({
+    stop: p.part(["span"], (tab, place: WalkPlace) => tab.onMount(WalkStop(place))),
+  }),
+});
 
 const Tab = (
   h: Html.H<TabsMessage>,
@@ -986,6 +988,7 @@ export const TabSet = Html.component({
       holds: false,
       rtl,
       drawerOpen: false,
+      walked: null,
     }).run(
       OpenPanel.make({
         opens: initialOpen,
@@ -1063,37 +1066,56 @@ export const TabSet = Html.component({
     const members = memberNodesOf(props.children);
     const openId = resolveEffectiveOpen(model.open, props.activeView, members);
 
-    const tab = (panel: TabsPanel, index: number) => {
+    // The tab a key's step opened stands as the walk's stop among the tabs, which the
+    // first and last tab bound.
+    const { walked } = model;
+    const ends = [panels[0], panels.at(-1)].map((end) => end && tabId(end.id));
+    const tab = (
+      stops: Component.Headless.Parts<typeof TabStops>,
+      panel: TabsPanel,
+      index: number,
+    ) => {
       const matches = search.open ? (search.counts[index] ?? 0) : 0;
       const activeMatch = search.open && search.active === index;
-      return Tab(h, panel, panel.id === openId, {
+      const drawn = Tab(h, panel, panel.id === openId, {
         side,
         agent,
         matches,
         activeMatch,
       });
+      const [first, last] = ends;
+      return walked?.id === panel.id && first && last
+        ? stops.stop(drawn, {
+            noun: "Tab",
+            position: index + 1,
+            total: panels.length,
+            step: walked.step,
+            list: [first, last],
+          })
+        : drawn;
     };
 
-    const tabs = side
-      ? runsOf(panels).map((run) =>
-          h.div
-            .key(`run:${run.panels[0]!.panel.id}`)
-            .class("lf-tab-run")
-            .attr("role", "none")
-            .children(
-              run.group
-                ? h.span
-                    .key("group")
-                    .class("lf-tab-group lf-rows-head")
-                    .attr("aria-hidden", "true")
-                    .attr("data-lf-gen", "1")
-                    .attr("data-lf-said", "")
-                    .children(run.group)
-                : null,
-              run.panels.map(({ panel, index }) => tab(panel, index)),
-            ),
-        )
-      : panels.map(tab);
+    const tabsWith = (stops: Component.Headless.Parts<typeof TabStops>) =>
+      side
+        ? runsOf(panels).map((run) =>
+            h.div
+              .key(`run:${run.panels[0]!.panel.id}`)
+              .class("lf-tab-run")
+              .attr("role", "none")
+              .children(
+                run.group
+                  ? h.span
+                      .key("group")
+                      .class("lf-tab-group lf-rows-head")
+                      .attr("aria-hidden", "true")
+                      .attr("data-lf-gen", "1")
+                      .attr("data-lf-said", "")
+                      .children(run.group)
+                  : null,
+                run.panels.map(({ panel, index }) => tab(stops, panel, index)),
+              ),
+          )
+        : panels.map((panel, index) => tab(stops, panel, index));
 
     const activeIndex =
       openId === null ? -1 : panels.findIndex((panel) => panel.id === openId);
@@ -1194,6 +1216,7 @@ export const TabSet = Html.component({
     const strip = (
       regions: Component.Headless.Parts<typeof ReadingRegions>,
       keys: ScopeKeysParts,
+      stops: Component.Headless.Parts<typeof TabStops>,
     ) => {
       const baseStrip = keys
         .control(
@@ -1213,7 +1236,7 @@ export const TabSet = Html.component({
         .attr("data-lf-selection-travel", model.travel ? "" : undefined)
         .children(
           Edge(h, "start"),
-          tabs,
+          tabsWith(stops),
           Edge(h, "end"),
           h.span
             .key("selection")
@@ -1266,7 +1289,8 @@ export const TabSet = Html.component({
       withKeys(h, tabKeys(panels, openId, side, model), (keys) =>
         ReadingRegions(h, {
           key: "strip",
-          view: (regions) => strip(regions, keys),
+          view: (regions) =>
+            TabStops(h, { key: "stops", view: (stops) => strip(regions, keys, stops) }),
         }),
       ),
       ...authoredPanels,

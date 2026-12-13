@@ -66,7 +66,7 @@ import {
   selectableAttributes,
 } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
+import { actionIcon, actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -521,14 +521,22 @@ export function rowFacts(
   { side, agent, matches = 0 }: { side: boolean; agent: string; matches?: number },
 ) {
   const { onUser, onAgent, open, total, words } = panel.asked ?? unasked;
-  const answered = total > 0 && open === 0;
-  const only = total === 1;
+  // A thread can need the user even when every question has an answer.
+  const mine = onUser > 0 || panel.onMe;
+  const icon = mine ? actionIcon("on-me") : open ? "waiting" : total ? "check" : null;
   const turn = onUser ? "To answer" : onAgent ? `On ${agent}` : "Open";
-  const answer = answered ? (only ? words : "") : total && !onUser ? turn : "";
+  const answer = total === 1 && !open ? words : "";
   const group = side ? panel.group : null;
   const summarized = side && panel.face === null && panel.summary !== null;
-  const said = panel.face === null && Boolean(answer);
-  const answeredProgress = `${total - open} of ${total} answered`;
+  const progress = () => {
+    if (!total) return "";
+    if (open)
+      return total === 1 ? turn : `${turn}, ${total - open} of ${total} answered`;
+    if (total > 1)
+      return mine ? `${counted(total, "question")} answered` : `All ${total} answered`;
+    if (answer && panel.face !== null) return `Answered: ${answer}`;
+    return mine ? "" : "Answered";
+  };
   const { changes } = panel;
   const description = [
     group && `${group} group`,
@@ -536,35 +544,15 @@ export function rowFacts(
     changes ? counted(changes, "change") : "",
     matches && !changes ? counted(matches, "match", "matches") : "",
     panel.onMe && !onUser ? "To answer" : "",
-    !total
-      ? ""
-      : !answered
-        ? only
-          ? said
-            ? ""
-            : turn
-          : said
-            ? answeredProgress
-            : `${turn}, ${answeredProgress}`
-        : panel.onMe
-          ? only
-            ? answer && !said
-              ? `Answered: ${answer}`
-              : ""
-            : `${counted(total, "question")} answered`
-          : only
-            ? answer && !said
-              ? `Answered: ${answer}`
-              : "Answered"
-            : `All ${total} answered`,
+    progress(),
   ]
     .filter(Boolean)
     .join(". ");
   return {
     answer,
-    answered,
+    icon,
     summarized,
-    waiting: onUser > 0 || panel.onMe,
+    status: mine ? "To answer" : open ? turn : "Answered",
     description,
   };
 }
@@ -726,7 +714,7 @@ const Tab = (
     activeMatch: boolean;
   },
 ) => {
-  const { answer, answered, summarized, waiting, description } = rowFacts(panel, facts);
+  const { answer, icon, summarized, status, description } = rowFacts(panel, facts);
   const { side, matches, activeMatch } = facts;
   return h.span
     .key(`tab:${panel.id}`)
@@ -766,21 +754,7 @@ const Tab = (
             .attr("data-lf-said", "")
             .children(panel.summary ?? "")
         : null,
-      panel.asked
-        ? h.span
-            .class("lf-tab-answer")
-            .attr(
-              "data-lf-obligations",
-              answered
-                ? "answered"
-                : answer
-                  ? panel.asked.onAgent
-                    ? "agent"
-                    : "open"
-                  : undefined,
-            )
-            .children(h.span.class("lf-tab-answer-words").children(answer))
-        : null,
+      panel.asked?.total === 1 ? h.span.class("lf-tab-answer").children(answer) : null,
       h.span
         .class("lf-tabdiff lf-chip")
         .children(panel.changes ? `Δ${panel.changes}` : ""),
@@ -799,12 +773,12 @@ const Tab = (
           "data-lf-tab-match",
           matches && !panel.changes ? (activeMatch ? "active" : "match") : undefined,
         ),
-      panel.asked || panel.onMe
+      icon
         ? h.span
-            .class("lf-tab-on-me")
+            .class("lf-tab-status")
             .attr("aria-hidden", "true")
-            .attr("data-lf-waiting", waiting ? "" : undefined)
-            .children(Icon(h, "on-me", "lf-tab-on-me-icon"))
+            .attr("title", status)
+            .children(iconSvg(h, icon, "lf-tab-status-icon"))
         : null,
     );
 };
@@ -1173,7 +1147,7 @@ export const TabSet = Html.component({
                       .key("label")
                       .class("lf-tabbar-label")
                       .children(activePanel?.label ?? ""),
-                    activeFacts?.waiting
+                    activeFacts?.icon === actionIcon("on-me")
                       ? h.span
                           .key("on-me")
                           .class("lf-tabbar-on-me")

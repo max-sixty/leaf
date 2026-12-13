@@ -66,7 +66,7 @@ export {
 export { WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
-export { WalkStop, type WalkPlace } from "./records/walk-position.js";
+export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";

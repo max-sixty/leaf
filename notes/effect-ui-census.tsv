@@ -540,7 +540,7 @@ hand-runtime	packages/default/widgets/lf-options-addition.ts	OptionAddition	2
 impure-component	packages/deck/widgets/lf-deck.ts	Deck	1
 impure-component	packages/default/widgets/lf-tabs.ts	TabSet	1
 impure-component	packages/default/widgets/shot-component.ts	Shot	1
-impure-component	packages/diff/widgets/lf-diff.ts	Diff	11
+impure-component	packages/diff/widgets/lf-diff.ts	Diff	13
 impure-component	packages/diff/widgets/lf-diff.ts	DiffHost	1
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10

@@ -226,10 +226,10 @@ const WalkPlace = Schema.Struct({
   list: Schema.optional(Schema.Tuple([Schema.String, Schema.String])),
 });
 
-// The place a widget's walk stands at, from its step until it ends (the header's list),
-// whether or not the panel says it. A reading of what a widget names on its focused
-// element follows it, as the comment target follows a chart's keys
-// (annotations/composing/current-target.ts).
+// The place a widget's walk stands at, for as long as the widget applies the part,
+// whether or not the panel says it, and past the step's moment. A reading of what a
+// widget names on its focused element follows it, as the comment target follows a
+// chart's keys (annotations/composing/current-target.ts).
 const standingPlace = Atom.make                  (null).pipe(Atom.keepAlive);
 /** The place a widget's walk stands at now, or null where none does. */
 export const widgetPlace = (get          ) => get(standingPlace);
@@ -253,36 +253,36 @@ export const WalkStop = Mount.make(
   { args: WalkPlace.fields, beforeCommit: true },
   (node         , _initial, changes) => {
     const { registry } = documentRuntime;
-    // The step the args last named, and the place it said, while it stands, with the
-    // walk the panel says it by and whether the user's focus has been on the stop or
-    // inside it since. Args that move the place without a new step, as a list that
-    // changed under it, follow a place that stands and say nothing once it has ended.
-    let stepped                = null;
-    let said                                                            = null;
+    // The place the args name now, which `widgetPlace` reads while the part stands,
+    // and the step it came with. The place that step said stands, with the walk the
+    // panel says it by and whether the user's focus has been on the stop or inside it
+    // since, until the header's list ends it. Args that move the place without a new
+    // step, as a list that changed under it, follow a place that stands and say nothing
+    // once it has ended.
+    let named                   = null;
+    let said                                          = null;
     const end = () => {
       const ended = said;
       if (!ended) return;
       said = null;
-      if (registry.get(standingPlace) === ended.place)
-        registry.set(standingPlace, null);
       endWalk(ended.walk);
     };
     const reading = () =>
-      said && {
+      said &&
+      named && {
         target: node,
-        position: said.place.position,
-        total: said.place.total,
+        position: named.position,
+        total: named.total,
         qualifier: "",
       };
     const stand = (place           ) => {
-      if (place.step === stepped) {
-        if (!said) return;
-        said.place = place;
-        registry.set(standingPlace, place);
-        if (walking === said.walk) repaint();
+      const stepped = named?.step === place.step;
+      named = place;
+      registry.set(standingPlace, place);
+      if (stepped) {
+        if (said && walking === said.walk) repaint();
         return;
       }
-      stepped = place.step;
       end();
       const walk          = {
         key: SAID,
@@ -293,8 +293,7 @@ export const WalkStop = Mount.make(
         stance: null,
         target: node,
       };
-      said = { place, walk, held: currentLocationIn(readAtom, node) };
-      registry.set(standingPlace, place);
+      said = { walk, held: currentLocationIn(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));
     };
     // Focus leaving a stop that has held it is the user leaving the place said there.
@@ -323,6 +322,8 @@ export const WalkStop = Mount.make(
         Effect.sync(() => {
           unwatch();
           end();
+          if (named && registry.get(standingPlace) === named)
+            registry.set(standingPlace, null);
         }),
     ).pipe(Effect.as(Component.noop));
   },

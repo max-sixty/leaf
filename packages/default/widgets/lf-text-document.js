@@ -1031,6 +1031,7 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   PickedTab: { tab: TabKey, focus: Schema.Boolean },
   FocusedTab: { tab: TabKey },
   RevealedTab: { tab: TabKey },
+  Revised: {},
 });
 
 
@@ -1889,6 +1890,11 @@ export const TextDocument = Html.component({
     focusedTab: null,
     walked: null,
   }),
+  // A revision that takes the preview away takes the tabs the walk stands on.
+  onPropsChange: (props, previous) =>
+    previous.attrs?.preview && !props.attrs?.preview
+      ? TextDocumentMessage.Revised()
+      : undefined,
   update: {
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     Settled: ($, { value }) =>
@@ -1926,6 +1932,8 @@ export const TextDocument = Html.component({
       $.model.focusedTab === tab ? $ : $.evolve({ focusedTab: tab }),
     RevealedTab: ($, { tab }) =>
       $.model.activeTab === tab ? $ : $.evolve({ activeTab: tab }),
+    // Tabs drawn again for a preview a revision brings back are no new step.
+    Revised: ($) => ($.model.walked ? $.evolve({ walked: null }) : $),
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
   // value the readings last drew (`drawn`), so it changes with the words it names; the

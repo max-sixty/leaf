@@ -27,6 +27,7 @@
  */
 import {
   Effect,
+  FiberHandle,
   Html,
   Mount,
   Queue,
@@ -43,7 +44,6 @@ import {
   Busy,
   WalkStop,
   widgetProps,
-  type WalkPlace,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -175,12 +175,12 @@ function walkPlace(
     const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
     return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
   };
-  const place: WalkPlace = {
+  const place = {
     noun: "Point",
     position,
     total,
     step: 0,
-    list: [end(series[0], "first"), end(series.at(-1), "last")],
+    list: [end(series[0], "first"), end(series.at(-1), "last")] as const,
   };
   return {
     words: [pointWords(landed), `Point ${position} of ${total}`]
@@ -189,8 +189,6 @@ function walkPlace(
     stop: { node: shapeOf(reading, landed) ?? nodes.svg, place },
   };
 }
-
-type WalkStand = { node: Element; place: WalkPlace };
 
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
@@ -212,7 +210,23 @@ const ChartSurface = Mount.makeStream(
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding<void>(1);
         // The walk stop a key's step landed on, while the reader stays at its point.
-        const stops = yield* Queue.sliding<WalkStand | null>(1);
+        // Each step stands it afresh on the node it landed on, so a step onto the point
+        // the last one reached is a step of its own, and the handle closes the last
+        // stop's scope as the next stands, the reader leaves the point or a drawing
+        // replaces its shape.
+        const standAt = yield* FiberHandle.makeRuntime<never, never, void>();
+        const stand = (landed: ReturnType<typeof walkPlace>) =>
+          void standAt(
+            landed
+              ? Effect.scoped(
+                  Mount.run(WalkStop, {
+                    node: landed.stop.node,
+                    args: landed.stop.place,
+                    send: () => Effect.void,
+                  }),
+                )
+              : Effect.void,
+          );
         let shown = initial;
         let drawing: ChartDrawing | undefined;
         let presented: Point | null = null;
@@ -381,7 +395,7 @@ const ChartSurface = Mount.makeStream(
           if (walk && !sameWalk(walk, before.walk)) {
             walked = plot.point(walk.point);
             const landed = walkPlace(plot, walk, shown.ring);
-            Queue.offerUnsafe(stops, landed?.stop ?? null);
+            stand(landed);
             send(Message.Walked({ walk, words: landed?.words ?? "" }));
           }
         };
@@ -396,7 +410,7 @@ const ChartSurface = Mount.makeStream(
             drawing.present(at, drawing.point(next.away));
             if (presented !== at) {
               if (walked && !next.walk) {
-                Queue.offerUnsafe(stops, null);
+                stand(null);
                 walked = null;
               }
               present(at);
@@ -447,7 +461,7 @@ const ChartSurface = Mount.makeStream(
               away: again(shown.away),
             };
             drawing = next;
-            if (walked) Queue.offerUnsafe(stops, null);
+            if (walked) stand(null);
             walked = null;
             next.nodes.dot.id = shown.ring;
             present(next.point(points.at));
@@ -473,29 +487,7 @@ const ChartSurface = Mount.makeStream(
             if (!before) followTargets(next);
           }),
         );
-        // Each step stands the walk stop afresh on the node it landed on, so a step onto
-        // the point the last one reached is a step of its own, and the part's scope
-        // closes as the reader leaves the point or a drawing replaces its shape.
-        const standStops = Stream.fromQueue(stops).pipe(
-          Stream.switchMap((stand) =>
-            stand
-              ? Stream.fromEffectDrain(
-                  Effect.scoped(
-                    Mount.run(WalkStop, {
-                      node: stand.node,
-                      args: stand.place,
-                      send: () => Effect.void,
-                    }),
-                  ),
-                )
-              : Stream.empty,
-          ),
-          Stream.runDrain,
-        );
-        yield* Effect.all([followArgs, drawPlot, standStops], {
-          concurrency: 3,
-          discard: true,
-        });
+        yield* Effect.all([followArgs, drawPlot], { concurrency: 2, discard: true });
       }),
     ),
 );

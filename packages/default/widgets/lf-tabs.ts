@@ -55,7 +55,6 @@ import {
   WalkStop,
   widgetProps,
   type DrawnKeys,
-  type WalkPlace,
   type ScopeKeysParts,
   type SourceElement,
   type SourceNode,
@@ -155,6 +154,7 @@ export const TabsMessage = UiSchema.TaggedEnum({
   PressedStripEdge: { to: Schema.Literals(["start", "end"]) },
   ScrolledStrip: {},
   EndedTravel: {},
+  Revised: {},
   ResizedStrip: {
     vertical: Schema.Boolean,
     holds: Schema.Boolean,
@@ -709,7 +709,9 @@ const TabStops = Html.component({
   init: () => null,
   update: {},
   parts: (p) => ({
-    stop: p.part(["span"], (tab, place: WalkPlace) => tab.onMount(WalkStop(place))),
+    stop: p.part(["span"], (tab, place: Mount.Args<typeof WalkStop>) =>
+      tab.onMount(WalkStop(place)),
+    ),
   }),
 });
 
@@ -998,6 +1000,9 @@ export const TabSet = Html.component({
       }),
     );
   },
+  // A revision of the panels may take away the one whose tab the walk stands on.
+  onPropsChange: (props, previous) =>
+    props.children === previous.children ? undefined : TabsMessage.Revised(),
   update: {
     PressedTab: ($, { id, pointer }) => {
       const side = $.props.attrs?.list === "side";
@@ -1045,6 +1050,14 @@ export const TabSet = Html.component({
     },
     FocusedTab: ($, { id }) =>
       $.model.focused === id ? $.model : $.evolve({ focused: id }),
+    // A tab drawn again for a panel a revision brings back is no new step.
+    Revised: ($) => {
+      const { walked } = $.model;
+      const stands = memberNodesOf($.props.children).some(
+        (member) => member.attrs.id === walked?.id,
+      );
+      return walked && !stands ? $.evolve({ walked: null }) : $.model;
+    },
     PressedStripEdge: ($, { to }) => $.run(PageStrip.make({ to })),
     ScrolledStrip: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),

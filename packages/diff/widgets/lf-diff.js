@@ -145,7 +145,6 @@ import {
 
 
 
-
 } from "/runtime/effect-widget.js";
 import {
   actionPress,
@@ -1313,6 +1312,7 @@ export const DiffMessage = UiSchema.TaggedEnum({
   CheckedStep: { id: Schema.Number, stands: Schema.Boolean },
   Landed: { words: Schema.String, unit: Unit, path: Schema.String, key: Schema.String },
   DrewFiles: {},
+  Revised: {},
 });
 
 
@@ -1522,6 +1522,40 @@ function derive(props           , model           )          {
 // The files a hunk or file walk crosses: the shown ones, or every file in file view.
 const walked = (props           , derived         ) =>
   props.singleFile ? derived.entries : derived.shown;
+
+// Where the stop the last step reached (`walk`) stands among its list: a hunk among its
+// file's hunks, by key, and a file among the files the walk crosses, by path, with the
+// stops that bound the list. Null where what the diff draws holds the stop no longer.
+function walkAt(props           , derived         , walk                   ) {
+  if (!walk) return null;
+  const file = walk.unit === "file";
+  const entry = derived.entries.find(({ path }) => path === walk.path);
+  const parsed = entry && "file" in entry.source ? entry.source.file : null;
+  const stops = file
+    ? walked(props, derived).map(({ path }) => path)
+    : parsed
+      ? hunkHeads(parsed)
+      : [];
+  const index = stops.indexOf(file ? walk.path : walk.key);
+  const [first, last] = [stops[0], stops.at(-1)];
+  if (index < 0 || first === undefined || last === undefined) return null;
+  const noun = file ? "File" : "Hunk";
+  return {
+    noun,
+    position: index + 1,
+    total: stops.length,
+    ends: [first, last]         ,
+  };
+}
+
+// The Model a change leaves, without its walk where the change took the walk's stop
+// away, as a filter that hides its file does, so the stop drawn again is no new step.
+function keptWalk(props           , model           )            {
+  const { walk } = model;
+  return walk && !walkAt(props, derive(props, model), walk)
+    ? { ...model, walk: null }
+    : model;
+}
 
 // Where a note stands: after its line, at its file's foot, or at the diff's foot, and
 // the address it lost where its line or file is absent. `place` is its index in
@@ -2391,18 +2425,12 @@ function fileRows(
   const { shown } = rendering;
   // While a hunk of this file holds the walk stop, the heads that bound its hunks bear
   // the ids its place names them by.
-  const heads = rendering.rows.flatMap((row) =>
-    row.kind !== "separator" && row.kind !== "chrome" && row.head ? [row.key] : [],
-  );
-  const ends = walk?.key ? walk.list : null;
   const headId = (key        ) =>
-    !ends
-      ? undefined
-      : key === heads[0]
-        ? ends[0]
-        : key === heads.at(-1)
-          ? ends[1]
-          : undefined;
+    key === walk?.heads?.[0]
+      ? walk.list[0]
+      : key === walk?.heads?.[1]
+        ? walk.list[1]
+        : undefined;
   const seated = new Set(listed(seats));
   const under = Map.groupBy(
     listed(notes).map((note) => note.split("\t")),
@@ -2617,8 +2645,8 @@ function fileEntry(h   , props           ) {
   );
 }
 
-// The place a walk stop on the file holds, without the stop's key.
-const placeOf = ({ key: _, ...place }          )            => place;
+// The place a walk stop in the file holds, without where in the file it stands.
+const placeOf = ({ key: _, heads: __, ...place }          ) => place;
 
 // The filter and its count, and Expand all after the count: a quiet icon, since
 // opening every file is rare beside opening one (styles/diff-drawn.css). Filtering changes
@@ -2716,34 +2744,28 @@ function files(
   derived         ,
   places                      ,
 ) {
-  // The place of the stop the last step reached (`WalkStop`), which names the stops
-  // that bound its list by ids those stops bear while it stands: a hunk's among its
-  // file's hunks, a file's among the files the walk crosses.
+  // The walk stop the last step reached (`WalkStop`), whose place names the stops that
+  // bound its list by ids they bear while it stands: the end files of a file walk, and
+  // the first and last hunk heads of the file a hunk walk stands in.
   const { walk } = model;
+  const placed = walkAt(props, derived, walk);
   const idOf = (path        ) => `lf-walk${h.id("file", path)}`;
-  const crossed = walked(props, derived);
-  const ends = walk?.unit === "file" ? [crossed[0], crossed.at(-1)] : [];
-  const walkIn = (entry       )                  => {
-    if (walk?.path !== entry.path) return null;
-    const step = walk.id;
-    const id = idOf(entry.path);
-    if (walk.unit === "file") {
-      const position = crossed.findIndex(({ path }) => path === entry.path) + 1;
-      const [first, last] = ends;
-      if (!position || !first || !last) return null;
-      const list = [idOf(first.path), idOf(last.path)]         ;
-      return { key: "", noun: "File", position, total: crossed.length, step, list };
-    }
-    const parsed = "file" in entry.source ? entry.source.file : null;
-    const stops = parsed ? hunkHeads(parsed) : [];
-    const position = stops.indexOf(walk.key) + 1;
-    if (!position) return null;
-    const list = [
-      `${id}-first`,
-      `${id}-${stops.length > 1 ? "last" : "first"}`,
-    ]         ;
-    return { key: walk.key, noun: "Hunk", position, total: stops.length, step, list };
-  };
+  const onFile = walk?.unit === "file";
+  const stop                  = walk &&
+    placed && {
+      key: onFile ? "" : walk.key,
+      noun: placed.noun,
+      position: placed.position,
+      total: placed.total,
+      step: walk.id,
+      list: onFile
+        ? [idOf(placed.ends[0]), idOf(placed.ends[1])]
+        : [
+            `${idOf(walk.path)}-first`,
+            `${idOf(walk.path)}-${placed.total > 1 ? "last" : "first"}`,
+          ],
+      heads: onFile ? null : placed.ends,
+    };
   const seats = Map.groupBy(
     (props.seatDatums ?? []).flatMap((key) => {
       const path = readDiffCoordinate(key)?.path;
@@ -2772,8 +2794,8 @@ function files(
     return DiffFile(h, {
       key: entry.path,
       props: {
-        id: ends.includes(entry) ? idOf(entry.path) : null,
-        walk: walkIn(entry),
+        id: onFile && placed?.ends.includes(entry.path) ? idOf(entry.path) : null,
+        walk: walk?.path === entry.path ? stop : null,
         source: entry.source,
         rendering: entry.rendering && Equal.byReferenceUnsafe(entry.rendering),
         before: derived.origins.before,
@@ -2804,11 +2826,9 @@ function files(
   });
 }
 
-// What a file's entry draws from (`fileEntry`). Each is a value the props compare as
-// itself or by its words, so a draw of the diff that leaves a file as it was leaves
-// its component alone.
 // The walk stop a file holds: the place of the step that reached it, on the hunk head
-// `key` names, or on the file itself where `key` is empty.
+// `key` names, or on the file itself where `key` is empty, and the keys of the hunk
+// heads that bear its list's ids (`heads`), for a hunk's place.
 const FileWalk = Schema.Struct({
   key: Schema.String,
   noun: Schema.String,
@@ -2816,9 +2836,13 @@ const FileWalk = Schema.Struct({
   total: Schema.Number,
   step: Schema.Number,
   list: Schema.Tuple([Schema.String, Schema.String]),
+  heads: Schema.NullOr(Schema.Tuple([Schema.String, Schema.String])),
 });
 
 
+// What a file's entry draws from (`fileEntry`). Each is a value the props compare as
+// itself or by its words, so a draw of the diff that leaves a file as it was leaves
+// its component alone.
 const FileProps = Schema.Struct({
   // The file's id, while it bounds the files a walk stop's place names.
   id: Schema.NullOr(Schema.String),
@@ -3376,6 +3400,12 @@ export const Diff = Html.component({
       arrived: false,
     };
   },
+  // A revision of the files, or of which the walk crosses, may take away the stop the
+  // walk stands on (`keptWalk`).
+  onPropsChange: (props, previous) =>
+    props.value === previous.value && props.singleFile === previous.singleFile
+      ? undefined
+      : DiffMessage.Revised(),
   subscriptions: ($) => {
     const derived = derive($.props, $.model);
     return [
@@ -3391,10 +3421,11 @@ export const Diff = Html.component({
   },
   update: {
     Searched: ($, { query, hold }) => {
-      const next = $.evolve({ query, hold });
+      const next = $.set(keptWalk($.props, { ...$.model, query, hold }));
       const write = keepDiff($.props, "filter", query);
       return write ? next.run(write) : next;
     },
+    Revised: ($) => $.set(keptWalk($.props, $.model)),
     PressedSearchKey: ($) =>
       $.run(HtmlCommand.focus(SearchRef, noop)).run(
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),

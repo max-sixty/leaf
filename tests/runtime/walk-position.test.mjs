@@ -1,8 +1,9 @@
 /* How long the place a widget's walk stop says stands (runtime/records/walk-position.js,
    `WalkStop`): for the step's moment, no longer than the part stands on its stop and no
    longer than focus stays on a stop that held it, and a step onto the place the last one
-   said is a step of its own. A step whose list stands whole in view says none, which
-   takes a laid-out page to show (tests/browser/test_render_floating_panel.py). */
+   said is a step of its own. Where the widget's walk stands (`widgetPlace`) lasts as long
+   as the part. A step whose list stands whole in view says none, which takes a laid-out
+   page to show (tests/browser/test_render_floating_panel.py). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers";
@@ -79,7 +80,8 @@ test("a place a widget's walk stop says stands for the step's moment", async (t)
   assert.equal(said(), "Hunk 4 of 7");
   await wait(t, 1);
   assert.equal(said(), null);
-  assert.equal(widgetPlace(readAtom), null);
+  // Where the walk stands outlasts the moment, as long as the part does.
+  assert.deepEqual(widgetPlace(readAtom), hunk(4));
 });
 
 test("a step onto the place the last one said is a step of its own", async (t) => {
@@ -117,7 +119,6 @@ test("a list that changes after the moment says no place again", async (t) => {
   assert.equal(said(), null);
   await walk.to({ noun: "Hunk", position: 2, total: 6, step: 1 });
   assert.equal(said(), null);
-  assert.equal(widgetPlace(readAtom), null);
 });
 
 test("a place goes as its part does, as when the stop leaves", async (t) => {

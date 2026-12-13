@@ -214,11 +214,17 @@ function createAnchorPlacement(
   // (base/state-atom.js, "Invalidations").
   const placedAgain = Atom.family((_key: string) => invalidation());
   // Where every thread and saved draft stands, a new map once one of them is placed
-  // again (`followPlacements`).
+  // again, and what a reading of all of them follows (`followPlacements`), which
+  // follows threads placement has yet to read too.
   let standing: ReadonlyMap<string, Placement> = new Map();
+  const anyPlaced = invalidation();
   const moved = (keys: ReadonlySet<string>) => {
-    if ([...keys].some((key) => key !== DRAFT)) standing = new Map(placed);
-    for (const key of keys) invalidate(placedAgain(key));
+    const placedAny = [...keys].some((key) => key !== DRAFT);
+    if (placedAny) standing = new Map(placed);
+    Atom.batch(() => {
+      if (placedAny) invalidate(anyPlaced);
+      for (const key of keys) invalidate(placedAgain(key));
+    });
   };
   let pendingPlaced: ReturnType<typeof resolveAnchor> = null;
   let pendingAnchor: Anchor | null = null;
@@ -421,8 +427,7 @@ function createAnchorPlacement(
     // of them reads it, as the margin's does: a map that is another once any of them is
     // placed again.
     followPlacements: (get: AtomRead) => {
-      for (const { id } of threads) get(placedAgain(id));
-      for (const id of savedAnchors.keys()) get(placedAgain(id));
+      get(anyPlaced);
       return standing;
     },
     // Where a thread stands, read through `get`, or once with `readAtom`.

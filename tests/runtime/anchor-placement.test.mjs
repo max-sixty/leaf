@@ -373,6 +373,53 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   }
 });
 
+// A reading of every placement, as the margin's is, hears a thread placed and placed
+// again though it was made before placement read the thread, since the document pass
+// reads the margin's reading before the thread pass places (`followPlacements`).
+test("a reading of every placement hears a thread placement read after it", async () => {
+  document.body.innerHTML =
+    '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
+  setAnchoringReady(true);
+  const { placement, close } = placementOver();
+  const thread = {
+    id: "t",
+    key: "t",
+    anchor: { section: "a", quote: "one file per tenant" },
+    msgs: [],
+    resolved: false,
+    root: {},
+  };
+  /** @type {ReadonlyMap<string, any> | undefined} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => placement.followPlacements(get)),
+    (value) => (latest = value),
+    { immediate: true },
+  );
+  try {
+    placement.read({
+      threads: [thread],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
+    const first = latest?.get("t");
+    assert.equal(String(first?.ranges[0]), "one file per tenant");
+    // A script writes words ahead of the quote, which places the thread again.
+    /** @type {Text} */ (document.getElementById("a")?.firstChild).insertData(
+      0,
+      "Now ",
+    );
+    await new Promise((done) => setTimeout(done, 0));
+    assert.notEqual(latest?.get("t"), first);
+    assert.equal(latest?.get("t")?.segments[0]?.start, first.segments[0].start + 4);
+  } finally {
+    stop();
+    close();
+    document.body.replaceChildren();
+  }
+});
+
 // Those who hear which threads placement placed again hear only threads: a saved draft
 // placed again, which a later read no longer holds by the time they are told, is none.
 test("placement's hearers never hear a saved draft as a thread", async () => {

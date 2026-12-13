@@ -6,10 +6,12 @@
    What must outlive one card lives in the registry, keyed by the thread, so a card drawn
    on another surface takes it up: the reply's words, caret and undo history (replies.ts,
    which the card's scope hands back as it ends), and what the thread's cards show
-   (held-news.ts, `shownAtom`), so a hold survives a move. A release, by a route
-   (`showHeld`), a press on the notice or a reply's reactions, opening a rewrite or
-   settling, clears what they show, so every card of the thread draws it as it stands.
-   Each is dropped once its thread leaves the page. What dies with the node stays in the
+   (held-news.ts, `shownAtom`), so a hold survives a move. A release, by a press on the
+   notice or a reply's reactions, its key, opening a rewrite or settling, has the card
+   show the thread as it stands, with the summaries it brings open over the message the
+   reader is on, which only the drawn card says; a route clears what the cards show
+   (`showHeld`). Either way every card of the thread draws it as it stands. Each is
+   dropped once its thread leaves the page. What dies with the node stays in the
    card's Model: its helpers.
 
    A seat (inline.ts) passes no head line, no scroller and no reply place, so the card
@@ -19,9 +21,8 @@
    A card decides whether to show or hold a reading once it has drawn the one before,
    since only its drawn transcript says whether the news would move what the reader sees
    (`CardWork`): the view draws what the cards show, and the decision follows in the
-   next flush, before the frame. A release shows the thread as it stands in the flush
-   that asks. The user arriving at the card from outside it releases what it holds; a
-   press into it decides again, as for a user in the thread. */
+   next flush, before the frame. The user arriving at the card from outside it releases
+   what it holds; a press into it decides again, as for a user in the thread. */
 import {
   Atom,
   Command,
@@ -182,9 +183,10 @@ const plain = (reading               , keptOpen                    = [])        
 
 
 // A press the card's Mount answers (`asked`): New reply, a jump to the messages' start
-// or end, or Next unread, numbered so a repeated press asks again.
+// or end, Next unread, or showing what the card holds, numbered so a repeated press asks
+// again.
 const Asked = Schema.Struct({
-  act: Schema.Literals(["answer", "start", "end", "unread"]),
+  act: Schema.Literals(["answer", "start", "end", "unread", "news"]),
   n: Schema.Number,
 });
 const HelpersSchema = strictRef((value)                   => isObject(value));
@@ -195,8 +197,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   // The card decided what the thread's cards show (`CardWork`), and whether the user
   // stood in it and saw it as it decided.
   Decided: { shown: ShownSchema, seen: Schema.Boolean },
-  // Show the thread as it stands: a release.
-  ShowAll: {},
   // What the card acts by stands (`CardWork`).
   Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
@@ -295,10 +295,25 @@ function newsMoves(node         , change              , folded         ) {
   );
 }
 
+// The summaries the card `node`, drawn as `drawn`, keeps open as it shows `base`: those
+// it kept that `base` still holds, and each arriving over a message the reader is on or
+// reading (held-news.ts, `keptOpenSummaries`).
+function keptOpen(
+  node         ,
+  drawn            ,
+  base                                            ,
+) {
+  const kept = new Set(drawn.keptOpen);
+  const known = new Set(drawn.summaries.map(({ id }) => id));
+  const added = base.summaries.filter(({ id }) => !known.has(id));
+  for (const id of keptOpenSummaries(node, base.messages, added)) kept.add(id);
+  const present = new Set(base.summaries.map(({ id }) => id));
+  return [...kept].filter((id) => present.has(id));
+}
+
 // The reading the card shows next: the thread as it stands, unless its news would move
 // what the reader reads, when it stands as drawn with a notice of what waits, whose
-// press shows it (`release`). Summaries arriving over a message the reader is on or
-// reading stay open.
+// press shows it (`release`).
 function decide(
   node         ,
   args          ,
@@ -306,14 +321,8 @@ function decide(
   floating                 ,
 )             {
   const { reading, drawn } = args;
-  const kept = new Set(drawn.keptOpen);
-  const known = new Set(drawn.summaries.map(({ id }) => id));
-  const keep = (base                                            ) => {
-    const added = base.summaries.filter(({ id }) => !known.has(id));
-    for (const id of keptOpenSummaries(node, base.messages, added)) kept.add(id);
-    const present = new Set(base.summaries.map(({ id }) => id));
-    return [...kept].filter((id) => present.has(id));
-  };
+  const keep = (base                                            ) =>
+    keptOpen(node, drawn, base);
   const change =
     args.ready && readingIsContinuous() && !args.gestured
       ? threadChange(drawn, reading)
@@ -393,7 +402,6 @@ const CardWork = Mount.makeStream(
             let current = args;
             const { key } = args;
             const offer = (message     ) => Queue.offerUnsafe(queue, message);
-            const showAll = () => offer(ThreadCardMessage.ShowAll());
             nameDrawing(node, args.scope);
             invalidate(cardsDrawnAtom);
             yield* Effect.addFinalizer(() =>
@@ -409,9 +417,22 @@ const CardWork = Mount.makeStream(
                   box: () => reply.input,
                   home: () => node,
                   // Opening a rewrite shows what the thread holds.
-                  opening: showAll,
+                  opening: () => release(),
                 });
-                const reply = createReplyView(key, commands.reply, {
+                // The user's turn takes New reply away (answers.ts, `replied`).
+                const actions = commands.reply.actions;
+                const replyCommands = {
+                  ...commands.reply,
+                  actions: {
+                    ...actions,
+                    reply: (...turn                                  ) => {
+                      if (answers.replied())
+                        offer(ThreadCardMessage.Awaited({ label: null }));
+                      return actions.reply(...turn);
+                    },
+                  },
+                };
+                const reply = createReplyView(key, replyCommands, {
                   hint: () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
                   editLast: rewrites.editLast,
                   // A floating card's frame follows what its reply box holds.
@@ -423,7 +444,7 @@ const CardWork = Mount.makeStream(
                 // it holds shows with it.
                 const transcript = {
                   ...commands,
-                  reaction: { ...commands.reaction, pressed: showAll },
+                  reaction: { ...commands.reaction, pressed: () => release() },
                   edit: rewrites.edit,
                 };
                 return { reply, rewrites, transcript };
@@ -500,9 +521,9 @@ const CardWork = Mount.makeStream(
               watching = null;
             };
             const watch = () => {
-              const unwatch = whenNone([node], growthIsSeen, showAll);
+              const unwatch = whenNone([node], growthIsSeen, release);
               const uninterrupt = watchReadingContinuity((continuous) => {
-                if (!continuous) showAll();
+                if (!continuous) release();
               });
               return () => {
                 unwatch();
@@ -515,26 +536,31 @@ const CardWork = Mount.makeStream(
               const place = focusPlace();
               return Boolean(place && node.contains(place));
             };
-            // Show the thread as it stands, keeping the summaries the cards keep open.
-            const pin = (next             ) => {
+            // Show the thread as it stands over what the card drew, keeping open the
+            // summaries it kept and those arriving over the message the reader is on.
+            const pin = (next             , drawn            ) => {
               decided = next.reading;
               offer(
                 ThreadCardMessage.Decided({
-                  shown: plain(next.reading, next.shown?.keptOpen),
+                  shown: plain(next.reading, keptOpen(node, drawn, next.reading)),
                   seen: seen(),
                 }),
               );
             };
-            const decideFor = (next             ) => {
+            // A release shows what the card holds.
+            function release() {
+              if (current.shown?.news) pin(current, current.shown);
+            }
+            const decideFor = (next             , drawn                   ) => {
               if (next.shown?.news) watching ??= watch();
               else stopWatching();
-              if (!next.shown) return pin(next);
+              if (!next.shown) return pin(next, drawn ?? plain(next.reading));
               if (decided === next.reading) return;
               decided = next.reading;
               const shown = decide(
                 node,
                 { ...next, drawn: next.shown },
-                showAll,
+                release,
                 floating,
               );
               if (shown !== next.shown)
@@ -570,10 +596,11 @@ const CardWork = Mount.makeStream(
               if (asked && asked.n !== was.asked?.n) {
                 if (asked.act === "answer") answers.showAnswer();
                 else if (asked.act === "unread") void commands.read.firstUnread(key);
+                else if (asked.act === "news") release();
                 else answers.jump(asked.act);
               }
               if (next.placed !== was.placed) placed(was.placed === 0);
-              decideFor(next);
+              decideFor(next, was.shown);
             };
             // The surface stood the card at its size: the thread fits its answer and
             // unfolds what arrived, keeps a landing standing unless an answer is its to
@@ -602,17 +629,17 @@ const CardWork = Mount.makeStream(
                   const was = inside;
                   inside = Boolean(at && node.contains(at));
                   if (!inside || was || cause === "drop" || cause === "return") return;
-                  if (cause !== "press") return showAll();
+                  if (cause !== "press") return release();
                   decided = null;
-                  decideFor(current);
+                  decideFor(current, current.shown);
                 }),
               ),
               (stop) => Effect.sync(stop),
             );
             // A new card starts from a hold another card of the thread left, else from the
             // thread as it stands.
-            if (args.shown?.news) decideFor(args);
-            else pin(args);
+            if (args.shown?.news) decideFor(args, null);
+            else pin(args, args.shown ?? plain(args.reading));
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
         );
@@ -772,8 +799,8 @@ const ThreadCardNoDeps = Html.component({
       ? ThreadCardMessage.FocusAsked()
       : undefined,
   update: {
-    // A release clears what the cards show before the card decides again, so the
-    // card compares with what it last told, not with the registry.
+    // A route clears what the cards show before the card decides again, so the card
+    // compares with what it last told, not with the registry.
     Decided: ($, { shown, seen }) => {
       const store = CardShown.set($.props.thread, shown);
       return $.model.told === shown.resolved
@@ -782,8 +809,6 @@ const ThreadCardNoDeps = Html.component({
             .run(store)
             .emit(ThreadCardEvents.Shown({ resolved: shown.resolved, seen }));
     },
-    ShowAll: ($) =>
-      $.reads.shown ? $.run(CardShown.set($.props.thread, null)) : $.model,
     // The view first draws the thread in the draw this update starts; once that draw
     // has committed, what the view draws next arrives (`arrived`).
     Acquired: ($, { helpers }) =>
@@ -823,12 +848,11 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedReply":
           return $.run(LandInReply.make({}));
         case "RequestedNews":
-          return $.run(CardShown.set(thread.key, null));
+          return ask("news");
         case "RequestedAlreadyResolved":
           return $.run(AlreadyResolved.make({ id: thread.id }));
         case "RequestedSettlement":
-          return $.run(
-            CardShown.set(thread.key, null),
+          return ask("news").run(
             SettleThread.make({
               key: thread.key,
               id: thread.id,

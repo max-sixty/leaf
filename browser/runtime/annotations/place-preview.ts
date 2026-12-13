@@ -61,6 +61,7 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
+import { LEAF_DRAWN } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -119,11 +120,10 @@ const LINES = 4;
 const READ = 2 * WORDS;
 const CODE = LINES * 1000;
 
-// What Leaf draws in a place, which is no part of what its author put there: its
-// chrome and every node a widget or the runtime marks as its own. A datum projected
-// from bound data is no author's either, but its words are the page's (`says`,
+// What Leaf draws in a place, which says nothing in its preview. A datum projected from
+// bound data is no author's, but its words are the page's (`says`,
 // records/projection/data.js), and a link to the part a widget's key names lands on one.
-const LEAF_DRAWN = `.lf-ui, [data-lf-gen], ${LEAF_SURFACE}`;
+const DRAWN = `${LEAF_DRAWN}, ${LEAF_SURFACE}`;
 const LIST = "ul, ol, menu, dl";
 // How the preview being read reads, set as it starts, and read by nothing after it
 // ends: `whole` where the page draws none of what the place holds, which then reads
@@ -276,8 +276,7 @@ function partsOf(place: Element, title: Element | null) {
 function read(element: Element, parts: Part[], title: Element | null): Element | null {
   if (element === reading.stop) reading.ended = true;
   if (reading.ended || element === title) return null;
-  if (element.matches(LEAF_DRAWN) || (title && !readingUnder(title, element)))
-    return title;
+  if (element.matches(DRAWN) || (title && !readingUnder(title, element))) return title;
   // A question the user has answered shows its answer in place of its options; one
   // still open shows its options and then whose turn it is.
   const asks = question(element);
@@ -370,7 +369,7 @@ function membersPart(element: Element, parts: Part[]) {
     member;
     member = member.nextElementSibling
   )
-    if (!member.matches(LEAF_DRAWN)) members.push(member);
+    if (!member.matches(DRAWN)) members.push(member);
   if (!members.length) return false;
   const chosen = picked(element);
   const kept = new Set(members.filter((member) => chosen.has(member.id)));

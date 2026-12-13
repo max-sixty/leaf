@@ -625,8 +625,8 @@ test("a datum projected from bound data previews its words, as the page says the
   // nothing.
   const datum = (attributes) =>
     previewed(`<h2>Slow queries</h2><div id="it" ${attributes}>
-      <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span>
-      <span class="lf-ui" data-lf-gen="1">Leaf's own</span></div>`).parts;
+      <span class="lf-ui" data-lf-gen="1">Leaf's own</span>
+      <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span></div>`).parts;
   assert.deepEqual(datum(`data-lf-projection="" data-lf-datum="q-1990"`), [
     ["name", "Slow queries"],
     ["text", "09:13:31"],

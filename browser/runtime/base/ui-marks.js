@@ -137,9 +137,12 @@ const markedOver = (
 export const inUi = (node                         ) =>
   uiInside(isElement(node) ? node : node?.parentElement, null);
 
-// What the author didn't write: Leaf's chrome, every node a widget or the runtime
-// drew (`data-lf-gen`), and every datum projected from bound data (`data-lf-projection`).
-export const GENERATED = ".lf-ui, [data-lf-gen], [data-lf-projection]";
+// What Leaf draws: its chrome, and every node a widget or the runtime drew
+// (`data-lf-gen`).
+export const LEAF_DRAWN = ".lf-ui, [data-lf-gen]";
+// What the author didn't write: what Leaf draws, and every datum projected from bound
+// data (`data-lf-projection`).
+export const GENERATED = `${LEAF_DRAWN}, [data-lf-projection]`;
 // A message's body: what the runtime renders from its writer's Markdown, any HTML an
 // agent wrote in it included.
 export const MESSAGE_BODY = ".lf-msg-body";

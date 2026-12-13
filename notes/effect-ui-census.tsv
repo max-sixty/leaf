@@ -379,6 +379,7 @@ dom-read	packages/diff/widgets/lf-diff.ts	pathSizes	5
 dom-read	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-read	packages/diff/widgets/prose-diff.ts	bareMarkup	1
 dom-read	packages/diff/widgets/prose-diff.ts	isMathPre	1
+dom-read	packages/diff/widgets/prose-diff.ts	markBlock	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
@@ -441,6 +442,7 @@ dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2
 dom-write	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-write	packages/diff/widgets/prose-diff.ts	bareMarkup	4
 dom-write	packages/diff/widgets/prose-diff.ts	isMathPre	2
+dom-write	packages/diff/widgets/prose-diff.ts	markBlock	3
 dom-write	packages/diff/widgets/prose-diff.ts	markupOf	2
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4

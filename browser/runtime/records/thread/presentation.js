@@ -7,8 +7,10 @@
    words each widget's Seat draws are on the page before the thread's passages resolve.
    Its presentation ticket commits the thread surfaces together with the primary reader's
    preparation, and stands until the widgets of the messages that reader drew are
-   presented, which no surface's drawing waits for. Surface callbacks nominate outlets
-   during preparation; their seats, composer and ownership commit together after every
+   presented, which no surface's drawing waits for. Which outlet draws each thread is
+   state (outlets.js): the outlets the widgets offer and those the primary reader's view
+   draws, which the reading holds, so an outlet drawn or taken away claims the region.
+   The seats, the composer and the primary reader's parts commit together after every
    required member is ready. The region's reading holds everything of Leaf's the paint
    draws from (`readRegion`), so a change to any of it claims the region, and the paint,
    before and after it waits for preparation, draws from that reading alone. When each
@@ -18,7 +20,7 @@
    (anchor-placement.js, `changes`).
    The pass paints no other owner's region: what it decides about a thread reaches the
    margin as readings the margin's paint follows (records/thread/anchor-placement.js `placedAt`,
-   surfaces.js `claimed`), so a commit that moves one has the margin
+   outlets.js `seatedThreadsAtom`), so a commit that moves one has the margin
    repainted before the pass settles, and one that moves none leaves it drawn once.
    Reply continuity begins once the margin has committed, since the route it lands on
    may be a margin card, and runs independently: its selected route may itself need
@@ -31,8 +33,14 @@ import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
-import { createPrimaryReader,                    } from "./primary-reader.js";
-import { sameSet, seatsStandBy, seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import { createPrimaryReader,                   } from "./primary-reader.js";
+import { declareOutletSide, seatThreads, surfaceFocusTarget } from "./surfaces.js";
+import {
+  composerOutlet,
+  outletsOf,
+  seatedThreadsAtom,
+
+} from "./outlets.js";
 import {
   beginThreadSeats,
   commitThreadSeats,
@@ -63,7 +71,14 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
+const NO_PARTS                       = Object.freeze([]);
+const sameSet =    (a                , b                ) =>
+  a.size === b.size && [...a].every((item) => b.has(item));
 
+/** A primary reader's presentation: the outlets its view draws for parts of threads
+ *  (`parts`, outlets.js), read through `get`, what it asks of each (`PrimaryParts`), how
+ *  it opens a thread (`reveal`), and whether it makes room for the agent's answer itself
+ *  (`answersAtOnce`). */
 
 
 
@@ -131,7 +146,8 @@ export function createThreadPresentation({
 
 
  ) {
-  let primary                             = null;
+  let primary                                                                      =
+    null;
 
   // The comment box's draft, and the box where it is open, each one value while its
   // parts stand as they were.
@@ -139,6 +155,24 @@ export function createThreadPresentation({
   const composingAtom = Atom.make(surfaceView.composition.active).pipe(
     Atom.withEquality(sameFields),
   );
+  // Which threads, by their ids, and whether the comment box, are about a widget that
+  // offers outlets now (outlets.js), which placing them again can move into or out of
+  // an outlet.
+  const offeredAtom = Atom.make((get) => {
+    const offered = (section                           ) =>
+      section != null && outletsOf(get, section).length > 0;
+    const ids = new Set(
+      get(threadCollectionAtom)
+        .threads.filter((thread) => offered(thread.anchor?.section))
+        .map(({ id }) => id),
+    );
+    return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.section) });
+  });
+  // Which outlet draws each thread, and the comment box, as placement stands.
+  const seatingAtom = Atom.make((get) => ({
+    seated: get(seatedThreadsAtom),
+    box: composerOutlet(get, get(composingAtom)),
+  }));
   // The saved comment drafts, each by its context, the words it is about, which
   // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
   // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
@@ -186,6 +220,9 @@ export function createThreadPresentation({
   // every region already (`presentDocument`).
   const readRegion = (get          ) => ({
     collection: get(threadCollectionAtom),
+    outlets: offeredOutlets(get),
+    // The outlets the primary reader's view draws, which it draws parts of threads in.
+    parts: primary?.parts(get) ?? NO_PARTS,
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
@@ -196,6 +233,17 @@ export function createThreadPresentation({
     saved: get(savedAtom),
   });
 
+  // The outlets offered by the widgets the threads and the comment box are about, so an
+  // outlet a widget draws or takes away claims the region (outlets.js). Which of them
+  // draws a thread waits on placement, which the paint reads once it has placed.
+  function offeredOutlets(get          ) {
+    const sections = new Set        ();
+    for (const thread of get(threadCollectionAtom).threads)
+      if (thread.anchor?.section) sections.add(thread.anchor.section);
+    const composing = get(composingAtom)?.anchor.section;
+    if (composing) sections.add(composing);
+    return [...sections].flatMap((section) => outletsOf(get, section));
+  }
   const presenter = documentStage({
     region: "thread",
     reading: readRegion,
@@ -205,11 +253,14 @@ export function createThreadPresentation({
   const present = () => presenter.present();
   // A seat in a widget's outlet asks this presenter to draw it again.
   const seatCommands = { ...surfaceView, repaint: present };
+  declareOutletSide(surfaceView.composition);
   // Placement places again the threads, or the comment box's anchor, a script's change
-  // to the page moved, and tells which after the script; where a seat stands by one of
-  // them, the seats are placed again.
-  const layer = hearPlacements("thread presentation", (placed) => {
-    if (seatsStandBy(placed)) void present();
+  // to the page moved, and tells which after the script; where an outlet is offered for
+  // one of them, the outlets are drawn again.
+  const layer = hearPlacements("thread presentation", ({ threads, pending }) => {
+    const offered = readAtom(offeredAtom);
+    if ((pending && offered.box) || [...threads.keys()].some((id) => offered.has(id)))
+      void present();
   });
 
   // Interruption from a superseding claim or disconnect aborts preparation and cancels
@@ -221,8 +272,7 @@ export function createThreadPresentation({
   )                               {
     const abort = new AbortController();
     const batch = beginThreadSeats();
-    const { collection, draft, composing, saved, agent, ready, gestured, editing } =
-      reading;
+    const { collection, draft, saved, agent, ready, gestured, editing } = reading;
     const { threads } = collection;
     const context = { agent, ready, gestured, editing };
     let replyHold                                                  = null;
@@ -255,17 +305,15 @@ export function createThreadPresentation({
         return anchors;
       };
       placeTargets();
-      const primaryPreparation = primary?.owner.isConnected
-        ? primary.reader.prepare(context, collection, reading.document, abort.signal)
+      const primaryCandidate = primary?.owner.isConnected
+        ? primary.reader.prepare(
+            context,
+            collection,
+            reading.document,
+            abort.signal,
+            reading.parts,
+          )
         : null;
-
-      const primaryCandidate =
-        primaryPreparation && "then" in primaryPreparation
-          ? yield* Effect.tryPromise({
-              try: () => primaryPreparation,
-              catch: (error) => error,
-            })
-          : primaryPreparation;
 
       if (!current()) return;
 
@@ -282,20 +330,9 @@ export function createThreadPresentation({
       if (!current()) return;
       // Preparation may materialize or retire targets without another publication, so
       // the seats stand where placement puts them once it has.
-      const placed = placeTargets();
-      const byThread = new Map(
-        placed?.readings.map(({ thread, placement }) => [thread.id, placement]),
-      );
-      seatThreads(
-        collection,
-        {
-          placedAt: (id) => byThread.get(id),
-          pending: placed?.draft.resolved ?? null,
-        },
-        composing,
-        context,
-        seatCommands,
-      );
+      placeTargets();
+      const { seated, box } = readAtom(seatingAtom);
+      seatThreads(collection, seated, box, context, seatCommands);
       commitThreadSeats(batch);
       surfaceView.composition.finishPlacement();
       pageGeometry.pageShifted();
@@ -357,15 +394,18 @@ export function createThreadPresentation({
   // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner         ,
-    { render, reveal, answersAtOnce = false }                  ,
+    { parts, options, held, reveal, answersAtOnce = false }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
-    const reader = createPrimaryReader(owner, render, surfaceView, () => present(), {
-      answersAtOnce,
-      ...(onFailure ? { onFailure } : {}),
-    });
-    const registration                      = { owner, open: reveal, reader };
+    const reader = createPrimaryReader(
+      owner,
+      { ...(options && { options }), ...(held && { held }) },
+      surfaceView,
+      () => present(),
+      { answersAtOnce, ...(onFailure ? { onFailure } : {}) },
+    );
+    const registration = { owner, open: reveal, reader, parts };
     primary = registration;
     void present();
     return {

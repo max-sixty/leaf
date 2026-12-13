@@ -165,7 +165,8 @@ import {
 } from "../../base/pointer.js";
 import { anchorLabel, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
-import { seatHold } from "../../records/thread/surfaces.js";
+import { outletNode } from "../../records/thread/surfaces.js";
+import { composerOutlet } from "../../records/thread/outlets.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -335,18 +336,25 @@ export function createResponseSurface({
   // Whether the bar stands inline in an outlet or floats, said as the one attribute the
   // stylesheets read. Floating, the selected presentation decides whether it shows
   // (`data-lf-placement`, `data-lf-withheld`); core writes no visibility of its own.
-  // The label of the hold the outlet the bar stands in offers (`seatHold`,
-  // records/thread/surfaces.js), synced into the field's second send (`syncInput`). A
-  // comment holds the widget it is about and nothing in it, so the hold is offered only
-  // on the widget's own target.
+  // The label of the hold the outlet the bar stands in offers (records/thread/outlets.js,
+  // `composerOutlet`), synced into the field's second send (`syncInput`). A comment holds
+  // the widget it is about and nothing in it, so the hold is offered only on the widget's
+  // own target.
   const fabHold = createStateAtom<string | null>(null);
   const fabHoldAt = (get: AtomRead = readAtom) =>
     seatOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
       ? get(fabHold.atom)
       : null;
+  // The outlet offered for the comment box's target, which the bar stands in when seated.
+  const offeredAtom = Atom.make((get) => {
+    const anchor = get(fabAnchor.atom);
+    return anchor ? composerOutlet(get, { anchor, about: composerAbout(get) }) : null;
+  });
   const presentFab = () => {
-    keeps(fabBar, "data-lf-presentation", fabInlineOutlet.peek() ? "inline" : null);
-    const nextHold = seatHold(fabInlineOutlet.peek());
+    const outlet = fabInlineOutlet.peek();
+    keeps(fabBar, "data-lf-presentation", outlet ? "inline" : null);
+    const offer = outlet && outlet !== responseHome ? readAtom(offeredAtom) : null;
+    const nextHold = offer && outletNode(offer) === outlet ? offer.hold : null;
     if (fabHold.peek() !== nextHold) {
       fabHold.set(nextHold);
       syncInput(fabInput);

@@ -53,7 +53,7 @@ import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
 import {
   composeThread as openThreadComposer,
-  registerThreadSeat as registerSeat,
+  releaseOutlet,
 } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
@@ -698,10 +698,7 @@ function createApplication({
     receiveState,
   }).pipe(Layer.provideMerge(stateApplicationLayer));
 
-  const threadSurfaceCommands = {
-    invalidate: invalidateDom,
-    composition: compositionSurface,
-  };
+  const threadSurfaceCommands = { composition: compositionSurface };
   const freezeAnchor = (
     anchor                                     ,
   )                                      =>
@@ -825,10 +822,8 @@ function createApplication({
   }
   const composeThread = (caller                , datum         ) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);
-  const registerThreadSeat = (
-    owner         ,
-    seat                                                                ,
-  ) => registerSeat(owner, seat, threadSurfaceCommands);
+  const releaseThreadOutlet = (outlet         ) =>
+    releaseOutlet(outlet, threadSurfaceCommands.composition);
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -1035,7 +1030,7 @@ function createApplication({
     Layer.succeed(ThreadActions, {
       readThreads: readThreadsWithComposing,
       composeThread,
-      registerThreadSeat,
+      releaseOutlet: releaseThreadOutlet,
       registerThreadPresentation: threadPresenter.registerThreadPresentation,
       startThread,
       threadActions,

@@ -6,12 +6,18 @@ import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import {
-  claimedThreadsAtom,
   composeThread,
-  registerThreadSeat,
-  seatHold,
+  releaseOutlet,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
+import {
+  composerOutlet,
+  offerOutlets,
+  seatedIn,
+} from "/runtime/records/thread/outlets.js";
+import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
+import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { surfaceContext } from "/runtime/records/thread/inline.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import {
@@ -28,7 +34,8 @@ import {
   documentStage,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
-import { servedThread } from "../served.mjs";
+import { servedState, servedThread } from "../served.mjs";
+import { threadStateAtom } from "/runtime/records/thread/state.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
@@ -76,6 +83,30 @@ const said = (
 // A thread of one comment about the element `section` names, as the publisher reads it.
 const threadAbout = (id, section, options) =>
   threadsAbout(section, [said(id, section)], options)[0];
+// The thread of one comment about the element `section` names, as the server's reading
+// holds it, which the page's reading of its threads then holds.
+function publishThread(id, section) {
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [
+                servedThread([said(id, section)], {
+                  anchor: { section },
+                  seat: section,
+                }),
+              ],
+            },
+          },
+        },
+      },
+    }),
+  );
+  return readAtom(threadStateAtom).collection.threads[0];
+}
 
 // What a surface asks of the page: a composer standing in no outlet, but for what
 // `composition` says of it.
@@ -109,131 +140,91 @@ const context = {
   gestured: [],
   editing: new Set(),
 };
-// Placement putting every thread `on` the element it names, and the comment box nowhere.
-const placedOn = (owner, only = null) => ({
-  placedAt: (id) =>
-    only === null || id === only
-      ? { status: "exact", kind: "element", element: owner, place: owner }
-      : null,
-  pending: null,
-});
-const seatAll = (threads, placements, commands) =>
-  seatThreads({ threads }, placements, null, context, commands);
-
-test("a mounted seat tracks its hold label and rescues the composer as it unmounts", async () => {
-  // Unmounting a `ThreadSeat` rescues any active composer synchronously before the
-  // outlet node leaves the document.
-  const owner = document.createElement("section");
-  owner.id = "release-owner";
-  const thread = threadAbout("released", owner.id);
+// An outlet drawn in `owner` and offered for the threads about it, or about `datum`, as
+// `ThreadCards` draws and offers one: the element, its offer, and what withdraws it.
+let outlets = 0;
+function offeredOutlet(owner, { datum = null, hold = null } = {}) {
   const outlet = document.createElement("div");
+  outlet.id = `outlet-${++outlets}`;
+  outlet.toggleAttribute("data-lf-thread-surface", true);
   owner.append(outlet);
+  const offer = { outlet: outlet.id, datum, hold };
+  const seat = `seat-${outlet.id}`;
+  offerOutlets(owner.id, seat, [offer]);
+  return { outlet, offer, withdraw: () => offerOutlets(owner.id, seat, []) };
+}
+// Every thread drawn in the outlet `offer` names.
+const seatedAt = (threads, offer) => new Map(threads.map(({ id }) => [id, offer]));
+const seatAll = (threads, seated, commands) =>
+  seatThreads({ threads }, seated, null, context, commands);
+// Place `threads` and the comment box on `draft` as the page stands.
+const placeOnPage = (threads, draft = { open: false, anchor: null }) => {
+  setAnchoringReady(true);
+  placeThreads({ threads, draft, actionAnchor: null, saved: [] });
+};
+
+test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
+  const owner = document.createElement("section");
+  owner.id = "offering-owner";
+  owner.innerHTML = '<p data-lf-projection data-lf-datum="row">Row</p>';
   document.body.append(owner);
-  /** @type {Element | null} */
-  let seated = null;
-  let restores = 0;
-  const commands = surfaceCommands({
-    outlet: () => seated,
-    restore: () => void restores++,
-  });
-  const seat = registerThreadSeat(
-    owner,
-    { outlet, datum: null, hold: "Send & pause" },
-    commands,
-  );
+  const own = threadAbout("on-owner", owner.id);
+  const mine = offeredOutlet(owner, { hold: "Send & pause" });
   try {
-    assert.equal(seatHold(outlet), "Send & pause");
-    seat.update({ datum: null, hold: "Send & hold" });
-    assert.equal(seatHold(outlet), "Send & hold");
-    seatAll([thread], placedOn(owner, thread.id), commands);
-    seated = outlet;
-    restores = 0;
-    seat.unregister();
-    assert.equal(restores, 1, "unmounting the seat restores the active composer");
-    assert.equal(seatHold(outlet), null, "unmounting clears the outlet's hold label");
+    placeOnPage([own]);
+    assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
+    const box = { anchor: { section: owner.id }, about: null };
+    placeOnPage([own], { open: true, anchor: box.anchor });
+    assert.equal(composerOutlet(readAtom, box)?.hold, "Send & pause");
+    assert.equal(
+      composerOutlet(readAtom, { ...box, about: own.id }),
+      null,
+      "a box about a thread stands in no outlet",
+    );
+    mine.withdraw();
+    assert.equal(seatedIn(readAtom, own), null, "an outlet withdrawn seats nothing");
+    // An outlet offering a datum seats no thread on the widget itself.
+    const row = offeredOutlet(owner, { datum: "row" });
+    assert.equal(seatedIn(readAtom, own), null);
+    row.withdraw();
   } finally {
-    seat.unregister();
     owner.remove();
   }
 });
 
-test("a reading follows the threads a declarative seat claims and releases", async () => {
-  // The margin lists a thread no seat draws (`features/annotation-inventory.js`), so its
-  // reading reads the threads seats claim. Nothing else tells it a commit seated or
-  // released a thread: the thread pass paints no region but its own, and the margin's
-  // presenter repaints when its reading moves.
-  const owner = document.createElement("section");
-  owner.id = "rail";
-  const thread = threadAbout("seated", owner.id);
+test("an outlet that leaves sends the comment box standing in it home", () => {
   const outlet = document.createElement("div");
-  owner.append(outlet);
-  document.body.append(owner);
-  const commands = surfaceCommands();
-  const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
-  const placements = placedOn(owner, thread.id);
-  const readings = [];
-  const stop = documentRuntime.registry.subscribe(
-    claimedThreadsAtom,
-    (ids) => readings.push(ids.has(thread.id)),
-    { immediate: true },
-  );
+  document.body.append(outlet);
+  let restores = 0;
+  const composition = surfaceCommands({
+    outlet: () => outlet,
+    restore: () => void restores++,
+  }).composition;
   try {
-    assert.deepEqual(readings, [false]);
-    seatAll([thread], placements, commands);
-    assert.deepEqual(
-      readings,
-      [false, true],
-      "the commit that seats the thread is followed",
-    );
-    seatAll([thread], placements, commands);
-    assert.deepEqual(
-      readings,
-      [false, true],
-      "a commit that seats the same threads moves nothing",
-    );
-    seatAll([], placements, commands);
-    assert.deepEqual(
-      readings,
-      [false, true, false],
-      "releasing the thread is followed too",
-    );
-    // Disconnecting the owner cleans up its registration on the next commit.
-    seatAll([thread], placements, commands);
-    assert.deepEqual(readings, [false, true, false, true]);
-    owner.remove();
-    seatAll([thread], placements, commands);
-    assert.deepEqual(
-      readings,
-      [false, true, false, true, false],
-      "disconnecting the owner releases its claimed threads",
-    );
+    releaseOutlet(outlet, composition);
+    assert.equal(restores, 1);
+    releaseOutlet(document.createElement("div"), composition);
+    assert.equal(restores, 1, "a box standing elsewhere stays");
   } finally {
-    stop();
-    seat.unregister();
-    owner.remove();
+    outlet.remove();
   }
 });
 
 test("the thread the user is at follows each seat drawn beside them after they land", () => {
   // A reading of the thread the user is at through `get` (records/thread/destination.js,
-  // `threadHere`) follows the node each seat draws for a thread (`claimedThreadsAtom`):
-  // a seat drawn beside the element the user stands on after focus landed there, the
-  // thread drawn again in another outlet, and a seat taken down and the same outlet
-  // mounted again each move it, while focus stays where it was. A seat taken down draws
-  // its thread nowhere until a commit draws it again, so no route lands on its old node.
+  // `threadHere`) follows which outlet draws each thread and each draw of the outlets:
+  // an outlet drawing the thread beside the element the user stands on after focus
+  // landed there, the thread drawn again in another outlet, and an outlet taken down and
+  // the same place drawn again each move it, while focus stays where it was. An outlet
+  // taken down draws its thread nowhere until a draw draws it again, so no route lands
+  // on its old node.
   const owner = document.createElement("section");
   owner.id = "seated-after-landing";
   owner.tabIndex = 0;
-  const thread = threadAbout("seated-after-landing", owner.id);
-  const outlet = document.createElement("div");
-  const other = document.createElement("div");
-  owner.append(outlet, other);
   document.body.append(owner);
+  const thread = publishThread("seated-after-landing", owner.id);
   const commands = surfaceCommands();
-  const placements = placedOn(owner, thread.id);
-  const seat = (at) =>
-    registerThreadSeat(owner, { outlet: at, datum: null, hold: null }, commands);
-  const seats = [seat(outlet)];
+  placeOnPage([thread]);
   const destinations = createThreadDestinations({
     threadIdsAt: (_get, node) => (node === owner ? [thread.id] : []),
   });
@@ -252,34 +243,39 @@ test("the thread the user is at follows each seat drawn beside them after they l
     ),
   ];
   const drawnIn = (at) => at.querySelector(".lf-page-thread");
+  const first = offeredOutlet(owner);
+  let second;
   try {
     owner.focus();
     assert.equal(here, null);
     assert.equal(id, thread.id);
-    seatAll([thread], placements, commands);
-    assert.ok(drawnIn(outlet));
-    assert.equal(here, drawnIn(outlet));
-    seats[0].unregister();
-    seats.push(seat(other));
-    seatAll([thread], placements, commands);
-    assert.ok(drawnIn(other));
-    assert.equal(here, drawnIn(other));
+    seatAll([thread], seatedAt([thread], first.offer), commands);
+    assert.ok(drawnIn(first.outlet));
+    assert.equal(here, drawnIn(first.outlet));
+    releaseOutlet(first.outlet, commands.composition);
+    first.outlet.remove();
+    first.withdraw();
+    second = offeredOutlet(owner);
+    seatAll([thread], seatedAt([thread], second.offer), commands);
+    assert.ok(drawnIn(second.outlet));
+    assert.equal(here, drawnIn(second.outlet));
     const before = here;
-    seats[1].unregister();
+    releaseOutlet(second.outlet, commands.composition);
     assert.equal(
       here,
       null,
-      "a seat taken down draws the thread nowhere until redrawn",
+      "an outlet taken down draws the thread nowhere until drawn again",
     );
-    seats.push(seat(other));
-    seatAll([thread], placements, commands);
-    assert.ok(drawnIn(other)?.isConnected);
-    assert.equal(here, drawnIn(other));
-    assert.notEqual(drawnIn(other), before, "the remount draws the thread anew");
+    seatAll([thread], seatedAt([thread], second.offer), commands);
+    assert.ok(drawnIn(second.outlet)?.isConnected);
+    assert.equal(here, drawnIn(second.outlet));
+    assert.notEqual(drawnIn(second.outlet), before, "the draw draws the thread anew");
   } finally {
     for (const stop of stops) stop();
-    for (const each of seats) each.unregister();
+    first.withdraw();
+    second?.withdraw();
     owner.remove();
+    applicationState.adopt(servedState());
   }
 });
 
@@ -334,39 +330,6 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
   }
 });
 
-test("when duplicate seats exist for one datum, a visible outlet is preferred over a hidden one", () => {
-  const owner = document.createElement("section");
-  owner.id = "dup-owner";
-  const thread = threadAbout("dup-thread", owner.id);
-  const hiddenOutlet = document.createElement("div");
-  const visibleOutlet = document.createElement("div");
-  // Simulate Chromium geometry: hidden outlet has 0 client rects, visible outlet has 1.
-  hiddenOutlet.getClientRects = () => /** @type {any} */ ([]);
-  visibleOutlet.getClientRects = () => /** @type {any} */ ([{ width: 200, height: 0 }]);
-  owner.append(hiddenOutlet, visibleOutlet);
-  document.body.append(owner);
-  const commands = surfaceCommands();
-  const s1 = registerThreadSeat(
-    owner,
-    { outlet: hiddenOutlet, datum: null, hold: null },
-    commands,
-  );
-  const s2 = registerThreadSeat(
-    owner,
-    { outlet: visibleOutlet, datum: null, hold: null },
-    commands,
-  );
-  try {
-    seatAll([thread], placedOn(owner, thread.id), commands);
-    assert.equal(hiddenOutlet.childElementCount, 0);
-    assert.equal(visibleOutlet.querySelectorAll(".lf-page-thread").length, 1);
-  } finally {
-    s1.unregister();
-    s2.unregister();
-    owner.remove();
-  }
-});
-
 // A region that seats `collection`'s threads in the outlets of `owner`, the threads
 // placed on it, as the thread presenter does, through a presenter of its own, which a
 // seat asks to draw again as it shows the news it holds. Its reading holds what the
@@ -377,11 +340,8 @@ function seatingRegion(name, owner, collection) {
     ...surfaceCommands({ finishPlacement() {} }),
     repaint: () => region.present(),
   };
-  const outlet = document.createElement("div");
-  owner.append(outlet);
   document.body.append(owner);
-  const seat = registerThreadSeat(owner, { outlet, datum: null, hold: null }, commands);
-  const placements = placedOn(owner);
+  const { offer, withdraw } = offeredOutlet(owner);
   const region = documentStage({
     region: name,
     reading: (get) => ({
@@ -395,7 +355,7 @@ function seatingRegion(name, owner, collection) {
       await null;
       seatThreads(
         { threads },
-        placements,
+        seatedAt(threads, offer),
         null,
         { agent, ready, gestured, editing },
         commands,
@@ -406,7 +366,7 @@ function seatingRegion(name, owner, collection) {
     region,
     end() {
       region.disconnect();
-      seat.unregister();
+      withdraw();
       owner.remove();
     },
   };

@@ -1,21 +1,19 @@
 /* Pure state machine and document-scoped Effect Atom store for the floating panel
    (`panel/panel-state.ts`, `panel/panel-thread-controller.ts`): route transitions,
-   openingId invariants, nomination keys, trailAtom selectivity, and synchronous
-   presentation superseding. */
+   openingId invariants, trailAtom selectivity, and the outlets its views offer. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Component } from "/vendor/effect-ui.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { ChromeOutlets, chromeParts } from "/runtime/records/thread/outlets.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { createBoxMotionController } from "/runtime/panel/box-motion-controller.js";
 import { createOpening } from "/runtime/panel/panel-routes.js";
 import {
   INITIAL_PANEL_STATE,
   createPanelStore,
-  panelNominationKey,
-  panelNominationStamp,
   reducePanel,
 } from "/runtime/panel/panel-state.js";
-import { createPanelThreadController } from "/runtime/panel/panel-thread-controller.js";
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 
@@ -356,291 +354,62 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
   }
 });
 
-test("panelNominationKey and panelNominationStamp track nominating routes and tabs", () => {
-  assert.equal(panelNominationKey(INITIAL_PANEL_STATE), null);
-  assert.equal(panelNominationStamp(INITIAL_PANEL_STATE), null);
-  const menu = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "menu" },
-  });
-  assert.equal(panelNominationKey(menu), null);
-  assert.equal(panelNominationStamp(menu), null);
-  const threadA = reducePanel(menu, {
-    _tag: "Open",
-    route: { view: "thread", thread: "tA" },
-  });
-  assert.equal(panelNominationKey(threadA), "thread:tA");
-  assert.equal(panelNominationStamp(threadA), `${threadA.openingId}:thread:tA`);
-  assert.equal(
-    panelNominationStamp(reducePanel(threadA, { _tag: "SetQuery", query: "abc" })),
-    `${threadA.openingId}:thread:tA`,
-  );
-  assert.equal(
-    panelNominationStamp(reducePanel(threadA, { _tag: "ToggleExpand" })),
-    `${threadA.openingId}:thread:tA`,
-  );
-  const queueYou = reducePanel(INITIAL_PANEL_STATE, {
-    _tag: "Open",
-    route: { view: "queue" },
-  });
-  assert.equal(panelNominationKey(queueYou), "queue:you");
-  assert.equal(panelNominationStamp(queueYou), `${queueYou.openingId}:queue:you`);
-  const queueAgent = reducePanel(queueYou, { _tag: "SelectQueueTab", tab: "agent" });
-  assert.equal(panelNominationKey(queueAgent), "queue:agent");
-  assert.equal(panelNominationStamp(queueAgent), `${queueYou.openingId}:queue:agent`);
-});
-
-test("leaving a nominating route or queue tab synchronously supersedes suspended prep and guards stale DOM", async (t) => {
-  const doc = document.implementation.createHTMLDocument("panel-supersede");
-  const runtime = documentRuntimeFor(doc);
-  t.after(() => runtime.registry.reset());
-  const store = createPanelStore(doc);
-
-  const host = doc.createElement("div");
-  const head = doc.createElement("div");
-  const stage = doc.createElement("div");
-  const field = doc.createElement("div");
-  const replyOutlet = doc.createElement("div");
-  host.append(head, stage, field, replyOutlet);
-
-  const collection = {
-    phase: "live",
-    threads: [
-      { key: "tA", id: "id-A", msgs: [{ key: "mA", id: "id-A" }] },
-      { key: "tB", id: "id-B", msgs: [{ key: "mB", id: "id-B" }] },
-    ],
-  };
-
-  let activeAbort = null;
-  let updateCalls = 0;
-  const nominated = [];
-  const installedSeats = [];
-
-  const controller = createPanelThreadController({
-    host,
-    head,
-    stage,
-    field,
-    replyOutlet,
-    threadActions: {},
-    registerChromeThreadPresentation: (_owner, spec) => ({
-      primary: true,
-      update: () => {
-        updateCalls += 1;
-        activeAbort?.abort();
-        const abort = new AbortController();
-        activeAbort = abort;
-        spec.render(collection, {
-          signal: abort.signal,
-          thread: (key, outlet) => nominated.push({ kind: "thread", key, outlet }),
-          message: (key, msg, outlet) =>
-            nominated.push({ kind: "message", key, msg, outlet }),
-          reply: () => {},
-        });
-        return Promise.resolve();
-      },
-      unregister: () => {},
-    }),
-    replyInput: () => null,
-    replyOptionsFor: () => ({}),
-    fieldInput: () => null,
-    holdThread: () => false,
-    holdRoom: () => false,
-    refit: () => {},
-    observeThreadView: () => () => {},
-    getTrail: () => store.peek().trail,
-    getOpening: () => ({ id: store.peek().openingId }),
-    setThreadHead: (openingId, head) => {
-      store.dispatch({ _tag: "SetThreadHead", openingId, head });
-    },
-    getNomination: () => panelNominationStamp(store.peek()),
-    viewOf: (route) => {
-      if (route.view === "thread")
-        return {
-          nominate: (current, col, parts) =>
-            controller.nominateThread(current, col, parts),
-        };
-      if (route.view === "queue")
-        return {
-          nominate: (_current, col, parts) => controller.nominateAsked(col, parts),
-        };
-      return {};
-    },
-    open: () => {},
-    back: () => {},
-    close: () => {},
-    clearQuery: () => {},
-    paint: () => Promise.resolve(),
-    whenCommitted: () => Promise.resolve(),
-  });
-  controller.mount();
-
-  let observed = store.peek();
-  const stopSub = runtime.registry.subscribe(store.atom, (next) => {
-    const prev = observed;
-    observed = next;
-    const prevNom = panelNominationKey(prev);
-    const nextNom = panelNominationKey(next);
-    if (prevNom !== null && nextNom !== prevNom) controller.supersede();
-  });
-  t.after(stopSub);
-
-  const commitThreadDom = (state, threadId) => {
-    stage.innerHTML = "";
-    const view = doc.createElement("div");
-    view.className = "lf-fp-view";
-    view.dataset.lfNomination = panelNominationStamp(state);
-    view.dataset.lfRoute = "thread";
-    view.dataset.lfThread = threadId;
-    view.dataset.lfThreadView = "";
-    const outlet = doc.createElement("div");
-    outlet.className = "lf-fp-outlet";
-    view.append(outlet);
-    stage.append(view);
-    return outlet;
-  };
-
-  const commitQueueDom = (stamp) => {
-    stage.innerHTML = "";
-    const qView = doc.createElement("div");
-    qView.className = "lf-fp-view";
-    qView.dataset.lfNomination = stamp;
-    const asked = doc.createElement("div");
-    asked.className = "lf-fp-asked";
-    asked.dataset.lfThread = "tA";
-    asked.dataset.lfMessage = "mA";
-    qView.append(asked);
-    stage.append(qView);
-    return asked;
-  };
-
-  // Open thread A, commit its DOM, and start a suspended async preparation for A.
-  const { next: sA } = store.dispatch({
-    _tag: "Open",
-    route: { view: "thread", thread: "tA" },
-  });
-  const outletA = commitThreadDom(sA, "id-A");
-  await controller.present({ release: true });
-  assert.equal(nominated.length, 1);
-  assert.equal(nominated[0].key, "tA");
-  assert.equal(nominated[0].outlet, outletA);
-
-  const prepA = Promise.withResolvers();
-  const signalA = activeAbort.signal;
-  const prepADone = prepA.promise.then(() => {
-    if (!signalA.aborted) installedSeats.push("tA");
-  });
-
-  // Typing query while reading thread A must NOT supersede or abort thread A's prep.
-  const updatesBeforeQuery = updateCalls;
-  store.dispatch({ _tag: "SetQuery", query: "hello" });
-  assert.equal(signalA.aborted, false);
-  assert.equal(updateCalls, updatesBeforeQuery);
-
-  // Opening thread B synchronously aborts thread A's prep and ignores A's stale DOM stamp.
-  const nominatedBeforeB = nominated.length;
-  const { next: sB } = store.dispatch({
-    _tag: "Open",
-    route: { view: "thread", thread: "tB" },
-  });
-  assert.equal(signalA.aborted, true);
-  assert.equal(nominated.length, nominatedBeforeB);
-
-  // Releasing thread A's suspended promise after switching to B installs nothing for A.
-  prepA.resolve();
-  await prepADone;
-  assert.deepEqual(installedSeats, []);
-
-  // Once thread B's DOM commits with B's nomination stamp, present() nominates B cleanly.
-  const outletB = commitThreadDom(sB, "id-B");
-  await controller.present({ release: true });
-  assert.equal(nominated.at(-1).key, "tB");
-  assert.equal(nominated.at(-1).outlet, outletB);
-
-  // Opening On Me with a stale nomination stamp on `.lf-fp-view` must skip `.lf-fp-asked`.
-  const { next: sQ } = store.dispatch({ _tag: "Open", route: { view: "queue" } });
-  commitQueueDom("stale:queue:you");
-  const nominatedBeforeStaleQ = nominated.length;
-  await controller.present({ release: true });
-  assert.equal(nominated.length, nominatedBeforeStaleQ);
-
-  // Once On Me commits its matching stamp, present() nominates its `.lf-fp-asked` outlet.
-  const askedYou = commitQueueDom(panelNominationStamp(sQ));
-  await controller.present({ release: true });
-  assert.equal(nominated.length, nominatedBeforeStaleQ + 1);
-  assert.deepEqual(nominated.at(-1), {
-    kind: "message",
-    key: "tA",
-    msg: "mA",
-    outlet: askedYou,
-  });
-
-  // Switching `queue:you` -> `queue:agent` while `"you"`'s `.lf-fp-asked` DOM is still
-  // mounted synchronously aborts `"you"`'s prep and must NOT re-nominate `"you"`'s outlets.
-  const signalYou = activeAbort.signal;
-  const nominatedBeforeTabSwitch = nominated.length;
-  store.dispatch({ _tag: "SelectQueueTab", tab: "agent" });
-  assert.equal(signalYou.aborted, true);
-  assert.equal(nominated.length, nominatedBeforeTabSwitch);
-
-  // Closing from On Agent synchronously supersedes its pass without nominating anything.
-  const signalAgent = activeAbort.signal;
-  store.dispatch({ _tag: "Close" });
-  assert.equal(signalAgent.aborted, true);
-  assert.equal(nominated.length, nominatedBeforeTabSwitch);
-});
-
-test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelNominationStamp", async (t) => {
+// The reader draws a thread only in an outlet the panel's committed view draws for it:
+// a view the panel has left offers nothing, so a pass that runs before the next view
+// commits draws in no outlet of the view going.
+test("the panel's committed thread view offers its outlet to the reader, and leaves with it", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-  const stamp = "7:thread:tA";
-  const view = mountChrome(
-    FloatingPanelView,
-    host,
-    Atom.make({
-      rest: "row",
-      long: false,
-      offers: false,
-      asks: false,
-      corner: false,
-      resolved: false,
-      head: null,
-      joinedNotice: null,
-      stage: {
-        openingKey: "7",
-        nomination: stamp,
-        route: "thread",
-        threadId: "id-A",
-        question: null,
-        rises: true,
-        body: { kind: "thread", threadKey: "tA" },
-      },
-      controls: null,
-      expanded: false,
-      activeEditor: null,
-      searchMode: "",
-      searchPrompt: "",
-      query: "",
-      queryEdit: 0,
-      pageSearchInput: null,
-      searchControls: [],
-      mode: null,
-      modePreview: null,
-      exit: null,
-      leaf: { name: "Leaf", tone: "", expanded: null },
-      badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
-      peek: null,
-      callbacks: null,
-    }),
-  );
-  t.after(() => {
-    view.close();
-    host.remove();
+  const props = Atom.make({
+    rest: "row",
+    long: false,
+    offers: false,
+    asks: false,
+    corner: false,
+    resolved: false,
+    head: null,
+    joinedNotice: null,
+    stage: {
+      openingKey: "7",
+      route: "thread",
+      threadId: "id-A",
+      question: null,
+      rises: true,
+      body: { kind: "thread", threadKey: "tA" },
+    },
+    controls: null,
+    expanded: false,
+    activeEditor: null,
+    searchMode: "",
+    searchPrompt: "",
+    query: "",
+    queryEdit: 0,
+    pageSearchInput: null,
+    searchControls: [],
+    mode: null,
+    modePreview: null,
+    exit: null,
+    leaf: { name: "Leaf", tone: "", expanded: null },
+    badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
+    peek: null,
+    callbacks: null,
   });
-
-  const stageView = host.querySelector(".lf-fp-view");
-  assert.ok(stageView);
-  assert.equal(stageView.dataset.lfNomination, stamp);
+  const view = mountChrome(
+    Component.provide(FloatingPanelView, [ChromeOutlets]),
+    host,
+    props,
+  );
+  t.after(() => host.remove());
+  await view.committed();
+  const [offer] = chromeParts(readAtom);
+  assert.deepEqual(
+    { ...offer, outlet: undefined },
+    { outlet: undefined, part: "thread", thread: "tA", message: null },
+  );
+  const outlet = document.getElementById(offer.outlet);
+  assert.ok(outlet?.matches(".lf-fp-view .lf-fp-messages.lf-fp-outlet"));
+  view.close();
+  assert.deepEqual(chromeParts(readAtom), [], "a closed panel offers no outlet");
 });
 
 test("box-motion-controller syncRoom clears held height on refit and re-locks the new natural height", async (t) => {

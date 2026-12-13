@@ -70,7 +70,9 @@ import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById } from "../../readings/passages.js";
 import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
 import { queuesAtom, type CurrentQueueItem } from "../../state/queue-api.js";
-import { documentChangesAtom, selectPart } from "../../state/semantic-state.js";
+import { selectPart } from "../../state/semantic-state.js";
+import { runtimeAtoms } from "../../state/context.js";
+import { messageDrawingsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
@@ -117,7 +119,7 @@ export function readObligations(
   if (region === undefined) return page;
   const key = regionKey(region);
   const all = heldBy(get, region, key, page);
-  const { items: user, livePlaces } = userBy(get, region, key);
+  const { items: user, inMessages } = userBy(get, region, key);
   let places: ReadonlyMap<string, Element> | null = null;
   return {
     phase: page.phase,
@@ -134,7 +136,9 @@ export function readObligations(
         const pageAt = threadPlaces.get(item.id) ?? onPagePlace(item);
         const at =
           (pageAt && nodeInRegion(pageAt, region) ? pageAt : null) ??
-          livePlaces?.get(item.id);
+          (inMessages.includes(item) && item.source.kind === "widget"
+            ? messageElementIn(item.source.id, region)
+            : null);
         if (at) scoped.set(item.id, at);
       }
       for (const item of all) {
@@ -297,26 +301,45 @@ function heldUnder<T>(
   return items.filter((item) => nodeInRegion(at(item), region));
 }
 
-// The members of `items` that a widget an agent's message holds stands for, each with
-// the element of it the page draws in `region`. Which drawing of a message stands where
-// is read from the page, which announces it as it presents a draw
-// (`documentChangesAtom`), until where a thread is drawn is state one owner holds
-// (notes/effect-ui-transition.md, item 5).
+// The members of `items` whose widget an agent's message holds, in a message the page
+// draws inside `region`. For a region its author's Source names, which surface draws
+// each message is state (records/thread/outlets.js, `messageDrawingsAtom`): a page
+// widget whose outlet or primary reader draws it holds it where the Source over the
+// widget is the region or stands under it, and a drawing the chrome holds stands in no
+// such region. A region read where it stands holds the widget where the page draws it
+// under the region now (`messageElementIn`).
 function drawnInMessages<T>(
   get: AtomRead,
   items: readonly T[],
-  idOf: (item: T) => string,
+  ids: { widget: (item: T) => string; message: (item: T) => string | null },
   region: ThreadRegion,
-): [T, Element][] {
+  key: SourceElement | string | null,
+): T[] {
   if (!items.length) return [];
-  get(documentChangesAtom);
-  const drawn: [T, Element][] = [];
-  for (const item of items) {
-    const at = messageElementIn(idOf(item), region);
-    if (at) drawn.push([item, at]);
-  }
-  return drawn;
+  if (key === null)
+    return items.filter((item) => messageElementIn(ids.widget(item), region));
+  const drawings = get(messageDrawingsAtom);
+  const index = readPageSourceIndex(get);
+  const parents = sourceParentsOf(index);
+  const holds = (widget: string | null) => {
+    if (widget === null) return false;
+    for (
+      let at = index.get(widget) as SourceElement | undefined;
+      at;
+      at = parents.get(at)
+    )
+      if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
+    return false;
+  };
+  return items.filter((item) => {
+    const message = ids.message(item);
+    return message !== null && (drawings.get(message) ?? []).some(holds);
+  });
 }
+const WIDGET = {
+  widget: (item: ObligationRecord) => item.source.id,
+  message: (item: ObligationRecord) => item.message,
+};
 
 const regionNode = (region: ThreadRegion): Element | Document | null => {
   if (typeof region === "string") return elementById(region);
@@ -346,15 +369,14 @@ const messageElementIn = (id: string, region: ThreadRegion) => {
 
 // Actionable On Me obligations held by `region` in the queue's `on_user` order: the
 // rows of the authored page it holds, and any widget an agent's message holds that the
-// page draws inside it, each once (preferring the authored-page place where both stand
-// under `region`), with where the page draws each such widget (`livePlaces`).
+// page draws inside it (`inMessages`), each once.
 function userBy(
   get: AtomRead,
   region: ThreadRegion,
   key: SourceElement | string | null,
 ): {
   readonly items: readonly ObligationRecord[];
-  readonly livePlaces: ReadonlyMap<string, Element> | null;
+  readonly inMessages: readonly ObligationRecord[];
 } {
   const { regions, threadPlaces, rows, inMessages } = get(filedObligations);
   const onPage = heldUnder(
@@ -364,19 +386,15 @@ function userBy(
     rows,
     (item) => threadPlaces.get(item.id) ?? onPagePlace(item),
   );
-  const drawn = drawnInMessages(get, inMessages, (item) => item.source.id, region);
-  if (!drawn.length) return { items: onPage, livePlaces: null };
-  const held = new Set<ObligationRecord>(onPage);
-  const livePlaces = new Map<string, Element>();
-  for (const [obligation, place] of drawn) {
-    held.add(obligation);
-    livePlaces.set(obligation.id, place);
-  }
+  const drawn = drawnInMessages(get, inMessages, WIDGET, region, key);
+  if (!drawn.length) return { items: onPage, inMessages: NO_ITEMS };
+  const held = new Set<ObligationRecord>([...onPage, ...drawn]);
   return {
     items: rows.filter((obligation) => held.has(obligation)),
-    livePlaces,
+    inMessages: drawn,
   };
 }
+const NO_ITEMS: readonly ObligationRecord[] = Object.freeze([]);
 
 // The live widget obligations of `page.all` that `region` holds, in its order.
 function heldBy(
@@ -393,14 +411,9 @@ function heldBy(
     liveWidgets.onPage,
     obligationSource,
   );
-  const inMessages = drawnInMessages(
-    get,
-    liveWidgets.inMessages,
-    (item) => item.source.id,
-    region,
-  );
+  const inMessages = drawnInMessages(get, liveWidgets.inMessages, WIDGET, region, key);
   if (!inMessages.length) return onPage;
-  const held = new Set([...onPage, ...inMessages.map(([item]) => item)]);
+  const held = new Set([...onPage, ...inMessages]);
   return all.filter((item) => held.has(item));
 }
 
@@ -429,5 +442,14 @@ const asks = (
     key !== null
       ? hasRegion(get(askingOnPage), key)
       : onPage.some((id) => nodeInRegion(elementById(id), region));
-  return held || drawnInMessages(get, inMessages, (id) => id, region).length > 0;
+  if (held) return true;
+  const { descriptors } = get(runtimeAtoms.document);
+  const message = (id: string) => {
+    const { document } = descriptors.get(id) ?? {};
+    return document?.kind === "thread" ? (document.message ?? null) : null;
+  };
+  return (
+    drawnInMessages(get, inMessages, { widget: (id) => id, message }, region, key)
+      .length > 0
+  );
 };

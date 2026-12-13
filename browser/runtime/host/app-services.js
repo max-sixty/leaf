@@ -40,10 +40,7 @@ import { Context } from "/vendor/effect-ui.js";
 
 
 
-
 export class ThreadActions extends Context.Service
-
-
 
 
 

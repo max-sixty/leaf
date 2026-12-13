@@ -733,7 +733,7 @@ export function createFieldController({
 
   // A thread's reply is the reply box every thread view has (records/thread/replies.js),
   // which the thread draws into the field where the panel gives it a place
-  // (`nominateThread`, `panel-thread-controller.ts`), so ↑ to the user's last message, the draft's editing session
+  // (`threadOptions`, `panel-thread-controller.ts`), so ↑ to the user's last message, the draft's editing session
   // and Send work as in a card.
   // The panel says what the empty box reads, and a send leaves the user on the view, as
   // in a card (records/thread/landing.js, `landSent`), landing the view at its end. A

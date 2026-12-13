@@ -392,12 +392,16 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 ## Threads, visual parts, and margin contributions
 
 Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Render `ThreadCards(h, { key, props: { datum } })` beside each projected row and issue
-`ComposeThread.make({ datum })` to open Leaf's comment box (no registry key is needed;
-Leaf manages drafts, editor rescue, and margin fallback). Style resolved disclosures via
-`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
-margin entries, declare `visual` parts for movable elements, or mount `PrimaryReader` +
-`ThreadPart` for a custom thread surface.
+Render `ThreadCards(h, { key, props: { datum } })` beside each projected row whose
+threads the widget shows now, one for each datum, and issue `ComposeThread.make({ datum
+})` to open Leaf's comment box (no registry key is needed; Leaf manages drafts, editor
+rescue, and margin fallback). Drawing the outlet offers it: Leaf draws a thread there
+while the widget draws it, and lists the thread in the margin while it doesn't, as for
+a line of a file the reader closed. A widget that draws one needs an `id`. Style
+resolved disclosures via `.lf-resolved-threads` and `.lf-resolved-summary`. Pass
+`margin` to `Contribute` for margin entries, declare `visual` parts for movable
+elements, or mount `PrimaryReader` and draw `ThreadPart(h, { key, props: { kind,
+thread, message? } })` where your view shows each part, for a custom thread surface.
 
 ## Themes, styling, and Leaf's chrome
 

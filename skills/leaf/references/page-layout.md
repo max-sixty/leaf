@@ -212,8 +212,8 @@ By default Leaf draws comment markers and threads over the page. `data-annotatio
 on `body` turns these off for a page that shows comments in its own layout; comments, On
 Me obligations, Undo, and live revisions still work, and pointing at commented words still
 previews and opens their thread. To show conversations in the page's own layout, mount
-`PrimaryReader` and `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and margin
-contributions") rather than rebuilding the event log.
+`PrimaryReader` and draw `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and
+margin contributions") rather than rebuilding the event log.
 
 ## Page CSS and Leaf's controls
 

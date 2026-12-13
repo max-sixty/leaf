@@ -5,10 +5,6 @@
    `panel-keyboard-controller.ts`). */
 
 import { threadName } from "../records/thread/messages.js";
-
-
-
-
 import { threadNamed,                  } from "../records/thread/state.js";
 
 
@@ -114,9 +110,6 @@ export function pathToRoute(route            )                        {
   const [over] = panelRouteOver(route) ?? [];
   return over ? [{ view: over }, route] : [route];
 }
-
-
-
 
 
 

@@ -2865,7 +2865,7 @@ const LateReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
       ),
 });
@@ -2946,7 +2946,7 @@ const WholeReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
       ),
 });
@@ -2955,7 +2955,7 @@ export default defineWidget('lf-whole-reader', WholeReader);
 
 
 def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, serve):
-    """A package that renders a whole thread (`PrimaryReader` + `ThreadPart({ kind: 'thread' })`):
+    """A package that renders a whole thread (`PrimaryReader` + a `ThreadPart` of `kind: 'thread'`):
     Leaf draws the thread, and news that would move it waits behind the notice beside its
     first message's head, as a card's does, which stands there from its first paint."""
     # Over the page, so drawing it moves none of the page's words.
@@ -3019,21 +3019,21 @@ const PackageReader = Html.component({
         h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
         ...model.threads.map((thread) =>
           model.mode === 'whole'
-            ? h.div
-                .key(`whole-${thread.key}`)
-                .class('whole-slot')
-                .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
+            ? ThreadPart(h, {
+                key: `whole-${thread.key}`,
+                props: { kind: 'thread', thread: thread.key, class: 'whole-slot' },
+              })
             : h.div.key(`split-${thread.key}`).children(
                 ...thread.turns.map((turn) =>
-                  h.div
-                    .key(`msg-${turn.key}`)
-                    .class('msg-slot')
-                    .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
+                  ThreadPart(h, {
+                    key: `msg-${turn.key}`,
+                    props: { kind: 'message', thread: thread.key, message: turn.key, class: 'msg-slot' },
+                  }),
                 ),
-                h.div
-                  .key(`reply-${thread.key}`)
-                  .class('reply-slot')
-                  .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
+                ThreadPart(h, {
+                  key: `reply-${thread.key}`,
+                  props: { kind: 'reply', thread: thread.key, class: 'reply-slot' },
+                }),
               ),
         ),
       ),

@@ -566,7 +566,7 @@ export function createQueueController({
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
   // paint's cards have drawn so far, so a later card doesn't draw one again
-  // (`nominateAsked`).
+  // (queue-view.js, `askedOutlet`).
   function queueItemProps(
     item                ,
     list                ,
@@ -601,7 +601,8 @@ export function createQueueController({
         : null;
     const key = item.id;
     const reader = hasPrimaryReader();
-    // A question asked in words reads as its whole thread message (`nominateAsked`),
+    // A question asked in words reads as its whole thread message (queue-view.js,
+    // `askedOutlet`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
     // stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),

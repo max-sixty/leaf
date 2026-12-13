@@ -44,7 +44,7 @@ atom-read	browser/runtime/annotations/composing/input.ts	wireInput	30
 atom-read	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
 atom-read	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	1
 atom-read	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	9
-atom-read	browser/runtime/annotations/composing/surface.ts	createResponseSurface	32
+atom-read	browser/runtime/annotations/composing/surface.ts	createResponseSurface	33
 atom-read	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	16
 atom-read	browser/runtime/annotations/design.ts	createDesignMode	1
 atom-read	browser/runtime/annotations/place-preview.ts	linkedPlace	1
@@ -167,7 +167,7 @@ atom-read	browser/runtime/records/projection/authored.ts	domValue	1
 atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
-atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	28
+atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	21
 atom-read	browser/runtime/records/thread/focus.ts	heldThreadId	1
 atom-read	browser/runtime/records/thread/focus.ts	holdThreadPlace	1
 atom-read	browser/runtime/records/thread/focus.ts	mayReplyTo	2
@@ -190,7 +190,7 @@ atom-read	browser/runtime/records/thread/message-edit.ts	rejectRewrite	1
 atom-read	browser/runtime/records/thread/message-edit.ts	releaseRewrite	2
 atom-read	browser/runtime/records/thread/messages.ts	anchorLabel	1
 atom-read	browser/runtime/records/thread/placement.ts	threadDestination	1
-atom-read	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
+atom-read	browser/runtime/records/thread/presentation.ts	createThreadPresentation	3
 atom-read	browser/runtime/records/thread/read.ts	createReadTracking	4
 atom-read	browser/runtime/records/thread/replies.ts	adopt	1
 atom-read	browser/runtime/records/thread/replies.ts	createReplyView	3
@@ -202,7 +202,6 @@ atom-read	browser/runtime/records/thread/replies.ts	remember	1
 atom-read	browser/runtime/records/thread/replies.ts	replyDraftsHold	1
 atom-read	browser/runtime/records/thread/replies.ts	restoreReplyEditing	1
 atom-read	browser/runtime/records/thread/replies.ts	setSessionOpen	1
-atom-read	browser/runtime/records/thread/surfaces.ts	seatsStandBy	1
 atom-read	browser/runtime/records/thread/thread-card.ts	ThreadView	8
 atom-read	browser/runtime/records/undo.ts	createUndo	15
 atom-read	browser/runtime/records/undo.ts	gestureWords	2
@@ -256,6 +255,7 @@ atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
+atom-write	browser/runtime/records/thread/outlets.ts	offerOutlets	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
 atom-write	browser/runtime/records/views.ts	setActiveView	1
@@ -1047,10 +1047,6 @@ module-state	browser/runtime/records/thread/reply-landing.ts	landings	1
 module-state	browser/runtime/records/thread/reply-landing.ts	rowHeights	1
 module-state	browser/runtime/records/thread/selectors.ts	declaredParts	1
 module-state	browser/runtime/records/thread/selectors.ts	keptMessageElements	1
-module-state	browser/runtime/records/thread/surfaces.ts	claimedIds	1
-module-state	browser/runtime/records/thread/surfaces.ts	holds	1
-module-state	browser/runtime/records/thread/surfaces.ts	refusedSeatOwners	1
-module-state	browser/runtime/records/thread/surfaces.ts	registrations	1
 module-state	browser/runtime/records/thread/thread-card.ts	ThreadView	24
 module-state	browser/runtime/records/thread/thread-card.ts	drawnViews	1
 module-state	browser/runtime/records/thread/thread-keys.ts	drawn	1
@@ -1081,7 +1077,6 @@ module-state	browser/runtime/state/visual-parts.ts	isVisual	1
 module-state	browser/runtime/state/widget-output.ts	outputObservers	1
 module-state	browser/runtime/state/widget-output.ts	scopeMounts	1
 module-state	browser/runtime/state/widget-reading.ts	selections	1
-module-state	browser/runtime/threads.ts	primaryHosts	1
 module-state	browser/runtime/transport/errors.ts	errors	1
 module-state	browser/widgets/lf-suggestion.ts	arriving	1
 module-state	browser/widgets/lf-suggestion.ts	emphasized	1
@@ -1246,10 +1241,6 @@ named	browser/runtime/panel/page-keys/go-to-sequence.ts	goToJumps	1
 named	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 named	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
 named	browser/runtime/panel/panel-state.ts	createPanelStore	1
-named	browser/runtime/panel/panel-state.ts	panelNominationKey	1
-named	browser/runtime/panel/panel-state.ts	panelNominationStamp	1
-named	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController.nominateAsked	1
-named	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController.nominateThread	1
 named	browser/runtime/panel/panel-view.ts	PresentView	1
 named	browser/runtime/panel/queue-view.ts	HoldCardSeat	1
 named	browser/runtime/panel/threads-controller.ts	createThreadsController.settleKeyAtom	1
@@ -1281,8 +1272,6 @@ named	browser/runtime/records/thread/address.ts	createThreadAddress.followOpenTh
 named	browser/runtime/records/thread/held-news.ts	newsNotice	1
 named	browser/runtime/records/thread/inline.ts	ResolvedThreads	1
 named	browser/runtime/records/thread/replies.ts	replyStateAtom	1
-named	browser/runtime/records/thread/surfaces.ts	claimedThreadsAtom	1
-named	browser/runtime/records/thread/surfaces.ts	registerThreadSeat	1
 named	browser/runtime/records/views.ts	activeViewAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
 named	browser/runtime/state/context.ts	DELIVERY	1
@@ -1368,7 +1357,6 @@ service-bridge	browser/runtime/records/undo.ts	createUndo	6
 service-bridge	browser/runtime/records/walk-position.ts	stepTo	1
 service-bridge	browser/runtime/records/widget-loader.ts	upgradeWidgets	1
 service-bridge	browser/runtime/threads.ts	PrimaryReaderMount	1
-service-bridge	browser/runtime/threads.ts	ThreadSeat	1
 service-bridge	browser/runtime/threads.ts	readThreads	1
 service-bridge	browser/runtime/transport/copy-control.ts	wireCopy	2
 service-bridge	browser/runtime/widget-api.ts	holdPlace	1

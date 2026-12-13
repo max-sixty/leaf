@@ -152,15 +152,15 @@ export function pickThreadEntryForTarget(
 }
 
 /** Derives where the open margin card stands now from `intent` and the live `inventory`.
- *  Returns `null` once the thread leaves the margin or is claimed by a widget seat. */
+ *  Returns `null` once the thread leaves the margin or is seated in a widget's outlet. */
 export function resolveCard(
   intent                   ,
   inventory                  ,
-  claimed                                           ,
+  seated                                           ,
 )                      {
   if (!intent) return null;
   const found = findThreadEntry(inventory, intent.threadKey);
-  if (!found || claimed.has(found.item.thread.id)) return null;
+  if (!found || seated.has(found.item.thread.id)) return null;
   return {
     intent,
     entry: found.entry,
@@ -180,7 +180,7 @@ export function advanceCardIntent(
   prev            ,
   inventory                  ,
   targetThreadIds                   ,
-  claimed                                           ,
+  seated                                           ,
 )                    {
   const sameRow = inventory.find((entry) => entry.key === prev.entryKey);
   const sameChoice = sameRow ? threadReading(sameRow) : null;
@@ -198,7 +198,7 @@ export function advanceCardIntent(
     };
   }
   const nextEntry = pickThreadEntryForTarget(inventory, targetThreadIds, null, (id) =>
-    claimed.has(id),
+    seated.has(id),
   );
   const nextChoice = nextEntry ? threadReading(nextEntry) : null;
   if (!nextEntry || !nextChoice) return null;
@@ -225,7 +225,7 @@ export function decideCardTransition({
   carriedByPass,
   inventory,
   targetThreadIds,
-  claimed,
+  seated,
   standing,
   editing = false,
   room,
@@ -249,7 +249,7 @@ export function decideCardTransition({
  )                 {
   const closeLanding                    =
     posture === "in-card" && !carriedByPass ? "target" : "none";
-  const resolved = resolveCard(prev, inventory, claimed);
+  const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
     if (!room) return { kind: "yield", threadId: resolved.threadId };
@@ -285,16 +285,16 @@ export function decideCardTransition({
     };
   }
 
-  const isClaimed = Boolean(standing && claimed.has(standing.id));
-  if (isClaimed) return { kind: "close", landing: "none" };
+  const isSeated = Boolean(standing && seated.has(standing.id));
+  if (isSeated) return { kind: "close", landing: "none" };
   if (standing && (!standing.resolved || editing)) {
     if (!carriedByPass && (posture === "in-card" || editing))
       return { kind: "yield", threadId: standing.id };
     return { kind: "close", landing: closeLanding };
   }
 
-  const advanced = advanceCardIntent(prev, inventory, targetThreadIds, claimed);
-  const advancedResolved = advanced ? resolveCard(advanced, inventory, claimed) : null;
+  const advanced = advanceCardIntent(prev, inventory, targetThreadIds, seated);
+  const advancedResolved = advanced ? resolveCard(advanced, inventory, seated) : null;
   if (!advanced || !advancedResolved) return { kind: "close", landing: closeLanding };
 
   const moved = advanced.entryKey !== prev.entryKey;

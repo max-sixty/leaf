@@ -9,7 +9,6 @@ import type {
   PresentationSpec,
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
-import type { ThreadSeatHandle } from "../records/thread/surfaces.js";
 import type { ThreadCollection } from "../records/thread/state.js";
 import type { ThreadRegion } from "../records/thread/placement.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
@@ -48,10 +47,8 @@ export class ThreadActions extends Context.Service<
     /** Open the comment box on the widget `caller`, or on the datum it draws for
      *  `datum`; false where that isn't drawn. */
     composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
-    registerThreadSeat: (
-      owner: Element,
-      seat: { outlet: Element; datum: string | null; hold: string | null },
-    ) => ThreadSeatHandle;
+    /** Hand back what Leaf drew in a widget's thread outlet as the outlet leaves. */
+    releaseOutlet: (outlet: Element) => void;
     registerThreadPresentation: (
       owner: Element,
       spec: PresentationSpec,

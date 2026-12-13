@@ -1467,11 +1467,13 @@ __check.provideDocumentLayer(
   Layer.succeed(__check.ThreadActions, {
     ...__prevThreads,
     registerThreadPresentation: (owner, spec) => {
-      const reader = { render: spec.render, presentation: null };
+      const reader = { ...spec, presentation: null };
       window.packageReader = reader;
       reader.presentation = __prevThreads.registerThreadPresentation(owner, {
         ...spec,
-        render: (...args) => reader.render(...args),
+        parts: (get) => reader.parts(get),
+        held: (collection) => reader.held(collection),
+        reveal: (...args) => reader.reveal(...args),
       });
       return reader.presentation;
     },

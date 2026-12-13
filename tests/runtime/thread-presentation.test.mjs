@@ -14,7 +14,7 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
-import { registerThreadSeat } from "/runtime/records/thread/surfaces.js";
+import { offerOutlets } from "/runtime/records/thread/outlets.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
@@ -148,22 +148,21 @@ const CLOSED_DRAFT = Object.freeze({
   drawing: null,
 });
 
-// A widget's outlet for threads, in an element the page holds.
+// A widget's outlet for the threads about it, in an element the page holds, drawn and
+// offered as `ThreadCards` draws and offers one.
 function seatOn(id) {
   const owner = document.createElement("section");
   owner.id = id;
   const outlet = document.createElement("div");
+  outlet.id = `${id}-outlet`;
+  outlet.toggleAttribute("data-lf-thread-surface", true);
   owner.append(outlet);
   document.body.append(owner);
-  const seat = registerThreadSeat(
-    owner,
-    { outlet, datum: null, hold: null },
-    surfaceView,
-  );
+  offerOutlets(id, "seat", [{ outlet: outlet.id, datum: null, hold: null }]);
   return {
     owner,
     end() {
-      seat.unregister();
+      offerOutlets(id, "seat", []);
       owner.remove();
     },
   };
@@ -207,14 +206,17 @@ test("held news a page seat shows waits for no widget the primary reader holds",
   // The primary reader draws another thread, whose message holds a widget.
   const panel = document.createElement("aside");
   const outlet = document.createElement("div");
+  outlet.id = "presentation-panel-outlet";
   const widget = document.createElement("div");
   widget.id = SLOW;
   panel.append(outlet, widget);
   document.body.append(panel);
   const reader = presenter.registerChromeThreadPresentation(panel, {
-    render: (collection, { thread }) => {
-      const shown = collection.threads.find(({ id }) => id === "elsewhere");
-      if (shown) thread(shown.key, outlet);
+    parts: (get) => {
+      const shown = threadNamed("elsewhere", get(threadStateAtom));
+      return shown
+        ? [{ outlet: outlet.id, part: "thread", thread: shown.key, message: null }]
+        : [];
     },
     reveal: () => false,
     yielded: () => null,

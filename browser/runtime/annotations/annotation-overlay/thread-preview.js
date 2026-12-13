@@ -186,7 +186,7 @@ import { drawnThreadsWithId } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
-import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
+import { seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -742,7 +742,7 @@ export function createThreadPreview({
   // about its live entry, thread record, and opener control derives from the inventory.
   const cardIntent = createStateAtom                   (null, { equals: sameFields });
   const shownCardAtom                                 = Atom.make((get) =>
-    resolveCard(get(cardIntent.atom), get(inventoryAtom), get(claimedThreadsAtom)),
+    resolveCard(get(cardIntent.atom), get(inventoryAtom), get(seatedThreadsAtom)),
   );
   const shownThreadAtom                           = Atom.make(
     (get) => get(shownCardAtom)?.threadId ?? null,

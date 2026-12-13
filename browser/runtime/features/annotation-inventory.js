@@ -56,7 +56,7 @@ import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { claimedThreadsAtom } from "../records/thread/surfaces.js";
+import { seatedThreadsAtom } from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts } from "../records/thread/placement.js";
 import {
@@ -187,7 +187,7 @@ const inProgressAtom = selectPart(
 export const inventoryReading = (get          ) => ({
   threads: get(threadStateAtom),
   replies: get(replySessionsAtom),
-  claimed: get(claimedThreadsAtom),
+  seated: get(seatedThreadsAtom),
   placed: followPlacements(get),
   drafts: get(draftsAtom),
   putAway: get(putAwayDraftsAtom),
@@ -687,7 +687,7 @@ export function createAnnotationInventory({
     for (const thread of reading.threads.collection.threads) {
       if (
         !thread.anchor ||
-        reading.claimed.has(thread.id) ||
+        reading.seated.has(thread.id) ||
         !standsOnPage(thread, reading.replies, drafted)
       )
         continue;

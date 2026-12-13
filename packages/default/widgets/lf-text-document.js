@@ -101,7 +101,7 @@ import {
   datumMarks,
   defineWidget,
   drawSource,
-  HoldPresentation,
+  Busy,
   MarkHost,
   Navigate,
   ReadingRegions,
@@ -1707,7 +1707,7 @@ const TabBtnRef = Html.ref("TextDocument.tabBtn", "span");
 
 // The drawing on the figure (`Readings`), which draws each change of its args and tells
 // `update` what it measured and what the reader asked of the preview while
-// `HoldPresentation` holds readiness until that drawing stands.
+// a `Busy` holds readiness until that drawing stands.
 export const ReadingsMount = Mount.makeStream(
   "Readings",
   { args: ReadingArgs.fields },
@@ -2125,7 +2125,7 @@ export const TextDocument = Html.component({
         more,
       );
     return contents(h, [
-      settled !== value && HoldPresentation(h, {}),
+      settled !== value && Busy(h, {}),
       // A drawing that failed shows why until there is another value to draw.
       failed?.value === value &&
         MarkHost(h, {

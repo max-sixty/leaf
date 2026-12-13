@@ -22,7 +22,6 @@ import {
 } from "../../state/widget-output.js";
 import { holdsState } from "../../state/projection/model.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { followWords } from "../../readings/passages.js";
 import { reportFailure } from "../../lib/failure.js";
 import type { SourceElement } from "../../state/page-source.js";
 
@@ -104,7 +103,6 @@ export function answerWordsWith(get: AtomRead, item: ObligationRecord) {
   if (answeredInWords(item))
     return item.answer.value.text ?? item.answer.value.emoji ?? "";
   if (!hasObligationSource(item, "widget")) return "";
-  followWords(get);
   const { tag, id } = item.source;
   const formatter = widgetStatic(get, tag, id, "answerWords");
   return labelWords(

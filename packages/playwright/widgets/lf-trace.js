@@ -110,7 +110,7 @@ import {
   datumMarks,
   declare,
   defineWidget,
-  HoldPresentation,
+  Busy,
   InputReading,
   Kept,
   asReadingRegion,
@@ -1605,7 +1605,7 @@ const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
 // One capture's Viewer, on the surface the view draws for it. It prepares once the
-// canvas has room, with `HoldPresentation` holding readiness until the source decodes,
+// canvas has room, with a `Busy` holding readiness until the source decodes,
 // Viewer views it, and its pixels decode before the Mount fits or applies the scope's
 // image view and tells `update` they stand, or that they could not. From then it follows
 // the view the args name, tells `update` what the reader's drags and pinches made of
@@ -3263,7 +3263,7 @@ function draw(
       ),
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
-  const hold = picture.pending && model.viewportWidth !== 0 && HoldPresentation(h, {});
+  const hold = picture.pending && model.viewportWidth !== 0 && Busy(h, {});
   const frameLabel = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   const frame = h.div
     .class("lf-trace-frame")

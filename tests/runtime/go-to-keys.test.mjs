@@ -169,7 +169,7 @@ test("a letter is the page's until Go-to is armed, then a miss closes Go-to and 
   assert.deepEqual(await press("e"), { handled: true, prevented: true });
   assert.deepEqual(ran, []);
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(notice(), "No g e shortcut");
+  assert.equal(notice(), "No g e shortcut here");
   assert.equal(readAtom(gestureAtom).moment, "error");
 });
 
@@ -180,17 +180,17 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
     handled: true,
     prevented: true,
   });
-  assert.equal(notice(), "No g Z shortcut");
+  assert.equal(notice(), "No g Z shortcut here");
   // A fresh Go-to retires the miss's notice at once.
   await press("g");
   assert.equal(notice(), null);
   // Caps Lock writes `I` for an unshifted `i`, which reports `g i`, a destination that
   // can't run now.
   await press("I");
-  assert.equal(notice(), "No g i shortcut");
+  assert.equal(notice(), "No g i shortcut here");
   await press("g");
   await press("z", { shiftKey: true });
-  assert.equal(notice(), "No g Z shortcut");
+  assert.equal(notice(), "No g Z shortcut here");
   // Inside a filter, a miss closes Go-to too.
   const link = document.createElement("a");
   link.href = "#top";
@@ -201,7 +201,7 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
   await press("h");
   await press("Z", { shiftKey: true });
   assert.equal(goTo.goToSequenceActive(), false);
-  assert.equal(notice(), "No g h Z shortcut");
+  assert.equal(notice(), "No g h Z shortcut here");
 });
 
 // Go-to passes the press on to the row's owner, by the key that completed the sequence.

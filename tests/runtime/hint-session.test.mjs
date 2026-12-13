@@ -345,14 +345,17 @@ test("a letter narrows the map, one that names nothing changes nothing, and the 
   assert.deepEqual(map.shown(), ["da", "ds"]);
 
   map.session.type("f");
-  assert.equal(await map.heard(), "No d f shortcut. The current hints are unchanged.");
+  assert.equal(
+    await map.heard(),
+    "No d f shortcut here. The current hints are unchanged.",
+  );
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.deepEqual(readAtom(noticeReadingAtom).message, [
     leafSays("No "),
     keyWords(["d", "f"]),
-    leafSays(" shortcut"),
+    leafSays(" shortcut here"),
   ]);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No d f shortcut here");
   assert.equal(readAtom(gestureAtom).moment, "error");
   await map.paint();
   assert.deepEqual(map.shown(), ["da", "ds"]);
@@ -369,10 +372,10 @@ test("painting an empty hint map keeps an active miss notice alive", async (t) =
   await map.session.arm();
   map.session.type("x");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
   await map.paint();
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
 });
 
 test("Escape gives back one letter at a time, then hands Escape on", async (t) => {
@@ -493,7 +496,10 @@ test("a scroll holds the map as read, and its end reads the scene again", async 
 
   // The old code of a link that scrolled away acts nowhere.
   map.session.type("s");
-  assert.equal(await map.heard(), "No s shortcut. The current hints are unchanged.");
+  assert.equal(
+    await map.heard(),
+    "No s shortcut here. The current hints are unchanged.",
+  );
   assert.deepEqual(map.taken, []);
   map.session.type("a");
   assert.deepEqual(map.taken, ["bottom"]);
@@ -505,13 +511,16 @@ test("a miss typed before arming finishes keeps its notice and is not overwritte
   const armed = map.session.arm((all) => found.push(all.length));
   map.session.type("x");
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
-  assert.equal(await map.heard(), "No x shortcut. The current hints are unchanged.");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
+  assert.equal(
+    await map.heard(),
+    "No x shortcut here. The current hints are unchanged.",
+  );
 
   await armed;
   assert.deepEqual(found, []);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
-  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut");
+  assert.equal(wordsText(readAtom(noticeReadingAtom).message), "No x shortcut here");
 });
 
 test("a letter typed during a scroll hides the chips it rules out", async (t) => {

@@ -85,7 +85,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  HoldPresentation,
+  Busy,
   Kept,
   asReadingRegion,
   ReadingRegions,
@@ -944,7 +944,7 @@ export const Shot = Html.component({
               .children(`<lf-shot> failed: ${error}`)
           : undefined,
         // Last, so the hold coming and going leaves every other child where it stands.
-        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
+        (queries.capture.waiting || queries.mask.waiting) && Busy(h, {}),
       );
   },
 });

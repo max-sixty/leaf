@@ -14,6 +14,7 @@ from render_harness import (
     ASK_COMMAND,
     INLINE_PAGE,
     LONG_PAGE,
+    available_commands,
     before_landing_frame,
     command_reference_rows,
     comment_note,
@@ -23,6 +24,7 @@ from render_harness import (
     open_page,
     open_threads,
     opened_tab,
+    page_comment,
     panel_field,
     panel_settled,
     panel_view,
@@ -1553,6 +1555,70 @@ def test_t_after_a_reload_goes_on_from_the_thread_it_reopened(browser, serve):
     expect(card).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     assert page.evaluate("history.length") == entries + 1
+
+
+TWO_THREADS = [("p", "bold text"), ("p2", "neighbouring block")]
+
+
+def test_g_b_goes_back_to_the_last_thread_and_a_second_press_comes_back(browser, serve):
+    """`g b` opens the last thread the user was in, and from inside it the one before,
+    so arriving swaps the two and a second press comes back. A reload, as a
+    revision's, keeps both."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    assert "thread.return" not in available_commands(page)
+    page.keyboard.press("t")
+    expect(card).not_to_have_attribute("data-lf-thread", first)
+    second = card.get_attribute("data-lf-thread") or ""
+    for there in (first, second):
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(card).to_have_attribute("data-lf-thread", there)
+        expect(card).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(card).not_to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", second)
+    expect(card).to_be_focused()
+    page.reload()
+    wait_until_ready(page)
+    expect(card).to_have_attribute("data-lf-thread", second)
+    expect(card).to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", first)
+
+
+def test_g_b_from_a_thread_just_sent_goes_back_to_the_one_before(browser, serve):
+    """A thread the user just sent keeps its place under the id the log then gives it,
+    so `g b` from it goes back to the thread they were in before, not to itself,
+    whether or not they moved within it first."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS[:1]))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    box = page_comment(page)
+    box.type("A question about the whole page")
+    with sending(page, "the page comment"):
+        page.keyboard.press("Enter")
+    view = page.locator(PANEL_THREAD)
+    expect(view).to_be_visible()
+    sent = view.get_attribute("data-lf-thread")
+    for keys in ([], ["c", "Escape"]):
+        for key in keys:
+            page.keyboard.press(key)
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(card).to_have_attribute("data-lf-thread", first)
+        expect(card).to_be_focused()
+        page.keyboard.press("g")
+        page.keyboard.press("b")
+        expect(view).to_have_attribute("data-lf-thread", sent or "")
 
 
 def test_back_to_a_hidden_fragment_opens_the_thread_its_entry_names(browser, serve):

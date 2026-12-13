@@ -304,12 +304,11 @@ function settlementsOf(root                                    ) {
 }
 const settled = selectPart(settlementsOf);
 export const settlementsWith = (get          )              => get(settled.atom);
-/** Follows through `get` what the page's words are read from besides its nodes, which
- * the walk reads untracked: the page as it is presented (`presentDocument`) and the
- * settlements, which take words off the page. Each reader of words that takes `get`
- * reads it (`saysWith`, `named`, `elementReading`), and so does a reader that hands an
- * element to code that reads its words without `get`, as an obligation's answer does
- * (records/obligations/answer.js, `answerWordsWith`). */
+/** Follows through `get` what the words the page draws are read from besides its nodes,
+ * which the walk reads untracked: the page as it is presented (`presentDocument`) and
+ * the settlements, which take words off the page. Each reader of a drawn element's words
+ * that takes `get` reads it (`saysWith`, `named`, `elementReading`); a reader of a Source
+ * element's words follows the Source it holds and the settlements alone (`named`). */
 export function followWords(get          ) {
   get(documentChangesAtom);
   settlementsWith(get);
@@ -1397,7 +1396,8 @@ function sourceNamedText(node               , settled             )         {
 // as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
 // would hand back the widget's own declared labels along with the words — a picked
 // row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name. They are read through `get`, which follows what `saysWith` follows.
+// the row's name. They are read through `get`: a Source element's follow the
+// settlements, and a drawn element's what `saysWith` follows.
 export const named = (get          , el                      ) => {
   if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
   followWords(get);
@@ -1677,13 +1677,12 @@ const dataParent = (node      ) =>
       ? node.host
       : null
     : node.parentNode;
-// What the page's filings read of its elements (records/thread/placement.js,
-// `pageFiling`): the ids threads, obligations and widgets are found by, whose places
-// give their page order, and the outline's parts, its headings and what names a
-// container (`NAMES`). A place found by its quote moves for those who read it as
-// placement places it again, which it does once the words it holds are written anew or
-// their element moves, whose live ranges the browser collapses as it leaves
-// (records/thread/anchor-placement.js, `liveRanges`).
+// What the readers that follow the page's presentation (state/semantic-state.js,
+// `documentChangesAtom`) read of its elements: the ids things are found by, and the
+// outline's parts, its headings and what names a container (`NAMES`). A place found by
+// its quote moves for those who read it as placement places it again, which it does
+// once the words it holds are written anew or their element moves, whose live ranges
+// the browser collapses as it leaves (records/thread/anchor-placement.js, `liveRanges`).
 const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
 // Whether `node`, come or gone, changes what a filing reads: an element that is or
 // holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.

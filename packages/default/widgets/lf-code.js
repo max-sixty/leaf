@@ -28,7 +28,7 @@ import {
 import {
   defineWidget,
   drawSource,
-  HoldPresentation,
+  Busy,
   InputReading,
   Kept,
   ReadingRegions,
@@ -442,7 +442,7 @@ export const Code = Html.component({
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
-    const hold = colored.waiting && HoldPresentation(h, {});
+    const hold = colored.waiting && Busy(h, {});
     if (language && AsyncResult.isInitial(colored)) {
       const pre = props.children?.find(
         (node)                        => typeof node !== "string" && node.tag === "pre",

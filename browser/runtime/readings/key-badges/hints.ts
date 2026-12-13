@@ -676,11 +676,12 @@ export type ChipFace = {
 };
 
 /** Notice words for an unavailable or unmatched shortcut sequence, drawn with standard
- *  keycaps (`KeySequence`). */
+ *  keycaps (`KeySequence`). "Here" keeps them true of a shortcut that exists but has
+ *  nothing to reach now, as `g b` with no earlier thread. */
 const noShortcutWords = (steps: readonly string[]): readonly WordPart[] => [
   leafSays("No "),
   keyWords(steps),
-  leafSays(" shortcut"),
+  leafSays(" shortcut here"),
 ];
 
 export type HintSessionOptions<C extends { code: string }> = {

@@ -23,7 +23,7 @@ import {
 import {
   declare,
   defineWidget,
-  HoldPresentation,
+  Busy,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -309,7 +309,7 @@ export const Diagram = Html.component({
   // a scroll surface whose cut edges fade, held from a part beside the Mount that paints.
   view: (h, model) =>
     contents(h, [
-      !model.drawn && HoldPresentation(h, {}),
+      !model.drawn && Busy(h, {}),
       ReadingRegions(h, {
         key: "drawing",
         view: (regions) =>

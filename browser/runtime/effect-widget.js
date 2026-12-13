@@ -1,6 +1,6 @@
 /* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
    `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`, `declare`,
-   `HoldReading`, `HoldPresentation`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
@@ -134,7 +134,7 @@ export function drawAuthored     (
 
 
 
-// ---------- Declarations, Contribute, HoldPresentation, HoldReading, viewsOf ----------
+// ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
 const DECLARED = [
   "lfParts",
@@ -562,29 +562,26 @@ export const MarkHost = Component.define({
   update: {},
 });
 
-let nextHold = 0;
+let nextBusy = 0;
 
-/** Place in a widget's `view` while asynchronous work holds first drawing (`until`:
- *  `"presented"`, default) or deferred arrival (`"arrived"`). Each mounted
- *  `"presented"` hold is a rendering hold of its own, so a widget whose work different
- *  inputs can begin places one keyed hold per piece of work. */
-export const HoldPresentation = Component.define({
-  name: "HoldPresentation",
-  props: Schema.Struct({
-    until: Schema.optional(Schema.Literals(["presented", "arrived"])),
-  }),
+/** Place in a widget's `view` while work the view started is still drawing. While any
+ *  `Busy` stands, Leaf draws `aria-busy="true"` on `<tag>`, the page waits for the
+ *  drawing before it presents, and bound data waits for it before its version is
+ *  marked. Each mounted `Busy` is a rendering hold of its own, so a widget whose work
+ *  different inputs can begin places one keyed `Busy` per piece of work. */
+export const Busy = Component.define({
+  name: "Busy",
   model: Schema.Number,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
       optional: true,
-      report: (model, props) =>
-        props.until === "arrived" ? ("arrived"         ) : { presented: model },
+      report: (model) => ({ busy: model }),
     },
   },
 }).logic({
-  init: () => ++nextHold,
+  init: () => ++nextBusy,
   update: {},
 });
 

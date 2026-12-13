@@ -144,7 +144,7 @@ def output_package(path, value):
     )
     registry_path.write_text(json.dumps(registry))
     module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, HoldPresentation, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
+import {{ defineWidget, Busy, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
 
 const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
 const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
@@ -193,7 +193,7 @@ const OutputProof = Html.component({{
         : $,
   }},
   view: (h, model) => h.span.onMount(StepThrough({{}})).children(
-    model.step + 1 < STEPS.length && HoldPresentation(h, {{}}),
+    model.step + 1 < STEPS.length && Busy(h, {{}}),
     "Output example.",
   ),
 }});

@@ -64,7 +64,7 @@
  * the page. A local page's read answers well within a second. Once a first read
  * has waited that second, as on leaf.page while a visitor's container starts, the
  * placeholder says "Loading file…" until the read answers and the page presents
- * without the file, whose text then lands as an arrival; the page's own controls
+ * without the file, whose text then lands as it is read; the page's own controls
  * and the names in its state don't wait for a server that is still starting.
  * Rejected: the word in the status slot, which sits at the header's far end from
  * the empty line the reader looks at; and never holding the page for the file,
@@ -101,7 +101,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  HoldPresentation,
+  Busy,
   Kept,
   Announce,
   ReadFile,
@@ -1164,9 +1164,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)
       .children(
-        model.initialRead === "waiting" && HoldPresentation(h, { key: "presented" }),
-        model.initialRead !== "done" &&
-          HoldPresentation(h, { key: "arrived", props: { until: "arrived" } }),
+        model.initialRead === "waiting" && Busy(h, {}),
         h.div.class("lf-file-editor-head").children(
           h.span
             .class("lf-file-editor-name")

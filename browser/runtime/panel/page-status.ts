@@ -19,7 +19,7 @@ import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { paintTabTitle } from "../base/tab-title.js";
+import { authoredTitleAtom, countedTitle, paintTabTitle } from "../base/tab-title.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 
 // ---------- status ----------
@@ -162,6 +162,11 @@ function paintStatus(current: StatusEntry | null) {
   if (pickedUp) getService(Notifications).gesture("pickup");
 }
 
+// The tab's title, from On Me's count and the page's authored title (base/tab-title.js).
+const tabTitleAtom = Atom.make((get) =>
+  countedTitle(get(onUserCountAtom), get(authoredTitleAtom)),
+);
+
 /** Start the page status. */
 export function mountPageStatus() {
   chromeRoot.append(toneProbe);
@@ -173,9 +178,7 @@ export function mountPageStatus() {
     },
   );
   // The count follows the same reading as the panel's badge (base/tab-title.js).
-  documentRuntime.registry.subscribe(onUserCountAtom, (count) => paintTabTitle(count), {
-    immediate: true,
-  });
+  documentRuntime.registry.subscribe(tabTitleAtom, paintTabTitle, { immediate: true });
   document.addEventListener(
     UPGRADE,
     () => {

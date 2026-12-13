@@ -60,6 +60,7 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { agentAtom } from "../../state/semantic-state.js";
+import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 
@@ -974,5 +975,10 @@ const ThreadCardNoDeps = Html.component({
     );
   },
 });
-// The card settles its thread with the page's thread acts (`ThreadSurfaces`).
-export const ThreadCard = Component.provide(ThreadCardNoDeps, settleLayer);
+// The card settles its thread with the page's thread acts (`ThreadSurfaces`), and its
+// tooltips stand under it (dom/tooltip-keys.ts, `TooltipDismissal`), so a tooltip of one
+// card opening or closing asks no other card's tooltips whether they stand.
+export const ThreadCard = Component.provide(ThreadCardNoDeps, [
+  settleLayer,
+  TooltipDismissal,
+]);

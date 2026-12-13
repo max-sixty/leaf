@@ -48,8 +48,10 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       assert.equal(story.model.depth, previous);
       assert.deepEqual(story.model.turn, { _tag: "Depth", seq: seq + 1, depth });
       story.expectNone();
-      story.send({ _tag: "Turned", depth });
+      story.send({ _tag: "Turned", seq: seq + 1, depth });
       assert.equal(story.model.depth, depth);
+      // The Mount's args now show the turn made, which tells it to put the page back.
+      assert.equal(story.model.turned, seq + 1);
       const keepDepth = Kept.set(
         { id: "dial", name: "depth", scope: undefined },
         depth,
@@ -61,12 +63,13 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     story.send({ _tag: "GapPressed", gap: "report:0" });
     assert.deepEqual(story.model.openGaps, []);
     assert.equal(story.model.turn._tag, "Gap");
-    story.send({ _tag: "GapOpened", gap: "report:0" });
+    story.send({ _tag: "GapOpened", seq: story.model.turn.seq, gap: "report:0" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
+    assert.equal(story.model.turned, story.model.turn.seq);
     story.send({ _tag: "Chosen", depth: "skim" });
     assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turn.depth, "skim");
-    story.send({ _tag: "Turned", depth: "skim" });
+    story.send({ _tag: "Turned", seq: story.model.turn.seq, depth: "skim" });
     const keepSkim = Kept.set({ id: "dial", name: "depth", scope: undefined }, "skim");
     story.expectExact(keepSkim).resolve(keepSkim, Component.noop);
     assert.deepEqual(story.model.openGaps, []);

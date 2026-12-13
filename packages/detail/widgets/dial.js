@@ -19,8 +19,9 @@
  *   (`data-lf-dial-ghost="goes"`) and where it would open more (`"comes"`).
  * - Depth persists via `Kept` (`kept: ["depth"]`). A turn or a gap's press is a target
  *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
- *   where each drawn block stands, tells `update` to turn, and once that draw commits
- *   (`Renderer.onFlush`) puts the place back (`holdPlace`) and glides the blocks. */
+ *   where each drawn block stands, and tells `update` to make the turn, which records
+ *   it as `turned`. Once its args show the turn made, which the draw that commits it
+ *   delivers, the Mount puts the place back (`holdPlace`) and glides the blocks. */
 import {
   Atom,
   Command,
@@ -694,10 +695,10 @@ const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
   ObligationsChanged: {},
   Chosen: { depth: Depth },
-  Turned: { depth: Depth },
+  Turned: { seq: Schema.Number, depth: Depth },
   GapPressed: { gap: Schema.String },
   GapFound: { gap: Schema.String },
-  GapOpened: { gap: Schema.String },
+  GapOpened: { seq: Schema.Number, gap: Schema.String },
   Pointed: { depth: Depth },
   PointedAtOnce: { depth: Depth },
   Hung: { preview: Preview },
@@ -740,7 +741,7 @@ const isDepth = Schema.is(Depth);
 
 const DialPage = Mount.makeStream(
   "PresentDialPage",
-  { args: { turn: Turn, plan: SkimPlanRef } },
+  { args: { turn: Turn, turned: Schema.Number, plan: SkimPlanRef } },
   (host             , _first, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
@@ -759,36 +760,24 @@ const DialPage = Mount.makeStream(
           Effect.sync(() => host.addEventListener("beforematch", found)),
           () => Effect.sync(() => host.removeEventListener("beforematch", found)),
         );
-        // What puts the page back after a turn: `told` from when the Mount tells `update`
-        // to turn, which may be during a draw, and `drawing` from the start of the next
-        // draw, the turn's, until that draw commits.
-        let told                      = null;
-        let drawing                      = null;
-        yield* Renderer.onFlush({
-          before: () => {
-            drawing = told;
-            told = null;
-          },
-          after: () => {
-            const turned = drawing;
-            drawing = null;
-            turned?.();
-          },
-        });
-        yield* Stream.runForEach(
-          changes.pipe(
-            Stream.changesWith((a, b) => a.turn.seq === b.turn.seq),
-            Stream.drop(1),
-          ),
-          ({ turn, plan }) =>
-            Effect.sync(() => {
-              told = prepareTurn(host, plan, turn);
-              send(
-                turn._tag === "Gap"
-                  ? Message.GapOpened({ gap: turn.gap })
-                  : Message.Turned({ depth: turn.depth }),
-              );
-            }),
+        // The turn the Mount told `update` to make, and what puts the page back once
+        // the args show it made.
+        let told                                                               = null;
+        yield* Stream.runForEach(changes, ({ turn, turned, plan }) =>
+          Effect.sync(() => {
+            if (told && turned === told.seq) {
+              const { finish } = told;
+              told = null;
+              finish();
+            }
+            if (turn.seq === turned || turn.seq === told?.seq) return;
+            told = { seq: turn.seq, finish: prepareTurn(host, plan, turn) };
+            send(
+              turn._tag === "Gap"
+                ? Message.GapOpened({ seq: turn.seq, gap: turn.gap })
+                : Message.Turned({ seq: turn.seq, depth: turn.depth }),
+            );
+          }),
         );
       }),
     ),
@@ -962,6 +951,8 @@ const Dial = Html.component({
     skimAwaiting: Schema.NullOr(Schema.Array(Schema.String)),
     settledReady: Schema.Boolean,
     turn: Turn,
+    // The `seq` of the last turn `update` made.
+    turned: Schema.Number,
     preview: Schema.NullOr(Preview),
   }),
   message: Message,
@@ -985,6 +976,7 @@ const Dial = Html.component({
       skimAwaiting: null,
       settledReady: false,
       turn: { _tag: "Depth", seq: 0, depth },
+      turned: 0,
       preview: null,
     };
   },
@@ -1020,7 +1012,7 @@ const Dial = Html.component({
       depth === $.model.depth && $.model.openGaps.length === 0
         ? $
         : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
-    Turned: ($, { depth }) => {
+    Turned: ($, { seq, depth }) => {
       const obs = $.reads.obligations;
       const id = $.props.id ?? $.props.attrs?.id ?? "";
       const { preview } = $.model;
@@ -1031,6 +1023,7 @@ const Dial = Html.component({
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...obs.openAwaitingKeys] : null,
         settledReady: obs.phase === "ready",
+        turned: seq,
         preview: preview && { ...preview, depth },
       });
       const commands = [
@@ -1045,10 +1038,13 @@ const Dial = Html.component({
       $.model.openGaps.includes(gap)
         ? $
         : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
-    GapOpened: ($, { gap }) =>
-      $.model.openGaps.includes(gap)
-        ? $
-        : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
+    GapOpened: ($, { seq, gap }) =>
+      $.evolve({
+        turned: seq,
+        ...(!$.model.openGaps.includes(gap) && {
+          openGaps: [...$.model.openGaps, gap],
+        }),
+      }),
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
       depth === $.model.preview?.depth
@@ -1061,7 +1057,7 @@ const Dial = Html.component({
     Pressed: ($) => $.run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
-    const { depth, openGaps, skimAwaiting, turn, preview } = model;
+    const { depth, openGaps, skimAwaiting, turn, turned, preview } = model;
     const dialId = h.props.id ?? h.props.attrs?.id ?? "";
     const children = h.props.children ?? EMPTY_CHILDREN;
     const { plan: standing, sizes } = h.reads.reading;
@@ -1150,7 +1146,9 @@ const Dial = Html.component({
       );
 
     return drawRoot(h, (root) =>
-      root.onMount(DialPage({ turn, plan })).children(bar, drawGoverned(children)),
+      root
+        .onMount(DialPage({ turn, turned, plan }))
+        .children(bar, drawGoverned(children)),
     );
   },
 });

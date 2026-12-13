@@ -32,7 +32,6 @@ import {
   Effect,
   Html,
   Mount,
-  Option,
   Queue,
   Renderer,
   Schema,
@@ -51,7 +50,6 @@ import {
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
-import { COMPOSER_ROW } from "./records/thread/selectors.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
@@ -82,19 +80,6 @@ export function readThreads(
     ? threads.readThreads(get)
     : threads.readThreads(get, region);
 }
-
-// Sends the comment box standing in the outlet home as the outlet leaves
-// (surfaces.js, `releaseOutlet`).
-const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (row         ) =>
-  Effect.gen(function* () {
-    const threads = yield* Effect.serviceOption(ThreadActions);
-    if (Option.isSome(threads))
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => threads.value.releaseOutlet(row)),
-      );
-    return Component.noop;
-  }),
-);
 
 const NO_THREADS                   = Object.freeze([]);
 
@@ -133,22 +118,17 @@ const ThreadCardsNoDeps = Html.component({
   view: (h) => {
     const id = h.id("outlet");
     const seat = h.reads.seats.get(id);
-    return h.div
-      .attr("id", id)
-      .attr("class", h.props.class)
-      .attr("data-lf-thread-surface", "")
-      .children(
-        contents(h, [
-          SeatThreads(h, {
-            key: "threads",
-            props: {
-              threads: seat?.threads ?? NO_THREADS,
-              editing: seat?.editing ?? NO_THREADS,
-            },
-          }),
-        ]),
-        h.div.key("composer").attr(COMPOSER_ROW, "").onMount(OutletRelease({})),
-      );
+    return contents(h, [
+      SeatThreads(h, {
+        key: "outlet",
+        props: {
+          outlet: id,
+          class: h.props.class,
+          threads: seat?.threads ?? NO_THREADS,
+          editing: seat?.editing ?? NO_THREADS,
+        },
+      }),
+    ]);
   },
 });
 // The document's registry, which the root already provides, so the outlet asks a widget

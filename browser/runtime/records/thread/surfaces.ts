@@ -26,6 +26,7 @@ import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
+import { cardsDrawnAtom } from "./card.js";
 
 import { pendingPlacement, placedThread } from "./placement.js";
 import type { Anchor } from "../../../types/domain.js";
@@ -120,7 +121,7 @@ export function seatComposer(
 }
 
 // The node an outlet draws for a thread's part, read through `get`, which follows which
-// outlet draws each thread, or once with `readAtom`.
+// outlet draws each thread and each card drawn, or once with `readAtom`.
 export function surfaceFocusTarget(
   get: AtomRead,
   name: string,
@@ -128,6 +129,7 @@ export function surfaceFocusTarget(
 ) {
   const id = threadIdNamed(name, get(threadStateAtom));
   const outlet = outletNode(get(seatedThreadsAtom).get(id));
+  get(cardsDrawnAtom);
   const thread = outlet
     ? [...drawnThreadsWithId(outlet, id)].find(
         (node) => closestAcross(node, OUTLET) === outlet,

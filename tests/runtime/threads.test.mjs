@@ -20,6 +20,7 @@ import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { ThreadActions } from "/runtime/host/app-services.js";
+import { ThreadSurfaces } from "/runtime/records/thread/card.js";
 import { outletsOf } from "/runtime/records/thread/outlets.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -64,7 +65,10 @@ const mountWidget = (tag, id, Comp) => {
 const withMounted = async (application, run) => {
   const restore = provideDocumentLayer(
     document,
-    Layer.succeed(ThreadActions, /** @type {any} */ (application)),
+    Layer.mergeAll(
+      Layer.succeed(ThreadActions, /** @type {any} */ (application)),
+      Layer.succeed(ThreadSurfaces, /** @type {any} */ (application)),
+    ),
   );
   try {
     return await run();

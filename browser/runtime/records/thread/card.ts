@@ -24,6 +24,7 @@ import {
   Atom,
   Command,
   Component,
+  Context,
   Effect,
   Html,
   Mount,
@@ -35,7 +36,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { readAtom } from "../../base/state-atom.js";
+import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { getService } from "../../base/document-context.js";
 import { sameFields } from "../../base/snapshot.js";
 import { contents, strictRef } from "../../lib/effect-helpers.js";
@@ -51,7 +52,6 @@ import {
 } from "../../base/reading-continuity.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { ThreadActions } from "../../host/app-services.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { LISTED_NAME } from "./messages.js";
 import {
@@ -109,8 +109,9 @@ const quoteAtom = Atom.family((key: string) =>
   }).pipe(Atom.withEquality(sameQuote)),
 );
 
-// What a card last showed of each thread, the baseline a card of it drawn next reads its
-// readings against.
+// What a card holding news of each thread shows, the baseline a card of it drawn next
+// reads its readings against, so a hold survives a move. A card showing the thread as
+// it stands holds none, and the next card draws the thread as it stands.
 const shownMap = Atom.make<ReadonlyMap<string, HeldThread>>(new Map()).pipe(
   Atom.keepAlive,
 );
@@ -118,14 +119,19 @@ const shownAtom = Atom.family((key: string) =>
   Atom.writable(
     (get): HeldThread | null =>
       get(recordAtom(key)) ? (get(shownMap).get(key) ?? null) : null,
-    (ctx, shown: HeldThread) => {
+    (ctx, shown: HeldThread | null) => {
       const next = standing(ctx.get(shownMap), ctx.get(threadStateAtom));
-      next.set(key, shown);
+      if (shown) next.set(key, shown);
+      else next.delete(key);
       ctx.set(shownMap, next);
     },
   ),
 );
 const CardShown = UiAtom.family(shownAtom, { name: "ThreadCardShown" });
+
+/** Moves as a card's node comes onto the page or leaves it, so a reading of the node a
+ *  surface draws for a thread (surfaces.js, `surfaceFocusTarget`) follows the draws. */
+export const cardsDrawnAtom = invalidation();
 
 // What a card draws its thread from: its reading and quote, whether the page has read
 // the log, whether a gesture of the user's stands in the thread, and what a route or an
@@ -305,6 +311,8 @@ const CardWork = Mount.makeStream(
         let current = args;
         const { key, commands } = args;
         nameDrawing(node, args.scope);
+        invalidate(cardsDrawnAtom);
+        yield* Effect.addFinalizer(() => Effect.sync(() => invalidate(cardsDrawnAtom)));
         const helpers = yield* Effect.acquireRelease(
           Effect.sync(() => {
             const rewrites = threadRewrites({
@@ -490,7 +498,7 @@ export const ThreadCard = Html.component({
   update: {
     Decided: ($, { shown, release }) => {
       const step = $.evolve({ shown: () => shown, release: () => release }).run(
-        CardShown.set($.props.thread, shown),
+        CardShown.set($.props.thread, shown.news ? shown : null),
       );
       return $.model.shown?.resolved !== shown.resolved
         ? step.emit(ThreadCardEvents.Shown({ resolved: shown.resolved }))
@@ -616,8 +624,15 @@ const ShowHeld = Command.make(
   ({ key }) => Effect.sync(() => (wakeCards(key, "show"), Component.noop)),
 );
 
-// The page's thread acts, which the application provides (`ThreadActions`).
-const commandsOf = (): ThreadCommands => getService(ThreadActions).cardCommands;
+/** What the surfaces that seat threads act by, which the application provides: the
+ *  page's thread acts a card takes (`commands`), and what sends the comment box home
+ *  from an outlet row that leaves (surfaces.ts, `releaseOutlet`). */
+export class ThreadSurfaces extends Context.Service<
+  ThreadSurfaces,
+  Readonly<{ commands: ThreadCommands; releaseOutlet: (row: Element) => void }>
+>()("leaf/ThreadSurfaces") {}
+
+const commandsOf = (): ThreadCommands => getService(ThreadSurfaces).commands;
 
 // What the transcript acts by: the page's commands, a press on a reply's reactions
 // showing what the thread holds, and the card's rewrites.

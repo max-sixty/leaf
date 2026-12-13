@@ -29,6 +29,7 @@ import {
   Component,
   Effect,
   Html,
+  Mount,
   Option,
   Renderer,
   Schema,
@@ -36,7 +37,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { readAtom } from "../../base/state-atom.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { COMPOSER_ROW } from "./selectors.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -46,7 +47,7 @@ import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import { repliesTo, replySessionsAtom } from "./replies.js";
 import { seatedThreadsAtom } from "./outlets.js";
-import { ThreadCard } from "./card.js";
+import { ThreadCard, ThreadSurfaces } from "./card.js";
 
 
 /** What a surface draws its threads by besides their records: what the page calls its
@@ -75,8 +76,9 @@ const SeatedThread = Schema.Struct({
 });
 
 
-/** What a seat draws: its threads in order, and the keys of those the log has resolved
- *  that the user writes a reply in. */
+/** What a seat draws: its threads in order, and the keys of those the user writes a
+ *  reply in, whatever the log says of them, so a card that shows its thread resolved
+ *  before the seat hears of it finds the reply already counted. */
 
 
 
@@ -102,7 +104,7 @@ const seatsAtom = Atom.make((get) => {
     const key = threadKey(thread);
     const resolved = Boolean(thread.resolved);
     seat.threads.push({ key, id: thread.id, name: threadName(thread), resolved });
-    if (resolved && repliesTo(sessions, key)) seat.editing.push(key);
+    if (repliesTo(sessions, key)) seat.editing.push(key);
   }
   return byDatum                                                         ;
 });
@@ -194,12 +196,28 @@ const FoldOnto = Command.make(
     }),
 );
 
-/** A seat's threads: `SeatThreads(h, { key, props: { threads, editing } })`, `threads`
- *  the threads it draws in order and `editing` the keys of those the user writes a
- *  reply in. */
+// Sends the comment box standing in the outlet home as the outlet leaves
+// (surfaces.js, `releaseOutlet`).
+const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (row         ) =>
+  Effect.gen(function* () {
+    const threads = yield* Effect.serviceOption(ThreadSurfaces);
+    if (Option.isSome(threads))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => threads.value.releaseOutlet(row)),
+      );
+    return Component.noop;
+  }),
+);
+
+/** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
+ *  class, threads, editing } })`, `outlet` the id its element wears, `threads` the
+ *  threads it draws in order and `editing` the keys of those the user writes a reply
+ *  in. It draws the threads, then the row the comment box stands in. */
 export const SeatThreads = Html.component({
   name: "leaf/SeatThreads",
   props: Schema.Struct({
+    outlet: Schema.String,
+    class: Schema.optional(Schema.String),
     threads: Schema.Array(SeatedThread),
     editing: Schema.Array(Schema.String),
   }),
@@ -249,30 +267,35 @@ export const SeatThreads = Html.component({
     // A name that is a sentence keeps its words but not its full stop, which a list
     // of names would read as two marks in a row.
     const names = settled.map(({ name }) => name.replace(/\.$/, "")).join(", ");
-    return contents(h, [
-      open.map(({ key }) => h.children.cards(key)),
-      settled.length
-        ? h.details
-            .key("resolved")
-            .attr("class", "lf-resolved-threads lf-ui")
-            .attr("data-lf-runtime", "")
-            .attr("data-lf-gen", "1")
-            .attr("data-lf-offer", "")
-            // The fold is the browser's; the seat follows it.
-            .on("toggle", ({ open }) => SeatMessage.Toggled({ open }))
-            .children(
-              h.summary
-                .key("summary")
-                .ref(SummaryRef)
-                .attr("class", "lf-resolved-summary lf-disclosure-marker")
-                .children(
-                  "Resolved · ",
-                  settled.length > 1 ? `${settled.length} · ` : "",
-                  names,
-                ),
-              settled.map(({ key }) => h.children.cards(key)),
-            )
-        : null,
-    ]);
+    return h.div
+      .attr("id", props.outlet)
+      .attr("class", props.class)
+      .attr("data-lf-thread-surface", "")
+      .children(
+        open.map(({ key }) => h.children.cards(key)),
+        settled.length
+          ? h.details
+              .key("resolved")
+              .attr("class", "lf-resolved-threads lf-ui")
+              .attr("data-lf-runtime", "")
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-offer", "")
+              // The fold is the browser's; the seat follows it.
+              .on("toggle", ({ open }) => SeatMessage.Toggled({ open }))
+              .children(
+                h.summary
+                  .key("summary")
+                  .ref(SummaryRef)
+                  .attr("class", "lf-resolved-summary lf-disclosure-marker")
+                  .children(
+                    "Resolved · ",
+                    settled.length > 1 ? `${settled.length} · ` : "",
+                    names,
+                  ),
+                settled.map(({ key }) => h.children.cards(key)),
+              )
+          : null,
+        h.div.key("composer").attr(COMPOSER_ROW, "").onMount(OutletRelease({})),
+      );
   },
 });

@@ -10,7 +10,6 @@ import type {
   ThreadPresentationHandle,
 } from "../records/thread/presentation.js";
 import type { ThreadCollection } from "../records/thread/state.js";
-import type { ThreadCommands } from "../records/thread/thread-card.js";
 import type { ThreadRegion } from "../records/thread/placement.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Anchor } from "../../types/domain.js";
@@ -48,16 +47,12 @@ export class ThreadActions extends Context.Service<
     /** Open the comment box on the widget `caller`, or on the datum it draws for
      *  `datum`; false where that isn't drawn. */
     composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
-    /** Hand back what Leaf drew in a widget's thread outlet as the outlet leaves. */
-    releaseOutlet: (outlet: Element) => void;
     registerThreadPresentation: (
       owner: Element,
       spec: PresentationSpec,
     ) => ThreadPresentationHandle;
     startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
     threadActions: ThreadActionMethods;
-    /** What a thread's card acts by (records/thread/card.ts). */
-    cardCommands: ThreadCommands;
   }>
 >()("leaf/ThreadActions") {}
 

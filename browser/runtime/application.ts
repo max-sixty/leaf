@@ -52,6 +52,7 @@ import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
 import { createThreadActions } from "./records/thread/actions.js";
+import { ThreadSurfaces } from "./records/thread/card.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
 import {
@@ -1034,11 +1035,13 @@ function createApplication({
     Layer.succeed(ThreadActions, {
       readThreads: readThreadsWithComposing,
       composeThread,
-      releaseOutlet: releaseThreadOutlet,
       registerThreadPresentation: threadPresenter.registerThreadPresentation,
       startThread,
       threadActions,
-      cardCommands: inlineView,
+    }),
+    Layer.succeed(ThreadSurfaces, {
+      commands: inlineView,
+      releaseOutlet: releaseThreadOutlet,
     }),
     pageMapActions({
       activate: annotations.activate,

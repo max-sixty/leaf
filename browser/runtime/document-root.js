@@ -1,12 +1,28 @@
 /* Compiled from document-root.ts by build/typescript.mjs; edit that file. */ /* The document's one Effect UI root, mounted on the parsed `<body>` for the authored page
    and Leaf's chrome.
 
-   `LeafDocument` leaves `<head>` alone (`head: false`) and draws the body's children: the
-   authored page (`drawNodes`) and, last, `ChromeRoot`, which draws `div.lf-chrome` after
-   every box the page writes, so it stacks over them (chrome.css, `body > div:scope`).
-   The body keeps the attributes the author wrote, as parsed; a revision rewrites them as
-   it rewrites `<html>`'s (features/version.ts). Placing chrome atoms inside `ChromeRoot`
-   keeps chrome updates (opening About, toggling annotations) from walking `drawNodes`.
+   `LeafDocument` draws the body's children: the authored page (`drawNodes`) and, last,
+   `ChromeRoot`, which draws `div.lf-chrome` after every box the page writes, so it
+   stacks over them (chrome.css, `body > div:scope`). The body keeps the attributes the
+   author wrote, as parsed; a revision rewrites them as it rewrites `<html>`'s
+   (features/version.ts). Placing chrome atoms inside `ChromeRoot` keeps chrome updates
+   (opening About, toggling annotations) from walking `drawNodes`.
+
+   `LeafDocument` alone writes the document's head (`HtmlHead`): `<html>`'s `lang` and
+   `dir` as the version shown was written, and in a live sample whether it lays out as
+   a block (`data-lf-sample-block`). Delivery lists `lang` and `dir` under the head's
+   marker (revision_delivery.py, `compose_document`), so Effect UI's head takes both as
+   its own from the start and removes one the author removes, where it would otherwise
+   put back the delivered value (`effect/src/ui/html/internal/head.ts`, `makeSync`).
+   It writes both each time the head changes, so a value a page script set there
+   stands until a revision changes either or a sample changes its layout. It takes the delivered version's and the settings
+   the sample's host offered with the port as its props (`DocumentProps`), and a
+   revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
+   (host/sample-child.ts), which hears the host for as long as it stands and tells the
+   root when the host asks for a window or a block. Its own `head` stays the only one in
+   the tree, since Effect UI folds the head by walking every instance below the root
+   once any other instance has one (`effect/src/ui/internal/headRun.ts`,
+   `Folding.run`).
 
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
@@ -22,6 +38,7 @@ import {
   Exit,
   Fiber,
   Html,
+  HtmlHead,
   Layer,
   Mount,
   Schema,
@@ -30,6 +47,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { chromeRoot } from "./base/chrome.js";
+
+import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
 import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js";
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
@@ -57,9 +76,14 @@ import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
+import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
-import { pageSourceAtom } from "./state/page-source.js";
+import {
+  authoredRootAtom,
+  pageSourceAtom,
+
+} from "./state/page-source.js";
 import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
@@ -91,6 +115,7 @@ import { Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
+const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -281,21 +306,90 @@ export const ChromeRoot = Html.component({
       ),
 });
 
+const Authored = Schema.Struct({
+  lang: Schema.NullOr(Schema.String),
+  dir: Schema.NullOr(Schema.String),
+});
+
+/** What the root starts from: the `<html>` `lang` and `dir` delivery wrote, and in a live
+ *  sample, the settings its host offered with the port. */
+
+
+
+
+
+const DocumentMessage = UiSchema.TaggedEnum({
+  // A revision drew a version whose `<html>` says `authored`.
+  Revised: { authored: Authored },
+  // The sample's host asked that it lay out as a window or a block.
+  Framed: { window: Schema.Boolean },
+});
+
+/** Works around Effect: `HtmlHead.dir` takes only `ltr` and `rtl`.
+ *  An author may write any of HTML's `dir` values on `<html>`, `auto` among them, and
+ *  the head writes the value it is given (`effect/src/ui/html/internal/head.ts`,
+ *  `attribute`), so Leaf hands it the authored one. Removed when `HtmlHead.dir` takes
+ *  `auto`. */
+const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
+
 const LeafDocument = Html.component({
   name: "leaf/Document",
-  model: Schema.Null,
-  message: Schema.Never,
+  props: Schema.Struct({
+    authored: Authored,
+    sample: Schema.NullOr(
+      Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
+    ),
+  }),
+  model: Schema.Struct({
+    authored: Authored,
+    sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
+  }),
+  message: DocumentMessage,
   reads: {
     nodes: PageSource,
+    // A copy in the Model, since a component's `head` reads only its Model, props and
+    // queries (`effect/src/ui/Component.ts`, `head`).
+    authored: {
+      provider: AuthoredRootShare,
+      onChange: (authored                     ) =>
+        authored ? DocumentMessage.Revised({ authored }) : undefined,
+    },
   },
 }).make({
-  init: () => null,
-  update: {},
+  init: ({ props }) => ({
+    authored: props.authored,
+    sample: props.sample && { window: props.sample.window },
+  }),
+  update: {
+    Revised: ($, { authored }) => $.evolve({ authored }),
+    Framed: ($, { window }) =>
+      $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
+  },
   subscriptions: () => [
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ReadingPlace,
   ],
-  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
+  head: ({ model: { authored, sample } }) => [
+    ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
+    ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
+    ...(sample && !sample.window
+      ? [HtmlHead.htmlData("data-lf-sample-block", "")]
+      : []),
+  ],
+  view: (h, { sample }) =>
+    contents(h, [
+      ...drawNodes(h, h.reads.nodes),
+      sample &&
+        HostedSample(h, {
+          props: {
+            appearance: h.props.sample?.appearance ?? null,
+            window: sample.window,
+          },
+          onEmit: { Framed: ({ window }) => DocumentMessage.Framed({ window }) },
+        }),
+      ChromeRoot(h, {}),
+    ]),
 });
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
@@ -428,16 +522,31 @@ export const pageInputsLayer = Layer.mergeAll(
 );
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`pageInputsLayer`), then removes what the body held as parsed (the source
+ *  complete context once with the root's own Layers (`pageInputsLayer`, and the port of a
+ *  live sample's `connection`), then removes what the body held as parsed (the source
  *  template, and where an early fault revealed it, the locked copy of the authored
- *  content and the notice of the fault), and reloads if the root fails. */
+ *  content and the notice of the fault), and reloads if the root fails. `authored` is
+ *  what the delivered `<html>` says of its `lang` and `dir`. */
 export async function mountDocument   (
   rootLayer                                                                          ,
+  {
+    authored,
+    connection,
+  }                                                                      ,
   scope                  = Scope.makeUnsafe(),
   memoMap                = Layer.makeMemoMapUnsafe(),
 )                               {
   const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
+  const props                = {
+    authored,
+    sample: connection
+      ? {
+          window: connection.settings.window,
+          appearance: connection.settings.appearance ?? null,
+        }
+      : null,
+  };
   try {
     const docContext = openDocumentLayer(
       document,
@@ -445,13 +554,15 @@ export async function mountDocument   (
         reportAboutErrorLayer,
         commandReferenceLayer,
         pageInputsLayer,
+        hostedSampleLayer(connection?.port),
       ).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafRoot, {}, document.body, {
+      mountRoot(LeafRoot, props, document.body, {
         key: "document",
+        head: true,
         fallback: (_failure, h) => {
           queueMicrotask(() => reloadAt(new URL(location.href)));
           return h.span;

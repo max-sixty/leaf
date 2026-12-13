@@ -153,28 +153,33 @@ const EMPTY_REFS                                     = Object.freeze({});
 const EMPTY_FACTS             = Object.freeze({ changes: 0, refs: EMPTY_REFS });
 const EMPTY_FACTS_ATOM = Atom.make            (EMPTY_FACTS);
 
-// Reactive page facts needed only when a group is `settled` (comparison change count) or
-// has options pointing at >1 distinct `for="..."` target blocks. Returns a shared zero-
-// subscription constant atom for ordinary groups.
+/** What a group's page facts read: its id, whether it is `settled`, and the distinct
+ *  `for` targets its options point at. */
+
+
+const pageFactsOf = Atom.family((key          ) =>
+  Atom.make((get)             => {
+    const changes = key.settled && key.id ? comparisonChanges(get, key.id).length : 0;
+    if (!key.targets.length) return { changes, refs: EMPTY_REFS };
+    const refs                           = {};
+    for (const target of key.targets) {
+      if (!target || refs[target]) continue;
+      const block = sourceById(get, target)                             ;
+      refs[target] = {
+        target,
+        text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
+      };
+    }
+    return { changes, refs };
+  }),
+);
+
+// A group reads page facts only when it is `settled` (its comparison change count) or
+// its options point at more than one distinct `for` target block. Every other group
+// shares one constant atom that subscribes to nothing.
 const GroupPageFacts = UiAtom.family(
-  (key        ) => {
-    if (!key) return EMPTY_FACTS_ATOM;
-    const [id = "", settledFlag = "0", targetsKey = ""] = key.split("\0");
-    return Atom.make((get)             => {
-      const changes = settledFlag === "1" && id ? comparisonChanges(get, id).length : 0;
-      if (!targetsKey) return { changes, refs: EMPTY_REFS };
-      const refs                           = {};
-      for (const target of targetsKey.split(",")) {
-        if (!target || refs[target]) continue;
-        const block = sourceById(get, target)                             ;
-        refs[target] = {
-          target,
-          text: `§ ${nameOf(get, block) || addressableWord(block) || target}`,
-        };
-      }
-      return { changes, refs };
-    });
-  },
+  (key          ) =>
+    key.settled || key.targets.length ? pageFactsOf(key) : EMPTY_FACTS_ATOM,
   { name: "Options.pageFacts" },
 );
 
@@ -237,10 +242,9 @@ const groupConfig = (props              )              => {
   };
 };
 
-const factsKeyFor = (props              )         => {
-  const config = groupConfig(props);
-  if (!config.settled && !config.forTargets.length) return "";
-  return `${config.id}\0${config.settled ? "1" : "0"}\0${config.forTargets.join(",")}`;
+const factsKeyFor = (props              )           => {
+  const { id, settled, forTargets } = groupConfig(props);
+  return { id, settled, targets: forTargets };
 };
 
 

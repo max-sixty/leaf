@@ -143,7 +143,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         "    Effect.gen(function* () {\n"
         "      const views = viewsOf(host);\n"
         "      window.__revealedChapters = [];\n"
-        "      const opening = views.opening();\n"
+        "      const opening = views.opening() ?? views.members[0];\n"
         "      if (opening) views.show(opening);\n"
         "      yield* Stream.runForEach(views.reveals, (member) =>\n"
         "        Effect.sync(() => {\n"

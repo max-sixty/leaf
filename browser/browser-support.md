@@ -23,9 +23,11 @@ journey in Playwright's Firefox or WebKit, and `--browser ios` runs a probe in
 Safari on an iPhone simulator, whose WebKit can differ from Playwright's desktop
 build. `leaf-dev stills --browser` compares a change's states in any of them.
 
-Minor visual differences are acceptable when content remains readable and
-controls remain usable. Lost drafts, broken actions, inaccessible controls, and
-movement that disrupts a gesture need a fix or an explicit support decision.
+Minor visual differences, and in an older browser minor differences in behavior
+(`skills/leaf/SOUL.md`, "Keep Leaf's code plain"), are acceptable when content
+remains readable and controls remain usable. Lost drafts, broken actions,
+inaccessible controls, and movement that disrupts a gesture need a fix or an
+explicit support decision.
 An unsupported API alone does not justify blocking the whole browser: record
 what fails and what still works.
 
@@ -1530,15 +1532,6 @@ still cascade after the theme. Recheck by adopting one constructed `CSSStyleShee
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
 no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
 again.
-
-### `text-decoration: line-through` on MathML in Firefox
-
-On 2026-12-05, Playwright Firefox 159.0 (build 1572) drew no strikethrough across a
-typeset `<math>` inside `<del>` in `lf-prose-diff` (`packages/diff/styles/prose-diff.css`).
-The red tint, and a display formula's red left border, still mark it as deleted.
-Playwright Chromium 159.0.8154.6 (build 1255) struck through each row of a stacked
-fraction separately. Left as it is. Recheck with `uv run leaf-dev probe … --browser
-firefox` on an `lf-prose-diff` whose after-text drops a display `\frac`.
 
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium
 

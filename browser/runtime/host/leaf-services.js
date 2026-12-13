@@ -9,7 +9,8 @@
 
    Each service runs in the task of the input that asked. */
 import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
-import { CommandDispatch, PageNavigation, ThreadActions } from "./app-services.js";
+import { CommandDispatch, PageNavigation } from "./app-services.js";
+import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
 import { readFile, saveFile } from "./file-api.js";
 import { fetchConnection } from "./http-api.js";

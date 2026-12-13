@@ -1430,6 +1430,47 @@ def test_a_shared_passage_steps_between_single_thread_cards(browser, serve):
     expect(preview).to_be_hidden()
 
 
+def test_a_step_that_goes_with_its_sibling_hands_the_user_to_close(browser, serve):
+    """A card stepping between two threads on one target, the user on Next thread, loses
+    its steps when the agent resolves the other thread. The user goes on to Close, the
+    head line's next control, rather than dropping out of the card."""
+    second = {
+        "id": "b" * 32,
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Keep the second thread separate.",
+        "anchor": {"section": "bracket"},
+    }
+    page = open_page(
+        browser,
+        serve(
+            OBLIGATION_PAGE, events=[{**COMMENT_ON_OBLIGATION, "id": "a" * 32}, second]
+        ),
+    )
+    resized(page, 1440, 900)
+    page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview.locator(".lf-margin-preview-position")).to_have_text("1/2")
+    next_thread = preview.get_by_role("button", name="Next thread")
+    next_thread.focus()
+    expect(next_thread).to_be_focused()
+
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "resolve",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": second["id"],
+        },
+    )
+    told(page)
+    expect(next_thread).to_have_count(0)
+    expect(preview).to_contain_text(COMMENT_ON_OBLIGATION["text"])
+    expect(preview.locator(".lf-margin-preview-close")).to_be_focused()
+
+
 def test_an_open_thread_refresh_keeps_the_current_margin_entry_target_highlighted(
     browser, serve
 ):

@@ -1,8 +1,8 @@
 /* Compiled from search-counts.ts by build/typescript.mjs; edit that file. */ /* Shared package-internal derived page-search counter for navigation widgets (`lf-toc`,
  * `lf-tabs`).
  *
- * Wraps `PageSearch` (`/runtime/effect-widget.js`) in a pure 3-atom `UiAtom.family`
- * graph per scope handle:
+ * Wraps `PageSearch` (`/runtime/effect-widget.js`) in a pure 3-atom graph per scope, an
+ * `Atom.family` member keyed by the scope's value:
  * - `matchesAtom` projects `search.matches` while open (unchanged by `Object.is` when
  *   `Tab` / `Shift+Tab` moves `active` alone).
  * - `indexedAtom` builds the scope's index once per search run, counts newly streamed
@@ -96,8 +96,8 @@ export function makeSearchIndex(
 
 
 
-/** Derive a `UiAtom.family` mapping each stable widget scope handle to its per-slot
- *  page search match counts and active-match slot index. */
+/** Derive a `UiAtom.family` mapping each widget's scope to its per-slot page search
+ *  match counts and active-match slot index. */
 export function createSearchCountsFamily                                           ({
   name,
   ready,
@@ -109,75 +109,69 @@ export function createSearchCountsFamily                                        
 
 
  )                                                {
-  const atoms = new WeakMap                                     ();
-  return UiAtom.family(
-    (scope       )                               => {
-      if (!ready(scope)) return EMPTY_SEARCH_COUNTS_ATOM;
-      let atom = atoms.get(scope);
-      if (!atom) {
-        const matchesAtom = Atom.make((get) => {
-          const search = get(PageSearch.atom);
-          return search.open ? search.matches : EMPTY_SEARCH_RANGES;
-        });
-        const indexedAtom = Atom.make((get)                       => {
-          const rev = revision?.(get);
-          const matches = get(matchesAtom);
-          if (!matches.length) return null;
-          const previous = Option.getOrUndefined(get.self                      ());
-          if (
-            previous &&
-            Object.is(previous.rev, rev) &&
-            matches.length >= previous.counted &&
-            matches[0] === previous.first
-          ) {
-            if (matches.length === previous.counted) return previous;
-            const counts = previous.index.countFrom(
-              matches,
-              previous.counts,
-              previous.counted,
-            );
-            return {
-              index: previous.index,
-              counts,
-              hasAny: previous.hasAny || counts !== previous.counts,
-              counted: matches.length,
-              first: previous.first,
-              rev,
-            };
-          }
-          const index = build(scope);
-          const counts = index.count(matches);
-          return {
-            index,
-            counts,
-            hasAny: counts.some((n) => n > 0),
-            counted: matches.length,
-            first: matches[0] ,
-            rev,
-          };
-        });
-        atom = Atom.make((get)                    => {
-          const indexed = get(indexedAtom);
-          if (!indexed || !indexed.hasAny) return EMPTY_SEARCH_COUNTS;
-          const search = get(PageSearch.atom);
-          if (!search.open) return EMPTY_SEARCH_COUNTS;
-          const activeRange =
-            search.active >= 0 ? (search.matches[search.active] ?? null) : null;
-          const active = activeRange ? indexed.index.indexOf(activeRange) : -1;
-          const previous = Option.getOrUndefined(get.self                   ());
-          if (
-            previous &&
-            previous.open &&
-            previous.counts === indexed.counts &&
-            previous.active === active
-          )
-            return previous;
-          return { open: true, counts: indexed.counts, active };
-        });
-        atoms.set(scope, atom);
+  const member = Atom.family((scope       )                               => {
+    const matchesAtom = Atom.make((get) => {
+      const search = get(PageSearch.atom);
+      return search.open ? search.matches : EMPTY_SEARCH_RANGES;
+    });
+    const indexedAtom = Atom.make((get)                       => {
+      const rev = revision?.(get);
+      const matches = get(matchesAtom);
+      if (!matches.length) return null;
+      const previous = Option.getOrUndefined(get.self                      ());
+      if (
+        previous &&
+        Object.is(previous.rev, rev) &&
+        matches.length >= previous.counted &&
+        matches[0] === previous.first
+      ) {
+        if (matches.length === previous.counted) return previous;
+        const counts = previous.index.countFrom(
+          matches,
+          previous.counts,
+          previous.counted,
+        );
+        return {
+          index: previous.index,
+          counts,
+          hasAny: previous.hasAny || counts !== previous.counts,
+          counted: matches.length,
+          first: previous.first,
+          rev,
+        };
       }
-      return atom;
-    },
+      const index = build(scope);
+      const counts = index.count(matches);
+      return {
+        index,
+        counts,
+        hasAny: counts.some((n) => n > 0),
+        counted: matches.length,
+        first: matches[0] ,
+        rev,
+      };
+    });
+    return Atom.make((get)                    => {
+      const indexed = get(indexedAtom);
+      if (!indexed || !indexed.hasAny) return EMPTY_SEARCH_COUNTS;
+      const search = get(PageSearch.atom);
+      if (!search.open) return EMPTY_SEARCH_COUNTS;
+      const activeRange =
+        search.active >= 0 ? (search.matches[search.active] ?? null) : null;
+      const active = activeRange ? indexed.index.indexOf(activeRange) : -1;
+      const previous = Option.getOrUndefined(get.self                   ());
+      if (
+        previous &&
+        previous.open &&
+        previous.counts === indexed.counts &&
+        previous.active === active
+      )
+        return previous;
+      return { open: true, counts: indexed.counts, active };
+    });
+  });
+  return UiAtom.family(
+    (scope       ) => (ready(scope) ? member(scope) : EMPTY_SEARCH_COUNTS_ATOM),
     { name },
   );
 }

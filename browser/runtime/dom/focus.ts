@@ -7,27 +7,33 @@
    and where focus shows (`shownFocus`),
    and tracking recent place input (`declareFocusPlace`, `recentPlaceInput`).
 
-   This module is the one reader of where the user is. Every other reader asks it: a
-   reading that follows where they are calls `focused` through `get`, and a reader of
-   what moved them there reads `onCurrentLocation`, whose causes are `return`, `press`,
-   `step`, `move` and `drop`. A `focusin` listener on a node hears nothing of a move
-   between two nodes of one shadow tree beneath it, which reaches it as no event, and
-   each reader guessing for itself which moves were the runtime's own returns or the
-   keyboard's arrivals answered the same question several ways. The lint
-   (`js-focus-listener`) refuses `focusin` and `focusout` elsewhere, and
-   `focus` and `blur` on the document or captured anywhere, except in the few files it
-   names: those that ask about one element or its own subtree, and the interaction
-   log, which records events and reads no current location. Rejected: keeping each reader's
-   listener and having stages re-dispatch their moves to the document, which leaves
-   every reader's own reading of the cause.
+   This module is the one reader of where the user is on the page. Every other reader
+   of it asks this module: a reading that follows where they are calls `focused` through
+   `get`, and a reader of what moved them there reads `onCurrentLocation`, whose causes
+   are `return`, `press`, `step`, `move` and `drop`. A listener on the document or the
+   window hears no move between two nodes of one shadow tree, which reaches it as no
+   event, and a reader with a listener of its own would tell the runtime's returns from
+   the keyboard's arrivals by a guess of its own. So this module listens in each root
+   focus enters (`watchCurrentLocationIn`), and the lint (`js-focus-listener`) refuses a
+   listener elsewhere on the document or the window that hears an element's focus.
+
+   A component asks only about its own elements, with its view's `focusin` and
+   `focusout` handlers. Effect UI hands a bubbling event to the innermost element with a
+   handler, so a handler on an inner element keeps the event from an outer one. When a
+   handler receives the event, the payload's `within` tells a move inside from an
+   arrival or a departure. The component knows the moves it made itself from the focus
+   Commands it ran, and a move inside a shadow tree among its elements leaves focus
+   among them. Rejected: keeping a listener for each page-wide reader and having stages
+   re-dispatch their moves to the document, which leaves every reader's own reading of
+   the cause.
 
    It is also the one place that moves them. Every focus the runtime and the packages
    place goes through `focusDestination(node, cause)`, which says whether it is a route
-   or a return; the lint (`js-placement`) refuses a plain `focus()` elsewhere.
-   Each owner once marked its own returns with a flag its own listener read, and a plain
-   `focus()` that was a return published as the user's move to every other reader.
-   Rejected: keeping wrappers around a placement (`returningFocus`, `placeChrome`) that a
-   caller could forget, which is how those returns reached the readers as moves.
+   or a return, and Leaf's `Html.Host` runs Effect UI's `HtmlCommand.focus` through it
+   as a `move` (readings/effect-root.ts). A plain `focus()` that is a return would reach
+   every reader as the user's move, so the lint (`js-placement`) refuses one elsewhere.
+   Rejected: wrappers around a placement (`returningFocus`, `placeChrome`), which a
+   caller can forget, and its return then reaches the readers as a move.
 
    A hold (`holdFocus`, `holdCurrentLocation`, `handBack`'s retry) reads `placements`: has
    focus been put anywhere since, by the user or by an owner, other than by a hold's

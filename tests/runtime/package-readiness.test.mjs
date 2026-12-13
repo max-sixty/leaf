@@ -86,8 +86,8 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     const [first, second, third, apparatus, former] = opening.children;
     const openingViews = viewsOf(opening);
     const before = opening.outerHTML;
-    assert.equal(openingViews.opening(), first);
-    assert.equal(openingViews.opening(null), null);
+    // Nothing in the address or the tab names a member.
+    assert.equal(openingViews.opening(), null);
     assert.deepEqual(openingViews.members, [first, second, third]);
     assert.equal(opening.outerHTML, before);
     openingViews.show(first);
@@ -98,8 +98,10 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
     assert.equal(former.hasAttribute("data-lf-view"), false);
     assert.equal(former.hasAttribute("hidden"), false);
 
+    assert.equal(openingViews.opening(), first);
+    // A member that leaves membership names nothing, though the tab saved it.
     first.classList.remove("view");
-    assert.equal(openingViews.opening(), second);
+    assert.equal(openingViews.opening(), null);
     openingViews.show(second);
     assert.equal(first.hasAttribute("data-lf-view"), false);
 
@@ -138,13 +140,13 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       assert.equal(cardB.getAttribute("hidden"), "");
       assert.equal(keepingViews.opening(), cardC);
 
-      // Show null hides all members while preserving the saved opening choice.
+      // Show null hides all members while the tab keeps the member last shown.
       const finishToRecap = keepingViews.show(null, cardC);
       assert.equal(cardC.hasAttribute("hidden"), false);
       finishToRecap();
       finishToRecap(); // idempotent
       assert.equal(cardC.getAttribute("hidden"), "");
-      assert.equal(keepingViews.opening(null), null);
+      assert.equal(keepingViews.opening(), cardC);
       // Two reveals in the same task discard the superseded one before consumers see it.
       revealed.length = 0;
       revealView(keeping, cardA);
@@ -152,7 +154,7 @@ test("viewsOf leaves generated holders untouched on reads, commits on show, isol
       await drawn();
       assert.deepEqual(revealed, [cardC]);
 
-      // Removing `member` mid-exit falls back to opening() instead of hiding every remaining member.
+      // Removing `member` mid-exit opens the first member instead of hiding every one.
       keepingViews.show(cardA);
       const finishRemoved = keepingViews.show(cardB, cardA);
       cardB.remove();

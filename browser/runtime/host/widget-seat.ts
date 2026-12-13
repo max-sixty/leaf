@@ -74,9 +74,11 @@ import {
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { reportFailure } from "../lib/failure.js";
+import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
 import {
@@ -93,7 +95,6 @@ import {
   DrawingScope,
   drawRoot,
   type FailureBeside,
-  failureBox,
   failureIn,
   FailureRef,
   HostMarks,
@@ -114,9 +115,8 @@ import {
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import {
-  initialViewId,
+  activeViewId,
   matchesSourceSelector,
-  readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
@@ -382,13 +382,8 @@ const seatExternalAtom = Atom.family(
         get(replaysAtom) > 0 && rawState
           ? Equal.byReferenceUnsafe({ ...rawState })
           : rawState;
-      // A stored `null` means the holder shows no view; only `undefined` (no selection
-      // yet) falls back to the authored opening view.
-      const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
       const activeView = decl?.views
-        ? storedView !== undefined
-          ? storedView
-          : initialViewId(id, node.children, decl.views.members)
+        ? activeViewId(get, id, node.children, decl.views.members)
         : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -703,7 +698,7 @@ const SeatDraftsFamily = UiAtom.family(
 );
 
 // The user's drafts in a widget whose failure view stands in its place, where its own
-// boxes no longer show them, each kept as written and selectable.
+// boxes no longer show them, each selectable and copyable.
 const SeatDrafts = Html.component({
   name: "leaf/SeatDrafts",
   props: Schema.Struct({ tag: Schema.String, id: Schema.String }),
@@ -721,10 +716,32 @@ const SeatDrafts = Html.component({
   view: (h) =>
     contents(
       h,
-      h.reads.drafts.flatMap((words, i) => [
-        h.div.key(`says:${i}`).children("Your draft:"),
-        h.pre.key(`words:${i}`).class("lf-unsent").children(words),
-      ]),
+      h.reads.drafts.map((words, i) =>
+        h.div
+          .key(`draft:${i}`)
+          .class("lf-error-draft")
+          .children(
+            h.div.class("lf-error-draft-head").children(
+              h.span.class("lf-error-draft-label").children("Your draft"),
+              actionPress(
+                h,
+                "symbol",
+                "lf-error-draft-copy",
+                "Copy draft",
+                { key: `copy:${i}`, action: "copy" },
+                (press) =>
+                  press.onMount(
+                    PresentCopy({
+                      value: words,
+                      success: "Draft copied",
+                      error: "Draft not copied",
+                    }),
+                  ),
+              ),
+            ),
+            h.pre.class("lf-unsent").children(words),
+          ),
+      ),
     ),
 });
 
@@ -784,14 +801,11 @@ const SeatFailure = Html.component({
         .onMount(TellTried({ reason, tell }))
         .children(
           drawSource(h, fixedSource(h.props.children)),
-          failureBox(
-            h,
-            root.source.tag,
-            { reason },
-            SeatDrafts(h, {
+          failureView(h, root.source.tag, reason, {
+            below: SeatDrafts(h, {
               props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
             }),
-          ),
+          }),
         ),
     );
   },
@@ -825,7 +839,8 @@ const viewRoot = (root: WidgetRoot): WidgetRoot =>
   root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
 
 // While a widget loads, its authored children show as written, with every view but the
-// open one hidden as the loaded widget will hide them, inside the inert `<tag>`.
+// one it opens on (`activeView`, else its first) hidden as the loaded widget will hide
+// them, inside the inert `<tag>`.
 const drawLoadingAuthored = <Msg>(
   h: Html.H<Msg>,
   root: WidgetRoot,
@@ -833,15 +848,16 @@ const drawLoadingAuthored = <Msg>(
   activeView: string | null | undefined,
 ) => {
   const memberSelector = registry[root.source.tag]?.views?.members;
+  let first = true;
   const children = authoredChildren.map((child) => {
     if (
       typeof child === "string" ||
       !memberSelector ||
-      activeView === undefined ||
       !matchesSourceSelector(child, memberSelector)
     )
       return drawSource(h, child);
-    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
+    first = false;
     return drawSource(h, child, {
       attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
     });

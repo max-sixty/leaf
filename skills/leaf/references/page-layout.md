@@ -45,7 +45,7 @@ under `main`, and put each view's Layout class on a child inside its view:
     <h1>Floating comment panel</h1>
   </header>
   <lf-tabs id="views">
-    <!-- default top bar, or list="side" for a side rail with summaries -->
+    <!-- default top bar, or list="side" for a side list with summaries -->
     <lf-tab id="try" label="Try">
       <div class="layout-workspace">…</div>
     </lf-tab>
@@ -56,10 +56,26 @@ under `main`, and put each view's Layout class on a child inside its view:
 </main>
 ```
 
-Put the page's title and lede in `<header>` (one full-width row pinned over the views on
-desktop) directly before the view set. Use the default top bar when a view itself holds a
-region beside its body, and `list="side"` when the views form a status rail showing
-`summary` subtitles, On Me marks, or `group` headings. Give each view its own heading.
+Put the page's title in `<header>` (one row, pinned on desktop) directly before the view
+set, and the lede in the first view. Give each view its own heading.
+
+The default top bar keeps the open view at the window's full width under one row of tab
+labels (omitting `summary` and `group`), which scrolls sideways when they don't fit. Use
+it when the labels fit on one row, or when a view needs the full width, as a wide board,
+a region beside the view's body, or sidenotes do.
+
+`list="side"` puts the tab list beside the open view, and when narrow turns it into a
+one-line bar that opens the list as a drawer. Use it when the labels don't fit on one row,
+when tabs need `summary` subtitles, `group` headings, or a question's answer under the
+label, or when grouped entries can replace tabs nested inside tabs. On a wide window the
+list takes space a reading column's left margin would leave empty; in a split window it
+takes the room the column's wide blocks would break into, and with two or three views most
+of the side list stays empty.
+
+When every view is a reading column under a top bar, put a `flow="page"` view set in
+`<main class="layout-column">`, so the title, tabs and prose share one left edge. Where
+views hold `wide` or `available` blocks, use a Layout-less `<main>` as above, so the
+title row and tab bar span the window above them.
 
 Where text can't say what a list entry should show, such as a file's name in code type
 over a coloured diffstat, open any tab with a `<template>` holding that markup. The list
@@ -93,10 +109,11 @@ children, or put `data-width` on the frame itself. Placement alone does not choo
 set's visual flow: give it `flow="page"` to share the document's breakout space without a
 frame, or omit it for a framed tab set.
 
-To hang a short note in the margin beside the passage it qualifies, float it there
-with the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that
-passage so their tops line up. Below the window width at which the margin holds it,
-the column's width plus twice the note's room, it stands in the column instead:
+To hang a short note in the margin beside the passage it qualifies, float it there with
+the page's own CSS, as Tufte CSS sets sidenotes, and write it just before that passage
+so their tops line up. Where the column's container (the page, or a page view) is
+narrower than the column's width plus twice the note's room, the note stands in the
+column instead:
 
 ```css
 .sidenote {
@@ -105,7 +122,7 @@ the column's width plus twice the note's room, it stands in the column instead:
   inline-size: 12rem;
   margin-inline-end: -14rem;
 }
-@media (width < 75rem) {
+@container (width < 75rem) {
   .sidenote {
     float: none;
     inline-size: auto;
@@ -118,10 +135,9 @@ To keep a longer aside in view beside a block as the block scrolls past, such as
 reasons for a prose diff's edits, put the two in a grid whose second track has no
 width, and give neither a `data-width`. The block keeps the column's edges, and the
 aside overflows the empty track into the margin. `position: sticky` keeps the aside in
-view, and its height bound keeps its last line reachable in a short window. Below the
-window width at which the margin holds the aside, the column and its gutters plus twice
-the aside's width and gap (45rem + 3rem + 2 × 20rem), the aside stands under the block
-instead:
+view, and its height bound keeps its last line reachable in a short window. Where the
+column's container is narrower than the column and its gutters plus twice the aside's
+width and gap (45rem + 3rem + 2 × 20rem), the aside stands under the block instead:
 
 ```css
 .with-aside {
@@ -137,7 +153,7 @@ instead:
   max-block-size: calc(100dvh - var(--lf-top) - 2rem);
   overflow: auto;
 }
-@media (width < 88rem) {
+@container (width < 88rem) {
   .with-aside {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -220,9 +236,10 @@ write `data-bound="end"` on the box instead: it opens at the newest entry and fo
 while the reader is at the end. Set its height with `max-block-size` or `--lf-bound`
 (default `28rem`).
 
-`data-width` widens a block on a column page, overriding its widget default;
-put it on the block itself (`table`, `lf-code`, playground) without copying its widths or
-inline margins in CSS (use `margin-block` for vertical spacing on `available` blocks):
+`data-width` widens a block on a column page, overriding its widget default; put it on
+the block itself (`table`, `lf-code`, playground). Leaf widens the block through its own
+width and inline margins, so set neither in page CSS (even `inline-size: 100%` holds it
+to the column's width), and space it with `margin-block`:
 
 - `data-width="wide"` starts at the prose's start edge and extends toward the end edge to
   `--lf-wide` (good for 100-column code, diffs, wider tables, or 3 option cards).

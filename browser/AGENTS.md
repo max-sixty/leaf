@@ -433,9 +433,10 @@ Where a feature nearly fits, change what the runtime asks of it, such as where a
 lives in the DOM. A module that answers one of these questions in script, or patches a
 built-in prototype or a dependency's internals, names in its header the requirement the
 feature can't meet and the case that shows it; without that reason the change doesn't
-land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings read
-`data-lf-focus-visible` and `data-lf-focus-visible-within`), `dom/geometry.js`
-(`seenRect`) and `readings/user-place.js`.
+land. The script answers that exist are `dom/geometry.js` (`seenRect`) and
+`readings/user-place.js`. Focus rings take the browser's answer: a control rings by
+`:focus-visible`, and a box that shows focus inside it reads that focus with a `:has()`
+in its own compound (`css-no-has-focus`).
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
@@ -637,7 +638,7 @@ reactive query, a Subscription and a Mount. In Leaf:
   target behaves (Effect UI's "Who owns the state",
   `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
 - The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
-  as `data-lf-focus`, to Leaf and a native disclosure's fold to the browser. A
+  as `data-lf-mark`, to Leaf and a native disclosure's fold to the browser. A
   registration Leaf needs on a node the view drew runs from a Mount on that node
   (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
   does.

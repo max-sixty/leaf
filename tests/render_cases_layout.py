@@ -15,6 +15,7 @@ from render_harness import (
     LONG_PAGE,
     leaf_page,
     panel_settled,
+    picture_flagged,
     rgb_pixel,
 )
 
@@ -1296,22 +1297,26 @@ def serious_axe_violations(page, skipped_rules=()):
         "iframes": False,
         "rules": {rule: {"enabled": False} for rule in disabled},
     }
-    violations = [
-        {**violation, "document": frame.url}
-        for frame in accessible_documents(page)
-        for violation in axe.run(frame, options=options).response["violations"]
-        if violation["impact"] in {"serious", "critical"}
-    ]
+    violations = []
+    for frame in accessible_documents(page):
+        for violation in axe.run(frame, options=options).response["violations"]:
+            if violation["impact"] not in {"serious", "critical"}:
+                continue
+            violations.append({**violation, "document": frame.url})
+            for node in violation["nodes"]:
+                for selector in node["target"]:
+                    element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
+                    if element is not None:
+                        picture_flagged(
+                            frame.page,
+                            element,
+                            f"{violation['id']}: {axe_selector(selector)}",
+                        )
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
             "  {}: {}".format(
-                ", ".join(
-                    # A target inside a shadow tree arrives as a selector chain
-                    # (a list), one hop per root.
-                    sel if isinstance(sel, str) else " >>> ".join(sel)
-                    for sel in node["target"]
-                ),
+                ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
             )
             for node in violation["nodes"]
@@ -1319,6 +1324,12 @@ def serious_axe_violations(page, skipped_rules=()):
         for violation in violations
     )
     return violations, report
+
+
+def axe_selector(selector):
+    """An axe target's selector as one line: a target inside a shadow tree arrives as a
+    selector chain (a list), one hop per root."""
+    return selector if isinstance(selector, str) else " >>> ".join(selector)
 
 
 def accessible_documents(page):
@@ -1424,10 +1435,13 @@ def overlapped_words(page):
                 ):
                     continue
                 words = node["target"]
-                if frame.evaluate(
-                    UNDER_EMPTY_BOXES, frame.evaluate_handle(AXE_TARGET, words)
-                ):
-                    unread.append(f"{frame.url}: {' >>> '.join(words)}")
+                element = frame.evaluate_handle(AXE_TARGET, words)
+                if frame.evaluate(UNDER_EMPTY_BOXES, element):
+                    said = " >>> ".join(words)
+                    picture_flagged(
+                        frame.page, element.as_element(), f"unread words: {said}"
+                    )
+                    unread.append(f"{frame.url}: {said}")
     return unread
 
 

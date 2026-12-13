@@ -255,7 +255,10 @@ CONTROL_ARCHETYPES = (
 
 # The layer's focus floor (surfaces.css), which rings every box holding visible focus
 # where no carrier wears the ring for it: the panel's own controls and rows among them.
-FLOOR_RING = "[data-lf-focus-visible]:not([data-lf-projected-mark], [data-lf-projected-location])"
+FLOOR_RING = (
+    ":is(:focus-visible, leaf-text:focus)"
+    ":not(body, [data-lf-projected-mark], [data-lf-projected-location])"
+)
 
 
 # The page the chrome's surfaces are sampled on: small, with a board's grips, and served
@@ -283,17 +286,20 @@ RING_CASES = (
                 # stays put (floating-panel.css).
                 (
                     ".lf-fp-field leaf-text",
-                    "[data-lf-control-focus-visible] > .lf-fp-field",
+                    ".lf-fp-row > .lf-fp-field:has(leaf-text:focus)",
                 ),
             ),
             "feature-gallery": (
                 (".lf-tab-btn", ".lf-tab-btn"),
-                ("lf-option .lf-pick", "lf-option[data-lf-control-focus-visible]"),
+                (
+                    "lf-option .lf-pick",
+                    'lf-option:has(> .lf-pick[role="checkbox"]:focus-visible)',
+                ),
                 (
                     any_owner_entry("suggestion", "accept") + ":visible",
                     FLOOR_RING,
                 ),
-                (".lf-draft-edit", "lf-draft[data-lf-control-focus-visible]"),
+                (".lf-draft-edit", "lf-draft:has(.lf-draft-edit:focus)"),
             ),
             # A picture's response proxy, which a screen reader reaches from the
             # picture, rings the picture (features/details-shelf.js).
@@ -304,16 +310,16 @@ RING_CASES = (
             "notification-playground": tuple(
                 (
                     f"#{field} input[type=radio]",
-                    ":not([data-lf-offer]))[data-lf-control-focus-visible]",
+                    ':has(input:where([type="checkbox"], [type="radio"]):focus-visible)',
                 )
                 for field in ("tone", "format")
             ),
             "pr-walkthrough": (
                 ("#pr-path-tree > summary", "[data-lf-mark]"),
-                ("#pr-flow-tab", "[data-lf-views][data-lf-control-focus-visible]"),
+                ("#pr-flow-tab", "[data-lf-views]:has(> lf-tab:focus-visible)"),
                 (
                     "lf-gloss:visible .lf-gloss-mark",
-                    "lf-gloss[data-lf-control-focus-visible]",
+                    "lf-gloss:has(.lf-gloss-mark:focus-visible)",
                 ),
                 (".lf-diff-search input", ".lf-search-field"),
                 ("lf-diff summary", "[data-lf-mark]"),
@@ -322,7 +328,7 @@ RING_CASES = (
                 ("main p[data-lf-marked]", "[data-lf-mark]"),
                 (
                     "lf-shot .lf-shotcomparison .lf-shot-divider-input",
-                    ".lf-shot-divider-handle[data-lf-control-focus-visible]",
+                    ".lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible)",
                 ),
                 ('.lf-shot-views [role="radio"]', FLOOR_RING),
             ),
@@ -361,11 +367,7 @@ RING_CASES = (
     (
         "an inline thread",
         ("t",),
-        {
-            "ship-review": (
-                (None, ".lf-margin-preview-card[data-lf-control-focus-visible]"),
-            )
-        },
+        {"ship-review": ((None, ".lf-margin-preview-card:has("),)},
     ),
     (
         "passage search",
@@ -503,7 +505,7 @@ RING_EXAMPLE_FILES = {
 RING_REMOTE_CARRIER = {
     ".lf-key-hint.lf-current": ".lf-target-picker-hint.lf-current",
     # A pane draws its focused body's band inset over the body's cell (base.css).
-    "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> [data-lf-focus])',
+    "[data-lf-reading-role=pane]": '[data-lf-reading-role="pane"]:has(> :focus)',
 }
 
 

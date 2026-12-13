@@ -1603,7 +1603,7 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         page.mouse.move(at[0], at[1])
         page.mouse.down()
         expect(editor).to_be_focused()
-        expect(draft).to_have_attribute("data-lf-control-focus-visible", "")
+        expect(draft).to_have_css("outline-style", "solid")
         expect(draft).not_to_have_attribute("data-lf-armed", "")
         page.mouse.up()
     finally:

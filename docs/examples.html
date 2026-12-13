@@ -87,18 +87,18 @@
         margin-left: 2px;
         transition: transform 160ms ease;
       }
-      .example-link:is(:hover, [data-lf-focus]) .example-preview {
+      .example-link:is(:hover, :focus) .example-preview {
         border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
         box-shadow: 0 18px 42px color-mix(in srgb, var(--lf-ink) 15%, transparent);
         transform: translateY(-3px);
       }
-      .example-link:is(:hover, [data-lf-focus]) .example-open span {
+      .example-link:is(:hover, :focus) .example-open span {
         transform: translate(2px, -2px);
       }
-      .example-link[data-lf-focus-visible] {
+      .example-link:focus-visible {
         outline: none;
       }
-      .example-link[data-lf-focus-visible] .example-preview {
+      .example-link:focus-visible .example-preview {
         outline: var(--lf-focus-ring);
         outline-offset: var(--lf-focus-ring-gap);
       }

@@ -286,7 +286,7 @@ lf-code lf-note code {
   opacity: 0;
   pointer-events: none;
 }
-.lf-code-frame:is(:hover, [data-lf-focus-within]) > .lf-code-bar {
+.lf-code-frame:is(:hover, :focus-within) > .lf-code-bar {
   opacity: 1;
   pointer-events: auto;
 }

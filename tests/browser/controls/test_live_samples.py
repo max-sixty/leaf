@@ -80,3 +80,47 @@ def test_inline_sample_choices_use_parent_state_and_undo(browser, serve):
     )
     undo(page)
     expect(choice).to_have_attribute("aria-checked", "false")
+
+
+def test_a_press_on_a_playground_control_takes_the_ring_off_its_sample(browser, serve):
+    """A key in a sample rings its frame, as the keyboard rings any control it reached.
+    A press on the playground's control round it, which leaves the user in the sample,
+    takes the ring off, as a press rings no control, and the next key puts it back."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Ring playground",
+                """
+<h1>Ring playground</h1>
+<lf-group id="ring-ask" label="Which ring?">
+<h2 id="ring-ask-h">Which ring?</h2>
+<lf-playground id="ring-playground">
+  <aside>
+    <fieldset id="ring"><legend>Ring</legend>
+      <label><input type="radio" name="ring" value="thin" checked> Thin</label>
+      <label><input type="radio" name="ring" value="thick"> Thick</label>
+    </fieldset>
+  </aside>
+  <lf-sample id="ring-sample" label="ring sample">
+    <template id="ring-page" data-sample>
+      <button id="child-button" type="button">The current location</button>
+    </template>
+  </lf-sample>
+  <lf-playground-output>Use the <output for="ring"></output> ring.</lf-playground-output>
+</lf-playground>
+</lf-group>
+""",
+            )
+        ),
+    )
+    frame = page.locator("#ring-sample iframe")
+    child_button = page.frame_locator("#ring-sample iframe").locator("#child-button")
+    child_button.focus()
+    page.keyboard.press("Shift")
+    expect(frame).to_have_css("outline-style", "solid")
+    page.get_by_role("radio", name="Thick", exact=True).click()
+    expect(child_button).to_be_focused()
+    expect(frame).to_have_css("outline-style", "none")
+    page.keyboard.press("Shift")
+    expect(frame).to_have_css("outline-style", "solid")

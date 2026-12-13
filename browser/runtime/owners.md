@@ -61,7 +61,7 @@ where a package answers with the browser's own call instead.
 | The nodes a node draws as its children, through the shadow roots the walk names (`rootOf`)            | `lib/shadow-tree.js` `eachRenderedChild`, `eachRenderedElement`                        |
 | The elements a selector matches at or under a root, the root first: what each pass over markup reads  | `base/elements-in.js` `elementsIn`                                                     |
 | Put the user on an element, saying what moved them                                                    | `dom/focus.js` `focusDestination(node, cause)` (_lint_)                                |
-| The ancestor box that shows a control's focus (`--lf-focus-box`)                                      | `dom/focus-paint.js` `focusBox`                                                        |
+| The face a control is shown by, the box its focus ring stands on (`--lf-focus-box`)                   | `dom/focus-box.js` `focusBox`, `ringBox`                                               |
 | Move a node, keeping the user's place in it                                                           | `dom/dom-move.js` `move(parent, node, before)` (_lint_)                                |
 | Make a list of nodes, some already placed, a parent's children                                        | `dom/dom-children.js` `setChildren`                                                    |
 | Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |

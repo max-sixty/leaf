@@ -117,8 +117,28 @@ def test_css_has_and_selector_cost_rules():
     assert [f.code for f in _css(".a:has(:focus) > .c { color: inherit; }")] == [
         "css-no-has-focus"
     ]
+    # A box reads focus inside it in its own compound, as a mark on it would.
+    assert _css(".a:has(> .b:focus-visible)::after { outline: none; }") == []
+    assert _css(".a:has(.b .c:focus-visible) { color: inherit; }") == []
     assert [
-        f.code for f in _css(".a:has([data-lf-focus]) > .c { color: inherit; }")
+        f.code for f in _css(".a:has(> .b:focus-visible) > .c { color: inherit; }")
+    ] == ["css-no-has-focus"]
+    assert [
+        f.code for f in _css(".x:is(.a:has(:focus-visible) .b) { color: inherit; }")
+    ] == ["css-no-has-focus"]
+    assert _css(".x:is(:focus-visible, :has(:focus-visible)) { opacity: 1; }") == []
+    assert [
+        f.code
+        for f in _css(
+            ".b:nth-child(1 of .a:has(:focus-visible) .b) { color: inherit; }"
+        )
+    ] == ["css-no-has-focus"]
+    assert "css-no-has-focus" not in [
+        f.code for f in _css('.a:has([href=":focus"]) .b { color: inherit; }')
+    ]
+    assert [
+        f.code
+        for f in _css("@scope (.a:has(:focus-visible)) { .x { color: inherit; } }")
     ] == ["css-no-has-focus"]
 
     assert _css(".lead:has(~ .tail) { color: inherit; }") == []
@@ -232,11 +252,11 @@ def test_css_has_and_selector_cost_rules():
         == []
     )
     assert _css("lf-old *::highlight(lf-search) { background: yellow; }") == []
-    # 4. Focus mark in ancestor compound before type-only subject
+    # 4. Focus state in ancestor compound before type-only subject
     assert [f.code for f in _css(".box:focus-within small { opacity: 1; }")] == [
         "css-focus-ancestor-type"
     ]
-    assert [f.code for f in _css("[data-lf-focus-within] td { color: inherit; }")] == [
+    assert [f.code for f in _css(":focus-within td { color: inherit; }")] == [
         "css-focus-ancestor-type"
     ]
     assert _css(".box:focus-within .help { opacity: 1; }") == []

@@ -474,9 +474,10 @@ def send_comment(page):
 
 @pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
 def test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks(browser, serve):
-    """Shift+Tab from the last section's link to the one before it. Focus marks each
-    ancestor of the link it leaves and lands on, the column's `main` among them, and
-    each `:has()` that reads a focus mark is asked again of the elements on that path.
+    """Shift+Tab from the last section's link to the one before it. `:focus-within`
+    changes on each ancestor of the link it leaves and lands on, the column's `main`
+    among them, and each `:has()` that reads focus is asked again of the elements on
+    that path.
     Two shapes make each move restyle every section before the link: a
     `:has(~ …)` asked of every child of `main`, which sends Chromium back through
     every earlier sibling (the static guard beside it in test_interact_layer.py), and
@@ -548,13 +549,13 @@ def test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes(
                 )
             ),
         )
-        body, main = page.locator("body"), page.locator("main")
+        body = page.locator("body")
         entering = restyle_counts(
             page, lambda: (page.locator("#first").focus(), rendered(page))
         )
-        expect(main).to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(1)
         page.evaluate("() => document.activeElement.blur()")
-        expect(main).not_to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(0)
         # The blur's own restyles land before the Go-to count starts.
         rendered(page)
         arming = restyle_counts(

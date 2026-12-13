@@ -585,8 +585,8 @@ maintainer, 12 Dec).
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. C's rest waits on item 7, and D waits on B and C, though not on the retirement of
-    the datum index read from the page (`widgetData`).
+    names and deletes the code whose last consumer it moves. C's rest waits on item 7,
+    and D waits on B and C, though not on B's missing row.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
@@ -612,16 +612,19 @@ maintainer, 12 Dec).
       caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
       travel asks a widget to draw a place: a trip in the widget's member of a document
       atom family, keyed by its identity and drawing, which its seat's `WidgetReveal`
-      shares. Open: a comment on a row the widget has removed and one on a key it has
-      never drawn both resolve to `fallback` on the widget (`resolveAnchor`), on main
-      and since. Telling them apart is the widget's, since it knows which keys it still
-      has, as it knows what stands in for one it hasn't drawn; a cache of the rows the
-      page once drew is ruled out, as a second copy of the widget's state that goes
-      stale with the next value. Readers still find a widget's datums in
-      the page through its walk (`widgetData`), and a widget still says what stands in for a
-      datum it hasn't drawn (`lfDataDatum`); what it calls a datum is its `datumLabel`
-      option. A walking widget says each step's place by applying the walk-stop part
-      to its stop (`records/walk-position.ts`).
+      shares. Readers find the rows a widget drew through the walk (`widgetData`), which
+      keeps them as it keeps the rest of what the page draws: Effect UI hands nothing
+      outside a view the nodes it draws, and a Mount on every row would start late on a
+      large draw. Open: a comment on a row the widget has removed and one on a key it has
+      never drawn both resolve to `fallback` on the widget (`resolveAnchor`). The widget
+      tells them apart from its data, in a `defineWidget` option that reads the key and
+      the widget's data and says what stands in for a key the data holds but the widget
+      hasn't drawn, such as a folded file's header for one of its lines, or that the data
+      no longer holds the key. It replaces the function a widget sets on an element it
+      draws (`lfDataDatum`). A cache of the rows the page once drew is ruled out, as a
+      second copy of the widget's state that goes stale with the next value. What a
+      widget calls a datum is its `datumLabel` option. A walking widget says each step's
+      place by applying the walk-stop part to its stop (`records/walk-position.ts`).
     - **C. Authored occurrences, regions and focus.** Each drawn element, a widget's
       `<tag>` included, names the Source it was drawn from in one property written in
       the same commit (`withSource`), which after step D the widget writes on its root

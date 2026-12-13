@@ -49,7 +49,6 @@ import {
   mountSampleEffect,
   whenNear,
 } from "/runtime/widget-api.js";
-import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -296,31 +295,18 @@ const LivePage = Mount.makeStream(
           }),
         ).pipe(Effect.forkScoped);
         // The sample starts in the stack that shows its frame: at once where the reader
-        // sees it, else as it comes near (`whenNear`). A block the reader sees as it
-        // starts announces its first fit as drawing under way there (`pending-task`), so
-        // the page's presentation waits for it, or the gesture that brought the frame
-        // near owns it; the host ends the announcement once that drawing is in.
-        const fit = yield* Effect.callback<PromiseWithResolvers<void> | null>(
-          (resume) => {
-            const start = () => {
-              const seen = !args.asWindow && growthIsSeen(frame);
-              const landing = seen ? Promise.withResolvers<void>() : null;
-              if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-              send(Message.StartedLoad());
-              resume(Effect.succeed(landing));
-            };
-            if (!args.asWindow && growthIsSeen(frame)) return void start();
-            return Effect.sync(whenNear(frame, start));
-          },
-        );
-        yield* Effect.addFinalizer(() => Effect.sync(() => fit?.resolve()));
-        const mounted = yield* mountSampleEffect(
-          frame,
-          { template: initial.template, window: args.asWindow, signal },
-          fit && fit.resolve,
-        ).pipe(Effect.exit);
+        // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
+        // owns its first fit, which `mountSampleEffect` announces in that stack.
+        yield* Effect.callback<void>((resume) => {
+          if (!args.asWindow && growthIsSeen(frame)) return resume(Effect.void);
+          return Effect.sync(whenNear(frame, () => resume(Effect.void)));
+        });
+        send(Message.StartedLoad());
+        const mounted = yield* mountSampleEffect(frame, {
+          template: initial.template,
+          window: args.asWindow,
+        }).pipe(Effect.exit);
         if (Exit.isFailure(mounted)) {
-          fit?.resolve();
           failed(Cause.squash(mounted.cause));
           return;
         }

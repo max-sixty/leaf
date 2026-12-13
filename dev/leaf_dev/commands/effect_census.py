@@ -124,10 +124,10 @@ INVENTORY = "notes/effect-ui-census.tsv"
 HEADER = ("class", "file", "declaration", "sites")
 RUNTIME = "browser/runtime"
 
-# The boundaries `notes/effect-ui-transition.md` keeps outside Effect UI ("Kept outside
-# Effect UI") that the census would otherwise count, each by its module and declaration
-# with its reason. The rest of the boot scripts moves with the items the roadmap names
-# for it.
+# What must run before the entry module (`notes/effect-ui-transition.md`, "Before the
+# entry module can run") that the census would otherwise count, each by its module and
+# declaration with its reason. The rest of the boot scripts moves with item 20 and the
+# items it names.
 KEPT = frozenset(
     {
         # A failed entry, before ES modules load: the fault it tells the bootstrap, the

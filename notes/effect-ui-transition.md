@@ -655,9 +655,10 @@ maintainer, 12 Dec).
       Mount beside `dressCode` or `dressCode` returning its release, is decided there,
       and either grows the package interface, so it takes an independent review
       (`packages/AGENTS.md`, "A widget's need of Leaf"). `state/tab-store.ts`'s maps
-      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
-      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
+      go with it: `keptAtoms` to an `Atom.family`, and `tagByWidgetKey` away, since
+      the tab's keys name a widget by its id and scope, which a page's unique ids make
+      enough; and `lf-deck` reads the tab store from the root's store rather than
+      `window.lfStorage` ("Kept outside Effect UI").
       Cases: CSS precedence, direct-child selectors, an
       event's target, which widget a nested widget's event belongs to, the
       file-editor's panes navigated by keyboard, and a widget with its own bound.

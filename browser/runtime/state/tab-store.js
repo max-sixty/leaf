@@ -16,21 +16,22 @@ import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 
 export const tabStore            = window.lfStorage.tabStore;
 
-const keyFor = (tag        , id        , scope         , ...names          ) => {
+// The tab's key for what the widget at `id` keeps under `names`: its scope where that
+// is a message's, its id and the names, as a JSON array, so a name need be unique only
+// within its widget and no id or name can stand for another's. A page's ids are unique,
+// so the id names the widget. Leaf keeps a drawn disclosure's fold under `"fold"` and
+// its name, and a kept member under `"kept"` and its name. An element with no id gets
+// no key and keeps nothing, since nothing tells it apart from another of its tag.
+const keyFor = (id        , scope        , ...names          ) => {
   if (!id) return null;
-  return scope && scope !== "page"
-    ? JSON.stringify([scope, tag, id, ...names])
-    : JSON.stringify([tag, id, ...names]);
+  return scope !== "page"
+    ? JSON.stringify([scope, id, ...names])
+    : JSON.stringify([id, ...names]);
 };
 
-/** The tab's key for the value the widget `element` keeps under `names`: the element's
- *  tag, its id and the names, as a JSON array, so a name need be unique only within its
- *  widget and no id or name can stand for another's. Leaf keeps a drawn disclosure's
- *  fold under `"fold"` and its name, and a kept member under `"kept"` and its name. An
- *  element with no id gets no key and keeps nothing, since nothing tells it apart from
- *  another element of its tag. */
+/** The tab's key for what the widget `element` keeps under `names` (`keyFor`). */
 export const widgetKey = (element         , ...names          ) =>
-  keyFor(element.localName, element.id, undefined, ...names);
+  keyFor(element.id, "page", ...names);
 
 
 
@@ -40,15 +41,10 @@ const entriesOf = (value         )                      =>
     ? (value           )
     : undefined;
 
-// The tab's key for a kept member of the widget at `id`, or one of its entries: its
-// scope, id and names, without its tag, so a widget sets what its seat reads by the id
-// and scope its props hold.
-const keptKey = (id        , scope        , ...names          ) => {
-  if (!id) return null;
-  return scope !== "page"
-    ? JSON.stringify([scope, id, "kept", ...names])
-    : JSON.stringify([id, "kept", ...names]);
-};
+// The tab's key for a kept member of the widget at `id`, or one of its entries, by the
+// id and scope its props hold.
+const keptKey = (id        , scope        , ...names          ) =>
+  keyFor(id, scope, "kept", ...names);
 
 const readStored = (id        , name        , scope        )          => {
   const key = keptKey(id, scope, name);

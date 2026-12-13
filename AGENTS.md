@@ -309,15 +309,15 @@ sentence that restates the heading over it.
 
 ## Cross-runtime invariants
 
-### The agent's word on its own work stands
+### The agent says what it is working on
 
-Leaf takes each fact about an agent's work from whoever knows it, when they know it. The
-agent knows which work it has in hand. The harness knows what it ran and when each turn
-ended, but not which work carries which item. Leaf knows what it has shown the agent and
-asked of it. A reading that infers which work the agent has in hand from the events Leaf
-happened to see, and from the absence of others, goes wrong on every event it misses,
-and each fix to it adds one more event to read. Leaf shows the agent the reading it
-holds of its work, and the agent's word corrects it.
+Only the agent knows which of its items it is still working on. Once its session ends,
+it is working on none of them. Each prompt the agent gets lists the items it has marked
+running, and the agent corrects any that are wrong. Leaf doesn't infer what the agent is
+working on from harness events, such as a turn ending or the harness reporting no
+background work. Those events don't say which item the work was for, and Leaf misses
+some of them. A rule that infers from them goes wrong on each event it misses, and each
+fix to it adds one more event to watch.
 
 ### The document starts state; the log changes it
 

@@ -232,8 +232,9 @@ maintainer, 12 Dec).
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
-   it, after item 3's previews, whose modules it shares, and the chrome's move into
-   `<body>` (item 1). The form below held on one journey through the real page in
+   it, after item 3's previews, whose modules it shares, the chrome's move into
+   `<body>` (item 1), and item 8, whose thread cards report the thread's commands from
+   their own state. The form below held on one journey through the real page in
    Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
    thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
 
@@ -304,8 +305,7 @@ maintainer, 12 Dec).
    it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
    `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
-   they move here, after the cutover and after item 7, since they follow where focus
-   goes.
+   they move here, after the cutover.
 
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -337,57 +337,53 @@ maintainer, 12 Dec).
 
 5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
    contract.
-6. **Editing session.** The comment box moves as one box (the maintainer's pick): the
-   owner that binds threads (item 8) draws it as one keyed child, so a move between its
-   floating place and a widget's outlet keeps its node. Where the browser has
-   `moveBefore`, words, caret, undo, the next keystroke and an input-method conversion
-   survive with no focus events; the field already re-places its selection on
-   `connectedMoveCallback` and restores its caret in `focus()`, which Effect UI's
-   `insertBefore` fallback calls (a probe of Leaf's editor in Chromium and Firefox). On
-   Chrome 132, which lacks `moveBefore`, a conversion under way during a move comes out
-   doubled. Retires `annotations/composing/input.ts`, `selection.ts`'s import-time
-   composer, `surface.ts`'s hand moves (`composition.seat` and `restore`, the
-   seat-unmount rescue), `markTransferring`, `drafts.ts`' listener tables and
-   `message-edit.ts`'s copies of editor state. The same-element and zero-blur tests stay.
-   _Test first:_ a move during an input-method conversion leaves the composed text in the
-   field exactly once where `moveBefore` exists; a failed save that outlives its editor
-   keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
-   returns its words without displacing the next draft; Tab into an empty reply is told
-   from Tab within it.
-7. **Held news and focus handoff.** The thread items land one at a time: this one, then
-   the card (item 8), then editing (item 6), whose box moves with the card's binder.
-   A completion moves the user only if they made no
-   newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires the focus holds around every
-   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
-   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
-   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
-   empty as items 8 to 11 and 13 move their readers into components, its suppression
-   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
-   with the last owner's `holdFocus`.
-   A completion compares an input count the root's input Layer keeps ("Kept outside
-   Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
-   (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
-   (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
-   which a Subscription's payload doesn't carry, listens natively from its own Mount,
-   such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
-   that stops when the reader scrolls its box (`dom/scrolling.ts`).
-   Showing held news stays a release its imperative callers await until item 8.
-   _Test first:_ held news survives an incidental focus return; `handoff`,
-   `restrictUserIntent` and history's per-entry input counts.
-8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
-   moves one child within the root. Retires `inline.ts`' splices and rescue,
-   `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
-   the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
-   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
-   its Model, and the card that draws a shown message focuses it itself
-   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
-   resolvers and the release race go. A reply box that a revision no longer redraws
-   needs no restore from the box before it (`LeafText.restore`), which retires once
-   nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
-   thread. _Guides:_ `02_composition/50_bound-children.ts`.
+6. **Editing session.** _Waits on the maintainer (Open maintainer decisions)._ The
+   comment box can change surface while the user types, between its floating place and a
+   widget's outlet. The one-box form the maintainer picked rested on one owner binding
+   every card, which item 8 found Effect UI can't do: it places a node only in the view
+   that draws it, and a widget draws its own outlet. The form recommended in its place
+   draws a fresh box on each surface; the comment's editor state and undo history live
+   in an atom keyed by the comment, which the new box adopts as item 8's replies do, and
+   text an input method is composing during a move is lost. That form retires
+   `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
+   `surface.ts`'s hand moves (`composition.seat` and `restore`, the seat-unmount
+   rescue), `markTransferring`, `drafts.ts`' listener tables and `message-edit.ts`'s
+   copies of editor state. With one box, `surface.ts`'s hand moves (or a successor doing
+   their job) stay, since they are the code that carries the box between seats. The
+   same-element and zero-blur tests stay. _Test first:_ with one box, a move during an
+   input-method conversion leaves the composed text in the field exactly once where
+   `moveBefore` exists; a failed save that outlives its editor keeps retrying and keeps
+   the unload prompt and the `pagehide` resend; a refused Send returns its words without
+   displacing the next draft; Tab into an empty reply is told from Tab within it.
+7. **Held news and focus handoff.** Done: the user stays on every node a draw keeps, as
+   Effect UI keeps them (`readings/effect-root.ts`'s header), and a completion compares
+   the input count the root's input Layer keeps (`dom/user-inputs.ts`). A widget whose
+   draw removes the focused row hands the user on from its own code where it needs to,
+   as `lf-diff` does. What remains goes with the items that move its owners: an
+   imperative owner's `keep` and `holdFocus` with that owner, and `dom/focus.ts`'s
+   state with its last user. Its reader sets empty as items 8 to 11 and 13 move their
+   readers into components, its suppression counters go with item 2's rest
+   (`dom/focus-layers.ts`), and its placement generation with the last owner's
+   `holdFocus`. Showing held news stays a release its imperative callers await until
+   item 8.
+8. **Thread cards.** Each surface that seats threads (a widget's outlet, a page seat,
+   the margin card and the panel) draws its cards, keyed by thread. What must survive a
+   move between surfaces lives in atoms keyed by thread in the document's registry,
+   which every root reads: the reply's draft, caret and history, the news the card holds
+   back, and its folds. A move unmounts one card and mounts another, whichever root each
+   surface draws in. One binder can't place every card, since Effect UI places a bound
+   child only in its binder's own view (`02_composition/50_bound-children.ts`) and a
+   widget draws its own outlet. Retires `inline.ts`' splices and rescue, `ThreadView`,
+   `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles, the rescue
+   across roots, and the thread's document-pass stage. A thread Leaf forced into the
+   panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
+   last-resort list and its retry loop (`records/thread/destination.ts`). The card that
+   draws a shown message focuses it itself (`HtmlCommand.focus`), so no caller awaits
+   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box
+   that a revision no longer redraws needs no restore from the box before it
+   (`LeafText.restore`), which retires once nothing calls it. _Test first:_ a seat's
+   Resolved disclosure opens for a resolved thread. _Guides:_
+   `02_composition/50_bound-children.ts`.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
@@ -472,7 +468,7 @@ maintainer, 12 Dec).
     Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
     launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
-13. **History, views and the thread address** (`records/history.ts`,
+13. _After item 8:_ **History, views and the thread address** (`records/history.ts`,
     `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`), and the
     version comparison whole: its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes
@@ -485,8 +481,9 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. Once the return notice is in components and held news in the
-    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    and passes none. Once the return notice is in components and held news in an atom
+    keyed by thread (item 8), reading continuity's subscription
+    (`watchReadingContinuity`)
     goes, with whichever of the two items lands second, and its atom is shared with the
     components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
@@ -586,8 +583,8 @@ maintainer, 12 Dec).
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. C's rest waits on item 7,
-    and D waits on B and C, though not on B's missing row.
+    names and deletes the code whose last consumer it moves. D waits on B and C, though
+    not on B's missing row.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
@@ -707,6 +704,10 @@ maintainer, 12 Dec).
 
 ## Open maintainer decisions
 
+- **How the comment box changes surface (item 6):** a fresh box on each surface, as
+  item 8 draws replies, which retires `surface.ts`'s hand moves (recommended); or one
+  box that those hand moves keep carrying into a widget's outlet, which keeps an
+  input-method conversion under way through a move.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

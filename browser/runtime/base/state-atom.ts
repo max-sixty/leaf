@@ -71,8 +71,14 @@ export function createStateAtom<T>(
    anyway. An invalidation that an event moves (`eventInvalidation`) listens for the
    event only while the registry holds its node.
 
-   A fact held for each node, such as a field's caret, takes an invalidation of that
-   node's own from an `Atom.family`, so a move in one node wakes no reading of another. */
+   A fact held for each of many things, such as what the page draws at each element or
+   where each thread stands, is followed by key instead, through the document's keyed
+   invalidation (Effect's `Reactivity`, one per document beside its registry): a reading
+   registers the keys it read (`followKeys`), the owner of the facts invalidates the
+   keys a change touched (`invalidateKeys`), and only the readings registered under
+   those keys read again. A key no reading registered costs a lookup, and no atom stands
+   for it. An element is its own key, for what Leaf learns of it; a key that names
+   something else is a string that says what it names. */
 export type Invalidation = Atom.Writable<number>;
 
 /** A new invalidation, which nothing follows until a reading reads it through `get`. */
@@ -103,3 +109,21 @@ export const eventInvalidation = (
     get.addFinalizer(() => target.removeEventListener(type, moved));
     return moves;
   });
+
+/** Has the reading `get` belongs to read again once any of `keys` is invalidated
+ *  (`invalidateKeys`), for as long as that reading stands; a read made once
+ *  (`readAtom`) registers nothing. */
+export function followKeys(get: AtomRead, keys: readonly unknown[]) {
+  if (!("addFinalizer" in get) || !keys.length) return;
+  const reading = get as Atom.AtomContext;
+  reading.addFinalizer(
+    documentRuntime.reactivity.registerUnsafe(keys, () => reading.refreshSelf()),
+  );
+}
+
+/** Has every reading registered under any of `keys` read again, in one batch. */
+export function invalidateKeys(keys: Iterable<unknown>) {
+  const touched = [...keys];
+  if (touched.length)
+    Atom.batch(() => documentRuntime.reactivity.invalidateUnsafe(touched));
+}

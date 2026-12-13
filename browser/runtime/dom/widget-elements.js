@@ -180,9 +180,9 @@ export function reveal(el                , mayReveal               ) {
 //
 // Held is half of annotations/composing/engagement.js's `unaccountedGesture`, so taking it up or
 // putting it down moves core's ⌘Z row — a row no widget declares. The hands are an
-// atom that row's `when` reads through its `get`, so its reflection hears them move
-// (keyboard/scopes.js, `reflectKeys`). A widget's own rows that change with the grab are the widget's to
-// state, as `Contribute` does on the draw that changes them.
+// atom that row's owner reads through `get`, so the row moves as they do. A widget's own
+// rows that change with the grab are the widget's to report, from the draw that changes
+// them (`withKeys`).
 const hands = createStateAtom                    (new Set());
 
 export const dragHeld = (get          ) => get(hands.atom).size > 0;
@@ -329,9 +329,6 @@ export const drawnByWidget = (node      ) => {
     if (drawsItsContent(registry[at.localName])) return true;
   return false;
 };
-// Whether a widget drew what stands under `element`: the widget itself, or one round it.
-export const drawsUnder = (element         ) =>
-  drawsItsContent(registry[element.localName]) || drawnByWidget(element);
 
 // The chrome a widget injects: a control, or the box that holds controls. Three
 // markers, one per question asked of it — `lf-ui` for apparatus identity, which

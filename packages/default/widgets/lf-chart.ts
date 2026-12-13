@@ -27,6 +27,7 @@
  */
 import {
   Effect,
+  FiberHandle,
   Html,
   Mount,
   Queue,
@@ -38,9 +39,10 @@ import type { Component } from "/vendor/effect-ui.js";
 import {
   declare,
   defineWidget,
-  Contribute,
+  withKeys,
   Announce,
-  HoldPresentation,
+  Busy,
+  WalkStop,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
@@ -48,7 +50,7 @@ import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
-import { layoutChanged, WALK } from "/runtime/lib/widget-events.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   AXIS,
   ChartDrawing,
@@ -156,32 +158,36 @@ function followFocus(
   );
 }
 
+// Where a key's step landed: the words a listener hears, and the walk stop, the shape
+// Plot drew for the point, or the drawing where it drew none, with its place among the
+// series, whose first and last points bound it. The ends take ids under `ring` and
+// their series where Plot gave them none, for the place to name them by.
 function walkPlace(
   drawing: ChartDrawing,
   { point, position, total }: typeof WalkTarget.Type,
+  ring: string,
 ) {
   const landed = drawing.point(point);
-  if (!landed) return "";
+  if (!landed) return null;
   const { reading, nodes } = drawing;
   const series = reading.series[landed.series] ?? [];
-  const end = (point: Point | undefined) =>
-    point && drawing.part(POINT + datumOf(point), () => point)?.element;
-  const target = shapeOf(reading, landed) ?? nodes.svg;
-  target.dispatchEvent(
-    new CustomEvent(WALK, {
-      bubbles: true,
-      composed: true,
-      detail: {
-        noun: "Point",
-        position,
-        total,
-        list: [end(series[0]), end(series.at(-1))],
-      },
-    }),
-  );
-  return [pointWords(landed), `Point ${position} of ${total}`]
-    .filter(Boolean)
-    .join(", ");
+  const end = (point: Point | undefined, which: string) => {
+    const element = point && drawing.part(POINT + datumOf(point), () => point)?.element;
+    return element ? (element.id ||= `lf-${ring}-${landed.series}-${which}`) : "";
+  };
+  const place = {
+    noun: "Point",
+    position,
+    total,
+    step: 0,
+    list: [end(series[0], "first"), end(series.at(-1), "last")] as const,
+  };
+  return {
+    words: [pointWords(landed), `Point ${position} of ${total}`]
+      .filter(Boolean)
+      .join(", "),
+    stop: { node: shapeOf(reading, landed) ?? nodes.svg, place },
+  };
 }
 
 const ChartSurface = Mount.makeStream(
@@ -203,6 +209,24 @@ const ChartSurface = Mount.makeStream(
         const { signal } = controller;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding<void>(1);
+        // The walk stop a key's step landed on, while the reader stays at its point.
+        // Each step stands it afresh on the node it landed on, so a step onto the point
+        // the last one reached is a step of its own, and the handle closes the last
+        // stop's scope as the next stands, the reader leaves the point or a drawing
+        // replaces its shape.
+        const standAt = yield* FiberHandle.makeRuntime<never, never, void>();
+        const stand = (landed: ReturnType<typeof walkPlace>) =>
+          void standAt(
+            landed
+              ? Effect.scoped(
+                  Mount.run(WalkStop, {
+                    node: landed.stop.node,
+                    args: landed.stop.place,
+                    send: () => Effect.void,
+                  }),
+                )
+              : Effect.void,
+          );
         let shown = initial;
         let drawing: ChartDrawing | undefined;
         let presented: Point | null = null;
@@ -370,7 +394,9 @@ const ChartSurface = Mount.makeStream(
           }
           if (walk && !sameWalk(walk, before.walk)) {
             walked = plot.point(walk.point);
-            send(Message.Walked({ walk, words: walkPlace(plot, walk) }));
+            const landed = walkPlace(plot, walk, shown.ring);
+            stand(landed);
+            send(Message.Walked({ walk, words: landed?.words ?? "" }));
           }
         };
 
@@ -384,10 +410,7 @@ const ChartSurface = Mount.makeStream(
             drawing.present(at, drawing.point(next.away));
             if (presented !== at) {
               if (walked && !next.walk) {
-                const target = shapeOf(drawing.reading, walked) ?? drawing.nodes.svg;
-                target.dispatchEvent(
-                  new CustomEvent(WALK, { bubbles: true, composed: true }),
-                );
+                stand(null);
                 walked = null;
               }
               present(at);
@@ -438,6 +461,7 @@ const ChartSurface = Mount.makeStream(
               away: again(shown.away),
             };
             drawing = next;
+            if (walked) stand(null);
             walked = null;
             next.nodes.dot.id = shown.ring;
             present(next.point(points.at));
@@ -601,9 +625,9 @@ export const Chart = Html.component({
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,
     Presented: ($, { said }) => $.evolve({ said }),
     // Escape lets go of the point the ring stands on, with its tooltip, and so does a
-    // press elsewhere on the page, which puts a standing tooltip away with an Escape
-    // (annotations/previews.js, `declarePreviewDismissal`). The keys step on from it, and
-    // the pointer reads it again once it has been to another.
+    // press, which puts a standing tooltip away as Escape does (dom/tooltip-keys.js).
+    // The keys step on from it, and the pointer reads it again once it has been to
+    // another.
     Dismissed: ($) => {
       const { at, by, over, place } = $.model;
       return choose($, null, "pointer", {
@@ -626,7 +650,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
       .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
-    const hold = waiting && HoldPresentation(h, {});
+    const hold = waiting && Busy(h, {});
     const tip =
       said &&
       by !== "placed" &&
@@ -635,13 +659,10 @@ export const Chart = Html.component({
         dismissed: Message.Dismissed(),
         ...said,
       });
-    const commands = rows(info);
-    return commands.length
-      ? h.div
-          .attr("data-lf-gen", "1")
-          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
-          .children(hold, drawing, tip)
-      : h.div.attr("data-lf-gen", "1").children(hold, drawing, tip);
+    // The keys stand on the chart's own element, so they work wherever in it the user is.
+    return withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () =>
+      h.div.attr("data-lf-gen", "1").children(hold, drawing, tip),
+    );
   },
 });
 

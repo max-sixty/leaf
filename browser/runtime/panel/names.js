@@ -14,17 +14,17 @@
      differently (the kind word, "the" and the word, the page's title, nothing), and
      each fallback is words the user reads, so a fallback here would change them.
 
-   The name is read through `get`. The page's is read from the page, so the reader
-   follows the page as it is presented (`presentDocument`). An element's is read from
-   the page, or from its authored Source where a widget hands that, and from its words,
-   so it follows the settlements that take words off the page too; an obligation's also
+   The name is read through `get`. The page's is its authored title, which the reader
+   follows (`authoredTitleAtom`). An element's is read from its authored Source where a
+   widget hands that or its id, which the reader follows with the settlements that take
+   words off the page and the widget modules' options, or from a drawn element as the
+   page stands (readings/addressable-names.js); an obligation's also
    follows the threads and obligations its title reads (`queueTitleWith`). A thread's is
    read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { queueTitleWith } from "./queue-title.js";
-import { authoredTitle } from "../base/tab-title.js";
+import { authoredTitle, authoredTitleAtom } from "../base/tab-title.js";
 import { threadName } from "../records/thread/messages.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { sourceNodeById } from "../state/widget-output.js";
 
 
@@ -58,6 +58,5 @@ export function nameOf(
     return "msgs" in thing ? threadName(thing) : queueTitleWith(get, thing);
   if (thing.nodeType !== Node.DOCUMENT_NODE)
     return addressableLabelWith(get, thing           );
-  get(documentChangesAtom);
-  return authoredTitle(thing            );
+  return thing === document ? get(authoredTitleAtom) : authoredTitle(thing            );
 }

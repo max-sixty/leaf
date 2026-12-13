@@ -395,6 +395,44 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     expect(page.locator("#delivery-now")).to_have_attribute("selected", "")
 
 
+def test_a_question_in_a_reply_counts_in_the_reply_s_own_tally(browser, serve):
+    """A region an agent's reply holds holds the question beside it in the reply, so
+    a tally there counts it as left to answer and offers its Next On Me."""
+    url = serve(REPLY_HOST_PAGE)
+    page = open_page(browser, live_url(url))
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "jobs-question",
+            "author": "user",
+            "revision": 1,
+            "text": "Where should the jobs run?",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "parent": "jobs-question",
+            "author": "agent",
+            "revision": 1,
+            "text": "Choose one.\n\n"
+            '<div id="jobs-local">'
+            '<lf-tally id="jobs-tally" for="jobs-local" next></lf-tally>'
+            '<lf-options id="jobs-where"><lf-option id="jobs-here">Here</lf-option>'
+            '<lf-option id="jobs-there">There</lf-option></lf-options></div>',
+        },
+    )
+    told(page)
+    open_panel_thread(page, "jobs-question")
+    expect(page.locator("#jobs-where")).to_be_visible()
+    expect(page.locator("#jobs-tally .lf-tally-next")).to_have_count(1)
+    expect(page.locator("#jobs-tally .lf-tally-face")).not_to_have_text(
+        "Nothing to answer"
+    )
+
+
 def test_a_reply_widget_replays_and_withdraws_its_action(browser, serve):
     """A widget inside a reply exists only once the panel has rendered the log,
     which is later than everything on the page — so the replay runs at the end of

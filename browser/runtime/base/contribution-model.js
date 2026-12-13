@@ -1,10 +1,8 @@
 /* Compiled from contribution-model.ts by build/typescript.mjs; edit that file. */ /* Immutable contribution grammar. This module normalizes contributor data and owns
-   ordering and labels without browser dependencies. The browser registry keeps
-   command-scope capabilities outside the normalized records. */
+   ordering and labels without browser dependencies. */
 
 import { actionIcon } from "../lib/icon-paths.js";
 import { excerptWords } from "../lib/words.js";
-
 
 
 
@@ -20,6 +18,12 @@ const RANK_PRIORITY = Object.freeze({
   overflow: 5,
 });
 const STATE_PRIORITY = Object.freeze({ idle: 3, engaged: 2, busy: 1, failed: 0 });
+
+
+
+
+
+
 
 
 
@@ -103,7 +107,9 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "relation",
   "activation",
   "title",
-  "scope",
+  "command",
+  "keys",
+  "showsKeys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -279,7 +285,9 @@ export function contributionEntry(offered            ) {
     relation = null,
     activation = key,
     title = null,
-    scope = null,
+    command = null,
+    keys = [],
+    showsKeys = false,
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -300,8 +308,6 @@ export function contributionEntry(offered            ) {
     throw new TypeError("A contribution entry count must be a non-negative integer");
   if (behavior !== "status" && !text(activation))
     throw new TypeError("An actionable contribution entry needs an activation");
-  if (behavior === "status" && scope != null)
-    throw new TypeError("A status contribution entry cannot have a command scope");
   const fields = {
     key: text(key),
     glyph: glyph == null ? null : String(glyph),
@@ -325,6 +331,9 @@ export function contributionEntry(offered            ) {
     workflowReceipt,
     relation: freezeRelation(relation),
     title: text(title) || null,
+    command: text(command) || null,
+    keys: Object.freeze([...keys]),
+    showsKeys: Boolean(showsKeys),
   };
   const record =
     behavior === "status"

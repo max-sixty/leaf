@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shutil
-import time
 from xml.etree import ElementTree
 
 import pytest
@@ -52,6 +51,7 @@ from interact_support import (
     spawn_probe,
     stamp,
     state_json,
+    wait_for,
     woken,
     working,
     write_record,
@@ -686,12 +686,12 @@ cli_model.cli()
         MARKER=marker,
     )
 
-    deadline = time.monotonic() + STATED_TIMEOUT
-    while not marker.exists() and time.monotonic() < deadline:
-        time.sleep(0.05)
-    if not marker.exists():
-        events.close()
-        pytest.fail("the close command never requested the held event-log lock")
+    # On a timeout, `spawn` ends the blocked command at teardown.
+    wait_for(
+        marker.exists,
+        bool,
+        failure="the close command never requested the held event-log lock",
+    )
 
     # The marker is immediately before the command's lock acquisition. In the
     # broken ordering it appears only after the empty pending read; in the fixed

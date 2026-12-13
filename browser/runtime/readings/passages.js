@@ -20,8 +20,8 @@
      authored or user-facing words with `says`, never raw `textContent`.
    - `wrote` is what the author placed in the version. It excludes generated runtime
      and widget words and is appropriate for version comparison.
-   - `named` is `wrote` less a popover's words: the words that name an element, as a
-     heading names its section.
+   - `named` is `wrote` less a popover's words and a tag chip's (`.lf-tag`): the words
+     that name an element, as a heading names its section.
 
    Both are bounded by the root they are handed. `.lf-ui` says the runtime built a node
    rather than the author, and a reading rooted at the document takes that straight.
@@ -124,7 +124,7 @@
    silently discover nested widget families inside shadow roots as new top-level
    content. */
 
-import { Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
 import {
   alongClimb,
   closestAcross,
@@ -157,7 +157,13 @@ import {
   uiInside,
 } from "../base/ui-marks.js";
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
-import { readAtom,               } from "../base/state-atom.js";
+import {
+  followKeys,
+  invalidateKeys,
+  readAtom,
+
+} from "../base/state-atom.js";
+import { afterScript } from "../base/rendering.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -173,11 +179,8 @@ import {
 } from "../base/page-paint.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
-import { drawsUnder } from "../dom/widget-elements.js";
 import {
-  documentChangesAtom,
   presentDocument,
-  presentDocumentReaders,
   readApplication,
   selectPart,
 } from "../state/semantic-state.js";
@@ -207,6 +210,7 @@ import {
 
 
 } from "./quote-search.js";
+
 
 
 
@@ -304,14 +308,15 @@ function settlementsOf(root                                    ) {
 }
 const settled = selectPart(settlementsOf);
 export const settlementsWith = (get          )              => get(settled.atom);
-/** Follows through `get` what the page's words are read from besides its nodes, which
- * the walk reads untracked: the page as it is presented (`presentDocument`) and the
- * settlements, which take words off the page. Each reader of words that takes `get`
- * reads it (`saysWith`, `named`, `elementReading`), and so does a reader that hands an
- * element to code that reads its words without `get`, as an obligation's answer does
- * (records/obligations/answer.js, `answerWordsWith`). */
-export function followWords(get          ) {
-  get(documentChangesAtom);
+/** Follows through `get` what the words the page draws under `node` are read from: the
+ * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
+ * the settlements, which take words off the page. Each reader of a drawn element's words
+ * that takes `get` reads it (`saysWith`, `named`, `elementReading`), so it follows them
+ * as a widget or a script redraws them. A reader of a Source element's words follows the
+ * Source it holds and the settlements alone (`named`): what the author's markup settles
+ * is read from the Source, and only what a widget or a script draws is read here. */
+export function followWords(get          , node      ) {
+  followDrawn(get, node);
   settlementsWith(get);
 }
 const decisionHolderOf = (slot         )                 => {
@@ -517,6 +522,7 @@ const NO_CONTEXT                 = Object.freeze({
   markedGen: false,
   generated: false,
   popover: false,
+  tag: false,
   gen: null,
   host: null,
   block: null,
@@ -539,8 +545,12 @@ const ISLAND = "[data-lf-markdown-words]";
 // list's tab strip is, is its own apparatus, whose declared labels the page says
 // wherever they show.
 const POPOVER = "[popover]";
+// A tag chip (`.lf-tag`), such as "new" beside a heading, labels the element it stands
+// in. The page says its words (`says`), and they are no part of the element's name
+// (`named`).
+const TAG = ".lf-tag";
 const OWN = `[${AUTHORED}]`;
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
+const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, TAG, OWN].join(", ");
 export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -649,6 +659,7 @@ function enter(
     markedGen,
     generated,
     popover: ctx.popover || (marked && inFrame && !generated && el.matches(POPOVER)),
+    tag: ctx.tag || (marked && inFrame && !generated && el.matches(TAG)),
     gen: explicitGen
       ? el
       : explicitOwn
@@ -709,7 +720,8 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's, as Python's name text is (passages.py, `_text`).
+// is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
+// (passages.py, `_text`).
 // `unsilenced` skips only the runtime's own words, for the one reader asking whether words
 // the page silences are still on screen (render-checks, `retiredSlots`). Like every
 // reading its chrome is bounded at the root's frame, so chrome above that widget is not
@@ -717,7 +729,7 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
-  named: (ctx) => !ctx.generated && !ctx.popover,
+  named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
   unsilenced: (ctx) => !ctx.chrome,
 }                                                           ;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
@@ -843,12 +855,16 @@ function walk(
   };
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
-  // with nothing over it. A popover counts from below the root, so a heading inside
-  // one is still named by its words (`named`), as Python reads a name's own subtree,
-  // and a gloss's card says its own words (`says`) where a preview of its place reads them.
+  // with nothing over it. A popover or tag chip counts from below the root, as Python
+  // reads a name's own subtree: a heading inside a popover is still named by its words
+  // (`named`), and a gloss's card says its own words (`says`) where a preview of its place
+  // reads them.
   const host = shadowHost(root);
   if (isElement(root))
-    enterElement(root, entered ?? { ...contextAt(root, frame), popover: false });
+    enterElement(
+      root,
+      entered ?? { ...contextAt(root, frame), popover: false, tag: false },
+    );
   else visit(root, host ? crossed(contextAt(host, frame)) : NO_CONTEXT);
 }
 // The step up the tree `walk` comes down, from any node, read or not. A slot is that step
@@ -1250,10 +1266,10 @@ const saying = (el      , options             ) => {
 };
 export const says = (el      , options              = {}) => saying(el, options);
 /** What an element says, as a reader that takes `get` reads it (widget-api.js, `says`):
- * it follows the page as it is presented (`presentDocument`) and the settlements, which
- * take words off the page. */
+ * it follows the words the page draws there and the settlements, which take words off
+ * the page (`followWords`). */
 export const saysWith = (get          , el      , options              = {}) => {
-  followWords(get);
+  followWords(get, el);
   return saying(el, options);
 };
 /** The start of what an element says, as `says` reads it, for a reader that shows no
@@ -1356,6 +1372,7 @@ function sourceNamedText(node               , settled             )         {
     if (
       SKIP_NAMED_TAGS.has(child.tag) ||
       Object.hasOwn(child.attrs, "popover") ||
+      (child.attrs.class ?? "").split(/\s+/).includes("lf-tag") ||
       Object.hasOwn(child.attrs, "data-lf-gen") ||
       CHROME_CLASS.test(child.attrs.class ?? "") ||
       activeRetired?.includes(child.tag)
@@ -1394,13 +1411,14 @@ function sourceNamedText(node               , settled             )         {
 }
 
 // The words that name an element: what the author wrote there, less a popover's, such
-// as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
-// would hand back the widget's own declared labels along with the words — a picked
-// row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name. They are read through `get`, which follows what `saysWith` follows.
+// as a gloss's explanation, and a tag chip's. A widget asks it to name one of its own
+// parts, where `says` would hand back the widget's own declared labels along with the
+// words — a picked row's mark is the page speaking, so it is in the reading a user
+// points at and out of the row's name. They are read through `get`: a Source element's follow the
+// settlements, and a drawn element's what `saysWith` follows.
 export const named = (get          , el                      ) => {
   if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));
-  followWords(get);
+  followWords(get, el);
   return quoteFrom(textNodesUnder(el, "named"));
 };
 
@@ -1677,13 +1695,12 @@ const dataParent = (node      ) =>
       ? node.host
       : null
     : node.parentNode;
-// What the page's filings read of its elements (records/thread/placement.js,
-// `pageFiling`): the ids threads, obligations and widgets are found by, whose places
-// give their page order, and the outline's parts, its headings and what names a
-// container (`NAMES`). A place found by its quote moves for those who read it as
-// placement places it again, which it does once the words it holds are written anew or
-// their element moves, whose live ranges the browser collapses as it leaves
-// (records/thread/anchor-placement.js, `liveRanges`).
+// What the readers that follow the page's filings (`followFiling`) read of its
+// elements: the ids things are found by, and the outline's parts, its headings and what
+// names a container (`NAMES`). A place found by
+// its quote moves for those who read it as placement places it again, which it does
+// once the words it holds are written anew or their element moves, whose live ranges
+// the browser collapses as it leaves (records/thread/anchor-placement.js, `liveRanges`).
 const FILED = `[id], ${HEADING}, ${HEADERS}, ${NAMES}`;
 // Whether `node`, come or gone, changes what a filing reads: an element that is or
 // holds one of those, none of it what Leaf generated, whose ids and names are Leaf's.
@@ -1692,11 +1709,10 @@ const refiles = (node      ) =>
   !node.matches(GENERATED) &&
   (node.matches(FILED) ||
     [...node.querySelectorAll(FILED)].some((held) => !generatedOver(held, node)));
-// Whether what changes under `element` is the author's: neither what Leaf generated nor
-// what a widget that draws its content drew (dom/widget-elements.js, `drawsUnder`),
-// whose draws reach the page's readers through the presentation that follows them.
-const authorsHere = (element      ) =>
-  isElement(element) && !generatedOver(element, null) && !drawsUnder(element);
+// Whether what changes under `element` is the page's, the author's or what a widget or a
+// script draws, rather than what Leaf generated there, whose ids and names are Leaf's.
+const filedHere = (element      ) =>
+  isElement(element) && !generatedOver(element, null);
 const some = (nodes          , test                         ) =>
   Array.prototype.some.call(nodes, test);
 
@@ -1793,6 +1809,35 @@ const EVERYWHERE                  = Object.freeze({
 
 
 
+
+
+// What the walk tells the readings that follow the page through `get`, by key in the
+// document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
+// a change, up the tree the walk reads, so a slot's words reach the elements around
+// the slot (`readingParent`); each id an element came or went with (`idKey`); and the
+// page's filings where the batch changed what they read (`FILING`). The readings hear
+// it after the script that heard the batch, so a reading that drains the walk inside
+// another reading's computation invalidates nothing while it computes.
+const idKey = (id        ) => `id:${id}`;
+const FILING = "filing";
+function tellReaders(
+  walker      ,
+  nodes                ,
+  ids                  ,
+  refiled         ,
+) {
+  const { told } = walker;
+  const seen = new Set      ();
+  for (const node of nodes)
+    for (let at              = node; at && !seen.has(at); at = readingParent(at)) {
+      seen.add(at);
+      if (isElement(at)) told.add(at);
+    }
+  for (const id of ids) told.add(idKey(id));
+  if (refiled) told.add(FILING);
+  if (told.size) afterScript(walker.tellTold);
+}
+
 // Forgets the page's reading, what readings made of it and the data widgets drew.
 function forgetPage(walker      ) {
   walker.page = null;
@@ -1837,9 +1882,22 @@ function hear(walker      , records                           ) {
   const cameOrWent = new Map                 ();
   // Where the batch changed what the walk reads (quote-search.js, `Landing`).
   const regions           = [];
+  // Where the batch changed what a reading of an element reads, in any document: its
+  // words and their shape, the attributes that name it, or its data's marks.
+  const touched         = [];
   for (const record of records) {
     const { target } = record;
     const at = isShadowRoot(target) ? target.host : target;
+    const reading = readingDocument(target);
+    const moves = movesWalk(record, walker.holders);
+    const reads =
+      reading !== null &&
+      (moves ||
+        renames(record) ||
+        DATA_ATTRIBUTES.includes(record.attributeName ?? "")) &&
+      !textNoneRead(record) &&
+      !surfacesOnly(record);
+    if (reads) touched.push(at);
     if (
       record.type === "attributes" &&
       DATA_ATTRIBUTES.includes(record.attributeName ?? "")
@@ -1859,7 +1917,7 @@ function hear(walker      , records                           ) {
       isElement(target) &&
       target.isConnected &&
       !leafSurface(target) &&
-      authorsHere(target)
+      filedHere(target)
     )
       refiled = true;
     if (!leafSurface(target)) {
@@ -1874,20 +1932,14 @@ function hear(walker      , records                           ) {
           if (isElement(node)) removedIds.add(node);
       }
     }
-    if (readingDocument(target) !== page) continue;
-    if (
-      !movesWalk(record, walker.holders) ||
-      textNoneRead(record) ||
-      surfacesOnly(record)
-    )
-      continue;
+    if (reading !== page || !moves || !reads) continue;
     if (target.isConnected) {
       moved = true;
       const region = regionsOf(record);
       if (region) regions.push(region);
       if (
         record.type === "childList" &&
-        authorsHere(target) &&
+        filedHere(target) &&
         (some(record.addedNodes, refiles) || some(record.removedNodes, refiles))
       )
         refiled = true;
@@ -1926,12 +1978,7 @@ function hear(walker      , records                           ) {
   }
   if (moved) forgetPage(walker);
   else if (data.size) walker.data.clear();
-  // The page changed what its filings read: every reader of the document reads it again
-  // in the next pass, once however many changes that pass takes, a presentation already
-  // claimed included. The claim writes nothing a reading reads until the pass paints, so
-  // a reading that drains the changes itself may make it. Before the page first
-  // presents, its first presentation reads it all.
-  if (refiled && pagePresented()) void presentDocumentReaders();
+  tellReaders(walker, touched, ids, refiled);
   if (!moved && !ids.size && !data.size) return;
   tell(walker, { ids, data }, { written, left, regions, renamed });
 }
@@ -2140,6 +2187,9 @@ function drain(walker      ) {
   // moved settlement forgets, not on every settlement on the page.
   const holders = settlementsWith(readAtom);
   if (vocabulary === walker.vocabulary && holders === walker.holders) return;
+  // A new vocabulary can change what any element's markers mean, and the filing with
+  // it; a reading of an element follows the redraw the new vocabulary brings.
+  if (vocabulary !== walker.vocabulary) tellReaders(walker, [], [], true);
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
@@ -2237,9 +2287,20 @@ export class PageWalk extends Context.Service                           ()(
         refusals: new Set(),
         pieces: new WeakMap(),
         quotes: null,
+        told: new Set(),
+        tellTold: () => {
+          const keys = [...walker.told];
+          walker.told.clear();
+          invalidateKeys(keys);
+        },
       };
       walker.observer.observe(document.body, WATCH_READING);
       yield* Effect.addFinalizer(() => Effect.sync(() => walker.observer.disconnect()));
+      // The settlements take words off the page or put them back, so the walk hears them
+      // move as it hears the page's nodes, and tells what that moved (`drain`).
+      yield* Stream.runForEach(Atom.toStream(settled.atom), () =>
+        Effect.sync(() => drain(walker)),
+      ).pipe(Effect.forkScoped({ startImmediately: true }));
       const quotes = createQuoteIndex                 ({
         pieceKey: (text) => walker.pieces.get(text),
         // The reading its element has now: the frame's for the page's body, else the
@@ -2279,6 +2340,8 @@ export class PageWalk extends Context.Service                           ()(
           walker.observer.observe(root, WATCH_READING);
           forgetPage(walker);
           tell(walker, UNNAMED, EVERYWHERE);
+          // The root's words were filled before the walk watched it.
+          tellReaders(walker, [root.host], [], true);
           return true;
         },
         refuse: (refusal) => {
@@ -2308,6 +2371,35 @@ const pageWalk = () => getService(PageWalk);
 /** Takes the changes the browser holds unreported, for a reader in the task that made
  * them (`PageWalk`, `drain`). */
 export const drainReading = () => pageWalk().drain();
+/** Follows through `get` what the page draws at and under `node`, which the walk tells
+ * as it hears a change land there (`tellReaders`): a reading of an element's words, its
+ * data or what names it, as a widget or a script draws them. */
+export const followDrawn = (get          , node      ) => {
+  let at              = node;
+  while (at && !isElement(at)) at = readingParent(at);
+  if (at) followKeys(get, [at]);
+};
+/** Follows through `get` which element the page holds by `id`, which the walk tells as
+ * an element bearing it comes or goes (`tellReaders`). */
+export const followId = (get          , id        ) => followKeys(get, [idKey(id)]);
+/** The element `elementById` finds by `id`, read through a `get` handed it, which
+ * follows an element bearing the id coming or going (`followId`). */
+export const elementByIdWith = (
+  get                      ,
+  id        ,
+  scope                 ,
+) => {
+  if (get) followId(get, id);
+  return elementById(id, scope);
+};
+/** Follows through `get` what the page's filings read, its ids, headings and what names
+ * a part, which the walk tells as a change moves them (`tellReaders`), and the
+ * settlements, which take some off the page: a reading of the page's outline, or of the
+ * part of the page a node stands in. */
+export const followFiling = (get          ) => {
+  followKeys(get, [FILING]);
+  settlementsWith(get);
+};
 /** The data a widget drew, by key and by identity, which every reader shares while no
  * item of any widget's data and none of the page's words changes (`PageWalk`, `data`),
  * the changes in the task that drew it taken first. */
@@ -2462,7 +2554,7 @@ export const elementReading = (
   element         ,
   reading          = "says",
 ) => {
-  followWords(get);
+  followWords(get, element);
   return quoteFrom(textNodesUnder(element, reading));
 };
 // The walk itself, over the page's words under `root`, by the page's rules for any root

@@ -20,7 +20,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one collection to
    the next for as long as what it is made from holds still (`keptEntry`), so a reader
    learns whether an entry changed by comparing the two. */
-import { Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -39,8 +39,7 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { addressableLabel } from "../readings/addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
+import { addressableLabel, kindWord } from "../readings/addressable-names.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -57,9 +56,9 @@ import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { claimedThreadsAtom } from "../records/thread/surfaces.js";
+import { seatedThreadsAtom } from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
-import { outlineContexts, pageFiling } from "../records/thread/placement.js";
+import { outlineContexts } from "../records/thread/placement.js";
 import {
   isPageWidgetWorkflow,
   isWorkflowProgress,
@@ -103,7 +102,6 @@ import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
-  followPlacements,
   savedDraftPlace,
   type Placement,
 } from "../records/thread/placement.js";
@@ -185,26 +183,41 @@ export type PageMapCommands = {
  * the version shown, which a change's row says (features/version.js, `Comparing`). A
  * row's line that says how long ago something was is worded as its preview reads it
  * (`says`), so the clock moves none of this. */
-export const inventoryReading = (get: AtomRead) => ({
-  threads: get(threadStateAtom),
-  replies: get(replySessionsAtom),
-  claimed: get(claimedThreadsAtom),
-  placed: followPlacements(get),
-  drafts: get(draftsAtom),
-  putAway: get(putAwayDraftsAtom),
-  obligations: get(obligationsAtom),
-  projection: get(currentProjectionAtom),
-  origins: get(projectionOriginsAtom),
-  workflows: get(runtimeAtoms.workflows),
-  inProgress: get(inProgressAtom),
-  revision: get(runtimeAtoms.revision),
-  agent: get(agentAtom),
-  changes: get(comparisonChangesAtom),
-  comparedTo: get(comparisonBaseAtom),
-  openedChange: get(openedChangeAtom),
-  currentStamp: get(runtimeAtoms.currentStamp),
-});
+export const inventoryReading = (get: AtomRead) => {
+  const threads = get(threadStateAtom);
+  const putAway = get(putAwayDraftsAtom);
+  return {
+    threads,
+    replies: get(replySessionsAtom),
+    seated: get(seatedThreadsAtom),
+    placed: placementsOf(get, threads, putAway),
+    drafts: get(draftsAtom),
+    putAway,
+    obligations: get(obligationsAtom),
+    projection: get(currentProjectionAtom),
+    origins: get(projectionOriginsAtom),
+    workflows: get(runtimeAtoms.workflows),
+    inProgress: get(inProgressAtom),
+    revision: get(runtimeAtoms.revision),
+    agent: get(agentAtom),
+    changes: get(comparisonChangesAtom),
+    comparedTo: get(comparisonBaseAtom),
+    openedChange: get(openedChangeAtom),
+    currentStamp: get(runtimeAtoms.currentStamp),
+  };
+};
 export type InventoryReading = ReturnType<typeof inventoryReading>;
+// Where placement stands each thread and each put-away comment draft, read through `get`,
+// so the reading reads again as any of them is placed again, one placement had yet to
+// read included.
+const placementsOf = (
+  get: AtomRead,
+  { collection }: { collection: { threads: readonly ThreadRecord[] } },
+  putAway: readonly ListedDraft[],
+): readonly (Placement | undefined)[] => [
+  ...collection.threads.map((thread) => placedThread(get, thread.id)),
+  ...putAway.map((draft) => savedDraftPlace(get, draft.context)),
+];
 
 // The receipt a group of items carries: the strongest of the workflows they name still
 // in progress, as published rather than as each item holds it, so the strongest is the
@@ -393,7 +406,7 @@ export function createAnnotationInventory({
     const slot = pointed ? `point:${key}` : target;
     let group = groups.get(slot);
     if (!group) {
-      const word = addressableWord(target);
+      const word = kindWord(target);
       group = {
         key,
         target,
@@ -551,11 +564,12 @@ export function createAnnotationInventory({
   // The threads standing on the page (`standsOnPage`) are filed under the element
   // placement put each at, which is Leaf's own state: filed once for every reader, read
   // through `get`, which follows the threads, the replies being written, the drafts and
-  // placement. A reading of the threads at a node climbs from the place it stands for
-  // through the page as it stands now, so a node moved while focus stays on it is read
-  // where it is, and takes the threads filed under the nearest element that holds one
-  // about where it stands.
-  const threadsByPlace = pageFiling((get) => {
+  // placement. It stays alive once read, since a reading made once, as a press makes,
+  // would otherwise file every thread again at each read. A reading of the threads at a
+  // node climbs from the place it stands for through the page as it stands now, so a
+  // node moved while focus stays on it is read where it is, and takes the threads filed
+  // under the nearest element that holds one about where it stands.
+  const threadsByPlace = Atom.make((get) => {
     const byPlace = new Map<Element, Filed[]>();
     const state = get(threadStateAtom);
     const replies = get(replySessionsAtom);
@@ -570,7 +584,7 @@ export function createAnnotationInventory({
       else byPlace.set(target, [{ thread, placement }]);
     }
     return byPlace;
-  });
+  }).pipe(Atom.keepAlive);
   function threadIdsAt(get: AtomRead, node: Node | null) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
@@ -687,7 +701,7 @@ export function createAnnotationInventory({
     for (const thread of reading.threads.collection.threads) {
       if (
         !thread.anchor ||
-        reading.claimed.has(thread.id) ||
+        reading.seated.has(thread.id) ||
         !standsOnPage(thread, reading.replies, drafted)
       )
         continue;
@@ -781,7 +795,7 @@ export function createAnnotationInventory({
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
       const account = [
-        addressableWord(target),
+        kindWord(target),
         humanized(entry.e.action),
         addressableLabel(target),
       ]
@@ -828,14 +842,14 @@ export function createAnnotationInventory({
         // it remains explicit without changing the page's action density or geometry.
         marker: false,
         text: labelWords(
-          [face.label, addressableWord(target), addressableLabel(target)]
+          [face.label, kindWord(target), addressableLabel(target)]
             .filter(Boolean)
             .join(" · "),
         ),
         activate: () =>
           revealTarget(
             target,
-            `${face.label}: ${addressableLabel(target) || addressableWord(target)}`,
+            `${face.label}: ${addressableLabel(target) || kindWord(target)}`,
           ),
       });
     }

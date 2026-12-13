@@ -10,6 +10,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
+import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import type { createWritingResume } from "../records/draft-resume.js";
 import { newsCount } from "../records/thread/held-news.js";
@@ -210,6 +211,9 @@ export function createThreadsController({
         anchor,
       };
     });
+    // The page's order of the places they stand, which moves as an element bearing an
+    // id, as each place does, comes or goes (passages.js, `followFiling`).
+    followFiling(get);
     return byRenderedOrder(
       words
         ? rows.filter((row) => `${row.about} ${row.said}`.toLowerCase().includes(words))

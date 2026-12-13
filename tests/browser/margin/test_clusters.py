@@ -59,7 +59,7 @@ COMMENT_ON_SECOND_SUGGESTION = {
 def test_obligation_binding_badges_follow_the_visible_margin_entries(
     browser, serve, width
 ):
-    """Obligation travel shows hoisted answers above fixed chrome, with binding badges."""
+    """Obligation travel shows hoisted answers above fixed chrome, each wearing its digit."""
     context = browser.new_context(
         viewport={"width": width, "height": 900}, reduced_motion="reduce"
     )
@@ -73,34 +73,32 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
     )
     page.keyboard.press("m")
     expect(page.locator("#s-replace")).to_be_focused()
+    # Each answer wears the digit that runs it in its own face (contribution-controls.js,
+    # `paintFace`).
     expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
+        page.locator(
+            '[data-lf-margin-for="s-replace"] .lf-margin-entry .lf-key-badge:not(:empty)'
+        )
     ).to_have_text(["1", "2"])
     geometry = page.evaluate(
         """() => {
           const item = document.querySelector('[data-lf-margin-for="s-replace"]');
-          const boxes = (nodes) => nodes.map((node) => {
-            const box = node.getBoundingClientRect();
-            return {x: box.left + box.width / 2, y: box.top + box.height / 2,
-                    half: box.width / 2};
-          });
           const controls = [...item.querySelectorAll('.lf-margin-entry')].filter((button) => {
             const box = button.getBoundingClientRect();
             return box.width && /^(Accept|Reject) the /.test(button.ariaLabel);
           });
           return {
-            folded: Boolean(
-              item.closest('[data-lf-folded]') || item.querySelector('[data-lf-folded]')
-            ),
             controls: controls.map((control) => {
               const box = control.getBoundingClientRect();
-              return {x: box.left, right: box.right, y: box.top, bottom: box.bottom};
+              const face = control.querySelector('.lf-key-badge').getBoundingClientRect();
+              return {
+                x: box.left, right: box.right, y: box.top, bottom: box.bottom,
+                face: {x: face.left + face.width / 2, y: face.top + face.height / 2,
+                       half: face.height / 2},
+              };
             }),
             foot: innerHeight,
             panel: document.querySelector('.lf-floating-panel').getBoundingClientRect().toJSON(),
-            chips: boxes([...document.querySelectorAll(
-              '.lf-command-binding-badges .lf-command-binding-badge'
-            )]),
           };
         }"""
     )
@@ -118,31 +116,42 @@ def test_obligation_binding_badges_follow_the_visible_margin_entries(
             or control["right"] <= panel["left"]
             or control["x"] >= panel["right"]
         ), geometry
-    assert len(geometry["chips"]) == 2, geometry
-
-    # Each chip hangs off its own control's upper corner, the left one unless that would
-    # lay it over the control beside it: the pair stand 4px apart, so the second's digit
-    # takes its right corner. A folded pin opens with its toggle right of Reject, so
-    # every corner of Reject lays its digit over a control and the digit keeps the first
-    # (key-badge-placement.js, `paint`). Whether the pin at 390px finds room for its pair
-    # or folds depends on the line's width in the platform's fonts, so the case reads it.
-    # A chip is pulled inside the window, which moves one whose corner stands under half
-    # its width in.
-    def hangs(corner, chip):
-        return abs(max(corner, chip["half"]) - chip["x"]) <= 2
-
-    first, second = geometry["chips"]
-    accept, reject = geometry["controls"]
-    for control, chip in zip(geometry["controls"], geometry["chips"], strict=True):
-        assert abs(control["y"] - chip["y"]) <= 2, geometry
-    assert hangs(accept["x"], first), geometry
-    assert hangs(reject["x" if geometry["folded"] else "right"], second), geometry
+    # Each digit stands on its own control's top edge, its centre over that control, so
+    # it reads as that control's, though the pair stand closer than a digit is wide.
+    for control in geometry["controls"]:
+        face = control["face"]
+        assert control["x"] <= face["x"] <= control["right"], geometry
+        assert abs(face["y"] - control["y"]) <= face["half"], geometry
 
 
 # Where the margin's rows stand: in the rail (1440), as pins over the page (700), and as
 # pins one of which folds its actions behind `…` (390). At 1200 every row stands in the
 # rail, as at 1440.
 MARGIN_PLACEMENT_WIDTHS = [1440, 700, 390]
+
+
+def test_a_touch_screen_names_the_answers_keys_and_wears_none(browser, serve):
+    """A phone has no keys to press, so a suggestion's margin answers wear no key face,
+    while each still names its digit for a keyboard someone attaches."""
+    context = browser.new_context(
+        viewport={"width": 390, "height": 900},
+        has_touch=True,
+        is_mobile=True,
+        reduced_motion="reduce",
+    )
+    page = open_page(
+        browser,
+        serve(MARGIN_ACTIONS_PAGE, website_publication={"agent": "Leaf guide"}),
+        context=context,
+    )
+    page.keyboard.press("m")
+    expect(page.locator("#s-replace")).to_be_focused()
+    item = page.locator('[data-lf-margin-for="s-replace"]')
+    for answer, digit in (("Accept", "1"), ("Reject", "2")):
+        expect(
+            item.locator(f".lf-margin-entry[aria-label^='{answer} the ']")
+        ).to_have_attribute("aria-keyshortcuts", digit)
+    expect(item.locator(".lf-margin-entry .lf-key-badge:not(:empty)")).to_have_count(0)
 
 
 def test_suggestion_actions_stay_reachable_through_a_decision_and_its_undo(
@@ -560,7 +569,7 @@ def test_one_target_has_one_primary_margin_entry_and_inline_secondary_margin_ent
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
     back = reference.locator(
-        '.lf-command-reference-command[data-lf-command="navigation.back"]'
+        '.lf-command-reference-command[data-lf-command="margin.options.close"]'
     )
     expect(back.locator(".lf-command-reference-title-words")).to_have_text(
         "Close options"

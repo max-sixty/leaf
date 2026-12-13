@@ -22,11 +22,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   declare,
   defineWidget,
   WidgetOutput,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 
 import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
@@ -300,7 +300,7 @@ const actions = {
 
 function filmKeys(word, inspected) {
   return [
-    { id: "merge.play", title: word, keys: ["k"], control: ".film-play" },
+    { id: "merge.play", title: word, keys: ["k"], message: MergeMessage.PressedPlay() },
     {
       id: "merge.previous",
       title: "Previous step",
@@ -339,7 +339,7 @@ function filmKeys(word, inspected) {
       id: "merge.inspect",
       title: "Inspect next element",
       keys: ["i"],
-      control: ".film-inspect-next",
+      message: MergeMessage.PressedInspect(),
     },
     {
       id: "merge.close-inspector",
@@ -525,18 +525,14 @@ export const MergeFilm = Html.component({
       inspected && parts(current, false).find(({ id }) => id === inspected);
     const part = desktopPart || phonePart;
     const word = model.playing ? "Pause" : ended(model) ? "Replay" : "Play";
-    return h.div
-      .style({ display: "contents" })
-      .onMount(
-        Contribute({
-          keys: {
-            title: "In the merge film",
-            escape: "inner",
-            rows: filmKeys(word, Boolean(part)),
-          },
-        }),
-      )
-      .children(
+    // The film's keys, on its own element, each sending what its button's click does.
+    const keys = {
+      title: "In the merge film",
+      at: "host",
+      rows: filmKeys(word, Boolean(part)),
+    };
+    return withKeys(h, keys, () =>
+      h.div.style({ display: "contents" }).children(
         h.p
           .class("film-caption")
           .attrs(words)
@@ -625,7 +621,8 @@ export const MergeFilm = Html.component({
               .children("Inspect"),
           ),
         flagsView(h, flags),
-      );
+      ),
+    );
   },
 });
 

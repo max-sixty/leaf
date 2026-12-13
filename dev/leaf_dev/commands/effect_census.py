@@ -179,13 +179,6 @@ NAMED = (
     ("dom/focus.ts", "claimReachStop"),
     ("host/widget-seat.ts", "makeSeatLayer.bound"),
     # Where a thread is drawn.
-    ("records/thread/surfaces.ts", "claimedThreadsAtom"),
-    ("panel/panel-state.ts", "panelNominationKey panelNominationStamp"),
-    (
-        "panel/panel-thread-controller.ts",
-        "createPanelThreadController.nominateAsked "
-        "createPanelThreadController.nominateThread",
-    ),
     ("panel/panel-view.ts", "PresentView"),
     # Editing and composition session.
     (
@@ -211,17 +204,12 @@ NAMED = (
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
     ("base/state-atom.ts", "invalidation"),
-    ("state/semantic-state.ts", "documentChangesAtom"),
     (
         "application.ts",
         "createApplication.pageReadings createApplication.regionReadings "
         "createApplication.regionIdReadings",
     ),
-    # Keyboard scopes.
-    ("dom/keyboard/scopes.ts", "reflectElementShortcuts"),
-    ("dom/keyboard/control-keys.ts", "painting"),
     # Thread cards and package thread readers.
-    ("records/thread/surfaces.ts", "registerThreadSeat"),
     ("records/thread/inline.ts", "ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
     (
@@ -299,9 +287,8 @@ NAMED = (
     ("records/views.ts", "viewMembers activeViewAtom"),
     ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
-    # Document scheduler, the code dressing pass after head scripts included.
+    # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),
-    ("records/widget-loader.ts", "upgradeWidgets.scope"),
     ("state/semantic-application.ts", "createSemanticApplication.publishFold"),
     (
         "application.ts",

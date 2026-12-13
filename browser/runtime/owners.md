@@ -67,11 +67,11 @@ where a package answers with the browser's own call instead.
 | Which old sibling each new one stands for, where new markup is drawn over old                         | `lib/sibling-match.js` `matchSiblings`                                                 |
 | Whether a control takes typed letters                                                                 | `dom/focus-targets.js` `typesText`, `takesLetters`                                     |
 | Whether the user is typing (focused in text entry or IME composing), and waiting until typing ends    | `dom/focus.js` `isTyping`, `whenNotTyping`                                             |
-| Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/text-entry.js` `nativeClaimAt`                                           |
+| Which keys the focused control keeps from Leaf's commands, a widget's typeahead included              | `dom/keyboard/key-location.js` `keyLocation`                                           |
 | Which keys move a caret, and whether a key is Select All                                              | `dom/control-selectors.js` `CARET_KEYS`, `selectsAll`                                  |
 | Native and ARIA press selectors (all presses, or directly operable controls without wrappers)         | `dom/control-selectors.js` `PRESSES`, `DIRECT_PRESSES`                                 |
 | The text of a control's `<label>` and `aria-labelledby` labels, excluding the control's own options   | `dom/control-labels.js` `labelText`                                                    |
-| The keys that would make a command's press now, as a chip shows them                                  | `dom/keyboard/control-keys.js` `commandKeysNow`                                        |
+| The keys that would make a command's press now, as a chip shows them                                  | `panel/page-keys/touch-controls.js` `pressesOf`                                        |
 | A hint map's walk and choose rows                                                                     | `readings/key-badges/hints.js` `createHintSession`                                     |
 | Whether focus is where the user is: seen where the glides leave it, or a slide taking them to it      | `readings/user-place.js` `focusPlace`                                                  |
 | What the user reads where focus isn't where they are, in their column                                 | `readings/reading-place.js` `pageReadingBlock`                                         |
@@ -128,7 +128,7 @@ where a package answers with the browser's own call instead.
 | Set a box's offset outright; a package calls the browser's `scrollTo`, with a `behavior`              | `dom/arrivals.js` `setScroll` (_lint_)                                                 |
 | Keep a reader who stands at a box's end there as it changes, and say whether they stand there         | `dom/scrolling.js` `followEnd`                                                         |
 | Open or close a native modal or popover                                                               | `dom/layer-stack.js` `showNativeLayer`, `closeNativeLayer` (_lint_)                    |
-| Focus on a popover's control as it opens, and the control's `aria-expanded`                           | `dom/layer-stack.js`, as each popover opens or closes                                  |
+| Focus on a popover's control as it is pressed, and the control's `aria-expanded`                      | `dom/layer-stack.js` `hearLayers`                                                      |
 | Whether a node is, or is inside, an open native layer, and of which kind                              | `lib/shadow-tree.js` `nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding` (_lint_) |
 | Whether a node stands in content the browser skips, the box that skips it, and every element it draws | `lib/shadow-tree.js` `skipped`, `skipper`, `leavesUndrawn`, `drawnElements`            |
 | The closed boxes travel opens (a disclosure, popover, fold or unchosen view), and which hides a node  | `lib/shadow-tree.js` `closings`, `closedOver`                                          |
@@ -166,8 +166,7 @@ where a package answers with the browser's own call instead.
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                 | `age.js`                                                                               |
 | When a message was said: how long ago within the hour, then its time and day                          | `state/presence.js` `Said`                                                             |
 | A time of day as the reader's platform writes it                                                      | `state/presence.js` `timeOfDay`                                                        |
-| The keys that press a control from where the user is                                                  | `dom/keyboard/control-keys.js` `controlKeys`                                           |
-| The keys the command hints label a control with from where the user is                                | `readings/key-badges/command-hints.js` `drawnKeys`                                     |
+| The keys that press a control from where the user is                                                  | `dom/keyboard/shown-keys.js` `ScopeBindings`                                           |
 | Whether a margin entry changed since the inventory last collected: it is no longer the same object    | `features/annotation-inventory.js` `createAnnotationInventory`                         |
 | A thread's name, on every surface that names it                                                       | `records/thread/messages.js` `threadName`                                              |
 | The thread a name names: its key, its id, a message's, or this tab's attempt                          | `records/thread/state.js` `threadNamed`, `threadIdNamed`                               |

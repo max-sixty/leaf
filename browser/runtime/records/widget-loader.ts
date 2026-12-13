@@ -4,7 +4,6 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { watchRootHeaders } from "../dom/root-headers.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
-import { dressCode } from "../readings/code-dressing.js";
 import {
   offlineInteractive,
   runtimeModule,
@@ -115,7 +114,8 @@ export const prepareDocument = (captured: InitialSource) =>
   });
 
 /** Wait for rendered `Seat`s to commit or fail, run authored `<script>`s sequentially in
- *  `<head>`, attach native watchers, and dress any script-inserted code blocks. */
+ *  `<head>`, and attach native watchers. A page script that writes code dresses it
+ *  itself (`dressCode` in widget-api.js), as a widget's own draw does. */
 export async function upgradeWidgets({
   initialDocument,
   buildReactionBar,
@@ -132,18 +132,12 @@ export async function upgradeWidgets({
     await runHeadScripts(initialDocument.scripts);
     afterScripts?.();
   }
-  const scope = document.body;
   watchNativeContent();
   watchQuietWords();
   watchCodeBlocks();
   watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
-  // Authored `<pre>`, `<code class="language-math">`, and opaque custom elements are
-  // dressed by the Mounts that draw them, which hold the presentation awaited above
-  // (readings/code-dressing.js, `FinishDrawing`); only authored `<script>`s can insert
-  // undressed blocks outside `LeafDocument`.
-  if (initialDocument.scripts.length) await dressCode(scope);
   await whenApplicationPresented();
   return true;
 }

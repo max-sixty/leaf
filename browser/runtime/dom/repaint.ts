@@ -1,11 +1,9 @@
-/* One frame for repainting the user's current location, contextual entry hints, and
-   keyboard bindings. Boot supplies the ordered painters once every module has evaluated;
-   callers only invalidate the frame via `repaint()`. A document supplies the painters it
-   has: a live page paints current location, contextual hints and keys; an interactive
-   export paints only its widgets' entry hints, close requests and keys. Keys run at both
-   ends of the list, since a new declaration is read at the frame's head and the page-wide
-   pass at its tail. No painter imports a feature's commands or schedules the full
-   presenter while drawing its own geometry.
+/* One frame for repainting the user's current location, contextual entry hints and key
+   chips. Boot supplies the ordered painters once every module has evaluated; callers
+   only invalidate the frame via `repaint()`. A document supplies the painters it has: a
+   live page paints current location, contextual hints and key chips; an interactive
+   export paints only its widgets' entry hints. No painter imports a feature's commands
+   or schedules the full presenter while drawing its own geometry.
 
    Pending work is cleared before the painters run. An invalidation raised by a painter
    therefore queues another repaint, which the rendering loop runs before this frame
@@ -51,18 +49,9 @@ function requestFrame() {
   if (!painters.length || frame) return;
   frame = nextRender(() => {
     frame = 0;
-    passing = true;
-    try {
-      for (const paint of painters) paint();
-    } finally {
-      passing = false;
-    }
+    for (const paint of painters) paint();
   });
 }
-// Whether a pass runs now, so a move its painters will paint asks for no frame of its
-// own (keyboard/control-keys.js, `paintedReaching`).
-let passing = false;
-export const repaintPass = () => passing;
 
 export function repaint() {
   requestFrame();

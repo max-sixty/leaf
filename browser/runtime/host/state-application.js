@@ -83,6 +83,10 @@ const writable =       (map                   , prior                   ) =>
 
 
 
+
+
+
+
 function buildStateApplication({
   prepareActivation,
   accountPending,
@@ -110,6 +114,7 @@ function buildStateApplication({
   // Whether an adopted reading is still being presented, which Undo's key reads through
   // `get`, so the key follows it as the presentation ends.
   const stateApplying = createStateAtom(false);
+  let holdsPasses = false;
   const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
   // it is still being prepared or applied. Until one is adopted or dropped,
@@ -245,6 +250,7 @@ function buildStateApplication({
       authoredChanges.commit();
       presence.observeServerNow(state.now, layerClient.reportCarried);
       stateApplying.set(true);
+      holdsPasses = true;
       try {
         if (installed) await installed.draw();
         // Page scripts and widgets rebind to the installed revision when
@@ -257,10 +263,13 @@ function buildStateApplication({
         // Version-owned mechanical landing follows proof and reports its own failures;
         // it cannot turn accepted truth into a refusal or strand proved receipts.
         if (installed) await installed.land();
-        await runPromise(deliverData);
         // A widget's paint from its new data can claim other regions, as a diff that
-        // drops a commented line sends its thread to a margin card, and the place is
-        // kept only once those have drawn too.
+        // drops a commented line sends its thread to a margin card. The reading's own
+        // pass is on the page, so those passes run as the widget draws, in the task that
+        // takes its old drawing down, and the place is kept only once they have drawn
+        // too.
+        holdsPasses = false;
+        await runPromise(deliverData);
         await whenDocumentPresented();
         keepPlace?.();
         markStateApplied(state);
@@ -304,6 +313,7 @@ function buildStateApplication({
         layerClient.reportCarried(error, `State presentation failed`);
         throw error;
       } finally {
+        holdsPasses = false;
         stateApplying.set(false);
       }
     });
@@ -311,6 +321,7 @@ function buildStateApplication({
 
   return {
     isApplying: (get           = readAtom) => get(stateApplying.atom),
+    holdsPasses: () => holdsPasses,
     stateInHand,
     receiveState,
     runSerialized,

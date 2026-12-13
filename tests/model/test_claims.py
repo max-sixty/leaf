@@ -158,8 +158,7 @@ def test_a_codex_session_id_with_no_codex_above_it_is_refused(page_dir, monkeypa
 def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkeypatch):
     """What tells one leaf from another in All pages is the work behind it, which
     neither the title somebody wrote nor the state directory nobody chose says — so
-    the claim records the directory the claiming command ran in, the same reading
-    `layer_dirs` already takes cwd to be. Every seat gets it through `presence`, and a
+    the claim records the directory the claiming command ran in. Every seat gets it through `presence`, and a
     page nothing ever claimed says so rather than borrowing a path from somewhere."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
@@ -241,6 +240,32 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     )
     assert codex_model.CodexHarness("t1", "Codex").session_name() == "Review the plan"
     assert codex_model.CodexHarness("t3", "Codex").session_name() is None
+
+
+def test_the_on_me_count_in_a_sessions_name_stays_off_its_pages(page_dir, monkeypatch):
+    """Where Leaf adds how much is On Me to a Claude Code session's name, for
+    `claude agents` to list, a new count replaces the old one, none leaves the name
+    the session had, and the page names the session without it."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    claim_page(page_dir)
+    counted = claude_code_model.on_me_title("Fix the build", 2)
+    assert counted == "🍃2 Fix the build"
+    assert claude_code_model.on_me_title(counted, 3) == "🍃3 Fix the build"
+    assert claude_code_model.on_me_title(counted, 0) == "Fix the build"
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        record,
+        {
+            "pid": os.getpid(),
+            "sessionId": "s1",
+            "status": "idle",
+            "statusUpdatedAt": int(time.time() * 1000),
+            "name": counted,
+        },
+    )
+    assert presence_model.presence(page_dir, [])["session_name"] == "Fix the build"
 
 
 @pytest.mark.skipif(not shutil.which("sandbox-exec"), reason="macOS's sandbox")

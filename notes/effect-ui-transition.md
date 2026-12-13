@@ -209,8 +209,8 @@ custom-element promise:
   head scripts goes (item 12).
 - A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
 - Leaf keeps waiting on the drawing a producer announces with `pending-task`, through the
-  Layer the root provides (`host/pending-tasks.ts`), and the live sample holds its
-  first fit from its own Mount (item 12).
+  Layer the root provides (`host/pending-tasks.ts`), and lf-sample's Mount mounts its
+  sample through an Effect form of `mountSample`, with no Effect run by hand (item 12).
 
 ## Order
 
@@ -303,7 +303,8 @@ maintainer, 12 Dec).
    it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
    `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
-   they move here, after the cutover.
+   they move here, after the cutover and after item 7, since they follow where focus
+   goes.
 
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -351,14 +352,8 @@ maintainer, 12 Dec).
    settle-on-read, the counters and the frame, stretch and part caches go; quote search
    keeps an index only where `leaf-dev bench` growth needs one.
 
-5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
-   news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
-   where the user chose or Leaf forces, and which outlet draws it is state one owner
-   holds. Retires `records/thread/surfaces.ts`' claims, `threads.ts` `primaryHosts`,
-   `destination.ts`'s one-shot reads, and the panel's nomination round trip. A widget
-   declares which outlet offers a thread (the maintainer approved that package change);
-   the reference design is branch `proof-diff-direct-thread-cards`. _Guides:_
-   `05_state/40_shared-state.ts`.
+5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
+   contract.
 6. **Editing session.** The comment box moves as one box (the maintainer's pick): the
    owner that binds threads (item 8) draws it as one keyed child, so a move between its
    floating place and a widget's outlet keeps its node. Where the browser has
@@ -376,25 +371,37 @@ maintainer, 12 Dec).
    keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
    returns its words without displacing the next draft; Tab into an empty reply is told
    from Tab within it.
-7. **Held news and focus handoff.** A completion moves the user only if they made no
+7. **Held news and focus handoff.** The thread items land one at a time: this one, then
+   the card (item 8), then editing (item 6), whose box moves with the card's binder.
+   A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires `held-news.ts`'s release race, `keepAcross`, `holdFocus`,
-   `SeatFlush` and `dom/focus.ts`'s reader sets and suppression counters.
+   Leaf merely restores. Retires the focus holds around every
+   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
+   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
+   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
+   empty as items 8 to 11 and 13 move their readers into components, its suppression
+   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
+   with the last owner's `holdFocus`.
    A completion compares an input count the root's input Layer keeps ("Kept outside
    Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`), and the news a card holds back lives in its Model
-   (`HeldNews#shown` goes). The runtime's readers of the document-input fan-out
+   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
    (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
    (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
    which a Subscription's payload doesn't carry, listens natively from its own Mount,
    such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
    that stops when the reader scrolls its box (`dom/scrolling.ts`).
+   Showing held news stays a release its imperative callers await until item 8.
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
    moves one child within the root. Retires `inline.ts`' splices and rescue,
    `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. A reply box that a revision no longer redraws
+   and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
+   the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
+   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
+   its Model, and the card that draws a shown message focuses it itself
+   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
+   resolvers and the release race go. A reply box that a revision no longer redraws
    needs no restore from the box before it (`LeafText.restore`), which retires once
    nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
    thread. _Guides:_ `02_composition/50_bound-children.ts`.
@@ -440,9 +447,8 @@ maintainer, 12 Dec).
     `base/presentation.ts` (with the `Effect.runCallback` at its edge that runs a
     stage's Effect), `state/semantic-state.ts`'s stages and whole-page waits,
     `readings/anchor-resolution.ts`'s `anchoringReady`,
-    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
-    `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
-    for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
+    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript` and
+    `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. A widget still drawing reports it through
@@ -453,16 +459,29 @@ maintainer, 12 Dec).
     where the widget draws `aria-busy` and nothing reads it
     (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
     draw, and reading the attribute back off the page would feed a drawn record into the
-    next reading. The frame and resize counting and `holdRendering` go. A whole-page wait
-    whose removal would change what the user sees, such as startup's hold on presenting
-    the page until its widgets have drawn (`upgraded` and `presented`), goes to the
+    next reading. The frame and resize counting and `holdRendering` go with item 17: the
+    check's sweep, screens and thread readings wait on that counting (`rendered`) after
+    each input they make, so until then the check waits through it before its two looks,
+    and a drawing announced with `pending-task` holds it. Startup's hold on
+    presenting the page until its widgets have drawn (`upgraded` and `presented`) goes
+    with the widget-region claims, once thread and projection presentation stop waiting
+    on a widget's region (items 4, 5 and 8). Dropped alone, it would show a reader
+    nothing (a file-editor page counts as shown about 100 ms sooner, its text landing at
+    the same moment) and delete about 20 lines, but thread placement would stop waiting
+    for a widget's late drawing, or the seat would need a second kind of region. Any
+    other whole-page wait whose removal would change what the user sees goes to the
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. The live sample holds its first fit
-    from its own Mount (`lf-sample.ts`), in place of the `pending-task` event
-    `mountSample` dispatches from its frame and the Effect it runs by hand
-    (`widget-api.ts`). The dressing pass after head scripts goes
+    stages this item retires, and off `holdRendering` with item 17. Today `mountSample` (`widget-api.ts`) dispatches
+    `pending-task` as a sample's frame comes near, which holds the page's presentation for
+    a frame in view and credits the frame's fit to the jump that brought it near; a busy
+    report from lf-sample's Mount starts a flush too late for that credit. So
+    lf-sample's Mount mounts the sample through an Effect form of `mountSample` in place
+    of the Effect `widget-api.ts` runs by hand, and dispatches the frame's `pending-task`
+    in the stack that brings the frame near; page scripts keep the Promise form. That
+    `pending-task` goes with startup's wait.
+    The dressing pass after head scripts goes
     (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
     itself. Leaf publishes new bound data at once and sets the page's data-version mark
     only once every widget whose tag declares inputs has finished its outstanding work,
@@ -483,9 +502,10 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. With the return notice and held news (item 7) in components,
-    reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
-    shared with the components that read it. Once the presentation coordinator
+    and passes none. Once the return notice is in components and held news in the
+    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    goes, with whichever of the two items lands second, and its atom is shared with the
+    components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
     caller outside a Layer, so the runtime's Layer builds the `Faults` queue itself
     (`base/effect-runtime.ts`) in place of `documentRuntimeFor`'s `Effect.runSync`. The
@@ -619,8 +639,8 @@ maintainer, 12 Dec).
       page once drew is ruled out, as a second copy of the widget's state that goes
       stale with the next value. Readers still find a widget's datums in
       the page through its walk (`widgetData`), and a widget still says what stands in for a
-      datum it hasn't drawn and what it is called (`lfDataDatum`, `lfDatumLabel`),
-      until item 4's readings take that index and DOM invalidation. What remains: a
+      datum it hasn't drawn (`lfDataDatum`); what it calls a datum is its `datumLabel`
+      option. What remains: a
       walking widget applies a walk-stop part to its stop, with the place as its prop,
       in place of the `lf-walk` event. The part's Mount reports the place, which stands
       for its step's moment and ends sooner when the Mount's scope closes as the stop
@@ -632,9 +652,15 @@ maintainer, 12 Dec).
       second step that lands on the same place.
     - **C. Authored occurrences, regions and focus.** The authored rendering boundary
       (`drawElement`) keeps one association of each drawn occurrence with its source,
-      for a widget and an ordinary element alike, in place of the seat's
-      `lfSourceNode` and `lfWidgetHost`; a selection, revision retention and
-      `drawingWidget` read it. Whoever draws a box that scrolls or is bounded applies
+      for a widget and an ordinary element alike: one property, which one helper writes
+      in the same commit as the element, applied by whoever draws it (the seat, and
+      after step D the widget with the rest of Leaf's attributes for its root), in place
+      of the seat's `lfSourceNode` and `lfWidgetHost`; a widget host is an occurrence
+      whose source's tag upgrades. Effect UI gives a parent no hook on a node a child
+      draws (`Renderer.ts`, refs resolve only in the issuing instance), and a Mount per
+      element would land late on a large draw. A selection, revision retention,
+      `drawingWidget` and the table of contents read it, the last through an accessor
+      beside `says` and `named`. Whoever draws a box that scrolls or is bounded applies
       the reading-region part to it, as a widget does for its inner scroller or its own
       bound; where a widget's own root is a pane's body, the layout registers that root
       from its own Mount on the pane. A visual widget's view calls `layoutChanged`
@@ -674,7 +700,10 @@ maintainer, 12 Dec).
 
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
-17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, `base/rendering.ts`'s
+    frame and resize counting with `holdRendering`, the render check's waits on it
+    (`rendered`) and `dom/arrivals.ts`'s `paintsAsked`, which names the widget a page
+    whose counting never settles is still asking for a paint, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

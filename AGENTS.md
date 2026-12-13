@@ -423,6 +423,10 @@ fix adds another branch or flag, ask first whether the approach is wrong.
   browser tiers by hand on a shared host. `pnpm run check` runs the three gates
   pre-commit and pytest skip, and both landing paths run it too (`tests/AGENTS.md`,
   "Selecting checks").
+- Before pushing, run `wt lint`, since commits run no hooks. It runs every pre-commit
+  hook; `uv run pre-commit run -a` runs only the formatters and quick checks, in
+  seconds. Their pinned oxfmt and ruff are the formatters; `npx prettier` or a bare
+  `ruff format` rewraps lines the hooks won't restore.
 - Land through a GitHub pull request (squash-merges to `main`; use `wt merge` only when
   asked). Tend reviews each pull request and merges one it approves if CI has passed by
   the time it approves. If CI is still running then, Tend lands the pull request later

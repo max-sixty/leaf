@@ -1,8 +1,9 @@
 /* Structured rendered-Markdown diffing over Source: two texts' readings
  * (`markdownSource`) go in, and the Source the widget draws (`drawSource`) comes out.
- * Blocks and table rows and cells align with Leaf's vendored jsdiff (`diffArrays`), and
- * matched text diffs with Leaf's word-tokenized `alignText` / sentence-first
- * `alignInlineText`.
+ * Blocks, table rows and cells match whole with Leaf's vendored jsdiff (`diffArrays`),
+ * and between the matches each edited one pairs with its earlier version by the words
+ * the two share (`alignRun`). A paired block's text diffs with Leaf's word-tokenized
+ * `alignText` / sentence-first `alignInlineText`.
  *
  * Inline formatting stacks are rebuilt inside each `same`, `delete`, and `insert` run,
  * so overlapping tags such as `<em><strong>...</em></strong>` cannot be emitted.
@@ -28,6 +29,7 @@ import {
   MAX_EDIT_LENGTH,
   alignInlineText,
   alignText,
+  textUnits,
 } from "/runtime/lib/text-alignment.js";
 
 export type ProseDiffBlock = {
@@ -501,17 +503,6 @@ function diffInlineNodes(
   return { children, changed };
 }
 
-function wordSimilarity(left: string, right: string): number {
-  if (left === right) return 1;
-  if (!left || !right) return 0;
-  const leftWords = new Set(left.toLowerCase().split(/\W+/).filter(Boolean));
-  const rightWords = new Set(right.toLowerCase().split(/\W+/).filter(Boolean));
-  if (!leftWords.size || !rightWords.size) return 0;
-  let shared = 0;
-  for (const word of leftWords) if (rightWords.has(word)) shared++;
-  return (2 * shared) / (leftWords.size + rightWords.size);
-}
-
 /** `text` as markup, as the platform writes a Text node. */
 function markupOf(text: string): string {
   const holder = document.createElement("template");
@@ -571,119 +562,39 @@ const wrapTableRow = (row: SourceElement, kind: "del" | "ins") =>
     `lf-prose-diff-row-${kind}`,
   );
 
+/** `after` drawn around its diffed parts, changed where any part is. */
+const rebuiltAround = (
+  after: SourceElement,
+  parts: readonly ProseDiffBlock[],
+): ProseDiffBlock => ({
+  changed: parts.some((part) => part.changed),
+  node: rebuilt(
+    after,
+    parts.map((part) => part.node),
+  ),
+});
+
+/** Two rows, their cells matched by column where the rows hold as many, and otherwise
+ * by their words, each other cell marked whole. */
+const diffRowPair = (before: SourceElement, after: SourceElement) => {
+  const bCells = elementsOf(before);
+  const aCells = elementsOf(after);
+  return rebuiltAround(
+    after,
+    bCells.length === aCells.length
+      ? aCells.map((cell, at) => diffBlockPair(bCells[at]!, cell))
+      : diffBlockList(bCells, aCells),
+  );
+};
+
 /** Two row groups, their rows matched by the words of each one's first cell. */
-function diffRowGroup(before: SourceElement, after: SourceElement): ProseDiffBlock {
-  let groupChanged = false;
-
-  const diffRowPair = (bTr: SourceElement, aTr: SourceElement): SourceElement => {
-    const bCells = elementsOf(bTr);
-    const aCells = elementsOf(aTr);
-    if (bCells.length === aCells.length) {
-      return rebuilt(
-        aTr,
-        aCells.map((aCell, i) => {
-          const bCell = bCells[i]!;
-          if (sameNode(bCell, aCell)) return bare(aCell);
-          const { children, changed } = diffInlineNodes(
-            bCell.children,
-            aCell.children,
-            false,
-          );
-          if (changed) groupChanged = true;
-          return rebuilt(aCell, children);
-        }),
-      );
-    }
-
-    groupChanged = true;
-    const changes = diffArrays(bCells.map(normText), aCells.map(normText), {
-      maxEditLength: MAX_EDIT_LENGTH,
-    });
-    if (!changes) {
-      return rebuilt(aTr, [
-        ...bCells.map((cell) => wholeCell(cell, "del")),
-        ...aCells.map((cell) => wholeCell(cell, "ins")),
-      ]);
-    }
-    const cells: SourceElement[] = [];
-    let bi = 0;
-    let ai = 0;
-    for (const change of changes) {
-      for (let k = 0; k < change.value.length; k++) {
-        if (change.removed) cells.push(wholeCell(bCells[bi++]!, "del"));
-        else if (change.added) cells.push(wholeCell(aCells[ai++]!, "ins"));
-        else {
-          const bCell = bCells[bi++]!;
-          const aCell = aCells[ai++]!;
-          cells.push(
-            rebuilt(
-              aCell,
-              diffInlineNodes(bCell.children, aCell.children, false).children,
-            ),
-          );
-        }
-      }
-    }
-    return rebuilt(aTr, cells);
-  };
-
-  const bRows = elementsOf(before);
-  const aRows = elementsOf(after);
-  const rowKey = (row: SourceElement) => normText(elementsOf(row)[0] ?? row);
-  const changes = diffArrays(bRows.map(rowKey), aRows.map(rowKey), {
-    maxEditLength: MAX_EDIT_LENGTH,
-  });
-  if (!changes) {
-    return {
-      changed: true,
-      node: rebuilt(after, [
-        ...bRows.map((row) => wrapTableRow(row, "del")),
-        ...aRows.map((row) => wrapTableRow(row, "ins")),
-      ]),
-    };
-  }
-
-  const rows: SourceElement[] = [];
-  let bi = 0;
-  let ai = 0;
-  for (let c = 0; c < changes.length; c++) {
-    const change = changes[c]!;
-    const next = changes[c + 1];
-    if (!change.added && !change.removed) {
-      for (let k = 0; k < change.value.length; k++) {
-        rows.push(diffRowPair(bRows[bi++]!, aRows[ai++]!));
-      }
-    } else if (change.removed && next?.added) {
-      c++;
-      const bSlice = bRows.slice(bi, bi + change.value.length);
-      const aSlice = aRows.slice(ai, ai + next.value.length);
-      bi += change.value.length;
-      ai += next.value.length;
-      const paired = Math.min(bSlice.length, aSlice.length);
-      for (let k = 0; k < paired; k++) {
-        rows.push(diffRowPair(bSlice[k]!, aSlice[k]!));
-      }
-      for (let k = paired; k < bSlice.length; k++) {
-        groupChanged = true;
-        rows.push(wrapTableRow(bSlice[k]!, "del"));
-      }
-      for (let k = paired; k < aSlice.length; k++) {
-        groupChanged = true;
-        rows.push(wrapTableRow(aSlice[k]!, "ins"));
-      }
-    } else {
-      groupChanged = true;
-      for (let k = 0; k < change.value.length; k++) {
-        rows.push(
-          change.removed
-            ? wrapTableRow(bRows[bi++]!, "del")
-            : wrapTableRow(aRows[ai++]!, "ins"),
-        );
-      }
-    }
-  }
-  return { changed: groupChanged, node: rebuilt(after, rows) };
-}
+const diffRowGroup = (before: SourceElement, after: SourceElement) =>
+  rebuiltAround(
+    after,
+    diffBlockList(elementsOf(before), elementsOf(after), (row) =>
+      normText(elementsOf(row)[0] ?? row),
+    ),
+  );
 
 /** Two tables, each kind of part matched with the other table's of its kind, in the
  * order the tables hold them. The columns draw no words, so like the table's attributes
@@ -693,20 +604,16 @@ function diffTable(before: SourceElement, after: SourceElement): ProseDiffBlock 
   const kinds = new Set(
     diffArrays(kindsIn(before), kindsIn(after)).flatMap((run) => run.value),
   );
-  const parts = [...kinds].flatMap((kind) => {
-    const held = (table: SourceElement) =>
-      elementsOf(table).filter((part) => part.tag === kind);
-    return kind === "colgroup"
-      ? held(after).map((columns) => ({ changed: false, node: bare(columns) }))
-      : diffBlockList(held(before), held(after));
-  });
-  return {
-    changed: parts.some((part) => part.changed),
-    node: rebuilt(
-      after,
-      parts.map((part) => part.node),
-    ),
-  };
+  return rebuiltAround(
+    after,
+    [...kinds].flatMap((kind) => {
+      const held = (table: SourceElement) =>
+        elementsOf(table).filter((part) => part.tag === kind);
+      return kind === "colgroup"
+        ? held(after).map((columns) => ({ changed: false, node: bare(columns) }))
+        : diffBlockList(held(before), held(after));
+    }),
+  );
 }
 
 const BLOCK_TAGS = new Set([
@@ -734,15 +641,36 @@ function splitListItem(li: SourceElement): {
   return { inline, blocks };
 }
 
+const holdsWords = (nodes: readonly SourceNode[]) =>
+  nodes.some((node) => typeof node !== "string" || node.trim());
+
+/** The paragraph a loose list wraps an item's words in, taken from the item's blocks
+ * where the other text's item holds its words bare, as a tight list's does: a blank line
+ * between two items makes Markdown wrap every item's words, and the two read as one. */
+function liftLead(
+  item: ReturnType<typeof splitListItem>,
+  other: ReturnType<typeof splitListItem>,
+): SourceElement | undefined {
+  if (holdsWords(item.inline) || !holdsWords(other.inline)) return undefined;
+  return item.blocks[0]?.tag === "p" ? item.blocks.shift() : undefined;
+}
+
+/** Two list items: their words, in the later item's paragraph where only it has one,
+ * then their blocks. */
 function diffLi(before: SourceElement, after: SourceElement): ProseDiffBlock {
   const bParts = splitListItem(before);
   const aParts = splitListItem(after);
+  const bLead = liftLead(bParts, aParts);
+  const aLead = liftLead(aParts, bParts);
+  const bInline = bLead?.children ?? bParts.inline;
+  const aInline = aLead?.children ?? aParts.inline;
   const children: SourceNode[] = [];
   let changed = false;
-  if (bParts.inline.length || aParts.inline.length) {
-    const inline = diffInlineNodes(bParts.inline, aParts.inline, true);
+  if (bInline.length || aInline.length) {
+    const inline = diffInlineNodes(bInline, aInline, true);
     if (inline.changed) changed = true;
-    children.push(...inline.children);
+    if (aLead) children.push(rebuilt(aLead, inline.children));
+    else children.push(...inline.children);
   }
   for (const block of diffBlockList(bParts.blocks, aParts.blocks)) {
     if (block.changed) changed = true;
@@ -755,8 +683,12 @@ function diffLi(before: SourceElement, after: SourceElement): ProseDiffBlock {
  * box, as HTML allows around flow content: an inline one around a paragraph or table
  * would split into an empty marked line above it and another below. A list holds only
  * items, and a table its own parts, so a whole item or caption keeps its element and the
- * box goes inside it, and a whole row group is marked row by row. */
+ * box goes inside it, a whole row or cell is marked by its words, and a whole row group
+ * row by row. */
 function wrapWholeBlock(block: SourceElement, kind: "del" | "ins"): ProseDiffBlock {
+  if (block.tag === "tr") return { changed: true, node: wrapTableRow(block, kind) };
+  if (block.tag === "td" || block.tag === "th")
+    return { changed: true, node: wholeCell(block, kind) };
   const node = bare(block);
   if (ROW_GROUPS.has(node.tag))
     return {
@@ -800,6 +732,7 @@ function diffBlockPair(before: SourceElement, after: SourceElement): ProseDiffBl
   const tag = after.tag;
   if (tag === "table") return diffTable(before, after);
   if (ROW_GROUPS.has(tag)) return diffRowGroup(before, after);
+  if (tag === "tr") return diffRowPair(before, after);
   if (tag === "pre") return diffPre(before, after);
   if (tag === "li") return diffLi(before, after);
   if (INLINE_LEAF_BLOCKS.has(tag)) {
@@ -812,11 +745,7 @@ function diffBlockPair(before: SourceElement, after: SourceElement): ProseDiffBl
   }
   if (BLOCK_CONTAINERS.has(tag)) {
     const childBlocks = diffBlockList(elementsOf(before), elementsOf(after));
-    const changed = childBlocks.some((block) => block.changed);
-    const node = rebuilt(
-      after,
-      childBlocks.map((block) => block.node),
-    );
+    const { changed, node } = rebuiltAround(after, childBlocks);
     // A disclosure the change reaches opens to show it.
     if (tag === "details" && changed)
       return { changed, node: { ...node, attrs: { ...node.attrs, open: "" } } };
@@ -861,85 +790,121 @@ function isContainerTag(tag: string): boolean {
   );
 }
 
-function diffBlockList(
-  beforeNodes: readonly SourceElement[],
-  afterNodes: readonly SourceElement[],
+/** A block's text, and the distinct words in it that `similarity` compares. */
+type Words = { readonly text: string; readonly words: ReadonlySet<string> };
+
+const wordsOf = (block: SourceElement): Words => {
+  const text = normText(block);
+  const parts = [...textUnits.segment(text.toLowerCase())];
+  return {
+    text,
+    words: new Set(parts.filter((part) => part.isWordLike).map((part) => part.segment)),
+  };
+};
+
+/** The share of their distinct words two blocks hold in common, 1 where their text is
+ * the same. */
+function similarity(left: Words, right: Words): number {
+  if (left.text === right.text) return 1;
+  if (!left.words.size || !right.words.size) return 0;
+  let shared = 0;
+  for (const word of left.words) if (right.words.has(word)) shared++;
+  return (2 * shared) / (left.words.size + right.words.size);
+}
+
+/** Two blocks of one tag whose `similarity` reaches this may draw as one block edited. */
+const PAIRED_WORDS = 0.25;
+
+/** The blocks between two of `diffBlockList`'s matches, in order, as pairs that each
+ * draw one block edited and as blocks only one text holds. Of the pairings that keep
+ * both texts' order, it takes the one whose pairs' similarities sum highest, so an
+ * edited block pairs with its earlier version however many blocks were added or dropped
+ * beside it. Two blocks of one tag may pair when they share `PAIRED_WORDS` of their
+ * words, when they are containers, whose parts align in turn, or when each is its
+ * text's only block here. The work grows with the product of the two counts, which
+ * `MAX_EDIT_LENGTH` bounds, since past that many edits `diffArrays` gives up. */
+function alignRun(
+  before: readonly SourceElement[],
+  after: readonly SourceElement[],
 ): ProseDiffBlock[] {
-  const changes = diffArrays(
-    beforeNodes.map(blockFingerprint),
-    afterNodes.map(blockFingerprint),
-    { maxEditLength: MAX_EDIT_LENGTH },
+  const bWords = before.map(wordsOf);
+  const aWords = after.map(wordsOf);
+  const solo = before.length === 1 && after.length === 1;
+  // What pairing `before[i]` with `after[j]` adds to the sum, -Infinity where the two
+  // can't pair. A cell stands in its table's column, which one row can't tell, so cells
+  // pair only by their place (`diffRowPair`) or the same words.
+  const gain = (i: number, j: number) => {
+    const { tag } = before[i]!;
+    if (tag !== after[j]!.tag || tag === "td" || tag === "th") return -Infinity;
+    const shared = similarity(bWords[i]!, aWords[j]!);
+    return solo || shared >= PAIRED_WORDS || isContainerTag(tag) ? shared : -Infinity;
+  };
+  // The highest sum a pairing of `before` from `i` with `after` from `j` reaches.
+  const best = Array.from(
+    { length: before.length + 1 },
+    () => new Float64Array(after.length + 1),
   );
+  for (let i = before.length - 1; i >= 0; i--) {
+    for (let j = after.length - 1; j >= 0; j--) {
+      best[i]![j] = Math.max(
+        best[i + 1]![j]!,
+        best[i]![j + 1]!,
+        gain(i, j) + best[i + 1]![j + 1]!,
+      );
+    }
+  }
+  // Read the pairing off from the start: a pair where it reaches the best sum, and
+  // otherwise a block dropped before one added.
+  const out: ProseDiffBlock[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < before.length && j < after.length) {
+    if (gain(i, j) + best[i + 1]![j + 1]! === best[i]![j])
+      out.push(diffBlockPair(before[i++]!, after[j++]!));
+    else if (best[i + 1]![j]! >= best[i]![j + 1]!)
+      out.push(wrapWholeBlock(before[i++]!, "del"));
+    else out.push(wrapWholeBlock(after[j++]!, "ins"));
+  }
+  while (i < before.length) out.push(wrapWholeBlock(before[i++]!, "del"));
+  while (j < after.length) out.push(wrapWholeBlock(after[j++]!, "ins"));
+  return out;
+}
+
+/** Two lists of blocks, matched where `key` names them alike, by default a block's tag
+ * and words, and aligned by `alignRun` between the matches. */
+function diffBlockList(
+  before: readonly SourceElement[],
+  after: readonly SourceElement[],
+  key: (block: SourceElement) => string = blockFingerprint,
+): ProseDiffBlock[] {
+  const changes = diffArrays(before.map(key), after.map(key), {
+    maxEditLength: MAX_EDIT_LENGTH,
+  });
   if (!changes) {
     return [
-      ...beforeNodes.map((block) => wrapWholeBlock(block, "del")),
-      ...afterNodes.map((block) => wrapWholeBlock(block, "ins")),
+      ...before.map((block) => wrapWholeBlock(block, "del")),
+      ...after.map((block) => wrapWholeBlock(block, "ins")),
     ];
   }
-
+  const out: ProseDiffBlock[] = [];
   let bi = 0;
   let ai = 0;
-  const out: ProseDiffBlock[] = [];
-
-  for (let c = 0; c < changes.length; c++) {
-    const change = changes[c]!;
-    const next = changes[c + 1];
-    if (!change.added && !change.removed) {
-      for (let k = 0; k < change.value.length; k++) {
-        out.push(diffBlockPair(beforeNodes[bi++]!, afterNodes[ai++]!));
-      }
-    } else if (change.removed && next?.added) {
-      c++;
-      const bSlice = beforeNodes.slice(bi, bi + change.value.length);
-      const aSlice = afterNodes.slice(ai, ai + next.value.length);
-      bi += change.value.length;
-      ai += next.value.length;
-
-      let p = 0;
-      let q = 0;
-      while (p < bSlice.length && q < aSlice.length) {
-        const bEl = bSlice[p]!;
-        const aEl = aSlice[q]!;
-        const sameTag = bEl.tag === aEl.tag;
-        const sim = sameTag ? wordSimilarity(normText(bEl), normText(aEl)) : 0;
-        const soloPair = bSlice.length === 1 && aSlice.length === 1 && sameTag;
-        if (sameTag && (soloPair || sim >= 0.25 || isContainerTag(bEl.tag))) {
-          out.push(diffBlockPair(bEl, aEl));
-          p++;
-          q++;
-          continue;
-        }
-        const nextA = aSlice[q + 1];
-        const nextB = bSlice[p + 1];
-        if (
-          nextA &&
-          bEl.tag === nextA.tag &&
-          wordSimilarity(normText(bEl), normText(nextA)) >= 0.25
-        ) {
-          out.push(wrapWholeBlock(aSlice[q++]!, "ins"));
-        } else if (
-          nextB &&
-          nextB.tag === aEl.tag &&
-          wordSimilarity(normText(nextB), normText(aEl)) >= 0.25
-        ) {
-          out.push(wrapWholeBlock(bSlice[p++]!, "del"));
-        } else {
-          out.push(wrapWholeBlock(bSlice[p++]!, "del"));
-          out.push(wrapWholeBlock(aSlice[q++]!, "ins"));
-        }
-      }
-      while (p < bSlice.length) out.push(wrapWholeBlock(bSlice[p++]!, "del"));
-      while (q < aSlice.length) out.push(wrapWholeBlock(aSlice[q++]!, "ins"));
-    } else if (change.removed) {
-      for (let k = 0; k < change.value.length; k++) {
-        out.push(wrapWholeBlock(beforeNodes[bi++]!, "del"));
-      }
-    } else {
-      for (let k = 0; k < change.value.length; k++) {
-        out.push(wrapWholeBlock(afterNodes[ai++]!, "ins"));
+  let dropped: SourceElement[] = [];
+  let added: SourceElement[] = [];
+  for (const change of changes) {
+    const count = change.value.length;
+    if (change.removed) dropped.push(...before.slice(bi, (bi += count)));
+    else if (change.added) added.push(...after.slice(ai, (ai += count)));
+    else {
+      out.push(...alignRun(dropped, added));
+      dropped = [];
+      added = [];
+      for (let k = 0; k < count; k++) {
+        out.push(diffBlockPair(before[bi++]!, after[ai++]!));
       }
     }
   }
+  out.push(...alignRun(dropped, added));
   return out;
 }
 

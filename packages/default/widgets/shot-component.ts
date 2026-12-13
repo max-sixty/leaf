@@ -85,12 +85,12 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  HoldPresentation,
-  Contribute,
+  Busy,
   Kept,
   asReadingRegion,
   ReadingRegions,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
@@ -918,19 +918,23 @@ export const Shot = Html.component({
               })
               .onMount(ShotSurface())
               .children(
-                h.div
-                  .class("lf-shotcanvas")
-                  .attrs(generated)
-                  // The scope describes the slider's native bindings.
-                  .onMount(
-                    Contribute({
-                      keys: model.view === "slider" ? dividerKeys : undefined,
-                    }),
-                  )
-                  .children(
-                    captures,
-                    model.pixelsVisited ? pixels(h, shown, alt) : undefined,
-                  ),
+                // The keys name the slider's own, which the browser answers.
+                withKeys(
+                  h,
+                  {
+                    title: "On a screenshot divider",
+                    rows: model.view === "slider" ? dividerRows : [],
+                  },
+                  (keys) =>
+                    keys
+                      .scope(h.div)
+                      .class("lf-shotcanvas")
+                      .attrs(generated)
+                      .children(
+                        captures,
+                        model.pixelsVisited ? pixels(h, shown, alt) : undefined,
+                      ),
+                ),
               ),
         }),
         error
@@ -940,24 +944,21 @@ export const Shot = Html.component({
               .children(`<lf-shot> failed: ${error}`)
           : undefined,
         // Last, so the hold coming and going leaves every other child where it stands.
-        (queries.capture.waiting || queries.mask.waiting) && HoldPresentation(h, {}),
+        (queries.capture.waiting || queries.mask.waiting) && Busy(h, {}),
       );
   },
 });
 
 const generated = { "data-lf-gen": "1" };
-const dividerKeys = {
-  title: "On a screenshot divider",
-  rows: [
-    {
-      id: "screenshot.adjust",
-      keys: ["ArrowLeft", "ArrowRight"],
-      repeat: true,
-      title: "adjust the comparison",
-    },
-    { id: "screenshot.edge", keys: ["Home", "End"], title: "show before or after" },
-  ],
-};
+const dividerRows = [
+  {
+    id: "screenshot.adjust",
+    keys: ["ArrowLeft", "ArrowRight"],
+    repeat: true,
+    title: "adjust the comparison",
+  },
+  { id: "screenshot.edge", keys: ["Home", "End"], title: "show before or after" },
+];
 
 function caption<M>(
   h: Html.H<M>,

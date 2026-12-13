@@ -1,6 +1,7 @@
 """Where the reader's view stays when a revision, news or a repaint changes the page:
 lines, landmarks, active regions, panes and bounded scrollports."""
 
+import hashlib
 import json
 import re
 
@@ -16,9 +17,11 @@ from render_cases_interaction import (
     WRAP_TOP,
     live_url,
 )
+from render_cases_layout import solid_png
 from render_harness import (
     EXAMPLE_PACKAGES,
     LANDING_TOP,
+    holding,
     leaf_page,
     open_page,
     pane_scroll_behavior,
@@ -33,6 +36,7 @@ from render_harness import (
     wait_for_revision,
 )
 
+from leaf.source.file_bindings import bind_file
 from leaf.source.render_checks import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -1090,6 +1094,62 @@ def test_an_arrival_keeps_a_readable_native_fragment_where_the_browser_landed_it
         })"""
     )
     assert abs(position["top"] - position["clear"]) < 2, position
+
+
+@pytest.mark.parametrize("late", ["picture", "widget"])
+def test_startups_landing_waits_for_late_geometry(browser, serve, tmp_path, late):
+    """A fresh URL aimed at a section lands it at the landing edge, and it stays there
+    as something above it draws only once the page has arrived: a picture whose file
+    comes late, or a widget whose drawing waits on a file it reads."""
+    picture = solid_png(600, 900, (154, 170, 187))
+    picture_path = f"/media/{hashlib.sha256(picture).hexdigest()[:16]}.png"
+    notes = tmp_path / "notes.md"
+    notes.write_text("".join(f"Line {n} of the notes.\n" for n in range(60)))
+    above = (
+        f'<p><img src="{picture_path}" alt="A late picture"></p>'
+        if late == "picture"
+        else '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>'
+    )
+    url = serve(
+        leaf_page(
+            "Late geometry",
+            f"""
+<h1>Late geometry</h1>
+{above}
+<div style="height: 900px"></div>
+<section id="arrival"><h2>Arrival</h2><p>The destination of the address.</p></section>
+<div style="height: 1800px"></div>
+""",
+        ),
+        packages=["file-editor"],
+        media={picture_path: picture},
+    )
+    bind_file(serve.page_dir, "notes", notes)
+    held = []
+    page = browser.new_page()
+    page.route(
+        f"**{picture_path}" if late == "picture" else "**/api/files/notes",
+        lambda route: held.append(route),
+    )
+    page.goto(f"{live_url(url)}#arrival")
+    holding(page, held, 1, "the late file")
+    # The page arrives, and lands the section, before what stands above it draws.
+    wait_until_ready(page, through="presented")
+    for route in held:
+        route.continue_()
+    wait_until_ready(page)
+    scroll_settled(page)
+    if late == "picture":
+        assert page.locator("img").evaluate("img => img.naturalHeight") == 900
+    else:
+        expect(
+            page.get_by_role("textbox", name="File contents", exact=True)
+        ).to_contain_text("Line 59 of the notes.")
+    landed = page.evaluate(
+        "async () => document.getElementById('arrival').getBoundingClientRect().top"
+        f" - {LANDING_TOP}"
+    )
+    assert abs(landed) < 2, f"the section stands {landed}px from the landing edge"
 
 
 def test_a_drawing_beside_a_document_out_of_view_stays_the_place(browser, serve):

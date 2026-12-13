@@ -10,15 +10,15 @@
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
-  ownNamingWith,
   titlingHeading,
+  kindWord,
+  ownNamingWith,
 } from "../../readings/addressable-names.js";
-import { addressableWord } from "../../lib/element-word.js";
 import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
-  followWords,
+  followFiling,
   headed,
   HEADING,
   headingRank,
@@ -28,7 +28,7 @@ import {
   settledAway,
 } from "../../readings/passages.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { agentAtom, documentChangesAtom } from "../../state/semantic-state.js";
+import { agentAtom } from "../../state/semantic-state.js";
 import { readPageSourceIndex } from "../../state/widget-output.js";
 import { sourceParentsOf, type SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -97,8 +97,9 @@ export type {
 // element a version activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
 // Each reader here takes `get` (`resolveThreadPlace`, `draftPlace`), and follows
-// through it the page as it is presented (`presentDocument`), placement, and what
-// settled away; a reading made once passes `readAtom`.
+// through it placement, which tells each thread a change to the page's words or to the
+// section it names moved (records/thread/anchor-placement.js), and what settled away; a
+// reading made once passes `readAtom`.
 type Placeable = Pick<import("../../../types/domain.js").Thread, "id" | "anchor">;
 // What settled away is read whether or not a place stands, since words a decision
 // retired stand nowhere (`resolveAnchor`) until the decision is undone.
@@ -112,12 +113,7 @@ const pagePlace = (
 
 // Where anchor placement puts a thread, saved comment draft, or pending composer on the
 // page (records/thread/anchor-placement.js), read through `get`.
-export {
-  followPlacements,
-  pendingPlacement,
-  placedThread,
-  savedDraftPlace,
-} from "./anchor-placement.js";
+export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed
@@ -172,7 +168,6 @@ export function resolveThreadPlace(
   get: AtomRead,
   thread: Placeable | null | undefined,
 ): Element | null {
-  get(documentChangesAtom);
   if (!thread) return null;
   const placed = placedThread(get, thread.id);
   if (placed?.place) return pagePlace(get, placed.place);
@@ -190,14 +185,12 @@ export function resolveThreadPlace(
 export const draftPlace = (
   get: AtomRead,
   draft: { readonly context: string; readonly anchor: Placeable["anchor"] },
-): Element | null => {
-  get(documentChangesAtom);
-  return pagePlace(
+): Element | null =>
+  pagePlace(
     get,
     savedDraftPlace(get, draft.context)?.place ??
       (draft.anchor ? sectionOf(draft.anchor) : null),
   );
-};
 
 export type RegionFiling<T> = Readonly<{
   byNode: ReadonlyMap<Node, readonly T[]>;
@@ -299,30 +292,6 @@ export function nodeInRegion(node: Node | null, region: ThreadRegion): boolean {
   return false;
 }
 
-// `items` filed under each node above where each stands (`at`), in their order: each
-// climbs once to the top of the page, shadow trees included.
-export function filedAbove<T>(items: readonly T[], at: (item: T) => Node | null) {
-  const filed = new Map<Node, T[]>();
-  for (const item of items)
-    for (let node = at(item); node; node = composedParentNode(node)) {
-      const held = filed.get(node);
-      if (held) held.push(item);
-      else filed.set(node, [item]);
-    }
-  return filed;
-}
-
-/** A filing of the page that every region's reading reads through `get`, made once for
- * all of them by `file`: an atom, which follows the page as it is presented
- * (`presentDocument`) and what `file` reads through it. It stays alive once read, since
- * a reading made once, as a press or a preview makes, would otherwise file the whole
- * page again at each read; it files again only once something it read moves. */
-export const pageFiling = <T>(file: (get: AtomRead) => T): Atom.Atom<T> =>
-  Atom.make((get) => {
-    get(documentChangesAtom);
-    return file(get);
-  }).pipe(Atom.keepAlive);
-
 type PageThreads = ThreadCollection;
 type RegionThreads = PageThreads & {
   readonly places: ReadonlyMap<string, Element>;
@@ -331,8 +300,12 @@ export type ThreadRegion = Node | string | SourceElement;
 const NO_THREADS: readonly Thread[] = Object.freeze([]);
 
 // Every placed thread filed once under each ancestor of its resolved element (by DOM
-// Node, SourceElement, and id), with one page-wide `places` map (O(items) entries).
-const filedThreads = pageFiling((get) => {
+// Node, SourceElement, and id), with one page-wide `places` map (O(items) entries). It
+// follows the threads, placement, which tells each thread a change moved or whose
+// section came, went or moved (records/thread/anchor-placement.js), and the page's
+// Source, and stays alive once read, since a reading made once, as a press makes, would
+// otherwise file every thread again at each read.
+const filedThreads = Atom.make((get) => {
   const places = new Map<string, Element>();
   const placed: Thread[] = [];
   for (const thread of get(threadCollectionAtom).threads) {
@@ -349,7 +322,7 @@ const filedThreads = pageFiling((get) => {
     sourceParents,
   );
   return { regions, places };
-});
+}).pipe(Atom.keepAlive);
 
 /** Threads whose anchor names `section` (even when currently unplaced, as in a collapsed
  *  diff gap or inside a message surface), as `threadsBySection` files them, read through
@@ -442,11 +415,12 @@ export function headingAfter(heading: Element) {
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
 //
-// The parts are read from the page's reading and the words that name them, which the
-// settlements change as well as the page's nodes, so a reader that takes `get` follows
-// both (readings/passages.js, `followWords`).
+// The parts are read from the page's outline, which a reader that takes `get` follows
+// (readings/passages.js, `followFiling`), and the words that name them, which each
+// naming it reads follows. Where the node stands follows what found it, as placement
+// or the id it is found by.
 export function partOver(get: AtomRead, node: Element) {
-  followWords(get);
+  followFiling(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -480,10 +454,10 @@ const namesWhatItHolds = (container: Element, scope: Element) =>
 // (`partOver`), then the heading of a higher rank over each heading (the outline's
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
-// `partOver` does, so a trail costs its length times that. It is read through `get`, as
-// `partOver` reads each part.
+// `partOver` does, so a trail costs its length times that. Read through `get`, it
+// follows the page's outline, though no step reads a part, as on a top-level heading.
 export function partTrail(get: AtomRead, node: Element): Element[] {
-  followWords(get);
+  followFiling(get);
   const over = (at: Element): Element | null => {
     const { above } = outlineOf(at);
     if (!above.has(at)) return partOver(get, at);
@@ -501,23 +475,19 @@ type Conversations = {
 };
 
 // ---------- where the open conversations stand ----------
-// Gathered once for each reading of the threads and the page, so asking about a place
-// costs a lookup, whatever the page holds: under each element, the conversations about
-// it or anything it holds; under each heading, those about what it heads, as `partOver`
-// reads ownership, its own part and those of the headings below its level; each with
-// the turn one owes the user (`threadAttention`), the first found. A heading heads
-// itself and the element it titles (readings/addressable-names.js, `titledElement`), so a
-// conversation about a heading, or about the whole question or section it titles, is
-// its part's, not the part before it.
+// Gathered as a place is asked about, as a link's preview asks once as it opens: under
+// each element, the conversations about it or anything it holds; under each heading,
+// those about what it heads, as `partOver` reads ownership, its own part and those of
+// the headings below its level; each with the turn one owes the user
+// (`threadAttention`), the first found. A heading heads itself and the element it
+// titles (readings/addressable-names.js, `titledElement`), so a conversation about a
+// heading, or about the whole question or section it titles, is its part's, not the
+// part before it. The headings are read as the page stands at the ask.
 //
 // Rejected: a heading counting only what `partOver` puts under it, which places a
 // question in the part around it, so a thread about a whole question counts under the
 // heading before the question, and the question's own heading previews none.
-//
-// One filing of the page (`pageFiling`), which follows the threads, a new value
-// whenever any thread's contents change, its turns included; the agent's name the
-// turns are said in; and where each stands.
-const gatheredConversations = pageFiling((get) => {
+function gatheredConversations(get: AtomRead) {
   const { threads } = get(threadCollectionAtom);
   const agent = get(agentAtom);
   const inside = new Map<Element, Conversations>();
@@ -547,11 +517,11 @@ const gatheredConversations = pageFiling((get) => {
       add(headed, at, these);
   }
   return { inside, headed };
-});
+}
 /** The open conversations about `place`: for a heading, about the part it heads; for
  * any other element, about it or anything it holds. Null where there are none. */
 export function conversationsAbout(get: AtomRead, place: Element) {
-  const { inside, headed } = get(gatheredConversations);
+  const { inside, headed } = gatheredConversations(get);
   return (place.matches(HEADING) ? headed : inside).get(place) ?? null;
 }
 // The heading that heads `element`, the later in the page of two: the first heading met
@@ -586,8 +556,7 @@ function parentHeading(
   return at;
 }
 
-const subjectLabel = (target: Element) =>
-  addressableLabel(target) || addressableWord(target);
+const subjectLabel = (target: Element) => addressableLabel(target) || kindWord(target);
 
 // A repeated outline subject needs the nearest named reading region to remain
 // distinguishable after a route leaves the page: the name of that region, its context.

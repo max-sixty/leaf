@@ -2,6 +2,7 @@
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 const OutputReported = UiSchema.TaggedEnum({
@@ -65,14 +66,14 @@ export const FailureRef = Schema.Struct({
 /** What a seated widget's subtree reports to its `Seat`: `mounted` while the seat
  *  places the widget, with the readings of its inputs it places it with, `"loading"`
  *  while the loading view stands in the widget's place, the `failed` failure while the
- *  failure view stands there, `"arrived"` and each `"presented"` hold of a
- *  `HoldPresentation`. A `"presented"` hold carries the id of the `HoldPresentation`
- *  that reports it, so the seat gives each its own rendering hold and one producer's
- *  landing is never credited to the input that began another's. */
+ *  failure view stands there, and each `busy` report of a `Busy` the widget's view
+ *  places while its work draws. A `busy` report carries the id of the `Busy` that
+ *  reports it, so the seat gives each its own rendering hold and one producer's landing
+ *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literals(["arrived", "loading"]),
+  Schema.Literal("loading"),
   Schema.Struct({ mounted: Schema.Record(Schema.String, Schema.Unknown) }),
-  Schema.Struct({ presented: Schema.Number }),
+  Schema.Struct({ busy: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
 ]);
 
@@ -84,10 +85,10 @@ export const mountedWith = (reports                               ) =>
       typeof report === "object" && "mounted" in report,
   )?.mounted;
 
-/** The ids of the `HoldPresentation`s holding first drawing among `reports`. */
-export const presentedHolds = (reports                               ) =>
+/** The ids of the `Busy`s standing among `reports`. */
+export const busyReports = (reports                               ) =>
   reports.flatMap((report) =>
-    typeof report === "object" && "presented" in report ? [report.presented] : [],
+    typeof report === "object" && "busy" in report ? [report.busy] : [],
   );
 
 /** The failure the failure view stands for, where one stands in the widget's place. */
@@ -138,6 +139,14 @@ export const HostReport = Schema.Struct({
   failure: Schema.optional(FailureBeside),
 });
 
+/** What `HostMarks` collects: a widget's `MarkHost`, or the name of a key scope Leaf
+ *  puts on the host for the widget's keys (effect-widget.ts, `withKeys`), which no mark
+ *  of the widget's may set. */
+const CollectedHostReport = Schema.Union([
+  Schema.Struct({ keyScope: Schema.String }),
+  HostReport,
+]);
+
 
 const ResolvedHostReport = Schema.Struct({
   attrs: Schema.Record(Schema.String, Schema.String),
@@ -149,15 +158,20 @@ const ResolvedHostReport = Schema.Struct({
 
 const mergeHostReports = (
   tag        ,
-  collected                                ,
+  collected                                         ,
 )                     => {
   const attrPrefix = `data-${tag}-`;
   const stylePrefix = `--${tag}-`;
   const attrs                         = {};
+  const keyScopes           = [];
   let style                                 ;
   let failure                       = null;
   for (const report of collected) {
     if (!report) continue;
+    if ("keyScope" in report) {
+      keyScopes.push(report.keyScope);
+      continue;
+    }
     failure ??= report.failure ?? null;
     if (report.attrs) {
       for (const [name, value] of Object.entries(report.attrs)) {
@@ -186,12 +200,13 @@ const mergeHostReports = (
       }
     }
   }
+  if (keyScopes.length) attrs[KEY_SCOPE] = keyScopes.join(" ");
   return { attrs, style: style?.cssText ?? "", failure };
 };
 
 /** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
  *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
- *  failure of the widget's drawing. */
+ *  failure of the widget's drawing; and the key scopes Leaf names on `<tag>`. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
   props: Schema.Struct({ tag: Schema.String }),
@@ -200,7 +215,7 @@ export const HostMarks = Html.component({
   shares: {
     schema: ResolvedHostReport,
     value: ({ props, collected }) => mergeHostReports(props.tag, collected),
-    collects: { schema: Schema.NullOr(HostReport) },
+    collects: { schema: Schema.NullOr(CollectedHostReport) },
   },
 }).make({
   init: () => null,

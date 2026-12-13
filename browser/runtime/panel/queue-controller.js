@@ -20,7 +20,7 @@ import { standsAt } from "../readings/user-place.js";
 import { obligationEndingWith } from "../records/obligations/answer.js";
 import { answeredInWords } from "../records/obligations/model.js";
 import { obligationsAtom, readObligations } from "../records/obligations/place.js";
-
+import { choicesOf, pressAnswer } from "../records/obligations/offered.js";
 import {
   messageReading,
   threadHeadingWords,
@@ -267,10 +267,8 @@ const walkedStop = (get           = readAtom) => {
 
 
 
-
 export function createQueueController({
   stage,
-  obligationView,
   queueActions,
   withdraw,
   onMe,
@@ -552,11 +550,11 @@ export function createQueueController({
       case "PressedChoice": {
         const record = readObligations(readAtom).byId.get(event.key);
         const choice = record
-          ? obligationView
-              .choicesOf(readAtom, record, stage)
-              ?.find((candidate) => candidate.key === event.choiceKey)
+          ? choicesOf(readAtom, record)?.find(
+              (candidate) => candidate.key === event.choiceKey,
+            )
           : null;
-        if (choice) choice.press();
+        if (choice) pressAnswer(choice.to);
         return;
       }
     }
@@ -568,7 +566,7 @@ export function createQueueController({
   // its `place`; `leads` whether it is the first item of the walk's stop it stands at,
   // which alone wears the walk's ring. `drawing` collects the ids of the messages this
   // paint's cards have drawn so far, so a later card doesn't draw one again
-  // (`nominateAsked`).
+  // (queue-view.js, `askedOutlet`).
   function queueItemProps(
     item                ,
     list                ,
@@ -603,7 +601,8 @@ export function createQueueController({
         : null;
     const key = item.id;
     const reader = hasPrimaryReader();
-    // A question asked in words reads as its whole thread message (`nominateAsked`),
+    // A question asked in words reads as its whole thread message (queue-view.js,
+    // `askedOutlet`),
     // images and all, when Leaf's reader owns conversations; otherwise its plain text
     // stands under the thread's name. A widget asked in a thread draws its message's
     // live widgets directly in the card (once per message across the view via `drawing`),
@@ -653,7 +652,7 @@ export function createQueueController({
     const answered = Boolean(record && record.state === "done");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
-        ? obligationView.choicesOf(get, record, stage)
+        ? choicesOf(get, record)
         : null;
     const gesture = answered && record ? answerGesture(record, get) : null;
     const canShow = onMe.arrivesAtWith(get, item);

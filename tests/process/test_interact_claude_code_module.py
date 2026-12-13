@@ -69,6 +69,7 @@ class ClaudeCode:
         self.completions = queue.Queue()
         self.spawns = queue.Queue()
         self.environ = queue.Queue()
+        self.commands = queue.Queue()
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
 
@@ -91,6 +92,8 @@ class ClaudeCode:
                 self.spawns.put(record["spawned"])
             elif "environ" in record:
                 self.environ.put(record["environ"])
+            elif "command" in record:
+                self.commands.put(record["command"])
             elif {"copied", "toast"} & record.keys():
                 self.pressed.put(record)
             else:
@@ -358,6 +361,81 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
     )
     driven.send({"press": listed["less"]})
     band(folded)
+    driven.quit()
+
+
+@pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
+def test_the_module_renames_the_session_to_show_its_on_me_count(
+    spawn, sessionless, tmp_path, option
+):
+    """Where the user turns the plugin option on, the module renames the session
+    through `/rename` to the name the follower lists, which `claude agents` shows,
+    once however often the follower lists it before Claude Code holds it, and again
+    once the name loses the count after Claude Code held it; off, it leaves the
+    name alone."""
+    launcher = tmp_path / "bin" / "leaf"
+    launcher.parent.mkdir()
+    page = {
+        "page_key": "k",
+        "url": "http://127.0.0.1:1/?t=k",
+        "title": "Release",
+        "on_user": 2,
+        "on_user_names": ["Which route?", "Poll interval"],
+        "threads": {"open": 0, "unread": 0},
+        "activity": {
+            "presence": "here",
+            "state": "waiting",
+            "reason": None,
+            "detail": "",
+        },
+    }
+    title = "🍃2 Release notes"
+    # Each listing as the follower prints it, the page titled for the band to tell
+    # them apart: the name to take, again before Claude Code holds it, none once it
+    # does, and the name again once the user takes the count off by hand.
+    listings = [
+        ("Release one", title),
+        ("Release two", title),
+        ("Release three", None),
+        ("Release four", title),
+    ]
+    script = ["#!/bin/sh", 'case "$*" in *--pages*)']
+    for n, (shown, name) in enumerate(listings):
+        listed = {"pages": [{**page, "title": shown}], "do": []}
+        if name:
+            listed["title"] = name
+        if n:
+            script.append(
+                f"  while [ ! -e '{tmp_path / str(n)}' ]; do sleep 0.05; done"
+            )
+        script.append(f"  echo '{json.dumps(listed)}'")
+    launcher.write_text("\n".join([*script, "  exec sleep 60;;", "esac", ""]))
+    launcher.chmod(0o755)
+    driven = ClaudeCode(
+        spawn,
+        "cc-titled",
+        {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
+    )
+    driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+    renames = []
+    for n, (shown, _) in enumerate(listings):
+        if n:
+            (tmp_path / str(n)).touch()
+        wait_for(
+            lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+            lambda band, shown=shown: any(
+                line[0].startswith(f"Leaf {shown}")
+                for line in band_lines(band["terminal"], "terminal")
+            ),
+            failure=f"the follower's listing for {shown} never arrived",
+        )
+        driven.settle()
+        while not driven.commands.empty():
+            renames.append((shown, driven.commands.get()))
+    rename = {"command": "rename", "args": title}
+    assert renames == (
+        [("Release one", rename), ("Release four", rename)] if option else []
+    )
     driven.quit()
 
 

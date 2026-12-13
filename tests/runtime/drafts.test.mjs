@@ -90,6 +90,7 @@ const {
   composerCtx,
   composerPayload,
   draftsAtom,
+  hasWritingPlaceAtom,
   saveDraft,
   tellDraft,
 } = await import("/runtime/records/drafts.js");
@@ -460,7 +461,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     // Input events on both static and dynamic editors update writing place.
     staticField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
     dynamicField.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
-    assert.equal(resume.command.when(readAtom), true);
+    assert.equal(readAtom(hasWritingPlaceAtom), true);
   } finally {
     offPrefix();
     offStatic();

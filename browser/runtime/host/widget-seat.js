@@ -106,7 +106,7 @@ import {
   mountedWith,
   PresentationReport,
   WidgetOutput,
-  presentedHolds,
+  busyReports,
   WidgetPresentation,
 } from "../readings/widget-primitives.js";
 import {
@@ -162,6 +162,7 @@ import {
 
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
+import { SeatOutlets } from "../records/thread/outlets.js";
 import {
   presentationClaims,
 
@@ -636,6 +637,9 @@ const SeatMsg = UiSchema.TaggedEnum({
   // A reader of the rows the widget draws found why no comment can name one of them, or,
   // with null, that each can be named (`refuseData`).
   ReadData: { refused: Schema.NullOr(Schema.String) },
+  // The widget drew a thread outlet with no id for a thread to name it by
+  // (records/thread/outlets.js, `SeatOutlets`).
+  Unnamed: {},
 });
 
 const SeatInnerMsg = UiSchema.TaggedEnum({
@@ -690,7 +694,7 @@ const SeatElement = Renderer.ref             ("leaf/Seat.element");
 // Tells the page the widget failed with an `error` event on `<tag>`, which names the
 // widget to the agent. A thread seated in the drawing a failure view replaces moves out
 // with the reply being written in it as its outlet's Mount releases (threads.js,
-// `ThreadSeat`).
+// `ThreadCards`).
 const ReportFailure = Command.make(
   "leaf/SeatReportFailure",
   { args: { reason: Schema.Any } },
@@ -1011,9 +1015,9 @@ const retrying = (
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, and
 // what the seat owes the page's presentation while it draws, held as the Subscriptions
-// its props issue (`claiming`): the seat's region while it `owes`, the page's rendering
-// while it is `drawing` and for each of its `holds`, and an arrival while one is
-// `arrived`. It reports `mounted` while it places the widget, with the readings it
+// its props issue (`claiming`): the seat's region while it `owes`, and the page's
+// rendering while it is `drawing` and for each `Busy` the widget places (`holds`). It
+// reports `mounted` while it places the widget, with the readings it
 // places it with, so the seat hears them back with whatever the widget's draw of them
 // holds.
 const SeatInner = Html.component({
@@ -1023,7 +1027,6 @@ const SeatInner = Html.component({
     owes: Schema.Boolean,
     drawing: Schema.Boolean,
     holds: Schema.Array(Schema.Number),
-    arrived: Schema.Boolean,
   }),
   model: SeatInnerModel,
   message: SeatInnerMsg,
@@ -1064,7 +1067,6 @@ const SeatInner = Html.component({
     ...props.holds.map((id) =>
       Subscription.make("leaf/SeatHold", id, () => claiming({ rendering: true })),
     ),
-    props.arrived && Subscription.make("leaf/SeatArrival", claiming({ arrival: true })),
   ],
   view: (h, model) => {
     const { ext } = h.props;
@@ -1105,7 +1107,7 @@ const SeatInner = Html.component({
 });
 
 const canRenderNow = (ext                 , reports                               ) =>
-  !ext.waitingData && widgetDrawn(reports) && presentedHolds(reports).length === 0;
+  !ext.waitingData && widgetDrawn(reports) && busyReports(reports).length === 0;
 
 const SeatRootProps = Schema.Struct({
   ...SeatFeature.props.fields,
@@ -1172,6 +1174,14 @@ const SeatRoot = Html.component({
     PresentationChanged: settle,
     ReadData: ($, { refused }) =>
       $.combine(($) => $.evolve({ dataRefused: refused }), settle),
+    Unnamed: ($) =>
+      $.run(
+        ReportFailure.make({
+          reason: new TypeError(
+            "a widget that shows threads needs an id on each instance, and this one has none",
+          ),
+        }),
+      ),
   },
   view: (h, model) => {
     const { node, overrides, drawing } = h.props;
@@ -1192,17 +1202,20 @@ const SeatRoot = Html.component({
     // and takes no typing where the page around it is editable (`SeatFailure`).
     const failed = status === "failed";
     const loading = reports.includes("loading") && !failed;
-    // The seat owes the page's presentation a draw while its module loads, while a
-    // `HoldPresentation` holds it, and until a drawn widget is marked rendered; a
+    // The seat owes the page's presentation a draw while its module loads, while the
+    // widget's view places a `Busy`, and until a drawn widget is marked rendered; a
     // failure shown in the widget's place owes nothing.
     const drawingBox = box === "loading" && !failed && !ext.waitingData;
-    const holds = presentedHolds(reports);
+    const holds = busyReports(reports);
     const owes =
       drawingBox ||
       holds.length > 0 ||
       (box === "settled" && !failed && status !== "rendered");
+    // Readers outside Leaf, assistive technology and the render check among them, hear
+    // that the widget is still drawing, while it loads or places a `Busy`.
     const seatMarks                                     = {
-      ...(loading ? { inert: "", "aria-busy": "true" } : {}),
+      ...(loading ? { inert: "" } : {}),
+      ...(loading || holds.length > 0 ? { "aria-busy": "true" } : {}),
       ...(failureView ? { contenteditable: "false" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": failed ? "" : undefined,
@@ -1232,19 +1245,19 @@ const SeatRoot = Html.component({
       readings: owes ? null : (mountedWith(reports) ?? null),
     });
     const { scope, id } = seatIdentity(node, drawing);
-    const inner = WidgetReveal(h, {
-      key: "reveal",
-      props: { phase: box, widget: widgetKey(scope, id) },
+    const inner = SeatOutlets(h, {
+      key: "outlets",
+      props: { widget: scope.kind === "page" ? id : null, seat: node.key },
+      onEmit: { Unnamed: () => SeatMsg.Unnamed() },
       view: () =>
-        SeatInner(h, {
-          key: "inner",
-          props: {
-            ext,
-            owes,
-            drawing: drawingBox,
-            holds,
-            arrived: reports.includes("arrived"),
-          },
+        WidgetReveal(h, {
+          key: "reveal",
+          props: { phase: box, widget: widgetKey(scope, id) },
+          view: () =>
+            SeatInner(h, {
+              key: "inner",
+              props: { ext, owes, drawing: drawingBox, holds },
+            }),
         }),
     });
     // Provenance the widget's view says to a listener before what it draws.

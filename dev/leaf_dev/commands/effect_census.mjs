@@ -44,7 +44,6 @@ const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
-  "lf-walk",
   "lf-inspect",
   "lf-page-interface",
   "lf-sample-return",
@@ -61,7 +60,6 @@ const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRenderi
 const STAGES = new Set([
   "documentStage",
   "presentDocument",
-  "presentDocumentReaders",
   "attachApplicationPresentation",
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;

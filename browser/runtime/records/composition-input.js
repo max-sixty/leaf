@@ -9,6 +9,9 @@
 
 
 
+/** A field that may follow the page: a value, or a function of the page read through the
+ *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
+
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 
@@ -40,6 +43,11 @@
  *  together (annotations/composing/field-frame.js). */
 
 /** Words a box's placeholder says: plain words, or the owner's own. */
+
+
+
+
+
 
 
 

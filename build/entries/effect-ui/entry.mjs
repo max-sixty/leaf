@@ -18,7 +18,7 @@ export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
 export * as PubSub from "effect/PubSub";
 export * as Queue from "effect/Queue";
-export { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+export { AsyncResult, Atom, AtomRegistry, Reactivity } from "effect/reactivity";
 export * as Schedule from "effect/Schedule";
 export * as Schema from "effect/Schema";
 export * as Scheduler from "effect/Scheduler";
@@ -36,7 +36,13 @@ export {
   UiAtom,
   UiSchema,
 } from "effect/ui";
-export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
+export {
+  BrowserHost,
+  Html,
+  HtmlCommand,
+  HtmlKeyboard,
+  HtmlSubscription,
+} from "effect/ui/html";
 export {
   Positioning,
   PreviewCard,

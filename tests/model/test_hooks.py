@@ -138,6 +138,54 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     assert last == {"pages": [], "do": []}
 
 
+@pytest.mark.parametrize(
+    ("name", "on_me", "first", "last"),
+    [
+        ("Fix the build", 2, "🍃2 Fix the build", None),
+        ("🍃1 Fix the build", 0, "Fix the build", "Fix the build"),
+    ],
+    ids=["counted", "cleared"],
+)
+def test_pages_follower_lists_the_name_that_shows_on_me(
+    claimed, monkeypatch, capsys, name, on_me, first, last
+):
+    """Under Claude Code the follower lists the name the session takes to show how
+    much is On Me on its pages, only where its name must change, down to the name
+    without Leaf's count once the session holds no page."""
+    record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
+    record.parent.mkdir(parents=True, exist_ok=True)
+    cleanup_model.write_json(
+        record,
+        {
+            "pid": os.getpid(),
+            "sessionId": "s1",
+            "status": "idle",
+            "statusUpdatedAt": int(time.time() * 1000),
+            "name": name,
+        },
+    )
+    leaf = {
+        "page_key": "k",
+        "url": "http://127.0.0.1:1/?t=k",
+        "title": "Release",
+        "on_user": on_me,
+        "on_user_names": [],
+        "threads": {"open": 0, "unread": 0},
+        "activity": {},
+    }
+    monkeypatch.setattr(presence_model, "live_leaves", lambda _held: [(claimed, leaf)])
+
+    def release(_marks, _timeout):
+        sessions_model.end_session("s1")
+
+    monkeypatch.setattr(file_changes_model, "wait", release)
+    hooks_model.cmd_pages({"session_id": "s1"})
+    listed, released = map(json.loads, capsys.readouterr().out.splitlines())
+    assert listed.get("title") == first
+    assert listed["pages"] == [leaf]
+    assert released == {"pages": [], "do": [], **({"title": last} if last else {})}
+
+
 def test_pages_follower_lists_completions_whatever_its_pages_show(
     claimed, monkeypatch, capsys
 ):
@@ -1069,8 +1117,8 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
         finally:
             successor.release()
     else:
-        monkeypatch.setattr(session_model, "HOOK_TIMEOUT_S", 0.05)
-        time.sleep(0.1)
+        # No grace left: the dropped prompt's successor is already overdue.
+        monkeypatch.setattr(session_model, "HOOK_TIMEOUT_S", 0)
         retitled("Which ships first, and when")
         watch.join(timeout=STATED_TIMEOUT)
         [woke] = outcome

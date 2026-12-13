@@ -24,11 +24,13 @@ from render_cases_widgets import (
 from render_harness import (
     consume_browser_errors,
     displayed,
+    expect_panel_says,
     expect_preview_words,
     hold_routes,
     leaf_page,
     open_page,
     page_declarations,
+    panel_says,
     resized,
     said,
     scroll_settled,
@@ -713,6 +715,38 @@ def test_filtering_a_diff_keeps_its_field_and_toolbar_controls_fixed(browser, se
     told(page)
     expect(rows).to_have_count(1)
     expect(diff.locator(".lf-diff-search")).to_have_count(0)
+
+
+def test_clearing_a_filter_that_hid_a_step_s_file_says_no_place_again(browser, serve):
+    """A filter that hides the file a step reached takes the step's walk stop with it,
+    so clearing the filter draws the file again without the panel saying the step's
+    place again: the user has gone on to the filter and made no step there."""
+    url = serve(MANIFEST_DIFF_PAGE)
+    patch = "".join(
+        f"diff --git a/src/file-{index}.py b/src/file-{index}.py\n"
+        f"--- a/src/file-{index}.py\n+++ b/src/file-{index}.py\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for index in range(30)
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(patch))
+    page = open_page(browser, url)
+    diff = page.locator("#patch")
+    shown = diff.locator(".lf-diff-file:not([hidden])")
+    expect(shown).to_have_count(30)
+    diff.evaluate("node => { node.tabIndex = -1; node.focus(); }")
+    page.keyboard.press("}")
+    page.keyboard.press("}")
+    expect_panel_says(page, "File 2 of 30")
+    diff.locator(".lf-diff-search input").focus()
+    page.keyboard.type("file-2.py")
+    expect(shown).to_have_count(1)
+    expect_panel_says(page, "File 2 of 30", says=False)
+    page.keyboard.press("Escape")
+    expect(shown).to_have_count(30)
+    rendered(page)
+    assert "File 2 of 30" not in panel_says(page), (
+        "clearing the filter said the place of a step the user had left"
+    )
 
 
 def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):

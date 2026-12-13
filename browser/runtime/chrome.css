@@ -704,9 +704,6 @@ html[data-lf-draw-mode] {
     min-width: 0;
     padding-block: 4px;
   }
-  .lf-command-reference-row.lf-sequence-command > * {
-    padding-top: 10px;
-  }
   .lf-command-reference-action {
     grid-area: action;
     display: flex;

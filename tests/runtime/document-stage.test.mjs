@@ -7,14 +7,11 @@ import test from "node:test";
 import {
   applicationRegionsPresented,
   applicationState,
-  documentChangesAtom,
   documentStage,
-  presentDocumentReaders,
   selectPart,
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 // A region paints from its reading, which holds a state atom besides the root as the
 // thread presenter's holds the comment box's draft.
@@ -227,12 +224,7 @@ for (const when of ["before", "after"])
     );
   });
 
-test("document stages run in fixed order even when an intermediary stage is idle", async () => {
-  // How many passes have presented the document's readers (`documentChangesAtom`).
-  const { registry } = documentRuntime;
-  const unfollow = registry.subscribe(documentChangesAtom, () => {});
-  const presented = () => registry.get(documentChangesAtom);
-  const before = presented();
+test("document stages run in their fixed order whichever is claimed first", async () => {
   const seen = [];
   const thread = documentStage({
     region: "thread",
@@ -241,26 +233,19 @@ test("document stages run in fixed order even when an intermediary stage is idle
       seen.push("thread");
     },
   });
-  await thread.present();
-  seen.length = 0;
   const annotations = documentStage({
     region: "annotations",
     reading: () => ({}),
     paint: () => {
-      seen.push(`annotations:${presented() - before}`);
+      seen.push("annotations");
     },
   });
-  // Claim downstream before upstream while the intermediary `thread` is idle.
+  // Claim downstream before upstream.
   void annotations.present();
-  await presentDocumentReaders();
+  await thread.present();
   thread.disconnect();
   annotations.disconnect();
-  unfollow();
-  assert.deepEqual(
-    seen,
-    ["annotations:1"],
-    "annotations runs after document:readers even when thread did not claim",
-  );
+  assert.deepEqual(seen, ["thread", "annotations"]);
 });
 
 test("a reading that trades one field for another is a new reading, though both are undefined", async () => {

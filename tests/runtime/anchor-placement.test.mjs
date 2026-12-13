@@ -32,7 +32,7 @@ import {
   resolveAnchor,
   setAnchoringReady,
 } from "/runtime/readings/anchor-resolution.js";
-import { pageText, spanIn } from "/runtime/readings/passages.js";
+import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
@@ -247,8 +247,10 @@ test("placement stands where a fresh resolution does, after every change", async
     for (let step = 0; step < 400; step++) {
       const kind = /** @type {keyof typeof changes} */ (pick(kinds));
       changes[kind]();
-      // Read in the task that made the change, or after the walk told it.
+      // Read after the walk told the change, or in the task that made it, which takes
+      // the walk's unheard changes first, as code there does (`drainReading`).
       if (next() < 0.5) await new Promise((done) => setTimeout(done, 0));
+      else drainReading();
       for (const [at, thread] of threads.entries())
         assert.deepEqual(
           where(placement.placedAt(readAtom, thread.id)),
@@ -320,6 +322,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   // Words taken out of the passage itself leave the draft on what held them.
   const words = /** @type {Text} */ (document.getElementById("b")?.firstChild);
   words.data = "Both exports run.";
+  drainReading();
   assert.equal(placement.pendingAt(readAtom)?.status, "fallback");
   assert.equal(placement.pendingAt(readAtom)?.place, document.getElementById("b"));
   unheard();
@@ -370,6 +373,53 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   }
 });
 
+// A reading of where a thread stands, as the margin's reading of each thread is, hears
+// the thread placed and placed again though it was made before placement read the
+// thread, since the document pass reads the margin's reading before the thread pass
+// places.
+test("a reading of a thread's placement hears a thread placement read after it", async () => {
+  document.body.innerHTML =
+    '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
+  setAnchoringReady(true);
+  const { placement, close } = placementOver();
+  const thread = {
+    id: "t",
+    key: "t",
+    anchor: { section: "a", quote: "one file per tenant" },
+    msgs: [],
+    resolved: false,
+    root: {},
+  };
+  /** @type {any} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => placement.placedAt(get, "t")),
+    (value) => (latest = value),
+    { immediate: true },
+  );
+  try {
+    placement.read({
+      threads: [thread],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
+    const first = latest;
+    assert.equal(String(first?.ranges[0]), "one file per tenant");
+    // A script writes words ahead of the quote, which places the thread again.
+    /** @type {Text} */ (
+      /** @type {Element} */ (document.getElementById("a")).firstChild
+    ).insertData(0, "Now ");
+    await new Promise((done) => setTimeout(done, 0));
+    assert.notEqual(latest, first);
+    assert.equal(latest?.segments[0]?.start, first.segments[0].start + 4);
+  } finally {
+    stop();
+    close();
+    document.body.replaceChildren();
+  }
+});
+
 // Those who hear which threads placement placed again hear only threads: a saved draft
 // placed again, which a later read no longer holds by the time they are told, is none.
 test("placement's hearers never hear a saved draft as a thread", async () => {
@@ -393,12 +443,65 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     read([{ context: "kept", anchor: { section: "a", quote: "one file per tenant" } }]);
     const words = /** @type {Text} */ (document.getElementById("a")?.firstChild);
     words.data = "The nightly export keeps nothing.";
+    drainReading();
     assert.equal(placement.savedAt(readAtom, "kept")?.status, "fallback");
     read([]);
     await new Promise((done) => setTimeout(done, 0));
     assert.deepEqual(heard, []);
   } finally {
     unheard();
+    document.body.replaceChildren();
+  }
+});
+
+// Placement tells a thread whose section moved, though it stands on the same element as
+// before, since the parts of the page around it changed, and one whose section came
+// while its words stand nowhere, since it falls back to the section: the readers that
+// file threads by where they stand follow placement alone
+// (records/thread/placement.js, `resolveThreadPlace`).
+test("placement tells a thread whose section moves or comes, wherever it then stands", async () => {
+  document.body.innerHTML =
+    '<main><section id="first"><p id="a">The nightly export.</p></section>' +
+    '<section id="second"></section></main>';
+  setAnchoringReady(true);
+  /** @type {string[]} */
+  const heard = [];
+  const { placement, close: unheard } = placementOver((change) =>
+    heard.push(...change.threads.keys()),
+  );
+  const thread = (/** @type {string} */ id, /** @type {any} */ anchor) => ({
+    id,
+    key: id,
+    anchor,
+    msgs: [],
+    root: {},
+  });
+  const told = () => new Promise((done) => setTimeout(done, 0));
+  try {
+    placement.read({
+      threads: [
+        thread("on-a", { section: "a" }),
+        thread("gone", { section: "late", quote: "Words nowhere", detached: true }),
+      ],
+      draft: { open: false, anchor: null, about: null, drawing: null },
+      actionAnchor: null,
+      saved: [],
+    });
+    const a = /** @type {Element} */ (document.getElementById("a"));
+    assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    document.getElementById("second")?.append(a);
+    await told();
+    assert.deepEqual(heard, ["on-a"]);
+    assert.equal(placement.placedAt(readAtom, "on-a")?.place, a);
+    heard.length = 0;
+    const late = document.createElement("section");
+    late.id = "late";
+    document.querySelector("main")?.append(late);
+    await told();
+    assert.deepEqual(heard, ["gone"]);
+  } finally {
+    unheard();
+    setAnchoringReady(false);
     document.body.replaceChildren();
   }
 });
@@ -476,11 +579,16 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   });
   const placed = () => where(placedThread(readAtom, thread.id));
   try {
+    // The walk hears a decision move the settlements once the script that made it ends.
+    const decided = async (/** @type {string | null} */ outcome) => {
+      decide(outcome);
+      await new Promise((done) => setTimeout(done, 0));
+    };
     assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
-    decide("accept");
+    await decided("accept");
     assert.deepEqual(placed(), where(fresh(thread.anchor)));
     assert.equal(placed(), document.getElementById("said"));
-    decide(null);
+    await decided(null);
     assert.deepEqual(placed(), where(fresh(thread.anchor)));
     assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
     assert.equal(latest?.id, "said");

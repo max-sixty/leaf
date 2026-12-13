@@ -141,6 +141,14 @@ const Demo = Html.component({
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
+`defineWidget`'s options say what the widget's authored Source or data settles, which
+Leaf reads wherever it names the widget, drawn or not, and follows as a revision changes
+the Source: `kept` (the Model fields the tab keeps), `answerWords` and `answered` (what
+a gesture answers), `word` (the word for its kind, from its Source, as a suggestion is
+a rewrite), `says` (the words that name it where its author gave it none, as a
+suggestion says the change it suggests) and `datumLabel` (what it calls the item of
+its data a key names, as a diff names a line it hasn't drawn).
+
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
@@ -167,8 +175,8 @@ Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs.
 
-While work a view started is still drawing, place `HoldPresentation(h, {})` in the view,
-and the page waits for it. Where the widget can't draw what it was given, place
+While work a view started is still drawing, place `Busy(h, {})` in the view: Leaf marks
+`<tag>` `aria-busy`, and the page and its bound data wait for it. Where the widget can't draw what it was given, place
 `MarkHost(h, { props: { failure: { reason, source } } })` for as long as that is so, in
 the widget's one `MarkHost` where it sets marks too: Leaf shows `reason`, the error or
 words, in an error box beside what the view draws, with `source`, the text it failed on,
@@ -291,15 +299,26 @@ while explicit `datum` anchors still resolve in any view.
 
 ### Commands and keyboard routes
 
-Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather than global
-key listeners. `Contribute` on a control built with `offerAttributes` scopes its keys to
-that control; pass `at: "host"` in `keys` for keys that stand anywhere in the widget, as
-a toolbar's do. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
-click it natively while the view owns clicks and `aria-disabled`. When the widget
-draws a text field, such as an editor, name it with `keys.also` (a selector) so the
-same keys stand on the field, where they come before the keys typing claims. An editor
-that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
-new comment or reply leaves `Mod+s` to the browser. Reuse
+Declare shortcuts with `withKeys(h, { title, rows }, (keys) => view)` rather than
+global key listeners, and margin entries with `Contribute({ margin })`. Each row is what
+the view knows now: its `id`, `title`, `keys`, and the `message` a press sends, the one
+its control's click sends, with `when: false` from the same Model that disables the
+control. A row with no `message` names keys the browser or the focused control answers
+itself. The keys work where the view marks with `keys.scope(element)`; pass `at: "host"`
+for keys that stand anywhere in the widget, as a toolbar's do. `keys.control(element,
+...ids)` puts the keys that run those rows on a control as `aria-keyshortcuts`, and
+`keys.badge(element, id)`, on a `<span>` or `<kbd>`, draws the key that runs a row now
+in Leaf's key face, empty where none does or where the page shows no keys; the widget's
+stylesheet seats it, as on its control's corner. When the widget's mount creates the
+element its keys work in, such as an editor or a library's tree, it gives that element the attributes in `keys.field` each time they change, so the
+keys stand on it, ahead of any keys typing there claims, and it says them. A view that draws two sets of keys gives each its
+own title. An editor that saves changes to existing content binds `Mod+s` to its Save; a
+box that writes a new comment or reply leaves `Mod+s` to the browser.
+
+A widget that asks a question (`awaits`) marks its answers `decision: true`, with
+`recommended`, `chosen` and `commits` from its Model: On Me offers them as answer
+buttons, and the answer's `contextKeys`, such as an option's digit, answer it wherever
+the user is in the question, the widget's thread and its On Me card included. Reuse
 `controls.js` (`actionPress`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`.
 
 A button built with `actionPress` shows its tooltip itself: its name where it shows only
@@ -317,7 +336,15 @@ nearest handler and the tooltip's control has one, so give the press to the cont
 (keyed rows move intact, including across parents via `Component.childMany`). For
 explicit focus moves, use `HtmlCommand.focus` or `focusDestination(el, cause)`
 (`"move"`, `"return"`, `"step"`, `"press"`), placing keyboard step focus onto the next
-active tab or question with `"step"`. Use native `<dialog>` or `[popover]`
+active tab or question with `"step"`. A walk of the widget's own, such as a diff's step
+to its next hunk, applies `WalkStop({ noun, position, total, step, list })` to the stop a
+step landed on for as long as the reader stands there, and Leaf's panel says the place,
+"Hunk 2 of 5", for the step's moment. `step` counts the steps, so a step onto the same
+place says it again; `list` holds the ids of the list's first and last stops, and while
+both stand in view the panel leaves the place to the screen. Apply it with `onMount`, from
+a part of a headless component of your own on a box that carries a mount already, or
+with `Mount.run` from the Mount that holds a library's drawing for a stop the library
+drew. Use native `<dialog>` or `[popover]`
 (`lf-popover`), returning focus via `focusDestination(opener, "return")` on scripted
 close.
 
@@ -373,12 +400,18 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 ## Threads, visual parts, and margin contributions
 
 Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Render `ThreadCards(h, { key, props: { datum } })` beside each projected row and issue
-`ComposeThread.make({ datum })` to open Leaf's comment box (no registry key is needed;
-Leaf manages drafts, editor rescue, and margin fallback). Style resolved disclosures via
-`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
-margin entries, declare `visual` parts for movable elements, or mount `PrimaryReader` +
-`ThreadPart` for a custom thread surface.
+Draw `ThreadCards(h, { key, props: { datum } })` beside each row whose threads the
+widget shows, one per datum: Leaf draws the row's threads there while the widget draws
+it, else in the margin. `ComposeThread.make({ datum })` opens Leaf's comment box, with
+no registry key needed. Style resolved disclosures via `.lf-resolved-threads` and
+`.lf-resolved-summary`. Pass `margin` to `Contribute` for margin entries; declare
+`visual` parts for movable elements.
+
+For your own thread surface, mount `PrimaryReader({ ready, release? })` on the view's
+root and draw `ThreadPart(h, { key, props: { kind, thread, message? } })` per part: a
+`kind` of `"thread"`, `"message"` or `"reply"`, with the keys its `Threads` event gives.
+Echo each event's `token` in `ready` once drawn; advance `release` to show held news. A
+widget drawing either outlet needs an `id`.
 
 ## Themes, styling, and Leaf's chrome
 

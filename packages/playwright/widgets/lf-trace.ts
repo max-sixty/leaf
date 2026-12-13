@@ -110,14 +110,13 @@ import {
   datumMarks,
   declare,
   defineWidget,
-  Contribute,
-  HoldPresentation,
+  Busy,
   InputReading,
   Kept,
   asReadingRegion,
   widgetProps,
+  withKeys,
   type DataOrigin,
-  type DrawnKeys,
   type DrawnRow,
   type SourceNode,
   WidgetReveal,
@@ -1606,7 +1605,7 @@ const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
 // One capture's Viewer, on the surface the view draws for it. It prepares once the
-// canvas has room, with `HoldPresentation` holding readiness until the source decodes,
+// canvas has room, with a `Busy` holding readiness until the source decodes,
 // Viewer views it, and its pixels decode before the Mount fits or applies the scope's
 // image view and tells `update` they stand, or that they could not. From then it follows
 // the view the args name, tells `update` what the reader's drags and pinches made of
@@ -2146,23 +2145,10 @@ const LandOnRow = Command.make(
 
 // The view ----------------------------------------------------------------------------
 
-// The keys a press inside the timeline takes, which elsewhere in the recording the
-// page's scroll or the box under the user keeps.
-const inTimeline = () => !!document.activeElement?.closest(".lf-trace-timeline");
-const timelineKeys = (keys: string[]) => () => (inTimeline() ? keys : []);
-const ZOOM_IN_KEYS = timelineKeys(["="]);
-const ZOOM_OUT_KEYS = timelineKeys(["-"]);
-const FIT_KEYS = timelineKeys(["0"]);
-const PREVIOUS_EVENT_KEYS = timelineKeys(["Shift+ArrowLeft"]);
-const NEXT_EVENT_KEYS = timelineKeys(["Shift+ArrowRight"]);
-const PLAY_KEYS = timelineKeys([" "]);
-const FIRST_KEYS = timelineKeys(["Home"]);
-const LAST_KEYS = timelineKeys(["End"]);
-
-// A symbol press. One the view hears itself, whose key presses it too (`rows` in
-// `draw`), sends `pressed` and is live only while it has a message to send: unavailable,
-// it wears `aria-disabled`, which its key's availability reads (bindings.js,
-// `commandAvailable`). A quoted trace's presses are `disabled` and take no part.
+// A symbol press. One the view hears itself sends `pressed` and is live only while it
+// has a message to send: unavailable, it wears `aria-disabled`. Its key sends the same
+// message under the same condition (`steps` and `onTimeline` in `draw`). A quoted
+// trace's presses are `disabled` and take no part.
 const symbol = (
   h: Html.H<Msg>,
   className: string,
@@ -2368,12 +2354,12 @@ function TreeRows(
 // The Moments list: a row for each authored moment, those of another scope hidden and
 // those the recording lacks unavailable, with `current`, the places of the moments the
 // playhead stands on, comma-joined, as the current rows. Each row's press is a command
-// that travels (`trace.moment-N`), since it brings the moment's evidence into view,
-// declared on the row itself under one selector for every row: a selector per moment
-// fills the browser's cache of parsed selectors, which holds a few hundred, so every
-// selector the page reads afterwards is parsed again. The list is drawn again only
-// when the moments, the scope or the current ones change, so a playhead moving between
-// captures draws none of it.
+// that travels (`trace.moment-N`), since it brings the moment's evidence into view: the
+// list is its own key scope, a row for each moment the recording holds, and each row's
+// button is that command's control, so a click on it says it travels as a pick from `?`
+// does. A quoted recording takes no input, so its list offers none. The list is drawn
+// again only when the moments, the scope or the current ones change, so a playhead
+// moving between captures draws none of it.
 function MomentList(
   h: Html.H<Msg>,
   all: readonly Moment[],
@@ -2384,77 +2370,72 @@ function MomentList(
 ) {
   const shown = new Set<Moment>(scopeMoments(all, scope));
   const standing = new Set(current ? current.split(",").map(Number) : []);
-  const list = h.div
-    .class("lf-trace-bookmark-list lf-rows")
-    .attr("hidden", all.length ? undefined : "")
-    .children(
-      all.map((one) => {
-        const at =
-          one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
-        // The spaces between the row's parts keep its words apart in the text its
-        // `aria-label` must contain, as Label in Name asks.
-        const drawn = h.button
-          .attrs(pressAttributes("row", "lf-trace-bookmark"))
-          .attrs({
-            hidden: shown.has(one) || !one.scope ? undefined : "",
-            disabled: quoted ? "" : undefined,
-            "aria-disabled": one.scope || quoted ? undefined : "true",
-            "aria-label": [`Moment ${one.number}`, one.label, at]
-              .filter(Boolean)
-              .join(" · "),
-            "aria-current": standing.has(one.index) ? "true" : undefined,
-          })
-          .children(
-            h.span
-              .class("lf-row-lead")
-              .children(
-                h.span.class("lf-trace-moment-number").children(String(one.number)),
-              ),
-            " ",
-            h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
-            " ",
-            h.span.class("lf-trace-moment-time lf-row-end").children(at),
-          );
-        const row = one.scope
-          ? drawn.on("click", Message.PressedMoment({ index: one.index }))
-          : drawn;
-        return tooltip(
-          h,
-          quoted ? row : row.onMount(Contribute<Msg>({ keys: momentKeys(one) })),
-          { key: `moment:${one.index}`, side: "inline-end" },
-        );
-      }),
-      h.p
-        .class("lf-rows-empty")
-        .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
-        .children("No saved moments in this stream."),
-    );
-  return list;
-}
-
-// A moment row's keys, one scope for as long as the moment is the same, so a draw of
-// the list that moves the playhead's moments hands each row's `Contribute` the scope it holds.
-const momentScopes = new WeakMap<Moment, DrawnKeys<Msg>>();
-function momentKeys(one: Moment) {
-  let scope = momentScopes.get(one);
-  if (!scope)
-    momentScopes.set(
-      one,
-      (scope = {
-        title: null,
-        rows: [
-          {
-            id: `trace.moment-${one.index + 1}`,
-            title: one.label
-              ? `${one.label} (moment ${one.number})`
-              : `moment ${one.number}`,
-            travels: true,
-            control: ".lf-trace-bookmark",
-          },
-        ],
-      }),
-    );
-  return scope;
+  const command = (one: Moment) => `trace.moment-${one.index + 1}`;
+  const rows: DrawnRow<Msg>[] = quoted
+    ? []
+    : all.flatMap((one) =>
+        one.scope
+          ? [
+              {
+                id: command(one),
+                title: one.label
+                  ? `${one.label} (moment ${one.number})`
+                  : `moment ${one.number}`,
+                travels: true,
+                when: shown.has(one),
+                message: Message.PressedMoment({ index: one.index }),
+              },
+            ]
+          : [],
+      );
+  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+    keys
+      .scope(h.div)
+      .class("lf-trace-bookmark-list lf-rows")
+      .attr("hidden", all.length ? undefined : "")
+      .children(
+        all.map((one) => {
+          const at =
+            one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+          // The spaces between the row's parts keep its words apart in the text its
+          // `aria-label` must contain, as Label in Name asks.
+          const drawn = h.button
+            .attrs(pressAttributes("row", "lf-trace-bookmark"))
+            .attrs({
+              hidden: shown.has(one) || !one.scope ? undefined : "",
+              disabled: quoted ? "" : undefined,
+              "aria-disabled": one.scope || quoted ? undefined : "true",
+              "aria-label": [`Moment ${one.number}`, one.label, at]
+                .filter(Boolean)
+                .join(" · "),
+              "aria-current": standing.has(one.index) ? "true" : undefined,
+            })
+            .children(
+              h.span
+                .class("lf-row-lead")
+                .children(
+                  h.span.class("lf-trace-moment-number").children(String(one.number)),
+                ),
+              " ",
+              h.span
+                .class("lf-trace-moment-label lf-row-main")
+                .children(one.label ?? ""),
+              " ",
+              h.span.class("lf-trace-moment-time lf-row-end").children(at),
+            );
+          const row = one.scope
+            ? keys
+                .control(drawn, command(one))
+                .on("click", Message.PressedMoment({ index: one.index }))
+            : drawn;
+          return tooltip(h, row, { key: `moment:${one.index}`, side: "inline-end" });
+        }),
+        h.p
+          .class("lf-rows-empty")
+          .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
+          .children("No saved moments in this stream."),
+      ),
+  );
 }
 
 function draw(
@@ -2615,28 +2596,53 @@ function draw(
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
         ...(standing && frameMarks ? frameMarks.attrs : {}),
       });
-    const keyed =
-      standing && !quoted
-        ? canvas.onMount(
-            Contribute<Msg>({
-              keys: {
-                title: "In a captured image",
-                rows: [
+    // The arrows pan the image the user is on.
+    const keyed = withKeys(
+      h,
+      {
+        title: "In a captured image",
+        rows:
+          standing && !quoted
+            ? (
+                [
                   ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
                   ["trace.image.right", "ArrowRight", "pan image right", PAN, 0],
                   ["trace.image.up", "ArrowUp", "pan image up", 0, -PAN],
                   ["trace.image.down", "ArrowDown", "pan image down", 0, PAN],
-                ].map(([rowId, key, title, x, y]): DrawnRow<Msg> => ({
-                  id: String(rowId),
-                  keys: [String(key)],
-                  title: String(title),
-                  control: ".lf-trace-canvas",
-                  message: Message.PannedImage({ x: Number(x), y: Number(y) }),
-                })),
-              },
-            }),
-          )
-        : canvas;
+                ] as const
+              ).map(([id, key, title, x, y]) => ({
+                id,
+                keys: [key],
+                title,
+                message: Message.PannedImage({ x, y }),
+              }))
+            : [],
+      },
+      (keys) =>
+        keys.scope(canvas).children(
+          h.img.ref(SourceImgRef.at(image.id)).attrs({
+            src: scopedMediaUrl(image.url),
+            alt: label,
+            width: String(image.width),
+            height: String(image.height),
+            hidden: standing ? "" : undefined,
+          }),
+          h.span
+            .class("lf-trace-image-status")
+            .children(
+              failed ? "Captured image could not load." : "Loading captured image…",
+            ),
+          standing && picture.frame
+            ? h.img.class("lf-trace-playback-image").attrs({
+                src: scopedMediaUrl(picture.frame.url),
+                alt: "",
+                "aria-hidden": "true",
+                width: String(picture.frame.width),
+                height: String(picture.frame.height),
+              })
+            : null,
+        ),
+    );
     return h.figure
       .key(image.id)
       .class(
@@ -2662,31 +2668,7 @@ function draw(
           playing: model.playing,
         }),
       )
-      .children(
-        keyed.children(
-          h.img.ref(SourceImgRef.at(image.id)).attrs({
-            src: scopedMediaUrl(image.url),
-            alt: label,
-            width: String(image.width),
-            height: String(image.height),
-            hidden: standing ? "" : undefined,
-          }),
-          h.span
-            .class("lf-trace-image-status")
-            .children(
-              failed ? "Captured image could not load." : "Loading captured image…",
-            ),
-          standing && picture.frame
-            ? h.img.class("lf-trace-playback-image").attrs({
-                src: scopedMediaUrl(picture.frame.url),
-                alt: "",
-                "aria-hidden": "true",
-                width: String(picture.frame.width),
-                height: String(picture.frame.height),
-              })
-            : null,
-        ),
-      );
+      .children(keyed);
   };
 
   const choices = index?.choices ?? [];
@@ -2758,74 +2740,84 @@ function draw(
       })
     : h.div.class("lf-trace-timeline");
 
-  const rows: DrawnRow<Msg>[] = [
-    // Back along the time scale is the arrow toward its start. The scale runs left to
-    // right in every text direction (defaults.css), so its arrows are fixed rather
-    // than read from the computed direction.
+  const zoomInto = marks_ !== null && view.zoom < maxZoom(marks_.duration, model.width);
+  // Each runs what its button's click sends, while the button can. Back along the time
+  // scale is the arrow toward its start. The scale runs left to right in every text
+  // direction (defaults.css), so its arrows are fixed rather than read from the computed
+  // direction.
+  const steps: DrawnRow<Msg>[] = [
     {
       id: "trace.previous",
       keys: ["ArrowLeft"],
       title: "previous timeline point",
-      control: ".lf-trace-previous",
+      when: position > 0 || view.cursorTime !== null,
+      message: Message.Stepped({ delta: -1 }),
     },
     {
       id: "trace.next",
       keys: ["ArrowRight"],
       title: "next timeline point",
-      control: ".lf-trace-next",
+      when: position < items.length - 1,
+      message: Message.Stepped({ delta: 1 }),
     },
+  ];
+  // The keys a press on the timeline takes, which elsewhere in the recording the page's
+  // scroll or the box under the user keeps.
+  const onTimeline: DrawnRow<Msg>[] = [
     {
       id: "trace.zoom-in",
-      keys: ZOOM_IN_KEYS,
+      keys: ["="],
       title: "zoom the timeline in",
-      control: ".lf-trace-zoom-in",
+      when: zoomInto,
+      message: Message.PressedZoom({ kind: "in" }),
     },
     {
       id: "trace.zoom-out",
-      keys: ZOOM_OUT_KEYS,
+      keys: ["-"],
       title: "zoom the timeline out",
-      control: ".lf-trace-zoom-out",
+      when: view.zoom > 1,
+      message: Message.PressedZoom({ kind: "out" }),
     },
     {
       id: "trace.zoom-fit",
-      keys: FIT_KEYS,
+      keys: ["0"],
       title: "show the whole recording",
-      control: ".lf-trace-zoom-fit",
+      when: view.zoom > 1,
+      message: Message.PressedZoom({ kind: "fit" }),
     },
     {
       id: "trace.previous-event",
-      keys: PREVIOUS_EVENT_KEYS,
+      keys: ["Shift+ArrowLeft"],
       title: "previous input or moment",
       when: eventStop(ctx, model, -1) !== null,
       message: Message.SteppedEvent({ delta: -1 }),
     },
     {
       id: "trace.next-event",
-      keys: NEXT_EVENT_KEYS,
+      keys: ["Shift+ArrowRight"],
       title: "next input or moment",
       when: eventStop(ctx, model, 1) !== null,
       message: Message.SteppedEvent({ delta: 1 }),
     },
-    // The Play button hears its own press, which carries what it saw as the pointer
-    // went down across a clock change; its key presses it.
     {
       id: "trace.play",
-      keys: PLAY_KEYS,
+      keys: [" "],
       title: model.playing ? "pause recording" : "play recording",
-      control: ".lf-trace-play",
       when: items.length > 1,
+      message: Message.ClickedPlay({ pointerId: -1, pointer: false }),
     },
     {
       id: "trace.first",
       travels: true,
-      keys: FIRST_KEYS,
+      keys: ["Home"],
       title: "first capture",
-      control: ".lf-trace-first",
+      when: items.length > 0,
+      message: Message.PressedFirst(),
     },
     {
       id: "trace.last",
       travels: true,
-      keys: LAST_KEYS,
+      keys: ["End"],
       title: "last capture",
       message: Message.PressedLast(),
     },
@@ -2956,9 +2948,7 @@ function draw(
                           "Zoom in",
                           "zoom-in",
                           quoted,
-                          marks_ && view.zoom < maxZoom(marks_.duration, model.width)
-                            ? Message.PressedZoom({ kind: "in" })
-                            : null,
+                          zoomInto ? Message.PressedZoom({ kind: "in" }) : null,
                         ),
                         symbol(
                           h,
@@ -2992,24 +2982,32 @@ function draw(
               .class("lf-trace-waiting")
               .attr("hidden", trace ? "" : undefined)
               .children("Waiting for a Playwright recording."),
-            (marks_
-              ? timeline.onMount(
-                  FollowTimeline({
-                    duration: marks_.duration,
-                    zoom: view.zoom,
-                    start: view.start,
-                    quoted,
+            withKeys(
+              h,
+              { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
+              (keys) =>
+                keys
+                  .scope(
+                    marks_
+                      ? timeline.onMount(
+                          FollowTimeline({
+                            duration: marks_.duration,
+                            zoom: view.zoom,
+                            start: view.start,
+                            quoted,
+                          }),
+                        )
+                      : timeline,
+                  )
+                  .attrs({
+                    tabindex: quoted ? "-1" : "0",
+                    role: "group",
+                    "aria-label": "Recording timeline",
+                    "aria-description":
+                      "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
+                    hidden: !trace || !items.length ? "" : undefined,
                   }),
-                )
-              : timeline
-            ).attrs({
-              tabindex: quoted ? "-1" : "0",
-              role: "group",
-              "aria-label": "Recording timeline",
-              "aria-description":
-                "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
-              hidden: !trace || !items.length ? "" : undefined,
-            }),
+            ),
             model.pointed
               ? placedTip(h, {
                   ...model.pointed,
@@ -3289,18 +3287,18 @@ function draw(
       ),
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
-  const hold = picture.pending && model.viewportWidth !== 0 && HoldPresentation(h, {});
+  const hold = picture.pending && model.viewportWidth !== 0 && Busy(h, {});
   const frameLabel = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   const frame = h.div
     .class("lf-trace-frame")
     .attr("data-lf-gen", "1")
     .attrs(frameLabel ? { role: "region", "aria-label": frameLabel } : {})
     .children(hold, body);
-  return quoted
-    ? frame
-    : frame.onMount(
-        Contribute<Msg>({ keys: { title: "In a Playwright recording", rows } }),
-      );
+  return withKeys(
+    h,
+    { title: "In a Playwright recording", rows: quoted ? [] : steps, at: "host" },
+    () => frame,
+  );
 }
 
 // The component ---------------------------------------------------------------------

@@ -68,11 +68,15 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { createHeightTransition } from "../../dom/motion.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 
-import type { WireInput, InputField, InputOptions } from "../composition-input.js";
+import type {
+  Cell,
+  WireInput,
+  InputField,
+  InputOptions,
+} from "../composition-input.js";
 import type { createThreadActions } from "./actions.js";
 import type { threadRewrites } from "./message-edit.js";
 import type { ThreadRecord } from "./thread-card.js";
-import type { Cell } from "../../base/command-declaration.js";
 import type { landInThread, landSent } from "./landing.js";
 
 export type ReplyCommands = {
@@ -199,8 +203,7 @@ export const releaseReplyIn = (node: Element) => {
   const surface = surfaceOf(node.querySelector(SAY_ROW));
   if (surface) release(surface);
 };
-export const replyDraftContext = (node: Element | null) =>
-  surfaceOf(node)?.context ?? null;
+const replyDraftContext = (node: Element | null) => surfaceOf(node)?.context ?? null;
 export const replyThreadKey = (node: Element | null) => surfaceOf(node)?.key ?? null;
 
 // Capture active reply owners before preparation can detach their surfaces. A complete
@@ -537,15 +540,17 @@ export function createReplyView(
     },
     // ↑ from an empty box reaches back to the user's own last words in the thread, to
     // rewrite them where they stand (`message-edit.js`).
-    rows: [
-      {
-        id: "message.edit.last",
-        keys: ["ArrowUp"],
-        title: "edit last message",
-        when: (get) => sync.empty(get) && Boolean(editLast?.available(get)),
-        run: () => editLast?.open(),
-      },
-    ],
+    keys: {
+      rows: (get, box) => [
+        {
+          command: "message.edit.last",
+          title: "edit last message",
+          keys: ["ArrowUp"],
+          does: box.empty(get) && editLast?.available(get) ? "runs" : "unavailable",
+        },
+      ],
+      press: () => editLast?.open(),
+    },
   });
 
   const made: ReplySurface = {

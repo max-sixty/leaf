@@ -129,9 +129,9 @@
    was on its way from this page then. So a newer gesture, in this tab or another, takes
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between versions, is ordered the same way, and no clock decides. Inside a freshly
-   reopened, untouched editor for that same draft, text entry yields ⌘Z to undo
-   (`restoresDiscardIn`, records/thread/landing.js), so clicking back into a box whose
-   words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
+   reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
+   (`reopenedBoxes`), so clicking back into a box whose words just vanished and pressing
+   ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
@@ -148,12 +148,22 @@ import {
   whenDocumentPresented,
 } from "../state/semantic-state.js";
 import { runtime, runtimeAtoms } from "../state/context.js";
-import { pageCommand } from "../dom/keyboard/register.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
+import {
+  sameAddress,
+
+
+
+} from "../dom/keyboard/key-reading.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { askKey, declareKeys } from "../dom/keyboard/outside-keys.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
-import { addressableLabel } from "../readings/addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
+import { addressableLabel, kindWord } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
@@ -183,13 +193,9 @@ import {
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
-import { editorForField } from "./draft-editors.js";
+import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
-import {
-  checkRestoresDiscardWith,
-  giveBackWords,
-  keepDiscardsWith,
-} from "./draft-delivery.js";
+import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -268,7 +274,7 @@ function widgetNamed(id                           ) {
   const element = elementById(id);
   if (!element) return "a widget";
   const label = addressableLabel(element);
-  return label ? quoted(label) : `the ${addressableWord(element)}`;
+  return label ? quoted(label) : `the ${kindWord(element)}`;
 }
 
 // What an action did, from the server's reading of it in its own document. The verbs
@@ -800,12 +806,17 @@ export function createUndo({
     getService(Notifications).notice("Edit discarded", { press: offerUndo(attempt) });
   }
   keepDiscardsWith(keepDiscard);
-  checkRestoresDiscardWith((get, node) => {
+  // The boxes reopened on the edit the newest discard threw away, untouched since (the
+  // header): each by the scope its own element names, with the discard ⌘Z there takes
+  // back.
+  const reopenedBoxes = (get          )                             => {
     const held = newestDiscard(get);
-    if (!held || !node) return false;
-    const editor = editorForField(node);
-    return editor?.ctx === held.ctx && !readActiveDraft(get, held.ctx);
-  });
+    if (!held || readActiveDraft(get, held.ctx)) return [];
+    return readEditorsForContext(get, held.ctx).flatMap(({ input }) => {
+      const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
+      return scope ? [{ scope, of: held.attempt }] : [];
+    });
+  };
 
   // The last thing the user did to this page, put back, on the platform's undo chord
   // rather than a letter, the user's decision: an undo can change what is out of view,
@@ -819,39 +830,76 @@ export function createUndo({
   // page's history arrives isn't held for it (bootstrap.js) and does nothing. The word is
   // "undo" and never the verb it is about to state — `move` is one widget's word, and a
   // line that said it would be naming a member where the mechanism is what holds.
-  pageCommand({
-    id: "history.undo",
-    ready: savedReadingSettled,
-    keys: UNDO_KEYS,
-    // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
-    // reading being applied leaves the words standing while it holds the press back.
-    // The menu's row cuts long words, so it says the age at its end rather than after
-    // them.
-    description: (get) => {
+  // Dead while the page holds a gesture no log read accounts for, other than an action
+  // it can take by its attempt now, this one's own send included. The line drops the
+  // chip for as long as that is true rather than promising a press that would undo the
+  // wrong thing or only say to wait.
+  const available = (get          ) => {
+    const held = local(get);
+    return held
+      ? held.kind === "discard" || withdrawable(get, held)
+      : !unaccountedGesture(get) && Boolean(undoable(get));
+  };
+  const UNDO = { scope: "page", command: "history.undo" }         ;
+  // The command stands on the page, and on each reopened box itself, which the keyboard
+  // reads before the keys a box keeps for its typing (dom/keyboard/key-reading.ts), so
+  // ⌘Z in one takes the discard back.
+  declareKeys(
+    Atom.make((get)                      => {
+      // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
+      // reading being applied leaves the words standing while it holds the press back.
       const event = next(get);
-      return event ? `Undo: ${takes(get, event)}` : "Undo the latest update";
+      const row         = {
+        command: UNDO.command,
+        title: "undo",
+        description: event ? `Undo: ${takes(get, event)}` : "Undo the latest update",
+        keys: UNDO_KEYS,
+        does: !savedReadingSettled(get)
+          ? "pending"
+          : available(get)
+            ? "runs"
+            : "unavailable",
+      };
+      return [
+        { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
+        ...reopenedBoxes(get).map((box) => ({
+          ...box,
+          stands: "around"         ,
+          title: null,
+          rows: [row],
+        })),
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      sayRan(row, binding);
+      undoLast();
     },
-    title: "undo",
-    touch: (get) => {
+  );
+  // Its row among the page's controls says how long ago the gesture it takes was made,
+  // read where the menu paints, so it follows the clock; the menu's row cuts long words,
+  // so the age stands at its end rather than after them.
+  registerPageControl({
+    key: `command:${UNDO.command}`,
+    rank: PAGE_CONTROL_RANK.commands,
+    command: UNDO.command,
+    label: (get) => {
       const event = next(get);
       return event ? `Undo: ${said(event)}` : "Undo";
     },
-    touchValue: (get) => {
+    value: (get) => {
       const event = next(get);
       return event ? ago(get, event.ts) : "";
     },
-    menu: "page",
-    // Dead while the page holds a gesture no log read accounts for, other than an
-    // action it can take by its attempt now, this one's own send included. The line
-    // drops the chip for as long as that is true rather than promising a press that
-    // would undo the wrong thing or only say to wait.
-    when: (get) => {
-      const held = local(get);
-      return held
-        ? held.kind === "discard" || withdrawable(get, held)
-        : !unaccountedGesture(get) && Boolean(undoable(get));
-    },
-    run: (...args                             ) => undoLast(...args),
+    // The key that runs it now, as every page command's row shows its own.
+    shortcut: (get) =>
+      (keyReading(get)?.reading.bindings ?? [])
+        .filter(({ to }) => sameAddress(to, UNDO))
+        .slice(0, 1)
+        .map(({ binding }) => spell(binding)),
+    group: "page",
+    offered: () => true,
+    disabled: (get) => !savedReadingSettled(get) || !available(get),
+    press: () => askKey(UNDO),
   });
 
   return {

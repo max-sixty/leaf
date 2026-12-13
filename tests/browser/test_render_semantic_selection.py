@@ -831,9 +831,14 @@ def test_n_repeats_the_last_page_search_in_either_direction(browser, serve):
         "needle"
     )
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-live")).to_contain_text(
-        "Selected. n or Shift+n next / previous match, c comment on the selection"
-    )
+    said = page.locator(".lf-live")
+    expect(said).to_contain_text("Selected. ")
+    for keys in (
+        "n next match",
+        "Shift+n previous match",
+        "c comment on the selection",
+    ):
+        expect(said).to_contain_text(keys)
 
     selected_in = """() => {
       const selection = getSelection();
@@ -1084,7 +1089,7 @@ def test_a_scroll_with_no_scrollend_still_refreshes_the_target_map(browser, serv
 
     page.keyboard.press("q")
     expect(page.locator(".lf-live")).to_have_text(
-        "No q shortcut. The current hints are unchanged."
+        "No q shortcut here. The current hints are unchanged."
     )
     expect(hints).to_have_count(3)
     expect(page.locator(".lf-fab-input")).to_be_hidden()

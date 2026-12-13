@@ -10,6 +10,7 @@ import {
   releaseOutlet,
   seatThreads,
 } from "/runtime/records/thread/surfaces.js";
+import { reveal } from "/runtime/dom/widget-elements.js";
 import {
   composerOutlet,
   widgetOutletsAtom,
@@ -405,6 +406,33 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
     await turns();
     await whenApplicationPresented();
     assert.equal(folded(), true);
+  } finally {
+    end();
+  }
+});
+
+// A route to a resolved thread a widget seats opens the seat's Resolved disclosure to
+// show it: the node the seat draws for the thread stands in the closed disclosure, the
+// route's reveal opens it (dom/widget-elements.js, `reveal`), and the seat's next draw
+// leaves it open.
+test("a seat's Resolved disclosure opens for a resolved thread", async () => {
+  const owner = document.createElement("section");
+  owner.id = "resolved-route-owner";
+  const resolved = threadAbout("t1", owner.id, { resolved: true });
+  const collection = createStateAtom({ phase: "ready", threads: [resolved] });
+  const { region, end } = seatingRegion("probe-seat-resolved", owner, collection);
+  try {
+    await region.present();
+    await whenApplicationPresented();
+    const fold = owner.querySelector(".lf-resolved-threads");
+    assert.ok(fold, "the seat gathers the resolved thread under its disclosure");
+    assert.equal(fold.open, false);
+    const target = fold.querySelector(`[data-lf-thread="${resolved.id}"]`);
+    assert.ok(target, "the thread's node stands in it");
+    reveal(target, () => true);
+    await region.present();
+    await whenApplicationPresented();
+    assert.equal(owner.querySelector(".lf-resolved-threads")?.open, true);
   } finally {
     end();
   }

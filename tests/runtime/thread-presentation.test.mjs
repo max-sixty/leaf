@@ -14,7 +14,8 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { createThreadPresentation } from "/runtime/records/thread/presentation.js";
-import { offerOutlets } from "/runtime/records/thread/outlets.js";
+import { widgetOutletsAtom } from "/runtime/records/thread/outlets.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { threadNamed, threadStateAtom } from "/runtime/records/thread/state.js";
@@ -158,11 +159,13 @@ function seatOn(id) {
   outlet.toggleAttribute("data-lf-thread-surface", true);
   owner.append(outlet);
   document.body.append(owner);
-  offerOutlets(id, "seat", [{ outlet: outlet.id, datum: null, hold: null }]);
+  const offers = (offers) =>
+    documentRuntime.registry.set(widgetOutletsAtom(id), { seat: "seat", offers });
+  offers([{ outlet: outlet.id, datum: null, hold: null }]);
   return {
     owner,
     end() {
-      offerOutlets(id, "seat", []);
+      offers([]);
       owner.remove();
     },
   };

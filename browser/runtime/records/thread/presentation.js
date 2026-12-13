@@ -76,7 +76,8 @@ const sameSet =    (a                , b                ) =>
   a.size === b.size && [...a].every((item) => b.has(item));
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
- *  (`parts`, outlets.js), read through `get`, what it asks of each (`PrimaryParts`), how
+ *  (`parts`, outlets.js), read through `get`, what it asks of a whole thread
+ *  (`PrimaryParts`), how
  *  it opens a thread (`reveal`), and whether it makes room for the agent's answer itself
  *  (`answersAtOnce`). */
 
@@ -160,7 +161,7 @@ export function createThreadPresentation({
   // an outlet.
   const offeredAtom = Atom.make((get) => {
     const offered = (section                           ) =>
-      section != null && outletsOf(get, section).length > 0;
+      section != null && outletsOf(get, section).size > 0;
     const ids = new Set(
       get(threadCollectionAtom)
         .threads.filter((thread) => offered(thread.anchor?.section))
@@ -242,7 +243,7 @@ export function createThreadPresentation({
       if (thread.anchor?.section) sections.add(thread.anchor.section);
     const composing = get(composingAtom)?.anchor.section;
     if (composing) sections.add(composing);
-    return [...sections].flatMap((section) => outletsOf(get, section));
+    return [...sections].flatMap((section) => [...outletsOf(get, section).values()]);
   }
   const presenter = documentStage({
     region: "thread",
@@ -394,13 +395,13 @@ export function createThreadPresentation({
   // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner         ,
-    { parts, options, held, reveal, answersAtOnce = false }                  ,
+    { parts, wholeThread, held, reveal, answersAtOnce = false }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(
       owner,
-      { ...(options && { options }), ...(held && { held }) },
+      { ...(wholeThread && { wholeThread }), ...(held && { held }) },
       surfaceView,
       () => present(),
       { answersAtOnce, ...(onFailure ? { onFailure } : {}) },

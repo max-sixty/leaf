@@ -87,13 +87,9 @@ import { turns } from "../../state/thread/model.js";
 /** What a whole thread drawn in a reader's outlet asks of it: the outlets of thread-card.js
  *  (`ThreadOutlets`), and a call once it is drawn (`drawn`). */
 
-/** What the presentation that draws the reader's outlets gives it: what a whole thread or
- *  a reply part it draws in `outlet` asks of the thread (`options`), and the threads the
- *  reader holds, each pass, for a view that draws parts of them (`held`). */
-
-
-
-
+/** What the presentation that draws the reader's outlets gives it: what a whole thread
+ *  it draws in `outlet` asks of the thread (`wholeThread`), and the threads the reader
+ *  holds, each pass, for a view that draws parts of them (`held`). */
 
 
 
@@ -152,7 +148,7 @@ const threadWidgets = (descriptors                                 ) =>
     .map((descriptor) => descriptor.id);
 export function createPrimaryReader(
   owner         ,
-  { options: optionsFor = () => ({}), held: heldBy }              ,
+  { wholeThread: wholeOptions = () => ({}), held: heldBy }              ,
   commands                ,
   update                        ,
   {
@@ -162,7 +158,8 @@ export function createPrimaryReader(
 ) {
   let active = true;
   // Whether the presentation's own part of the current pass failed: what it was told
-  // the reader holds (`held`), what it asks of its parts (`options`), or their paint.
+  // the reader holds (`held`), what it asks of a whole thread (`wholeThread`), or their
+  // paint.
   // The pass that fails cancels the reader, which
   // then says so (`onFailure`), and reads as `failed` until a later pass paints.
   let failing = false;
@@ -399,37 +396,21 @@ export function createPrimaryReader(
         )
       )
         continue;
-      const options = presenting(() => optionsFor(offer, outlet, thread));
+      const key = offer.thread;
       nominations.push(
         offer.part === "message"
-          ? {
-              kind: "message",
-              key: offer.thread,
-              message: message          ,
-              outlet,
-              options: {},
-              identity,
-              thread,
-            }
+          ? { kind: "message", key, message: message          , outlet, options: {}, identity, thread }
           : offer.part === "thread"
             ? {
                 kind: "thread",
-                key: offer.thread,
+                key,
                 message: null,
                 outlet,
-                options: options                 ,
+                options: presenting(() => wholeOptions(outlet, thread)),
                 identity,
                 thread,
               }
-            : {
-                kind: "reply",
-                key: offer.thread,
-                message: null,
-                outlet,
-                options: options                ,
-                identity,
-                thread,
-              },
+            : { kind: "reply", key, message: null, outlet, options: {}, identity, thread },
       );
     }
     if (!active || current !== generation || abort.signal.aborted) return null;

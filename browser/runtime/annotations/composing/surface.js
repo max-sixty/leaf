@@ -165,8 +165,6 @@ import {
 } from "../../base/pointer.js";
 import { anchorLabel, draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
-import { outletNode } from "../../records/thread/surfaces.js";
-import { composerOutlet } from "../../records/thread/outlets.js";
 import { reactionEmoji } from "../../state/registry.js";
 import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -337,7 +335,8 @@ export function createResponseSurface({
   // stylesheets read. Floating, the selected presentation decides whether it shows
   // (`data-lf-placement`, `data-lf-withheld`); core writes no visibility of its own.
   // The label of the hold the outlet the bar stands in offers (records/thread/outlets.js,
-  // `composerOutlet`), synced into the field's second send (`syncInput`). A comment holds
+  // `SeatOffer`), which its seating gives (`seatFab`), synced into the field's second
+  // send (`syncInput`). A comment holds
   // the widget it is about and nothing in it, so the hold is offered only on the widget's
   // own target.
   const fabHold = createStateAtom               (null);
@@ -345,16 +344,12 @@ export function createResponseSurface({
     seatOf({ anchor: get(fabAnchor.atom), about: composerAbout(get) })
       ? get(fabHold.atom)
       : null;
-  // The outlet offered for the comment box's target, which the bar stands in when seated.
-  const offeredAtom = Atom.make((get) => {
-    const anchor = get(fabAnchor.atom);
-    return anchor ? composerOutlet(get, { anchor, about: composerAbout(get) }) : null;
-  });
+  // The hold the outlet the bar is seated in offers, as its seating gives it.
+  let seatedHold                = null;
   const presentFab = () => {
     const outlet = fabInlineOutlet.peek();
     keeps(fabBar, "data-lf-presentation", outlet ? "inline" : null);
-    const offer = outlet && outlet !== responseHome ? readAtom(offeredAtom) : null;
-    const nextHold = offer && outletNode(offer) === outlet ? offer.hold : null;
+    const nextHold = outlet && outlet !== responseHome ? seatedHold : null;
     if (fabHold.peek() !== nextHold) {
       fabHold.set(nextHold);
       syncInput(fabInput);
@@ -388,7 +383,7 @@ export function createResponseSurface({
   // outlet can cross the outlet holding it. The editor would go home, and the emptied
   // outlet would take it back, at every commit. Only admission, below, refuses the
   // outlet the editor stands in, once that outlet no longer draws it.
-  function seatFab(outlet         ) {
+  function seatFab(outlet         , hold               ) {
     if (
       !(outlet instanceof Element) ||
       !fabAnchor.peek() ||
@@ -410,12 +405,15 @@ export function createResponseSurface({
     const previousOutlet = fabInlineOutlet.peek();
     const restoreFocus = holdFocus(fabBar);
     if (fabBar.parentNode !== outlet) move(outlet, fabBar, null);
+    const previousHold = seatedHold;
+    seatedHold = hold;
     fabInlineOutlet.set(outlet);
     presentFab();
     if (!fabDrawn()) {
       if (previousParent && fabBar.parentNode !== previousParent)
         move(previousParent, fabBar, null);
       else if (!previousParent) fabBar.remove();
+      seatedHold = previousHold;
       fabInlineOutlet.set(previousOutlet);
       presentFab();
       restoreFocus?.();

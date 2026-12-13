@@ -44,7 +44,7 @@ atom-read	browser/runtime/annotations/composing/input.ts	wireInput	30
 atom-read	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
 atom-read	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	1
 atom-read	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	9
-atom-read	browser/runtime/annotations/composing/surface.ts	createResponseSurface	33
+atom-read	browser/runtime/annotations/composing/surface.ts	createResponseSurface	32
 atom-read	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	16
 atom-read	browser/runtime/annotations/design.ts	createDesignMode	1
 atom-read	browser/runtime/annotations/place-preview.ts	linkedPlace	1
@@ -255,7 +255,6 @@ atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
-atom-write	browser/runtime/records/thread/outlets.ts	offerOutlets	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
 atom-write	browser/runtime/records/views.ts	setActiveView	1

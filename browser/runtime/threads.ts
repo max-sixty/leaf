@@ -50,7 +50,8 @@ import {
   type RegionThreadsReading,
 } from "./host/app-services.js";
 import { getService } from "./base/document-context.js";
-import { partsOf, ThreadOutlets } from "./records/thread/outlets.js";
+import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
+import { contents } from "./lib/effect-helpers.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
 import type { PrimaryCollection } from "./records/thread/primary-reader.js";
 import type { ThreadPresentationHandle } from "./records/thread/presentation.js";
@@ -144,22 +145,20 @@ export const ThreadPart = Html.component({
   }),
   model: Schema.Null,
   message: Schema.Never,
-  reads: {
-    outlets: {
-      provider: ThreadOutlets,
-      optional: true,
-      report: (_model, { kind, thread, message }, id) => ({
-        outlet: id("outlet"),
-        part: kind,
-        thread,
-        message: message ?? null,
-      }),
-    },
-  },
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.attr("id", h.id("outlet")).attr("class", h.props.class),
+  view: (h) => {
+    const { kind, thread, message } = h.props;
+    const outlet = h.id("outlet");
+    return contents(h, [
+      h.div.key("outlet").attr("id", outlet).attr("class", h.props.class),
+      OutletReport(h, {
+        key: "report",
+        props: { outlet, part: kind, thread, message: message ?? null },
+      }),
+    ]);
+  },
 });
 
 export type PrimaryEvent =

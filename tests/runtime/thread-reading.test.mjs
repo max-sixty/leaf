@@ -1456,7 +1456,7 @@ test("a thread commits when drawn, and a preparation superseded or cancelled bef
   const reader = createPrimaryReader(
     owner,
     {
-      options: () => {
+      wholeThread: () => {
         const captured = intent;
         return { drawn: () => drawn.push({ captured, text: outlet.textContent }) };
       },

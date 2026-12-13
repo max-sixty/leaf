@@ -19,7 +19,7 @@ import {
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
-import { drawnThreadId } from "./selectors.js";
+import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import {
   clearSeatsBut,
   clearThreadSurface,
@@ -51,7 +51,7 @@ export type CompositionSurface = {
     element?: Element | null;
     point?: Element | null;
   }) => unknown;
-  seat: (outlet: Element) => boolean;
+  seat: (outlet: Element, hold: string | null) => boolean;
   restore: () => unknown;
 };
 
@@ -141,7 +141,8 @@ export function seatThreads(
 
   const previousComposition = commands.composition.outlet();
   try {
-    if (!box || !commands.composition.seat(box)) commands.composition.restore();
+    if (!box || !commands.composition.seat(box, composing?.hold ?? null))
+      commands.composition.restore();
     clearSeatsBut(byOutlet);
     for (const [outlet, threads] of byOutlet) {
       const response =
@@ -151,7 +152,7 @@ export function seatThreads(
   } catch (error) {
     if (
       !previousComposition?.isConnected ||
-      !commands.composition.seat(previousComposition)
+      !commands.composition.seat(previousComposition, composing?.hold ?? null)
     )
       commands.composition.restore();
     throw error;
@@ -169,8 +170,8 @@ export function surfaceFocusTarget(
   const outlet = outletNode(get(seatedThreadsAtom).get(id));
   get(seatsDrawnAtom);
   const thread = outlet
-    ? [...outlet.querySelectorAll(".lf-page-thread")].find(
-        (node) => drawnThreadId(node) === id && closestAcross(node, OUTLET) === outlet,
+    ? [...drawnThreadsWithId(outlet, id)].find(
+        (node) => closestAcross(node, OUTLET) === outlet,
       )
     : null;
   return thread ? threadFocusDestination(thread, { part, message: name }) : null;

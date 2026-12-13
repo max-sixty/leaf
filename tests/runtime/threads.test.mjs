@@ -258,7 +258,7 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
       ),
   });
   const offered = () =>
-    outletsOf(readAtom, "seat-widget").map(({ outlet, datum, hold }) => [
+    [...outletsOf(readAtom, "seat-widget").values()].map(({ outlet, datum, hold }) => [
       document.getElementById(outlet)?.closest(tag) ? "drawn" : outlet,
       datum,
       hold,
@@ -289,7 +289,7 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
       } finally {
         close();
       }
-      assert.deepEqual(outletsOf(readAtom, "seat-widget"), []);
+      assert.equal(outletsOf(readAtom, "seat-widget").size, 0);
     },
   );
 });

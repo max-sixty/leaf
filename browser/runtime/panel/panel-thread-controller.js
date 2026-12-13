@@ -589,8 +589,7 @@ export function createPanelThreadController({
   function mount() {
     presentation = registerChromeThreadPresentation(host, {
       parts: chromeParts,
-      options: (offer, outlet, thread) =>
-        offer.part === "thread" ? threadOptions(thread, outlet) : {},
+      wholeThread: (outlet, thread) => threadOptions(thread, outlet),
       // The view makes room for the agent's answer to the user's last turn itself
       // (the growth under **Opened**), so the reader hands it over at once.
       answersAtOnce: true,

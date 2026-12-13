@@ -339,7 +339,10 @@ test("a region of the Source holds a message's widget where the widget seating i
   const { EMPTY_SOURCE, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
   const { sourceNodeById } = await import("/runtime/state/widget-output.js");
-  const { offerOutlets } = await import("/runtime/records/thread/outlets.js");
+  const { widgetOutletsAtom } = await import("/runtime/records/thread/outlets.js");
+  // The seat of the widget `review` offers `offers`, as its `ThreadCards` do.
+  const offer = (offers) =>
+    documentRuntime.registry.set(widgetOutletsAtom("review"), { seat: "seat", offers });
   const markup =
     '<section id="tab"><section id="review"><p>Line</p></section></section>' +
     '<section id="other"></section>';
@@ -387,14 +390,14 @@ test("a region of the Source holds a message's widget where the widget seating i
     );
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
-    offerOutlets("review", "seat", [
+    offer([
       { outlet: "review-outlet", datum: null, hold: null },
     ]);
     assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
-    offerOutlets("review", "seat", []);
+    offer([]);
     assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");
   } finally {
-    offerOutlets("review", "seat", []);
+    offer([]);
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     document.body.replaceChildren();
   }

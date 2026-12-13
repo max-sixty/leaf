@@ -12,7 +12,7 @@ import {
 } from "/runtime/records/thread/surfaces.js";
 import {
   composerOutlet,
-  offerOutlets,
+  widgetOutletsAtom,
   seatedIn,
 } from "/runtime/records/thread/outlets.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
@@ -150,8 +150,10 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
   owner.append(outlet);
   const offer = { outlet: outlet.id, datum, hold };
   const seat = `seat-${outlet.id}`;
-  offerOutlets(owner.id, seat, [offer]);
-  return { outlet, offer, withdraw: () => offerOutlets(owner.id, seat, []) };
+  const offers = (offers) =>
+    documentRuntime.registry.set(widgetOutletsAtom(owner.id), { seat, offers });
+  offers([offer]);
+  return { outlet, offer, withdraw: () => offers([]) };
 }
 // Every thread drawn in the outlet `offer` names.
 const seatedAt = (threads, offer) => new Map(threads.map(({ id }) => [id, offer]));

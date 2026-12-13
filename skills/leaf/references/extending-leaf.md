@@ -397,11 +397,20 @@ threads the widget shows now, one for each datum, and issue `ComposeThread.make(
 })` to open Leaf's comment box (no registry key is needed; Leaf manages drafts, editor
 rescue, and margin fallback). Drawing the outlet offers it: Leaf draws a thread there
 while the widget draws it, and lists the thread in the margin while it doesn't, as for
-a line of a file the reader closed. A widget that draws one needs an `id`. Style
-resolved disclosures via `.lf-resolved-threads` and `.lf-resolved-summary`. Pass
-`margin` to `Contribute` for margin entries, declare `visual` parts for movable
-elements, or mount `PrimaryReader` and draw `ThreadPart(h, { key, props: { kind,
-thread, message? } })` where your view shows each part, for a custom thread surface.
+a line of a file the reader closed. Style resolved disclosures via
+`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
+margin entries, and declare `visual` parts for movable elements.
+
+For a thread surface of your own, mount `PrimaryReader({ ready, release? })` on your
+view's root and draw a `ThreadPart(h, { key, props: { kind, thread, message?, class? }
+})` where the view shows each part; Leaf draws the part inside it. `kind` is `"thread"`
+for the whole thread, `"message"` for one turn, or `"reply"` for its reply box;
+`thread` is the thread's `key`, and `message` the turn's `key`, both from the
+`Threads` event. The reader emits `Threads` with the threads it holds and `Open` when
+Leaf asks it to show one; each carries a `token`, and echoing the latest in `ready`
+once your view has drawn what the event asked tells Leaf the parts stand. Advancing
+`release` shows the news the reader holds back. A widget that draws `ThreadCards` or
+`ThreadPart` needs an `id`, which Leaf files its outlets under.
 
 ## Themes, styling, and Leaf's chrome
 

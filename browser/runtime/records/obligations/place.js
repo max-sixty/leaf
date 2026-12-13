@@ -72,10 +72,10 @@ import { sourceParentsOf,                    } from "../../state/page-source.js"
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-import { messageDrawingsAtom } from "../thread/outlets.js";
+import { seatedThreadsAtom } from "../thread/outlets.js";
 
 import { Atom } from "/vendor/effect-ui.js";
-import { readPageSourceIndex } from "../../state/widget-output.js";
+import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
 import {
   filedForRegions,
   hasRegion,
@@ -301,44 +301,56 @@ function heldUnder   (
   return items.filter((item) => nodeInRegion(at(item), region));
 }
 
-// The members of `items` whose widget an agent's message holds, in a message the page
-// draws inside `region`. For a region its author's Source names, which surface draws
-// each message is state (records/thread/outlets.js, `messageDrawingsAtom`): a page
-// widget whose outlet or primary reader draws it holds it where the Source over the
-// widget is the region or stands under it, and a drawing the chrome holds stands in no
-// such region. A region read where it stands holds the widget where the page draws it
-// under the region now (`messageElementIn`).
+// The members of `items` whose widget an agent's message holds, in a message drawn
+// inside `region`. A region of the message's own markup holds the widgets under it in
+// that markup (`readSourceIndex`). A region of the page holds those of the threads an
+// outlet of a widget under it seats, which draws their messages (records/thread/outlets.js,
+// `seatedThreadsAtom`): which threads stand there is state, and where the page draws
+// their widgets is read when asked (`messageElementIn`). A region read where it stands
+// holds the widgets the page draws under it now.
 function drawnInMessages   (
   get          ,
   items              ,
-  ids                                                                      ,
+  ids
+
+
+   ,
   region              ,
   key                               ,
 )      {
   if (!items.length) return [];
-  if (key === null)
-    return items.filter((item) => messageElementIn(ids.widget(item), region));
-  const drawings = get(messageDrawingsAtom);
-  const index = readPageSourceIndex(get);
-  const parents = sourceParentsOf(index);
-  const holds = (widget               ) => {
-    if (widget === null) return false;
-    for (
-      let at = index.get(widget)                             ;
-      at;
-      at = parents.get(at)
-    )
+  if (key === null) return items.filter((item) => messageElementIn(ids.widget(item), region));
+  const inSource = (
+    index                              ,
+    id                    ,
+  )          => {
+    const parents = sourceParentsOf(index);
+    for (let at = id ? (index.get(id)                             ) : undefined; at; at = parents.get(at))
       if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
     return false;
   };
+  const scope = typeof key === "string" ? undefined : key.scope;
+  if (scope?.kind === "message") {
+    const index = readSourceIndex(get, scope);
+    return items.filter(
+      (item) =>
+        ids.message(item)?.message === scope.message && inSource(index, ids.widget(item)),
+    );
+  }
+  const seated = get(seatedThreadsAtom);
+  const threads = get(threadStateAtom);
+  const page = readPageSourceIndex(get);
   return items.filter((item) => {
-    const message = ids.message(item);
-    return message !== null && (drawings.get(message) ?? []).some(holds);
+    const thread = threadNamed(ids.message(item)?.thread ?? "", threads);
+    return Boolean(thread && seated.has(thread.id) && inSource(page, thread.anchor?.section ?? undefined));
   });
 }
 const WIDGET = {
   widget: (item                  ) => item.source.id,
-  message: (item                  ) => item.message,
+  message: (item                  ) =>
+    item.thread !== null && item.message !== null
+      ? { thread: item.thread, message: item.message }
+      : null,
 };
 
 const regionNode = (region              )                            => {
@@ -446,7 +458,9 @@ const asks = (
   const { descriptors } = get(runtimeAtoms.document);
   const message = (id        ) => {
     const { document } = descriptors.get(id) ?? {};
-    return document?.kind === "thread" ? (document.message ?? null) : null;
+    return document?.kind === "thread" && document.thread && document.message
+      ? { thread: document.thread, message: document.message }
+      : null;
   };
   return (
     drawnInMessages(get, inMessages, { widget: (id) => id, message }, region, key)

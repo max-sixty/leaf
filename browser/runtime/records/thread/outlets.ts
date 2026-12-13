@@ -27,7 +27,6 @@
    name it (`SeatOutlets`). An exported page offers none, as it seats no thread. */
 import {
   Atom,
-  Command,
   Component,
   Effect,
   Html,
@@ -82,83 +81,66 @@ export const ThreadOutlets = Component.sharedKey({
 });
 
 const NONE: Offers = Object.freeze([]);
-// Each page widget's outlets, by the seat that drew them, so a seat that leaves as a newer
-// one stands under the same id, as a revision's does, withdraws only its own.
-const offersAtom = Atom.make<ReadonlyMap<string, ReadonlyMap<string, Offers>>>(
-  new Map(),
-).pipe(Atom.keepAlive);
+// What a seat offers now, or withdraws with none. A seat replaces only its own offers, so
+// one that leaves as a newer seat stands under the same id, as a revision's does,
+// withdraws none of the newer seat's.
+type Offering = Readonly<{ seat: string; offers: Offers }>;
+type HeldOffers = ReadonlyMap<string, Offers>;
+const offered = (held: HeldOffers, { seat, offers }: Offering): HeldOffers => {
+  if (!offers.length && !held.has(seat)) return held;
+  const next = new Map(held);
+  if (offers.length) next.set(seat, offers);
+  else next.delete(seat);
+  return next;
+};
+/** The outlets each page widget's seats hold, by the widget's id, each seat's by its key;
+ *  written with an `Offering`. */
+export const widgetOutletsAtom = Atom.family((_widget: string) => {
+  const held: Atom.Writable<HeldOffers, Offering> = Atom.writable(
+    (): HeldOffers => new Map(),
+    (ctx, offering) => ctx.setSelf(offered(ctx.get(held), offering)),
+  );
+  return held.pipe(Atom.keepAlive);
+});
+const WidgetOutlets = UiAtom.family(widgetOutletsAtom, { name: "WidgetOutlets" });
 const sameOffers = (a: Offers, b: Offers) =>
   a.length === b.length && a.every((offer, at) => offer === b[at]);
 const outletsAtom = Atom.family((widget: string) =>
   Atom.make((get): Offers => {
-    const seats = get(offersAtom).get(widget);
-    return seats ? [...seats.values()].flat() : NONE;
+    const held = get(widgetOutletsAtom(widget));
+    return held.size ? [...held.values()].flat() : NONE;
   }).pipe(Atom.withEquality(sameOffers)),
 );
-const seatsAtom = Atom.family((widget: string) =>
-  Atom.make((get): readonly SeatOffer[] => get(outletsAtom(widget)).filter(isSeat)),
+// The first outlet offered for each datum the widget draws, and for the widget itself
+// (null).
+const byDatumAtom = Atom.family((widget: string) =>
+  Atom.make((get) => {
+    const byDatum = new Map<string | null, SeatOffer>();
+    for (const offer of get(outletsAtom(widget)))
+      if (isSeat(offer) && !byDatum.has(offer.datum)) byDatum.set(offer.datum, offer);
+    return byDatum as ReadonlyMap<string | null, SeatOffer>;
+  }),
 );
 const partsAtom = Atom.family((widget: string) =>
   Atom.make((get): readonly PartOffer[] => get(outletsAtom(widget)).filter(isPart)),
 );
-// The page widgets whose views draw outlets of parts, which their primary readers draw in.
-const readersAtom = Atom.make((get) =>
-  [...get(offersAtom)].flatMap(([widget, seats]) =>
-    [...seats.values()].some((offers) => offers.some(isPart)) ? [widget] : [],
-  ),
-).pipe(
-  Atom.withEquality(
-    (a: readonly string[], b: readonly string[]) =>
-      a.length === b.length && a.every((widget, at) => widget === b[at]),
-  ),
-);
-/** The outlets the page widget with id `widget` offers for threads about it now, read
- *  through `get`. */
-export const outletsOf = (get: AtomRead, widget: string) => get(seatsAtom(widget));
+/** The outlets the page widget with id `widget` offers for the threads about it now,
+ *  each by its datum, null for the widget's own, read through `get`. */
+export const outletsOf = (get: AtomRead, widget: string) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
  *  through `get`, which its primary reader draws in. */
 export const partsOf = (get: AtomRead, widget: string) => get(partsAtom(widget));
 
-/** Hold `reports` as the outlets the seat `seat` offers for the page widget `widget`,
- *  in place of those it offered before, and none another seat offers. */
-export const offerOutlets = (widget: string, seat: string, reports: Offers) =>
-  documentRuntime.registry.update(offersAtom, (offers) => {
-    const seats = new Map(offers.get(widget));
-    if (reports.length) seats.set(seat, reports);
-    else if (!seats.delete(seat)) return offers;
-    const next = new Map(offers);
-    if (seats.size) next.set(widget, seats);
-    else next.delete(widget);
-    return next;
-  });
-const Offer = Command.make(
-  "leaf/SeatOutlets.offer",
-  {
-    args: {
-      widget: Schema.String,
-      seat: Schema.String,
-      reports: Schema.Array(ThreadOutlet),
-    },
-  },
-  ({ widget, seat, reports }) =>
-    Effect.sync(() => {
-      offerOutlets(widget, seat, reports);
-      return Component.noop;
-    }),
-);
-
-const OutletsMessage = UiSchema.TaggedEnum({
-  Reported: { reports: Schema.Array(ThreadOutlet) },
-});
+const OutletsMessage = UiSchema.TaggedEnum({ Reported: {} });
 const OutletsEvents = UiSchema.TaggedEnum({
   // A page widget with no id drew an outlet, which no thread could name.
   Unnamed: {},
 });
 
-/** Collects the outlets a widget's view draws (`ThreadCards`), and holds them under the
- *  widget's id while the seat stands: `widget` is the id of a page widget, null for a
- *  widget in a message, and "" for a page widget with none, which an outlet fails once.
- *  `seat` tells this seat from another under the same id. */
+/** Collects the outlets a widget's view draws (`ThreadCards`, `ThreadPart`), and holds
+ *  them under the widget's id while the seat stands: `widget` is the id of a page widget,
+ *  null for a widget in a message, and "" for a page widget with none, which an outlet
+ *  fails once. `seat` tells this seat from another under the same id. */
 export const SeatOutlets = Html.component({
   name: "ThreadOutlets",
   props: Schema.Struct({ widget: Schema.NullOr(Schema.String), seat: Schema.String }),
@@ -169,22 +151,19 @@ export const SeatOutlets = Html.component({
     key: ThreadOutlets,
     value: () => null,
     schema: Schema.Null,
-    collects: {
-      schema: ThreadOutlet,
-      onChange: (reports) => OutletsMessage.Reported({ reports }),
-    },
+    collects: { schema: ThreadOutlet, onChange: () => OutletsMessage.Reported() },
   },
 }).make({
   init: () => ({ unnamed: false }),
   update: {
-    Reported: ($, { reports }) => {
+    Reported: ($) => {
       const { widget, seat } = $.props;
       if (widget === null || offlineInteractive) return $.model;
       if (widget === "")
-        return reports.length && !$.model.unnamed
+        return $.collected.length && !$.model.unnamed
           ? $.set({ unnamed: true }).emit(OutletsEvents.Unnamed())
           : $.model;
-      return $.run(Offer.make({ widget, seat, reports }));
+      return $.run(WidgetOutlets.set(widget, { seat, offers: $.collected }));
     },
   },
   // A seat that leaves takes its outlets with it.
@@ -194,7 +173,12 @@ export const SeatOutlets = Html.component({
           Subscription.make("outlets", [widget, seat], () =>
             Stream.callback<never>(() =>
               Effect.addFinalizer(() =>
-                Effect.sync(() => offerOutlets(widget, seat, NONE)),
+                Effect.sync(() =>
+                  documentRuntime.registry.set(widgetOutletsAtom(widget), {
+                    seat,
+                    offers: NONE,
+                  }),
+                ),
               ),
             ),
           ),
@@ -221,16 +205,11 @@ export const ChromeOutlets = Component.define({
     key: ThreadOutlets,
     value: () => null,
     schema: Schema.Null,
-    collects: {
-      schema: ThreadOutlet,
-      onChange: (reports) => OutletsMessage.Reported({ reports }),
-    },
+    collects: { schema: ThreadOutlet, onChange: () => OutletsMessage.Reported() },
   },
 }).make({
   init: () => null,
-  update: {
-    Reported: ($, { reports }) => $.run(ChromeParts.set(reports.filter(isPart))),
-  },
+  update: { Reported: ($) => $.run(ChromeParts.set($.collected.filter(isPart))) },
   // A root that closes takes its outlets with it.
   subscriptions: () => [
     Subscription.make("outlets", [], () =>
@@ -275,9 +254,6 @@ function seatable(
   return seat === anchor.section && placement.kind === "element";
 }
 
-// The offer among `offers` for `anchor`'s datum, or the widget's own.
-const offerFor = (offers: readonly SeatOffer[], anchor: Anchor) =>
-  offers.find((offer) => offer.datum === (anchor.datum ?? null)) ?? null;
 
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */
@@ -285,45 +261,11 @@ export function seatedIn(get: AtomRead, thread: ThreadRecord): SeatOffer | null 
   const anchor = thread.anchor;
   const widget = anchor?.section;
   if (!anchor || !widget || offlineInteractive) return null;
-  const offers = outletsOf(get, widget);
-  if (!offers.length) return null;
-  const offer = offerFor(offers, anchor);
+  const offer = outletsOf(get, widget).get(anchor.datum ?? null);
   return offer && seatable(anchor, placedThread(get, thread.id), seatRoot(thread))
     ? offer
     : null;
 }
-
-/** Where each message an agent sent stands drawn now, by the message's id: the page
- *  widgets that draw it, by their ids, or null for a drawing the chrome holds. A widget
- *  whose outlet seats a thread draws all its messages; a primary reader draws those of
- *  a whole thread, or one message, in the outlets its view draws. */
-export const messageDrawingsAtom = Atom.make((get) => {
-  const drawings = new Map<string, (string | null)[]>();
-  const add = (message: string, widget: string | null) => {
-    const held = drawings.get(message);
-    if (!held) drawings.set(message, [widget]);
-    else if (!held.includes(widget)) held.push(widget);
-  };
-  const threads = get(threadCollectionAtom).threads;
-  const seated = get(seatedThreadsAtom);
-  for (const thread of threads) {
-    const widget = thread.anchor?.section;
-    if (widget && seated.has(thread.id))
-      for (const message of thread.msgs) add(message.id, widget);
-  }
-  const drawnBy = (widget: string | null, parts: readonly PartOffer[]) => {
-    for (const part of parts) {
-      if (part.part === "reply") continue;
-      const thread = threads.find(({ key }) => key === part.thread);
-      for (const message of thread?.msgs ?? [])
-        if (part.part === "thread" || message.key === part.message)
-          add(message.id, widget);
-    }
-  };
-  for (const widget of get(readersAtom)) drawnBy(widget, partsOf(get, widget));
-  drawnBy(null, get(chromeOutlets));
-  return drawings as ReadonlyMap<string, readonly (string | null)[]>;
-});
 
 // Whether two seatings seat the same threads in the same outlets.
 const sameSeating = (
@@ -350,7 +292,7 @@ export function composerOutlet(
   const anchor = composing?.anchor;
   const widget = anchor?.section;
   if (!anchor || !widget || offlineInteractive) return null;
-  const offer = offerFor(outletsOf(get, widget), anchor);
+  const offer = outletsOf(get, widget).get(anchor.datum ?? null);
   return offer && seatable(anchor, pendingPlacement(get), seatOf(composing))
     ? offer
     : null;

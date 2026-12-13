@@ -216,13 +216,14 @@ function createDelivery({
     entry       ,
     accepted              ,
     state                   ,
+    cover                           ,
   )                                              =>
     Effect.suspend(() => {
       let dependents                               = [];
       return Effect.gen(function* () {
         if (!accepted) {
           dependents = yield* Effect.tryPromise({
-            try: () => settleRejected(entry, state, coverRefusal),
+            try: () => settleRejected(entry, state, cover),
             catch: (error) => error,
           });
         }
@@ -249,8 +250,15 @@ function createDelivery({
       if (accepted) ledger.accept(entry, accepted);
       if (refusal) coverRefusal(entry.event.attempt);
       // What the refusal took down with this gesture, such as a reply to its message,
-      // covered as it is refused, before its sender hears.
-      const dependents = yield* settle(entry, accepted, state);
+      // covered as it is refused, before its sender hears. Only a refusal's error lifts
+      // a cover, so nothing is covered without one, and the error lifts each cover made
+      // here even where settling fails after it.
+      const covered           = [];
+      const dependents = yield* settle(entry, accepted, state, (attempt) => {
+        if (!refusal) return;
+        coverRefusal(attempt);
+        covered.push(attempt);
+      });
       if (application) void application.finally(() => entry.resolve(accepted));
       else {
         entry.resolve(accepted);
@@ -262,15 +270,13 @@ function createDelivery({
         // at that script's checkpoint, so its geometry reads the foreground the
         // user will see.
         if (refusal) {
-          const refused = [
-            { attempt: entry.event.attempt, answer: entry.answer },
-            ...dependents,
-          ];
-          void Promise.all(refused.map(({ answer }) => answer)).then(() =>
+          const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
+          void Promise.all(answers).then(() =>
             afterScript(() => {
-              const { said, field, press } = keepRefusedWords(
-                refused.map(({ attempt }) => attempt),
-              );
+              const { said, field, press } = keepRefusedWords([
+                entry.event.attempt,
+                ...covered,
+              ]);
               errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
                 subject: field,
                 press,

@@ -425,7 +425,7 @@ const seatExternalAtom = Atom.family(
         settlement: settlement?.outcome ?? null,
         activeView,
         inputProps: Object.freeze(inputProps),
-        held: Object.freeze({ id, scope: scopeKey, ...inputProps }),
+        data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
         inputFailed,
         waitingData,
@@ -969,16 +969,14 @@ const widgetPropsOf = (
   ext                 ,
   kept                                               ,
 ) => ({
-  id: ext.node.attrs.id ?? "",
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
   exhibit: Boolean(ext.node.inExhibit),
   surface: ext.scope.kind,
-  scope: ext.scopeKey,
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-  ...ext.inputProps,
+  ...ext.data,
 });
 
 const SeatInnerModel = Schema.Struct({
@@ -1271,7 +1269,7 @@ const SeatRoot = Html.component({
         return withSource(
           region === undefined ? host : regions.region(host, region),
           node,
-          { data: ext.held, standIn: ext.standIn },
+          { data: ext.data, standIn: ext.standIn },
         )
           .onMount(mount)
           .children(quiet, inner, besideBox);

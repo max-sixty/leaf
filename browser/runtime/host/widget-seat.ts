@@ -253,10 +253,10 @@ type DerivedExternal = Readonly<{
   // Each input's reading, its value and where the value came from, under its property,
   // and the authored body's words under `value` where no input supplies it.
   inputProps: Readonly<Record<string, unknown>>;
-  // What the module says its data holds for a key the widget hasn't drawn
-  // (state/widget-output.js, `StandIn`), from the widget's id, scope and readings
-  // (`held`), as its props carry them.
-  held: Readonly<Record<string, unknown>>;
+  // The widget's id, scope and input readings, as its props carry them, from which its
+  // module says what its data holds for a key it hasn't drawn (`standIn`,
+  // state/widget-output.js, `StandIn`).
+  data: Readonly<Record<string, unknown>>;
   standIn: StandIn | undefined;
   inputFailed: boolean;
   waitingData: boolean;
@@ -425,7 +425,7 @@ const seatExternalAtom = Atom.family(
         settlement: settlement?.outcome ?? null,
         activeView,
         inputProps: Object.freeze(inputProps),
-        held: Object.freeze({ id, scope: scopeKey, ...inputProps }),
+        data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
         standIn: meta?.standIn,
         inputFailed,
         waitingData,
@@ -969,16 +969,14 @@ const widgetPropsOf = (
   ext: DerivedExternal,
   kept: Readonly<Record<string, unknown>> | undefined,
 ) => ({
-  id: ext.node.attrs.id ?? "",
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
   exhibit: Boolean(ext.node.inExhibit),
   surface: ext.scope.kind,
-  scope: ext.scopeKey,
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-  ...ext.inputProps,
+  ...ext.data,
 });
 
 const SeatInnerModel = Schema.Struct({
@@ -1271,7 +1269,7 @@ const SeatRoot = Html.component({
         return withSource(
           region === undefined ? host : regions.region(host, region),
           node,
-          { data: ext.held, standIn: ext.standIn },
+          { data: ext.data, standIn: ext.standIn },
         )
           .onMount(mount)
           .children(quiet, inner, besideBox);

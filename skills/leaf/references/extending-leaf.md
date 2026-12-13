@@ -146,8 +146,9 @@ reads wherever it names the widget, drawn or not: `kept` (the Model fields the t
 keeps), `answerWords` and `answered` (what a gesture answers), `word` (its kind's word,
 as a suggestion is a rewrite), `says` (the words that name it where its author gave it
 none), `datumLabel` (what it calls the item a key names, as a diff names a line it
-hasn't drawn) and `standIn(key, data)` (for a key it hasn't drawn, the keys of drawn
-places that stand in, nearest first, or `"gone"` once its data no longer holds it).
+hasn't drawn) and `standIn(key, data)` (for an undrawn key, from its props' id, scope
+and readings: keys Leaf tries in order for a drawn place, `[]` for the widget, or
+`"gone"`).
 
 ### Connection and Effect lifetimes
 

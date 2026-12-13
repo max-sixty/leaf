@@ -657,41 +657,33 @@ const datumLabel = (key        ) => {
 };
 
 // What the data a diff draws from holds for a key it hasn't drawn (`standIn`, an option
-// of `defineWidget`). A line the data holds stands on the row drawn for it under its
-// own key where the key names it another way, as an old-side line names a context row,
-// and else on its file's head, as a folded file shows its head alone; a line hidden
-// between hunks stands on the head too. A file's own key, a file the data can't parse
-// and a key two files could own stand on the widget. A key no file of the data holds,
-// as a line a revision removed, is gone. Whether the row or the head is drawn is the
-// page's to say. The data is parsed as the view's is (`recordsOf`).
+// of `defineWidget`). A line of a file the data holds stands on the row drawn for it
+// under its own key where the key names it another way, as an old-side line names a
+// context row, and else on its file's head, as a folded file shows its head alone; so
+// does a line the file no longer holds, which the head's value then says is outdated,
+// and the file's own key. A file the data can't parse stands on the widget, and a key no
+// file of the data holds is gone. Whether the row or the head is drawn is the page's to
+// say. The data is parsed as the view's is (`recordsOf`).
 const standIn = (key        , data             ) => {
   const records = recordsOf(data);
   if (!records || !("files" in records)) return [];
   const coordinate = readDiffCoordinate(key);
-  if (!coordinate) return "gone";
-  const files = records.files.map((source) => ({
-    path: source.path,
-    record: "file" in source ? source.file.record : { path: source.path },
-    parsed: "file" in source ? source.file : null,
-  }));
-  const entry = findDiffFile(files, coordinate);
-  if (!entry)
-    return files.some(
-      ({ record }) =>
-        record.path === coordinate.path ||
-        ("previousPath" in record && record.previousPath === coordinate.path),
-    )
-      ? []
-      : "gone";
+  const entry = findDiffFile(
+    records.files.map((source) => ({
+      path: source.path,
+      record: "file" in source ? source.file.record : { path: source.path },
+      parsed: "file" in source ? source.file : null,
+    })),
+    coordinate,
+  );
+  if (!coordinate || !entry) return "gone";
   const head = fileKey(entry.path);
-  if (coordinate.file) return [];
-  if (!entry.parsed) return [head];
-  const line = findDiffLine(sourceLines(entry.parsed), coordinate);
-  if (line) {
-    const own = diffDatumKey(line);
-    return own === key ? [head] : [own, head];
-  }
-  return expansionForLine(entry.parsed, coordinate) ? [head] : "gone";
+  const line =
+    !coordinate.file && entry.parsed
+      ? findDiffLine(sourceLines(entry.parsed), coordinate)
+      : null;
+  const own = line && diffDatumKey(line);
+  return own && own !== key ? [own, head] : [head];
 };
 
 function operationWord(record             ) {

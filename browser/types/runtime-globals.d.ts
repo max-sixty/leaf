@@ -133,10 +133,12 @@ interface Element {
    *  package through `drawnFrom` (`base/ui-marks.js`). */
   lfDrawn?: Readonly<{
     source: import("../runtime/state/page-source.js").SourceElement;
-    widget?: Readonly<{
-      data: Readonly<Record<string, unknown>>;
-      standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
-    }>;
+    widget?:
+      | Readonly<{
+          data: Readonly<Record<string, unknown>>;
+          standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
+        }>
+      | undefined;
   }>;
   cloneNode(deep?: boolean): Element;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */

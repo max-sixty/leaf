@@ -196,7 +196,7 @@ function standingIn(
   const keys = source ? standInsFor(source, key) : undefined;
   if (keys === undefined || keys === "gone") return keys;
   for (const stand of keys) {
-    const [drawn] = currentDatums(source, stand);
+    const drawn = projectedDatum(source, stand);
     if (drawn) return drawn;
   }
   return "held";
@@ -205,19 +205,20 @@ function standingIn(
 // What stands for a datum a widget hasn't drawn as the anchor names it
 // (`resolveAnchor`), where it came from the anchor's source: the row it draws for the
 // anchor's key, where the anchor names an identity no row now bears, or else the place
-// its data says stands in for the key (`standingIn`), as a diff's file head names the
-// revision its folded file shows; null otherwise. Another item the widget drew says
-// nothing of the datum's own revision.
-function undrawnBasis(source                , anchor        ) {
+// its data says stands in for the key (`stand`, from `standingIn`), as a diff's file
+// head names the revision its folded file shows; null otherwise. Another item the
+// widget drew says nothing of the datum's own revision.
+function undrawnBasis(
+  source                ,
+  anchor        ,
+  stand                               ,
+) {
   if (!anchor.datum) return null;
   const [keyed] = anchor.identity
     ? currentDatums(source, anchor.datum, null, anchor.source ?? null)
     : [];
-  const offered = keyed ?? standingIn(source, anchor.datum);
-  return offered instanceof Element &&
-    offered.getAttribute("data-lf-source") === anchor.source
-    ? offered
-    : null;
+  const offered = keyed ?? (stand instanceof Element ? stand : null);
+  return offered?.getAttribute("data-lf-source") === anchor.source ? offered : null;
 }
 
 export const projectedDatum = (source                , key        ) => {
@@ -1185,10 +1186,7 @@ export function resolveAnchor(
     // name a location within one value (such as a diff line), so those are held to the
     // value the user saw, where the anchor names it (records/projection/data.js).
     const anchoredToData = typeof anchor.source === "string";
-    // A datum the widget hasn't drawn is judged by the place its data says stands in
-    // for the key (`undrawnBasis`), and by nothing where none is drawn.
-    const basis = datums[0] ?? (anchoredToData ? undrawnBasis(source, anchor) : null);
-    const basisMatches =
+    const matches = (basis                ) =>
       !anchoredToData ||
       basis === null ||
       (anchor.identity
@@ -1196,17 +1194,22 @@ export function resolveAnchor(
           basis.getAttribute("data-lf-identity") === anchor.identity
         : anchor.value === undefined ||
           basis.getAttribute("data-lf-value") === anchor.value);
-    if (!basisMatches) {
-      const contextual = standingIn(source, anchor.datum);
-      const fallback = contextual instanceof Element ? contextual : source;
-      if (!(fallback instanceof Element)) return null;
-      return {
-        ...resolvedElement({ element: fallback }),
-        datumElement: null,
+    // Where the widget's data says the datum stands (`standingIn`), asked once where
+    // the datum isn't drawn or doesn't show what the anchor saw.
+    const [drawn] = datums;
+    const stand =
+      drawn && matches(drawn) ? undefined : standingIn(source, anchor.datum);
+    // A datum the widget hasn't drawn is judged by the place its data says stands in
+    // for the key (`undrawnBasis`), and by nothing where none is drawn.
+    const basis =
+      drawn ?? (anchoredToData ? undrawnBasis(source, anchor, stand) : null);
+    const outdatedOn = (element                ) =>
+      element && {
+        ...resolvedElement({ element }),
         exact: false,
-        status: "outdated",
+        status: "outdated"         ,
       };
-    }
+    if (!matches(basis)) return outdatedOn(stand instanceof Element ? stand : source);
     // A projection/key pair identifies exactly one current fact. Disappearance detaches
     // and duplicates refuse to guess. Changed text falls back to the same datum element
     // where the quote was all of the datum's words, so it named the datum, as a row's
@@ -1225,14 +1228,7 @@ export function resolveAnchor(
     // document does until it draws after presentation (lf-text-document.js,
     // `drawLater`).
     if (!datum) {
-      const stand = standingIn(source, anchor.datum);
-      if (stand === "gone" && source)
-        return {
-          ...resolvedElement({ element: source }),
-          datumElement: null,
-          exact: false,
-          status: "outdated",
-        };
+      if (stand === "gone") return outdatedOn(source);
       const virtual =
         stand instanceof Element
           ? stand
@@ -1242,7 +1238,6 @@ export function resolveAnchor(
       if (!virtual) return null;
       return {
         ...resolvedElement({ element: virtual }),
-        datumElement: null,
         exact: false,
         status: "fallback",
       };

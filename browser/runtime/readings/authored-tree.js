@@ -631,11 +631,7 @@ export const withSource =                                                  (
   element   ,
   source               ,
   widget                            ,
-)    =>
-  element.prop(
-    "lfDrawn",
-    (widget === undefined ? { source } : { source, widget })                          ,
-  );
+)    => element.prop("lfDrawn", { source, widget }                          );
 
 const drawElement = (
   h               ,

@@ -631,11 +631,7 @@ export const withSource = <E extends View.ElementBuilder<unknown, unknown>>(
   element: E,
   source: SourceElement,
   widget?: DrawnOccurrence["widget"],
-): E =>
-  element.prop(
-    "lfDrawn",
-    (widget === undefined ? { source } : { source, widget }) satisfies DrawnOccurrence,
-  );
+): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
 
 const drawElement = (
   h: Html.H<never>,

@@ -492,8 +492,9 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
 def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     browser, serve
 ):
-    """A line of a folded file stands on its file's head, one a revision removes reads
-    as outdated, and a key the data holds but shows nothing for stands on the diff."""
+    """A line of a folded file stands on its file's head, and stays there, outdated, once
+    a revision changes the file and no longer holds the line; a comment on the head does
+    too; a key no file of the data holds is gone from the diff."""
     url = serve(
         leaf_page(
             "undrawn lines",
@@ -509,31 +510,40 @@ def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
     page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
     page = open_page(browser, url)
     head = '["app.py","file"]'
-    expect(page.locator(f"#patch [data-lf-datum='{head}']")).to_be_visible()
+    drawn_head = page.locator(f"#patch [data-lf-datum='{head}']")
+    expect(drawn_head).to_be_visible()
+    # Comments as the user makes them, held to the source and value the head shows,
+    # which a new-side line of the file shows too.
+    seen = drawn_head.evaluate(
+        "head => ({ source: head.dataset.lfSource, value: head.dataset.lfValue })"
+    )
 
     def placed(key):
         return page.locator("#patch").evaluate(
-            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) => {
-              const at = resolveAnchor({ section: diff.id, datum: key });
+            """(diff, anchor) => window.__lfCheckApi().then(({ resolveAnchor }) => {
+              const at = resolveAnchor({ section: diff.id, ...anchor });
               return at && { status: at.status, on: at.element === diff
                 ? "diff" : at.element.dataset.lfDatum };
             })""",
-            key,
+            {"datum": key, **seen},
         )
 
     line = '["app.py","new",9]'
     expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
     assert placed(line) == {"status": "fallback", "on": head}
+    assert placed(head) == {"status": "exact", "on": head}
     # A line of a file the data doesn't hold is gone from it.
     assert placed('["other.py","new",1]') == {"status": "outdated", "on": "diff"}
-    # A revision whose patch no longer holds the line leaves a comment on it outdated.
+    # A revision whose patch changes the file and no longer holds the line leaves both
+    # comments on the file's head, outdated.
     page_data_model.cmd_data_set(
         serve.page_dir,
         "patch-data",
         patch.replace("@@ -5,4 +8,4 @@", "@@ -50,4 +50,4 @@"),
     )
     told(page)
-    assert placed(line) == {"status": "outdated", "on": "diff"}
+    assert placed(line) == {"status": "outdated", "on": head}
+    assert placed(head) == {"status": "outdated", "on": head}
 
 
 def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser, serve):
@@ -568,8 +578,9 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     diff = page.locator("#patch")
 
     # The datum a comment on `key` stands on, as Leaf resolves it: the row drawn for it,
-    # or the one the diff's data says stands in for it, or none where the data holds no
-    # such line (lf-diff.js, `standIn`).
+    # or the one the diff's data says stands in for it, the line's own row under another
+    # key and else its file's head, or none where no file of the data holds the key
+    # (lf-diff.js, `standIn`).
     def resolved(key):
         return diff.evaluate(
             """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
@@ -578,9 +589,10 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
             key,
         )
 
-    assert resolved(["app.py", "new", 5]) is None
-    assert resolved(["app.py", "new", 6]) is None
-    assert resolved(["app.py", "both", 5, 99]) is None
+    head = '["app.py","file"]'
+    assert resolved(["app.py", "new", 5]) == head
+    assert resolved(["app.py", "new", 6]) == head
+    assert resolved(["app.py", "both", 5, 99]) == head
     assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
     assert resolved(["app.py", "old", 8]) == '["app.py","both",8,11]'
     assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'
@@ -661,8 +673,10 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     expect(page.locator(".lf-live")).to_have_text(
         "app.py:5 is not present in the exact patch"
     )
-    assert resolved(["app.py", "source", "old", 5]) is None
-    assert resolved(["app.py", "old", 5]) is None
+    # Either old-side key names both rows, so a comment on it stands on the file's head
+    # rather than on either row.
+    assert resolved(["app.py", "source", "old", 5]) == head
+    assert resolved(["app.py", "old", 5]) == head
     assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
     assert resolved(["app.py", "both", 5, 20]) == '["app.py","both",5,20]'
     assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'

@@ -139,7 +139,7 @@ def _open_seat_page(browser, serve):
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -176,7 +176,7 @@ const TestSurface = Html.component({
     SetSeated: ($, { seated }) => ({ seated }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SurfaceControl({}))
       .children(
@@ -191,7 +191,7 @@ const TestSurface = Html.component({
                 : null,
             ),
         ),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-test-surface', TestSurface);
@@ -414,7 +414,7 @@ def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
     }
     module = """
 import { Atom, Html, Schema, UiAtom, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadCards, readThreads } from '/runtime/threads.js';
 import { actionPress, offerAttributes } from '/runtime/lib/controls.js';
 
@@ -446,7 +446,7 @@ const TestCard = Html.component({
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) =>
-    h.div.style({ display: 'contents' }).children(
+    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
       drawAuthored(h, h.props.children ?? []),
       h.div
         .key('threads')
@@ -463,7 +463,7 @@ const TestCard = Html.component({
             .attr('hidden', h.reads.commentable ? undefined : '')
             .on('click', Message.PressedComment()),
       ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-test-card', TestCard);
@@ -516,7 +516,7 @@ def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -550,11 +550,11 @@ const Seat = Html.component({
     SetSeated: ($, { seated }) => ({ seated }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .key('outlet')
       .class('test-outlet')
       .onMount(SeatControl({}))
-      .children(model.seated ? ThreadCards(h, { key: 'cards', props: {} }) : null),
+      .children(model.seated ? ThreadCards(h, { key: 'cards', props: {} }) : null))),
 });
 
 export default defineWidget('lf-test-seat', Seat);
@@ -614,7 +614,7 @@ def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, 
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { ComposeThread, ThreadCards } from '/runtime/threads.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -650,7 +650,7 @@ const MoveSeat = Html.component({
     Compose: ($) => $.run(ComposeThread.make({ datum: 'row' })),
   },
   view: (h, model) =>
-    h.section
+    drawRoot(h, (root) => root.children(h.section
       .attrs(datumMarks('row', null))
       .style({ display: 'block', height: '360px', overflow: 'auto' })
       .onMount(MoveSeatControl({}))
@@ -665,7 +665,7 @@ const MoveSeat = Html.component({
               model.side === name ? ThreadCards(h, { key: `cards-${name}`, props: { datum: 'row' } }) : null,
             ),
         ),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-test-seat', MoveSeat);

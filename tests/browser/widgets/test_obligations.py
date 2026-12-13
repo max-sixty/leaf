@@ -828,7 +828,7 @@ def test_the_obligation_itself_binds_each_contributed_action(browser, serve):
 # in it, and has a command of its own by 3 on its Inspect button.
 DIGIT_PROBE = """\
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Message = UiSchema.TaggedEnum({ Ran: { what: Schema.String } });
@@ -842,7 +842,7 @@ const DigitProbe = Html.component({
   init: () => [],
   update: { Ran: ($, { what }) => [...$.model, what] },
   view: (h, ran) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {
         title: 'Inspect control',
@@ -860,7 +860,7 @@ const DigitProbe = Html.component({
           keys.scope(h.button.attrs(offerAttributes('button', ''))).children('Inspect'),
           h.output.attrs(offerAttributes('output', '')).children(ran.join(', ')),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-keyboard-probe', DigitProbe);

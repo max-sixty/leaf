@@ -8,7 +8,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  drawSource,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
@@ -36,14 +41,13 @@ function instructionOf(comparison, chosenKey, width) {
   return `Update the built Leaf code reader in packages/default/widgets/lf-code.ts to use the ${chosen.density} reading density and ${wrapping} at a ${width}px comparison viewport. Preserve syntax and line anchors, then show the focused browser measurement test.`;
 }
 
+// On `<lf-code-reader-comparison>` itself: measures each candidate's reader.
 const MeasureCandidates = Mount.makeStream(
   "MeasureCodeCandidates",
   { args: { key: Schema.String } },
-  (toolbar, _args, changes) =>
+  (host, _args, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const host = toolbar.closest("lf-code-reader-comparison");
-        if (!host) return;
         let frame = 0;
         let lastA = "";
         let lastB = "";
@@ -212,40 +216,41 @@ const CodeComparison = Html.component({
     const comparison = values?.comparison ?? DEFAULT_COMPARISON;
     const width = Number(values?.width ?? 420);
     const measureKey = `${width}:${comparison.candidateA.density}:${comparison.candidateA.wrap}:${comparison.candidateB.density}:${comparison.candidateB.wrap}`;
-    return h.div.style({ display: "contents" }).children(
-      h.div
-        .attrs(offerAttributes("div", "code-comparison-toolbar"))
-        .attrs({
-          id: "code-comparison-toolbar",
-          "aria-label": "Candidate-specific controls",
-        })
-        .onMount(MeasureCandidates({ key: measureKey }))
-        .children(
-          h.button
-            .attrs(pressAttributes("word", "small"))
-            .on("click", Msg.ToggleDensity({ candidate: "candidateA" }))
-            .children("Toggle A density"),
-          h.button
-            .attrs(pressAttributes("word", "small"))
-            .on("click", Msg.ToggleDensity({ candidate: "candidateB" }))
-            .children("Toggle B density"),
-          h.button
-            .attrs(pressAttributes("word", "small"))
-            .on("click", Msg.Copy({ from: "candidateA", to: "candidateB" }))
-            .children("Copy A to B"),
-          h.button
-            .attrs(pressAttributes("word", "small"))
-            .on("click", Msg.Copy({ from: "candidateB", to: "candidateA" }))
-            .children("Copy B to A"),
-        ),
-      h.div
-        .attr("data-lf-authored", "")
-        .style({ display: "contents" })
-        .children(
-          (h.props.children ?? []).map((child) =>
-            drawCandidateNode(h, child, comparison, width, model, null),
+    return drawRoot(h, (root) =>
+      root.onMount(MeasureCandidates({ key: measureKey })).children(
+        h.div
+          .attrs(offerAttributes("div", "code-comparison-toolbar"))
+          .attrs({
+            id: "code-comparison-toolbar",
+            "aria-label": "Candidate-specific controls",
+          })
+          .children(
+            h.button
+              .attrs(pressAttributes("word", "small"))
+              .on("click", Msg.ToggleDensity({ candidate: "candidateA" }))
+              .children("Toggle A density"),
+            h.button
+              .attrs(pressAttributes("word", "small"))
+              .on("click", Msg.ToggleDensity({ candidate: "candidateB" }))
+              .children("Toggle B density"),
+            h.button
+              .attrs(pressAttributes("word", "small"))
+              .on("click", Msg.Copy({ from: "candidateA", to: "candidateB" }))
+              .children("Copy A to B"),
+            h.button
+              .attrs(pressAttributes("word", "small"))
+              .on("click", Msg.Copy({ from: "candidateB", to: "candidateA" }))
+              .children("Copy B to A"),
           ),
-        ),
+        h.div
+          .attr("data-lf-authored", "")
+          .style({ display: "contents" })
+          .children(
+            (h.props.children ?? []).map((child) =>
+              drawCandidateNode(h, child, comparison, width, model, null),
+            ),
+          ),
+      ),
     );
   },
 });

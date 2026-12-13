@@ -200,7 +200,7 @@
   }
   /* A resolved thread's recessed well meets the untouched row across a full-width
      hairline; keeping the selector at (0, 3, 0) lets the focused field's rule
-     (`.lf-fp-row[data-lf-control-focus-visible]`, (0, 4, 0)) suppress it. */
+     (`.lf-fp-row:has(leaf-text:focus)`, (0, 4, 1)) suppress it. */
   .lf-fp-opened[data-lf-resolved] + .lf-fp-row {
     background: linear-gradient(var(--lf-fp-faint), var(--lf-fp-faint)) top center /
       100% 1px no-repeat;
@@ -325,7 +325,6 @@
   .lf-floating-panel[data-lf-search] .lf-fp-field:focus-within {
     outline: var(--lf-focus-ring);
     --lf-ring-at: 0px;
-    --lf-wears-ring: 1;
   }
   .lf-fp-search-surface > input {
     flex: 1;
@@ -337,8 +336,7 @@
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
-  .lf-fp-search-surface > input:focus-visible,
-  .lf-fp-search-surface > input[data-lf-focus-visible] {
+  .lf-fp-search-surface > input:focus-visible {
     outline: none;
   }
   /* The search's scope, a chip, and its steps after it stand clear of the field's
@@ -468,17 +466,17 @@
      panel's hairline stays just outside the ring: covering it would stand the ring
      outside the card, whose clip Safari can't widen (`overflow-clip-margin`).
 
-     The field names the row as the box that shows its focus, so the row can give up
-     its line while the ring stands. The ring is the field's slot's (`.lf-fp-field`)
-     rather than the editor's, so Send, standing in the editor's corner, stays put. It
+     The row gives up its line while the ring stands. The ring is the field's slot's
+     (`.lf-fp-field`), which the editor names as its face, rather than the editor's, so
+     Send, standing in the editor's corner, stays put. It
      is drawn on a box laid over what the slot holds (surfaces.css, "A focused box
      whose band something would cover"): Send's box reaches the slot's end edge, under
      the ring's band, and paints the field's paper over the words it stands on, as an
      error does over the whole field. */
   .lf-fp-field .lf-compose-field > leaf-text {
-    --lf-focus-box: .lf-fp-row;
+    --lf-focus-box: .lf-fp-field;
   }
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     margin-block: calc(-1 * var(--lf-thread-pad));
     margin-inline-start: calc(-1 * var(--lf-thread-pad));
     padding-block: var(--lf-thread-pad);
@@ -488,10 +486,9 @@
     border-start-start-radius: var(--lf-r-l);
     border-end-start-radius: var(--lf-r-l);
     background: var(--lf-card);
-    --lf-wears-ring: 1;
   }
   /* As high as Send and the error (response.css) and after them, so over them. */
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field::after {
+  .lf-fp-row > .lf-fp-field:has(leaf-text:focus)::after {
     content: "";
     position: absolute;
     inset: 0;
@@ -501,15 +498,14 @@
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
-  .lf-floating-panel[data-lf-open]
-    .lf-fp-row[data-lf-control-focus-visible]
-    > .lf-fp-field {
+  .lf-floating-panel[data-lf-open] .lf-fp-row > .lf-fp-field:has(leaf-text:focus) {
     border-start-start-radius: 0;
   }
-  .lf-fp-row[data-lf-control-focus-visible] > .lf-fp-field .lf-compose-field {
+  .lf-fp-row > .lf-fp-field .lf-compose-field:has(> leaf-text:focus) {
     --lf-field-ground: var(--lf-card);
+    outline: none;
   }
-  .lf-floating-panel[data-lf-open] .lf-fp-row[data-lf-control-focus-visible] {
+  .lf-floating-panel[data-lf-open] .lf-fp-row:has(leaf-text:focus) {
     background: none;
   }
   /* What the field's draft carries, its attached images, stands just over the box
@@ -659,7 +655,7 @@
   .lf-fp-field .lf-compose-field > leaf-text:state(more-below) {
     --lf-fp-fade-bottom: 16px;
   }
-  .lf-fp-field .lf-compose-field > leaf-text[data-lf-focus-visible] {
+  .lf-fp-field .lf-compose-field > leaf-text:focus {
     outline: none;
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
@@ -1206,7 +1202,7 @@
   .lf-fp-chooser > select {
     --lf-focus-box: .lf-fp-chooser;
   }
-  .lf-fp-chooser[data-lf-control-focus-visible] {
+  .lf-fp-chooser:has(> select:focus-visible) {
     outline: var(--lf-focus-ring);
   }
   .lf-fp-close[data-lf-unoffered] {
@@ -1259,8 +1255,7 @@
      none on its view either: a key lands on its first row, which wears the ring, or,
      where its only row is a fold's heading, on the view with nothing in it chosen
      (panel/floating-panel.js, `focusView`). Its bands also run past the ring's box to the
-     panel's edges and cut the ring where they cross it.
-     TODO: how Leaf draws focus rings is still being decided, so this may change. */
+     panel's edges and cut the ring where they cross it. */
   .lf-fp-view:focus {
     outline: none;
     box-shadow: none;
@@ -1269,7 +1264,9 @@
     > .lf-fp-view:not([data-lf-route="thread"], :has(.lf-rows-group > .lf-rows-head)) {
     --lf-focus-box: .lf-fp-stage;
   }
-  .lf-fp-stage[data-lf-control-focus-visible]::after {
+  .lf-fp-stage:not(:has(.lf-rows-group > .lf-rows-head)):has(
+      > .lf-fp-view:not([data-lf-route="thread"]):focus-visible
+    )::after {
     content: "";
     position: absolute;
     inset: 4px;

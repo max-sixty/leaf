@@ -9,15 +9,16 @@
  * title its author writes in it, as a group shows the heading written in it.
  *
  * How it is drawn (single-tree Effect UI):
- * - The group draws every authored child from `props.children` inside a
- *   `[data-lf-authored]` wrapper, decorating each `<lf-option>` via `OptionItem`
- *   (`option-face.ts`) with `selected`, `hidden="until-found"`, key badge, mark
- *   (`OptionMark`), and § reference, and appending user-added options (`AddedOptionItem`)
- *   after the authored ones.
+ * - The group draws its own `<lf-options>`, which holds the settled row, every authored
+ *   child from `props.children` directly, as the author wrote it, then the add field and
+ *   Done. `OptionItem` (`option-face.ts`) draws each authored `<lf-option>` with
+ *   `selected`, `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference,
+ *   and user-added options (`AddedOptionItem`) follow the authored ones.
  * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
  *   and `settledOpen` is kept in `Kept`.
- * - `ShowChoice` listens on the host `<lf-options>` for clicks on option bodies,
- *   `--choose` invoker commands, and `beforematch` reveals on collapsed options. */
+ * - `ShowChoice`, the Mount on `<lf-options>`, listens there for clicks on option
+ *   bodies, `--choose` invoker commands, and `beforematch` reveals on collapsed
+ *   options. */
 import {
   Atom,
   Command,
@@ -45,18 +46,19 @@ import {
 } from "/runtime/widget-api.js";
 import {
   defineWidget,
+
+  drawRoot,
   drawSource,
   Kept,
   RecordAction,
+
+
   TakeBack,
+
   WidgetOutput,
   widgetProps,
+
   withKeys,
-
-
-
-
-
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -64,9 +66,9 @@ import { renderedWords } from "/runtime/lib/markdown.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
-  groupOf,
   KeyBadge,
   markOf,
+  markWalk,
   OptionItem,
   SECTION,
 
@@ -189,6 +191,7 @@ const OptionsModel = Schema.Struct({
 
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
+  Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedAnother: {},
   Numbered: { ids: Schema.Array(Schema.String) },
@@ -317,6 +320,7 @@ const identitiesOf = (config             , optionIds                   ) =>
     : [];
 
 const AnotherForm = Html.ref("Options.another", "form");
+const OptionsRoot = Renderer.ref             ("Options.root");
 
 export const ReachAnother = Command.make("ReachAnother", {}, () =>
   Effect.gen(function* () {
@@ -327,6 +331,18 @@ export const ReachAnother = Command.make("ReachAnother", {}, () =>
     focusDestination(field, "move");
     scrollIntoView(field, { block: "nearest" });
   }),
+);
+
+// From a mark, the arrows walk the group's marks in its options' order.
+const WalkMarks = Command.make(
+  "WalkOptionMarks",
+  { args: { binding: Schema.String } },
+  ({ binding }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
+      if (group) markWalk(group)(binding);
+    }),
 );
 
 // The group's keys: its answers, each option, another option and Done, which On Me
@@ -426,13 +442,13 @@ const renderGroupChildren = (
   collapsed         ,
 ) => [
   ...children.map((child) => {
-    if (typeof child === "string") return child;
     if (isSourceOption(child)) {
       const face = faceById.get(child.attrs.id ?? "");
       if (face)
         return OptionItem(h, {
           keys,
           pick: (id) => OptionsMessage.Picked({ id }),
+          walk: (binding) => OptionsMessage.Walked({ binding }),
           node: child,
           groupId,
           offered,
@@ -449,6 +465,7 @@ const renderGroupChildren = (
       AddedOptionItem(h, {
         keys,
         pick: (option) => OptionsMessage.Picked({ id: option }),
+        walk: (binding) => OptionsMessage.Walked({ binding }),
         id,
         wordsHtml: addedWordsHtml(text),
         groupId,
@@ -525,6 +542,7 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       return $.evolve({ chose: next }).run(choose(next, says));
     },
+    Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     Asked: ($, { value, words }) => {
       const config = groupConfig($.props);
       if (!config.choosable || !available($.props.state, "choose")) return $.model;
@@ -623,101 +641,97 @@ export const Options = Html.component({
       choice,
     };
 
-    return withKeys(h, groupKeys(config, state, identities, faces, picked), (keys) =>
-      h.div
-        .attr("data-lf-gen", "1")
-        .style({ display: "contents" })
-        .attr("data-lf-form", form)
+    return drawRoot(h, (root) =>
+      root
+        .ref(OptionsRoot)
+        .onMount(ShowChoice({ show: showArgs }))
         .children(
-          settled
-            ? SettledRow(h, {
-                open,
-                controls: options.map((option) => option.id),
-                names: options
-                  .filter((option) => picked.has(option.id))
-                  .map((option) => option.label)
-                  .filter(Boolean),
-                changes,
-                toggled: OptionsMessage.ToggledSettled(),
-              })
-            : null,
-          h.div
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .onMount(ShowChoice({ show: showArgs }))
-            .children(
-              renderGroupChildren(
-                h,
-                keys,
-                props.children ?? [],
-                added,
-                groupId,
-                offered,
-                faceById,
-                collapsed,
-              ),
+          withKeys(h, groupKeys(config, state, identities, faces, picked), (keys) => [
+            settled
+              ? SettledRow(h, {
+                  open,
+                  controls: options.map((option) => option.id),
+                  names: options
+                    .filter((option) => picked.has(option.id))
+                    .map((option) => option.label)
+                    .filter(Boolean),
+                  changes,
+                  toggled: OptionsMessage.ToggledSettled(),
+                })
+              : null,
+            ...renderGroupChildren(
+              h,
+              keys,
+              props.children ?? [],
+              added,
+              groupId,
+              offered,
+              faceById,
+              collapsed,
             ),
-          offered
-            ? h.form
-                .ref(AnotherForm)
-                .attrs(offerAttributes("form", "lf-another"))
-                .attr("part", "cell another")
-                .attr("data-lf-form", form)
-                .attr("hidden", collapsed ? "" : undefined)
-                // The field's digit, ahead of the editor its mount appends.
-                .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
-                .onMount(
-                  AddField({
-                    picked: [...picked],
-                    chose: model.chose,
-                    added: added.map(({ id }) => id),
-                    authoredIds,
-                    multiple,
-                    canChoose,
-                    canAdd,
-                  }),
-                )
-            : null,
-          choosable && multiple
-            ? h
-                .el("lf-options-done")
-                .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-                .attr("part", "cell done")
-                .attr("data-lf-form", form)
-                .attr("data-lf-joined", "")
-                .attr("hidden", collapsed ? "" : undefined)
-                .children(
-                  actionPress(
-                    h,
-                    "commit",
-                    "lf-done",
-                    undefined,
-                    { key: "lf-done" },
-                    (press) =>
-                      keys
-                        .control(press, "option.done")
-                        .attr(
-                          "aria-label",
-                          answered
-                            ? "Take back Done: reopen these options"
-                            : "Done: these picks are complete",
-                        )
-                        .attr("aria-pressed", answered ? "true" : "false")
-                        .attr(
-                          "aria-disabled",
-                          doneAvailable(state) ? undefined : "true",
-                        )
-                        .on("click", OptionsMessage.PressedDone())
-                        .children("Done", keys.badge(KeyBadge(h), "option.done")),
-                  ),
-                )
-            : null,
+            offered
+              ? h.form
+                  .ref(AnotherForm)
+                  .attrs(offerAttributes("form", "lf-another"))
+                  .attr("part", "cell another")
+                  .attr("data-lf-form", form)
+                  .attr("hidden", collapsed ? "" : undefined)
+                  // The field's digit, ahead of the editor its mount appends.
+                  .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
+                  .onMount(
+                    AddField({
+                      group: groupId,
+                      picked: [...picked],
+                      chose: model.chose,
+                      added: added.map(({ id }) => id),
+                      authoredIds,
+                      multiple,
+                      canChoose,
+                      canAdd,
+                    }),
+                  )
+              : null,
+            choosable && multiple
+              ? h
+                  .el("lf-options-done")
+                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                  .attr("part", "cell done")
+                  .attr("data-lf-form", form)
+                  .attr("data-lf-joined", "")
+                  .attr("hidden", collapsed ? "" : undefined)
+                  .children(
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-done",
+                      undefined,
+                      { key: "lf-done" },
+                      (press) =>
+                        keys
+                          .control(press, "option.done")
+                          .attr(
+                            "aria-label",
+                            answered
+                              ? "Take back Done: reopen these options"
+                              : "Done: these picks are complete",
+                          )
+                          .attr("aria-pressed", answered ? "true" : "false")
+                          .attr(
+                            "aria-disabled",
+                            doneAvailable(state) ? undefined : "true",
+                          )
+                          .on("click", OptionsMessage.PressedDone())
+                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                    ),
+                  )
+              : null,
+          ]),
         ),
     );
   },
 });
 
-/** What the group does beside its view, kept by the Mount around its options. */
+/** What the group does beside its view, kept by the Mount on its `<lf-options>`. */
 class GroupLight {
   host             ;
   send                                   ;
@@ -747,7 +761,7 @@ class GroupLight {
     if (!this.args?.numbered || !this.args.canChoose || !(target instanceof Element))
       return;
     const option = target.closest("lf-option");
-    if (!option || groupOf(option) !== this.host) return;
+    if (option?.parentElement !== this.host) return;
     const aimed = aimedAt(event, option);
     if (aimed !== option && aimed !== markOf(option)) return;
     event.preventDefault();
@@ -784,10 +798,9 @@ class GroupLight {
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
   { args: { show: Schema.Unknown } },
-  (node         , { show }, changes) =>
+  (host             , { show }, changes) =>
     Stream.callback                ((queue) =>
       Effect.gen(function* () {
-        const host = node.closest("lf-options")               ;
         const light = new GroupLight(host, (message) =>
           Queue.offerUnsafe(queue, message),
         );

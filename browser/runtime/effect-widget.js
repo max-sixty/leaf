@@ -1,8 +1,9 @@
-/* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`, `declare`,
-   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+/* Compiled from effect-widget.ts by build/typescript.mjs; edit that file. */ /* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
+   `ShowFailure`, `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
+   `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
-   (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
+   (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
+   draws its own `<tag>`. */
 import {
 
   Cause,
@@ -18,14 +19,16 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
+import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
 import { registerContribution } from "./features/contributions.js";
 
 import {
+  FailureBeside,
   HostMarks,
-  HostReport,
   WidgetPresentation,
+  WidgetRootRef,
 } from "./readings/widget-primitives.js";
 import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
@@ -64,7 +67,7 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
-export { WidgetOutput } from "./readings/widget-primitives.js";
+export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -93,7 +96,8 @@ const isStringRecord = (value         )                                         
 const isWidgetState = (value         )                       =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat`. */
+/** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
+ *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef                                  (isStringRecord)),
@@ -104,6 +108,7 @@ export const widgetProps = {
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
+  root: Schema.optional(WidgetRootRef),
 };
 
 /** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
@@ -144,15 +149,17 @@ const DECLARED = ["lfParts", "lfCopy", "lfBar"]         ;
 
 const declaredOn = new WeakMap                                       ();
 
+// The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at             )                          => {
-  const owner = at ? drawingWidget(at) : null;
+  const owner =
+    at instanceof Element && isWidgetHost(at) ? at : at ? drawingWidget(at) : null;
   return owner instanceof HTMLElement ? owner : undefined;
 };
 
-/** State `declarations` on the widget whose seat drew `node`, until cleanup or unmount. */
+/** State `declarations` on the widget whose view drew `node`, until cleanup or unmount. */
 export function declare(node      , declarations              )             {
   const element = drawerOf(node);
-  if (!element) throw new Error("declare: the node stands in no widget's seat");
+  if (!element) throw new Error("declare: the node stands in no widget's drawing");
   const keys = Reflect.ownKeys(declarations);
   const unread = keys.find(
     (key) => !(DECLARED                          ).includes(key),
@@ -256,8 +263,8 @@ export function declare(node      , declarations              )             {
 
 
 
-/** Puts the name of a key scope on the widget's host, which no mark of the widget's may
- *  set (`HostMarks`). */
+/** Puts the name of a key scope on the widget's element, which Leaf draws with the rest
+ *  of its attributes (`HostMarks`). */
 const HostKeyScope = Component.define({
   name: "HostKeyScope",
   props: Schema.Struct({ keyScope: Schema.String }),
@@ -386,13 +393,16 @@ export function withKeys     (
             onEmit: pressed(answers),
           }),
         question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
-        view({
-          ...keys,
-          field: fieldMarks(
-            name,
-            rows.flatMap(({ id }) => keys.keys(id)),
-          ),
-        }),
+        // A view may give several nodes as an array, which stand in its place in order.
+        ...[
+          view({
+            ...keys,
+            field: fieldMarks(
+              name,
+              rows.flatMap(({ id }) => keys.keys(id)),
+            ),
+          }),
+        ].flat(Infinity),
       ]),
   });
 }
@@ -538,24 +548,21 @@ export const Contribute = ContributeMount
 
                                                                 ;
 
-/** Place in a widget's `view` (at most once per widget) to say what stands of the widget
- *  as a whole: widget-owned `data-<tag>-*` attributes (`attrs`) and `--<tag>-*` custom
- *  properties (`style`), which Leaf sets on `<tag>` without wrapping authored children,
- *  and a `failure` while the widget can't draw what it was given. Leaf shows the failure's
- *  `reason` in an error box after what the view draws, with `source`, the text it failed
- *  on, beneath it, marks the widget failed, and tells the agent once for as long as the
- *  failure stands. The view decides how long that is, so work that began on an earlier
- *  value than the view now draws has no failure to state. */
-export const MarkHost = Component.define({
-  name: "MarkHost",
-  props: HostReport,
+/** Place in a widget's `view` for as long as the widget can't draw what it was given:
+ *  Leaf shows the failure's `reason` in an error box after what the view draws, with
+ *  `source`, the text it failed on, beneath it, marks the widget failed, and tells the
+ *  agent once for as long as the failure stands. The view decides how long that is, so
+ *  work that began on an earlier value than the view now draws has no failure to show. */
+export const ShowFailure = Component.define({
+  name: "ShowFailure",
+  props: FailureBeside,
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     host: {
       provider: HostMarks,
       optional: true,
-      report: (_, props) => props,
+      report: (_, failure) => ({ failure }),
     },
   },
 }).logic({

@@ -11,14 +11,15 @@
  * card itself has no id.
  *
  * Single-tree Effect UI:
- * - Authored cards are drawn directly inside `<lf-deck>` via `contents()` + `drawSource`,
- *   with declarative `data-lf-view`, `hidden`, `tabindex`, `data-lf-deck-leaving`,
- *   `inert`, and `data-lf-deck-settling`.
+ * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
+ *   children via `drawSource`, with declarative `data-lf-view`, `hidden`, `tabindex`,
+ *   `data-lf-deck-leaving`, `inert`, and `data-lf-deck-settling`.
  * - `DeckReading` derives per-card and deck obligations purely over `Source` via
  *   `readObligations(get, cardSource)` and triggers `Msg.ReadingChanged` via `reads.onChange`.
- * - All deck host marks (`data-lf-deck-behind`, `data-lf-deck-floor`,
- *   `data-lf-deck-flying`, `--lf-deck-leave-top`) are reported declaratively to `Seat`
- *   through `MarkHost`. */
+ * - The deck's marks (`data-lf-deck-behind`, `data-lf-deck-floor`, `data-lf-deck-flying`,
+ *   `--lf-deck-leave-top`) are attributes and style the view draws on `<lf-deck>`, and
+ *   `WatchDeck`, the Mount that follows the deck's direction, size, focus and touches,
+ *   stands on it. */
 import {
   Atom,
   Command,
@@ -38,18 +39,18 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+
+  drawRoot,
   drawSource,
-  MarkHost,
   Navigate,
+
+
   viewsOf,
+
   widgetProps,
   withKeys,
-
-
-
-
 } from "/runtime/effect-widget.js";
-import { contents, noop } from "/runtime/lib/effect-helpers.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import {
   agentName,
   answerWords,
@@ -415,19 +416,15 @@ export const DeckMessage = UiSchema.TaggedEnum({
 });
 const Msg = DeckMessage;
 const Again = Html.ref("Deck.again", "button");
-const Bar = Html.ref("Deck.bar", "div");
 const Forward = Html.ref("Deck.forward", "button");
+// The deck's own element, `<lf-deck>`.
+const DeckRoot = Renderer.ref             ("Deck.root");
 
-// The deck whose view drew `node`, and its cards.
-function deckOf(node         ) {
-  const host = node.closest             ("lf-deck") ;
-  return { host, cards: viewsOf(host).members                           };
-}
-
+// The deck's element and its cards, once the view has drawn it.
 const findDeck = Effect.gen(function* () {
   const refs = yield* Renderer.Refs;
-  const bar = Option.getOrNull(yield* refs.lookup(Bar));
-  return bar && deckOf(bar);
+  const host = Option.getOrNull(yield* refs.lookup(DeckRoot));
+  return host && { host, cards: viewsOf(host).members                           };
 });
 const cardAt = (cards                        , index               ) =>
   index === null ? null : (cards[index] ?? null);
@@ -481,12 +478,14 @@ const Motion = Mount.makeStream(
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const forward = Option.getOrUndefined(yield* refs.lookup(Forward));
+        const host = Option.getOrNull(yield* refs.lookup(DeckRoot));
+        if (!host) return Stream.empty;
         return changes.pipe(
           Stream.changesWith((a, b) => a.move.id === b.move.id),
           Stream.switchMap(({ move }) =>
             Stream.callback                 ((queue) =>
               Effect.gen(function* () {
-                const { host, cards } = deckOf(end);
+                const cards = viewsOf(host).members                          ;
                 const previous = cardAt(cards, move.previous);
                 const next = cardAt(cards, move.next);
                 const answered = move.reason === "answer";
@@ -689,11 +688,12 @@ const FocusCard = Command.make(
 const Drag = Mount.make(
   "DeckDrag",
   { args: { card: Schema.Number, id: Schema.Number, shown: Schema.Number } },
-  (pips             , { card: index, id }, changes) =>
+  (_pips             , { card: index, id }, changes) =>
     Effect.gen(function* () {
-      const { host, cards } = deckOf(pips);
-      const card = cardAt(cards, index);
-      if (!card?.isConnected) return Component.noop;
+      const deck = yield* findDeck;
+      const card = deck && cardAt(deck.cards, index);
+      if (!deck || !card?.isConnected) return Component.noop;
+      const { host } = deck;
       card.setPointerCapture(id);
       const release = hold(host);
       yield* Effect.addFinalizer(() =>
@@ -716,9 +716,10 @@ const Drag = Mount.make(
 const Return = Mount.make(
   "DeckReturn",
   { args: { card: Schema.Number, from: Schema.String, id: Schema.Number } },
-  (count             , { card: index, from, id }) =>
+  (_count             , { card: index, from, id }) =>
     Effect.gen(function* () {
-      const card = cardAt(deckOf(count).cards, index);
+      const deck = yield* findDeck;
+      const card = deck && cardAt(deck.cards, index);
       const animation =
         card &&
         motion(
@@ -750,13 +751,11 @@ const WatchDeck = Mount.makeStream(
       pending: Index,
     },
   },
-  (status             , { exhibit }, changes) =>
+  (host             , { exhibit }, changes) =>
     Stream.callback                 ((queue) =>
       Effect.gen(function* () {
-        const { host } = deckOf(status);
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
         const views = viewsOf(host);
-        const focus = yield* Queue.sliding         (1);
         send(Msg.MeasuredDirection({ rtl: host.matches(":dir(rtl)") }));
         yield* Stream.runForEach(views.reveals, (target) =>
           Effect.sync(() => {
@@ -769,12 +768,6 @@ const WatchDeck = Mount.makeStream(
             const controller = new AbortController();
             const { signal } = controller;
             if (exhibit) return controller;
-            const focusMarked = () =>
-              Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
-            const focusMarks = new MutationObserver(focusMarked);
-            focusMarks.observe(host, { attributeFilter: ["data-lf-focus-within"] });
-            signal.addEventListener("abort", () => focusMarks.disconnect());
-            focusMarked();
             let width                    ;
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -784,6 +777,13 @@ const WatchDeck = Mount.makeStream(
             });
             sizes.observe(host);
             signal.addEventListener("abort", () => sizes.disconnect());
+            // A key the user presses while on the deck, which goes down through its host,
+            // heard rather than answered (dom/user-inputs.js).
+            const stopKeys = onUserInput((event) => {
+              if (event.type === "keydown" && event.composedPath().includes(host))
+                send(Msg.Aimed());
+            });
+            signal.addEventListener("abort", stopKeys);
             host.addEventListener(
               "pointerdown",
               (event) => {
@@ -836,29 +836,6 @@ const WatchDeck = Mount.makeStream(
             return controller;
           }),
           (controller) => Effect.sync(() => controller.abort()),
-        );
-        yield* Stream.fromQueue(focus).pipe(
-          Stream.changes,
-          Stream.switchMap((within) =>
-            within
-              ? Stream.callback       (() =>
-                  Effect.acquireRelease(
-                    Effect.sync(() =>
-                      onUserInput((event) => {
-                        if (
-                          event.type === "keydown" &&
-                          event.composedPath().includes(host)
-                        )
-                          send(Msg.Aimed());
-                      }),
-                    ),
-                    (stop) => Effect.sync(stop),
-                  ),
-                )
-              : Stream.empty,
-          ),
-          Stream.runDrain,
-          Effect.forkScoped,
         );
         let intent                                                 ;
         yield* changes.pipe(
@@ -1204,7 +1181,7 @@ export const Deck = Html.component({
       ? (["ArrowRight", "ArrowLeft"]         )
       : (["ArrowLeft", "ArrowRight"]         );
     const exhibit = Boolean(h.props.exhibit);
-    if (!cards) return contents(h, []);
+    if (!cards) return drawRoot(h, (root) => root);
     const {
       open,
       move,
@@ -1314,67 +1291,55 @@ export const Deck = Html.component({
           .children("Summary"),
     );
     const bar = (keys            ) =>
-      h.div
-        .ref(Bar)
-        .attrs(offerAttributes("div", "lf-deck-bar"))
-        .children(
-          backPress(keys),
-          h.span
-            .class("lf-deck-status")
-            .onMount(
-              WatchDeck({
-                exhibit,
-                aim,
-                pending: move?.aimed === null ? move.id : null,
-              }),
-            )
-            .children(
-              (open !== null && drag?.moving
-                ? pips.onMount(Drag({ card: open, id: drag.id, shown: drag.shown }))
-                : pips
-              ).children(
-                Array.from({ length: cards }, (_, index) => {
-                  const mark = reading?.cards[index]?.mark ?? "";
-                  const current = index === open ? "step" : undefined;
-                  const pipMark = h.span
-                    .class("lf-deck-pip-mark")
-                    .attr("aria-hidden", "true");
-                  if (exhibit)
-                    return h.span
-                      .class("lf-deck-pip")
-                      .attr("aria-current", current)
-                      .attr("data-lf-state", mark)
-                      .children(pipMark);
-                  return actionPress(
-                    h,
-                    "inline",
-                    "lf-deck-pip",
-                    undefined,
-                    { key: `pip:${index}`, name: pipLabel(index, mark) },
-                    (press) =>
-                      press
-                        .attr("aria-label", pipLabel(index, mark))
-                        .attr("aria-current", current)
-                        .attr("data-lf-state", mark)
-                        .on("click", Msg.Jump({ card: index }))
-                        .children(pipMark),
-                  );
+      h.div.attrs(offerAttributes("div", "lf-deck-bar")).children(
+        backPress(keys),
+        h.span.class("lf-deck-status").children(
+          (open !== null && drag?.moving
+            ? pips.onMount(Drag({ card: open, id: drag.id, shown: drag.shown }))
+            : pips
+          ).children(
+            Array.from({ length: cards }, (_, index) => {
+              const mark = reading?.cards[index]?.mark ?? "";
+              const current = index === open ? "step" : undefined;
+              const pipMark = h.span
+                .class("lf-deck-pip-mark")
+                .attr("aria-hidden", "true");
+              if (exhibit)
+                return h.span
+                  .class("lf-deck-pip")
+                  .attr("aria-current", current)
+                  .attr("data-lf-state", mark)
+                  .children(pipMark);
+              return actionPress(
+                h,
+                "inline",
+                "lf-deck-pip",
+                undefined,
+                { key: `pip:${index}`, name: pipLabel(index, mark) },
+                (press) =>
+                  press
+                    .attr("aria-label", pipLabel(index, mark))
+                    .attr("aria-current", current)
+                    .attr("data-lf-state", mark)
+                    .on("click", Msg.Jump({ card: index }))
+                    .children(pipMark),
+              );
+            }),
+          ),
+          (returning
+            ? count.onMount(
+                Return({
+                  card: returning.card,
+                  id: returning.id,
+                  from: returning.from,
                 }),
-              ),
-              (returning
-                ? count.onMount(
-                    Return({
-                      card: returning.card,
-                      id: returning.id,
-                      from: returning.from,
-                    }),
-                  )
-                : count
-              ).children(countWords),
-            ),
-          summaryPress,
-          forwardPress(keys),
-        );
+              )
+            : count
+          ).children(countWords),
+        ),
+        summaryPress,
+        forwardPress(keys),
+      );
 
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
@@ -1445,24 +1410,20 @@ export const Deck = Html.component({
       rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
     );
 
-    return contents(h, [
-      MarkHost(h, {
-        key: "host",
-        props: {
-          attrs: {
-            "data-lf-deck-behind": String(Math.min(behind, 2)),
-            ...(floor !== null && { [FLOOR]: String(floor) }),
-            ...(flying && { "data-lf-deck-flying": "" }),
-          },
-          ...(leavingTop !== null && {
-            style: { "--lf-deck-leave-top": `${leavingTop}px` },
-          }),
-        },
-      }),
-      withKeys(h, deckKeys, bar),
-      ...authoredCards,
-      end,
-    ]);
+    return drawRoot(h, (root) =>
+      root
+        .ref(DeckRoot)
+        .attr("data-lf-deck-behind", String(Math.min(behind, 2)))
+        .attr(FLOOR, floor === null ? undefined : String(floor))
+        .attr("data-lf-deck-flying", flying ? "" : undefined)
+        .style({
+          "--lf-deck-leave-top": leavingTop === null ? undefined : `${leavingTop}px`,
+        })
+        .onMount(
+          WatchDeck({ exhibit, aim, pending: move?.aimed === null ? move.id : null }),
+        )
+        .children(withKeys(h, deckKeys, bar), authoredCards, end),
+    );
   },
 });
 

@@ -17,11 +17,10 @@ import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { seatLayer } from "/runtime/host/widget-seat.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
@@ -63,10 +62,12 @@ for (const tag of Object.keys(declarations))
       init: () => null,
       update: {},
       view: (h) =>
-        contents(h, [
-          h.output.children(h.props.value?.value ?? ""),
-          ...drawSource(h, h.props.children ?? []),
-        ]),
+        drawRoot(h, (root) =>
+          root.children(
+            h.output.children(h.props.value?.value ?? ""),
+            drawSource(h, h.props.children ?? []),
+          ),
+        ),
     }),
   );
 
@@ -275,14 +276,18 @@ test("a custom element's failed drawing shows in the element until its next, and
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          h
-            .el("x-slow")
-            .children(
-              Array.from({ length: h.reads.rows }, (_, row) =>
-                h.p.key(`row-${row}`).children(`${h.reads.label} ${row}`),
-              ),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h
+                .el("x-slow")
+                .children(
+                  Array.from({ length: h.reads.rows }, (_, row) =>
+                    h.p.key(`row-${row}`).children(`${h.reads.label} ${row}`),
+                  ),
+                ),
             ),
+          ),
         ),
     }),
   );

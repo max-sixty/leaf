@@ -36,6 +36,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import {
   Clock,
   defineWidget,
+  drawRoot,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -204,12 +205,20 @@ export const Metric = Html.component({
     const attrs = h.props.attrs ?? {};
     const shown = h.props.reading?.value ?? null;
     if (typeof shown === "string")
-      return ReadingsAge(h, {
-        key: "age",
-        props: { at: shown, warn: attrs.warn, danger: attrs.danger },
-      });
+      return drawRoot(h, (root) =>
+        root.children(
+          ReadingsAge(h, {
+            key: "age",
+            props: { at: shown, warn: attrs.warn, danger: attrs.danger },
+          }),
+        ),
+      );
     if (attrs.view === "age")
-      return h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
+      return drawRoot(h, (root) =>
+        root.children(
+          h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE),
+        ),
+      );
 
     const key = attrs.key ?? "";
     const reading = shown;
@@ -223,46 +232,60 @@ export const Metric = Html.component({
     if (attrs.view === "bar") {
       const max = Number(attrs.max);
       const filled = value === null ? 0 : Math.min(max, Math.max(0, value));
-      return h.span
-        .class("lf-metric-bar")
-        .attrs({
-          role: "img",
-          "aria-label": `${key}: ${value === null ? NONE : `${say(value)} of ${say(max)}`}`,
-          "data-lf-tone": tone,
-          "data-lf-none": none,
-        })
-        .style({ "--lf-metric-fill": String(filled / max) });
+      return drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .class("lf-metric-bar")
+            .attrs({
+              role: "img",
+              "aria-label": `${key}: ${value === null ? NONE : `${say(value)} of ${say(max)}`}`,
+              "data-lf-tone": tone,
+              "data-lf-none": none,
+            })
+            .style({ "--lf-metric-fill": String(filled / max) }),
+        ),
+      );
     }
 
     if (attrs.view === "spark") {
       const series = reading?.series ?? [];
       const readings = summary(series);
-      return h.svg
-        .class("lf-metric-spark")
-        .attrs({
-          viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
-          preserveAspectRatio: "none",
-          role: "img",
-          "aria-label": readings
-            ? `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`
-            : `${key}: ${NONE}`,
-          "data-lf-tone": tone,
-        })
-        .children(
-          readings ? h.path.attr("d", line(series, readings.low, readings.high)) : null,
-        );
+      return drawRoot(h, (root) =>
+        root.children(
+          h.svg
+            .class("lf-metric-spark")
+            .attrs({
+              viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
+              preserveAspectRatio: "none",
+              role: "img",
+              "aria-label": readings
+                ? `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`
+                : `${key}: ${NONE}`,
+              "data-lf-tone": tone,
+            })
+            .children(
+              readings
+                ? h.path.attr("d", line(series, readings.low, readings.high))
+                : null,
+            ),
+        ),
+      );
     }
 
     // The unit stands in a span of its own, with the space before it, so a page can set
     // it apart from the figure and every figure ends on its own last digit.
     const [shownFigure, gap, shownUnit] = parts(value, unit, digits);
-    return h.span
-      .class("lf-metric-value")
-      .attrs({ "data-lf-tone": tone, "data-lf-none": none })
-      .children(
-        shownFigure,
-        shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
-      );
+    return drawRoot(h, (root) =>
+      root.children(
+        h.span
+          .class("lf-metric-value")
+          .attrs({ "data-lf-tone": tone, "data-lf-none": none })
+          .children(
+            shownFigure,
+            shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
+          ),
+      ),
+    );
   },
 });
 

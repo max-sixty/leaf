@@ -3,9 +3,10 @@
  * Everything a theme dresses, the controls' faces and the cells' boxes, is options.css,
  * through the parts (`mark`, `key`, `ref`; `cell` with `settled`, `another` or `done`),
  * which this sheet comes before; a property one of those rules sets is never set here
- * too. Each rule here stops at the author's children (`@scope … to
- * ([data-lf-authored])`), so it reaches only the widget's own controls, not a widget
- * nested in an option.
+ * too. Each rule here reaches only the widget's own controls, not a widget nested in an
+ * option: a group's rule names the cell it dresses as the group's child (`:scope >
+ * .lf-another`), and an option's stops at an option nested in it (`@scope (lf-option)
+ * to (lf-option)`).
  *
  * The views say which form their group takes (`data-lf-form`, card or row) and whether
  * it is settled (`data-lf-settled`), so a rule reads them off the view it dresses
@@ -116,9 +117,9 @@
   }
 }
 
-@scope (lf-options) to ([data-lf-authored]) {
+@scope (lf-options) {
   /* The group's view. The settled row's Δ count stands at the row's end. */
-  :scope .lf-settled-diff {
+  :scope > .lf-settled > .lf-settled-diff {
     margin-inline-start: auto;
     font-weight: 400;
   }
@@ -128,7 +129,7 @@
    * a positioned box is one Chromium's hit test visits on every call. Its digit stands
    * in the options' digit column, centred on the button, and at a card's end where its
    * options are cards. */
-  :scope lf-options-done > .lf-done {
+  :scope > lf-options-done > .lf-done {
     position: static;
     width: 100%;
     padding-block: max(4px, (max(var(--lf-line), var(--lf-aim-floor)) - 1lh) / 2 - 1px);
@@ -139,7 +140,7 @@
       position: relative;
     }
   }
-  :scope lf-options-done > .lf-done > .lf-key-badge {
+  :scope > lf-options-done > .lf-done > .lf-key-badge {
     z-index: 1;
     inset-inline-start: var(--lf-key-badge-start);
     top: 0;
@@ -147,15 +148,15 @@
     margin: auto 0;
   }
   @media screen {
-    :scope lf-options-done[data-lf-form="card"] > .lf-done > .lf-key-badge {
+    :scope > lf-options-done[data-lf-form="card"] > .lf-done > .lf-key-badge {
       inset-inline-start: auto;
       inset-inline-end: var(--lf-sp-2);
     }
     /* Joined, Done is a cell, and its cell wears its ring, as a row wears its mark's. */
     @container style(--lf-joined: 1) {
-      :scope lf-options-done > .lf-done {
+      :scope > lf-options-done > .lf-done {
         --lf-focus-box: lf-options-done;
-        &[data-lf-focus-visible] {
+        &:focus-visible {
           outline: none;
         }
       }
@@ -164,7 +165,7 @@
   /* The add cell: its badge, the field, and Add in the field's end corner. Screen only,
    * where it is offered. */
   @media screen {
-    :scope .lf-another {
+    :scope > .lf-another {
       /* Add stands clear of the row's edges (`--lf-clear`) at any density: its face is
          the row's line and a pixel either side, inside the row's least padding
          (`--lf-option-pad-min`), and it stands that clearance from the row's end. Its
@@ -191,10 +192,10 @@
       align-items: center;
       gap: var(--lf-sp-2);
     }
-    :scope .lf-another:not([hidden]) {
+    :scope > .lf-another:not([hidden]) {
       min-height: var(--lf-aim-floor);
     }
-    :scope .lf-another > .lf-key-badge {
+    :scope > .lf-another > .lf-key-badge {
       position: absolute;
       z-index: 1;
       inset-inline-start: var(--lf-key-badge-start);
@@ -205,12 +206,12 @@
     /* The field takes the group's answer face before and after it becomes an lf-option.
      * Its submit action carries the accessible name; the empty state changes paint, not
      * layout. Its own outline is off, so its cell answers the keyboard for it. */
-    :scope .lf-another leaf-composition-field > .lf-compose-field {
+    :scope > .lf-another leaf-composition-field > .lf-compose-field {
       --lf-compose-pad-block: 0px;
       --lf-compose-pad-inline-start: 0px;
       position: static;
     }
-    :scope .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
+    :scope > .lf-another leaf-composition-field > .lf-compose-field > leaf-text {
       --lf-focus-box: .lf-another;
       flex: 1;
       min-width: 0;
@@ -230,15 +231,15 @@
       margin-block: calc((var(--lf-option-line) - 1lh) / 2);
       resize: none;
     }
-    :scope .lf-another .lf-compose-placeholder {
+    :scope > .lf-another .lf-compose-placeholder {
       font: inherit;
     }
-    :scope .lf-another .lf-option-add {
+    :scope > .lf-another .lf-option-add {
       inset-inline-end: var(--lf-option-add-seat-inset);
       inset-block-end: var(--lf-option-add-seat-end);
     }
     /* Keep an empty Add press visible while it owns focus after submission. */
-    :scope .lf-another .lf-option-add[data-lf-empty]:not([data-lf-focus]) {
+    :scope > .lf-another .lf-option-add[data-lf-empty]:not(:focus) {
       visibility: hidden;
     }
     /* On a card, the field holds the state band's height, so the row keeps its height
@@ -246,7 +247,7 @@
      * is hidden, at the digit column every card's badge shares; once the field has words,
      * the write route's badge takes the inner seat. Both seats are reserved before either
      * face appears. */
-    :scope .lf-another[data-lf-form="card"] {
+    :scope > .lf-another[data-lf-form="card"] {
       --lf-option-action-room: calc(
         var(--lf-option-write-badge-inset) + var(--lf-key-badge-size) + var(--lf-sp-2)
       );
@@ -299,7 +300,7 @@
     }
   }
   :scope
-    .lf-another[data-lf-form="row"]
+    > .lf-another[data-lf-form="row"]
     > .lf-key-badge:not(:empty)
     ~ *
     > leaf-composition-field

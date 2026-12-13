@@ -1,24 +1,30 @@
-/* Compiled from widget-seat.ts by build/typescript.mjs; edit that file. */ /* Leaf page widget `Seat` host rendered by `drawNodes` (`readings/authored-tree.ts`).
+/* Compiled from widget-seat.ts by build/typescript.mjs; edit that file. */ /* Leaf page widget `Seat` placed by `drawNodes` (`readings/authored-tree.ts`).
 
-   Every declared tag with a widget module renders through one shared `Seat`:
-   - Draws the outer `<tag>` once on first render (with authored attributes, declared
-     registry marks, widget-owned `data-<tag>-*` marks and `--<tag>-*` custom properties
-     collected via `HostMarks` / `MarkHost`, associated with its Source as a widget's
-     (readings/authored-tree.js, `withSource`), and a per-seat scoped Layer providing
-     `LeafServices` and `SeatHost`).
+   Every declared tag with a widget module renders through one shared `Seat`, which draws
+   no element of its own:
+   - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
+     Effect UI `Component.lazy` child (`SeatInner`), which draws the widget's own `<tag>`
+     from what the seat computes for it once (`WidgetRoot`, readings/widget-primitives.js,
+     `drawRoot`): the authored attributes and any a view around the widget draws over
+     them, recorded scalar values, the key scopes Leaf names there, declared registry
+     marks and Leaf's own (`data-lf-rendered`, `data-lf-failed`, settlement and origin
+     marks, `aria-busy` while a `Busy` stands), the Source with the data the widget draws
+     from and its `standIn`, the provenance a listener hears before the drawing, and a
+     failure that stands beside it. While the module or initial page data is on its way,
+     the loading view (`SeatLoading`) draws `<tag>` inert, showing the authored children;
+     Effect UI replaces it with the widget's own once its code arrives, so nothing in it
+     takes focus or typing that the draw would replace.
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
      scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
-     updates never re-render `<tag>` or touch focus.
-   - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
-     Effect UI `Component.lazy` child (`SeatInner`), showing the authored children in an
-     `inert` `<tag>` while waiting for the module or initial page data. Where the module
-     fails to load or the widget's code throws, the failure view (`SeatFailure`) stands
-     in the child's place, beside the authored children, and reports the reason as the
-     loading view reports that it stands; `SeatRoot` reads the failure from those reports
-     and tells the page once from its own update (`ReportFailure`), and `SeatInner`, told
-     by the child's `onFailure`, tries the widget again under a new key once what it
+     updates never redraw the seat or touch focus.
+   - Where the module fails to load or the widget's code throws, the failure view
+     (`SeatFailure`) draws `<tag>` in the child's place, with the authored children and
+     the failure, and reports the failure as the loading view reports that it stands.
+     `SeatRoot` keeps the failed try the page last heard of, and the failure view tells
+     the page from its own `<tag>` unless that was an equal one (`TellTried`); `SeatInner`,
+     told by the child's `onFailure`, tries the widget again under a new key once what it
      would draw changes. A failed input gives the widget no value, so it stays drawn,
      with what the user did in it, and shows no old value as current, and the page says
      once why the input failed (`inputFailure`). Under each input's property the
@@ -28,22 +34,22 @@
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), the readings it stands drawn at where
-     its tag declares inputs (host/data.js, `joinDataDelivery`), and Leaf's Command
-     services. None of it asks whether the widget's element stands in the document, so a
-     page script that takes the element out changes nothing.
-   - Draws a failure the widget's drawing stands beside, in a box after the drawing, marks
-     the widget failed and tells the page once, for as long as the failure stands
-     (`failureBeside`): one the widget's view states (`MarkHost`), as it states its marks,
-     or rows no comment can name one of, which the reader of the drawn rows tells the seat
-     of (`refuseData`) and `SeatRoot` keeps in its Model until they recover.
-   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; stands at
-     the trips Leaf makes to the widget's places for as long as its scope does
-     (readings/widget-reveals.js, `seatTripsLayer`), which its `WidgetReveal` shares with the
-     widget; and gives the events the widget emits the element they are dispatched on
-     from the post-commit `SeatHostMount`. A visual widget says its parts moved itself
-     (`declare`, effect-widget.js). Focus stays on every node a draw keeps; a row whose
-     identity outlives a change of parent is a bound child, which Effect UI moves with
-     its nodes.
+     its tag declares inputs (host/data.js, `joinDataDelivery`, `StandDrawn`), and Leaf's
+     Command services. None of it depends on the widget's element, so a page script that
+     takes the element out changes nothing.
+   - Shows a failure beside the widget's drawing, marks the widget failed and tells the
+     page once for as long as the failure stands (`failureBeside`, drawn by `drawRoot`):
+     one the widget's view states (effect-widget.js, `ShowFailure`), rows no comment can
+     name one of, which the reader of the drawn rows tells the seat of by the widget's
+     element (`refuseData`), or threads the widget shows with no id to name it by.
+   - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model, presenting
+     the page as the widget first stands rendered; and stands at the trips Leaf makes to
+     the widget's places for as long as its scope does (readings/widget-reveals.js,
+     `seatTripsLayer`), which its `WidgetReveal` shares with the widget. The events a
+     package documents for page scripts go out from the widget's `<tag>` through the
+     widget's own Commands. A visual widget says its parts moved itself (`declare`,
+     effect-widget.js). Focus stays on every node a draw keeps; a row whose identity
+     outlives a change of parent is a bound child, which Effect UI moves with its nodes.
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -58,9 +64,6 @@ import {
   Html,
   Layer,
   Mount,
-  Option,
-  Queue,
-  Renderer,
   Scheduler,
   Schema,
   Stream,
@@ -68,12 +71,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { failureMessage, reportFailure } from "../lib/failure.js";
+import { reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
@@ -82,19 +84,16 @@ import {
   mergeSourceAttrs,
   sourceDataBody,
   SourceNodes,
-  withSource,
 } from "../readings/authored-tree.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { SeatFeature } from "../readings/seat.js";
-import { clearHighlights } from "../readings/syntax.js";
-import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
 import { seatTripsLayer, WidgetReveal } from "../readings/widget-reveals.js";
 import {
-  DispatchWidgetEvent,
   DrawingScope,
-  EmittedEventRef,
+  drawRoot,
 
+  failureBox,
   failureIn,
   FailureRef,
   HostMarks,
@@ -103,7 +102,10 @@ import {
   WidgetOutput,
   busyReports,
   WidgetPresentation,
+
+  WidgetRootRef,
 } from "../readings/widget-primitives.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import {
   EMPTY_UNIT_ORIGINS,
   unitOriginsAtom,
@@ -168,19 +170,28 @@ import {
 
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
-// What the reader of the rows a seat drew tells it, by its widget's element
-// (`refuseData`).
-
-
-
-
-const liveSeats = new WeakMap                   ();
 let seatRegions = 0;
 
+// Why no comment can name one row of the data a seat's widget draws, null while each can
+// be named, for each seat: its Source's scope and key, which a revision keeps, and the
+// drawing of the message it stands in. The widget's element carries its seat's member,
+// and a member lasts while its seat reads it.
+
+const dataRefusal = Atom.family((_seat        ) => Atom.make               (null));
+const seatAt = (node               , drawing               )         => ({
+  scope: scopeKeyOf(node.scope ?? PAGE_OUTPUT_SCOPE),
+  key: node.key,
+  drawing,
+});
+const DataRefusalFamily = UiAtom.family(dataRefusal, { name: "leaf/SeatDataRefusal" });
+
 /** Tell the seat that drew `widget` why no comment can name one row of the data it draws,
- *  or, with null, that each can be named (records/projection/data.ts). */
-export const refuseData = (widget         , reason               ) =>
-  liveSeats.get(widget)?.refuseData(reason);
+ *  or, with null, that each can be named (records/projection/data.ts): through the
+ *  member its element carries, until item 4's readings name the drawing. */
+export const refuseData = (widget         , reason               ) => {
+  const refusal = widget.lfDrawn?.widget?.refusal;
+  if (refusal) documentRuntime.registry.set(refusal, reason);
+};
 
 // Moved by each replay (`replayWidgets`).
 const replaysAtom = Atom.make(0).pipe(Atom.keepAlive);
@@ -443,7 +454,7 @@ const SeatKeptFamily = UiAtom.family(
     Atom.make((get) => {
       const keptNames = get(widgetMetaAtom(tag))?.kept;
       return keptNames?.length && id
-        ? readKeptMembers(get, tag, id, keptNames, scopeKey)
+        ? readKeptMembers(get, id, keptNames, scopeKey)
         : undefined;
     }),
   ),
@@ -459,15 +470,22 @@ const SeatKeptFamily = UiAtom.family(
 
 
 
-
-
-
 class SeatHost extends Context.Service                           ()("leaf/SeatHost") {}
 
 class PublishOutputs extends Command.Service                ()(
   "leaf/SeatPublishOutputs",
   { args: { reports: Schema.Array(Schema.Any) } },
 ) {}
+
+// Stands the seat drawn at `readings` in each data delivery it joined, or at nothing
+// (host/data.js, `joinDataDelivery`): the readings its widget's place says it drew with,
+// once the seat owes nothing more.
+class StandDrawn extends Command.Service            ()("leaf/SeatStandDrawn", {
+  args: {
+    external: Schema.Any,
+    readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  },
+}) {}
 
 // A seat's identity and the presentation region it claims: the widget's own, by its
 // id and drawing, where it has an id outside an exhibit, else one only this seat names.
@@ -485,7 +503,6 @@ const seatKey = (node               , drawing               )          => {
 // region of the presentation stands from the seat's first draw, unfinished while any claim
 // on it is held.
 const makeSeatLayer = ({ region: named, ...identity }         ) => {
-  let bound                 = null;
   const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
   const { inputs = {}, outputs } = registry[identity.tag] ?? {};
 
@@ -496,16 +513,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
           Effect.sync(member.leave),
         )
       : null;
-    const service                  = {
-      claims,
-      delivery,
-      attach: (host) => {
-        bound = host;
-        return () => {
-          if (bound === host) bound = null;
-        };
-      },
-    };
+    const service                  = { claims, delivery };
     return service;
   });
 
@@ -549,16 +557,13 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
             ),
       ),
     ),
-    DispatchWidgetEvent.toLayer(({ event }) =>
-      Effect.sync(() => {
-        bound?.dispatchEvent(
-          new CustomEvent(event._tag.toLowerCase(), {
-            bubbles: true,
-            composed: true,
-            detail: event,
-          }),
-        );
-      }),
+    StandDrawn.toLayer(
+      Effect.map(
+        SeatHost,
+        ({ delivery }) =>
+          ({ external, readings }) =>
+            Effect.sync(() => delivery?.drew(readings && { external, readings })),
+      ),
     ),
     seatTripsLayer(identity),
   ).pipe(Layer.provideMerge(Layer.effect(SeatHost, seatHost)));
@@ -567,14 +572,11 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
 const objRef =    () =>
   strictRef   ((v)         => typeof v === "object" && v !== null);
 const ExtRef = objRef                 ();
-const AtomRef = objRef                            ();
 
 const SeatMsg = UiSchema.TaggedEnum({
-  // What the widget's subtree reports, or the marks it sets on `<tag>`, changed.
+  // What the widget's subtree reports, what it says of itself as a whole, or why no
+  // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
-  // A reader of the rows the widget draws found why no comment can name one of them, or,
-  // with null, that each can be named (`refuseData`).
-  ReadData: { refused: Schema.NullOr(Schema.String) },
   // The widget drew a thread outlet with no id for a thread to name it by
   // (records/thread/outlets.js, `SeatOutlets`).
   Unnamed: {},
@@ -586,15 +588,15 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
   // What the widget would draw may have changed since it failed.
   Changed: {},
   Outputs: { reports: Schema.Array(Schema.Any) },
-  Emitted: { event: EmittedEventRef },
 });
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
-  // The failure the seat last told the page of, while a failure stands.
+  // The failed try the page last heard of, while one stands: a failure view that
+  // stands for an equal one tells the page nothing more (`SeatFailure`).
   told: Schema.NullOr(FailureRef),
-  // Why no comment can name one row of the data the widget draws, while that stands.
-  dataRefused: Schema.NullOr(Schema.String),
+  // The widget shows threads but has no id for a thread to name it by.
+  unnamed: Schema.Boolean,
 });
 
 
@@ -605,13 +607,23 @@ const widgetDrawn = (reports                               ) =>
   !reports.includes("loading") &&
   !failureIn(reports);
 
+const UNNAMED = new TypeError(
+  "a widget that shows threads needs an id on each instance, and this one has none",
+);
+
 // A failure that stands beside the widget's drawing, outside any try of it: one its view
-// states, a mark of its that Leaf refuses, or rows no comment can name one of.
+// states, rows no comment can name one of, or threads it shows with no id to name it by.
 const failureBeside = (
   host                                            ,
   dataRefused               ,
+  unnamed         ,
 )                       =>
-  host.failure ?? (dataRefused === null ? null : { reason: dataRefused });
+  host.failure ??
+  (dataRefused !== null
+    ? { reason: dataRefused }
+    : unnamed
+      ? { reason: UNNAMED }
+      : null);
 
 const seatStatus = (
   model           ,
@@ -626,79 +638,13 @@ const seatStatus = (
         ? "rendered"
         : "loading";
 
-// The `<tag>` `SeatRoot` draws, which its own Commands act on.
-const SeatElement = Renderer.ref("leaf/Seat.element");
-
-// Tells the page the widget failed with an `error` event on `<tag>`, which names the
-// widget to the agent. A thread seated in the drawing a failure view replaces moves out
-// with the reply being written in it as its outlet's Mount releases (threads.js,
-// `ThreadCards`).
-const ReportFailure = Command.make(
-  "leaf/SeatReportFailure",
-  { args: { reason: Schema.Any } },
-  ({ reason }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(SeatElement))                  ;
-      if (host) reportFailure(host, reason);
-      return Component.noop;
-    }),
-);
-
-// Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
-// as it stands: the element the widget's events are dispatched on, what a reader of the
-// page asks or tells the seat by it, its notice of each new drawing, and the readings the
-// seat stands drawn at in each data delivery (host/data.js, `joinDataDelivery`): those
-// the widget's place says it drew with, once the seat owes nothing more. What the widget
-// tells Leaf is the seat's own (`makeSeatLayer`, `SeatRoot`).
-const SeatHostMount = Mount.makeStream(
-  "leaf/SeatHost",
-  {
-    args: {
-      ext: ExtRef,
-      externalAtom: AtomRef,
-      status: SeatStatusSchema,
-      readings: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
-    },
-  },
-  (hostNode         , initial, changes) =>
-    Stream.callback                                      ((queue) =>
-      Effect.gen(function* () {
-        const seatHost = yield* SeatHost;
-        const host = hostNode           ;
-        const standDrawn = ({ externalAtom, readings }                ) =>
-          seatHost.delivery?.drew(readings && { external: externalAtom, readings });
-        let seen = initial;
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            standDrawn(initial);
-            liveSeats.set(host, {
-              refuseData: (refused) =>
-                void Queue.offerUnsafe(queue, SeatMsg.ReadData({ refused })),
-            });
-            return seatHost.attach(host);
-          }),
-          (detach) =>
-            Effect.sync(() => {
-              detach();
-              liveSeats.delete(host);
-              clearHighlights(host);
-              seatHost.delivery?.drew(null);
-            }),
-        );
-        // Present the document once the seat reaches `rendered`, since initially held
-        // widgets mount `settled` while still showing placeholders.
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            const before = seen;
-            seen = next;
-            standDrawn(next);
-            if (before.status !== "rendered" && next.status === "rendered")
-              void presentDocument();
-          }),
-        );
-      }),
-    ),
+// Presents the document once a widget stands rendered, since a widget held at the page's
+// first draw stands placed while it still shows placeholders.
+const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
+  Effect.sync(() => {
+    void presentDocument();
+    return Component.noop;
+  }),
 );
 
 // A Stream that holds `claim` while a component's `subscriptions` issue it.
@@ -706,26 +652,6 @@ const claiming = (claim       ) =>
   Stream.fromEffectDrain(
     Effect.flatMap(SeatHost, ({ claims }) => claims.issued(claim)),
   );
-
-// Leaf's declarative `.lf-error` view, for a failure of `<tag>` the seat or its failure
-// view shows, with the text it failed on and what else the failure view shows beneath the
-// failure (`below`). It takes no typing where the page around it is editable.
-const renderFailureBox =                 (
-  h             ,
-  tag        ,
-  { reason, source }               ,
-  below                     = null,
-) =>
-  h.div
-    .class("lf-error")
-    .attr("data-lf-gen", "1")
-    .attr("role", "alert")
-    .attr("contenteditable", "false")
-    .children(
-      failureMessage(tag, reason),
-      source ? h.pre.children(source) : null,
-      below,
-    );
 
 // The controls HTML gives a value the user enters, which `disabled` takes out of use.
 const FIELDS = new Set(["input", "textarea", "select"]);
@@ -802,25 +728,41 @@ const SeatDrafts = Html.component({
     ),
 });
 
+// Tells the page of the failed try a failure view stands for, with an `error` event on
+// its `<tag>`, as the view first stands, unless the page last heard of an equal one
+// (`SeatModel.told`).
+const TellTried = Mount.make(
+  "leaf/SeatTellTried",
+  { args: { reason: Schema.Any, tell: Schema.Boolean } },
+  (node         , { reason, tell }) =>
+    Effect.sync(() => {
+      if (tell) reportFailure(node, reason);
+      return Component.noop;
+    }),
+);
+
 // The view that stands in a widget's place while its module failed to load or its code
-// threw: Leaf's `.lf-error` box beside the widget's authored children, so a failure never
-// hides authored content. Beneath the failure it shows the drafts of the verbs the
-// widget declares (`SeatDrafts`). A value the widget keeps in the tab (`Kept`), such as
-// a file editor's unsaved text, waits there for the widget's next draw, which takes it
-// up. The authored children stay readable and their links usable (`fixedSource`). It
-// reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
-// reports that it stands, so the seat counts the widget failed for exactly as long as this
-// view stands.
+// threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
+// children, so a failure never hides authored content. Beneath the failure it shows the
+// drafts of the verbs the widget declares (`SeatDrafts`). A value the widget keeps in the
+// tab (`Kept`), such as a file editor's unsaved text, waits there for the widget's next
+// draw, which takes it up. The authored children stay readable and their links usable
+// (`fixedSource`), and the `<tag>` takes no typing where the page around it is editable.
+// It reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
+// reports that it stands, so the seat counts the widget failed for exactly as long as
+// this view stands, and tells the page of it from its `<tag>` (`TellTried`).
 const SeatFailure = Html.component({
   name: "leaf/SeatFailure",
   props: Schema.Struct({
-    tag: Schema.String,
-    id: Schema.String,
+    root: WidgetRootRef,
     attempt: Schema.Number,
     reason: Schema.Any,
+    told: Schema.NullOr(FailureRef),
     children: SourceNodes,
   }),
-  model: Schema.Null,
+  // Whether the view tells the page of its failure: unless, as it first stood, the page
+  // had last heard of an equal one.
+  model: Schema.Boolean,
   message: Schema.Never,
   reads: {
     presentation: {
@@ -831,43 +773,66 @@ const SeatFailure = Html.component({
     },
   },
 }).make({
-  init: () => null,
+  init: ({ props: { attempt, reason, told } }) =>
+    !Equal.equals(told, { attempt, reason }),
   update: {},
-  view: (h) =>
-    contents(h, [
-      ...drawSource(h, fixedSource(h.props.children)),
-      renderFailureBox(
-        h,
-        h.props.tag,
-        { reason: h.props.reason },
-        SeatDrafts(h, { props: { tag: h.props.tag, id: h.props.id } }),
-      ),
-    ]),
+  view: (h, tell) => {
+    const { root, reason } = h.props;
+    return drawRoot(h, (box) =>
+      box
+        .attr("contenteditable", "false")
+        .onMount(TellTried({ reason, tell }))
+        .children(
+          drawSource(h, fixedSource(h.props.children)),
+          failureBox(
+            h,
+            root.source.tag,
+            { reason },
+            SeatDrafts(h, {
+              props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
+            }),
+          ),
+        ),
+    );
+  },
 });
 
-// The loading view, which says it stands, so `SeatRoot` keeps the `<tag>` inert for
-// exactly as long as it does: while the widget's code or first data is on its way. A
-// widget whose code has arrived mounts at once and never draws it.
+// The loading view: its own `<tag>`, inert and busy, showing the authored children, so
+// nothing in it takes focus or typing that the widget's draw would replace. It says it
+// stands, while the widget's code or first data is on its way. A widget whose code has
+// arrived mounts at once and never draws it.
 const SeatLoading = Html.component({
   name: "leaf/SeatLoading",
+  props: Schema.Struct({ root: WidgetRootRef }),
   model: Schema.Null,
   message: Schema.Never,
   slots: ["children"],
   reads: {
     presentation: { provider: WidgetPresentation, report: () => "loading"          },
   },
-}).make({ init: () => null, update: {}, view: (h) => h.slots.children });
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    drawRoot(h, (box) =>
+      box.attr("inert", "").attr("aria-busy", "true").children(h.slots.children),
+    ),
+});
+
+// What the loading and failure views draw of the widget's `<tag>`: Leaf's attributes and
+// Source, without the provenance said before a drawing or a failure beside one.
+const viewRoot = (root            )             =>
+  root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
 
 // While a widget loads, its authored children show as written, with every view but the
-// open one hidden as the loaded widget will hide them, inside the inert `<tag>`
-// (`SeatRoot`).
+// open one hidden as the loaded widget will hide them, inside the inert `<tag>`.
 const drawLoadingAuthored =      (
   h             ,
-  node               ,
+  root            ,
   authoredChildren                       ,
   activeView                           ,
 ) => {
-  const memberSelector = registry[node.tag]?.views?.members;
+  const memberSelector = registry[root.source.tag]?.views?.members;
   const children = authoredChildren.map((child) => {
     if (
       typeof child === "string" ||
@@ -881,7 +846,7 @@ const drawLoadingAuthored =      (
       attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
     });
   });
-  return SeatLoading(h, { slots: { children } });
+  return SeatLoading(h, { props: { root: viewRoot(root) }, slots: { children } });
 };
 
 // The props a widget's component reads (`widgetProps` and its declared inputs).
@@ -922,7 +887,8 @@ const retrying = (
     : { attempt: model.attempt + 1, failedProps: null };
 
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
-// failure view that stands for it when its module fails to load or its code throws, and
+// failure view that stands for it when its module fails to load or its code throws, each
+// drawing the widget's `<tag>` from what the seat computes for it (`root`), and
 // what the seat owes the page's presentation while it draws, held as the Subscriptions
 // its props issue (`claiming`): the seat's region while it `owes`, and the page's
 // rendering while it is `drawing` and for each `Busy` the widget places (`holds`). It
@@ -933,6 +899,8 @@ const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
     ext: ExtRef,
+    root: WidgetRootRef,
+    told: Schema.NullOr(FailureRef),
     owes: Schema.Boolean,
     drawing: Schema.Boolean,
     holds: Schema.Array(Schema.Number),
@@ -967,7 +935,6 @@ const SeatInner = Html.component({
         ? $
         : $.set(retrying($.model, $.model.failedProps, $.props.ext, $.reads.kept)),
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
-    Emitted: ($, { event }) => $.run(DispatchWidgetEvent.make({ event })),
   },
   subscriptions: ({ props }) => [
     props.owes && Subscription.make("leaf/SeatOwes", claiming({ region: true })),
@@ -978,32 +945,33 @@ const SeatInner = Html.component({
     ),
   ],
   view: (h, model) => {
-    const { ext } = h.props;
+    const { ext, root, told } = h.props;
     const { node, authoredChildren } = ext;
     const Widget = lazyWidgetFor(node.tag);
     const drawBody = () => {
       if (ext.waitingData) {
         void Widget.preload();
-        return drawLoadingAuthored(h, node, authoredChildren, ext.activeView);
+        return drawLoadingAuthored(h, root, authoredChildren, ext.activeView);
       }
+      // What the widget's try is judged by leaves out its `root`, which moves with what
+      // the seat says of the try.
       const props = widgetPropsOf(ext, h.reads.kept);
       return Widget(h, {
         key: `${node.tag}:${model.attempt}`,
-        props,
-        onEmit: (event                           ) => SeatInnerMsg.Emitted({ event }),
+        props: { ...props, root },
         onFailure: () => SeatInnerMsg.Failed({ props }),
         fallback: (result) =>
           result._tag === "Failure"
             ? SeatFailure(h, {
                 props: {
-                  tag: node.tag,
-                  id: node.attrs.id ?? "",
+                  root: viewRoot(root),
                   attempt: model.attempt,
                   reason: Cause.squash(result.cause),
+                  told,
                   children: authoredChildren,
                 },
               })
-            : drawLoadingAuthored(h, node, authoredChildren, ext.activeView),
+            : drawLoadingAuthored(h, root, authoredChildren, ext.activeView),
       });
     };
     return registry[node.tag]?.outputs
@@ -1017,6 +985,36 @@ const SeatInner = Html.component({
 
 const canRenderNow = (ext                 , reports                               ) =>
   !ext.waitingData && widgetDrawn(reports) && busyReports(reports).length === 0;
+
+// Where the seat stands with what its widget's place reports, what the widget says of
+// itself and its data, and whether it is marked rendered.
+const seatPhase = (
+  model           ,
+  ext                 ,
+  reports                               ,
+  host                                            ,
+  refused               ,
+) => {
+  const failureView = failureIn(reports) !== undefined;
+  const beside = failureBeside(host, refused, model.unnamed);
+  const box               = failureView
+    ? "failed"
+    : widgetDrawn(reports) && !ext.waitingData
+      ? "settled"
+      : "loading";
+  const status = seatStatus(model, ext, failureView || beside !== null);
+  const failed = status === "failed";
+  // The seat owes the page's presentation a draw while its module loads, while the
+  // widget's view places a `Busy`, and until a drawn widget is marked rendered; a
+  // failure shown in the widget's place owes nothing.
+  const drawing = box === "loading" && !failed && !ext.waitingData;
+  const holds = busyReports(reports);
+  const owes =
+    drawing ||
+    holds.length > 0 ||
+    (box === "settled" && !failed && status !== "rendered");
+  return { beside, box, status, failed, drawing, holds, owes };
+};
 
 const SeatRootProps = Schema.Struct({
   ...SeatFeature.props.fields,
@@ -1037,27 +1035,42 @@ const SeatRootProps = Schema.Struct({
 
 
 
-// The seat as its reports, its host's marks and its data now leave it. The page hears of
-// each failure once while it stands: of each try that failed, whatever it threw, and of
-// each failure beside the drawing. Two that read alike are one (`Equal`), as where a
-// browser rejects a failed module anew for another seat.
+
+// The seat as its reports, what its widget says of itself and its data now leave it: it
+// keeps the failed try the page last heard of, which its failure view tells from its
+// `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
+// (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
+// beside the drawing is told from the box that shows it (`drawRoot`). It stands drawn in
+// each data delivery at the readings its widget drew once it owes nothing, and presents
+// the page as the widget first stands rendered.
 const settle = ($            ) => {
-  const { external, presentation: reports, host } = $.reads;
+  const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
-  const beside = failureBeside(host, $.model.dataRefused);
-  const failure = tried ?? (beside && { attempt: -1, reason: beside.reason });
   const next = $.evolve({
     rendered:
       !tried &&
       !external.waitingData &&
       ($.model.rendered || canRenderNow(external, reports)),
-    told: () => failure,
+    told: () => tried ?? null,
   });
-  return failure && !Equal.equals($.model.told, failure)
-    ? next.run(ReportFailure.make({ reason: failure.reason }))
-    : next;
+  const before = seatPhase($.model, external, reports, host, refused).status;
+  const phase = seatPhase(next.model, external, reports, host, refused);
+  const drawn = next.run(
+    StandDrawn.make({
+      external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
+      readings: phase.owes ? null : (mountedWith(reports) ?? null),
+    }),
+  );
+  return before !== "rendered" && phase.status === "rendered"
+    ? drawn.run(PresentDocument.make())
+    : drawn;
 };
 
+// The seat draws no element: its widget's place draws the widget's `<tag>` from what
+// the seat computes for it once (`WidgetRoot`): the author's attributes and any a view
+// around the widget draws over them, recorded values, the key scopes Leaf names there and
+// Leaf's marks, the Source with the widget's data, the provenance said before the
+// drawing and a failure beside it.
 const SeatRoot = Html.component({
   name: "leaf/SeatRoot",
   props: SeatRootProps,
@@ -1076,56 +1089,38 @@ const SeatRoot = Html.component({
       provider: HostMarks,
       onChange: () => SeatMsg.PresentationChanged(),
     },
+    refused: {
+      provider: DataRefusalFamily,
+      select: (_model, props) => seatAt(props.node, props.drawing),
+      onChange: () => SeatMsg.PresentationChanged(),
+    },
   },
 }).make({
-  init: () => ({ rendered: false, told: null, dataRefused: null }),
+  init: () => ({ rendered: false, told: null, unnamed: false }),
   update: {
     PresentationChanged: settle,
-    ReadData: ($, { refused }) =>
-      $.combine(($) => $.evolve({ dataRefused: refused }), settle),
-    Unnamed: ($) =>
-      $.run(
-        ReportFailure.make({
-          reason: new TypeError(
-            "a widget that shows threads needs an id on each instance, and this one has none",
-          ),
-        }),
-      ),
+    Unnamed: ($) => $.combine(($) => $.evolve({ unnamed: true }), settle),
   },
   view: (h, model) => {
     const { node, overrides, drawing } = h.props;
     const ext = h.reads.external;
     const reports = h.reads.presentation;
     const host = h.reads.host;
-    const failureView = failureIn(reports) !== undefined;
-    const beside = failureBeside(host, model.dataRefused);
-    const drawn = widgetDrawn(reports);
-    const box               = failureView
-      ? "failed"
-      : drawn && !ext.waitingData
-        ? "settled"
-        : "loading";
-    const status = seatStatus(model, ext, failureView || beside !== null);
-    // While the loading view stands, nothing in it takes focus or typing, which the
-    // draw would replace. A failure view shown in its place stays readable and usable,
-    // and takes no typing where the page around it is editable (`SeatFailure`).
-    const failed = status === "failed";
-    const loading = reports.includes("loading") && !failed;
-    // The seat owes the page's presentation a draw while its module loads, while the
-    // widget's view places a `Busy`, and until a drawn widget is marked rendered; a
-    // failure shown in the widget's place owes nothing.
-    const drawingBox = box === "loading" && !failed && !ext.waitingData;
-    const holds = busyReports(reports);
-    const owes =
-      drawingBox ||
-      holds.length > 0 ||
-      (box === "settled" && !failed && status !== "rendered");
+    const {
+      beside,
+      box,
+      status,
+      failed,
+      drawing: drawingBox,
+      holds,
+      owes,
+    } = seatPhase(model, ext, reports, host, h.reads.refused);
     // Readers outside Leaf, assistive technology and the render check among them, hear
-    // that the widget is still drawing, while it loads or places a `Busy`.
+    // that the widget is still drawing while it places a `Busy`; its loading view says
+    // so of itself.
     const seatMarks                                     = {
-      ...(loading ? { inert: "" } : {}),
-      ...(loading || holds.length > 0 ? { "aria-busy": "true" } : {}),
-      ...(failureView ? { contenteditable: "false" } : {}),
+      ...(holds.length > 0 ? { "aria-busy": "true" } : {}),
+      ...(host.keyScope ? { [KEY_SCOPE]: host.keyScope } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": failed ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
@@ -1136,25 +1131,23 @@ const SeatRoot = Html.component({
         ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
         : {}),
     };
-    const externalAtom = seatExternalAtom({ node, drawing });
-    const attrs = mergeSourceAttrs(node, {
-      ...host.attrs,
-      ...overrides?.attrs,
-      ...ext.recorded,
-      ...seatMarks,
-    });
-    if (host.style) {
-      const authoredStyle = attrs.style?.trim();
-      attrs.style = authoredStyle ? `${host.style};${authoredStyle}` : host.style;
-    }
-    const mount = SeatHostMount({
-      ext,
-      externalAtom,
-      status,
-      readings: owes ? null : (mountedWith(reports) ?? null),
-    });
+    const root             = {
+      attrs: mergeSourceAttrs(node, {
+        ...overrides?.attrs,
+        ...ext.recorded,
+        ...seatMarks,
+      }),
+      source: node,
+      widget: {
+        data: ext.data,
+        standIn: ext.standIn,
+        refusal: dataRefusal(seatAt(node, drawing)),
+      },
+      quiet: ext.quietWords,
+      failure: beside,
+    };
     const { scope, id } = seatIdentity(node, drawing);
-    const inner = SeatOutlets(h, {
+    return SeatOutlets(h, {
       key: "outlets",
       props: { widget: scope.kind === "page" ? id : null, seat: node.key },
       onEmit: { Unnamed: () => SeatMsg.Unnamed() },
@@ -1165,35 +1158,16 @@ const SeatRoot = Html.component({
           view: () =>
             SeatInner(h, {
               key: "inner",
-              props: { ext, owes, drawing: drawingBox, holds },
+              props: {
+                ext,
+                root,
+                told: model.told,
+                owes,
+                drawing: drawingBox,
+                holds,
+              },
             }),
         }),
-    });
-    // Provenance the widget's view says to a listener before what it draws.
-    const quiet =
-      box === "settled" && ext.quietWords
-        ? h.span
-            .key("quiet")
-            .class("lf-ui lf-quiet")
-            .attr("data-lf-gen", "1")
-            .children(ext.quietWords)
-        : null;
-    const besideBox = beside && renderFailureBox(h, node.tag, beside).key("failure");
-    // A widget its marks make a reading region's body, as a pane's body or a
-    // workspace's part, holds the region from a part's own layer for as long as the
-    // marks name it, beside the host's own mount.
-    const region = regionArgs(attrs);
-    return ReadingRegions(h, {
-      view: (regions) => {
-        const host = h.el(node.tag).key(node.key).ref(SeatElement).attrs(attrs);
-        return withSource(
-          region === undefined ? host : regions.region(host, region),
-          node,
-          { data: ext.data, standIn: ext.standIn },
-        )
-          .onMount(mount)
-          .children(quiet, inner, besideBox);
-      },
     });
   },
 });
@@ -1221,7 +1195,6 @@ const Seat = Html.component({
       view: () =>
         HostMarks(h, {
           key: "host",
-          props: { tag },
           view: () =>
             SeatedRoot(h, {
               key: "seat",

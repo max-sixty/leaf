@@ -1011,7 +1011,7 @@ DATA_PROJECTION_PAGE = leaf_page(
 
 DATA_PROJECTION_MODULE = """
 import { Component, Equal, Html, Mount, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, MarkHost, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, drawRoot, ShowFailure, widgetProps } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 import { valueDigest } from '/runtime/lib/digest.js';
 
@@ -1029,10 +1029,8 @@ const FeedMessage = UiSchema.TaggedEnum({
 const ShowFeed = Mount.makeStream(
   'test/FeedShown',
   { args: { token: Schema.Any } },
-  (node, _initial, changes) =>
+  (host, _initial, changes) =>
     Stream.map(changes, ({ token }) => {
-      const host = node.closest('lf-feed');
-      if (!host) return Component.noop;
       const value = token && typeof token === 'object' ? token.value : token;
       host.value = value;
       try {
@@ -1059,11 +1057,10 @@ const Feed = Html.component({
     const value = h.props.value?.value ?? null;
     const rows = Array.isArray(value) ? value : [];
     const token = tokenFor(value);
-    return h.div
-      .style({ display: 'contents' })
+    return drawRoot(h, (root) => root
       .onMount(ShowFeed({ token }))
       .children(
-        failed?.token === token && MarkHost(h, { props: { failure: { reason: failed.reason } } }),
+        failed?.token === token && ShowFailure(h, { props: { reason: failed.reason } }),
         ...rows.map(({ key, value: words }) =>
           h.p
             .key(key)
@@ -1073,7 +1070,7 @@ const Feed = Html.component({
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
             ),
         ),
-      );
+      ));
   },
 });
 

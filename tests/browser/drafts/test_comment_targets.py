@@ -798,7 +798,7 @@ def datum_draft_url(serve, *, identified=False):
     """Serve a projected subject whose rendering can change independently of its identity."""
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Message = UiSchema.TaggedEnum({
   Show: { words: Schema.String, key: Schema.String },
@@ -834,7 +834,7 @@ const DraftSubject = Html.component({
     Show: ($, { words, key }) => $.evolve({ words, key }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachShow())
       .children(
@@ -847,7 +847,7 @@ const DraftSubject = Html.component({
           )
           .children(model.words),
         h.p.children('Other words in the same widget.'),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-draft-subject', DraftSubject);

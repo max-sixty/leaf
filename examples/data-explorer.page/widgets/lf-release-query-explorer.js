@@ -9,7 +9,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
@@ -212,106 +212,108 @@ const ReleaseQueryExplorer = Html.component({
     const filtered = RELEASES.filter((release) =>
       filters.order.every((id) => matches(release, byId.get(id))),
     ).slice(0, limit);
-    return h.div.style({ display: "contents" }).children(
-      h.div
-        .class("query-toolbar")
-        .attr("data-lf-said", "")
-        .children(
-          "Releases must match every filter.",
-          h.button
-            .ref(AddButton)
-            .attrs(pressAttributes("word", "query-add"))
-            .on("click", Msg.Added())
-            .children("Add filter"),
-        ),
-      h.div.class("query-rows").children(
-        filters.order.map((id, index) => {
-          const row = byId.get(id);
-          return h.div
-            .key(id)
-            .class("query-row")
-            .attr("data-filter-id", id)
-            .attr("role", "group")
-            .attr("aria-label", `Filter ${index + 1}`)
-            .children(
-              labelledSelect(h, `${id}-field`, "Field", FIELDS, row.field, (value) =>
-                Msg.Updated({ id, field: "field", value }),
-              ),
-              labelledSelect(
-                h,
-                `${id}-operator`,
-                "Operator",
-                OPERATORS,
-                row.operator,
-                (value) => Msg.Updated({ id, field: "operator", value }),
-              ),
-              h.label.class("query-value").children(
-                "Value",
-                h.input
-                  .ref(ValueInput.at(id))
-                  .attrs(offerAttributes("input", "", { type: "text" }))
-                  .attr("type", "text")
-                  .attr("name", `${id}-value`)
-                  .onMount(SyncValue({ value: row.value }))
-                  .on("input", ({ value }) =>
-                    Msg.Updated({ id, field: "value", value }),
-                  ),
-              ),
-              h.div.class("query-row-actions").children(
-                h.button
-                  .attrs(pressAttributes("word", "small"))
-                  .attr("aria-disabled", index === 0 ? "true" : undefined)
-                  .on("click", Msg.Moved({ id, offset: -1 }))
-                  .children("Move up"),
-                h.button
-                  .attrs(pressAttributes("word", "small"))
-                  .attr("aria-disabled", index === last ? "true" : undefined)
-                  .on("click", Msg.Moved({ id, offset: 1 }))
-                  .children("Move down"),
-                h.button
-                  .attrs(pressAttributes("word", "small"))
-                  .on("click", Msg.Removed({ id }))
-                  .children("Remove"),
-              ),
-            );
-        }),
-      ),
-      h.p
-        .class("query-result-count")
-        .attr("aria-live", "polite")
-        .attr("data-lf-said", "")
-        .children(
-          `${filtered.length} ${filtered.length === 1 ? "release" : "releases"} shown`,
-        ),
-      h.div
-        .class("query-table-frame")
-        .attr("data-lf-said", "")
-        .children(
-          h.table
-            .class("query-results")
-            .children(
-              h.thead.children(
-                h.tr.children(
-                  h.th.children("Service"),
-                  h.th.children("Region"),
-                  h.th.attr("align", "right").children("Risk"),
-                  h.th.children("Owner"),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .class("query-toolbar")
+          .attr("data-lf-said", "")
+          .children(
+            "Releases must match every filter.",
+            h.button
+              .ref(AddButton)
+              .attrs(pressAttributes("word", "query-add"))
+              .on("click", Msg.Added())
+              .children("Add filter"),
+          ),
+        h.div.class("query-rows").children(
+          filters.order.map((id, index) => {
+            const row = byId.get(id);
+            return h.div
+              .key(id)
+              .class("query-row")
+              .attr("data-filter-id", id)
+              .attr("role", "group")
+              .attr("aria-label", `Filter ${index + 1}`)
+              .children(
+                labelledSelect(h, `${id}-field`, "Field", FIELDS, row.field, (value) =>
+                  Msg.Updated({ id, field: "field", value }),
                 ),
-              ),
-              h.tbody.children(
-                filtered.map((release) =>
-                  h.tr
-                    .key(release.service)
-                    .children(
-                      h.td.children(release.service),
-                      h.td.children(release.region),
-                      h.td.attr("align", "right").children(String(release.risk)),
-                      h.td.children(release.owner),
+                labelledSelect(
+                  h,
+                  `${id}-operator`,
+                  "Operator",
+                  OPERATORS,
+                  row.operator,
+                  (value) => Msg.Updated({ id, field: "operator", value }),
+                ),
+                h.label.class("query-value").children(
+                  "Value",
+                  h.input
+                    .ref(ValueInput.at(id))
+                    .attrs(offerAttributes("input", "", { type: "text" }))
+                    .attr("type", "text")
+                    .attr("name", `${id}-value`)
+                    .onMount(SyncValue({ value: row.value }))
+                    .on("input", ({ value }) =>
+                      Msg.Updated({ id, field: "value", value }),
                     ),
                 ),
-              ),
-            ),
+                h.div.class("query-row-actions").children(
+                  h.button
+                    .attrs(pressAttributes("word", "small"))
+                    .attr("aria-disabled", index === 0 ? "true" : undefined)
+                    .on("click", Msg.Moved({ id, offset: -1 }))
+                    .children("Move up"),
+                  h.button
+                    .attrs(pressAttributes("word", "small"))
+                    .attr("aria-disabled", index === last ? "true" : undefined)
+                    .on("click", Msg.Moved({ id, offset: 1 }))
+                    .children("Move down"),
+                  h.button
+                    .attrs(pressAttributes("word", "small"))
+                    .on("click", Msg.Removed({ id }))
+                    .children("Remove"),
+                ),
+              );
+          }),
         ),
+        h.p
+          .class("query-result-count")
+          .attr("aria-live", "polite")
+          .attr("data-lf-said", "")
+          .children(
+            `${filtered.length} ${filtered.length === 1 ? "release" : "releases"} shown`,
+          ),
+        h.div
+          .class("query-table-frame")
+          .attr("data-lf-said", "")
+          .children(
+            h.table
+              .class("query-results")
+              .children(
+                h.thead.children(
+                  h.tr.children(
+                    h.th.children("Service"),
+                    h.th.children("Region"),
+                    h.th.attr("align", "right").children("Risk"),
+                    h.th.children("Owner"),
+                  ),
+                ),
+                h.tbody.children(
+                  filtered.map((release) =>
+                    h.tr
+                      .key(release.service)
+                      .children(
+                        h.td.children(release.service),
+                        h.td.children(release.region),
+                        h.td.attr("align", "right").children(String(release.risk)),
+                        h.td.children(release.owner),
+                      ),
+                  ),
+                ),
+              ),
+          ),
+      ),
     );
   },
 });

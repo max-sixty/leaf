@@ -1139,7 +1139,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
 
 
 DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const DrawnData = Html.component({
   name: 'DrawnData',
@@ -1150,7 +1150,7 @@ const DrawnData = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')),
+    drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')))),
 });
 
 export default defineWidget('lf-drawn-data', DrawnData);"""
@@ -1194,7 +1194,7 @@ def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve
 
 
 GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const AttachGrip = Mount.make(
   'test/GrippedShadow',
@@ -1221,10 +1221,10 @@ const Gripped = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachGrip({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-gripped', Gripped);"""

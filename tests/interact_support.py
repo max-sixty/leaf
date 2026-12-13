@@ -2509,7 +2509,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
         (package / "widgets").mkdir(exist_ok=True)
         (package / "widgets" / f"{tag}.js").write_text(
             'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-            'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n\n'
+            'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n\n'
             "const View = Html.component({\n"
             f'  name: "{tag}",\n'
             "  props: Schema.Struct(widgetProps),\n"
@@ -2518,7 +2518,7 @@ def add_test_widget(package: Path, tag: str, *, upgrade: bool = False) -> dict:
             "}).make({\n"
             "  init: () => null,\n"
             "  update: {},\n"
-            "  view: (h) => drawAuthored(h, h.props.children ?? []),\n"
+            "  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),\n"
             "});\n\n"
             f'export default defineWidget("{tag}", View);\n'
         )

@@ -917,7 +917,7 @@ def test_a_changed_datum_keeps_its_old_words_open_when_its_label_changes(
     old = "The original requirement keeps a human review before release. " * 12
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Message = UiSchema.TaggedEnum({
   Show: { label: Schema.String, words: Schema.String },
@@ -955,7 +955,7 @@ const QuoteSubject = Html.component({
     Show: ($, { label, words }) => $.evolve({ label, words }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachShow())
       .children(
@@ -967,7 +967,7 @@ const QuoteSubject = Html.component({
             }),
           )
           .children(model.words),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-quote-subject', QuoteSubject);

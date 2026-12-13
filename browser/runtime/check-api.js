@@ -109,7 +109,7 @@ export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { handBack, releaseFocus } from "./dom/focus-layers.js";
-export { ringBox } from "./dom/focus-paint.js";
+export { ringBox } from "./dom/focus-box.js";
 export {
   fieldCaret,
   fieldMoved,

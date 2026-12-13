@@ -18,19 +18,18 @@ lf-diagram {
   /* The authored `data-height`, which the drawing keeps as its least height (below). */
   --lf-diagram-reserved: attr(data-height px, 0px);
 }
-/* Where the runtime runs, an authored `data-height` holds the diagram's box from first
- * paint until its seat marks it drawn, so nothing below it moves as it draws. Paper
- * lays it out as it stands. */
+/* Where the runtime runs, an authored `data-height` holds the diagram's box while its
+ * code loads and until its drawing lands, so nothing below it moves as it draws. Paper
+ * lays it out as it stands. The loading view is the `<tag>` that is both inert and
+ * busy; an author's own `inert` alone leaves the drawn diagram its full height. */
 @media screen {
-  html[data-lf-interactive]
-    lf-diagram[data-height]:not(
-      [data-lf-rendered],
-      [data-lf-failed],
-      :has(> .lf-error)
-    ) {
+  html[data-lf-interactive] lf-diagram[data-height][inert][aria-busy] {
     box-sizing: border-box;
     block-size: attr(data-height px);
     overflow: clip;
+  }
+  .lf-diagram-drawing:empty {
+    min-block-size: var(--lf-diagram-reserved);
   }
 }
 /* The drawing is laid out for the box the page grants it and
@@ -45,11 +44,12 @@ lf-diagram {
   --lf-more-fade: 32px;
   --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
-/* The drawing takes focus for the diagram, so the host, which holds the section's
- * marks, shows that focus (`--lf-focus-box`, base.css): a gesture's brackets on the host
- * would otherwise clip the drawing's ring, which stands on the host's perimeter. */
-.lf-diagram-drawing {
-  --lf-focus-box: lf-diagram;
+/* The drawing takes focus for the diagram, and its ring stands on the perimeter of the
+ * host, which holds the section's marks. While the drawing shows focus, the ring
+ * outranks a mark on the host, as on a face (base.css, `--lf-focus-box`). */
+lf-diagram:has(.lf-diagram-drawing:focus-visible) {
+  clip-path: none;
+  --lf-band-ink: initial;
 }
 .lf-diagram-drawing > svg {
   flex: none;

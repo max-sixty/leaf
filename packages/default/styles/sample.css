@@ -101,7 +101,7 @@ lf-sample:not(
     [interactive],
     :has(> template[data-sample]),
     :has(> div > template[data-sample]),
-    :has(> .lf-sample-shell)
+    :has(> .lf-sample-view)
   )::before {
   content: "quoted";
   display: table-caption;
@@ -129,17 +129,13 @@ lf-sample:not(
   color: inherit;
   background: transparent;
 }
-.lf-sample-shell {
-  display: contents;
-}
-.lf-sample-shell:has(> .lf-sample-view:modal) {
-  display: block;
+lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
 lf-sample:has(
   > template[data-sample],
   > div > template[data-sample],
-  > .lf-sample-shell
+  > .lf-sample-view
 ) {
   padding-left: 0;
   border-left: 0;
@@ -211,18 +207,20 @@ lf-sample:has(
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
  * one, and its gutter takes the focus ring's colour to say so, whether a press or a Tab
- * put them there. The frame wears the ring itself only where a ring belongs, after a
- * Tab: a press rings no control, and a ring round the frame would ring the whole
- * sample. A sandboxed frame matches neither :focus nor :focus-visible on its host, so
- * both read the runtime's marks (dom/focus.js, `inputInFrame`). */
-.lf-sample-exhibit > .lf-sample-frame {
-  --lf-focus-box: .lf-sample-exhibit;
+ * put them there (`data-lf-holds-keys`, lf-sample.js). The frame wears the ring itself
+ * only while it shows their keyboard focus (`data-lf-shows-focus`, the runtime's
+ * `shownFocus`), as a key and no press leaves it: a press rings no control, and a
+ * ring round the frame would ring the whole sample. A sandboxed frame matches neither
+ * `:focus` nor `:focus-visible` on its host, so the sample draws both. */
+.lf-sample-frame[data-lf-shows-focus] {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-ring-at, var(--lf-focus-ring-gap));
 }
-.lf-sample-exhibit[data-lf-control-focus] {
+.lf-sample-exhibit[data-lf-holds-keys] {
   border-left-color: var(--lf-ok);
 }
 @media (forced-colors: active) {
-  .lf-sample-exhibit[data-lf-control-focus] {
+  .lf-sample-exhibit[data-lf-holds-keys] {
     border-left-color: Highlight;
   }
 }

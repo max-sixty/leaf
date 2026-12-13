@@ -188,12 +188,15 @@ test("a feed whose source empties leaves no card its data", async () => {
   tpl.innerHTML =
     '<lf-repo-feed id="emptied-feed" source="discoveries"></lf-repo-feed>';
   const tree = mountTree(container, walkSource(tpl.content));
-  const feed = /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
-  assert.ok(feed);
+  // The feed's element, which its loading view draws until the module arrives and the
+  // feed's own view draws after.
+  const feed = () =>
+    /** @type {HTMLElement} */ (container.querySelector("lf-repo-feed"));
+  assert.ok(feed());
   // The feed's data: how many cards it draws as data, and the sources and revisions
   // they name.
   const data = () => {
-    const cards = [...feed.querySelectorAll("[data-lf-projection][data-lf-datum]")];
+    const cards = [...feed().querySelectorAll("[data-lf-projection][data-lf-datum]")];
     const named = cards.map(
       (card) => `${card.dataset.lfSource}@${card.dataset.lfSourceRevision}`,
     );
@@ -217,7 +220,7 @@ test("a feed whose source empties leaves no card its data", async () => {
     await reads([12, ["discoveries@rev-2"]]);
     await setFeedData(null);
     await reads([0, []]);
-    assert.equal(feed.querySelector("[data-lf-datum]"), null);
+    assert.equal(feed().querySelector("[data-lf-datum]"), null);
   } finally {
     tree.close();
     container.remove();

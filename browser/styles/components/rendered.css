@@ -197,15 +197,23 @@ leaf-text.lf-fab-input,
   margin-block-start: var(--lf-msg-line);
 }
 
-/* Non-verbatim data widgets start as readable source. The registry's existing
- * content/verbatim declarations are painted by the runtime (`readings/declared-marks.ts`),
- * so a new source-backed package inherits this presentation without a tag list.
- * Rendered widget forms keep their own typography and containment. */
+/* Non-verbatim data widgets start as readable source: the loading view (inert and busy)
+ * and the failure view (fixed against typing and failed) show the authored body as code,
+ * by marks each of those views draws on `<tag>` itself, so a finished drawing an author
+ * made inert or that shows a failure beside it keeps its own typography. The registry's
+ * existing content/verbatim declarations are painted by the runtime
+ * (`readings/declared-marks.ts`), so a new source-backed package inherits this
+ * presentation without a tag list. */
 :where([data-lf-content="data"]:not([data-lf-verbatim])) {
   display: block;
   margin: 14px 0;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) {
+:where(
+  [data-lf-content="data"]:not([data-lf-verbatim]):is(
+      [inert][aria-busy],
+      [contenteditable="false"][data-lf-failed]
+    )
+) {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
@@ -213,7 +221,13 @@ leaf-text.lf-fab-input,
   color: var(--lf-code-muted);
   overflow-x: auto;
 }
-:where([data-lf-content="data"]:not([data-lf-verbatim]):not([data-lf-rendered])) > pre {
+:where(
+    [data-lf-content="data"]:not([data-lf-verbatim]):is(
+        [inert][aria-busy],
+        [contenteditable="false"][data-lf-failed]
+      )
+  )
+  > pre {
   background: none;
   border: 0;
   border-radius: 0;

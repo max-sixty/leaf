@@ -344,24 +344,21 @@ maintainer, 12 Dec).
 
 5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
    contract.
-6. **Editing session.** _Waits on the maintainer (Open maintainer decisions)._ The
-   comment box can change surface while the user types, between its floating place and a
-   widget's outlet. The one-box form the maintainer picked rested on one owner binding
-   every card, which item 8 found Effect UI can't do: it places a node only in the view
-   that draws it, and a widget draws its own outlet. The form recommended in its place
-   draws a fresh box on each surface; the comment's editor state and undo history live
-   in an atom keyed by the comment, which the new box adopts as item 8's replies do, and
-   text an input method is composing during a move is lost. That form retires
-   `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
+6. **Editing session**, _after_ item 8, whose replies it copies. The comment box can
+   change surface while the user types, between its floating place and a widget's
+   outlet. Each surface draws a fresh box (the maintainer, 13 Dec), since Effect UI
+   places a node only in the view that draws it and a widget draws its own outlet. The
+   comment's editor state and undo history live in an atom keyed by the comment, which
+   the new box adopts and focuses as item 8's replies do. Text an input method is
+   composing during a move stays as typed, and the user converts it again. The item
+   retires `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
    `surface.ts`'s hand moves (`composition.seat` and `restore`, the seat-unmount
    rescue), `markTransferring`, `drafts.ts`' listener tables and `message-edit.ts`'s
-   copies of editor state. With one box, `surface.ts`'s hand moves (or a successor doing
-   their job) stay, since they are the code that carries the box between seats. The
-   same-element and zero-blur tests stay. _Test first:_ with one box, a move during an
-   input-method conversion leaves the composed text in the field exactly once where
-   `moveBefore` exists; a failed save that outlives its editor keeps retrying and keeps
-   the unload prompt and the `pagehide` resend; a refused Send returns its words without
-   displacing the next draft; Tab into an empty reply is told from Tab within it.
+   copies of editor state. The same-element and zero-blur tests stay. _Test first:_ a
+   move keeps the words, caret and undo history and leaves focus in the new box; a
+   failed save that outlives its editor keeps retrying and keeps the unload prompt and
+   the `pagehide` resend; a refused Send returns its words without displacing the next
+   draft; Tab into an empty reply is told from Tab within it.
 7. **Held news and focus handoff.** Done: the user stays on every node a draw keeps, as
    Effect UI keeps them (`readings/effect-root.ts`'s header), and a completion compares
    the input count the root's input Layer keeps (`dom/user-inputs.ts`). A widget whose
@@ -562,8 +559,7 @@ maintainer, 12 Dec).
     dependency builds. Markup a page script writes gets no sticky-header slots or
     continuation paint, since Leaf serves what its views draw (the maintainer's 12 Dec
     choice).
-    `makeSeatLayer`'s `let bound` and the `frameFor` callers in `packages/` are
-    item 15's. _Test first:_ words drawn from data name the snapshot
+    _Test first:_ words drawn from data name the snapshot
     they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
@@ -580,12 +576,10 @@ maintainer, 12 Dec).
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase
     cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
-    included, and nothing in the widget takes focus or typing. `MarkHost`'s marks
-    and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
+    included, and nothing in the widget takes focus or typing. The widgets'
+    `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
-    `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) go as those widgets measure from their views' Mounts. A
-    widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
+    A widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
     "Connection and Effect lifetimes"). The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
@@ -602,16 +596,11 @@ maintainer, 12 Dec).
     delivery for jobs that are leaving the seat anyway. A Leaf part goes only where its
     Mount works on the box it decorates, as the kit's `ScrollArea` root part does: the
     reading region (`ReadingRegions`) on a box that scrolls or is bounded, applied by
-    whoever draws that box, and the walk stop in step B. So steps A to C move each job
-    Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
-    events page scripts hear on them and the region and code dressing a root takes from
-    whoever draws it, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. D waits on B and C, though
-    not on B's missing row.
+    whoever draws that box, and the walk stop in step B.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
-      element, so step D can move the tags under it. A failure the widget's drawing
-      stands beside is a `failure` its view states (`MarkHost`), not a service: only the
+      element. A failure the widget's drawing stands beside is a `failure` its view
+      states (`HostMarks`), not a service: only the
       view knows which value failed, so a late failure can't land on a newer one. Rows no
       comment can name one of fail the widget from its seat's Model, which the reader of
       the drawn rows still reaches by the widget's element (`refuseData`) until item 4's
@@ -644,44 +633,28 @@ maintainer, 12 Dec).
       place by applying the walk-stop part to its stop (`records/walk-position.ts`).
     - **C. Authored occurrences, regions and focus**: done. Each drawn element, a
       widget's `<tag>` included, names the Source it was drawn from in one property
-      written in the same commit (`withSource`), which after step D the widget writes
-      on its root with the rest of Leaf's attributes. A box gets its reading region
-      from whoever draws it, read from the attributes Leaf computes for it, as a widget
-      does for its inner scroller; until step D the seat draws `<tag>` and applies the
-      region its attributes name, a pane's body, a bound or data included. A visual
-      widget says `layoutChanged` itself after each draw that moves its parts, through
-      `declare` or a call of its own. The seat's highlight cleanup stays until step D.
+      written in the same commit (`withSource`), which the widget writes on its root
+      with the rest of Leaf's attributes. A box gets its reading region from whoever
+      draws it, read from the attributes Leaf computes for it, as a widget does for its
+      root and its inner scroller. A visual widget says `layoutChanged` itself after
+      each draw that moves its parts, through `declare` or a call of its own.
       Each diff's parse is derived from its data, kept under the readings it was parsed
       from for as long as they stand (`parsed`), which the view and the `standIn`
       option share: a copy in the Model would be a second source beside the props, and
       `standIn`, which reads only the data, would parse again.
-    - **D. The tags.** In one change, each widget, its loading view and its failure
-      view draw their own `<tag>` with what the authored renderer computes for it once:
-      the attributes (the authored ones, recorded values and Leaf's marks, with the
-      authored inline style taking precedence over the widget's own) and the spoken
-      provenance prefix on settled content. They dispatch the `error` event and each
-      event a package documents for page scripts, such as `lf-diagram`'s
-      `lf-node-click`, from their own `<tag>` through a Command, so those events keep
-      `<tag>` as their target, while the seat still decides that a failed try is told
-      once. The seat's reflector of typed events goes. The change moves Deck's and Trace
-      Compare's marks into their views; the package stylesheets and the passage reader
-      that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
-      content the widget draws; and the widget-local Mounts, `leaf package init`'s
-      starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
-      `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
-      widget's `failure` alone, under a name that says so, and the seat's region part,
-      since each widget applies the region its root's attributes name. Each widget's
-      root Mount dresses its own code and releases it, which retires the seat's
-      `clearHighlights`: how a widget's Mount gets dressing that releases, a scoped
-      Mount beside `dressCode` or `dressCode` returning its release, is decided there,
-      and either grows the package interface, so it takes an independent review
-      (`packages/AGENTS.md`, "A widget's need of Leaf"). `state/tab-store.ts`'s maps
-      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
-      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
-      Cases: CSS precedence, direct-child selectors, an
-      event's target, which widget a nested widget's event belongs to, the
-      file-editor's panes navigated by keyboard, and a widget with its own bound.
+    - **D. The tags**: done; `host/widget-seat.ts`'s header holds the contract. Each
+      widget, its loading view and its failure view draw their own `<tag>` through
+      `drawRoot`, with what the seat computes for it once, and a widget's Mount takes
+      off the code dressing it applied through the release `dressCode` resolves to.
+      Kept values are one `Atom.family` keyed by id, name and scope
+      (`state/tab-store.ts`).
+    - **E. The deck's opening**: `lf-deck`'s copy of the opening resolution
+      (`views.ts`'s fragment, reload and saved selection) goes once the seat's
+      `activeView` names a member only where the URL, the tab's saved view or the
+      user's last switch names one, and each views widget opens its first member
+      otherwise; the deck then reads no store. No item yet moves a reader of the tab
+      store, so it stays on `window.lfStorage` until one does ("Kept outside Effect
+      UI").
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
     comment on a datum whose key a revision reuses or makes ambiguous stays detached.
@@ -721,31 +694,17 @@ maintainer, 12 Dec).
     draws once when a reading holding it arrives before the POST's answer; words typed
     into an option's "Another option" field come back after a refusal, and a `pagehide`
     still delivers them.
-19. _Parallel, after item 7:_ **Focus rings from the browser.** Each control rings by
-    `:focus-visible`, which in all three engines rings the controls the painter rings,
-    through a held label press and a pressed tab panel too (ran, 12 Dec). A box that
-    shows focus anywhere in it uses `:focus-within`. A box that rings only for its own
-    control's keyboard focus, as a choice does for its radio and a fold for its
-    summary, takes the ring from a positioned pseudo-element of that control covering
-    the box, since no engine has a keyboard-only `:focus-within` and `css-no-has-focus`
-    refuses a `:has()` that reads focus. Leaf's composer (`leaf-text`) and embedded
-    frames ring from their own focus, since no document rule matches a focused shadow
-    host's `:focus-visible`. Retires the focus painter (`dom/focus-paint.ts` and its
-    wiring in `dom/focus.ts`) and the marks it writes (`data-lf-focus*`,
-    `data-lf-control-focus*`, `--lf-focus-box`, `--lf-wears-ring`), every stylesheet
-    rewritten in the same PR; `focusBox` and `ringBox` stay for geometry, and the
-    painter's readers (`anchor-paint`'s `visibleFocus`, `repaint`'s
-    `onFocusVisibility`, lf-deck) read `:focus-visible` or focus events. A reveal that
-    `:focus-within` shows moves, for the length of a label press, to the box the press
-    focuses. _Test first:_ a choice rings for its radio's keyboard focus and not for a
-    click; the composer rings when tabbed into.
+19. **Focus rings from the browser**: done. A control rings by `:focus-visible`, a
+    shadow host such as `leaf-text` by its own `:focus`, and a box that rings or
+    reveals for focus inside it, such as a choice, a ring frame or a message's
+    controls, reads that focus with a `:has()` in its own compound (what that costs:
+    `css-no-has-focus` in `src/leaf/source/css_lint.py`). A face's ring rule also
+    states the ring's precedence over a mark on the face, and a frame's ring is
+    `visibleFocus`'s, which `lf-sample` reads. A face's geometry is
+    `dom/focus-box.ts`'s.
 
 ## Open maintainer decisions
 
-- **How the comment box changes surface (item 6):** a fresh box on each surface, as
-  item 8 draws replies, which retires `surface.ts`'s hand moves (recommended); or one
-  box that those hand moves keep carrying into a widget's outlet, which keeps an
-  input-method conversion under way through a move.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

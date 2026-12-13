@@ -9,6 +9,7 @@ import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui
 import {
   defineWidget,
   drawAuthored,
+  drawRoot,
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -29,6 +30,8 @@ const HoldNote = HoldReading(
   },
 );
 
+// On `<lf-atlas-worker>` itself: tells the plan whether a newer note waits, and hears its
+// request to show the latest.
 const SyncWorker = Mount.makeStream(
   "SyncAtlasWorker",
   {
@@ -36,8 +39,7 @@ const SyncWorker = Mount.makeStream(
       pending: Schema.Boolean,
     },
   },
-  (frame, _args, changes) => {
-    const host = /** @type {HTMLElement} */ (frame.closest("lf-atlas-worker"));
+  (host, _args, changes) => {
     const sync = changes.pipe(
       Stream.changesWith((a, b) => a.pending === b.pending),
       Stream.tap(() =>
@@ -135,10 +137,9 @@ export const AtlasWorker = Html.component({
             drawAuthored(h, remit, { key: "remit" }),
           ),
       );
-    return h.div
-      .class("atlas-worker-frame")
-      .onMount(SyncWorker({ pending }))
-      .children(disclosure);
+    return drawRoot(h, (root) =>
+      root.onMount(SyncWorker({ pending })).children(disclosure),
+    );
   },
 });
 

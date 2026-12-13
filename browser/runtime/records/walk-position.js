@@ -53,7 +53,6 @@ import {
 
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { afterScript } from "../base/rendering.js";
 import { repaint } from "../dom/repaint.js";
 import {
   currentLocationIn,
@@ -377,9 +376,7 @@ export function landOn(
 ) {
   const was = focused(readAtom);
   focusDestination(row, "move");
-  // After the focus paint this move queued, since a landing measures the box wearing
-  // the row's ring, which that paint marks (dom/focus-paint.js, `ringBox`).
-  if (scroll) afterScript(() => scrollIntoView(row, { block: "nearest" }));
+  if (scroll) scrollIntoView(row, { block: "nearest" });
   beginWalk(id, noun, position, { list });
   if (row !== was) landed?.(row);
 }

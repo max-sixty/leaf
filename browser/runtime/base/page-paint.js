@@ -89,15 +89,6 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // dom/focus.js), so the stop's owner takes back only what it claimed and a reader of
   // authored working regions passes over it (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
-  // Where focus is, as keyboard routing reads it, the boxes around it, and the box a
-  // focused control names to show its focus (dom/focus-paint.js), which rules read in
-  // place of `:focus` and `:focus-within`.
-  focus: "data-lf-focus",
-  focusVisible: "data-lf-focus-visible",
-  focusWithin: "data-lf-focus-within",
-  focusVisibleWithin: "data-lf-focus-visible-within",
-  controlFocus: "data-lf-control-focus",
-  controlFocusVisible: "data-lf-control-focus-visible",
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).
   contentStart: "data-lf-content-start",

@@ -58,7 +58,7 @@ QUERY_EDITOR_REGISTRY = {
 }
 QUERY_EDITOR_WIDGET = """
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -122,7 +122,7 @@ const QueryEditor = Html.component({
   },
   view: (h) => {
     const region = h.reads.playground?.values?.filters?.region ?? "eu-west-1";
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .children(
         h.label.attr("for", "region-filter").children("Region filter"),
@@ -132,7 +132,7 @@ const QueryEditor = Html.component({
           .value(region)
           .on("input", ({ value }) => Msg.Typed({ region: value })),
         drawAuthored(h, h.props.children ?? []),
-      );
+      )));
   },
 });
 
@@ -1570,7 +1570,7 @@ TILE_TOOL_REGISTRY = {
 }
 TILE_TOOL_WIDGET = """
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -1617,7 +1617,7 @@ const TileTool = Html.component({
   },
   view: (h) => {
     const size = h.reads.playground?.values?.tile?.size ?? 2;
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .attr("id", "tile-tools")
       .attr("data-lf-gen", "1")
       .attr("data-lf-said", "")
@@ -1625,7 +1625,7 @@ const TileTool = Html.component({
       .children(
         h.button.attr("type", "button").on("click", Msg.Grew()).children("Grow"),
         drawAuthored(h, h.props.children ?? []),
-      );
+      )));
   },
 });
 
@@ -2229,7 +2229,7 @@ def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_outp
             "registry.json": json.dumps({"lf-lab-stage": stage_decl}),
             "widgets/lf-lab-stage.js": """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const StageMsg = UiSchema.TaggedEnum({
@@ -2278,10 +2278,10 @@ const LabStage = Html.component({
     const tone = values.tone ?? "calm";
     const layout = values.layout ?? "grid";
     const text = `Use ${tone} tone with ${layout} layout.`;
-    return h.p
+    return drawRoot(h, (root) => root.children(h.p
       .attr("id", "stage")
       .onMount(SyncInstruction({ text }))
-      .children(`${tone} / ${layout}`);
+      .children(`${tone} / ${layout}`)));
   },
 });
 

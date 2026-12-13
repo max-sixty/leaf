@@ -19,15 +19,16 @@
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
  *
- * Single-tree Effect UI: `Suggestion` draws the authored `<lf-old>` / `<lf-new>` slots
- * inside `[data-lf-authored]` via `drawSource` with a declarative `data-lf-quiet`
- * attribute, sends `RecordAction` / `TakeBack` through `update`, reports its answers'
- * keys from the state that offers them, and manages the margin contribution, word-level
- * highlight ranges, and block-fold motion inside `SuggestionMount`, which presses the
- * entry a key asks for (`asked`). `Seat` paints the settlement declaratively: the host's
- * `data-lf-state` and the retired slot's `data-lf-retired` commit together in one Effect
- * UI pass, so no style pass sees one without the other: a pass that did would set off
- * the slots' padding transition (elements.css) on an undo. */
+ * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
+ * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource` with a
+ * declarative `data-lf-quiet` attribute, sends `RecordAction` / `TakeBack` through
+ * `update`, reports its answers' keys from the state that offers them, and manages the
+ * margin contribution, word-level highlight ranges, and block-fold motion inside
+ * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
+ * (`asked`). Leaf paints the settlement declaratively: the host's `data-lf-state` and
+ * the retired slot's `data-lf-retired` commit together in one Effect UI pass, so no
+ * style pass sees one without the other: a pass that did would set off the slots'
+ * padding transition (elements.css) on an undo. */
 import {
   Command,
   Effect,
@@ -40,14 +41,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   RecordAction,
+  type SourceElement,
+  type SourceNode,
   SourceNodes,
   TakeBack,
   widgetProps,
   withKeys,
-  type SourceElement,
-  type SourceNode,
 } from "/runtime/effect-widget.js";
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
@@ -286,11 +288,9 @@ type SuggestionMountArgs = typeof SuggestionMountArgs.Type;
 const SuggestionMount = Mount.makeStream(
   "SuggestionMount",
   { args: SuggestionMountArgs.fields },
-  (wrapper: HTMLElement, initial, changes) =>
+  (host: HTMLElement, initial, changes) =>
     Stream.callback<SuggestionMessage>((queue) =>
       Effect.gen(function* () {
-        const host = wrapper.closest<HTMLElement>("lf-suggestion");
-        if (!host) return;
         const send = (message: SuggestionMessage) => Queue.offerUnsafe(queue, message);
 
         let current: SuggestionMountArgs = initial;
@@ -300,8 +300,8 @@ const SuggestionMount = Mount.makeStream(
         let pendingFocus = false;
         let lastFocusedSlot: "lf-old" | "lf-new" | null = null;
 
-        const oldSlot = () => wrapper.querySelector(":scope > lf-old");
-        const newSlot = () => wrapper.querySelector(":scope > lf-new");
+        const oldSlot = () => host.querySelector(":scope > lf-old");
+        const newSlot = () => host.querySelector(":scope > lf-new");
 
         // What the change is about, for the button's label and failure receipt: the
         // proposal where there is one, since that is what accepting brings about —
@@ -442,7 +442,7 @@ const SuggestionMount = Mount.makeStream(
               // the suggestion leaves layout; Undo perches on the containing passage.
               target: () => {
                 const outcome = current.outcome;
-                return !outcome || wrapper.querySelector(SLOTS[outcome].kept)
+                return !outcome || host.querySelector(SLOTS[outcome].kept)
                   ? host
                   : host.parentElement;
               },
@@ -454,7 +454,7 @@ const SuggestionMount = Mount.makeStream(
         };
 
         const stopFocus = onCurrentLocation((target) => {
-          if (!target || !wrapper.contains(target)) {
+          if (!target || !host.contains(target)) {
             lastFocusedSlot = null;
             return;
           }
@@ -499,7 +499,7 @@ const SuggestionMount = Mount.makeStream(
               outcome === "accept" ? "lf-old" : outcome === "reject" ? "lf-new" : null;
             const going =
               changing && outcome
-                ? wrapper.querySelector<HTMLElement>(SLOTS[outcome].going)
+                ? host.querySelector<HTMLElement>(SLOTS[outcome].going)
                 : null;
             const active = focused(readAtom);
             const wasInGoing =
@@ -603,45 +603,47 @@ export const Suggestion = Html.component({
         message: SuggestionMessage.Asked({ answer }),
       };
     });
+    // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
+    // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
-      h.span
-        .attr("data-lf-authored", "")
-        .style({ display: "contents" })
-        .onMount(
-          SuggestionMount({
-            id: h.props.id ?? "",
-            outcome,
-            available,
-            undoable,
-            exhibit: Boolean(h.props.exhibit),
-            children,
-            asked: model.asked,
-            keys: {
-              accept: keys.keys(commandOf("accept")),
-              reject: keys.keys(commandOf("reject")),
-              undo: keys.keys(commandOf("undo")),
-            },
-            showsKeys: h.reads.showsKeys,
-          }),
-        )
-        .children(
-          children.map((node) => {
-            if (
-              typeof node !== "string" &&
-              (node.tag === "lf-old" || node.tag === "lf-new")
-            ) {
-              const quiet = decided
-                ? false
-                : node.tag === "lf-old"
-                  ? "proposed deletion"
-                  : "proposed insertion";
-              return drawSource(h, node, {
-                attrs: { "data-lf-quiet": quiet },
-              });
-            }
-            return drawSource(h, node);
-          }),
-        ),
+      drawRoot(h, (root) =>
+        root
+          .onMount(
+            SuggestionMount({
+              id: h.props.id ?? "",
+              outcome,
+              available,
+              undoable,
+              exhibit: Boolean(h.props.exhibit),
+              children,
+              asked: model.asked,
+              keys: {
+                accept: keys.keys(commandOf("accept")),
+                reject: keys.keys(commandOf("reject")),
+                undo: keys.keys(commandOf("undo")),
+              },
+              showsKeys: h.reads.showsKeys,
+            }),
+          )
+          .children(
+            children.map((node) => {
+              if (
+                typeof node !== "string" &&
+                (node.tag === "lf-old" || node.tag === "lf-new")
+              ) {
+                const quiet = decided
+                  ? false
+                  : node.tag === "lf-old"
+                    ? "proposed deletion"
+                    : "proposed insertion";
+                return drawSource(h, node, {
+                  attrs: { "data-lf-quiet": quiet },
+                });
+              }
+              return drawSource(h, node);
+            }),
+          ),
+      ),
     );
   },
 });

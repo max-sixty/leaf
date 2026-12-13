@@ -26,10 +26,7 @@ const props = {
 
 /** @param {number} time @param {number} rate */
 const keptClock = (time, rate) =>
-  Kept.set(
-    { id: "study", name: "clock", tag: "lf-motion", scope: undefined },
-    { time, rate },
-  );
+  Kept.set({ id: "study", name: "clock", scope: undefined }, { time, rate });
 
 /** Expect and settle the `Kept.set` command recording `{ time, rate }` at rest. */
 const expectKept = (s, time, rate) => {

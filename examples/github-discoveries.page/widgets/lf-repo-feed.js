@@ -29,15 +29,16 @@ import {
 import {
   Clock,
   datumMarks,
+  defineWidget,
+  drawRoot,
+  FetchFromConnection,
+  Generate,
   HoldReading,
   InputReading,
   Kept,
   WidgetOutput,
-  WidgetReveal,
-  defineWidget,
   widgetProps,
-  FetchFromConnection,
-  Generate,
+  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -531,23 +532,27 @@ export const RepoFeed = Html.component({
     const rows = filtered(shown, model);
     const visible = rows.slice(0, limit);
     const value = live ?? h.props.value ?? NO_STORIES;
-    const content = (/** @type {any} */ child) =>
-      h.div
-        .style({ display: "contents" })
-        .onMount(
-          HoldFeed({ value, distance, topic, limit, release: model.release }).pipe(
-            Mount.map(({ shown: next, pending }) =>
-              M.ReadFeed({ shown: next, pending: pending ? value.value : null }),
-            ),
-          ),
-        )
-        .children(child);
+    const hold = HoldFeed({
+      value,
+      distance,
+      topic,
+      limit,
+      release: model.release,
+    }).pipe(
+      Mount.map(({ shown: next, pending }) =>
+        M.ReadFeed({ shown: next, pending: pending ? value.value : null }),
+      ),
+    );
     if (!shown)
-      return content(
-        h.p
-          .class("feed-empty")
+      return drawRoot(h, (root) =>
+        root
+          .onMount(hold)
           .children(
-            "The stream is waiting for its first collection of repository changes.",
+            h.p
+              .class("feed-empty")
+              .children(
+                "The stream is waiting for its first collection of repository changes.",
+              ),
           ),
       );
     const known = new Set(shown.items.map((item) => item.id));
@@ -555,37 +560,41 @@ export const RepoFeed = Html.component({
       ? pending.items.filter((item) => !known.has(item.id)).length
       : 0;
     const expanded = new Set(opened);
-    return content(
-      h.div
-        .class("feed-layout")
+    return drawRoot(h, (root) =>
+      root
+        .onMount(hold)
         .children(
-          sidebar(h, distance),
           h.div
-            .class("feed-main")
+            .class("feed-layout")
             .children(
-              toolbar(h, model, freshCount),
+              sidebar(h, distance),
               h.div
-                .class("feed-list")
+                .class("feed-main")
                 .children(
-                  visible.map((item) =>
-                    card(
-                      h,
-                      item,
-                      expanded.has(item.id),
-                      h.reads.ages[item.at],
-                      Boolean(h.props.exhibit),
-                      reading.shown.origin,
-                    ),
-                  ),
-                ),
-              visible.length
-                ? null
-                : h.p
-                    .class("feed-empty")
+                  toolbar(h, model, freshCount),
+                  h.div
+                    .class("feed-list")
                     .children(
-                      "Quiet in this corner. Try Everything, or wander a little further.",
+                      visible.map((item) =>
+                        card(
+                          h,
+                          item,
+                          expanded.has(item.id),
+                          h.reads.ages[item.at],
+                          Boolean(h.props.exhibit),
+                          reading.shown.origin,
+                        ),
+                      ),
                     ),
-              footer(h, model, rows.length),
+                  visible.length
+                    ? null
+                    : h.p
+                        .class("feed-empty")
+                        .children(
+                          "Quiet in this corner. Try Everything, or wander a little further.",
+                        ),
+                  footer(h, model, rows.length),
+                ),
             ),
         ),
     );

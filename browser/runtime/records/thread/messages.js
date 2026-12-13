@@ -65,11 +65,9 @@ import {
 } from "../../state/page-source.js";
 import {
   dropSourceIndex,
-  scopeKeyOf,
   setSourceIndex,
   sourceNodeById,
 } from "../../state/widget-output.js";
-import { disposeKeptScope } from "../../state/tab-store.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
 import { elementById, followDrawn, followId, says } from "../../readings/passages.js";
@@ -516,7 +514,6 @@ export function authoredChange(entries                               ) {
             dropSourceIndex(prior.scope, prior.indexToken);
             prior.indexToken = null;
           }
-          if (!prepared) disposeKeptScope(scopeKeyOf(prior.scope));
         }
         if (!prepared) {
           adoptedMessages.delete(key);

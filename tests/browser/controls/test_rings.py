@@ -20,6 +20,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_settled,
+    resized,
     rgb_pixel,
     scroll_settled,
 )
@@ -27,6 +28,7 @@ from render_harness import (
 from browser.controls import (
     RING_NEW_STOP,
 )
+from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered
@@ -107,7 +109,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
     rendered(page)
     assert row.evaluate("node => getComputedStyle(node).outlineStyle") == "solid"
     page.keyboard.press("c")
-    expect(page.locator("leaf-text[data-lf-focus]")).to_be_focused()
+    expect(page.locator("leaf-text:focus")).to_be_focused()
     page.keyboard.press("Escape")
     expect(row).to_be_focused()
     rendered(page)
@@ -324,7 +326,7 @@ def _button_pairs(serve):
         layer_widgets={
             "lf-button-pairs.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAction } from '/runtime/lib/controls.js';
 
 const MountPairs = Mount.make(
@@ -357,7 +359,7 @@ const ButtonPairs = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.style({ display: 'contents' }).onMount(MountPairs({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountPairs({})))),
 });
 
 export default defineWidget('lf-button-pairs', ButtonPairs);
@@ -460,9 +462,133 @@ def test_choice_rings_fit_clipped_edges_and_follow_native_visibility(browser, se
         page.keyboard.press("Tab")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_choice_rings_for_its_radios_keyboard_focus_and_not_for_a_click(
+    request, serve, engine
+):
+    """A page's radio and its words form one choice: Tab onto the radio rings the whole
+    choice, and a click on it, which focuses it too, rings nothing. Read off the screen,
+    so the test holds whichever box draws the ring."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Choices",
+                """
+<h1>Choices</h1>
+<p><button id="before">Before</button></p>
+<label id="first"><input type="radio" name="view">Outline changes</label>
+<label id="second"><input type="radio" name="view">Full frame</label>
+""",
+            )
+        ),
+    )
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    radio = page.locator("#second input")
+    radio.click()
+    expect(radio).to_be_focused()
+    rendered(page)
+    edges = mark_edges(page, "second", ink)
+    assert all(max(widths) == 0 for widths in edges.values()), edges
+    # Tab into the group lands on its checked radio.
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(radio).to_be_focused()
+    rendered(page)
+    edges = mark_edges(page, "second", ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, engine):
+    """A choice whose radio holds keyboard focus wears its ring whole while the Alt aim
+    stands on it: the aim draws as the ring rather than cutting it to brackets."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Choices",
+                """
+<h1>Choices</h1>
+<p><button id="before">Before</button></p>
+<label id="first"><input type="radio" name="view">Outline changes</label>
+""",
+            )
+        ),
+    )
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#first input")).to_be_focused()
+    box = page.locator("#first").bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] / 2)
+    page.keyboard.down("Alt")
+    expect(page.locator("#first")).to_have_attribute("data-lf-aimed", "")
+    rendered(page)
+    edges = mark_edges(page, "first", ink)
+    page.keyboard.up("Alt")
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
+    """A press on an option of a choice still open stands the user in its decision,
+    whose location ring says so while the option shows no focus. The first key after
+    it, Shift alone, makes Chromium show the option's focus, and the decision's ring
+    stands down for it then, with no move of focus. Firefox doesn't start matching
+    `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Decision",
+                """
+<h1>Decision</h1>
+<lf-group id="decision" label="Which way">
+  <lf-options id="ways" multiple>
+    <lf-option id="left">Left</lf-option>
+    <lf-option id="right">Right</lf-option>
+  </lf-options>
+</lf-group>
+""",
+            )
+        ),
+    )
+    page.locator("#left .lf-pick").click()
+    ring = page.locator("[data-lf-projected-location]")
+    expect(ring.first).to_be_attached()
+    rendered(page)
+    page.keyboard.press("Shift")
+    expect(ring).to_have_count(0)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_the_composer_rings_when_tabbed_into(request, serve, engine):
+    """Tab onto a card's reply field rings the field's box, whose words the caret is
+    in. Read off the screen, so the test holds whichever box draws the ring."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
+    reply.focus()
+    page.keyboard.press("Shift+Tab")
+    expect(reply).not_to_be_focused()
+    page.keyboard.press("Tab")
+    expect(reply).to_be_focused()
+    rendered(page)
+    field = page.locator(".lf-margin-preview .lf-thread-reply .lf-compose-field")
+    field.evaluate("node => node.id = 'reply-field'")
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    edges = mark_edges(page, "reply-field", ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
 def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, serve):
     """High-contrast mode keeps a real outline on the focused comment frame, the box
-    the runtime rings for the focused field (dom/focus-paint.js, `ringBox`), which draws it on
+    the field names as its face (dom/focus-box.js, `ringBox`), which draws it on
     its `::after` over what the frame holds (surfaces.css)."""
     context = browser.new_context(
         viewport={"width": 420, "height": 800}, forced_colors="active"
@@ -1336,7 +1462,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     page.mouse.click(*at)
     page.keyboard.up("Alt")
     expect(deck).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
-    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
     pending_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
@@ -1347,5 +1473,5 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     page.keyboard.press("Escape")
     page.mouse.click(5, 5)
     expect(deck).not_to_have_attribute("data-lf-mark", re.compile(".*"))
-    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"

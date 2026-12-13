@@ -1025,7 +1025,7 @@ def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_
         layer_widgets={
             "lf-note-source.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
 const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
 const NoteSource = Html.component({
@@ -1043,10 +1043,10 @@ const NoteSource = Html.component({
     Mended: () => ({ text: text('one\\ntwo\\n') }),
   },
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.button.class('break').on('click', Msg.Broke()).children('Break'),
       h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
-    ),
+    ))),
 });
 export default defineWidget('lf-note-source', NoteSource);
 """
@@ -1983,7 +1983,7 @@ def test_a_diff_in_a_pane_pins_the_file_name_at_the_pane_top_and_lands_below_it(
     # focusing the host itself publishes a new location and its pane band.
     host = page.locator("lf-diff")
     host.evaluate("node => { node.blur(); node.focus(); }")
-    expect(host).to_have_attribute("data-lf-focus", "")
+    expect(host).to_be_focused()
     host_ring = page.evaluate(
         """() => {
           const host = document.querySelector('lf-diff');
@@ -2413,7 +2413,7 @@ def test_keyboard_fold_turns_its_chevron_without_a_transition(browser, serve):
     }""")
     summary = page.locator("lf-diff .lf-diff-fold > summary").first
     summary.focus()
-    # Enter keyboard focus modality so [data-lf-control-focus-visible] marks the fold.
+    # Enter keyboard focus modality so the summary matches `:focus-visible`.
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(summary).to_be_focused()
@@ -2473,7 +2473,7 @@ def test_clicking_a_diff_line_keeps_diff_keys_and_tab_order(browser, serve):
     )
     alpha_file.locator("div[data-lf-line]").first.click()
     expect(alpha_file).to_be_focused()
-    expect(alpha_file).not_to_have_attribute("data-lf-focus-visible", "")
+    assert not alpha_file.evaluate("node => node.matches(':focus-visible')")
     page.keyboard.press("}")
     expect(beta_file.locator("summary")).to_be_focused()
     beta_file.locator("div[data-lf-line]").first.click()

@@ -69,15 +69,37 @@ if (child) {
   // control to return the user to: the last one they were on, while it stays in the
   // document. A parent control borrowing focus leaves this document on its body, which
   // is no leaving of that control: reported as one, the parent's next press would read
-  // a stale `false` until the return's report crossed the port, and keep focus.
+  // a stale `false` until the return's report crossed the port, and keep focus. The
+  // user's own click here that leaves them on nothing, as one on the page's blank area
+  // does, is a leaving: the parent's hold moves focus into this frame before it asks
+  // for the control back, so only a click tells the two apart. The click is read a
+  // task later, once the readers have heard where it left the user: a leaving for
+  // nowhere reaches them a task after the blur (dom/focus.js, `readDeparture`), and a
+  // tap, or a click whose release beats that task, blurs in the click's own task.
   let currentLocation: Element | null = null;
-  onCurrentLocation((node) => {
-    if (node && node !== document.body) currentLocation = node;
+  let onNothing = true;
+  const report = () =>
     sampleNotice({
       type: "current-location",
       detail: { focused: Boolean(currentLocation?.isConnected) },
     });
+  onCurrentLocation((node) => {
+    onNothing = !node || node === document.body;
+    if (!onNothing) currentLocation = node;
+    report();
   });
+  window.addEventListener(
+    "click",
+    (event) => {
+      if (!event.isTrusted) return;
+      setTimeout(() => {
+        if (!onNothing || !currentLocation) return;
+        currentLocation = null;
+        report();
+      });
+    },
+    { passive: true },
+  );
   // The reader's own input here goes to the containing page by its event type, for its
   // focus (dom/focus.js, `inputInFrame`) and for whether the frame is theirs to move
   // (sample.js, `claim`). The inputs are the document's one reading of them

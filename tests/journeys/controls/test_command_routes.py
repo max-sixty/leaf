@@ -21,7 +21,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 # them for one answer by 2.
 CONTEXT_COMMAND_MODULE = """\
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Message = UiSchema.TaggedEnum({
@@ -42,7 +42,7 @@ const ContextCommandProbe = Html.component({
     Replaced: ($) => $.evolve({ replaced: true }),
   },
   view: (h, model) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {
         title: 'In explicit actions',
@@ -73,7 +73,7 @@ const ContextCommandProbe = Html.component({
             .on('click', Message.Replaced())
             .children('Replace answers'),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-keyboard-probe', ContextCommandProbe);
@@ -91,7 +91,7 @@ def _keyboard_probe_module(*, decision: bool) -> str:
     )
     return f"""\
 import {{ Html, Schema, UiSchema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, widgetProps, withKeys }} from '/runtime/effect-widget.js';
+import {{ defineWidget, drawRoot, widgetProps, withKeys }} from '/runtime/effect-widget.js';
 import {{ offerAttributes }} from '/runtime/lib/controls.js';
 
 const Message = UiSchema.TaggedEnum({{
@@ -120,7 +120,7 @@ const KeyboardProbe = Html.component({{
     QuietApplied: ($) => $.evolve({{ quietLabel: 'Quiet action applied' }}),
   }},
   view: (h, model) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {{
         title: 'In the command probe',
@@ -163,7 +163,7 @@ const KeyboardProbe = Html.component({{
             'probe.quiet',
           ).children(model.quietLabel),
         ),
-    ),
+    ))),
 }});
 
 export default defineWidget('lf-keyboard-probe', KeyboardProbe);
@@ -174,7 +174,7 @@ export default defineWidget('lf-keyboard-probe', KeyboardProbe);
 # can't run, as its button is disabled.
 ROUTE_MODULE = """\
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Message = UiSchema.TaggedEnum({ Applied: { which: Schema.String } });
@@ -190,7 +190,7 @@ const RouteProbe = Html.component({
     Applied: ($, { which }) => $.evolve({ output: `${which} applied` }),
   },
   view: (h, model) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {
         title: 'In parameterized actions',
@@ -223,7 +223,7 @@ const RouteProbe = Html.component({
           ),
           h.output.attrs(offerAttributes('output', '')).children(model.output),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-keyboard-probe', RouteProbe);
@@ -619,7 +619,7 @@ def test_an_answer_by_escape_runs_by_its_key_and_from_the_reference(browser, ser
     question, and `?` lists it and runs it."""
     module = """\
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, withKeys } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, withKeys, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Message = UiSchema.TaggedEnum({ Applied: {} });
@@ -633,7 +633,7 @@ const EscapeProbe = Html.component({
   init: () => ({ count: 0 }),
   update: { Applied: ($) => $.evolve({ count: $.model.count + 1 }) },
   view: (h, model) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {
         title: 'In escape operation',
@@ -650,7 +650,7 @@ const EscapeProbe = Html.component({
             .attrs(offerAttributes('output', ''))
             .children(model.count ? `Applied ${model.count}` : 'No action'),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-keyboard-probe', EscapeProbe);

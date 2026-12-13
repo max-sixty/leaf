@@ -22,8 +22,10 @@
    is around them where it stands, as the browser holds it, whoever opened it. One they
    aren't in stands over everything around them where it keeps keys from the page: a
    modal, or a popover the browser closes on Escape (`auto`); a manual one, such as a
-   hover card, is no layer of theirs. Those are the layers the roots Leaf hears report
-   (../layer-stack.ts, `nativeLayers`), and the reading moves as they open and close.
+   hover card, is no layer of theirs, and neither is one beneath a layer they are in, as
+   a dialog is beneath a modal opened over it. Those are the layers the roots Leaf hears
+   report (../layer-stack.ts, `nativeLayers`), and the reading moves as they open and
+   close.
 
    A modal makes everything outside it inert, so a surface standing over the user, such
    as a tooltip or a list of reactions, stands over a user inside the modal only where the
@@ -105,12 +107,11 @@ export const keyLocation                         = Atom.make((get)              
   // The document is the last thing around a user who is on something in it.
   if (on && on !== on.ownerDocument.body) around.push({ scope: DOCUMENT });
   // A layer the user is not in, such as a menu a page's script opened, stands over
-  // everything around them.
+  // everything around them, unless it stands beneath a layer they are in.
+  const top = reported.findLastIndex(({ root }) => climbed.has(root));
   const apart = reported
-    .filter(
-      ({ root, kind }) =>
-        !climbed.has(root) && (kind === "modal" || root.popover !== "manual"),
-    )
+    .slice(top + 1)
+    .filter(({ root, kind }) => kind === "modal" || root.popover !== "manual")
     .map(({ root, kind }) => layerOf(root, kind));
   return {
     on: here,

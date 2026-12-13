@@ -1,5 +1,10 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawAuthored,
+  drawRoot,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const TestPlan = Html.component({
   name: "TestPlan",
@@ -10,10 +15,12 @@ const TestPlan = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .attr("role", "group")
-      .attr("aria-label", h.props.attrs?.label ?? "")
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .attr("role", "group")
+        .attr("aria-label", h.props.attrs?.label ?? "")
+        .children(drawAuthored(h, h.props.children ?? [])),
+    ),
 });
 
 export default defineWidget("lf-test-plan", TestPlan);

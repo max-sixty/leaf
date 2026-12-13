@@ -2,9 +2,13 @@
  * reading. Its authored content stands as written; at its end a lane offers Ask, which
  * opens Leaf's comment box on this element. Leaf marks and opens its conversations. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  drawSource,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { lane } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({ Asked: {} });
@@ -18,12 +22,14 @@ const Ask = Html.component({
   init: () => null,
   update: { Asked: ($) => $.run(ComposeThread.make({})) },
   view: (h) =>
-    contents(h, [
-      ...(h.props.children ?? []).map((child) => drawSource(h, child)),
-      h.props.exhibit
-        ? null
-        : lane(h, { name: h.props.attrs?.label ?? "this", ask: Msg.Asked() }),
-    ]),
+    drawRoot(h, (root) =>
+      root.children(
+        (h.props.children ?? []).map((child) => drawSource(h, child)),
+        h.props.exhibit
+          ? null
+          : lane(h, { name: h.props.attrs?.label ?? "this", ask: Msg.Asked() }),
+      ),
+    ),
 });
 
 export default defineWidget("lf-orders-ask", Ask);

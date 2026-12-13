@@ -4076,7 +4076,7 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
         layer_widgets={
             "lf-decoration.js": """
                 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-                import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+                import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
                 const FillDecoration = Mount.make(
                   'test/DecorationFill',
@@ -4099,7 +4099,7 @@ def test_version_comparison_distinguishes_authored_graphics_from_button_icons(
                 }).make({
                   init: () => null,
                   update: {},
-                  view: (h) => h.div.style({ display: 'contents' }).onMount(FillDecoration({})),
+                  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(FillDecoration({})))),
                 });
 
                 export default defineWidget('lf-decoration', Decoration);
@@ -5824,7 +5824,7 @@ LATE_STAGE = {
 }
 LATE_STAGE_MODULE = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const AttachStage = Mount.make(
@@ -5852,10 +5852,10 @@ const LateStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachStage({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-late-stage', LateStage);
@@ -7459,7 +7459,7 @@ def test_travel_to_a_thread_shows_the_first_line_its_passage_draws(
 VERBATIM_STAGE = {**LATE_STAGE, "verbatim": True}
 STAGED_ON_CONNECT = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageNow = Mount.make(
@@ -7484,10 +7484,10 @@ const StagedOnConnect = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-late-stage', StagedOnConnect);

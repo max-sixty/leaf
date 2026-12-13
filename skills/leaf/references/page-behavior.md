@@ -58,8 +58,9 @@ Leaf asks four things of page code:
   `role="application"`, and stops keys typed inside Leaf's own comment/draft/search
   boxes. Declared page widgets give Leaf's command reference their shortcuts with
   `withKeys` (`extending-leaf.md`, "Commands and keyboard routes").
-- **Survive in-place revisions**: attach listeners on `body`, which survives revisions, and
-  act only on events whose target is in your own content, such as
+- **Survive in-place revisions**: attach listeners on `body`, which survives revisions and
+  a widget drawing its element anew (as its code arrives, and as it fails or recovers),
+  and act only on events whose target is in your own content, such as
   `event.target.closest("#board")`, since Leaf's panel stands in `body` too. Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
   after each in-place revision, so one listener for it can draw and bind to new elements
   both times.

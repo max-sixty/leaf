@@ -1,5 +1,10 @@
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  drawSource,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const L = (x, y, blur, spread, opacity) => ({ x, y, blur, spread, opacity });
@@ -182,137 +187,139 @@ const ShadowWorkshop = Html.component({
     const layers = scale[model.level];
     const activeLayer = Math.min(model.layer, layers.length - 1);
     const current = layers[activeLayer];
-    return h.div.style({ display: "contents" }).children(
-      h.div
-        .class("ws-stage")
-        .attr("data-lf-said", "")
-        .children(
-          h.div.children(
-            h.div.class("ws-eyebrow").children("Elevation"),
-            h.h3.class("ws-title").children("Shadow scale"),
-          ),
-          h.div.class("ws-stage-levels").children(
-            LEVELS.map(([key, name, role]) =>
-              h.button
-                .key(key)
-                .attr("type", "button")
-                .class("ws-level")
-                .attr("aria-pressed", String(key === model.level))
-                .on("click", Msg.SelectedLevel({ level: key }))
-                .children(
-                  cardView(h, shadowCss(scale[key], scale.colour)),
-                  h.span.children(
-                    h.span.class("ws-level-name").children(name),
-                    h.span.class("ws-level-role").children(role),
-                  ),
-                ),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .class("ws-stage")
+          .attr("data-lf-said", "")
+          .children(
+            h.div.children(
+              h.div.class("ws-eyebrow").children("Elevation"),
+              h.h3.class("ws-title").children("Shadow scale"),
             ),
-          ),
-        ),
-      h.div
-        .attr("id", "shadow-inspector")
-        .class("ws-inspector")
-        .attr("data-lf-said", "")
-        .children(
-          h.div
-            .class("ws-inspector-head")
-            .children(
-              h.div.children(
-                h.div.class("ws-eyebrow").children(currentRole),
-                h.h3.class("ws-title").children(currentName),
-              ),
-              h.div
-                .class("ws-actions")
-                .attr("data-lf-authored", "")
-                .children(drawSource(h, actionNodes)),
-            ),
-          h.div
-            .class("ws-presets")
-            .attr("role", "group")
-            .attr("aria-labelledby", "ws-presets-label")
-            .children(
-              h.span.attr("id", "ws-presets-label").children("Start from"),
-              PRESETS.map((preset) =>
+            h.div.class("ws-stage-levels").children(
+              LEVELS.map(([key, name, role]) =>
                 h.button
-                  .key(preset.name)
+                  .key(key)
                   .attr("type", "button")
-                  .class("ws-preset")
-                  .attr("aria-pressed", String(preset.canonical === chosen))
-                  .on("click", Msg.SelectedPreset({ name: preset.name }))
-                  .children(preset.name),
+                  .class("ws-level")
+                  .attr("aria-pressed", String(key === model.level))
+                  .on("click", Msg.SelectedLevel({ level: key }))
+                  .children(
+                    cardView(h, shadowCss(scale[key], scale.colour)),
+                    h.span.children(
+                      h.span.class("ws-level-name").children(name),
+                      h.span.class("ws-level-role").children(role),
+                    ),
+                  ),
               ),
             ),
-          h.div.class("ws-row").children(
-            h.b.children(
-              "Shadow layers ",
-              h.span.children(`${layers.length} of ${MAX_LAYERS}`),
-            ),
-            h.button
-              .attr("type", "button")
-              .class("ws-add")
-              .attr("aria-disabled", layers.length >= MAX_LAYERS ? "true" : undefined)
-              .on("click", Msg.AddedLayer())
-              .children("Add layer"),
           ),
-          h.div.class("ws-layers").children(
-            layers.map((layer, index) =>
-              h.button
-                .key(String(index))
-                .attr("type", "button")
-                .class("ws-layer")
-                .attr("aria-pressed", String(index === activeLayer))
-                .on("click", Msg.SelectedLayer({ index }))
-                .children(
-                  h.span
-                    .class("ws-layer-tile")
-                    .style({
-                      marginLeft: `${index * 6}px`,
-                      boxShadow: shadowCss([layer], scale.colour),
-                    })
-                    .children(String(index + 1)),
-                  h.span
-                    .class("ws-layer-text")
-                    .children(
-                      h.span.children(`Layer ${index + 1}`),
-                      h.span.children(summary(layer)),
-                    ),
+        h.div
+          .attr("id", "shadow-inspector")
+          .class("ws-inspector")
+          .attr("data-lf-said", "")
+          .children(
+            h.div
+              .class("ws-inspector-head")
+              .children(
+                h.div.children(
+                  h.div.class("ws-eyebrow").children(currentRole),
+                  h.h3.class("ws-title").children(currentName),
                 ),
+                h.div
+                  .class("ws-actions")
+                  .attr("data-lf-authored", "")
+                  .children(drawSource(h, actionNodes)),
+              ),
+            h.div
+              .class("ws-presets")
+              .attr("role", "group")
+              .attr("aria-labelledby", "ws-presets-label")
+              .children(
+                h.span.attr("id", "ws-presets-label").children("Start from"),
+                PRESETS.map((preset) =>
+                  h.button
+                    .key(preset.name)
+                    .attr("type", "button")
+                    .class("ws-preset")
+                    .attr("aria-pressed", String(preset.canonical === chosen))
+                    .on("click", Msg.SelectedPreset({ name: preset.name }))
+                    .children(preset.name),
+                ),
+              ),
+            h.div.class("ws-row").children(
+              h.b.children(
+                "Shadow layers ",
+                h.span.children(`${layers.length} of ${MAX_LAYERS}`),
+              ),
+              h.button
+                .attr("type", "button")
+                .class("ws-add")
+                .attr("aria-disabled", layers.length >= MAX_LAYERS ? "true" : undefined)
+                .on("click", Msg.AddedLayer())
+                .children("Add layer"),
             ),
-          ),
-          h.div.class("ws-sliders").children(
-            SLIDERS.map(([key, name, min, max]) => {
-              const value = current[key];
-              const fill = ((value - min) / (max - min)) * 100;
-              return h.label
-                .key(key)
-                .class("ws-slider")
-                .style({ "--fill": `${fill}%` })
-                .children(
-                  h.span.class("ws-slider-name").children(name),
-                  h.span.class("ws-slider-value").children(String(value)),
+            h.div.class("ws-layers").children(
+              layers.map((layer, index) =>
+                h.button
+                  .key(String(index))
+                  .attr("type", "button")
+                  .class("ws-layer")
+                  .attr("aria-pressed", String(index === activeLayer))
+                  .on("click", Msg.SelectedLayer({ index }))
+                  .children(
+                    h.span
+                      .class("ws-layer-tile")
+                      .style({
+                        marginLeft: `${index * 6}px`,
+                        boxShadow: shadowCss([layer], scale.colour),
+                      })
+                      .children(String(index + 1)),
+                    h.span
+                      .class("ws-layer-text")
+                      .children(
+                        h.span.children(`Layer ${index + 1}`),
+                        h.span.children(summary(layer)),
+                      ),
+                  ),
+              ),
+            ),
+            h.div.class("ws-sliders").children(
+              SLIDERS.map(([key, name, min, max]) => {
+                const value = current[key];
+                const fill = ((value - min) / (max - min)) * 100;
+                return h.label
+                  .key(key)
+                  .class("ws-slider")
+                  .style({ "--fill": `${fill}%` })
+                  .children(
+                    h.span.class("ws-slider-name").children(name),
+                    h.span.class("ws-slider-value").children(String(value)),
+                    h.input
+                      .attr("type", "range")
+                      .attr("min", String(min))
+                      .attr("max", String(max))
+                      .attr("step", "1")
+                      .value(String(value))
+                      .on("input", ({ value: next }) =>
+                        Msg.ChangedLayer({ key, value: Number(next) }),
+                      ),
+                  );
+              }),
+              h.label.class("ws-colour").children(
+                h.span.children("Colour"),
+                h.span.children(
+                  h.span.children(scale.colour),
                   h.input
-                    .attr("type", "range")
-                    .attr("min", String(min))
-                    .attr("max", String(max))
-                    .attr("step", "1")
-                    .value(String(value))
-                    .on("input", ({ value: next }) =>
-                      Msg.ChangedLayer({ key, value: Number(next) }),
-                    ),
-                );
-            }),
-            h.label.class("ws-colour").children(
-              h.span.children("Colour"),
-              h.span.children(
-                h.span.children(scale.colour),
-                h.input
-                  .attr("type", "color")
-                  .value(scale.colour)
-                  .on("input", ({ value }) => Msg.ChangedColour({ colour: value })),
+                    .attr("type", "color")
+                    .value(scale.colour)
+                    .on("input", ({ value }) => Msg.ChangedColour({ colour: value })),
+                ),
               ),
             ),
           ),
-        ),
+      ),
     );
   },
 });

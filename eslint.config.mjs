@@ -43,7 +43,7 @@ const runtimePrimitives = [
   "dom/focus.js",
   "dom/focus-holds.js",
   "dom/focus-layers.js",
-  "dom/focus-paint.js",
+  "dom/focus-box.js",
   "dom/focus-targets.js",
   "dom/press.js",
   "dom/user-inputs.js",

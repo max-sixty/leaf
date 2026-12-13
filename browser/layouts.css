@@ -153,7 +153,7 @@
    * each reader resolves against its own containing block. Registered
    * `<length-percentage>`, a room mixing a length with a percentage counted as changed
    * on every restyle of the column in Chromium 158 though its value was the same,
-   * inheriting or not, so each restyle of the column, as when focus marks it on the
+   * inheriting or not, so each restyle of the column, as when it gains `:focus-within` on the
    * user's return to a passage or a `:has()` on it is asked again as focus moves,
    * restyled every box under it (browser/browser-support.md). */
   @property --lf-shell-width {

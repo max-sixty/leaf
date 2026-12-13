@@ -548,9 +548,9 @@ const CardWork = Mount.makeStream(
               );
             };
             // A release shows what the card holds.
-            function release() {
+            const release = () => {
               if (current.shown?.news) pin(current, current.shown);
-            }
+            };
             const decideFor = (next             , drawn                   ) => {
               if (next.shown?.news) watching ??= watch();
               else stopWatching();

@@ -1,6 +1,7 @@
 // A page widget whose view draws an outlet for the threads about it (`ThreadCards`), as
 // a package widget does, mounted on the page, and the threads the server's reading
 // holds about it.
+import assert from "node:assert/strict";
 import { Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
@@ -8,7 +9,10 @@ import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import {
+  applicationState,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
@@ -61,12 +65,13 @@ export async function mountSeat(id, commands) {
   const template = document.createElement("template");
   template.innerHTML = `<${tag} id="${id}"></${tag}>`;
   const tree = mountTree(holder, walkSource(template.content));
-  // The widget draws its element anew once its code arrives.
-  const owner = () => /** @type {HTMLElement} */ (holder.querySelector(tag));
-  for (let turn = 0; turn < 100 && !owner().hasAttribute("data-lf-rendered"); turn++)
-    await turns(1);
+  // The widget draws its element anew once its code arrives, which the page's
+  // presentation waits for.
+  await whenApplicationPresented();
+  const owner = /** @type {HTMLElement} */ (holder.querySelector(tag));
+  assert.ok(owner.hasAttribute("data-lf-rendered"), "the seat's widget draws");
   return {
-    owner: owner(),
+    owner,
     end() {
       tree.close();
       holder.remove();

@@ -732,8 +732,6 @@ module-state	browser/runtime/base/rendering.ts	settling	1
 module-state	browser/runtime/base/rendering.ts	updateChecking	1
 module-state	browser/runtime/base/snapshot.ts	secured	1
 module-state	browser/runtime/base/tab-title.ts	TAB	1
-module-state	browser/runtime/base/tab-title.ts	counted	1
-module-state	browser/runtime/base/tab-title.ts	watch	1
 module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
@@ -919,7 +917,7 @@ module-state	browser/runtime/dom/widget-elements.ts	hands	1
 module-state	browser/runtime/dom/widget-elements.ts	swapped	1
 module-state	browser/runtime/effect-widget.ts	declaredOn	1
 module-state	browser/runtime/effect-widget.ts	margined	1
-module-state	browser/runtime/effect-widget.ts	nextHold	1
+module-state	browser/runtime/effect-widget.ts	nextBusy	1
 module-state	browser/runtime/effect-widget.ts	nextHoldReading	1
 module-state	browser/runtime/effect-widget.ts	unnamed	1
 module-state	browser/runtime/features/anchor-travel.ts	drawnForLanding	1
@@ -1387,7 +1385,6 @@ named	browser/runtime/records/thread/surfaces.ts	claimedThreadsAtom	1
 named	browser/runtime/records/thread/surfaces.ts	registerThreadSeat	1
 named	browser/runtime/records/views.ts	activeViewAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
-named	browser/runtime/records/widget-loader.ts	upgradeWidgets.scope	1
 named	browser/runtime/state/context.ts	DELIVERY	1
 named	browser/runtime/state/context.ts	PAGE_ROOT	1
 named	browser/runtime/state/context.ts	SHARE_ROOT	1
@@ -1476,6 +1473,7 @@ service-bridge	browser/runtime/threads.ts	readThreads	1
 service-bridge	browser/runtime/transport/copy-control.ts	wireCopy	2
 service-bridge	browser/runtime/widget-api.ts	holdPlace	1
 service-bridge	browser/runtime/widget-api.ts	mountSample	1
+service-bridge	browser/runtime/widget-api.ts	mountSampleEffect	1
 setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
 setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1
@@ -1514,7 +1512,7 @@ stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1
-stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	7
+stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	6
 stateful-mount	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1

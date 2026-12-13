@@ -159,7 +159,7 @@ lf-option[label] {
   /* What follows the title starts on its next line, whatever it is. The title's own
    * margin would set a sentence holding an inline element or Markdown lower than a
    * plain one, whose title the frame's trim takes for the card's last block. */
-  & > strong {
+  & > strong:first-of-type {
     color: var(--lf-ink);
     display: block;
     margin: 0;
@@ -167,7 +167,7 @@ lf-option[label] {
   /* A consequence the author set as its own paragraph starts where the sentence
    * written after the title does. The paragraph's margin would set it lower, so
    * those cards would read looser than their neighbours. */
-  & > strong + p {
+  & > strong:first-of-type + p {
     margin-block-start: 0;
   }
 }
@@ -825,14 +825,14 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
   @container style(--lf-option-in-row: 1) {
     /* Each chip's row is the seat's height, so the chips wrap level beside the seat
      * and under it rather than stepping down where the seat ends. */
-    lf-option[label] > .lf-tag:has(~ strong),
+    lf-option[label] > .lf-tag:has(~ strong:first-of-type),
     lf-option[label][recommended]:has(> strong)::before {
       float: inline-start;
       margin-block: calc((var(--lf-option-line) - 1lh) / 2);
     }
     :where(lf-options, [data-lf-authored]):has(> lf-option[label][recommended])
       > lf-option
-      > strong {
+      > strong:first-of-type {
       clear: both;
     }
   }

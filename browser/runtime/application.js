@@ -990,6 +990,7 @@ function createApplication({
         passageSelection.command,
         navigation.alignTop,
         read.firstUnreadCommand,
+        threadDestinations.returnCommand,
         version.PICKER,
         ANNOTATIONS_TOGGLE,
         responseSurface.pageCommentCommand,

@@ -12,7 +12,6 @@
 
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import {
@@ -1406,14 +1405,12 @@ function elementNamedBy(
   const found = fragmentAddress(fragment, { named });
   return found ? (found.place ?? found.element) : null;
 }
-// The element an address names, read through `get`: it is read from the page, so the
-// reader follows the page as it is presented (`presentDocument`), and what settled away
-// of each element it finds; a reading made once passes `readAtom`.
+// The element an address names on the page as it stands, read through `get`, which
+// follows what settled away of each element it finds; a reading made once passes
+// `readAtom`. A reader that follows what holds an id reads the page's Source
+// (state/widget-output.js, `sourceNodeById`).
 export const elementNamed = (
   get          ,
   address                           ,
   from              = null,
-) => {
-  get(documentChangesAtom);
-  return elementNamedBy((element) => settledAway(get, element), address, from);
-};
+) => elementNamedBy((element) => settledAway(get, element), address, from);

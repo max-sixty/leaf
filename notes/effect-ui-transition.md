@@ -116,7 +116,10 @@ form it would have to take apart.
 - **The watch reviews each transition PR** for the entries it retires, ownership moved
   rather than removed (a rename, or a registry relocated where the census can't see
   it), changed tests, and idiom against the guides, and sends findings with file and
-  line and an order: before merge or follow-up. The builder opens a transition PR as
+  line and an order: before merge or follow-up. A finding holds the merge only for
+  what a user meets in ordinary use; a rarer fault gets a line, and a cut no user would
+  notice goes in before landing. A recheck asks only whether each fix does what its
+  finding asked and whether it broke something (the maintainer, 11 Dec). The builder opens a transition PR as
   a draft, which GitHub won't merge, tells the watch, and marks it ready once the watch
   has cleared its head. Before pushing to a ready PR it converts it back to draft
   (`gh pr ready --undo`), and marks it ready again once the watch clears the new head;
@@ -130,9 +133,9 @@ form it would have to take apart.
   with what dropping each would cost a user.
 - **This file changes** when an item finishes (its entry shrinks to one line naming
   where its contract now lives, so the numbers other text cites stay put), the order
-  changes or a decision is made. The watch lands each maintainer decision here the day
-  it is made, in a PR of its own ahead of its other work, so every session building
-  from it does. It
+  changes, a decision is made, or the way the work runs changes. The watch lands each
+  such change here the day it is made, in a PR of its own ahead of its other work, so
+  every session building from it does. It
   holds no inventories, since the census does. Before the destination is declared, a fresh
   read-only session audits what ships, following the entry points through
   `browser/runtime/`, `browser/widgets/`, `packages/` and `build/vendor.mjs` and the
@@ -206,8 +209,8 @@ custom-element promise:
   head scripts goes (item 12).
 - A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
 - Leaf keeps waiting on the drawing a producer announces with `pending-task`, through the
-  Layer the root provides (`host/pending-tasks.ts`), and the live sample holds its
-  first fit from its own Mount (item 12).
+  Layer the root provides (`host/pending-tasks.ts`), and lf-sample's Mount mounts its
+  sample through an Effect form of `mountSample`, with no Effect run by hand (item 12).
 
 ## Order
 
@@ -217,8 +220,10 @@ draft PR of its own and briefed with its item. A fresh reviewer in another harne
 reviews each head before the watch clears it, since the watch also briefs the builder;
 the watch passes findings back and merges. Items marked
 _parallel_ depend on nothing before them, and an item marked _after_ waits for the items
-it names; the others run in order, since each sets patterns the next copies. Two items run at once only if they
-change no module in common.
+it names; the others run in order where each sets patterns the next copies. Two items run
+at once where neither changes what the other's change relies on, such as how keys and the
+panel reach a thread; a conflict that only touches the same lines is no bar (the
+maintainer, 12 Dec).
 
 1. **Composition root.** Done: one root on the parsed `<body>` draws the page and
    Leaf's chrome (`document-root.ts`), on the document's registry, scheduler and logger
@@ -435,23 +440,41 @@ change no module in common.
     `base/presentation.ts` (with the `Effect.runCallback` at its edge that runs a
     stage's Effect), `state/semantic-state.ts`'s stages and whole-page waits,
     `readings/anchor-resolution.ts`'s `anchoringReady`,
-    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
-    `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
-    for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
+    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript` and
+    `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
-    an unfinished draw when anything changed. `aria-busy` replaces `HoldPresentation`; a
-    browser `Root` gives no settled signal (`effect/src/ui/Renderer.ts:822-841`), so only
-    the check waits on it. The frame and resize
-    counting and `holdRendering` go. A
-    whole-page wait whose removal would change what the user sees goes to the maintainer
-    with a before and after. Static export keeps waiting on the drawing a producer
+    an unfinished draw when anything changed. A widget still drawing reports it through
+    Effect UI's collects, as `HoldPresentation` does, in the pass that mounts it; its seat
+    draws the report as `aria-busy` on the widget's element, where the check reads it,
+    since a browser `Root` gives no settled signal (`effect/src/ui/Renderer.ts:822-841`).
+    The data-version mark and the shift watch take the report itself. The guides' form,
+    where the widget draws `aria-busy` and nothing reads it
+    (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
+    draw, and reading the attribute back off the page would feed a drawn record into the
+    next reading. The frame and resize counting and `holdRendering` go with item 17: the
+    check's sweep, screens and thread readings wait on that counting (`rendered`) after
+    each input they make, so until then the check waits through it before its two looks,
+    and a drawing announced with `pending-task` holds it. Startup's hold on
+    presenting the page until its widgets have drawn (`upgraded` and `presented`) goes
+    with the widget-region claims, once thread and projection presentation stop waiting
+    on a widget's region (items 4, 5 and 8). Dropped alone, it would show a reader
+    nothing (a file-editor page counts as shown about 100 ms sooner, its text landing at
+    the same moment) and delete about 20 lines, but thread placement would stop waiting
+    for a widget's late drawing, or the seat would need a second kind of region. Any
+    other whole-page wait whose removal would change what the user sees goes to the
+    maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. The live sample holds its first fit
-    from its own Mount (`lf-sample.ts`), in place of the `pending-task` event
-    `mountSample` dispatches from its frame and the Effect it runs by hand
-    (`widget-api.ts`). The dressing pass after head scripts goes
+    stages this item retires, and off `holdRendering` with item 17. Today `mountSample` (`widget-api.ts`) dispatches
+    `pending-task` as a sample's frame comes near, which holds the page's presentation for
+    a frame in view and credits the frame's fit to the jump that brought it near; a busy
+    report from lf-sample's Mount starts a flush too late for that credit. So
+    lf-sample's Mount mounts the sample through an Effect form of `mountSample` in place
+    of the Effect `widget-api.ts` runs by hand, and dispatches the frame's `pending-task`
+    in the stack that brings the frame near; page scripts keep the Promise form. That
+    `pending-task` goes with startup's wait.
+    The dressing pass after head scripts goes
     (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
     itself. Leaf publishes new bound data at once and sets the page's data-version mark
     only once every widget whose tag declares inputs has finished its outstanding work,
@@ -663,7 +686,10 @@ change no module in common.
 
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
-17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, `base/rendering.ts`'s
+    frame and resize counting with `holdRendering`, the render check's waits on it
+    (`rendered`) and `dom/arrivals.ts`'s `paintsAsked`, which names the widget a page
+    whose counting never settles is still asking for a paint, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

@@ -21,9 +21,11 @@
  * `restoreSampleFocus` ticks by asking the child to restore its last focused control.
  */
 import {
+  Cause,
   Command,
   Component,
   Effect,
+  Exit,
   Html,
   HtmlCommand,
   Mount,
@@ -44,7 +46,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   focusDestination,
   growthIsSeen,
-  mountSample,
+  mountSampleEffect,
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -113,7 +115,7 @@ const Message = UiSchema.TaggedEnum({
   RequestedThread: { target: Schema.NullOr(Schema.String) },
 });
 type SampleMessage = typeof Message.Type;
-type Child = Awaited<ReturnType<typeof mountSample>>;
+type Child = Effect.Success<ReturnType<typeof mountSampleEffect>>;
 
 const cancelled = (error: unknown) =>
   error instanceof Error &&
@@ -270,33 +272,7 @@ const LivePage = Mount.makeStream(
             },
           );
         };
-        const start = () => {
-          send(Message.StartedLoad());
-          void mountSample(frame, {
-            template: initial.template,
-            window: args.asWindow,
-            signal,
-          }).then((mounted) => {
-            child = mounted;
-            if (args.appearance) child.setAppearance(args.appearance);
-            for (const stop of [
-              child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
-              child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
-              child.on("current-location", ({ focused }) =>
-                send(Message.ChangedCurrentLocation({ focused })),
-              ),
-            ])
-              signal.addEventListener("abort", stop, { once: true });
-            follow();
-          }, failed);
-        };
-        let stopNear: (() => void) | undefined;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            selection?.abort();
-            stopNear?.();
-          }),
-        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => selection?.abort()));
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             const changedTarget =
@@ -318,10 +294,33 @@ const LivePage = Mount.makeStream(
             follow();
           }),
         ).pipe(Effect.forkScoped);
-        // Keep the mount in the visibility callback so Leaf attributes a block's
-        // fit to the presentation or input that showed the frame.
-        if (!args.asWindow && growthIsSeen(frame)) start();
-        else stopNear = whenNear(frame, start);
+        // The sample starts in the stack that shows its frame: at once where the reader
+        // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
+        // owns its first fit, which `mountSampleEffect` announces in that stack.
+        yield* Effect.callback<void>((resume) => {
+          if (!args.asWindow && growthIsSeen(frame)) return resume(Effect.void);
+          return Effect.sync(whenNear(frame, () => resume(Effect.void)));
+        });
+        send(Message.StartedLoad());
+        const mounted = yield* mountSampleEffect(frame, {
+          template: initial.template,
+          window: args.asWindow,
+        }).pipe(Effect.exit);
+        if (Exit.isFailure(mounted)) {
+          failed(Cause.squash(mounted.cause));
+          return;
+        }
+        child = mounted.value;
+        if (args.appearance) child.setAppearance(args.appearance);
+        for (const stop of [
+          child.on("loading", () => Queue.offerUnsafe(notices, "loading")),
+          child.on("departed", () => Queue.offerUnsafe(notices, "departed")),
+          child.on("current-location", ({ focused }) =>
+            send(Message.ChangedCurrentLocation({ focused })),
+          ),
+        ])
+          yield* Effect.addFinalizer(() => Effect.sync(stop));
+        follow();
       }),
     ),
 );

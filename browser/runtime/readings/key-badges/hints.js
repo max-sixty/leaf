@@ -675,11 +675,12 @@ const takenChipElement = (steps                   , native         ) =>
 
 
 /** Notice words for an unavailable or unmatched shortcut sequence, drawn with standard
- *  keycaps (`KeySequence`). */
+ *  keycaps (`KeySequence`). "Here" keeps them true of a shortcut that exists but has
+ *  nothing to reach now, as `g b` with no earlier thread. */
 const noShortcutWords = (steps                   )                      => [
   leafSays("No "),
   keyWords(steps),
-  leafSays(" shortcut"),
+  leafSays(" shortcut here"),
 ];
 
 

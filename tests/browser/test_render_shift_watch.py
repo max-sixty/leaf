@@ -1916,6 +1916,13 @@ def test_an_input_owns_its_counted_rendering_until_it_settles(browser, serve):
     consume_browser_errors(page, moved_within("button#control"))
 
 
+# The first readiness fact the page has yet to state, through presentation: `presented`
+# while a widget's drawing still holds it.
+PRESENTED = (
+    "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
+)
+
+
 def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, serve):
     """A press's declared widget preparation is its result, however late it lands, and
     the press owns nothing while it waits.
@@ -1948,12 +1955,7 @@ def test_an_input_owns_the_landing_of_a_widget_preparation_it_began(browser, ser
     assert not page.evaluate(
         "document.querySelector('script[data-lf-entry]').lfRenderingState().preparationsSettled"
     )
-    assert (
-        page.evaluate(
-            "document.querySelector('script[data-lf-entry]').lfReadiness(null, 'presented')"
-        )
-        == "presented"
-    )
+    assert page.evaluate(PRESENTED) == "presented"
     # While the preparation waits, the press owns no other movement on the page, since
     # its rendering closes without waiting for the preparation. The press still owns
     # the first frame that reads the loop settled, which can paint after `rendered`

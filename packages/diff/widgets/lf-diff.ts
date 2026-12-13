@@ -49,7 +49,7 @@
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Leaf's presentation waits on each open file while it renders, with a keyed
- * `HoldPresentation` of its own, so a file one cause opens never lands as another's. Rows
+ * `Busy` of its own, so a file one cause opens never lands as another's. Rows
  * are keyed by their datum coordinate, so an unchanged line keeps its nodes, and a
  * selection or focus in it, across a revision or expansion. Line conversations follow
  * the visible reader width while source lines may scroll sideways. Each source row owns
@@ -128,7 +128,7 @@ import {
   declare,
   defineWidget,
   drawSource,
-  HoldPresentation,
+  Busy,
   MarkHost,
   Kept,
   SourceElementRef,
@@ -3018,7 +3018,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const drawn = failed
     ? body.children(files(h, props, model, derived, places))
     : !ready
-      ? // Keep the body mounted while `HoldPresentation` waits for the first open files.
+      ? // Keep the body mounted while its `Busy`s wait for the first open files.
         body
       : records && derived.entries.length === 0
         ? // Two compared texts that are the same have no files, and say so where
@@ -3042,7 +3042,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
       !failed &&
         derived.entries.flatMap(({ source, wanted, current }) =>
           "file" in source && wanted && !current
-            ? [HoldPresentation(h, { key: `hold:${source.path}` })]
+            ? [Busy(h, { key: `busy:${source.path}` })]
             : [],
         ),
       failed &&

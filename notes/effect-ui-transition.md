@@ -639,8 +639,7 @@ maintainer, 12 Dec).
       from its data, kept under the readings it was parsed from for as long as they
       stand (`parsed`), which the view and the `standIn` option share: a copy in the
       Model would be a second source beside the props, and `standIn`, which reads only
-      the data, would parse again. The module cache of parses (`MAX_PARSES`) goes with
-      it, which past 64 diffs on a page parsed each source again on every draw.
+      the data, would parse again.
     - **D. The tags.** In one change, each widget, its loading view and its failure
       view draw their own `<tag>` with what the authored renderer computes for it once:
       the attributes (the authored ones, recorded values and Leaf's marks, with the

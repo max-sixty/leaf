@@ -112,7 +112,7 @@ const recordAtom = Atom.family((key        ) =>
 const readingAtom = Atom.family((key        ) =>
   Atom.make((get) => {
     const record = get(recordAtom(key));
-    return record ? threadReading(record, "card", {}, get(agentAtom)) : null;
+    return record ? threadReading(record, "card", get(agentAtom)) : null;
   }),
 );
 const sameQuote = (a         , b         ) => JSON.stringify(a) === JSON.stringify(b);

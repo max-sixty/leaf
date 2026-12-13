@@ -336,7 +336,7 @@ export function createPrimaryReader(
       });
     const candidate = held.prepare({
       threads: collection.threads.map((thread) =>
-        threadReading(thread, "outlet", commands, context.agent),
+        threadReading(thread, "outlet", context.agent),
       ),
       ready: context.ready,
       gestured: context.gestured,

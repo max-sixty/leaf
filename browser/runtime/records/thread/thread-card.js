@@ -417,7 +417,6 @@ function workingMessage(
 export function threadReading(
   thread              ,
   surface        ,
-  commands                         ,
   agent        ,
 )                {
   const resolved = Boolean(thread.resolved);
@@ -493,7 +492,7 @@ export function threadReading(
     // The thread this reads, and the same reading of another state of it: the one a
     // seat holding news draws, the thread as it drew it (held-news.js).
     source: thread,
-    reread: (held) => threadReading(held, surface, commands, agent),
+    reread: (held) => threadReading(held, surface, agent),
   });
 }
 

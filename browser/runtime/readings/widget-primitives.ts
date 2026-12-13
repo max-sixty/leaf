@@ -258,7 +258,9 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>) => B,
 ) => {
   const root = (h.props as { readonly root?: WidgetRoot } | undefined)?.root;
-  if (!root) return view(h.div as never);
+  // Both branches hand the caller the drawing as `withKeys` and `contents` do, with what
+  // its Mounts require left to the widget's own requirements.
+  if (!root) return view(h.div as never) as never;
   const { style: authoredStyle, ...attrs } = root.attrs;
   const quiet = root.quiet
     ? h.span

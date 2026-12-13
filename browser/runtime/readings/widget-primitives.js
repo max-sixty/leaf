@@ -258,7 +258,9 @@ export const drawRoot =                                                       (
   view                                                                 ,
 ) => {
   const root = (h.props                                              )?.root;
-  if (!root) return view(h.div         );
+  // Both branches hand the caller the drawing as `withKeys` and `contents` do, with what
+  // its Mounts require left to the widget's own requirements.
+  if (!root) return view(h.div         )         ;
   const { style: authoredStyle, ...attrs } = root.attrs;
   const quiet = root.quiet
     ? h.span

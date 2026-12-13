@@ -179,7 +179,12 @@ const isObject = (value         )                  =>
 const ShownSchema = strictRef((value)                      => isObject(value));
 // The reading as it stands, with nothing held, its summaries kept open as `kept` says.
 const plain = (reading               , keptOpen                    = [])             =>
-  Object.freeze({ ...reading, news: null, keptOpen: Object.freeze([...keptOpen]) });
+  Object.freeze({
+    ...reading,
+    held: false,
+    news: null,
+    keptOpen: Object.freeze([...keptOpen]),
+  });
 
 /** What the card acts by beside its view (`CardWork`): its reply box, its rewrites of
  *  the user's own messages, and what its transcript acts by. */
@@ -346,6 +351,7 @@ function decide(
     // The working message keeps its drawn presence while its arrival or departure is
     // held.
     working: change.news.working ? drawn.working : reading.working,
+    held: true,
     news: notice
       ? {
           ...notice,
@@ -518,7 +524,7 @@ const CardWork = Mount.makeStream(
                 },
               });
             let drawnFrom                = null;
-            let drawnNews = false;
+            let drawnHeld = false;
 
             let decided                       = null;
             let watching                      = null;
@@ -555,10 +561,10 @@ const CardWork = Mount.makeStream(
             };
             // A release shows what the card holds.
             const release = () => {
-              if (current.shown?.news) pin(current, current.shown);
+              if (current.shown?.held) pin(current, current.shown);
             };
             const decideFor = (next             , drawn                   ) => {
-              if (next.shown?.news) watching ??= watch();
+              if (next.shown?.held) watching ??= watch();
               else stopWatching();
               if (!next.shown) return pin(next, drawn ?? plain(next.reading));
               if (decided === next.reading) return;
@@ -589,10 +595,10 @@ const CardWork = Mount.makeStream(
                 const model = next.shown ?? plain(next.reading);
                 answers.drawing(
                   model,
-                  !(drawnNews && !model.news) && readingIsContinuous(),
+                  !(drawnHeld && !model.held) && readingIsContinuous(),
                 );
                 drawnFrom = from;
-                drawnNews = Boolean(model.news);
+                drawnHeld = model.held;
               }
               follow();
               shownAwaited = shownAwaited.filter(({ label, done }) =>
@@ -655,7 +661,7 @@ const CardWork = Mount.makeStream(
             );
             // A new card starts from a hold another card of the thread left, else from the
             // thread as it stands.
-            if (args.shown?.news) decideFor(args, null);
+            if (args.shown?.held) decideFor(args, null);
             else pin(args, args.shown ?? plain(args.reading));
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),

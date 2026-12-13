@@ -716,6 +716,9 @@ export function keptOpenSummaries(
 type DrawableThread = ThreadReading & { visible?: boolean; folding?: boolean };
 export type HeldThread = Omit<DrawableThread, "settlement"> & {
   settlement: ThreadReading["settlement"] | null;
+  // Whether it stands as drawn, holding news, and the notice of what it holds, which
+  // a hold of the working message alone goes without (`said`).
+  held: boolean;
   news: NewsNotice | null;
   keptOpen: readonly string[];
 };
@@ -822,7 +825,7 @@ export class HeldNews {
       const view = was && shown ? this.#view(thread.key) : null;
       let base: Omit<HeldThread, "keptOpen">;
       if (!was || !shown || this.#released.has(thread.key)) {
-        base = { ...thread, news: null };
+        base = { ...thread, held: false, news: null };
       } else {
         const held = threadChange(was, thread);
         if (
@@ -830,7 +833,7 @@ export class HeldNews {
           gesturedOn(reading.gestured, thread.id) ||
           !view?.newsMoves(held)
         ) {
-          base = { ...thread, news: null };
+          base = { ...thread, held: false, news: null };
         } else {
           this.#holds.add(thread.key);
           const notice = said(held.news);
@@ -841,6 +844,7 @@ export class HeldNews {
             // Workflows and to-dos update in place, but the working message itself
             // keeps its drawn presence while its arrival or departure is held.
             working: held.news.working ? was.working : thread.working,
+            held: true,
             news: notice
               ? {
                   ...notice,

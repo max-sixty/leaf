@@ -720,6 +720,9 @@ export function keptOpenSummaries(
 
 
 
+
+
+
 // A surface's whole reading of its threads, and of the page they stand on: whether the
 // page has read the log (`ready`), and the threads the user's gestures stand in
 // (`gesturedOn`).
@@ -822,7 +825,7 @@ export class HeldNews {
       const view = was && shown ? this.#view(thread.key) : null;
       let base                              ;
       if (!was || !shown || this.#released.has(thread.key)) {
-        base = { ...thread, news: null };
+        base = { ...thread, held: false, news: null };
       } else {
         const held = threadChange(was, thread);
         if (
@@ -830,7 +833,7 @@ export class HeldNews {
           gesturedOn(reading.gestured, thread.id) ||
           !view?.newsMoves(held)
         ) {
-          base = { ...thread, news: null };
+          base = { ...thread, held: false, news: null };
         } else {
           this.#holds.add(thread.key);
           const notice = said(held.news);
@@ -841,6 +844,7 @@ export class HeldNews {
             // Workflows and to-dos update in place, but the working message itself
             // keeps its drawn presence while its arrival or departure is held.
             working: held.news.working ? was.working : thread.working,
+            held: true,
             news: notice
               ? {
                   ...notice,

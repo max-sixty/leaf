@@ -38,7 +38,7 @@
         <h2>Following a live draft</h2>
         <p>
           Bound with <code>before</code> and <code>for</code>, tracking edits made
-          inside the draft below.
+          inside the draft below. Its <code>label</code> names the diff in its head.
         </p>
         <lf-draft id="prose-diff-draft">
           <pre>
@@ -48,6 +48,7 @@ The cache layer now reuses pooled connections across workers and cuts tail laten
           id="prose-diff-live"
           before="prose-diff-draft-before"
           for="prose-diff-draft"
+          label="Release summary"
         ></lf-prose-diff>
       </section>
     </main>

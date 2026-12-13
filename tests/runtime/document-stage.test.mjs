@@ -12,7 +12,6 @@ import {
   whenApplicationPresented,
 } from "/runtime/state/semantic-state.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 // A region paints from its reading, which holds a state atom besides the root as the
 // thread presenter's holds the comment box's draft.

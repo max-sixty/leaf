@@ -8,9 +8,8 @@
    The exposed `atom` is read-only (`Atom.isWritable(atom) === false`), enforcing one
    writer per fact at runtime as well as in types. Custom `equals` predicates must be
    reflexive (`equals(x, x) === true`), matching `Atom.make`'s `Object.is` check. */
-import { Atom, Reactivity,                   } from "/vendor/effect-ui.js";
+import { Atom,                   } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./effect-runtime.js";
-import { getService } from "./document-context.js";
 
 /** Reader accepted by Effect-native derived helpers, satisfied by both `Atom.make`'s
  *  `get` context and `readAtom` for one-shot reads. */
@@ -74,9 +73,9 @@ export function createStateAtom   (
 
    A fact held for each of many things, such as what the page draws at each element or
    where each thread stands, is followed by key instead, through the document's keyed
-   invalidation (Effect's `Reactivity`, which the document's core services provide): a
-   reading registers the keys it read (`followKeys`), the owner of the facts invalidates
-   the keys a change touched (`invalidateKeys`), and only the readings registered under
+   invalidation (Effect's `Reactivity`, one per document beside its registry): a reading
+   registers the keys it read (`followKeys`), the owner of the facts invalidates the
+   keys a change touched (`invalidateKeys`), and only the readings registered under
    those keys read again. A key no reading registered costs a lookup, and no atom stands
    for it. An element is its own key, for what Leaf learns of it; a key that names
    something else is a string that says what it names. */
@@ -111,20 +110,20 @@ export const eventInvalidation = (
     return moves;
   });
 
-// The document's keyed invalidation, which its core services provide.
-const keyed = () => getService(Reactivity.Reactivity);
-
 /** Has the reading `get` belongs to read again once any of `keys` is invalidated
  *  (`invalidateKeys`), for as long as that reading stands; a read made once
  *  (`readAtom`) registers nothing. */
 export function followKeys(get          , keys                    ) {
   if (!("addFinalizer" in get) || !keys.length) return;
   const reading = get                    ;
-  reading.addFinalizer(keyed().registerUnsafe(keys, () => reading.refreshSelf()));
+  reading.addFinalizer(
+    documentRuntime.reactivity.registerUnsafe(keys, () => reading.refreshSelf()),
+  );
 }
 
 /** Has every reading registered under any of `keys` read again, in one batch. */
 export function invalidateKeys(keys                   ) {
   const touched = [...keys];
-  if (touched.length) Atom.batch(() => keyed().invalidateUnsafe(touched));
+  if (touched.length)
+    Atom.batch(() => documentRuntime.reactivity.invalidateUnsafe(touched));
 }

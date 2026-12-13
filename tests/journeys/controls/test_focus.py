@@ -1,11 +1,18 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls.test_focus import EDGE_TARGETS, edges_page
+from browser.controls.test_focus import (
+    EDGE_TARGETS,
+    GROUPED_SIDE_LIST,
+    PLACE_PAST_EDGE,
+    ROOM_AT_EDGE,
+    RUN_SHORTFALL,
+    edges_page,
+)
 from playwright.sync_api import expect
 from render_cases_layout import WIDE_DIFF_PAGE
 from render_cases_navigation import DIFF_PAGE
-from render_harness import open_page, resized, scroll_settled
+from render_harness import LONG_PAGE, open_page, resized, scroll_settled
 
 from leaf.source.render_checks import rendered
 
@@ -169,3 +176,52 @@ def test_a_key_onto_a_control_at_a_scrollers_edge_shows_its_ring(
     )
     assert read["room"] >= read["ring"], read
     assert read["fade"] == "none", read
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+@pytest.mark.parametrize("walk", ["reference", "side list", "side list, long group"])
+def test_a_walk_in_a_box_no_reading_region_moves_shows_the_ring(
+    request, serve, walk, engine
+):
+    """A box no reading region moves can reveal a walk's next item by its bare box: the
+    command reference's results, a fixed dialog's list, and a side list's tabs, which a
+    walk reveals bounded `within` the list. So Up onto a command past the results' head
+    would stand its button flush with the head, and Down onto a tab past the list's foot
+    would stand it flush with the foot, each ring cut there. The tab comes in with its
+    group's label, as one range, where that fits; a group whose run fits the list but
+    not with the tab's ring room comes in by the tab alone, since landing the run
+    would leave the tab past the foot. Each shows its ring."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(LONG_PAGE if walk == "reference" else GROUPED_SIDE_LIST),
+    )
+    resized(page, 1280, 560)
+    if walk == "reference":
+        page.keyboard.press("?")
+        items = page.locator(".lf-command-reference-command:visible")
+        port, key, edge = ".lf-command-reference-results", "ArrowUp", "head"
+        start, target = items.nth(9), items.nth(8)
+    else:
+        items = page.get_by_role("tab")
+        port, key, edge = "[role=tablist]", "ArrowDown", "foot"
+        last = 19 if walk == "side list, long group" else 15
+        start, target = items.nth(last - 1), items.nth(last)
+        if walk == "side list, long group":
+            resized(page, 1280, 560 - round(target.evaluate(RUN_SHORTFALL)))
+    start.evaluate("el => el.focus({preventScroll: true})")
+    rendered(page)
+    scroll_settled(page)
+    target.evaluate(PLACE_PAST_EDGE, [port, edge, 6])
+    scroll_settled(page)
+    page.keyboard.press(key)
+    expect(target).to_be_focused()
+    rendered(page)
+    read = target.evaluate(ROOM_AT_EDGE, [port, edge])
+    assert read["room"] >= read["ring"], read
+    if walk == "side list":
+        # The run fits, so the group's label came in with the tab.
+        assert target.evaluate(
+            """(el) => el.parentElement.querySelector(':scope > .lf-tab-group')
+              .getBoundingClientRect().top
+              >= el.closest('[role=tablist]').getBoundingClientRect().top"""
+        )

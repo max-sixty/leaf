@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 from browser.test_widget_quality import (
+    DELETION,
     INITIAL_DRAWING_PAGE,
+    LEAVING,
     gallery_page_files_fixture,  # noqa: F401 (fixtures)
 )
 from click.testing import CliRunner
@@ -249,3 +251,41 @@ def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
     )
     assert made.exit_code == 0, made.output
     assert widget_findings(browser.unwatched, package) == []
+
+
+def test_package_render_check_fails_a_control_that_throws_when_pressed(
+    tmp_path, browser
+):
+    """The check presses each control of each worked example, typing made-up words into
+    a field, and fails on what a press makes the runtime report, naming the widget and
+    the control. A starter whose press records its action reports nothing, and one
+    whose press calls a function that doesn't exist reports it. A press can draw the
+    next control to press: the deletion's reason field stands only once Delete is
+    pressed. A press that would take the page elsewhere, by a form or by history,
+    leaves it in place, so the deletion's finding before it stands and the starters'
+    presses after it run."""
+    package = tmp_path / "package"
+    made = CliRunner().invoke(
+        cli_model.cli,
+        ["package", "init", str(package)]
+        + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
+        + ["--widget", "lf-verdict", "--widget", "lf-sound"],
+    )
+    assert made.exit_code == 0, made.output
+    verdict = package / "widgets/lf-verdict.js"
+    verdict.write_text(
+        verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")
+    )
+    (package / "widgets/lf-deletion.js").write_text(DELETION)
+    (package / "widgets/lf-leaving.js").write_text(LEAVING)
+    findings = widget_findings(browser.unwatched, package)
+    assert {(f.code, f.at, f.values["control"]) for f in findings} == {
+        ("press-threw", "<lf-verdict id=verdict>", "Yes"),
+        ("press-threw", "<lf-deletion id=deletion>", "Reason"),
+    }, findings
+    reported = {f.at: f.values["text"] for f in findings}
+    assert (
+        "RecordAction.record is not a function" in reported["<lf-verdict id=verdict>"]
+    )
+    assert 'no reason may be "Example"' in reported["<lf-deletion id=deletion>"]
+    assert all(f.refuses for f in findings), findings

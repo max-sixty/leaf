@@ -1,6 +1,7 @@
 """Preview and offline export tests."""
 
 import base64
+import json
 import re
 import urllib.error
 import urllib.request
@@ -8,8 +9,10 @@ import urllib.request
 import pytest
 from click.testing import CliRunner
 from interact_support import (
+    PAGE,
     STATED_TIMEOUT,
     neighbour_page,
+    publish,
 )
 from playwright.sync_api import expect
 from render_harness import (
@@ -20,7 +23,9 @@ from render_harness import (
 
 from leaf.base import server as server_model
 from leaf.base import state as cleanup_model
+from leaf.base.files import published_versions
 from leaf.commands import cli as cli_model
+from leaf.log.event_log import read_events
 from leaf.pages import exporting as exporting_model
 from leaf.serving.served_state.service import LivePage
 from leaf.source.render_checks import wait_until_ready
@@ -412,3 +417,37 @@ PIXEL = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c63000100000500010d0a2db40000000049454e44ae426082"
 )
+
+
+def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_path):
+    source = page_dir / "index.html"
+    source.write_text(
+        PAGE.replace("</main>", '<h1 id="export-heading">First</h1></main>')
+    )
+    output = tmp_path / "offline.html"
+    runner = CliRunner()
+    args = ["page", "export", str(page_dir), "--out", str(output), "--runtime"]
+    result = runner.invoke(cli_model.cli, [*args, "--draft"])
+    assert result.exit_code == 0, result.output
+    first = json.loads(result.output)
+    assert first["version"] is None
+    assert first["revision"] == 1
+    assert '<h1 id="export-heading">First</h1>' in output.read_text()
+    assert published_versions(page_dir, read_events(page_dir)) == []
+
+    publish(page_dir)
+    source.write_text(source.read_text().replace(">First</h1>", ">Second</h1>"))
+    result = runner.invoke(cli_model.cli, args)
+    assert result.exit_code == 0, result.output
+    stamped = json.loads(result.output)
+    assert stamped["version"] == 1
+    assert stamped["revision"] == first["revision"]
+    assert '<h1 id="export-heading">First</h1>' in output.read_text()
+
+    result = runner.invoke(cli_model.cli, [*args, "--draft"])
+    assert result.exit_code == 0, result.output
+    draft = json.loads(result.output)
+    assert draft["version"] is None
+    assert draft["revision"] > first["revision"]
+    assert '<h1 id="export-heading">Second</h1>' in output.read_text()
+    assert published_versions(page_dir, read_events(page_dir)) == [1]

@@ -585,8 +585,7 @@ maintainer, 12 Dec).
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. B can start at once,
-    C's rest waits on item 7, and D waits on B and C, though not on the retirement of
+    names and deletes the code whose last consumer it moves. C's rest waits on item 7, and D waits on B and C, though not on the retirement of
     the datum index read from the page (`widgetData`).
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
@@ -606,8 +605,8 @@ maintainer, 12 Dec).
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets**: done but a missing row and the walk
-      stop. `records/projection/data.ts` holds what a datum's marks say and when a
+    - **B. Drawn data and physical targets**: done but a missing row.
+      `records/projection/data.ts` holds what a datum's marks say and when a
       comment on it is outdated, by the digest of what its row shows, which the widget
       takes as the value arrives; `readings/references.ts` how a service finds its
       caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
@@ -621,16 +620,8 @@ maintainer, 12 Dec).
       stale with the next value. Readers still find a widget's datums in
       the page through its walk (`widgetData`), and a widget still says what stands in for a
       datum it hasn't drawn (`lfDataDatum`); what it calls a datum is its `datumLabel`
-      option. What remains: a
-      walking widget applies a walk-stop part to its stop, with the place as its prop,
-      in place of the `lf-walk` event. The part's Mount reports the place, which stands
-      for its step's moment and ends sooner when the Mount's scope closes as the stop
-      leaves, or as focus leaves the stop. A widget says the reader left the stop
-      without stepping by applying the part with no place, or not at all. The walk's
-      `watchOwner` and the `WALK` event go in the same change, a swap within the parts
-      family `ReadingRegions` opened, which waits on the interface rule (Tend's review
-      or the maintainer). Cases: a walk stop on a point Plot draws in `lf-chart`, and a
-      second step that lands on the same place.
+      option. A walking widget says each step's place by applying the walk-stop part
+      to its stop (`records/walk-position.ts`).
     - **C. Authored occurrences, regions and focus.** Each drawn element, a widget's
       `<tag>` included, names the Source it was drawn from in one property written in
       the same commit (`withSource`), which after step D the widget writes on its root

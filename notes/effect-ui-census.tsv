@@ -20,7 +20,7 @@ atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
 atom-pump	browser/runtime/readings/key-badges/hints.ts	createHintSession	1
 atom-pump	browser/runtime/records/code-copy.ts	watchCodeBlocks	1
-atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	2
+atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	1
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
 atom-pump	browser/runtime/records/thread/address.ts	createThreadAddress	1
 atom-pump	browser/runtime/records/thread/read.ts	createReadTracking	1
@@ -1271,7 +1271,6 @@ named	browser/runtime/state/context.ts	annotationMode	1
 named	browser/runtime/state/context.ts	offlineInteractive	1
 named	browser/runtime/state/registry.ts	adoptRegistry	1
 named	browser/runtime/state/semantic-application.ts	createSemanticApplication.publishFold	1
-named	browser/runtime/state/semantic-state.ts	documentChangesAtom	1
 named	browser/runtime/state/semantic-state.ts	documentPassAtom	1
 named	browser/runtime/transport/copy-control.ts	copyControl	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
@@ -1373,10 +1372,8 @@ stage	browser/runtime/features/version.ts	createVersionController	2
 stage	browser/runtime/host/pending-tasks.ts	hearTasks	1
 stage	browser/runtime/host/presentation-claims.ts	presentationClaims	1
 stage	browser/runtime/host/widget-seat.ts	SeatHostMount	1
-stage	browser/runtime/readings/passages.ts	hear	1
 stage	browser/runtime/readings/passages.ts	watchPassageRoot	1
 stage	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
-stage	browser/runtime/state/semantic-state.ts	documentReaders	1
 stage	browser/runtime/state/semantic-state.ts	documentStage	1
 stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
 stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3

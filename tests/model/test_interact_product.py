@@ -450,8 +450,8 @@ PAGE_FIXTURES = (
 
 
 def test_every_widget_in_the_vocabulary_stands_in_a_corpus_source():
-    """Eight sweeps in test_render.py read a widget inside a whole page, and their
-    corpus is examples/, so a widget no example holds is one none of the eight has ever
+    """The render sweeps read a widget inside a whole page, and their corpus is
+    examples/, so a widget no example holds is one none of them has ever
     seen — a gap that reads as coverage, since the widget's own tests are green.
     examples/AGENTS.md carries the rest, including the shapes this floor doesn't
     reach."""

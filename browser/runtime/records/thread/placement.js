@@ -18,7 +18,7 @@ import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
-  followWords,
+  followFiling,
   headed,
   HEADING,
   headingRank,
@@ -113,12 +113,7 @@ const pagePlace = (
 
 // Where anchor placement puts a thread, saved comment draft, or pending composer on the
 // page (records/thread/anchor-placement.js), read through `get`.
-export {
-  followPlacements,
-  pendingPlacement,
-  placedThread,
-  savedDraftPlace,
-} from "./anchor-placement.js";
+export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed
@@ -420,11 +415,12 @@ export function headingAfter(heading         ) {
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
 //
-// The parts are read from the page's reading and the words that name them, which the
-// settlements change as well as the page's nodes, so a reader that takes `get` follows
-// both (readings/passages.js, `followWords`).
+// The parts are read from the page's outline, which a reader that takes `get` follows
+// (readings/passages.js, `followFiling`), and the words that name them, which each
+// naming it reads follows. Where the node stands follows what found it, as placement
+// or the id it is found by.
 export function partOver(get          , node         ) {
-  followWords(get);
+  followFiling(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -458,10 +454,10 @@ const namesWhatItHolds = (container         , scope         ) =>
 // (`partOver`), then the heading of a higher rank over each heading (the outline's
 // `above`), else the part over its container, as a reader of the page passes through
 // them to reach the node. A heading's own trail leaves it out. Each step costs what
-// `partOver` does, so a trail costs its length times that. It is read through `get`, as
-// `partOver` reads each part.
+// `partOver` does, so a trail costs its length times that. Read through `get`, it
+// follows the page's outline, though no step reads a part, as on a top-level heading.
 export function partTrail(get          , node         )            {
-  followWords(get);
+  followFiling(get);
   const over = (at         )                 => {
     const { above } = outlineOf(at);
     if (!above.has(at)) return partOver(get, at);

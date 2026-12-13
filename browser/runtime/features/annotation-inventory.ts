@@ -102,7 +102,6 @@ import type { Anchor, Workflow } from "../../types/domain.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import {
   placedThread,
-  followPlacements,
   savedDraftPlace,
   type Placement,
 } from "../records/thread/placement.js";
@@ -184,26 +183,41 @@ export type PageMapCommands = {
  * the version shown, which a change's row says (features/version.js, `Comparing`). A
  * row's line that says how long ago something was is worded as its preview reads it
  * (`says`), so the clock moves none of this. */
-export const inventoryReading = (get: AtomRead) => ({
-  threads: get(threadStateAtom),
-  replies: get(replySessionsAtom),
-  seated: get(seatedThreadsAtom),
-  placed: followPlacements(get),
-  drafts: get(draftsAtom),
-  putAway: get(putAwayDraftsAtom),
-  obligations: get(obligationsAtom),
-  projection: get(currentProjectionAtom),
-  origins: get(projectionOriginsAtom),
-  workflows: get(runtimeAtoms.workflows),
-  inProgress: get(inProgressAtom),
-  revision: get(runtimeAtoms.revision),
-  agent: get(agentAtom),
-  changes: get(comparisonChangesAtom),
-  comparedTo: get(comparisonBaseAtom),
-  openedChange: get(openedChangeAtom),
-  currentStamp: get(runtimeAtoms.currentStamp),
-});
+export const inventoryReading = (get: AtomRead) => {
+  const threads = get(threadStateAtom);
+  const putAway = get(putAwayDraftsAtom);
+  return {
+    threads,
+    replies: get(replySessionsAtom),
+    seated: get(seatedThreadsAtom),
+    placed: placementsOf(get, threads, putAway),
+    drafts: get(draftsAtom),
+    putAway,
+    obligations: get(obligationsAtom),
+    projection: get(currentProjectionAtom),
+    origins: get(projectionOriginsAtom),
+    workflows: get(runtimeAtoms.workflows),
+    inProgress: get(inProgressAtom),
+    revision: get(runtimeAtoms.revision),
+    agent: get(agentAtom),
+    changes: get(comparisonChangesAtom),
+    comparedTo: get(comparisonBaseAtom),
+    openedChange: get(openedChangeAtom),
+    currentStamp: get(runtimeAtoms.currentStamp),
+  };
+};
 export type InventoryReading = ReturnType<typeof inventoryReading>;
+// Where placement stands each thread and each put-away comment draft, read through `get`,
+// so the reading reads again as any of them is placed again, one placement had yet to
+// read included.
+const placementsOf = (
+  get: AtomRead,
+  { collection }: { collection: { threads: readonly ThreadRecord[] } },
+  putAway: readonly ListedDraft[],
+): readonly (Placement | undefined)[] => [
+  ...collection.threads.map((thread) => placedThread(get, thread.id)),
+  ...putAway.map((draft) => savedDraftPlace(get, draft.context)),
+];
 
 // The receipt a group of items carries: the strongest of the workflows they name still
 // in progress, as published rather than as each item holds it, so the strongest is the

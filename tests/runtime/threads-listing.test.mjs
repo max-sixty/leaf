@@ -1,5 +1,6 @@
 /* Threads' view reads the page where it names what a draft or a thread is about and
-   where it orders the drafts, so it follows the page as it is presented. */
+   where it orders the drafts, so it follows the page as the walk tells it a script
+   redrew it. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -8,7 +9,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { INITIAL_PANEL_STATE } from "/runtime/panel/panel-state.js";
 import { createThreadsController } from "/runtime/panel/threads-controller.js";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
 
 const comment = (/** @type {string} */ id) => ({
@@ -30,16 +31,24 @@ function threadsView(/** @type {string} */ query) {
   });
   const view = Atom.make((get) => controller.threadsProps(get));
   let latest;
-  const stop = documentRuntime.registry.subscribe(view, (props) => (latest = props), {
-    immediate: true,
-  });
+  let heard = () => {};
+  const stop = documentRuntime.registry.subscribe(
+    view,
+    (props) => {
+      latest = props;
+      heard();
+    },
+    { immediate: true },
+  );
   return {
     read: () => latest,
+    // Resolves once the view reads anew.
+    changed: () => new Promise((resolve) => (heard = () => resolve(undefined))),
     stop,
   };
 }
 
-test("Threads names and orders what it lists by the page as it is presented", async () => {
+test("Threads names and orders what it lists by the page as a script redraws it", async () => {
   document.body.innerHTML =
     '<main><section id="s1"><h2>First</h2><p>One</p></section>' +
     '<section id="s2"><h2>Second</h2><p>Two</p></section></main>';
@@ -75,9 +84,10 @@ test("Threads names and orders what it lists by the page as it is presented", as
     assert.deepEqual(search.read().open, []);
 
     // Rename the second section's heading, and move the first section after it.
+    const redrawn = Promise.all([listing.changed(), search.changed()]);
     document.querySelector("#s2 h2").textContent = "Renamed";
     document.querySelector("main").append(document.getElementById("s1"));
-    await presentDocument();
+    await redrawn;
 
     assert.deepEqual(drafted(), [
       [drafts[1], "§ section · Renamed"],

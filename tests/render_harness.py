@@ -3847,7 +3847,7 @@ def put_preview_away(page):
     expect(preview).to_be_visible()
     page.keyboard.press("Escape")
     expect(preview).to_be_hidden()
-    # The frame that reads whose the next Escape is (dom/keyboard/close-requests.js).
+    # The frame that reads whose the next Escape is (dom/keyboard/keyboard.js, `CloseRequests`).
     rendered(page)
 
 

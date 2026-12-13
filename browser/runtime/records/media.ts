@@ -88,12 +88,11 @@ import { keeps } from "../lib/keeps.js";
 import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { pageQueryAll, says } from "../readings/passages.js";
+import { followDrawn, pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom } from "../base/state-atom.js";
+import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
 import { elementRef, noop, strictRef } from "../lib/effect-helpers.js";
@@ -309,11 +308,13 @@ const stepsFrom = (from: Element) => {
   return from.isConnected && !all.includes(from) ? [from] : all;
 };
 
-// The images a step from `from` reaches, read again each time the page changes, for
-// the place, the keys and the step alike.
+// The images a step from `from` reaches, read again each time what the walk reads where
+// `from` stands changes (readings/passages.js, `followDrawn`), for the place, the keys
+// and the step alike.
 const galleryOf = Atom.family((from: Element) =>
   Atom.make((get) => {
-    get(documentChangesAtom);
+    const surface = surfaceOf(from);
+    if (surface) followDrawn(get, surface === document ? document.body : surface);
     return stepsFrom(from);
   }),
 );
@@ -1065,16 +1066,23 @@ const ON_IMAGE: KeyScope = {
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
-  // The images the viewer opens, as their arrivals mark them.
+  // The images the viewer opens, as their arrivals mark them, which a reading of whether
+  // one is follows by the image (base/state-atom.js, `followKeys`).
   const zoomable = new WeakSet<Element>();
+  const mark = (node: HTMLImageElement, zooms: boolean) => {
+    if (zoomable.has(node) === zooms) return;
+    if (zooms) zoomable.add(node);
+    else zoomable.delete(node);
+    invalidateKeys([node]);
+  };
   const sync = (node: Element) => {
     if (!(node instanceof HTMLImageElement)) return;
     if (isZoomableImage(node)) {
-      zoomable.add(node);
+      mark(node, true);
       keeps(node, MEDIA_ZOOM, "");
       claimReachStop(node);
     } else {
-      zoomable.delete(node);
+      mark(node, false);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     }
@@ -1083,15 +1091,15 @@ export function watchMediaImages() {
     arrive: sync,
     leave: (node) => {
       if (!(node instanceof HTMLImageElement)) return;
-      zoomable.delete(node);
+      mark(node, false);
       keeps(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     },
   });
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
-      get(documentChangesAtom);
       const on = focused(get);
+      if (on) followKeys(get, [on]);
       return on && zoomable.has(on) ? [ON_IMAGE] : [];
     }),
     (row, _scope, binding) => {

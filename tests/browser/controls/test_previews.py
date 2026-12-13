@@ -164,7 +164,7 @@ def test_a_back_gesture_after_a_tooltip_put_away_closes_the_popover_under_it(
     """A Tab into an open popover opens its control's tooltip, and Escape puts it away. A
     back gesture then takes the next step, closing the popover, as a second Escape
     would: the page holds no close watcher of its own once no step of Leaf's stands
-    (dom/keyboard/close-requests.js). Chromium alone, as the other back gestures are."""
+    (dom/keyboard/keyboard.js, `CloseRequests`). Chromium alone, as the other back gestures are."""
     page = open_page(
         browser,
         serve(

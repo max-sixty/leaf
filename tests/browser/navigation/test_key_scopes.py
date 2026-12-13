@@ -742,7 +742,8 @@ def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
 ):
     """A control that opens a popover with `popovertarget` holds the user as it opens, so
     Escape hands them back to it. A script that opens a popover naming a control as its
-    source moves no one. Either way the control's `aria-expanded` follows the popover.
+    source moves no one. Either way the control's `aria-expanded` follows the popover,
+    also where a press opens its popover over another that the opening closes.
 
     Safari and Firefox on macOS leave a pressed button unfocused, so the platform's
     return goes wherever focus stood before the press. `click()` presses the control
@@ -792,6 +793,22 @@ def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
     page.keyboard.press("Escape")
     expect(page.locator("#scripted-list")).to_be_hidden()
     expect(opener).to_have_attribute("aria-expanded", "false")
+
+    # Enter on a control while another popover stands, which no press away has closed,
+    # closes that one from inside the press, before the control's own popover shows.
+    page.evaluate("""() => document.querySelector('#scripted-list').showPopover({
+      source: document.querySelector('#scripted-control'),
+    })""")
+    expect(opener).to_have_attribute("aria-expanded", "true")
+    control.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#menu")).to_be_visible()
+    expect(page.locator("#scripted-list")).to_be_hidden()
+    expect(opener).to_have_attribute("aria-expanded", "false")
+    expect(control).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("Escape")
+    expect(page.locator("#menu")).to_be_hidden()
+    expect(control).to_have_attribute("aria-expanded", "false")
 
 
 def test_a_key_the_page_answers_takes_no_step_of_leaf_s(browser, serve):

@@ -5,6 +5,7 @@
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
 
+  Cause,
   Command as UiCommand,
   Component,
   Effect,
@@ -332,6 +333,13 @@ export function withKeys     (
   const keyed = answers.filter(({ contextKeys }) => contextKeys?.length);
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
+    // The keys stand around the widget's own drawing, so a failure there is the
+    // widget's: thrown on from the fallback, it fails the widget, whose seat shows it,
+    // tells the page and tries the widget again (host/widget-seat.ts), rather than
+    // leaving the drawing's place empty.
+    fallback: ({ cause }) => {
+      throw Cause.squash(cause);
+    },
     // The keys of the question's answers too, for a badge or a tooltip to show.
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>

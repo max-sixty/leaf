@@ -64,7 +64,8 @@ import {
   elementById,
   excerpt,
   findQuote,
-  followWords,
+  followDrawn,
+  followId,
   quoteCopies,
   holdsEditedValue,
   leafSurface,
@@ -229,15 +230,12 @@ export function datumLabel(get          , anchor                           ) {
     return typeof label === "string" ? label.trim() : "";
   };
   // The label the projection gave the one element drawn for the datum, which follows
-  // the page as it is presented.
+  // the widget the page draws by the anchor's section and what it draws.
   const drawnLabel = (key        , identity               ) => {
-    followWords(get);
-    const datums = currentDatums(
-      sectionOf(anchor),
-      key,
-      identity,
-      anchor.source ?? null,
-    );
+    if (anchor.section) followId(get, anchor.section);
+    const source = sectionOf(anchor);
+    if (source) followDrawn(get, source);
+    const datums = currentDatums(source, key, identity, anchor.source ?? null);
     return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const last = labelOf(anchor.datum, anchor.identity ?? null);

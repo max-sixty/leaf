@@ -102,6 +102,12 @@ const settle = () => {
     else entry.unwatch();
   reported.set(open);
 };
+// Tells every reader to read the reported layers again, letting go of none. A microtask
+// queued from `beforetoggle` uses this rather than `settle`: during a press on a
+// declarative control it runs inside the browser's own activation, before an opening the
+// press is making has shown, and settling there would let go of that layer. Each layer's
+// `toggle` settles the list instead.
+const reread = () => reported.set([...reported.peek()]);
 // The readers a layer's opening or closing tells once the browser has made it
 // (`watchLayerChanges`).
 const changeListeners: Set<() => void> = new Set();
@@ -150,7 +156,8 @@ function opened(event: ToggleEvent) {
     return stays;
   });
   reported.set([...standing, { root: target, unwatch, opener, source }]);
-  queueMicrotask(settle);
+  // Read again once a scripted opening's call returns, when its kind shows.
+  queueMicrotask(reread);
 }
 
 // A layer opened while nothing held focus has nobody to hand focus back to as it closes,
@@ -165,7 +172,7 @@ function closing(event: ToggleEvent) {
   if (event.newState !== "closed" || !isLayer(target)) return;
   if (event.type === "toggle") return changed();
   const entry = reported.peek().find(({ root }) => root === target);
-  queueMicrotask(settle);
+  queueMicrotask(reread);
   keepExpanded(entry?.source, false);
   if (
     entry &&

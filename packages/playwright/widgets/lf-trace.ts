@@ -2354,12 +2354,12 @@ function TreeRows(
 // The Moments list: a row for each authored moment, those of another scope hidden and
 // those the recording lacks unavailable, with `current`, the places of the moments the
 // playhead stands on, comma-joined, as the current rows. Each row's press is a command
-// that travels (`trace.moment-N`), since it brings the moment's evidence into view,
-// declared on the row itself under one selector for every row: a selector per moment
-// fills the browser's cache of parsed selectors, which holds a few hundred, so every
-// selector the page reads afterwards is parsed again. The list is drawn again only
-// when the moments, the scope or the current ones change, so a playhead moving between
-// captures draws none of it.
+// that travels (`trace.moment-N`), since it brings the moment's evidence into view: the
+// list is its own key scope, a row for each moment the recording holds, and each row's
+// button is that command's control, so a click on it says it travels as a pick from `?`
+// does. A quoted recording takes no input, so its list offers none. The list is drawn
+// again only when the moments, the scope or the current ones change, so a playhead
+// moving between captures draws none of it.
 function MomentList(
   h: Html.H<Msg>,
   all: readonly Moment[],
@@ -2370,48 +2370,72 @@ function MomentList(
 ) {
   const shown = new Set<Moment>(scopeMoments(all, scope));
   const standing = new Set(current ? current.split(",").map(Number) : []);
-  const list = h.div
-    .class("lf-trace-bookmark-list lf-rows")
-    .attr("hidden", all.length ? undefined : "")
-    .children(
-      all.map((one) => {
-        const at =
-          one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
-        // The spaces between the row's parts keep its words apart in the text its
-        // `aria-label` must contain, as Label in Name asks.
-        const drawn = h.button
-          .attrs(pressAttributes("row", "lf-trace-bookmark"))
-          .attrs({
-            hidden: shown.has(one) || !one.scope ? undefined : "",
-            disabled: quoted ? "" : undefined,
-            "aria-disabled": one.scope || quoted ? undefined : "true",
-            "aria-label": [`Moment ${one.number}`, one.label, at]
-              .filter(Boolean)
-              .join(" · "),
-            "aria-current": standing.has(one.index) ? "true" : undefined,
-          })
-          .children(
-            h.span
-              .class("lf-row-lead")
-              .children(
-                h.span.class("lf-trace-moment-number").children(String(one.number)),
-              ),
-            " ",
-            h.span.class("lf-trace-moment-label lf-row-main").children(one.label ?? ""),
-            " ",
-            h.span.class("lf-trace-moment-time lf-row-end").children(at),
-          );
-        const row = one.scope
-          ? drawn.on("click", Message.PressedMoment({ index: one.index }))
-          : drawn;
-        return tooltip(h, row, { key: `moment:${one.index}`, side: "inline-end" });
-      }),
-      h.p
-        .class("lf-rows-empty")
-        .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
-        .children("No saved moments in this stream."),
-    );
-  return list;
+  const command = (one: Moment) => `trace.moment-${one.index + 1}`;
+  const rows: DrawnRow<Msg>[] = quoted
+    ? []
+    : all.flatMap((one) =>
+        one.scope
+          ? [
+              {
+                id: command(one),
+                title: one.label
+                  ? `${one.label} (moment ${one.number})`
+                  : `moment ${one.number}`,
+                travels: true,
+                when: shown.has(one),
+                message: Message.PressedMoment({ index: one.index }),
+              },
+            ]
+          : [],
+      );
+  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+    keys
+      .scope(h.div)
+      .class("lf-trace-bookmark-list lf-rows")
+      .attr("hidden", all.length ? undefined : "")
+      .children(
+        all.map((one) => {
+          const at =
+            one.scope && index ? timeOf(index, one.time, one.stream) : "Unavailable";
+          // The spaces between the row's parts keep its words apart in the text its
+          // `aria-label` must contain, as Label in Name asks.
+          const drawn = h.button
+            .attrs(pressAttributes("row", "lf-trace-bookmark"))
+            .attrs({
+              hidden: shown.has(one) || !one.scope ? undefined : "",
+              disabled: quoted ? "" : undefined,
+              "aria-disabled": one.scope || quoted ? undefined : "true",
+              "aria-label": [`Moment ${one.number}`, one.label, at]
+                .filter(Boolean)
+                .join(" · "),
+              "aria-current": standing.has(one.index) ? "true" : undefined,
+            })
+            .children(
+              h.span
+                .class("lf-row-lead")
+                .children(
+                  h.span.class("lf-trace-moment-number").children(String(one.number)),
+                ),
+              " ",
+              h.span
+                .class("lf-trace-moment-label lf-row-main")
+                .children(one.label ?? ""),
+              " ",
+              h.span.class("lf-trace-moment-time lf-row-end").children(at),
+            );
+          const row = one.scope
+            ? keys
+                .control(drawn, command(one))
+                .on("click", Message.PressedMoment({ index: one.index }))
+            : drawn;
+          return tooltip(h, row, { key: `moment:${one.index}`, side: "inline-end" });
+        }),
+        h.p
+          .class("lf-rows-empty")
+          .attr("hidden", shown.size || all.some((one) => !one.scope) ? "" : undefined)
+          .children("No saved moments in this stream."),
+      ),
+  );
 }
 
 function draw(

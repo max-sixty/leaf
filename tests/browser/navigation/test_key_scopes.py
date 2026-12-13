@@ -2180,6 +2180,7 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
     html = NOTED_PAGE.replace(
         "</main>",
         '<label><input id="flip" type="radio" name="frame"> after</label>'
+        '<label for="flop">before</label><input id="flop" type="radio" name="side">'
         '<input id="note" type="text">'
         '<input id="zoom" type="range">'
         '<select id="pick"><option>dog</option><option>cat</option></select></main>',
@@ -2261,6 +2262,14 @@ def test_a_control_takes_only_the_keys_it_uses_and_leaves_the_page_the_rest(
         page.keyboard.press("Escape")
         expect(page.locator(".lf-composer")).to_be_hidden()
         expect(page.locator("#flip")).to_be_focused()
+
+    with subtests.test(case="a label for a radio names it in the box"):
+        # The label whose `for` names the radio names it, as the label around one does.
+        page.locator("#flop").focus()
+        page.keyboard.press("c")
+        expect(page.locator(".lf-composer")).to_contain_text("control · before")
+        page.keyboard.press("Escape")
+        expect(page.locator(".lf-composer")).to_be_hidden()
 
     with subtests.test(case="a text box takes every letter"):
         # Where every one of those letters is the user's. The line names none of them,

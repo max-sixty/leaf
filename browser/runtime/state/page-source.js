@@ -112,6 +112,22 @@ export const pageSourceAtom = Atom.make                       (EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
+/** The `lang` and `dir` the author wrote on `<html>`, as written; null where absent. */
+
+
+/** What `root`, an authored `<html>`, says of its `lang` and `dir`. */
+export const authoredRootOf = (root         )               => ({
+  lang: root.getAttribute("lang"),
+  dir: root.getAttribute("dir"),
+});
+
+/** The `<html>` `lang` and `dir` of the version a revision drew, which the document
+ *  root's head writes (document-root.js); null until a revision replaces the version
+ *  delivery wrote, whose values the root takes at mount. */
+export const authoredRootAtom = Atom.make                     (null).pipe(
+  Atom.keepAlive,
+);
+
 /** Active `"page"` `SourceElement` index map derived directly from `pageSourceAtom`. */
 export const pageSourceIndexAtom                                                =
   Atom.map(pageSourceAtom, indexSourceById).pipe(Atom.keepAlive);

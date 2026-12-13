@@ -1307,8 +1307,9 @@ _TEXT = {
         " Leaf's settled reading tracks rendering work"
     ),
     "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with a counter rather than"
-        " `crypto.randomUUID`, which is absent over plain HTTP"
+        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
+        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
+        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
     ),
     "js-top-level-await": lambda at, v: (
         f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"
@@ -1334,9 +1335,10 @@ _TEXT = {
         " through `lf-announce` rather than spelling a shortcut glyph in copy"
     ),
     "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: read focus changes from `onCurrentLocation`"
-        f" (`/runtime/widget-api.js`) rather than listening for `{v['event']}`,"
-        " which misses moves inside shadow trees"
+        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
+        " misses moves inside shadow trees; read where the user is from"
+        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
+        f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
     "js-widget-component": lambda at, v: {
         "lit-class": (

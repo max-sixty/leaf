@@ -11,8 +11,8 @@
    holds their place across each of its draws (`keepAcross`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
-   `component` into `container` (an empty chrome container or `<body>` for the
-   document root, paired with `head: false`) with
+   `component` into `container` (an empty chrome container, or `<body>` for the
+   document root, which alone writes the document's head: `head: true`) with
    `BrowserHost.mountEffect` over `container.ownerDocument`, and gives back its root, a
    `Renderer.Root` typed by the component's Model, message and props. The caller runs it
    with the services the component's type still asks for and the Scope the root stands
@@ -41,8 +41,11 @@
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
    focuses or reveals a node it drew with one. Its other Commands start as soon as
-   that update is applied, before the draw commits and starts its Mounts, and a Command
-   and those Mounts never count on each other having run. A draw starts its
+   that update is applied, before the draw commits and starts its Mounts, where the
+   update answers a message or an owner's `setProps`; an update a child's
+   `onPropsChange` asks for applies inside its parent's flush, and its Commands start
+   once that flush has committed. A Command and those Mounts never count on each other
+   having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
    Mount counts on another having started. A message a Mount sends as it starts can
@@ -117,8 +120,9 @@ export const withDevToolsFrame = <A>(
 
 /** The Effect that mounts `component`, an Effect UI HTML component, into `container`
  *  with `props`. `key` tells repeated mounts of one component apart; `onEmit` hears the
- *  root's events and `fallback` draws in the root's place where it fails, as
- *  `BrowserHost.mountEffect` takes them. */
+ *  root's events, `fallback` draws in the root's place where it fails and `head` says
+ *  whether the root writes the document's head, as `BrowserHost.mountEffect` takes
+ *  them. */
 export const mountRoot = <Props, Model, Msg, Events, R>(
   component: Component.Component<
     string,
@@ -134,7 +138,7 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
   container: Element,
   options: { key: string } & Pick<
     BrowserHost.MountOptions<Html.Elements, never, Events>,
-    "onEmit" | "fallback"
+    "onEmit" | "fallback" | "head"
   >,
 ) =>
   Effect.flatMap(Effect.context<never>(), (outer) =>

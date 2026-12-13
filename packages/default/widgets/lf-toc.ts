@@ -17,7 +17,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -395,11 +394,20 @@ export type TocOutlineValue = Readonly<{
   rows: readonly Row[];
 }>;
 
+/** Which outline a contents widget reads: its id and deepest heading level. */
+type TocKey = Readonly<{
+  tocId: string;
+  maxLevel: number;
+}>;
+
+const tocKeyFor = (props: typeof TocProps.Type): TocKey => ({
+  tocId: props.id ?? props.attrs?.id ?? "",
+  maxLevel: maxLevelOf(props.attrs),
+});
+
 export const TocOutlineAtom = UiAtom.family(
-  (key: string) => {
-    const [tocId = "", rawMax = "6"] = key.split("\0");
-    const maxLevel = Number(rawMax) || 6;
-    return Atom.make((get): TocOutlineValue => {
+  Atom.family(({ tocId, maxLevel }: TocKey) =>
+    Atom.make((get): TocOutlineValue => {
       const pageNodes = readPageSource(get);
       const { scope, sections } = readSourceOutline(get, pageNodes, tocId, maxLevel);
       if (!scope || !sections.length) return { rows: [] };
@@ -417,30 +425,13 @@ export const TocOutlineAtom = UiAtom.family(
           marks: marks[index] ?? NO_MARKS,
         })),
       };
-    });
-  },
+    }),
+  ),
   { name: "Toc.outline" },
 );
 
 export type TocSearchState = SearchCountsState;
 export const EMPTY_TOC_SEARCH: TocSearchState = EMPTY_SEARCH_COUNTS;
-
-type TocSearchScope = Readonly<{
-  tocId: string;
-  maxLevel: number;
-}>;
-
-const tocSearchScopeCache = new Map<string, TocSearchScope>();
-
-function tocSearchScopeFor(tocId: string, maxLevel: number): TocSearchScope {
-  const key = `${tocId}\0${maxLevel}`;
-  let scope = tocSearchScopeCache.get(key);
-  if (!scope) {
-    scope = Equal.byReferenceUnsafe({ tocId, maxLevel });
-    tocSearchScopeCache.set(key, scope);
-  }
-  return scope;
-}
 
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -450,7 +441,7 @@ export const TocSearch = createSearchCountsFamily({
   name: "TocSearch",
   ready: () => typeof document !== "undefined",
   revision: (get) => get(tocDomRevision),
-  build: (scope: TocSearchScope) => {
+  build: (scope: TocKey) => {
     const host = (
       scope.tocId
         ? document.getElementById(scope.tocId)
@@ -1200,13 +1191,11 @@ export const Toc = Html.component({
   reads: {
     outline: {
       provider: TocOutlineAtom,
-      select: (_model, props) =>
-        `${props.id ?? props.attrs?.id ?? ""}\0${maxLevelOf(props.attrs)}`,
+      select: (_model, props) => tocKeyFor(props),
     },
     search: {
       provider: TocSearch,
-      select: (_model, props) =>
-        tocSearchScopeFor(props.id ?? props.attrs?.id ?? "", maxLevelOf(props.attrs)),
+      select: (_model, props) => tocKeyFor(props),
     },
   },
 }).make({

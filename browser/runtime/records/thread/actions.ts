@@ -6,6 +6,7 @@
    admission path, so a stale or unavailable command returns null. A new comment
    defaults to the active revision; a resumed draft supplies the revision captured
    with its anchor, even after the active document has changed. */
+import { Context } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtime } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
@@ -17,6 +18,12 @@ import type { PendingCommand } from "../../../types/domain.js";
 import type { createCommandDispatch } from "../pending/dispatch.js";
 import type { createUndo } from "../undo.js";
 import type { createThreadDestinations } from "./destination.js";
+import type { ThreadRegion } from "./placement.js";
+import type { PresentationSpec, ThreadPresentationHandle } from "./presentation.js";
+import type { ThreadCollection } from "./state.js";
+import type { ThreadCommands } from "./thread-card.js";
+import type { WidgetIdentity } from "../../state/widget-output.js";
+import type { Anchor } from "../../../types/domain.js";
 import { readAtom } from "../../base/state-atom.js";
 
 type Post = ReturnType<typeof createCommandDispatch>["post"];
@@ -178,3 +185,50 @@ export function createThreadActions({
     setReaction,
   });
 }
+
+export type ActiveComposition = Readonly<{
+  anchor: Anchor;
+  seated: boolean;
+  exact: boolean;
+}>;
+
+export type PageThreadsReading = ThreadCollection & {
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type RegionThreadsReading = ThreadCollection & {
+  readonly places: ReadonlyMap<string, Element>;
+  readonly outdated: ReadonlySet<string>;
+  readonly composing: ActiveComposition | null;
+  readonly commentable: boolean;
+};
+
+export type ReadThreads = {
+  (get: AtomRead): PageThreadsReading;
+  (get: AtomRead, region: ThreadRegion): RegionThreadsReading;
+};
+
+type ThreadActionMethods = ReturnType<typeof createThreadActions>;
+
+/** The page's thread acts, which the application provides (`application.ts`): the
+ *  commands above (`threadActions`), what widgets read and start threads by, the acts a
+ *  thread's card takes (`commands`), and what sends the comment box home from an outlet
+ *  row that leaves (surfaces.ts, `releaseOutlet`). */
+export class ThreadActions extends Context.Service<
+  ThreadActions,
+  Readonly<{
+    readThreads: ReadThreads;
+    /** Open the comment box on the widget `caller`, or on the datum it draws for
+     *  `datum`; false where that isn't drawn. */
+    composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
+    registerThreadPresentation: (
+      owner: Element,
+      spec: PresentationSpec,
+    ) => ThreadPresentationHandle;
+    startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
+    threadActions: ThreadActionMethods;
+    commands: ThreadCommands;
+    releaseOutlet: (row: Element) => void;
+  }>
+>()("leaf/ThreadActions") {}

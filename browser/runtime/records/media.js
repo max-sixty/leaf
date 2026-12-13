@@ -91,7 +91,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { followDrawn, pageQueryAll, says } from "../readings/passages.js";
 import { plainPress } from "../lib/keys.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { invalidate, invalidation, readAtom } from "../base/state-atom.js";
+import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
@@ -1066,14 +1066,14 @@ const ON_IMAGE           = {
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
-  // The images the viewer opens, as their arrivals mark them, and for each image, what
-  // a reading of whether it is one follows (base/state-atom.js, "Invalidations").
+  // The images the viewer opens, as their arrivals mark them, which a reading of whether
+  // one is follows by the image (base/state-atom.js, `followKeys`).
   const zoomable = new WeakSet         ();
-  const zoomableMoved = Atom.family((_image         ) => invalidation());
   const mark = (node                  , zooms         ) => {
-    if (zoomable.has(node) !== zooms) invalidate(zoomableMoved(node));
+    if (zoomable.has(node) === zooms) return;
     if (zooms) zoomable.add(node);
     else zoomable.delete(node);
+    invalidateKeys([node]);
   };
   const sync = (node         ) => {
     if (!(node instanceof HTMLImageElement)) return;
@@ -1099,7 +1099,7 @@ export function watchMediaImages() {
   declareKeys(
     Atom.make((get)                      => {
       const on = focused(get);
-      if (on) get(zoomableMoved(on));
+      if (on) followKeys(get, [on]);
       return on && zoomable.has(on) ? [ON_IMAGE] : [];
     }),
     (row, _scope, binding) => {

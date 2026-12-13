@@ -22,10 +22,7 @@ import { Notifications } from "./transport/notifications.js";
 import { hasObligationSource } from "./state/obligations/source.js";
 import { answeredInWords } from "./records/obligations/model.js";
 import { readObligations } from "./records/obligations/place.js";
-import {
-  createObligationView,
-  repaintAsPageChanges,
-} from "./records/obligations/view.js";
+import { createObligationView } from "./records/obligations/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
 import {
@@ -1024,7 +1021,6 @@ function createApplication({
   const layer = Layer.mergeAll(
     trafficWatchLayer,
     dataProjectionLayer,
-    repaintAsPageChanges,
     Layer.mergeAll(anchorPaint.layer, anchorControls.layer, threadPresenter.layer).pipe(
       Layer.provideMerge(AnchorPlacement.layer),
     ),

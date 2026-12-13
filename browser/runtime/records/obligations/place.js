@@ -67,7 +67,7 @@
    than membership (`obligationHolding`, records/current-target.js). It reads every placed
    obligation, and also falls back to an obligation's unique context. */
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, elementByIdWith } from "../../readings/passages.js";
 import { sourceParentsOf,                    } from "../../state/page-source.js";
 import { queuesAtom,                       } from "../../state/queue-api.js";
 import { selectPart } from "../../state/semantic-state.js";
@@ -164,14 +164,16 @@ const NOWHERE = Object.freeze({ source: null, context: null, node: null });
 // The element a widget's obligation answers at, whose commands answer it, and nothing
 // for any other kind's. A page widget has one element in the document; a message widget
 // can be drawn in several surfaces at once, so callers name the drawing (`scope`) and
-// receive null without one.
+// receive null without one. Read through a `get` handed it, it follows the element its id
+// finds.
 export const obligationSource = (
   item                                     ,
   scope                 ,
+  get           ,
 ) => {
   if (item?.source.kind !== "widget") return null;
-  if (item.thread === null) return elementById(item.source.id);
-  return scope ? elementById(item.source.id, scope) : null;
+  if (item.thread === null) return elementByIdWith(get, item.source.id);
+  return scope ? elementByIdWith(get, item.source.id, scope) : null;
 };
 
 // Where a widget's obligation stands: its source, the context its prompt names, and the
@@ -182,14 +184,17 @@ export function obligationPlace(
   item                                     ,
   { contexts }                                  ,
   scope                 ,
+  get           ,
 ) {
   if (item?.source.kind !== "widget") return NOWHERE;
-  const source = obligationSource(item, scope);
-  const context =
-    item.thread === null
-      ? elementById(item.prompt.target)
+  const source = obligationSource(item, scope, get);
+  const target = item.prompt.target;
+  const context = !target
+    ? null
+    : item.thread === null
+      ? elementByIdWith(get, target)
       : scope
-        ? elementById(item.prompt.target, scope)
+        ? elementByIdWith(get, target, scope)
         : null;
   const sharing = contexts.get(item.prompt.target);
   const shared = Boolean(
@@ -199,9 +204,12 @@ export function obligationPlace(
 }
 
 // Where a to-do's or an update's subject stands on the page: the element or widget it
-// names, and nowhere for the page as a whole or a thread.
-export const subjectPlace = (subject               ) =>
-  subject.kind === "page" || subject.kind === "thread" ? null : elementById(subject.id);
+// names, and nowhere for the page as a whole or a thread. Read through a `get` handed it,
+// it follows the element its id finds.
+export const subjectPlace = (subject               , get           ) =>
+  subject.kind === "page" || subject.kind === "thread"
+    ? null
+    : elementByIdWith(get, subject.id);
 
 // The page's filing of its obligations, once for every region: the inventory's live page
 // widgets (`widgets`), filed under the Source elements and ids over each widget's own

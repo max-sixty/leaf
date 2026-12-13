@@ -125,7 +125,6 @@ import {
   obligationPlaceNames,
   type ObligationPlaceNames,
 } from "../state/obligations/source.js";
-import { followId } from "../readings/passages.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -258,21 +257,16 @@ export function createQueueWalk({
         : { kind: "subject", subject: stop.subject };
 
   // Where a stop stands, read through `get`, which follows what finds it: placement for
-  // a thread, and the ids a widget's obligation or a subject is found by.
+  // a thread, and the element an id finds for a widget's obligation or a subject.
   const placeElement = (get: AtomRead, key: PlaceKey): Element | null => {
     if (key.kind === "thread")
       return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
     if (key.kind === "obligation") {
       const obligations = get(obligationsAtom);
       const record = obligations.byId.get(key.id);
-      if (record?.source.kind === "widget") {
-        followId(get, record.source.id);
-        if (record.prompt.target) followId(get, record.prompt.target);
-      }
-      return record ? obligationPlace(record, obligations).node : null;
+      return record ? obligationPlace(record, obligations, null, get).node : null;
     }
-    if (key.subject.kind !== "page") followId(get, key.subject.id);
-    return subjectPlace(key.subject);
+    return subjectPlace(key.subject, get);
   };
 
   // Each stop's placement and enclosing heading, one atom per stop key, shared by On Me's

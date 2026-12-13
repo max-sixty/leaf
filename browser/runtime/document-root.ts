@@ -24,6 +24,7 @@ import {
   Html,
   Layer,
   Mount,
+  Reactivity,
   Schema,
   Scope,
   UiAtom,
@@ -365,6 +366,8 @@ const LeafRoot = Component.provide(LeafDocument, [
 ]);
 
 const coreFoundationLayer = Layer.mergeAll(
+  // The document's keyed invalidation (base/state-atom.js, `followKeys`).
+  Reactivity.layer,
   tooltipReadingLayer,
   DocumentConfig.layer,
   leafHttpLayer,

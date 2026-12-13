@@ -272,18 +272,14 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
 // A script that presents the document several times, as the mounts of a page of widgets
 // do, has each region owed at once, and each region paints once the script ends.
 test("presentDocument claims every presenter at once and each paints once the script ends", async (t) => {
-  const order = [];
+  let painted = 0;
   let active = true;
   const region = "test:present-document-order";
   const presenter = documentStage({
     region,
-    reading: () => {
-      if (!active) return null;
-      order.push("presenter-reading");
-      return {};
-    },
+    reading: () => (active ? {} : null),
     paint: () => {
-      order.push("paint");
+      painted += 1;
     },
   });
   t.after(() => {
@@ -291,22 +287,12 @@ test("presentDocument claims every presenter at once and each paints once the sc
     presenter.disconnect();
   });
 
-  order.length = 0;
   const passes = [presentDocument(), presentDocument(), presentDocument()];
   assert.equal(applicationRegionsPresented([region]), false);
-  assert.deepEqual(order, [
-    "presenter-reading",
-    "presenter-reading",
-    "presenter-reading",
-  ]);
+  assert.equal(painted, 0);
   await Promise.all(passes);
-
-  assert.deepEqual(order, [
-    "presenter-reading",
-    "presenter-reading",
-    "presenter-reading",
-    "paint",
-  ]);
+  assert.equal(applicationRegionsPresented([region]), true);
+  assert.equal(painted, 1);
 });
 
 test("floating panel tracks dynamic registered page-control rows backed by createStateAtom without explicit repaint", async (t) => {

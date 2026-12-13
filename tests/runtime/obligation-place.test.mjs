@@ -11,7 +11,6 @@ import {
 } from "/runtime/records/obligations/place.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import {
-  followPlacements,
   pendingPlacement,
   placedThread,
   readThreads,
@@ -35,12 +34,12 @@ const indexed = (items) => ({
   contexts: obligationContexts(items),
 });
 
-// Resolves once placement tells the threads a change to the page placed again
-// (records/thread/placement.js, `followPlacements`).
-const placedAgain = () =>
+// Resolves once placement tells the thread `id` a change to the page placed again
+// (records/thread/placement.js, `placedThread`).
+const placedAgain = (/** @type {string} */ id) =>
   new Promise((resolve) => {
     const stop = documentRuntime.registry.subscribe(
-      Atom.make((get) => followPlacements(get)),
+      Atom.make((get) => placedThread(get, id)),
       () => {
         stop();
         resolve(undefined);
@@ -942,7 +941,7 @@ test("readThreads(region) and readObligations(region).places share canonical res
     document.getElementById("outer").append(moved);
     assert.deepEqual(readThreads(readAtom, moved).threads, []);
     assert.deepEqual(readObligations(readAtom, moved).user, []);
-    const told = placedAgain();
+    const told = placedAgain("t-broad");
     const movedP = /** @type {Element} */ (innerP.cloneNode(true));
     innerP.remove();
     moved.append(movedP);

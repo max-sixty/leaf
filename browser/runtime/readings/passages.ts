@@ -158,11 +158,10 @@ import {
 } from "../base/ui-marks.js";
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import {
-  invalidate,
-  invalidation,
+  followKeys,
+  invalidateKeys,
   readAtom,
   type AtomRead,
-  type Invalidation,
 } from "../base/state-atom.js";
 import { afterScript } from "../base/rendering.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
@@ -1808,64 +1807,35 @@ type Walk = {
   readonly refusals: Set<string>;
   readonly pieces: WeakMap<PageReading, Element>;
   quotes: ReturnType<typeof createQuoteIndex<Segment, Region>> | null;
-  readonly told: Told;
+  // The keys a batch touched that the walk has yet to invalidate (`tellReaders`).
+  readonly told: Set<unknown>;
+  readonly tellTold: () => void;
 };
-// What the walk tells the readers that follow the page through `get` (`followDrawn`,
-// `followId`, `followFiling`): for each element whose drawing a reading read, an
-// invalidation the walk moves as a change lands at it or under it; for each id an
-// element was looked up by, one it moves as an element bearing the id comes or goes;
-// and one it moves as the page changes what its filings read (`refiles`): the ids
-// things are found by, its headings, and what names a part. Each is made as a reading
-// first follows it, and the walk moves those a batch touched after the script that
-// heard it, so a reading that drains the walk inside another reading's computation
-// writes no atom (`moving`).
-//
-// An element's is kept in a WeakMap rather than an `Atom.family`, since the walk asks of
-// each element over a change whether a reading follows it, which a family would answer
-// by making one.
-type Told = {
-  readonly drawn: WeakMap<Element, Invalidation>;
-  readonly ids: (id: string) => Invalidation;
-  readonly filing: Invalidation;
-  readonly moving: Set<Invalidation>;
-  readonly move: () => void;
-};
-const createTold = (): Told => {
-  const moving = new Set<Invalidation>();
-  return {
-    drawn: new WeakMap(),
-    ids: Atom.family((_id: string) => invalidation()),
-    filing: invalidation(),
-    moving,
-    // In one batch, so a reading that follows several reads again once.
-    move: () => {
-      const moved = [...moving];
-      moving.clear();
-      Atom.batch(() => {
-        for (const signal of moved) invalidate(signal);
-      });
-    },
-  };
-};
-// Moves, after the script, each signal a reading follows for an element at or over
-// each of `nodes`, and for each of `ids`, and the filing's where `refiled`.
+// What the walk tells the readings that follow the page through `get`, by key in the
+// document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
+// a change, up the tree the walk reads, so a slot's words reach the elements around
+// the slot (`readingParent`); each id an element came or went with (`idKey`); and the
+// page's filings where the batch changed what they read (`FILING`). The readings hear
+// it after the script that heard the batch, so a reading that drains the walk inside
+// another reading's computation invalidates nothing while it computes.
+const idKey = (id: string) => `id:${id}`;
+const FILING = "filing";
 function tellReaders(
-  told: Told,
+  walker: Walk,
   nodes: Iterable<Node>,
   ids: Iterable<string>,
   refiled: boolean,
 ) {
-  const before = told.moving.size;
+  const { told } = walker;
   const seen = new Set<Node>();
   for (const node of nodes)
-    for (let at: Node | null = node; at && !seen.has(at); at = composedParentNode(at)) {
+    for (let at: Node | null = node; at && !seen.has(at); at = readingParent(at)) {
       seen.add(at);
-      const signal = isElement(at) ? told.drawn.get(at) : undefined;
-      if (signal) told.moving.add(signal);
+      if (isElement(at)) told.add(at);
     }
-  for (const id of ids) told.moving.add(told.ids(id));
-  if (refiled) told.moving.add(told.filing);
-  if (told.moving.size > before) afterScript(told.move);
+  for (const id of ids) told.add(idKey(id));
+  if (refiled) told.add(FILING);
+  if (told.size) afterScript(walker.tellTold);
 }
 
 // Forgets the page's reading, what readings made of it and the data widgets drew.
@@ -2008,7 +1978,7 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
   }
   if (moved) forgetPage(walker);
   else if (data.size) walker.data.clear();
-  tellReaders(walker.told, touched, ids, refiled);
+  tellReaders(walker, touched, ids, refiled);
   if (!moved && !ids.size && !data.size) return;
   tell(walker, { ids, data }, { written, left, regions, renamed });
 }
@@ -2219,7 +2189,7 @@ function drain(walker: Walk) {
   if (vocabulary === walker.vocabulary && holders === walker.holders) return;
   // A new vocabulary can change what any element's markers mean, and the filing with
   // it; a reading of an element follows the redraw the new vocabulary brings.
-  if (vocabulary !== walker.vocabulary) tellReaders(walker.told, [], [], true);
+  if (vocabulary !== walker.vocabulary) tellReaders(walker, [], [], true);
   walker.vocabulary = vocabulary;
   walker.holders = holders;
   forgetPage(walker);
@@ -2279,15 +2249,6 @@ export type PageWalkService = {
     ReturnType<typeof createQuoteIndex<Segment, Region>>,
     "trackQuotes" | "quoteCopies" | "findQuote"
   >;
-  /** What a reading through `get` follows to hear the walk tell a change at or under
-   * `element` (`followDrawn`). */
-  readonly drawnMoved: (element: Element) => Invalidation;
-  /** What a reading through `get` follows to hear an element bearing `id` come or go
-   * (`followId`). */
-  readonly idMoved: (id: string) => Invalidation;
-  /** What a reading through `get` follows to hear the page change what its filings read
-   * (`followFiling`). */
-  readonly filingMoved: Invalidation;
 };
 
 /** The walk of the page's words, one for each document, which a scoped Layer of the
@@ -2326,7 +2287,12 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
         refusals: new Set(),
         pieces: new WeakMap(),
         quotes: null,
-        told: createTold(),
+        told: new Set(),
+        tellTold: () => {
+          const keys = [...walker.told];
+          walker.told.clear();
+          invalidateKeys(keys);
+        },
       };
       walker.observer.observe(document.body, WATCH_READING);
       yield* Effect.addFinalizer(() => Effect.sync(() => walker.observer.disconnect()));
@@ -2375,7 +2341,7 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
           forgetPage(walker);
           tell(walker, UNNAMED, EVERYWHERE);
           // The root's words were filled before the walk watched it.
-          tellReaders(walker.told, [root.host], [], true);
+          tellReaders(walker, [root.host], [], true);
           return true;
         },
         refuse: (refusal) => {
@@ -2393,13 +2359,6 @@ export class PageWalk extends Context.Service<PageWalk, PageWalkService>()(
             );
         },
         quotes,
-        drawnMoved: (element) => {
-          let signal = walker.told.drawn.get(element);
-          if (!signal) walker.told.drawn.set(element, (signal = invalidation()));
-          return signal;
-        },
-        idMoved: walker.told.ids,
-        filingMoved: walker.told.filing,
       });
     }),
   );
@@ -2413,21 +2372,32 @@ const pageWalk = () => getService(PageWalk);
  * them (`PageWalk`, `drain`). */
 export const drainReading = () => pageWalk().drain();
 /** Follows through `get` what the page draws at and under `node`, which the walk tells
- * as it hears a change land there (`PageWalk`, `drawnMoved`): a reading of an element's
- * words, its data or what names it, as a widget or a script draws them. */
+ * as it hears a change land there (`tellReaders`): a reading of an element's words, its
+ * data or what names it, as a widget or a script draws them. */
 export const followDrawn = (get: AtomRead, node: Node) => {
-  const element = isElement(node) ? node : node.parentElement;
-  if (element) get(pageWalk().drawnMoved(element));
+  let at: Node | null = node;
+  while (at && !isElement(at)) at = readingParent(at);
+  if (at) followKeys(get, [at]);
 };
 /** Follows through `get` which element the page holds by `id`, which the walk tells as
- * an element bearing it comes or goes (`PageWalk`, `idMoved`). */
-export const followId = (get: AtomRead, id: string) => get(pageWalk().idMoved(id));
+ * an element bearing it comes or goes (`tellReaders`). */
+export const followId = (get: AtomRead, id: string) => followKeys(get, [idKey(id)]);
+/** The element `elementById` finds by `id`, read through a `get` handed it, which
+ * follows an element bearing the id coming or going (`followId`). */
+export const elementByIdWith = (
+  get: AtomRead | undefined,
+  id: string,
+  scope?: Element | null,
+) => {
+  if (get) followId(get, id);
+  return elementById(id, scope);
+};
 /** Follows through `get` what the page's filings read, its ids, headings and what names
- * a part, which the walk tells as a change moves them (`PageWalk`, `filingMoved`), and
- * the settlements, which take some off the page: a reading of the page's outline, or of
- * the part of the page a node stands in. */
+ * a part, which the walk tells as a change moves them (`tellReaders`), and the
+ * settlements, which take some off the page: a reading of the page's outline, or of the
+ * part of the page a node stands in. */
 export const followFiling = (get: AtomRead) => {
-  get(pageWalk().filingMoved);
+  followKeys(get, [FILING]);
   settlementsWith(get);
 };
 /** The data a widget drew, by key and by identity, which every reader shares while no

@@ -743,8 +743,10 @@ function coordinatePlace(
   gone                    ,
 ) {
   if (about === "design") {
-    // A design subject is named by the element the page draws by its id.
+    // A design subject is named by the element the page draws by its id, and by what
+    // it draws there, as a `<pre>` whose contents become `<code>` is a code block.
     const addressable = anchor?.section ? drawnAt(get, anchor.section) : null;
+    if (addressable) followDrawn(get, addressable);
     return addressable
       ? designName(addressable)
       : gone || anchor?.section || "the page";

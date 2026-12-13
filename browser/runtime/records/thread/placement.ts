@@ -113,12 +113,7 @@ const pagePlace = (
 
 // Where anchor placement puts a thread, saved comment draft, or pending composer on the
 // page (records/thread/anchor-placement.js), read through `get`.
-export {
-  followPlacements,
-  pendingPlacement,
-  placedThread,
-  savedDraftPlace,
-} from "./anchor-placement.js";
+export { pendingPlacement, placedThread, savedDraftPlace } from "./anchor-placement.js";
 
 // Travel reads the first passage segment or semantic element from canonical placement,
 // independently of whether the selected presentation paints a mark. A thread pointed

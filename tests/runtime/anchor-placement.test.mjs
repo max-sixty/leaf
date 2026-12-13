@@ -373,10 +373,11 @@ test("a saved draft on a part the picture draws later stands on the part at the 
   }
 });
 
-// A reading of every placement, as the margin's is, hears a thread placed and placed
-// again though it was made before placement read the thread, since the document pass
-// reads the margin's reading before the thread pass places (`followPlacements`).
-test("a reading of every placement hears a thread placement read after it", async () => {
+// A reading of where a thread stands, as the margin's reading of each thread is, hears
+// the thread placed and placed again though it was made before placement read the
+// thread, since the document pass reads the margin's reading before the thread pass
+// places.
+test("a reading of a thread's placement hears a thread placement read after it", async () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
   setAnchoringReady(true);
@@ -389,10 +390,10 @@ test("a reading of every placement hears a thread placement read after it", asyn
     resolved: false,
     root: {},
   };
-  /** @type {ReadonlyMap<string, any> | undefined} */
+  /** @type {any} */
   let latest;
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => placement.followPlacements(get)),
+    Atom.make((get) => placement.placedAt(get, "t")),
     (value) => (latest = value),
     { immediate: true },
   );
@@ -403,7 +404,7 @@ test("a reading of every placement hears a thread placement read after it", asyn
       actionAnchor: null,
       saved: [],
     });
-    const first = latest?.get("t");
+    const first = latest;
     assert.equal(String(first?.ranges[0]), "one file per tenant");
     // A script writes words ahead of the quote, which places the thread again.
     /** @type {Text} */ (document.getElementById("a")?.firstChild).insertData(
@@ -411,8 +412,8 @@ test("a reading of every placement hears a thread placement read after it", asyn
       "Now ",
     );
     await new Promise((done) => setTimeout(done, 0));
-    assert.notEqual(latest?.get("t"), first);
-    assert.equal(latest?.get("t")?.segments[0]?.start, first.segments[0].start + 4);
+    assert.notEqual(latest, first);
+    assert.equal(latest?.segments[0]?.start, first.segments[0].start + 4);
   } finally {
     stop();
     close();

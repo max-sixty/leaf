@@ -73,8 +73,8 @@
       window.addEventListener("message", connect);
     });
     window.lfSampleConnection = connection;
-    // A framed sample paints once its page has worn what the host offered with the port
-    // (document-root.js) or failed to start. A document opened as a window has no
+    // A framed sample paints once its page wears what the host offered with the port
+    // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
     // containing page and paints at once.
     root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
     window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
@@ -87,14 +87,10 @@
           port.postMessage({ type: "departed" }                       ),
         );
     });
-    // The prepaint names the page's first fault (prepaint.js), which the host hears.
-    // One that keeps the page from starting takes `data-lf-interactive` off the root
-    // first; that page's root never draws what its host offered, so it shows its
-    // readable fallback as its own page draws it. A page that may still start keeps
-    // the hold until its root draws.
+    // The prepaint names the page's first fault (prepaint.js). The host takes it as the
+    // sample's failure and retires the frame that holds this document
+    // (host/sample.js, `settle`), so the hold that hides it stays.
     window.addEventListener("lf-startup-fault", () => {
-      if (!root.hasAttribute("data-lf-interactive"))
-        root.toggleAttribute("data-lf-sample-connecting", false);
       const detail = root.lfStartupException ?? {
         message: root.dataset.lfStartupError || "Sample could not start",
       };

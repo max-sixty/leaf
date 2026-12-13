@@ -443,8 +443,8 @@ body {
     html[data-lf-interactive] body:not([data-lf-presented]) {
       --lf-before-presentation: 1;
     }
-    /* A sample document paints once it wears what its containing page offered, or
-     * once it fails to start (runtime/bootstrap.js, runtime/document-root.js).
+    /* A sample document paints once it wears what its containing page offered
+     * (runtime/bootstrap.js, runtime/host/sample-child.js).
      * Opacity, because a descendant can make itself visible again but cannot undo its
      * root's opacity; visibility, so what the hold hides takes no press or focus. */
     html[data-lf-sample-connecting] {

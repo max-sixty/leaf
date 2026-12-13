@@ -195,9 +195,10 @@ const wear = (worn: SampleAppearance | null, next: SampleAppearance | null) => {
  *  Effect UI's head writes only `<html>`'s `lang`, `dir`, class and `data-*` attributes,
  *  so this Mount, on a `<template>` drawn to carry it, writes them through Leaf's root
  *  writers before the draw commits, and shows the sample. It also measures the page for
- *  each `window` request once the root lays it out as asked (`window`): the root's head
- *  writes `data-lf-sample-block` in the flush that draws it, before this Mount hears its
- *  args (`effect/src/ui/internal/kernel.ts`, `flushNow`). Removed when the appearance
+ *  the `window` requests not yet answered once the root lays it out as the latest asks
+ *  (`window`): the root's head writes `data-lf-sample-block` in the flush that draws
+ *  it, before this Mount hears its args (`effect/src/ui/internal/kernel.ts`,
+ *  `flushNow`). Removed when the appearance
  *  contract takes only `data-*` attributes, which `HtmlHead.htmlData` writes, and CSS
  *  properties the page reads from a head style. */
 const WearAppearance = Mount.makeStream(
@@ -216,9 +217,10 @@ const WearAppearance = Mount.makeStream(
         (): SampleAppearance | null => null,
         (worn, { appearance, asked, window }) => {
           wear(worn, appearance);
-          const answered = asked.flatMap((ask) =>
-            ask.window === window ? [ask.id] : [],
-          );
+          // A request a later one superseded is answered with the layout the latest
+          // asked for, once the root has laid the page out so.
+          const answered =
+            asked.at(-1)?.window === window ? asked.map(({ id }) => id) : [];
           return [
             appearance,
             answered.length ? [{ answered, height: bodyHeight() }] : [],

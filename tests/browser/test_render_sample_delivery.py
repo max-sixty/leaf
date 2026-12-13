@@ -1,6 +1,7 @@
 """Opaque samples use ordinary native delivery and reconnect after a reload."""
 
 import json
+import re
 
 import pytest
 from journeys.test_render_sample_delivery import sample_records
@@ -93,6 +94,7 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
     expect(sample.locator(".lf-sample-failure")).to_contain_text(
         "Sample startup failed"
     )
+    expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
     assert page.evaluate("window.sampleFailure") == {
         "target": True,
         "failure": "Sample startup failed",
@@ -110,8 +112,7 @@ def test_sample_startup_exception_keeps_its_name_stack_and_document(browser, ser
 def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, serve):
     """A sample whose entry module never loads has no runtime to say so: its bootstrap
     reports the fault across the port, so the host shows the failure rather than
-    waiting on a document that never starts, and the child shows its readable fallback
-    rather than staying hidden for settings it would never apply."""
+    waiting on a document that never starts, and retires the frame that held it."""
     context = browser.new_context(viewport={"width": 1200, "height": 900})
 
     def entry(route):
@@ -139,6 +140,7 @@ def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, 
     expect(sample.locator(".lf-sample-failure")).to_contain_text(
         "entry module did not load"
     )
+    expect(sample.locator("iframe")).not_to_have_attribute("src", re.compile(".*"))
     consume_browser_errors(page, "net::ERR_FAILED")
 
 

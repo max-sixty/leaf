@@ -1417,6 +1417,44 @@ def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
     assert page.evaluate(shape) == pytest.approx(before, abs=0.5)
 
 
+def test_a_dialog_a_script_closes_stays_closed(browser, serve):
+    """A modal dialog Leaf draws closes for good when something other than its own
+    controls closes it, here an author's script, and leaves the page usable behind it.
+    About's own case is in `test_page_inspection.py`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Scripted close",
+                "<h2>A</h2><p>Body words.</p><h2>B</h2>"
+                '<a id="image" href="/media/051bee487bfb5d13.png">'
+                '<img src="/media/051bee487bfb5d13.png" alt="Image"></a>',
+            )
+        ),
+    )
+    resized(page, 390, 760)
+
+    def closes(dialog, selector):
+        expect(dialog).to_be_visible()
+        page.evaluate(f"() => document.querySelector('{selector}').close()")
+        expect(dialog).to_have_count(0)
+
+    page.locator("body").focus()
+    page.keyboard.press("?")
+    closes(
+        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+    )
+
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    closes(
+        page.get_by_role("dialog", name="Page Map", exact=True), ".lf-page-map-dialog"
+    )
+
+    page.locator("#image").click()
+    closes(page.get_by_role("dialog", name="Image preview"), "#lf-media-viewer")
+
+
 def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(
     browser, serve
 ):

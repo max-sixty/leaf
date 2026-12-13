@@ -36,8 +36,9 @@
    Effect UI's flushes, which go on after it: a thread's card draws the reading,
    decides what to show of it and draws again (records/thread/card.js). So the
    document root also holds the user's place around each Effect UI flush from a
-   reading's adoption to the frame it draws in (`ReadingPlace`): the flush reads the
-   place before it writes and keeps it once it has committed. The frame ends the
+   reading's adoption to the frame it draws in (`ReadingPlace`, which the frame pass's
+   `nextRender` closes): the flush reads the place before it writes and keeps it once it
+   has committed. The frame ends the
    reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
    arriving, takes no hold, and nor does a revision's. A scroll or focus that a
@@ -131,6 +132,7 @@ import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { repaint } from "../dom/repaint.js";
+import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one: a thread where its reply box
 // waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the On Me
@@ -560,7 +562,7 @@ export const ReadingPlace = Subscription.make("leaf/ReadingPlace", [], () =>
       let frame: number | null = null;
       let keep: (() => void) | null = null;
       const close = () => {
-        if (frame !== null) cancelAnimationFrame(frame);
+        cancelRender(frame);
         frame = null;
       };
       // Ending mid-draw runs the pending keep only to let go of the hold.
@@ -575,7 +577,7 @@ export const ReadingPlace = Subscription.make("leaf/ReadingPlace", [], () =>
           const next = read();
           if (next.source !== last.source) close();
           else if (next.reading !== last.reading && frame === null)
-            frame = requestAnimationFrame(() => {
+            frame = nextRender(() => {
               frame = null;
             });
           last = next;

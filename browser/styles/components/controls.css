@@ -939,7 +939,8 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A label whose words change holds one room for all of them, so a count or a result
  * changing moves nothing beside it. Leaf and its packages write `data-lf-room`, which
  * lists representative strings that set its width, one per line, on an element whose
- * one child holds the words. Its ::before lays the room out as an invisible block of no
+ * first child holds the words; a later child, such as a key badge, stands out of flow
+ * and keeps its own box. Its ::before lays the room out as an invisible block of no
  * height in the one grid cell it shares with the words, so the element is as wide as
  * the widest line in its own face, with no script. The words take no part in that
  * width: they fill the room and are cut past it with an ellipsis, so the control never
@@ -963,7 +964,7 @@ input[data-lf-voice="leaf"]::placeholder {
   max-inline-size: 100%;
 }
 [data-lf-room]::before,
-[data-lf-room] > * {
+[data-lf-room] > :first-child {
   grid-area: 1 / 1;
 }
 [data-lf-room]::before {
@@ -974,7 +975,7 @@ input[data-lf-voice="leaf"]::placeholder {
   visibility: hidden;
   white-space: pre-line;
 }
-[data-lf-room] > * {
+[data-lf-room] > :first-child {
   display: block;
   align-self: baseline;
   inline-size: 0;

@@ -20,6 +20,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_settled,
+    resized,
     rgb_pixel,
     scroll_settled,
 )
@@ -27,6 +28,7 @@ from render_harness import (
 from browser.controls import (
     RING_NEW_STOP,
 )
+from browser.margin import LONG_THREAD_PAGE, LONG_THREAD_ROOT
 from browser.threads import open_panel_thread
 from leaf.records import page_data as page_data_model
 from leaf.source.render_checks import rendered
@@ -458,6 +460,68 @@ def test_choice_rings_fit_clipped_edges_and_follow_native_visibility(browser, se
         assert geometry["offset"] + geometry["width"] <= 0, geometry
         assert geometry["room"] > geometry["width"], geometry
         page.keyboard.press("Tab")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_choice_rings_for_its_radios_keyboard_focus_and_not_for_a_click(
+    request, serve, engine
+):
+    """A page's radio and its words form one choice: Tab onto the radio rings the whole
+    choice, and a click on it, which focuses it too, rings nothing. Read off the screen,
+    so the test holds whichever box draws the ring."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Choices",
+                """
+<h1>Choices</h1>
+<p><button id="before">Before</button></p>
+<label id="first"><input type="radio" name="view">Outline changes</label>
+<label id="second"><input type="radio" name="view">Full frame</label>
+""",
+            )
+        ),
+    )
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    radio = page.locator("#second input")
+    radio.click()
+    expect(radio).to_be_focused()
+    rendered(page)
+    edges = mark_edges(page, "second", ink)
+    assert all(max(widths) == 0 for widths in edges.values()), edges
+    # Tab into the group lands on its checked radio.
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(radio).to_be_focused()
+    rendered(page)
+    edges = mark_edges(page, "second", ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_the_composer_rings_when_tabbed_into(request, serve, engine):
+    """Tab onto a card's reply field rings the field's box, whose words the caret is
+    in. Read off the screen, so the test holds whichever box draws the ring."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]),
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
+    reply.focus()
+    page.keyboard.press("Shift+Tab")
+    expect(reply).not_to_be_focused()
+    page.keyboard.press("Tab")
+    expect(reply).to_be_focused()
+    rendered(page)
+    field = page.locator(".lf-margin-preview .lf-thread-reply .lf-compose-field")
+    field.evaluate("node => node.id = 'reply-field'")
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    edges = mark_edges(page, "reply-field", ink)
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
 
 
 def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, serve):

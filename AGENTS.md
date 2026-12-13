@@ -309,6 +309,16 @@ sentence that restates the heading over it.
 
 ## Cross-runtime invariants
 
+### The agent's word on its own work stands
+
+Leaf takes each fact about an agent's work from whoever knows it, when they know it. The
+agent knows which work it has in hand. The harness knows what it ran and when each turn
+ended, but not which work carries which item. Leaf knows what it has shown the agent and
+asked of it. A reading that infers which work the agent has in hand from the events Leaf
+happened to see, and from the absence of others, goes wrong on every event it misses,
+and each fix to it adds one more event to read. Leaf shows the agent the reading it
+holds of its work, and the agent's word corrects it.
+
 ### The document starts state; the log changes it
 
 Authored markup is initial state and the append-only event log records each change

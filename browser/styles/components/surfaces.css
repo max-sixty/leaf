@@ -524,7 +524,10 @@ summary {
 [data-lf-thread-surface] > .lf-page-thread ~ .lf-page-thread,
 [data-lf-thread-surface] > .lf-page-thread ~ .lf-resolved-threads,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
-[data-lf-thread-surface] > :is(.lf-page-thread, .lf-resolved-threads) ~ .lf-fab-bar {
+[data-lf-thread-surface]
+  > :is(.lf-page-thread, .lf-resolved-threads)
+  ~ [data-lf-composer-row]
+  > .lf-fab-bar {
   margin-top: var(--lf-sp-2);
 }
 /* Every conversation shares its reading edge, including a floating draft: its words

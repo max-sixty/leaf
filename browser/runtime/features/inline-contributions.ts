@@ -4,6 +4,7 @@
    page selects. The shared control owner retains each native entry when its dynamic
    target moves between a page annotation and a Thread. This owner only seats those
    controls beside the currently connected target, after conversation commits. */
+import { kindWord } from "../readings/addressable-names.js";
 import { setChildren } from "../dom/dom-children.js";
 import { contributionEntries } from "./contributions.js";
 import {
@@ -13,7 +14,6 @@ import {
   presentContributionReceipts,
 } from "./contribution-controls.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
-import { addressableWord } from "../lib/element-word.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { move } from "../dom/dom-move.js";
 import { generatedElement } from "../dom/widget-elements.js";
@@ -70,11 +70,7 @@ export function createInlineContributions({
       seat.offers = offers;
       host.lfTarget = target;
       keeps(host, "data-lf-margin-for", target.id || targetPath(target));
-      keeps(
-        host,
-        "aria-label",
-        `Actions for ${spokenSubject(addressableWord(target))}`,
-      );
+      keeps(host, "aria-label", `Actions for ${spokenSubject(kindWord(target))}`);
       const controls = (side: "before" | "after") =>
         offers
           .filter((offered) => offered.reading.side === side)

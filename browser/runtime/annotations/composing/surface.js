@@ -76,6 +76,7 @@
    the selection composer (annotations/composing/selection.js) from them and its own bar commands.
    Its constructor binds no document listeners; mount installs the selection gesture
    lifecycle and field-focus tracking after all capabilities have been composed. */
+import { kindWord } from "../../readings/addressable-names.js";
 import {
   pageRange,
   programmaticSelection,
@@ -89,7 +90,6 @@ import {
   readAtom,
 
 } from "../../base/state-atom.js";
-import { addressableWord } from "../../lib/element-word.js";
 import { titleWhereCut } from "../../lib/tooltip.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {
@@ -1597,7 +1597,7 @@ export function createResponseSurface({
         ...commenting(
           anchor.quote
             ? "selection"
-            : addressableWord(elementById(anchor.section)) || "element",
+            : kindWord(elementById(anchor.section)) || "element",
         ),
         box: fabInput,
         onWords: true,
@@ -1631,7 +1631,7 @@ export function createResponseSurface({
     // another subject, its box is not where c writes, so it shows no c.
     if (here)
       return {
-        ...commenting(here.anchor.datum ? "item" : addressableWord(here.element)),
+        ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
         box: anchor ? null : fabInput,
         rest: here,
         // The box's placement measures its target where it stands, so the glides under

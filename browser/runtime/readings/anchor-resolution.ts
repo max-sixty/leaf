@@ -13,7 +13,8 @@
 import { excerptWords, labelWords, lastWords } from "../lib/words.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
+import { PAGE_OUTPUT_SCOPE, type SourceElement } from "../state/page-source.js";
+import { sourceNodeById, widgetMetaAtom } from "../state/widget-output.js";
 import {
   resolvedElement,
   resolvedPassage,
@@ -63,6 +64,7 @@ import {
   elementById,
   excerpt,
   findQuote,
+  followWords,
   quoteCopies,
   holdsEditedValue,
   leafSurface,
@@ -82,10 +84,10 @@ import { PRESSES, WORKS } from "../dom/control-selectors.js";
 import {
   accessibleName,
   addressableLabel,
+  kindWord,
   LABEL_WORDS,
   ownName,
 } from "./addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
 import type { Anchor } from "../../types/domain.js";
 import type {
   ElementTarget,
@@ -209,22 +211,34 @@ export const projectedDatum = (source: Element | null, key: string) => {
   return matches.length === 1 ? (matches[0] ?? null) : null;
 };
 
-// What an anchor's datum is called: the label its projection gave the element drawn
-// for it, found as resolution finds it, or for a datum its lazy widget has not drawn,
-// what that widget calls it (`lfDatumLabel`), so a thread on a line of a closed file
-// is named as its row would be. A passage across data is named by its first datum and
-// its last. It reads the page's nodes (`currentDatums`), so a paint that draws it
-// follows the document changing, as a projection relabelling it does.
-export function datumLabel(anchor: Anchor | null | undefined) {
+// What an anchor's datum is called: what its widget's module calls the item its key
+// names (`datumLabel`, a `defineWidget` option), from the key and the widget's Source,
+// so a thread on a line of a closed file is named as its row would be, whether or not
+// the row is drawn; else the label its projection gave the element drawn for it, found
+// as resolution finds it, as the page stands. A passage across data is named by its
+// first datum and its last. Read through `get`, it follows the page's Source and the
+// module's options.
+export function datumLabel(get: AtomRead, anchor: Anchor | null | undefined) {
   if (!anchor?.datum) return "";
-  const source = sectionOf(anchor);
+  const widget = anchor.section
+    ? (sourceNodeById(get, anchor.section) as SourceElement | undefined)
+    : undefined;
+  const named = widget && get(widgetMetaAtom(widget.tag))?.datumLabel;
   const labelOf = (key: string, identity: string | null) => {
-    const datums = currentDatums(source, key, identity, anchor.source ?? null);
-    const [datum] = datums;
-    const label = datum
-      ? datums.length === 1 && datum.getAttribute("data-lf-datum-label")
-      : source?.lfDatumLabel?.(key);
+    const label = named?.(key) ?? drawnLabel(key, identity);
     return typeof label === "string" ? label.trim() : "";
+  };
+  // The label the projection gave the one element drawn for the datum, which follows
+  // the page as it is presented.
+  const drawnLabel = (key: string, identity: string | null) => {
+    followWords(get);
+    const datums = currentDatums(
+      sectionOf(anchor),
+      key,
+      identity,
+      anchor.source ?? null,
+    );
+    return datums.length === 1 ? datums[0]?.getAttribute("data-lf-datum-label") : null;
   };
   const last = labelOf(anchor.datum, anchor.identity ?? null);
   const first = anchor.from ? labelOf(anchor.from, null) : "";
@@ -491,7 +505,7 @@ export const lightSeat = (seat: Element | null) =>
   (seat && shadowHost(seat.getRootNode())) ?? seat;
 
 const aimLabel = (addressable: Element, says: string = addressableLabel(addressable)) =>
-  [addressableWord(addressable), says].filter(Boolean).join(": ");
+  [kindWord(addressable), says].filter(Boolean).join(": ");
 
 const addressableAimTarget = (addressable: Element): AimTarget => ({
   anchor: { section: addressable.id },
@@ -571,7 +585,7 @@ const PASSAGE = "[data-lf-passage]";
 function passageAimTarget(passage: Element, datum: Element): AimTarget | null {
   const anchor = anchorForDatum(datum);
   if (!anchor || !/\S/.test(passage.textContent)) return null;
-  const target = { anchor, element: passage, label: addressableWord(passage) };
+  const target = { anchor, element: passage, label: kindWord(passage) };
   return {
     ...target,
     capture() {
@@ -722,7 +736,7 @@ const controlName = (control: Element) =>
     : ownName(control) ||
       (control.matches(PRESSES)
         ? labelWords(control instanceof HTMLElement ? control.innerText : "") ||
-          addressableWord(control)
+          kindWord(control)
         : "");
 const controlFaces = (control: Element & Partial<Pick<HTMLInputElement, "labels">>) => [
   control,

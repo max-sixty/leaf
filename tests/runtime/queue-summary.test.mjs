@@ -6,14 +6,22 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { userStore } from "/runtime/state/storage.js";
-import { applicationState, presentDocument } from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedObligationRow, servedState } from "../served.mjs";
 
-test("the Summary's last finished item follows its widget's words once the page is presented", async (t) => {
+test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
   userStore.set("lf-on-agent-layout", "summary");
   t.after(() => userStore.set("lf-on-agent-layout", null));
   const { createQueueController } = await import("/runtime/panel/queue-controller.js");
-  document.body.innerHTML = '<main><p id="w1">Old widget text</p></main>';
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  // The page Leaf draws from its Source, which a revision replaces.
+  const revise = (/** @type {string} */ markup) => {
+    document.body.innerHTML = markup;
+    documentRuntime.registry.set(pageSourceAtom, walkSource(document.body));
+  };
+  revise('<main><p id="w1">Old widget text</p></main>');
   // An update about a widget, which the agent finished: it names no words of its own,
   // so it goes by the widget's.
   const record = {
@@ -71,12 +79,12 @@ test("the Summary's last finished item follows its widget's words once the page 
   );
   try {
     assert.equal(latest?.lastDone?.title, "Old widget text");
-    document.getElementById("w1").textContent = "Renamed widget text";
-    await presentDocument();
+    revise('<main><p id="w1">Renamed widget text</p></main>');
     assert.equal(latest?.lastDone?.title, "Renamed widget text");
   } finally {
     stop();
     applicationState.adopt(servedState());
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
     document.body.replaceChildren();
   }
 });

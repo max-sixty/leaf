@@ -60,24 +60,27 @@ import { markdownBody } from "../leaf-root.js";
 import {
   indexSourceById,
   type MessageOutputScope,
+  type SourceElement,
   type SourceNode,
 } from "../../state/page-source.js";
 import {
   dropSourceIndex,
   scopeKeyOf,
   setSourceIndex,
+  sourceNodeById,
 } from "../../state/widget-output.js";
 import { disposeKeptScope } from "../../state/tab-store.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
-import { elementById, says } from "../../readings/passages.js";
+import { elementById, followWords, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
+  kindWordWith,
   LABEL_WORDS,
   registeredTag,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
-import { addressableWord, tagWord } from "../../lib/element-word.js";
+import { tagWord } from "../../lib/element-word.js";
 import { datumLabel, visualPartLabel } from "../../readings/anchor-resolution.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { loadDraft } from "../drafts.js";
@@ -86,11 +89,7 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import {
-  agentAtom,
-  documentChangesAtom,
-  pageClaimedAtom,
-} from "../../state/semantic-state.js";
+import { agentAtom, pageClaimedAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
@@ -744,21 +743,34 @@ function coordinatePlace(
   gone: string | undefined,
 ) {
   if (about === "design") {
+    // A design subject is named as the page draws it.
+    followWords(get);
     const addressable = anchor?.section ? addressableAt(anchor.section) : null;
     return addressable
       ? designName(addressable)
       : gone || anchor?.section || "the page";
   }
-  const datum = datumLabel(anchor);
+  const datum = datumLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.section) return "";
-  const addressable = addressableAt(anchor.section);
+  // The section's word and name are what its Source says, in the page or the message
+  // that holds it; a section only the page draws is read as the page draws it.
+  const source = sourceNodeById(get, anchor.section) as SourceElement | undefined;
   const absent = gone || anchor.section;
   if (anchor.visual) {
+    // A picture's part is named as its drawing registers it.
+    followWords(get);
+    const addressable = addressableAt(anchor.section);
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
-    return `§ ${addressable ? `${addressableWord(addressable)} · ${part}` : `${absent} · ${part}`}`;
+    const named = source ?? addressable;
+    return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
-  return `§ ${addressable ? sectionLabelWith(get, addressable) : absent}`;
+  if (source) return `§ ${sectionLabelWith(get, source)}`;
+  // A section no Source holds is named as the page draws it, or by `absent` until it
+  // does.
+  followWords(get);
+  const drawn = addressableAt(anchor.section);
+  return `§ ${drawn ? sectionLabelWith(get, drawn) : absent}`;
 }
 
 type Standing = {
@@ -801,24 +813,23 @@ export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or
 // "" for a passage, which its words name alone. A named control part belongs to the
 // place in every reading, not just Design. `gone` names a section the page no longer
-// holds (`coordinatePlace`). The place is read from the page, so a reader that takes
-// `get` follows the page as it is presented (`presentDocument`), and a section's label
-// from its words, the settlements too (readings/addressable-names.js).
+// holds (`coordinatePlace`). A section's word and name and a datum's label are what the
+// page's Source and its widgets' modules settle (readings/addressable-names.js), so a
+// reader that takes `get` follows the Source, the settlements and the modules' options;
+// a design subject and a picture's part are the page's drawing, read as it stands.
 export const anchorPlaceWith = (
   get: AtomRead,
   anchor: Anchor | null | undefined,
   about?: string | null | undefined,
   gone?: string,
-) => {
-  get(documentChangesAtom);
-  return [
+) =>
+  [
     about === "design" && "design",
     anchor?.part,
     coordinatePlace(get, anchor, about, gone),
   ]
     .filter(Boolean)
     .join(" · ");
-};
 
 // An anchor in running text, such as an accessible name or a feed's line: its place,
 // then the words it quotes, which only the marks set off from the words around them. A

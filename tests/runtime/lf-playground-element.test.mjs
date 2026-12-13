@@ -652,3 +652,29 @@ test("slice presets, optional editor, synthesized output, and settled setup refu
     bad.close();
   }
 });
+
+// A preset is named by one word wherever Leaf names it: the comment box and the aim read
+// its drawn element, and a thread's place reads its Source (records/thread/messages.js,
+// `anchorPlaceWith`), so the drawing carries no word of its own the Source lacks.
+test("a preset's word is the same drawn and read from its Source", async () => {
+  const { kindWord } = await import("/runtime/readings/addressable-names.js");
+  const { drawnFrom } = await import("/runtime/base/ui-marks.js");
+  const pg = await playground(
+    "named-preset-playground",
+    `
+    <aside><label>Tone <input name="tone" value="calm"></label></aside>
+    <lf-playground-preset id="preset-tight" label="Tight list">
+      <lf-playground-setting for="tone" value="urgent"></lf-playground-setting>
+    </lf-playground-preset>
+    <p>Preview</p>`,
+  );
+  try {
+    const drawn = /** @type {Element} */ (pg.host.querySelector("#preset-tight"));
+    const source = drawnFrom(drawn);
+    assert.ok(source, "the preset is drawn from its Source");
+    assert.equal(kindWord(drawn), "playground preset");
+    assert.equal(kindWord(source), kindWord(drawn));
+  } finally {
+    pg.close();
+  }
+});

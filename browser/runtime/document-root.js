@@ -356,7 +356,8 @@ const LeafDocument = Html.component({
   }),
   update: {
     Revised: ($, { authored }) => $.evolve({ authored }),
-    Framed: ($, { window }) => $.evolve({ sample: { window } }),
+    Framed: ($, { window }) =>
+      $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
   },
   subscriptions: () => [
     hearDocumentLayers,

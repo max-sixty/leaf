@@ -140,7 +140,6 @@ def test_a_sample_whose_entry_module_fails_to_load_reports_its_failure(browser, 
         "entry module did not load"
     )
     consume_browser_errors(page, "net::ERR_FAILED")
-    context.close()
 
 
 def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):

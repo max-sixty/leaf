@@ -3784,20 +3784,25 @@ def test_a_walk_s_position_gives_the_field_back_to_the_status(browser, serve):
     )
 
 
-# A widget's step saying its place on a paragraph of the long page (`lf-walk`), among
-# three stops whose first and last are the paragraphs `ends` names.
-SAY_PLACE = """([stop, position, ends]) => document.getElementById(stop).dispatchEvent(
-  new CustomEvent('lf-walk', {bubbles: true, composed: true, detail: {
-    noun: 'Stop', position, total: 3,
-    list: ends.map((end) => document.getElementById(end))}}))"""
+# A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
+# among three stops whose first and last are the paragraphs `ends` names by id. Each
+# stands until the page goes, as a part some other widget still applies would.
+SAY_PLACE = """async ([stop, position, ends]) => {
+  const { Effect, Mount } = await import('/vendor/effect-ui.js');
+  const { WalkStop } = await import('/runtime/effect-widget.js');
+  Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
+    node: document.getElementById(stop),
+    args: { noun: 'Stop', position, total: 3, step: 1, list: ends },
+    send: () => Effect.void,
+  })));
+}"""
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
-    """The field says the place a widget's step says for the step's moment, as it says
-    a walk of Leaf's own, but the widget gives no reader to keep the place true, so
-    none stands after the moment. A next step that says none, its stops all standing in
-    view, takes the last step's place with it rather than leaving it over a stop the
-    user has left."""
+    """The field says the place a widget's walk stop says for the step's moment, as it
+    says a walk of Leaf's own, and none stands after the moment. A next step that says
+    none, its stops all standing in view, takes the last step's place with it rather
+    than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])

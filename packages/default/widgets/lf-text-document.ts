@@ -105,6 +105,7 @@ import {
   MarkHost,
   Navigate,
   ReadingRegions,
+  WalkStop,
   viewsOf,
   InputReading,
   widgetProps,
@@ -142,7 +143,6 @@ import {
   tokenHighlight,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
-import { WALK } from "/runtime/lib/widget-events.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 import type { DataTextDocument as DocumentValue } from "../../../browser/types/contract.js";
 
@@ -1031,6 +1031,7 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   PickedTab: { tab: TabKey, focus: Schema.Boolean },
   FocusedTab: { tab: TabKey },
   RevealedTab: { tab: TabKey },
+  Revised: {},
 });
 type Msg = typeof TextDocumentMessage.Type;
 
@@ -1800,23 +1801,7 @@ const FocusDocumentTab = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const btn = Option.getOrNull(yield* refs.lookup(TabBtnRef.at(tab)));
-      const first = Option.getOrNull(yield* refs.lookup(TabBtnRef.at("preview")));
-      const last = Option.getOrNull(yield* refs.lookup(TabBtnRef.at("source")));
-      if (btn) {
-        focusDestination(btn, "move");
-        btn.dispatchEvent(
-          new CustomEvent(WALK, {
-            bubbles: true,
-            composed: true,
-            detail: {
-              noun: "Tab",
-              position: tab === "preview" ? 1 : 2,
-              total: 2,
-              list: [first, last],
-            },
-          }),
-        );
-      }
+      if (btn) focusDestination(btn, "move");
       return Component.noop;
     }),
 );
@@ -1888,6 +1873,9 @@ export const TextDocument = Html.component({
     previewBlock: Schema.NullOr(Schema.String),
     activeTab: TabKey,
     focusedTab: Schema.NullOr(TabKey),
+    // The tab a key's step last landed on, while the reader stands there, and the
+    // count of steps that names each (`WalkStop`).
+    walked: Schema.NullOr(Schema.Struct({ tab: TabKey, step: Schema.Number })),
   }),
   message: TextDocumentMessage,
 }).make({
@@ -1900,7 +1888,13 @@ export const TextDocument = Html.component({
     previewBlock: null,
     activeTab: "preview",
     focusedTab: null,
+    walked: null,
   }),
+  // A revision that takes the preview away takes the tabs the walk stands on.
+  onPropsChange: (props, previous) =>
+    previous.attrs?.preview && !props.attrs?.preview
+      ? TextDocumentMessage.Revised()
+      : undefined,
   update: {
     Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
     Settled: ($, { value }) =>
@@ -1923,21 +1917,40 @@ export const TextDocument = Html.component({
           },
         }).pipe(Command.asNoop),
       ),
+    // A pick with focus is a key's step, which stands on the tab it lands on; any
+    // other pick leaves the place the last step said.
     PickedTab: ($, { tab, focus }) => {
-      const next = $.evolve({ activeTab: tab, ...(focus ? { focusedTab: tab } : {}) });
+      const step = ($.model.walked?.step ?? 0) + 1;
+      const next = $.evolve({
+        activeTab: tab,
+        walked: focus ? { tab, step } : null,
+        ...(focus ? { focusedTab: tab } : {}),
+      });
       return focus ? next.run(FocusDocumentTab.make({ tab })) : next;
     },
     FocusedTab: ($, { tab }) =>
       $.model.focusedTab === tab ? $ : $.evolve({ focusedTab: tab }),
     RevealedTab: ($, { tab }) =>
       $.model.activeTab === tab ? $ : $.evolve({ activeTab: tab }),
+    // Tabs drawn again for a preview a revision brings back are no new step.
+    Revised: ($) => ($.model.walked ? $.evolve({ walked: null }) : $),
   },
   // What the view says of the text, its caption, count, marks and frame, is of the
   // value the readings last drew (`drawn`), so it changes with the words it names; the
   // value to draw next goes to the readings.
   view: (
     h,
-    { drawn, settled, failed, all, overflows, previewBlock, activeTab, focusedTab },
+    {
+      drawn,
+      settled,
+      failed,
+      all,
+      overflows,
+      previewBlock,
+      activeTab,
+      focusedTab,
+      walked,
+    },
   ) => {
     const id = h.props.id ?? "";
     const attrs = h.props.attrs ?? {};
@@ -2028,7 +2041,17 @@ export const TextDocument = Html.component({
                           ] as const
                         ).map(([tab, panelId, tabElId, tabLabel]) => {
                           const selected = activeTab === tab;
-                          return h.span
+                          const stop =
+                            walked?.tab === tab
+                              ? WalkStop({
+                                  noun: "Tab",
+                                  position: tab === "preview" ? 1 : 2,
+                                  total: 2,
+                                  step: walked.step,
+                                  list: [previewTabId, sourceTabId],
+                                })
+                              : null;
+                          const button = h.span
                             .key(tab)
                             .ref(TabBtnRef.at(tab))
                             .attrs(selectableAttributes("tab", "lf-tab-btn"))
@@ -2051,6 +2074,7 @@ export const TextDocument = Html.component({
                                     .attr("aria-hidden", "true"),
                                 ),
                             );
+                          return stop ? button.onMount(stop) : button;
                         }),
                         h.span.class("lf-tab-selection").attr("aria-hidden", "true"),
                       ),

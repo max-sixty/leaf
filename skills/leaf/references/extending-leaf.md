@@ -336,7 +336,15 @@ nearest handler and the tooltip's control has one, so give the press to the cont
 (keyed rows move intact, including across parents via `Component.childMany`). For
 explicit focus moves, use `HtmlCommand.focus` or `focusDestination(el, cause)`
 (`"move"`, `"return"`, `"step"`, `"press"`), placing keyboard step focus onto the next
-active tab or question with `"step"`. Use native `<dialog>` or `[popover]`
+active tab or question with `"step"`. A walk of the widget's own, such as a diff's step
+to its next hunk, applies `WalkStop({ noun, position, total, step, list })` to the stop a
+step landed on for as long as the reader stands there, and Leaf's panel says the place,
+"Hunk 2 of 5", for the step's moment. `step` counts the steps, so a step onto the same
+place says it again; `list` holds the ids of the list's first and last stops, and while
+both stand in view the panel leaves the place to the screen. Apply it with `onMount`, from
+a part of a headless component of your own on a box that carries a mount already, or
+with `Mount.run` from the Mount that holds a library's drawing for a stop the library
+drew. Use native `<dialog>` or `[popover]`
 (`lf-popover`), returning focus via `focusDestination(opener, "return")` on scripted
 close.
 

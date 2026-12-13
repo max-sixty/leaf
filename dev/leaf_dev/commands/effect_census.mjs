@@ -44,7 +44,6 @@ const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
-  "lf-walk",
   "lf-inspect",
   "lf-page-interface",
   "lf-sample-return",

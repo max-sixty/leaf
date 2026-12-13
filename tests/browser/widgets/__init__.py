@@ -21,14 +21,20 @@ def expect_walk_says(page, words):
 
 
 def hear_walks(page):
-    """Start recording the places a widget's steps say to the page (`lf-walk`,
-    extending-leaf.md, "Commands and keyboard routes"), as the window hears them, for `walks_said`. An `lf-walk`
-    saying the user has left a stop carries no place, and is not recorded."""
+    """Start recording the places widgets' walk stops say (`WalkStop`,
+    records/walk-position.js, `widgetPlace`), each step once, whether or not the panel
+    shows it, for `walks_said`."""
     page.evaluate(
-        """() => {
-          window.__lfWalksSaid = [];
-          addEventListener('lf-walk', ({detail}) => detail && window.__lfWalksSaid.push(
-            `${detail.noun} ${detail.position} of ${detail.total}`));
+        """async () => {
+          const { Atom } = await import('/vendor/effect-ui.js');
+          const { documentRuntime } = await import('/runtime/base/effect-runtime.js');
+          const { widgetPlace } = await window.__lfCheckApi();
+          const said = (window.__lfWalksSaid = []);
+          documentRuntime.registry.subscribe(
+            Atom.make((get) => widgetPlace(get)),
+            (place) => place && said.push(`${place.noun} ${place.position} of ${place.total}`),
+            { immediate: false },
+          );
         }"""
     )
 

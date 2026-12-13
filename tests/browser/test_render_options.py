@@ -1628,11 +1628,12 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#job-heater[selected]")).to_have_count(1)
     expect(page.locator("#job-heater .lf-pick")).to_have_text("selected")
     assert page.locator("#job-heater .lf-pick").evaluate(hidden) == "0px"
-    # The control's accessible name carries the state and the authored option label;
-    # no visible status caption is added to the row.
+    # The control's accessible name carries the state and the authored option label,
+    # which leaves out the row's tag chip ("reversible") as every name does; no visible
+    # status caption is added to the row.
     assert (
         page.locator("#job-heater .lf-pick").get_attribute("aria-label")
-        == "selected: reversible Heat the bird bath, 2 of 3"
+        == "selected: Heat the bird bath, 2 of 3"
     )
 
 

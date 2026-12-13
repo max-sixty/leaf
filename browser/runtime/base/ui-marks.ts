@@ -11,20 +11,27 @@ import {
   upFrom,
 } from "../lib/shadow-tree.js";
 
+/** What the authored rendering boundary says of an element it drew: the `Source`
+ *  element it was drawn from, and whether it is a widget's `<tag>`
+ *  (readings/authored-tree.js, `withSource`). */
+export type DrawnOccurrence = Readonly<{
+  source: import("../state/page-source.js").SourceElement;
+  widget: boolean;
+}>;
+
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
- *  boundary associates each element it draws with its Source, an ordinary element as
- *  `drawPlainElement` draws it (readings/authored-tree.js) and a widget's `<tag>` as its
- *  seat draws it (host/widget-seat.js), in every state the seat draws: loading, drawn
- *  and failed. A message drawn twice draws two elements for each of its Source elements,
- *  each associated with it. */
+ *  boundary associates each element it draws with its Source in the commit that draws
+ *  it, an ordinary element as `drawPlainElement` draws it (readings/authored-tree.js)
+ *  and a widget's `<tag>` as its seat draws it (host/widget-seat.js), in every state
+ *  the seat draws: loading, drawn and failed. A revision associates the element it keeps
+ *  with the new Source, and a message drawn twice draws two elements for each of its
+ *  Source elements, each associated with it. */
 export const drawnFrom = (node: Node) =>
-  (node as Partial<Element>).lfSourceNode ?? null;
+  (node as Partial<Element>).lfDrawn?.source ?? null;
 
-/** Whether `element` is a currently mounted widget host. */
-export function isWidgetHost(element: Element): boolean {
-  return Boolean(element.lfWidgetHost);
-}
+/** Whether `element` is a widget's `<tag>`, as its seat draws it. */
+export const isWidgetHost = (element: Element) => element.lfDrawn?.widget === true;
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a

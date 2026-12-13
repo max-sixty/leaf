@@ -12,7 +12,7 @@
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
-   - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
+   - Declared tag with no module: ordinary element with declared marks.
      A named group (`reading-role: group`) also carries the key scope of the question it
      stands for, read from the obligations' state (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
@@ -43,6 +43,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
+import type { DrawnOccurrence } from "../base/ui-marks.js";
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -619,6 +620,24 @@ export const drawNodes = <Msg>(
     typeof node === "string" ? node : drawElement(h as Html.H<never>, node),
   ) as never;
 
+/** The element a view draws for `node`, associated with it in the commit that draws it:
+ *  the one association of each drawn occurrence with its Source, which `drawnFrom` and
+ *  `isWidgetHost` read (base/ui-marks.js). Each element `drawPlainElement` draws takes
+ *  it, and a widget's `<tag>` takes it from its seat (`widget`). The renderer writes it
+ *  with the element and again on every patch, so the element a revision keeps holds the
+ *  new Source. */
+export const withSource = <
+  E extends { readonly prop: (name: never, value: never) => E },
+>(
+  element: E,
+  source: SourceElement,
+  widget = false,
+): E =>
+  element.prop(
+    "lfDrawn" as never,
+    { source, widget } satisfies DrawnOccurrence as never,
+  );
+
 const drawElement = (
   h: Html.H<never>,
   node: SourceElement,
@@ -698,32 +717,44 @@ const drawAttributed = (
 ) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
-  // code does, is drawn anew rather than patched under the markup a Mount dressed.
+  // code does, is drawn anew rather than patched under the markup a Mount dressed. A
+  // view's children take the markup's place.
   const region = regionArgs(attrs);
-  const element = h
-    .el(node.tag)
-    .key(node.markup === undefined ? node.key : `${node.key}/markup`)
-    .attrs(attrs)
-    .prop("lfSourceNode" as never, node as never);
+  const markup = overrides?.children === undefined ? node.markup : undefined;
+  const element = withSource(
+    h
+      .el(node.tag)
+      .key(markup === undefined ? node.key : `${node.key}/markup`)
+      .attrs(attrs),
+    node,
+  );
   const drawn = node.opaque
     ? element
-    : node.markup !== undefined
-      ? element.prop("innerHTML" as never, node.markup as never)
+    : markup !== undefined
+      ? element.prop("innerHTML" as never, markup as never)
       : element.children(
           overrides?.children !== undefined
             ? (overrides.children as never)
             : drawNodes(h, node.children),
         );
-  const dressing = node.opaque
+  const leafMount = node.opaque
     ? OpaqueMount({ markup: node.markup ?? "" })
     : node.shadow
       ? DeclaredShadow(node.shadow)
-      : node.markup !== undefined && node.tag !== "template"
-        ? CodeBlock({ markup: node.markup })
+      : markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup })
         : undefined;
+  const linked = node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#");
+  // An element takes one Mount, so one Leaf dresses itself, or a link whose card's
+  // trigger carries Leaf's, takes no Mount of the view's own.
+  if (overrides?.mount !== undefined && (leafMount || linked))
+    throw new Error(
+      `drawSource draws <${node.tag}> with a Mount of Leaf's own, so it takes no mount`,
+    );
+  const dressing = leafMount ?? overrides?.mount;
   // A link to a place on the page opens the card that shows it (annotations/previews.js),
   // whose trigger carries a mount of its own.
-  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
+  if (!dressing && linked)
     return region === undefined
       ? placeLink(h, drawn as never, node.key)
       : ReadingRegions(h, {

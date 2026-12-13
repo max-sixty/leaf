@@ -30,6 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   comparisonChanges,
+  drawnFrom,
   focusDestination,
   landingInsets,
   named,
@@ -336,7 +337,7 @@ function findDomForSources(
   const found = new Map<SourceElement, Element>();
   if (!wanted.size) return found;
   const check = (el: Element) => {
-    const src = (el as Element & { lfSourceNode?: SourceElement }).lfSourceNode;
+    const src = drawnFrom(el);
     if (src && wanted.has(src)) found.set(src, el);
   };
   check(root);

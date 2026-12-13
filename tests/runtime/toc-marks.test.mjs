@@ -15,7 +15,7 @@ import {
   sourceSectionMarks,
 } from "../../packages/default/widgets/toc-marks.js";
 
-/** Attach `.lfSourceNode` to matching DOM elements by `id` (or tag+text for headings)
+/** Associate matching DOM elements with their Source (`drawnFrom`) by `id` (or tag+text for headings)
  *  so tests exercise the same production `readSourceOutline` + `sourceSectionMarks` path. */
 function parseAndBind(markup, toc = "") {
   const html = `<aside><lf-toc id="contents" ${toc}></lf-toc><p id="aside-note">Aside.</p></aside><main>${markup}</main>`;
@@ -26,7 +26,7 @@ function parseAndBind(markup, toc = "") {
   const bySourceId = indexSourceById(pageNodes);
   for (const [id, src] of bySourceId) {
     const el = document.getElementById(id);
-    if (el) el.lfSourceNode = src;
+    if (el) el.lfDrawn = { source: src, widget: false };
   }
   const maxMatch = /max-level="(\d+)"/.exec(toc);
   const maxLevel = maxMatch ? Number(maxMatch[1]) : 6;

@@ -200,7 +200,8 @@ function displayOf({ request, start, now, lanes }) {
 }
 
 // Restores a tab-kept draft into the uncontrolled textarea once on mount without
-// interfering with live typing, and captures form submission.
+// interfering with live typing, keeps what the reader types there, and captures form
+// submission.
 const BindBuilderForm = Mount.makeStream(
   "BindWidgetBuilderForm",
   { args: { initialRequest: Schema.NullOr(Schema.String) } },
@@ -214,6 +215,17 @@ const BindBuilderForm = Mount.makeStream(
         const controller = new AbortController();
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
+        form.addEventListener(
+          "input",
+          (event) => {
+            if (
+              event.target instanceof HTMLTextAreaElement &&
+              event.target.id === "widget-request"
+            )
+              Queue.offerUnsafe(queue, Message.Typed({ text: event.target.value }));
+          },
+          { signal },
+        );
         form.addEventListener(
           "submit",
           (event) => {
@@ -440,20 +452,9 @@ function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) 
     const children = node.children.map((child) =>
       drawBuilderNode(h, child, display, initialRequest, exhibit, activeLane),
     );
-    if (exhibit) return drawSource(h, node, { children });
-    return h.form
-      .key(node.key)
-      .attrs(node.attrs)
-      .prop("lfSourceNode", node)
-      .onMount(BindBuilderForm({ initialRequest }))
-      .children(children);
-  }
-
-  if (node.tag === "textarea" && id === "widget-request") {
     return drawSource(h, node, {
-      on: exhibit
-        ? undefined
-        : { input: ({ value }) => Message.Typed({ text: value }) },
+      children,
+      ...(!exhibit && { mount: BindBuilderForm({ initialRequest }) }),
     });
   }
 
@@ -472,18 +473,14 @@ function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) 
     const meta = LISTING_META[id];
     const output = display.lanes[meta.lane].output;
     const text = output?.[meta.part] || meta.fallback;
-    return h.pre
-      .key(node.key)
-      .attrs(node.attrs)
-      .prop("lfSourceNode", node)
-      .onMount(DressListing({ text }))
-      .children(
-        h.code
-          .key(meta.part)
-          .class(meta.lang)
-          .attr("data-part", meta.part)
-          .children(text),
-      );
+    return drawSource(h, node, {
+      mount: DressListing({ text }),
+      children: h.code
+        .key(meta.part)
+        .class(meta.lang)
+        .attr("data-part", meta.part)
+        .children(text),
+    });
   }
 
   const nextLane =

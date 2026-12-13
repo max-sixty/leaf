@@ -75,7 +75,8 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote, drawnFrom } from "/runtime/base/ui-marks.js";
+import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onCurrentLocation } from "/runtime/dom/focus.js";
 import { authored, elementReading, pageText } from "/runtime/readings/passages.js";
 import { contributionEntries } from "/runtime/features/contributions.js";
@@ -1038,13 +1039,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
+      assert.equal(isWidgetHost(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(drawnFrom(at(host, `${failing}[data-lf-failed]`)), broken);
+      assert.equal(isWidgetHost(tag), true);
+      const failed = at(host, `${failing}[data-lf-failed]`);
+      assert.equal(drawnFrom(failed), broken);
+      assert.equal(isWidgetHost(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1057,6 +1062,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
+      assert.equal(isWidgetHost(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1067,6 +1073,67 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
       host.remove();
     }
     delete globalThis[Symbol.for("leaf.test.heldSource")];
+  }
+});
+
+// A revision associates each element it draws with the new Source in the commit that
+// draws it: the `<tag>` of a widget with no id, which the revision keeps; a widget nested
+// in another's authored children, which belongs to the widget around it; and a row the
+// revision moves to another parent, where it now stands.
+test("a revision associates what it draws with the new Source: a widget with no id, a nested widget, and a row that changes parent", async () => {
+  const outer = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const inner = registerWidget(`lf-effect-${++tags}`, Verdict);
+  // Keys as a revision keeps them (records/source-revision.js), here by a `data-k`.
+  const walk = (/** @type {string} */ words, /** @type {string} */ list) => {
+    const template = document.createElement("template");
+    template.innerHTML =
+      `<${outer} data-k="outer"><p data-k="p">${words}</p>` +
+      `<${inner} data-k="inner"><span data-k="span">${words}</span></${inner}></${outer}>` +
+      `<ul data-k="a">${list === "a" ? '<li data-k="row">row</li>' : ""}</ul>` +
+      `<ul data-k="b">${list === "b" ? '<li data-k="row">row</li>' : ""}</ul>`;
+    return walkSource(template.content, {
+      keyOf: (el) => el.getAttribute("data-k") ?? freshKey(),
+    });
+  };
+  const host = document.createElement("div");
+  document.body.append(host);
+  const first = walk("first", "a");
+  const tree = mountTree(host, first);
+  /** @param {readonly any[]} nodes @param {...number} path */
+  const sourceAt = (nodes, ...path) =>
+    path.reduce((at, index) => at.children[index], { children: nodes });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const outerTag = /** @type {Element} */ (host.querySelector(outer));
+    const innerTag = /** @type {Element} */ (host.querySelector(inner));
+    assert.equal(drawnFrom(outerTag), first[0]);
+    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(drawingWidget(innerTag), outerTag);
+    assert.equal(
+      drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
+      innerTag,
+    );
+
+    const next = walk("second", "b");
+    tree.revise(next);
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
+    assert.equal(drawnFrom(outerTag), next[0]);
+    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(host.querySelector(inner), innerTag);
+    assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
+    assert.equal(drawingWidget(innerTag), outerTag);
+    const span = /** @type {Element} */ (innerTag.querySelector("span[data-k]"));
+    assert.equal(span.textContent, "second");
+    assert.equal(drawnFrom(span), sourceAt(next, 0, 1, 0));
+    const row = /** @type {Element} */ (host.querySelector('ul[data-k="b"] li'));
+    assert.equal(drawnFrom(row), sourceAt(next, 2, 0));
+    assert.equal(host.querySelector('ul[data-k="a"] li'), null);
+  } finally {
+    tree.close();
+    host.remove();
   }
 });
 
@@ -2650,6 +2717,59 @@ test("drawAuthored / drawSource shows the author's children in order between dra
     assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
     assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
     assert.ok(el.querySelector("#a #typed"));
+  } finally {
+    mountedTree.close();
+  }
+});
+
+// A Mount of the widget's own on an authored element it draws, which keeps the element
+// associated with its Source, and the children it draws in place of the authored ones,
+// a `<pre>`'s markup among them.
+const mountedOn = /** @type {Element[]} */ ([]);
+const OwnMount = Mount.make("test/OwnMount", {}, (/** @type {Element} */ node) =>
+  Effect.sync(() => {
+    mountedOn.push(node);
+    return Component.noop;
+  }),
+);
+const Mounting = Html.component({
+  name: "Mounting",
+  props: Schema.Struct({ ...widgetProps }),
+  model: Schema.Struct({}),
+  message: Schema.Never,
+}).make({
+  init: () => ({}),
+  update: {},
+  view: (h) =>
+    contents(
+      h,
+      (h.props.children ?? []).map((child) =>
+        typeof child === "string"
+          ? child
+          : drawSource(h, child, {
+              mount: OwnMount(),
+              children: h.code.children(`drawn in ${child.tag}`),
+            }),
+      ),
+    ),
+});
+
+test("drawSource puts a widget's own Mount on the authored element it draws, which stays drawn from its Source", async () => {
+  mountedOn.length = 0;
+  const tag = registerWidget(`lf-effect-${++tags}`, Mounting);
+  const mountedTree = mountMarkup(
+    `<${tag} id="mounting-${tags}"><ol id="list"><li>one</li></ol><pre id="code">x = 1</pre></${tag}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mountedTree.host.querySelector(tag);
+    const list = /** @type {Element} */ (el.querySelector("#list"));
+    const code = /** @type {Element} */ (el.querySelector("#code"));
+    assert.deepEqual(mountedOn, [list, code]);
+    assert.equal(drawnFrom(list)?.attrs.id, "list");
+    assert.equal(drawnFrom(code)?.attrs.id, "code");
+    assert.equal(code.textContent, "drawn in pre");
   } finally {
     mountedTree.close();
   }

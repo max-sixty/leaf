@@ -163,7 +163,9 @@ listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.mak
 `Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
 `drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
-the reading face inside a generated box). Draw Markdown the widget holds, such as a body
+the reading face inside a generated box). Its overrides set `attrs`, the `children` in
+place of the authored ones, and a `mount` of the widget's own on the element, which an
+element Leaf dresses itself (code, a shadow root, a link into the page) can't take. Draw Markdown the widget holds, such as a body
 record's words, as the page draws a `"markdown"` body:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`
 (`runtime/lib/markdown.js`), where `key` prefixes its elements' keys. A Markdown file
@@ -289,7 +291,9 @@ verbs.
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
 `readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
 atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
-and `Command`s so generated `data-lf-gen` chrome is excluded. Mark generated words that
+and `Command`s so generated `data-lf-gen` chrome is excluded. `drawnFrom(element)` names
+the `Source` element Leaf drew a page element from, for a widget that walks from the page's
+elements back to its `Source`. Mark generated words that
 speak as page content with `data-lf-said`. When a widget renders a generated view holder
 (`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
 reads only its active view. Quotes that name no datum resolve only in its first view,

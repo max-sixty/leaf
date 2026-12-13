@@ -126,12 +126,11 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** The authored `SourceElement` this element was drawn from: every element
-   *  `drawSource` draws, a widget's `<tag>` among them (`readings/authored-tree.js`).
-   *  The runtime reads it through `drawnFrom` (`base/ui-marks.js`). */
-  lfSourceNode?: import("../runtime/state/page-source.js").SourceElement;
-  /** True on a live widget host `<tag>` mounted by `Seat` (`host/widget-seat.js`). */
-  lfWidgetHost?: boolean;
+  /** The authored `SourceElement` this element was drawn from, and whether it is a
+   *  widget's `<tag>`: every element `drawSource` draws (`readings/authored-tree.js`,
+   *  `withSource`). The runtime reads it through `drawnFrom` and `isWidgetHost`, and a
+   *  package through `drawnFrom` (`base/ui-marks.js`). */
+  lfDrawn?: import("../runtime/base/ui-marks.js").DrawnOccurrence;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;

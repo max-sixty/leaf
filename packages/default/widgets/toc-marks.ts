@@ -18,6 +18,7 @@
 import { hostIn, under } from "/runtime/lib/shadow-tree.js";
 import { counted } from "/runtime/lib/words.js";
 import type { SourceElement } from "/runtime/effect-widget.js";
+import { drawnFrom } from "/runtime/widget-api.js";
 import { makeSearchIndex, rangeStartNode, type SearchIndex } from "./search-counts.js";
 
 export type SectionMarks = {
@@ -161,7 +162,7 @@ export function sourceSectionMarks(
 
   const sourceOfElement = (element: Element | null): SourceElement | undefined => {
     for (let at: Element | null = element; at; at = at.parentElement) {
-      const src = (at as Element & { lfSourceNode?: SourceElement }).lfSourceNode;
+      const src = drawnFrom(at);
       if (src && nodeSection.has(src)) return src;
     }
     return undefined;

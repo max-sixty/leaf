@@ -13,18 +13,40 @@
    CSS inherits that changes as rarely as its source, such as a page tab strip's
    height (dom/root-headers.js). */
 
-// Bootstrap dresses sample roots before the module graph. Share those writers and
-// ownership registries with later runtime changes.
-export const setRuntimeRootAttribute                                           = (
-  ...args
-) => window.lfRootState.setRuntimeRootAttribute(...args);
-export const setRuntimeRootStyle                                       = (...args) =>
-  window.lfRootState.setRuntimeRootStyle(...args);
-export const removeRuntimeRootStyle                                          = (
-  ...args
-) => window.lfRootState.removeRuntimeRootStyle(...args);
+import { keeps } from "../lib/keeps.js";
 
+const runtimeAttributes = new WeakMap                      ();
+const runtimeStyles = new WeakMap                                    ();
+
+/** Sets attribute `name` on the root `node` to `value`, or removes it for null, as the
+ *  runtime's. */
+export function setRuntimeRootAttribute(node         , name        , value         ) {
+  let attributes = runtimeAttributes.get(node);
+  if (!attributes) runtimeAttributes.set(node, (attributes = new Set()));
+  attributes.add(name);
+  keeps(node, name, value);
+}
+
+/** Sets inline style `property` on the root `node`, as the runtime's. */
+export function setRuntimeRootStyle(
+  node                       ,
+  property        ,
+  value        ,
+  priority = "",
+) {
+  let properties = runtimeStyles.get(node);
+  if (!properties) runtimeStyles.set(node, (properties = new Set()));
+  properties.add(property);
+  node.style.setProperty(property, value, priority);
+}
+
+export function removeRuntimeRootStyle(node                       , property        ) {
+  runtimeStyles.get(node)?.delete(property);
+  node.style.removeProperty(property);
+}
+
+/** The attributes and inline style properties the runtime has set on `root`. */
 export const runtimeRootState = (root             ) => ({
-  attributes: window.lfRootState.attributes(root),
-  styles: window.lfRootState.styles(root),
+  attributes: new Set(runtimeAttributes.get(root) ?? []),
+  styles: new Set(runtimeStyles.get(root) ?? []),
 });

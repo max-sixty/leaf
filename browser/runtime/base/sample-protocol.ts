@@ -17,6 +17,9 @@ export type SampleSettings = {
   appearance?: SampleAppearance | undefined;
 };
 export type SampleOffer = { sample: string; nonce: string; settings: SampleSettings };
+/** The port a sample's handshake connected and the settings its host offered with it
+ *  (bootstrap.js). */
+export type SampleConnection = { port: MessagePort; settings: SampleSettings };
 type NoDetail = Record<string, never>;
 /** A block's height, or `null` while its document has no width to lay out at. */
 type SampleSize = { height: number | null };

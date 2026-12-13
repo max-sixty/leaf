@@ -116,17 +116,53 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     expect(page.locator("details[open]")).to_have_count(0)
     expect(page.locator("main [hidden]")).to_have_count(0)
 
-    # The depths are one radio group: an arrow from Read chooses the depth beside it.
+    # The depths are one radio group: an arrow from Read chooses the depth beside it,
+    # and keeps the place being read as a press does.
     read = page.get_by_role("radio", name=re.compile(r"^Read \d+ min$"))
     skim = page.get_by_role("radio", name=re.compile(r"^Skim \d+ min$"))
     read.focus()
+    page.locator("#cause-1").evaluate(
+        "p => document.scrollingElement.scrollTop += "
+        "p.getBoundingClientRect().top - innerHeight * 0.25 + 10"
+    )
+    reading = top(page, "#cause-1")
     page.keyboard.press("ArrowLeft")
     expect(skim).to_be_focused()
     expect(skim).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(4 * len(SECTIONS))
+    assert abs(top(page, "#cause-gist") - reading) < 2
     page.keyboard.press("ArrowRight")
     expect(read).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(0)
+
+
+def words(count, word="word"):
+    return " ".join([word] * count)
+
+
+def test_each_depth_s_time_counts_the_words_and_pictures_it_shows(browser, serve):
+    """Each depth's time is its words at 238 a minute and 12 seconds a picture: Skim
+    counts the heading and the gist it keeps, Read the page as written with a closed
+    detail's summary but not its body, and Everything the detail's body too."""
+    picture = '<img alt="The hit rate" width="40" height="30">'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Dial",
+                '<h1>Report</h1><lf-dial id="dial"><section><h2>Cause</h2>'
+                f'<p class="gist">{words(475)}</p><p>{words(714)}</p>'
+                f"<figure>{picture * 3}</figure>"
+                f"<details><summary>Method</summary><p>{words(952)}</p></details>"
+                "</section></lf-dial>",
+            )
+        ),
+    )
+    # Skim: 476 words, 2.0 min. Read: 1,191 words and three pictures, 5.6 min.
+    # Everything: 2,143 words and three pictures, 9.6 min.
+    expect(page.locator("lf-dial .lf-dial-time")).to_have_text(
+        ["2 min", "6 min", "10 min"]
+    )
 
 
 def test_each_gap_keeps_its_fold_after_a_gist_is_closed(browser, serve):

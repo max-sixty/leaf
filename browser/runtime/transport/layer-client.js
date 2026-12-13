@@ -67,6 +67,7 @@ import { Errors,                    } from "./errors.js";
 import { DocumentConfig, runtime,                          } from "../state/context.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { createStateAtom,                } from "../base/state-atom.js";
+import { inSample } from "../base/sample-port.js";
 import { executeHttp } from "./http.js";
 
 
@@ -747,7 +748,7 @@ export class LayerClient extends Context.Service                                
       const sessionActive = createStateAtom(!config.delivery.release, { registry });
 
       const channel =
-        config.delivery.release && !document.documentElement.lfSample
+        config.delivery.release && !inSample
           ? new window.BroadcastChannel(
               `leaf-session:${config.delivery.release}:${config.pageUrl("")}`,
             )

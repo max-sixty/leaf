@@ -510,9 +510,14 @@ summary {
    thread differently in each widget; a card painted in the page's paper on a diff's
    white code; and a frameless band across the host, which no longer read as the margin
    card. */
+/* The row the comment box stands in after an outlet's threads (threads.ts,
+   `ThreadCards`) lays out as what it holds. */
+[data-lf-composer-row] {
+  display: contents;
+}
 [data-lf-thread-surface] > .lf-page-thread,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
-[data-lf-thread-surface] > .lf-fab-bar {
+[data-lf-thread-surface] > [data-lf-composer-row] > .lf-fab-bar {
   max-inline-size: var(--lf-thread-card);
 }
 [data-lf-thread-surface] > .lf-page-thread,
@@ -560,7 +565,10 @@ summary {
 [data-lf-thread-surface] > .lf-page-thread ~ .lf-page-thread,
 [data-lf-thread-surface] > .lf-page-thread ~ .lf-resolved-threads,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread,
-[data-lf-thread-surface] > :is(.lf-page-thread, .lf-resolved-threads) ~ .lf-fab-bar {
+[data-lf-thread-surface]
+  > :is(.lf-page-thread, .lf-resolved-threads)
+  ~ [data-lf-composer-row]
+  > .lf-fab-bar {
   margin-top: var(--lf-sp-2);
 }
 /* Every conversation shares its reading edge, including a floating draft: its words

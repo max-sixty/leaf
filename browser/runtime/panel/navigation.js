@@ -8,7 +8,7 @@ import { GO_TO_OPEN,                            } from "../dom/keyboard/key-read
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { sampleNotice } from "../host/sample-child.js";
+import { sendToHost } from "../base/sample-port.js";
 import { scrollBehavior } from "../dom/motion.js";
 import {
   SCROLL_SLACK,
@@ -478,7 +478,7 @@ function stepAlong(from         , amount        , unit                  ) {
       step.box,
       scrollGoal(step.box) + (unit === "page" ? amount * step.height : amount),
     );
-  else if (step === null) sampleNotice({ type: "step", detail: { amount, unit } });
+  else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
 }
 
 export function createNavigation({

@@ -117,6 +117,16 @@
     "name": "Deploy a walking skeleton"
   },
   {
+    "id": "a tag chip is no part of a heading's name",
+    "markup": "<section id=\"it\"><h2>Before and after <small class=\"lf-tag warn\">new</small></h2><p>Body words.</p></section>",
+    "name": "Before and after"
+  },
+  {
+    "id": "a tag chip is no part of a summary's name",
+    "markup": "<details id=\"it\"><summary><small class=\"lf-tag\">settled</small> Method</summary><p>Steps.</p></details>",
+    "name": "Method"
+  },
+  {
     "id": "a popover is named by its own heading",
     "markup": "<section id=\"it\" popover><h2>Help</h2><p>Body words.</p></section>",
     "name": "Help"

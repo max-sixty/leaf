@@ -20,8 +20,8 @@
      authored or user-facing words with `says`, never raw `textContent`.
    - `wrote` is what the author placed in the version. It excludes generated runtime
      and widget words and is appropriate for version comparison.
-   - `named` is `wrote` less a popover's words: the words that name an element, as a
-     heading names its section.
+   - `named` is `wrote` less a popover's words and a tag chip's (`.lf-tag`): the words
+     that name an element, as a heading names its section.
 
    Both are bounded by the root they are handed. `.lf-ui` says the runtime built a node
    rather than the author, and a reading rooted at the document takes that straight.
@@ -207,6 +207,7 @@ import {
 
 
 } from "./quote-search.js";
+
 
 
 
@@ -516,6 +517,7 @@ const NO_CONTEXT                 = Object.freeze({
   markedGen: false,
   generated: false,
   popover: false,
+  tag: false,
   gen: null,
   host: null,
   block: null,
@@ -538,8 +540,12 @@ const ISLAND = "[data-lf-markdown-words]";
 // list's tab strip is, is its own apparatus, whose declared labels the page says
 // wherever they show.
 const POPOVER = "[popover]";
+// A tag chip (`.lf-tag`), such as "new" beside a heading, labels the element it stands
+// in. The page says its words (`says`), and they are no part of the element's name
+// (`named`).
+const TAG = ".lf-tag";
 const OWN = `[${AUTHORED}]`;
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, OWN].join(", ");
+const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, TAG, OWN].join(", ");
 export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -648,6 +654,7 @@ function enter(
     markedGen,
     generated,
     popover: ctx.popover || (marked && inFrame && !generated && el.matches(POPOVER)),
+    tag: ctx.tag || (marked && inFrame && !generated && el.matches(TAG)),
     gen: explicitGen
       ? el
       : explicitOwn
@@ -708,7 +715,8 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 // Which text each named reading keeps. `says` skips the runtime's own words, whatever
 // is silenced and an authored popover's words (`POPOVER`); `wrote` skips everything an
 // upgrade generated, a declared label included; `named`, the words that name an element,
-// is `wrote` less a popover's, as Python's name text is (passages.py, `_text`).
+// is `wrote` less a popover's and a tag chip's (`TAG`), as Python's name text is
+// (passages.py, `_text`).
 // `unsilenced` skips only the runtime's own words, for the one reader asking whether words
 // the page silences are still on screen (render-checks, `retiredSlots`). Like every
 // reading its chrome is bounded at the root's frame, so chrome above that widget is not
@@ -716,7 +724,7 @@ const segmentIn = (node      , ctx                , breakBefore         )       
 const READINGS = {
   says: (ctx) => !ctx.chrome && !ctx.silenced && !ctx.popover,
   wrote: (ctx) => !ctx.generated,
-  named: (ctx) => !ctx.generated && !ctx.popover,
+  named: (ctx) => !ctx.generated && !ctx.popover && !ctx.tag,
   unsilenced: (ctx) => !ctx.chrome,
 }                                                           ;
 // The `wrote` reading asked of one node: whether it is authored, within the frame `root`
@@ -842,12 +850,16 @@ function walk(
   };
   // A declared tree handed in as the root reads where its host stands, its tree-local
   // facts starting over as they do when the walk crosses into it; the document starts
-  // with nothing over it. A popover counts from below the root, so a heading inside
-  // one is still named by its words (`named`), as Python reads a name's own subtree,
-  // and a gloss's card says its own words (`says`) where a preview of its place reads them.
+  // with nothing over it. A popover or tag chip counts from below the root, as Python
+  // reads a name's own subtree: a heading inside a popover is still named by its words
+  // (`named`), and a gloss's card says its own words (`says`) where a preview of its place
+  // reads them.
   const host = shadowHost(root);
   if (isElement(root))
-    enterElement(root, entered ?? { ...contextAt(root, frame), popover: false });
+    enterElement(
+      root,
+      entered ?? { ...contextAt(root, frame), popover: false, tag: false },
+    );
   else visit(root, host ? crossed(contextAt(host, frame)) : NO_CONTEXT);
 }
 // The step up the tree `walk` comes down, from any node, read or not. A slot is that step
@@ -1355,6 +1367,7 @@ function sourceNamedText(node               , settled             )         {
     if (
       SKIP_NAMED_TAGS.has(child.tag) ||
       Object.hasOwn(child.attrs, "popover") ||
+      (child.attrs.class ?? "").split(/\s+/).includes("lf-tag") ||
       Object.hasOwn(child.attrs, "data-lf-gen") ||
       CHROME_CLASS.test(child.attrs.class ?? "") ||
       activeRetired?.includes(child.tag)
@@ -1393,10 +1406,10 @@ function sourceNamedText(node               , settled             )         {
 }
 
 // The words that name an element: what the author wrote there, less a popover's, such
-// as a gloss's explanation. A widget asks it to name one of its own parts, where `says`
-// would hand back the widget's own declared labels along with the words — a picked
-// row's mark is the page speaking, so it is in the reading a user points at and out of
-// the row's name. They are read through `get`: a Source element's follow the
+// as a gloss's explanation, and a tag chip's. A widget asks it to name one of its own
+// parts, where `says` would hand back the widget's own declared labels along with the
+// words — a picked row's mark is the page speaking, so it is in the reading a user
+// points at and out of the row's name. They are read through `get`: a Source element's follow the
 // settlements, and a drawn element's what `saysWith` follows.
 export const named = (get          , el                      ) => {
   if (!("nodeType" in el)) return sourceNamedText(el, settlementsWith(get));

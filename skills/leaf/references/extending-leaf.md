@@ -160,9 +160,9 @@ and readings: keys Leaf tries in order for a drawn place, `[]` for the widget, o
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
 widget placing its component with `widgetProps` and each declared input's reading. The
 view draws its own `<tag>` with `drawRoot(h, (root) => root…)`, which carries Leaf's
-attributes (the author's, recorded values, readiness stamps); the view adds its
-attributes, class, style, handlers, Mount and children, and the author's inline style
-wins. While the module loads or where it fails Leaf draws `<tag>`, so the element is new
+attributes (the author's, recorded values, `data-lf-rendered` or `data-lf-failed`); the
+view adds its attributes, class, style, handlers, Mount and children, and the author's
+inline style wins. While the module loads or where it fails Leaf draws `<tag>`, so the element is new
 once code arrives or a failure shows. A documented event goes out from `<tag>` through
 the widget's own Command. Scope native
 listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
@@ -375,9 +375,10 @@ close.
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
 - **Box before drawing**: a widget that needs a box before its drawing arrives holds it
-  from its own stylesheet, on screen and only while its module is yet to draw, so the
-  box comes free once it draws or fails and paper lays it out as it stands:
-  `@media screen { html[data-lf-interactive] lf-tag:not([data-lf-rendered], [data-lf-failed], :has(> .lf-error)) { box-sizing: border-box; block-size: …; overflow: clip; } }`.
+  from its own stylesheet, on screen and only on the loading view, which draws `<tag>`
+  inert and busy, so the box comes free once it draws or fails and paper lays it out as
+  it stands:
+  `@media screen { lf-tag[inert][aria-busy] { box-sizing: border-box; block-size: …; overflow: clip; } }`.
 
 ### Reading regions, sticky headers, motion, and notices
 

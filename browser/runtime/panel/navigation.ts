@@ -85,9 +85,7 @@ import {
   type StopMark,
   type WalkPosition,
 } from "../records/walk-position.js";
-import { threadAttention } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
-import { agentAtom } from "../state/semantic-state.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
@@ -120,9 +118,10 @@ const DRAFT_MARK: StopMark = Object.freeze({
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
 // from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
-// comment's draft, else whether the thread waits on the user (`threadAttention`), is
-// settled, or is open with the move the agent's or no one's, as a thread's margin
-// marker is; whether it is news (`isNews`); and whether the agent works on it now.
+// comment's draft, else whether the thread is settled or waits on the user, or is open
+// with the move the agent's or no one's, as a thread's margin marker is, read off the
+// server's attention record (`threadAttention` reads the same record for its words);
+// whether it is news (`isNews`); and whether the agent works on it now.
 function walkStops(): Stops {
   const places = new Map<string, Element | null>();
   const drafts: Stops["drafts"] = new Map();
@@ -141,23 +140,18 @@ function walkStops(): Stops {
     places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key: string) => places.get(key) ?? null;
   const keys = byRenderedOrder([...places.keys()], placeOf);
-  const marks = () => {
-    const agent = readAtom(agentAtom);
-    return keys.map((key): StopMark => {
+  const marks = () =>
+    keys.map((key): StopMark => {
       const thread = drafts.has(key) ? null : threadNamed(key, state);
       if (!thread) return DRAFT_MARK;
-      const attention = threadAttention(thread, agent);
+      const attention = thread.resolved ? null : thread.attention;
+      const yours = attention?.next_actor === "user";
       return {
-        mark: thread.resolved
-          ? "settled"
-          : attention?.turn === "user"
-            ? "user"
-            : "thread",
+        mark: thread.resolved ? "settled" : yours ? "user" : "thread",
         unread: isNews(thread),
-        working: attention?.turn === "agent" && attention.state === "running",
+        working: !yours && attention?.state === "running",
       };
     });
-  };
   return { keys, placeOf, drafts, marks };
 }
 

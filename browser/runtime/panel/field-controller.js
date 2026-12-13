@@ -164,12 +164,17 @@ export function passing(get           = readAtom) {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
 }
 
-const ABSENT                               = Object.freeze({
+// What a field says (field-readings.js, `readField`), with the walk's pips the page's
+// field draws before it (`fieldReading`).
+
+
+const ABSENT               = Object.freeze({
   says: "absent",
   words: [],
   lead: [],
   end: "",
   offers: false,
+  pips: null,
 });
 
 // What the focused field says: the word it says at rest, as every comment box does
@@ -179,15 +184,6 @@ const ABSENT                               = Object.freeze({
 // goes with the caret.
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
-
-// The walk's pips, which lead the panel's fields, the page's and an open thread's, for
-// as long as a walk whose stops have marks stands (records/walk-position.js,
-// `walkStops`), before whatever the field says, so they keep their place at the field's
-// start while the user steps and while a notice or selected words pass.
-const fieldPips = (get          ) => {
-  const { walk } = get(statusContextAtom);
-  return walk && walkStops(walk);
-};
 
 const leadNodes                                                         = (
   h,
@@ -481,21 +477,25 @@ export function createFieldController({
     input                ,
     drawn                     = null,
     get           = readAtom,
-  ) {
+  )               {
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    // On the page's field a walk with pips keeps its position for as long as it stands,
-    // past its step's moment (`fieldPips`).
+    // The walk's pips lead the page's field for as long as a walk whose stops have marks
+    // stands (records/walk-position.js, `walkStops`), before whatever the field says, so
+    // they keep their place at the field's start while the user steps and while a notice
+    // or selected words pass; the walk's position stands with them, past its step's
+    // moment. An open thread's field draws them in its lead (`turnLead`).
     const { walk } = get(statusContextAtom);
-    const lasting = page && walk?.marks ? walkWords(walk, STANDING) : null;
+    const pips = page && walk ? walkStops(walk) : null;
+    const lasting = walk && pips ? walkWords(walk, STANDING) : null;
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
-    return readField({
+    const reading = readField({
       thread: !page,
       keys: advertisesKeys(get),
       writing: writesInWith(get, input),
@@ -520,11 +520,12 @@ export function createFieldController({
       pagePress: () => (pageOffer ? pressReading(pageOffer) : null),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
+    return { ...reading, pips };
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
   // (annotations/composing/input.js, `hintLead`): a walk's pips where it has them
-  // (`fieldPips`), the thread's word, as Threads says it, then the walk's position. The
+  // (`fieldReading`), the thread's word, as Threads says it, then the walk's position. The
   // thread walk standing on this thread says only its
   // place, "11 of 11", since the view names the thread; any other walk says what the
   // screen lacks with no words standing before it (records/walk-position.js,
@@ -621,12 +622,12 @@ export function createFieldController({
     input                ,
     drawn                     = null,
   )              {
-    const { says, words, lead } = fieldReading(key, input, drawn);
+    const { says, words, lead, pips } = fieldReading(key, input, drawn);
     if (!wordsText(words)) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
     return hint(standingNodes, {
-      pips: key ? null : fieldPips(readAtom),
+      pips,
       standing: leadParts,
       rest: parts.slice(leadParts.length),
     });

@@ -65,14 +65,20 @@
    a carrier, or another mark on it carries it: a comment's mark
    (`[data-lf-projected-mark]`, annotations/visual-mark-paint.js), or the location ring round the decision
    the user stands in (`[data-lf-projected-location]`, readings/target-paint.js). Each stands where the
-   box says, as this band does. Controls and reading destinations follow browser focus
-   visibility. Current location remains separate, so pointer focus can reveal controls
-   without drawing a ring.
+   box says, as this band does. Controls and reading destinations follow the browser's
+   `:focus-visible`, so pointer focus can reveal controls without drawing a ring, and a
+   shadow host, which holds focus only for a control inside it, gets no band. Leaf's
+   text field (`leaf-text`) rings from its own `:focus`, as a field shows its focus
+   however the user arrived, since its host never matches `:focus-visible`. The page
+   itself, `body`, holding focus is the user standing nowhere, and wears none.
    A box that says nothing stands its band at a control's gap. At no weight, so a
-   carrier's band wins. Retargeting shadow hosts and a label press's intermediate nodes
-   get no band. */
+   carrier's band wins. */
 :where(
-  [data-lf-focus-visible]:not([data-lf-projected-mark], [data-lf-projected-location])
+  :is(:focus-visible, leaf-text:focus):not(
+    body,
+    [data-lf-projected-mark],
+    [data-lf-projected-location]
+  )
 ) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-ring-at, var(--lf-focus-ring-gap));
@@ -175,16 +181,14 @@
   --lf-band-w: 1px;
 }
 /* Any other mark on the box keeps the user's ink (`--lf-ok`) over those two: the
-   aim, a comment's mark, the proxy or location ring, or the focus ring the box wears,
-   its own or a control's in it. */
+   aim, a comment's mark, the proxy or location ring, or the box's own focus ring. */
 :where(
   [data-lf-traced]:is(
     [data-lf-aimed],
     [data-lf-proxied],
     [data-lf-projected-location],
     [data-lf-mark]:not([data-lf-mark="action"]),
-    [data-lf-focus-visible],
-    [data-lf-control-focus-visible]
+    :focus-visible
   )
 ),
 :where(
@@ -193,8 +197,7 @@
     [data-lf-proxied],
     [data-lf-projected-location],
     [data-lf-mark]:not([data-lf-mark="action"]),
-    [data-lf-focus-visible],
-    [data-lf-control-focus-visible]
+    :focus-visible
   )
 ) {
   --lf-band-ink: var(--lf-ok);
@@ -228,8 +231,7 @@
       [data-lf-projected-location],
       [data-lf-proxied],
       [data-lf-mark~="focus"],
-      [data-lf-focus-visible],
-      [data-lf-control-focus-visible]
+      :focus-visible
     )
 ) {
   --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
@@ -241,8 +243,7 @@
    bottom runs, leaving 8px at each end. The clip cuts only the band the mark takes, so
    outside the box it cuts nothing but what overflows into the band, and inside it, as
    round a row, it shows what stands behind the box's own edge there. A focused or
-   arrived-at box draws its ring whole, as does a box wearing the ring for a control in
-   it (`--lf-wears-ring`, base.css), such as a choice whose radio holds focus. While
+   arrived-at box draws its ring whole. While
    the brackets show, the box is a stacking
    context, so a descendant it lifts stacks inside it, and what overflows into the
    band's cut neither paints nor takes a press. A box that clips itself keeps its own
@@ -252,8 +253,7 @@
     [data-lf-projected-location],
     [data-lf-proxied],
     [data-lf-mark~="focus"],
-    [data-lf-focus-visible],
-    [data-lf-control-focus-visible]
+    :focus-visible
   )
 ),
 :where(
@@ -261,8 +261,7 @@
     [data-lf-projected-location],
     [data-lf-proxied],
     [data-lf-mark~="focus"],
-    [data-lf-focus-visible],
-    [data-lf-control-focus-visible]
+    :focus-visible
   )
 ),
 :where(
@@ -270,8 +269,7 @@
     [data-lf-projected-location],
     [data-lf-proxied],
     [data-lf-mark~="focus"],
-    [data-lf-focus-visible],
-    [data-lf-control-focus-visible]
+    :focus-visible
   )
 ) {
   /* The band's start and end, past any reach over a list marker. The clip's last two
@@ -409,14 +407,8 @@
    pane stands flush with it, the top of its ring cut off under the pane's header rule.
    On every side, since the ring is: a link Tab brings in from a wide table's end would
    stand flush with it too.
-   `:focus` makes that room available to the landing before the focus mark paints
-   after the script. At no weight, like the ring. A vendor control holds focus on a node
-   in its own tree, which those selectors don't reach, so the mark's part (dom/focus-paint.js,
-   `markFocus`) brings it there, at a pseudo-element's weight; without it a diff's file
-   filter could stand past its pane's foot, and a code block's Copy past its top. */
-:where(:focus),
-:where([data-lf-focus]),
-::part(lf-focus) {
+   At no weight, like the ring. */
+:where(:focus) {
   scroll-margin: var(--lf-focus-ring-landing);
 }
 /* A control in a stuck sticky header stands where the header sticks, which its
@@ -433,9 +425,7 @@
    counts as shown; anywhere else the margin keeps the focus ring's landing room. A page tab
    strip, which the band covers whole, comes out negative by its height, so its names
    count as shown too. */
-:where(:focus),
-:where([data-lf-focus]),
-::part(lf-focus) {
+:where(:focus) {
   scroll-margin-top: calc(
     var(--lf-top) - var(--lf-top-covered, var(--lf-top)) +
       var(

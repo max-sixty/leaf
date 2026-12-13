@@ -2,7 +2,7 @@
  * beside the subject keeps clear of: a thread's card and the comment box.
  *
  * The marks are the subject's own (dom/geometry.js, `markedBox`), any delegated focus
- * ring it names in `--lf-focus-box` (dom/focus-paint.js, `focusBox`) on edges the
+ * ring it names in `--lf-focus-box` (dom/focus-box.js, `focusBox`) on edges the
  * surface reaches (`gap` plus any per-axis `span`), and those of each box round it that
  * Leaf marks, one a comment or the aim can name (anchor-resolution.js, `isAddressable`),
  * whose edge on a side stands within the surface's gap past the room so far. So a card
@@ -21,7 +21,7 @@
  * The design label is no such surface: it names the aim's ring and stands on it
  * (target-paint.js, `labelAim`). */
 
-import { focusBox } from "../dom/focus-paint.js";
+import { focusBox } from "../dom/focus-box.js";
 import { markedBox } from "../dom/geometry.js";
 import { closestAcross, renderedParent } from "../lib/shadow-tree.js";
 import { isAddressable } from "./anchor-resolution.js";

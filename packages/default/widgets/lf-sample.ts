@@ -48,6 +48,7 @@ import {
   focusDestination,
   growthIsSeen,
   mountSampleEffect,
+  onCurrentLocation,
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -109,6 +110,8 @@ const Message = UiSchema.TaggedEnum({
   FailedLoad: { failure: Schema.String },
   DepartedDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
+  ChangedHolder: { holds: Schema.Boolean, keyed: Schema.Boolean },
+  InputInFrame: { keyed: Schema.Boolean },
   ClickedReset: {},
   ClickedFullView: {},
   CancelledView: {},
@@ -214,6 +217,18 @@ const LivePage = Mount.makeStream(
           () => send(Message.ReturnedFromFrame()),
           { signal },
         );
+        // Whether the user is on the frame, so their keys go to the sample's page, and
+        // whether a key put them there or is their latest input in it, so the frame
+        // rings as a control the keyboard reached does. A frame matches no focus
+        // pseudo-class on its host once its own document holds focus, so the sample
+        // reads where the user is (dom/focus.js), which a press inside the frame moves
+        // too (`inputInFrame`), and the inputs its page reports.
+        const stopHolding = onCurrentLocation((node, cause) =>
+          send(
+            Message.ChangedHolder({ holds: node === frame, keyed: cause !== "press" }),
+          ),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(stopHolding));
         const emit = (name: string, detail: object) =>
           host.dispatchEvent(
             new CustomEvent(name, { bubbles: true, composed: true, detail }),
@@ -319,6 +334,10 @@ const LivePage = Mount.makeStream(
           child.on("current-location", ({ focused }) =>
             send(Message.ChangedCurrentLocation({ focused })),
           ),
+          child.on("input", ({ type }) => {
+            if (type === "keydown" || type === "pointerdown" || type === "touchstart")
+              send(Message.InputInFrame({ keyed: type === "keydown" }));
+          }),
         ])
           yield* Effect.addFinalizer(() => Effect.sync(stop));
         follow();
@@ -377,6 +396,8 @@ export const SampleComponent = Html.component({
     failure: Schema.NullOr(Schema.String),
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
+    holdsKeys: Schema.Boolean,
+    keyed: Schema.Boolean,
     frame: Schema.Number,
     commandTarget: Schema.NullOr(Schema.String),
     hasCommandTarget: Schema.Boolean,
@@ -396,6 +417,8 @@ export const SampleComponent = Html.component({
     failure: null,
     expanded: false,
     focusedContent: false,
+    holdsKeys: false,
+    keyed: false,
     frame: 0,
     commandTarget: null,
     hasCommandTarget: false,
@@ -409,6 +432,8 @@ export const SampleComponent = Html.component({
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
+    ChangedHolder: ($, { holds, keyed }) => $.evolve({ holdsKeys: holds, keyed }),
+    InputInFrame: ($, { keyed }) => $.evolve({ keyed }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"
         ? $
@@ -445,6 +470,8 @@ export const SampleComponent = Html.component({
       loadState,
       failure,
       expanded,
+      holdsKeys,
+      keyed,
       frame,
       commandTarget,
       hasCommandTarget,
@@ -510,22 +537,26 @@ export const SampleComponent = Html.component({
                   ),
               ),
             ),
-            h.div.class("lf-sample-exhibit").children(
-              h.iframe
-                .key(`${template}:${frame}:${markup ?? ""}`)
-                .class("lf-sample-frame")
-                .attr("title", label)
-                .onMount(
-                  LivePage({
-                    template,
-                    asWindow: asWindow || expanded,
-                    threadTarget: effectiveTarget,
-                    threadTargetSeq,
-                    appearance: h.reads.sampleHost?.appearance,
-                    restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
-                  }),
-                ),
-            ),
+            h.div
+              .class("lf-sample-exhibit")
+              .attr("data-lf-holds-keys", holdsKeys ? "" : undefined)
+              .children(
+                h.iframe
+                  .key(`${template}:${frame}:${markup ?? ""}`)
+                  .class("lf-sample-frame")
+                  .attr("data-lf-keyed", holdsKeys && keyed ? "" : undefined)
+                  .attr("title", label)
+                  .onMount(
+                    LivePage({
+                      template,
+                      asWindow: asWindow || expanded,
+                      threadTarget: effectiveTarget,
+                      threadTargetSeq,
+                      appearance: h.reads.sampleHost?.appearance,
+                      restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
+                    }),
+                  ),
+              ),
           ),
         templateNode ? drawSource(h, templateNode) : null,
       );

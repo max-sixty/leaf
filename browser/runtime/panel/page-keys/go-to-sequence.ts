@@ -130,7 +130,7 @@ import { actionName } from "../../lib/icon-paths.js";
 import { layoutPx } from "../../lib/keeps.js";
 import { generatedOver, inChrome } from "../../base/ui-marks.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
-import { focusBox } from "../../dom/focus-paint.js";
+import { focusBox } from "../../dom/focus-box.js";
 import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { letGo } from "../../dom/focus-layers.js";

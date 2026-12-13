@@ -127,7 +127,7 @@ lf-draft > pre {
   max-height: none;
   overflow: hidden;
 }
-.lf-draft-edit.lf-ui[data-lf-focus-visible] {
+.lf-draft-edit.lf-ui:focus {
   outline: none;
   box-shadow: none;
 }
@@ -168,9 +168,8 @@ lf-draft > pre {
   lf-draft .lf-draft-edit {
     --lf-focus-box: lf-draft;
   }
-  lf-draft[data-lf-control-focus-visible] {
+  lf-draft:has(.lf-draft-edit:focus) {
     outline: var(--lf-focus-ring);
-    --lf-wears-ring: 1;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;
@@ -233,10 +232,10 @@ lf-draft > pre {
     font: var(--lf-font-ui);
     white-space: nowrap;
   }
-  lf-draft:is(:hover, [data-lf-focus-within], [required], :has(.lf-draft-edit))
+  lf-draft:is(:hover, :focus-within, [required], :has(.lf-draft-edit))
     .lf-draft-tools:not([data-lf-typing]),
   .lf-draft-tools[data-lf-pointed],
-  .lf-draft-tools[data-lf-focus-within],
+  .lf-draft-tools:focus-within,
   .lf-draft-tools:has(> .lf-draft-status:not([hidden])) {
     opacity: 1;
   }

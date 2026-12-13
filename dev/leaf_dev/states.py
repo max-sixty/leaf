@@ -1827,9 +1827,7 @@ def option_row_by_keyboard(page: Page) -> None:
     option_references(page)
     keyboard_modality(page)
     page.locator("#off-workaround-revise .lf-pick").focus()
-    expect(page.locator("#off-workaround-revise")).to_have_attribute(
-        "data-lf-control-focus-visible", ""
-    )
+    expect(page.locator("#off-workaround-revise")).to_have_css("outline-style", "solid")
 
 
 def settled_option_row_by_keyboard(page: Page) -> None:
@@ -2537,7 +2535,9 @@ def composer_send_focused(page: Page) -> None:
     keyboard_modality(page)
     send = page.locator(".lf-composer .lf-compose-submit")
     send.evaluate("node => node.focus({focusVisible: true})")
-    expect(send).to_have_attribute("data-lf-focus-visible", re.compile(".*"))
+    expect(page.locator(".lf-composer .lf-compose-submit:focus-visible")).to_have_count(
+        1
+    )
 
 
 def composer_long(page: Page) -> None:
@@ -3143,9 +3143,9 @@ def diff_line_thread_walked(page: Page) -> None:
     thread = page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it")
     for _ in range(3):
         page.keyboard.press("t")
-        if thread.evaluate("t => t.hasAttribute('data-lf-focus-visible')"):
+        if thread.evaluate("t => t.matches(':focus-visible')"):
             break
-    expect(thread).to_have_attribute("data-lf-focus-visible", "")
+    expect(page.locator("#dfg-lines .lf-page-thread:focus-visible")).to_have_count(1)
     settle(page)
 
 

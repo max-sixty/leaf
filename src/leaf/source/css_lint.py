@@ -45,7 +45,7 @@ _HOVER_PAINT_RE = re.compile(
 _SHADOW_PSEUDO_RE = re.compile(
     r"::(?:details-content|placeholder|file-selector-button)\b"
 )
-_READS_FOCUS_RE = re.compile(r"data-lf-[\w-]*focus|:focus")
+_READS_FOCUS_RE = re.compile(r":focus")
 _FROM_END_PSEUDO_RE = re.compile(
     r":(?:nth-last-child|nth-last-of-type)\(|:last-of-type\b"
 )
@@ -393,6 +393,17 @@ def _has_on_root(selector: str) -> bool:
                 if any(_has_on_root(each) for each in _split_top(inner, ",")):
                     return True
     return False
+
+
+def _has_reads_focus_before_subject(selector: str) -> bool:
+    """Whether a `:has()` that reads focus stands in a compound before the rule's
+    subject, as `.a:has(:focus-visible) .b` does, rather than in the subject's own."""
+    compounds = _split_top(selector, " >+~")
+    return any(
+        _READS_FOCUS_RE.search(arg)
+        for compound in compounds[:-1]
+        for arg in _has_arguments(compound)
+    )
 
 
 def _has_unguarded_child_has(selector: str) -> bool:
@@ -823,7 +834,7 @@ def lint_css(
                     add("css-highlight-keyed", line, selector=sel)
 
         # --- css-focus-ancestor-type ---
-        # Reading a focus state or focus mark in an ancestor compound before a type-only
+        # Reading a focus state in an ancestor compound before a type-only
         # subject (`td`, `a`, `small`, `*`) makes Chromium restyle every matching element
         # under the changed ancestor whenever focus moves. Key the subject by class, id,
         # attribute, or custom tag instead.
@@ -843,25 +854,37 @@ def lint_css(
                     add("css-from-end-position", line, selector=sel)
 
         # --- css-no-has-focus ---
-        # No `:has()` reads where focus is, by `:focus`, `:focus-visible` or a mark
-        # `browser/runtime/dom/focus-paint.js` writes. In Chromium, a `:has()` reading
-        # focus makes each focus move restyle what lies under every element whose `:has()`
-        # the move might change, and the whole page wherever any rule, an author's
-        # included, puts a `:has()` before a subject naming no element
-        # (`css-has-typed-subject`).
+        # A `:has()` reads where focus is, by `:focus`, `:focus-visible` or
+        # `:focus-within`, only in the rule's subject compound, with nothing after it, as
+        # a ring frame reads its scroller's keyboard focus with
+        # `.frame:has(> .body:focus-visible)::after`. A focus move restyles what lies
+        # under each element whose `:has()` it may change. In the subject's own
+        # compound that element is the subject, which the rule styles alone, so the
+        # move restyles the subject and its pseudo-elements, as an attribute written on
+        # the subject would. On 13 Dec 2026, in Chromium, a Tab into or out of a framed
+        # scroller restyled 4 and 3 elements with a child or a descendant argument, as
+        # with a mark the runtime wrote, on a page of one frame over 3,000 rows and on
+        # one of 200 frames of 20 focusable rows each, a move between rows the argument
+        # doesn't name restyling nothing more; Firefox exposes no such count. The one
+        # cost this doesn't see is a property the rule sets that inherits, such as
+        # `--lf-msg-offered`, which restyles everything under the subject when the match
+        # flips, as a mark would.
         #
-        # A rule for focus anywhere in a box reads the box's `data-lf-focus-within` or
-        # `data-lf-focus-visible-within` in the box's own compound. A rule for one
-        # control's focus reads the box that control names with `--lf-focus-box`
-        # (`browser/base.css`), which `focus-paint.js` marks `data-lf-control-focus` and
-        # `data-lf-control-focus-visible`.
+        # Before the subject, as `.a:has(:focus-visible) .b`, a `:has()` reading focus
+        # makes each focus move restyle what lies under `.a`, and the whole page
+        # wherever any rule, an author's included, puts a `:has()` before a subject
+        # naming no element (`css-has-typed-subject`); and so does one in an `@scope`
+        # start. Both stay refused.
         #
-        # Reading such a mark in a compound before the subject has a cost of its own,
+        # A rule for focus anywhere in a box reads `:focus-within` in the box's own
+        # compound.
+        #
+        # Reading focus in a compound before the subject has a cost of its own,
         # which no rule here checks. Chromium answers a change to a state that a compound
         # before the subject reads by restyling every element under the changed one that
-        # the subject could match, whether or not the rule matches there. Focus marks
-        # every ancestor of the focused element, `main` included, and Go-to marks `body`,
-        # so a subject naming only a type, as `td` or `a` does, restyles every cell or
+        # the subject could match, whether or not the rule matches there.
+        # `:focus-within` matches every ancestor of the focused element, `main` and
+        # `body` included, so a subject naming only a type, as `td` or `a` does, restyles every cell or
         # link on the page as focus enters `main`. What the box holds names a class only
         # it carries (`packages/default/styles/toc.css`, the map's words), or asks the
         # box for a property the box sets by a style query on a container the box names
@@ -873,7 +896,7 @@ def lint_css(
         # and its readers.
         if want("css-no-has-focus"):
             for sel in selectors:
-                if any(_READS_FOCUS_RE.search(arg) for arg in _has_arguments(sel)):
+                if _has_reads_focus_before_subject(sel):
                     add("css-no-has-focus", line, selector=sel)
 
         # --- css-has-sibling-subject ---
@@ -1006,8 +1029,8 @@ def lint_css(
         # A tint, wash or ink that a rule draws under `:hover` stands under
         # `@media (hover: hover)`: a finger leaves the control it tapped matching `:hover`
         # until its next tap elsewhere, so an unguarded tint stays on the tapped control
-        # and reads as a state. A rule that pairs `:hover` with another state, such as a
-        # focus mark, splits its hover half out. A reveal (opacity, pointer events), a
+        # and reads as a state. A rule that pairs `:hover` with another state, such as
+        # `:focus-visible`, splits its hover half out. A reveal (opacity, pointer events), a
         # raise (z-index) and a rule that takes a paint away (`none`, `transparent`) are
         # no tint, since a tap that leaves them standing shows nothing false.
         #

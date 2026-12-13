@@ -53,7 +53,7 @@
         letter-spacing: 0.035em;
         text-transform: uppercase;
       }
-      .package-card:is(:hover, [data-lf-focus]) {
+      .package-card:is(:hover, :focus) {
         border-color: var(--lf-accent);
       }
       @media (width <= 40rem) {
@@ -213,10 +213,10 @@
         margin-left: 2px;
         transition: transform 160ms ease;
       }
-      .developer-gallery-link:is(:hover, [data-lf-focus]) .developer-gallery-open span {
+      .developer-gallery-link:is(:hover, :focus) .developer-gallery-open span {
         transform: translate(2px, -2px);
       }
-      .developer-gallery-link[data-lf-focus-visible] {
+      .developer-gallery-link:focus-visible {
         outline: var(--lf-focus-ring);
         outline-offset: var(--lf-focus-ring-gap);
       }
@@ -232,7 +232,7 @@
       .reference-index a {
         text-decoration: none;
       }
-      .reference-index a:is(:hover, [data-lf-focus]) {
+      .reference-index a:is(:hover, :focus) {
         text-decoration: underline;
       }
       .reference-index code {

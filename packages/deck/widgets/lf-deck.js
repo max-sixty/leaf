@@ -756,7 +756,6 @@ const WatchDeck = Mount.makeStream(
         const { host } = deckOf(status);
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
         const views = viewsOf(host);
-        const focus = yield* Queue.sliding         (1);
         send(Msg.MeasuredDirection({ rtl: host.matches(":dir(rtl)") }));
         yield* Stream.runForEach(views.reveals, (target) =>
           Effect.sync(() => {
@@ -769,12 +768,6 @@ const WatchDeck = Mount.makeStream(
             const controller = new AbortController();
             const { signal } = controller;
             if (exhibit) return controller;
-            const focusMarked = () =>
-              Queue.offerUnsafe(focus, host.hasAttribute("data-lf-focus-within"));
-            const focusMarks = new MutationObserver(focusMarked);
-            focusMarks.observe(host, { attributeFilter: ["data-lf-focus-within"] });
-            signal.addEventListener("abort", () => focusMarks.disconnect());
-            focusMarked();
             let width                    ;
             const sizes = sizeObserver(([entry]) => {
               const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -837,29 +830,17 @@ const WatchDeck = Mount.makeStream(
           }),
           (controller) => Effect.sync(() => controller.abort()),
         );
-        yield* Stream.fromQueue(focus).pipe(
-          Stream.changes,
-          Stream.switchMap((within) =>
-            within
-              ? Stream.callback       (() =>
-                  Effect.acquireRelease(
-                    Effect.sync(() =>
-                      onUserInput((event) => {
-                        if (
-                          event.type === "keydown" &&
-                          event.composedPath().includes(host)
-                        )
-                          send(Msg.Aimed());
-                      }),
-                    ),
-                    (stop) => Effect.sync(stop),
-                  ),
-                )
-              : Stream.empty,
-          ),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
+        // A key the user presses while on the deck, which goes down through its host.
+        if (!exhibit)
+          yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              onUserInput((event) => {
+                if (event.type === "keydown" && event.composedPath().includes(host))
+                  send(Msg.Aimed());
+              }),
+            ),
+            (stop) => Effect.sync(stop),
+          );
         let intent                                                 ;
         yield* changes.pipe(
           Stream.zipWithPrevious,

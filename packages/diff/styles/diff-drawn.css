@@ -139,23 +139,20 @@
   /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
      where a resting pointer reads it in the row's title (lf-diff.js, `pathSizes`). The
      row stands taller only while it holds the keyboard. */
-  :scope[data-lf-rendered]
-    :where(.lf-diff-file)
-    > details
-    > summary[data-lf-focus-visible] {
+  :scope[data-lf-rendered] :where(.lf-diff-file) > details > summary:focus-visible {
     block-size: auto;
     min-block-size: var(--lf-diff-head-h);
     white-space: normal;
   }
-  .lf-diff-head[data-lf-focus-visible] > .lf-diff-path {
+  .lf-diff-head:focus-visible > .lf-diff-path {
     display: block;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .lf-diff-head[data-lf-focus-visible] .lf-diff-dir[data-lf-folder-hidden] {
+  .lf-diff-head:focus-visible .lf-diff-dir[data-lf-folder-hidden] {
     opacity: 1;
   }
-  .lf-diff-head[data-lf-focus-visible] .lf-diff-break {
+  .lf-diff-head:focus-visible .lf-diff-break {
     display: inline;
   }
   /* The row leaves the bar of presses its column, the bar's width and 14px between it
@@ -281,7 +278,7 @@
     --lf-icon-action-face: calc(var(--lf-line) - 2px - 2 * var(--lf-clear));
     margin-inline-end: -3px;
   }
-  .lf-diff-fold-all[data-lf-focus-visible] {
+  .lf-diff-fold-all:focus-visible {
     outline: none;
   }
   .lf-diff-fold-all[inert] {

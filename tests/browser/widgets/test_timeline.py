@@ -166,7 +166,7 @@ def test_timeline_steps_by_every_route_and_keeps_the_step(browser, serve):
     expect(position).to_have_text("Step 5 of 6 · 4.2 s")
     timeline_view = page.locator("#race .lf-timeline-view")
     expect(timeline_view).to_be_focused()
-    expect(timeline_view).not_to_have_attribute("data-lf-focus-visible", "")
+    assert not timeline_view.evaluate("node => node.matches(':focus-visible')")
     page.keyboard.press("ArrowRight")
     expect(position).to_have_text("Step 6 of 6 · 5.2 s")
     page.keyboard.press("ArrowLeft")

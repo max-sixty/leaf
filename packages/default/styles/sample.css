@@ -211,18 +211,20 @@ lf-sample:has(
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
  * one, and its gutter takes the focus ring's colour to say so, whether a press or a Tab
- * put them there. The frame wears the ring itself only where a ring belongs, after a
- * Tab: a press rings no control, and a ring round the frame would ring the whole
- * sample. A sandboxed frame matches neither :focus nor :focus-visible on its host, so
- * both read the runtime's marks (dom/focus.js, `inputInFrame`). */
-.lf-sample-exhibit > .lf-sample-frame {
-  --lf-focus-box: .lf-sample-exhibit;
+ * put them there (`data-lf-holds-keys`, lf-sample.js). The frame wears the ring itself
+ * only where a ring belongs, while the keyboard is the user's latest input there
+ * (`data-lf-keyed`): a press rings no control, and a ring round the frame would ring
+ * the whole sample. A sandboxed frame matches neither `:focus` nor `:focus-visible` on
+ * its host, so the sample draws both from its reading of where the user is. */
+.lf-sample-frame[data-lf-keyed] {
+  outline: var(--lf-focus-ring);
+  outline-offset: var(--lf-ring-at, var(--lf-focus-ring-gap));
 }
-.lf-sample-exhibit[data-lf-control-focus] {
+.lf-sample-exhibit[data-lf-holds-keys] {
   border-left-color: var(--lf-ok);
 }
 @media (forced-colors: active) {
-  .lf-sample-exhibit[data-lf-control-focus] {
+  .lf-sample-exhibit[data-lf-holds-keys] {
     border-left-color: Highlight;
   }
 }

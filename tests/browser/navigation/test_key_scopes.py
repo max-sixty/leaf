@@ -2355,8 +2355,8 @@ def test_a_label_press_keeps_the_controls_current_keyboard_location(browser, ser
       return {focused: document.activeElement === control, events};
     }""")
     assert moved == {"focused": True, "events": []}
-    expect(page.locator("#after-frame[data-lf-focus-within]")).to_have_count(0)
-    expect(page.locator("#first-frame[data-lf-focus-within]")).to_have_count(1)
+    expect(page.locator("#after-frame:focus-within")).to_have_count(0)
+    expect(page.locator("#first-frame:focus-within")).to_have_count(1)
     expect(control).to_be_focused()
 
 

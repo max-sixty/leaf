@@ -168,24 +168,14 @@
   inherits: false;
   initial-value: 0;
 }
-/* A box that wears the focus ring for a control inside it, as its face, says so in the
- * rule that rings it: a playground's choice rings its radio and words together, a
- * joined option group's row rings its pick. A landing then shows that box with the
- * control's ring room (dom/focus-paint.js, `ringBox`): measuring the radio left the face's ring
- * cut at its pane's foot. It does not inherit, so the control inside answers for
- * itself. */
-@property --lf-wears-ring {
-  syntax: "<integer>";
-  inherits: false;
-  initial-value: 0;
-}
-/* A control whose focus a box around it shows, as a choice rings its radio, names that
- * box with a selector, and dom/focus-paint.js marks the nearest box around it that matches:
- * `data-lf-control-focus` while the control holds focus, and
- * `data-lf-control-focus-visible` while that focus is visible. The box's rules read
- * those marks rather than asking with `:has()` where focus is, which made every focus
- * move restyle the page in Chromium (`css-no-has-focus`). It does not
- * inherit, so only the control that names a box has one. */
+/* The face a control is shown by, where that is a box around it, as a choice's radio
+ * and words are one face: the control names the box with a selector. Its focus ring
+ * stands on that box, drawn by the control's own pseudo-element positioned over it
+ * while the control shows focus, since no rule may ask with `:has()` where focus is,
+ * which made every focus move restyle the page in Chromium (`css-no-has-focus`). The
+ * name says nothing to the browser: geometry reads it (dom/focus-box.js), so pins keep
+ * off the whole face and a landing shows the whole ring, and nothing marks focus. It
+ * does not inherit, so only the control that names a box has one. */
 @property --lf-focus-box {
   syntax: "*";
   inherits: false;

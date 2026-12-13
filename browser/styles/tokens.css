@@ -619,7 +619,7 @@
      its stroke, and the box it stands round sets where the band stands.
 
      What it says:
-     - The focus ring, whole: what takes the next key or press (`data-lf-focus-visible`).
+     - The focus ring, whole: what takes the next key or press (`:focus-visible`).
        A text field wears it only while the caret is in its words (response.css).
      - The location ring, whole: the decision the user stands in (`[data-lf-obligation]`)
        (readings/target-paint.js, `paintLocation`), and the decision's focus ring too. It stands

@@ -343,13 +343,12 @@
   --lf-focus-box: label;
 }
 
-:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"])[data-lf-focus-visible]) {
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) :where(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: none;
 }
 
-:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))[data-lf-control-focus-visible]) {
+:where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:where([type="checkbox"], [type="radio"]):focus-visible)) {
   outline: var(--lf-focus-ring);
-  --lf-wears-ring: 1;
 }
 
 /* Region "Face: Toggle" */
@@ -378,7 +377,7 @@
   width: auto;
 }
 
-:where(:where(select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"])):not([data-lf-offer], .lf-chrome *)[data-lf-focus-visible]) {
+:where(select:not([data-lf-offer], .lf-chrome *):focus-visible), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *):focus-visible) {
   border-color: #0000;
 }
 
@@ -689,7 +688,7 @@ table:has(th[scope="row"]:first-child):has(> * > tr > th[scope="row"]:first-chil
   &[data-lf-scroll-direction="rtl"] {
     --lf-names-clear-to: left;
   }
-  &[data-lf-focus-within] {
+  &:focus-within {
     --lf-names-focus: 1;
   }
   /* Pin the row-name column above positioned scrolling cells inside the table's own

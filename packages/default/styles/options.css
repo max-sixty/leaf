@@ -386,7 +386,7 @@ lf-option > [part~="press"]:hover {
     :scope:not(:where([data-lf-exhibit]) *) {
       :is(&, & :where([data-lf-authored]))
         > lf-option:not([selected])
-        [part~="mark"][data-lf-focus]::before {
+        [part~="mark"]:focus::before {
         border-color: var(--lf-ink-2);
       }
     }
@@ -437,7 +437,7 @@ lf-option[selected] > [part~="mark"]::before {
     font-weight: 600;
   }
 }
-lf-option > [part~="mark"][data-lf-focus-visible] {
+lf-option > [part~="mark"]:focus-visible {
   border-radius: var(--lf-r-s);
 }
 /* Done completes a multiple-choice obligation; pressed, it wears the commit's settled
@@ -549,7 +549,7 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
        * the tokens change when the palette flips and every cell would animate between
        * them. */
       :is(&, & :where([data-lf-authored]))
-        > lf-option:not([selected])[data-lf-control-focus] {
+        > lf-option:not([selected]):has(> .lf-pick[role="checkbox"]:focus) {
         --lf-ground: color-mix(in srgb, var(--lf-fill) 92%, var(--lf-ink));
       }
       @media (hover: hover) {
@@ -558,20 +558,22 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
         }
       }
       /* A pick keeps its wash and check. When the keyboard moves through
-       * the group, the ring belongs only to what takes the next key. */
+       * the group, the ring belongs only to what takes the next key, so the group
+       * takes its picks' edge away while it holds the keyboard's cue, its "Another
+       * option" field's caret included. */
+      & {
+        --lf-option-pick-edge: 1.5px;
+      }
+      &:where(lf-options):has(:focus-visible, leaf-text:focus) {
+        --lf-option-pick-edge: 0px;
+      }
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
         --lf-fill: var(--lf-ok-wash);
-      }
-      &:not([data-lf-focus-visible-within]) {
-        :is(&, & :where([data-lf-authored])) > lf-option[selected] {
-          box-shadow: inset 0 0 0 1.5px var(--lf-ok);
-        }
+        box-shadow: inset 0 0 0 var(--lf-option-pick-edge) var(--lf-ok);
       }
       /* The control owns focus at row scale: the mark's ring stays off and the row
        * draws an inset ring (below). */
-      :is(&, & :where([data-lf-authored]))
-        > lf-option
-        [part~="mark"][data-lf-focus-visible] {
+      :is(&, & :where([data-lf-authored])) > lf-option [part~="mark"]:focus-visible {
         outline: none;
       }
     }
@@ -612,9 +614,8 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
         --lf-joined-r: 0px;
         --lf-ring-at: var(--lf-focus-ring-inset);
       }
-      & [part~="done"][data-lf-control-focus-visible] {
+      & [part~="done"]:has(> .lf-done:focus-visible) {
         outline: var(--lf-focus-ring);
-        --lf-wears-ring: 1;
       }
       /* The cell that ends the group takes the foot's corners (below). */
       &:not([multiple]) [part~="another"],
@@ -840,21 +841,17 @@ lf-option > [part~="mark"][data-lf-focus-visible] {
    * mark names its option as its focus box (styles/options-drawn.css). */
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:not([settled]):not(:where([data-lf-exhibit]) *) {
-      :is(&, & :where([data-lf-authored])) > lf-option[data-lf-control-focus-visible] {
+      :is(&, & :where([data-lf-authored]))
+        > lf-option:has(> .lf-pick[role="checkbox"]:focus-visible) {
         outline: var(--lf-focus-ring);
-      }
-      :is(&, & :where([data-lf-authored])) > lf-option[data-lf-control-focus] {
-        --lf-wears-ring: 1;
       }
     }
   }
   /* The add field's own outline is off, so its cell answers the keyboard for it, in a
    * settled group opened by its disclosure as well (styles/options-drawn.css). */
   @scope (lf-options) to ([data-lf-authored]) {
-    :scope:not(:where([data-lf-exhibit]) *)
-      [part~="another"][data-lf-control-focus-visible] {
+    :scope:not(:where([data-lf-exhibit]) *) [part~="another"]:has(leaf-text:focus) {
       outline: var(--lf-focus-ring);
-      --lf-wears-ring: 1;
     }
     :scope [part~="another"] {
       --lf-ring-at: var(--lf-focus-ring-inset);

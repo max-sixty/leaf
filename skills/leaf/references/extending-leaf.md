@@ -432,7 +432,9 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply. A control
+whose face is a box around it names the box in `--lf-focus-box` and rings it from the
+box's own rule, `.face:has(.control:focus-visible)`.
 `--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
 a `drawAuthored(h, ...)` outlet there. A widget that draws a part beside authored blocks
 in that box trims the block next to the part in its own stylesheet, as

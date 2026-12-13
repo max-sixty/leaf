@@ -10,7 +10,7 @@
 :host(.lf-file-tree-rows) [role="treeitem"] {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-:host(.lf-file-tree-rows) [role="treeitem"][data-lf-focus]::before {
+:host(.lf-file-tree-rows) [role="treeitem"]:focus::before {
   display: none;
 }
 /* Trees' search field stands at the top of the same clipping viewport, under the line

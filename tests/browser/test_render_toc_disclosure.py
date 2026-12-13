@@ -563,7 +563,7 @@ def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over
 
     # Tabbing back from the focused breakout button into the map lifts it over the breakout.
     page.keyboard.press("Shift+Tab")
-    expect(page.locator("#contents")).to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#contents:focus-within")).to_have_count(1)
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
     assert point_owner() == {"hitButton": False, "hitToc": True}
     page.keyboard.press("Escape")

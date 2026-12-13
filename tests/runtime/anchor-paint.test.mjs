@@ -17,7 +17,7 @@ const ringReads = (t) => {
         if (name !== "getPropertyValue")
           return value?.bind ? value.bind(target) : value;
         return (property) => {
-          if (property === "--lf-wears-ring") reads.count += 1;
+          if (property === "--lf-focus-box") reads.count += 1;
           return target.getPropertyValue(property);
         };
       },

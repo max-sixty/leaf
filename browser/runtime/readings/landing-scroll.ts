@@ -89,7 +89,7 @@
  * anchoring or a clamp before the keeper restores that layout change.
  *
  * A destination the user is on is measured by the box that wears its focus ring
- * (dom/focus-paint.js, `ringBox`), with its own margins, the ring's room: a playground's choice
+ * (dom/focus-box.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
  * face's ring cut at its pane's foot. Where that box is longer than its room, the
  * destination is its own box again, so the user still sees the control. Every other
@@ -112,7 +112,7 @@ import { scrollAxes } from "../dom/element-axes.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { ringBox } from "../dom/focus-paint.js";
+import { ringBox } from "../dom/focus-box.js";
 import {
   carried,
   clippedPlace,
@@ -149,7 +149,6 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 
@@ -389,8 +388,7 @@ function seesWhole(
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
 // to the ring's room (see the header).
 const ringed = (where: Destination) =>
-  where instanceof Element &&
-  where.matches(`:focus-within, [${RUNTIME_PAINT_ATTRIBUTE.focusWithin}]`);
+  where instanceof Element && where.matches(":focus-within");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-roving.js, `seenRows`).

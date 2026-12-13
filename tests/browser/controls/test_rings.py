@@ -109,7 +109,7 @@ def test_diff_focus_distinguishes_pointer_and_keyboard_and_survives_shaded_rows(
     rendered(page)
     assert row.evaluate("node => getComputedStyle(node).outlineStyle") == "solid"
     page.keyboard.press("c")
-    expect(page.locator("leaf-text[data-lf-focus]")).to_be_focused()
+    expect(page.locator("leaf-text:focus")).to_be_focused()
     page.keyboard.press("Escape")
     expect(row).to_be_focused()
     rendered(page)
@@ -526,7 +526,7 @@ def test_the_composer_rings_when_tabbed_into(request, serve, engine):
 
 def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, serve):
     """High-contrast mode keeps a real outline on the focused comment frame, the box
-    the runtime rings for the focused field (dom/focus-paint.js, `ringBox`), which draws it on
+    the field names as its face (dom/focus-box.js, `ringBox`), which draws it on
     its `::after` over what the frame holds (surfaces.css)."""
     context = browser.new_context(
         viewport={"width": 420, "height": 800}, forced_colors="active"
@@ -1400,7 +1400,7 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     page.mouse.click(*at)
     page.keyboard.up("Alt")
     expect(deck).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
-    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") == "none"
     assert nested.evaluate("el => getComputedStyle(el).maskImage") != "none"
     pending_edges = mark_edges(page, "deck", ring_ink, {"left": room, "right": room})
@@ -1411,5 +1411,5 @@ def test_a_scroller_s_continuation_fade_lifts_for_box_marks(browser, serve):
     page.keyboard.press("Escape")
     page.mouse.click(5, 5)
     expect(deck).not_to_have_attribute("data-lf-mark", re.compile(".*"))
-    expect(deck).not_to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#deck:focus-within")).to_have_count(0)
     assert deck.evaluate("el => getComputedStyle(el).maskImage") != "none"

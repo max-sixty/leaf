@@ -407,16 +407,17 @@ lines is no bar (the maintainer).
     (`host/since-seen.ts`) and revision activation share its owner. Its fetches, the
     comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
     which thread messages also load) then become Effects over the entry's `HttpClient`.
-    Revision activation sets `pageSourceAtom` from that owner (`features/version.ts`),
-    and passes the matcher's `drawnAnew` (`records/source-revision.ts`) the widget
-    metadata it reads today with `readAtom`; a Markdown reading
-    (`records/page-markdown.ts`) holds no widgets and passes none. Once the return
-    notice is in components and held news in an atom keyed by thread (item 8), reading
-    continuity's subscription (`watchReadingContinuity`) goes, and components share its
-    atom. Once item 12's presentation coordinator and the comparison offer their faults
-    from Effect, `reportFault` has no caller outside a Layer, so the runtime's Layer
-    builds the `Faults` queue itself (`base/effect-runtime.ts`) in place of
-    `documentRuntimeFor`'s `Effect.runSync`.
+    Views on Effect state end `records/views.ts`'s DOM copy of the last member shown
+    (`lastShownIds`). Revision activation sets `pageSourceAtom` from the comparison's
+    owner (`features/version.ts`), and passes the matcher's `drawnAnew`
+    (`records/source-revision.ts`) the widget metadata it reads today with `readAtom`; a
+    Markdown reading (`records/page-markdown.ts`) holds no widgets and passes none. Once
+    the return notice is in components and held news in an atom keyed by thread (item
+    8), reading continuity's subscription (`watchReadingContinuity`) goes, and
+    components share its atom. Once item 12's presentation coordinator and the
+    comparison offer their faults from Effect, `reportFault` has no caller outside a
+    Layer, so the runtime's Layer builds the `Faults` queue itself
+    (`base/effect-runtime.ts`) in place of `documentRuntimeFor`'s `Effect.runSync`.
 
     Back and Forward take Effect UI's Router restore (the maintainer's pick): the URL,
     its thread, the window's scroll offset and the Models of re-created components,
@@ -508,11 +509,15 @@ lines is no bar (the maintainer).
       nothing in it takes focus or typing. A widget lives exactly as long as Leaf's view
       draws it (`extending-leaf.md`, "Connection and Effect lifetimes"). Kept values are
       one `Atom.family` keyed by id, name and scope (`state/tab-store.ts`).
-    - **E. The deck's opening**: `lf-deck`'s copy of the opening resolution
-      (`views.ts`'s fragment, reload and saved selection) goes once the seat's
-      `activeView` names a member only where the URL, the tab's saved view or the user's
-      last switch names one, and each views widget opens its first member otherwise; the
-      deck then reads no store. The tab store's other readers move with item 20.
+    - **E. The deck's opening**: done (#9501); `records/views.ts`'s header holds the
+      contract. A views widget opens on the member its props name: `openingOf` decides
+      it for the seat's `activeView` and for `viewsOf(holder).opening()` alike, taking
+      the live member, then the last member shown on this page, then the URL fragment,
+      then the tab's saved member (a reload counts the saved one first), and otherwise
+      the widget opens its first member. `lf-deck` reads no store. The last member shown
+      is held twice, in `lastShownAtom` and in the DOM side's `lastShownIds`, until item
+      13 moves views onto Effect state (the watch's call, which the maintainer may
+      reverse). The tab store's other readers move with item 20 C.
     - **F. The census lists only old architecture**: each form this plan names as the
       end state moves out of the classes that list the old architecture, into classes
       listed apart. A Mount's work on the box it stands on, or on what a library it runs
@@ -526,7 +531,7 @@ lines is no bar (the maintainer).
       `Atom.family` lookup is no memo and no end state, since the family compares keys
       with `Equal` (`effect/src/reactivity/Atom.ts:1605-1640`) and a plain object key
       serves; the deck's `readingKeyCache` and the tabs' `factsKeyCache` and
-      `searchScopeCache` go after #9501, as the dial's went in #9509.
+      `searchScopeCache` go in the follow-up being built, as the dial's went in #9509.
     - **G. The dial's turn**: done (#9509); `packages/detail/widgets/dial.ts`'s header
       holds the contract. The dial reads its page from Source, its turn is a Model
       target that one Mount follows, and the reader's place is held on the turn's own
@@ -642,10 +647,9 @@ lines is no bar (the maintainer).
       root provides, prefixed by its scope (`effect/persistence`'s `layerStorage` and
       `prefix`, `layerMemory` in a sample), and moves with all its readers at once: the
       preferences whenever a builder is free, the tab store with its synchronous
-      readers, `lf-deck`'s included. The backing is chosen as the Layer is acquired, so
-      storage the browser refuses falls back to memory and the page still starts, and a
-      preference still follows another tab's writes, which the browser announces with
-      `storage`.
+      readers. The backing is chosen as the Layer is acquired, so storage the browser
+      refuses falls back to memory and the page still starts, and a preference still
+      follows another tab's writes, which the browser announces with `storage`.
     - **D. Root attributes.** Step B moves authored `lang` and `dir` into the root's
       head data, since `HtmlHead` captures both at startup and restores them on its next
       update, which would undo a revision that changed them. `HtmlHead.dir` takes only

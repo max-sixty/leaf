@@ -518,20 +518,15 @@ lines is no bar (the maintainer).
       is held twice, in `lastShownAtom` and in the DOM side's `lastShownIds`, until item
       13 moves views onto Effect state (the watch's call, which the maintainer may
       reverse). The tab store's other readers move with item 20 C.
-    - **F. The census lists only old architecture**: each form this plan names as the
-      end state moves out of the classes that list the old architecture, into classes
-      listed apart. A Mount's work on the box it stands on, or on what a library it runs
-      draws there, such as a chart drawing into its box or a widget measuring its own
-      box, moves out of `dom-read` and `dom-write` into a class of its own. A Mount that
-      reaches into nodes the view drew, through a tree read such as `querySelector` or
-      `children`, still counts as old architecture, and so does what it writes there.
-      The platform's parser on a detached `<template>` and step C's memos keyed by props
-      move apart too. The census can credit a Mount's work to its own box only where the
-      Mount stands on the box it fills. A WeakMap that only builds a key for an
-      `Atom.family` lookup is no memo and no end state, since the family compares keys
-      with `Equal` (`effect/src/reactivity/Atom.ts:1605-1640`) and a plain object key
-      serves; the deck's `readingKeyCache` and the tabs' `factsKeyCache` and
-      `searchScopeCache` go in the follow-up being built, as the dial's went in #9509.
+    - **F. The census lists only old architecture**: done (#9515);
+      `dev/leaf_dev/commands/effect_census.py`'s header holds the classes. A Mount's
+      work on the box it stands on, the platform's parser on a detached `<template>`
+      and memos keyed by props are listed apart from the old architecture. A Mount that
+      reaches into nodes the view drew still counts, and one that reaches its box
+      through a ref moves onto the box it fills before the census credits it. A
+      reading keyed per widget is one `Atom.family` member keyed by a plain value,
+      which `UiAtom.family` takes as Effect UI's guide writes it, so no key cache
+      stands beside it (#9519).
     - **G. The dial's turn**: done (#9509); `packages/detail/widgets/dial.ts`'s header
       holds the contract. The dial reads its page from Source, its turn is a Model
       target that one Mount follows, and the reader's place is held on the turn's own

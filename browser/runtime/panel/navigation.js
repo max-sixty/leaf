@@ -102,6 +102,13 @@ import { agentAtom } from "../state/semantic-state.js";
 
 
 
+
+const DRAFT_MARK           = Object.freeze({
+  mark: "draft",
+  unread: false,
+  working: false,
+});
+
 // The walk's stops, in the page's order (records/thread/placement.js,
 // `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
 // by its id, and each comment the user began and hasn't sent, by its draft's context
@@ -110,7 +117,11 @@ import { agentAtom } from "../state/semantic-state.js";
 // opens the thread, a resolved one included. A comment whose subject this version no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
-// through the same list.
+// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
+// from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
+// comment's draft, else whether the thread waits on the user (`threadAttention`), is
+// settled, or is open with the move the agent's or no one's, as a thread's margin
+// marker is; whether it is news (`isNews`); and whether the agent works on it now.
 function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
@@ -128,7 +139,28 @@ function walkStops()        {
   for (const [context, anchor] of drafts)
     places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key        ) => places.get(key) ?? null;
-  return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
+  const keys = byRenderedOrder([...places.keys()], placeOf);
+  const marks = () => {
+    const agent = readAtom(agentAtom);
+    const threads = new Map(
+      state.collection.threads.map((thread) => [thread.id, thread]),
+    );
+    return keys.map((key)           => {
+      const thread = drafts.has(key) ? undefined : threads.get(key);
+      if (!thread) return DRAFT_MARK;
+      const attention = threadAttention(thread, agent);
+      return {
+        mark: thread.resolved
+          ? "settled"
+          : attention?.turn === "user"
+            ? "user"
+            : "thread",
+        unread: isNews(thread),
+        working: attention?.turn === "agent" && attention.state === "running",
+      };
+    });
+  };
+  return { keys, placeOf, drafts, marks };
 }
 
 // The stop the walk stands on. A thread's is the one the origin's current location is
@@ -141,34 +173,6 @@ function currentStop({ keys, drafts }       , origin                   ) {
   if (origin?.kind !== "current-location") return null;
   const id = origin.thread;
   return id != null && keys.includes(id) ? id : null;
-}
-
-const DRAFT_MARK           = Object.freeze({
-  mark: "draft",
-  unread: false,
-  working: false,
-});
-
-// Each stop's mark (records/walk-position.js, `StopMark`), from the readings a row of
-// Threads draws (threads-controller.ts, `threadRow`): a comment's draft, else whether
-// the thread waits on the user (`threadAttention`), is settled, or is open with the
-// move the agent's or no one's, as a thread's margin marker is; whether it is news
-// (`isNews`); and whether the agent works on it now.
-function stopMarks({ keys, drafts }       )             {
-  const agent = readAtom(agentAtom);
-  const threads = new Map(
-    readAtom(threadStateAtom).collection.threads.map((thread) => [thread.id, thread]),
-  );
-  return keys.map((key) => {
-    const thread = drafts.has(key) ? undefined : threads.get(key);
-    if (!thread) return DRAFT_MARK;
-    const attention = threadAttention(thread, agent);
-    return {
-      mark: thread.resolved ? "settled" : attention?.turn === "user" ? "user" : "thread",
-      unread: isNews(thread),
-      working: attention?.turn === "agent" && attention.state === "running",
-    };
-  });
 }
 
 // What a position names its list: by its stops' noun where they are all of one kind,
@@ -243,7 +247,7 @@ function stepThread(
     const at = listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
-    return at && { ...at, marks: stopMarks(now) };
+    return at && { ...at, marks: now.marks() };
   };
   return stepWalk({
     walk: "thread",

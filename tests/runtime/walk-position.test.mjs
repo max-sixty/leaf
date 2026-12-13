@@ -181,6 +181,11 @@ test("a walk whose stops have a standing says each stop's mark", (t) => {
   assert.equal(beginWalk("marked", "Thread", read), "Thread 2 of 3");
   assert.deepEqual(walkPosition()?.marks, marks);
   // A walk whose stops have none says no marks.
-  beginWalk("plain", "Match", () => ({ target: 4, position: 4, total: 9, qualifier: "" }));
+  beginWalk("plain", "Match", () => ({
+    target: 4,
+    position: 4,
+    total: 9,
+    qualifier: "",
+  }));
   assert.equal(walkPosition()?.marks, null);
 });

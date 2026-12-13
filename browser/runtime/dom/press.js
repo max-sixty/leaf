@@ -10,6 +10,12 @@
    release's click each its own way, by a timer the next press could outrun or a flag
    held until the next press, and a flag a stopped release left standing.
 
+   Its listeners start at import, from focus.ts (`startPressTracking`), at the place in
+   the window's capture order that focus.ts's own listeners rely on: after the press's
+   place input and before the label press. They move into the root's scope with
+   focus.ts's listeners, once the last of the items that move focus.ts's readers into
+   components (notes/effect-ui-transition.md, items 2, 8 to 11 and 13) has done so.
+
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */
 import { onUserInput } from "./user-inputs.js";

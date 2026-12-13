@@ -30,13 +30,23 @@ import { readAtom } from "../base/state-atom.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
 
-// What `onUserInput` hears: Firefox can send an arriving sandboxed window an
-// inaccessible foreign wheel object, which is not this realm's Event and reaches no
-// document; and entering a child frame blurs this window while its document still
-// holds input through that child, so only leaving the document is a blur here.
-const isUserInput = (event         )                 =>
-  event instanceof Event &&
-  (event.type !== "blur" || (event.target === window && !document.hasFocus()));
+// Hears each of the user's inputs as it goes down, in the capture phase at the window,
+// before any command or drawing handler consumes it, until `signal` aborts. Firefox can
+// send an arriving sandboxed window an inaccessible foreign wheel object, which is not
+// this realm's Event and reaches no document; and entering a child frame blurs this
+// window while its document still holds input through that child, so only leaving the
+// document is a blur here.
+function hearInputs(read                        , signal             ) {
+  const hear = (event       ) => {
+    if (
+      event instanceof Event &&
+      (event.type !== "blur" || (event.target === window && !document.hasFocus()))
+    )
+      read(event);
+  };
+  for (const type of INPUTS)
+    window.addEventListener(type, hear, { capture: true, passive: true, signal });
+}
 
 const userInputsAtom = Atom.make({ count: 0, away: 0 }).pipe(Atom.keepAlive);
 
@@ -51,15 +61,17 @@ export const userInputsLayer = Layer.effectDiscard(
         count: inputs.count + 1,
         away: inputs.away + (away ? 1 : 0),
       }));
-    const options = { capture: true, passive: true, signal };
-    for (const type of INPUTS)
-      window.addEventListener(
-        type,
-        (event) => {
-          if (isUserInput(event)) count(event.type === "blur");
-        },
-        options,
-      );
+    const framed = window !== window.top;
+    hearInputs((event) => {
+      count(event.type === "blur");
+      if (
+        framed &&
+        event.isTrusted &&
+        (event.type === "pointerdown" || event.type === "keydown") &&
+        !document.hasFocus()
+      )
+        window.focus();
+    }, signal);
     // Going Back or Forward is the user's word too, though the browser's own buttons send
     // the page no input. Where the Navigation API runs, the step counts as it begins,
     // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere
@@ -75,15 +87,15 @@ export const userInputsLayer = Layer.effectDiscard(
         { signal },
       );
     else window.addEventListener("popstate", () => count(true), { signal });
-    if (window !== window.top) {
-      const enterFrame = (event       ) => {
-        if (event.isTrusted && !document.hasFocus()) window.focus();
-      };
-      for (const type of ["pointerdown", "keydown"])
-        window.addEventListener(type, enterFrame, options);
-    }
   }),
 );
+
+/** A reader that hears every one of the user's inputs for as long as the root's scope
+ *  stands, as a Layer the root provides beside `userInputsLayer`. */
+export const userInputLayer = (read                        ) =>
+  Layer.effectDiscard(
+    Effect.map(Effect.abortSignal, (signal) => hearInputs(read, signal)),
+  );
 
 const counted = () => readAtom(userInputsAtom);
 
@@ -99,20 +111,11 @@ export const entryInputCount = () => {
   return count - away;
 };
 
-/** Hears each of the user's inputs as it goes down, in the capture phase at the window,
- *  before any command or drawing handler consumes it, until the returned stop.
- *  Mechanical owners may stop motion there. Hearing adds no binding and never claims
- *  the event. */
+/** Hears each of the user's inputs as it goes down, until the returned stop, for a
+ *  reader that hears them while its own work runs. Mechanical owners may stop motion
+ *  there. Hearing adds no binding and never claims the event. */
 export const onUserInput = (read                        ) => {
   const listening = new AbortController();
-  const hear = (event       ) => {
-    if (isUserInput(event)) read(event);
-  };
-  for (const type of INPUTS)
-    window.addEventListener(type, hear, {
-      capture: true,
-      passive: true,
-      signal: listening.signal,
-    });
+  hearInputs(read, listening.signal);
   return () => listening.abort();
 };

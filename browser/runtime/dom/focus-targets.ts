@@ -24,7 +24,7 @@
    it. Its question is whether that gesture is still their latest word, and any input
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
-import { onUserInput } from "./user-inputs.js";
+import { userInputLayer } from "./user-inputs.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {
   type AtomRead,
@@ -257,7 +257,8 @@ document.addEventListener(
 // task after the key's, or the next key, so a row read outside a key reads the live
 // caret, and a reading through `get` reads it again as each key's caret stands or lets go.
 const keyCarets = createStateAtom<ReadonlyMap<Element, Caret> | null>(null);
-onUserInput((event) => {
+/** Reads the carets as each key goes down, for as long as the root stands. */
+export const keyCaretsLayer = userInputLayer((event) => {
   if (event.type !== "keydown") return;
   const carets = new Map<Element, Caret>();
   for (const node of event.composedPath()) {

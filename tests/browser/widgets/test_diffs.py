@@ -1153,6 +1153,50 @@ def test_a_step_into_a_file_a_revision_removes_ends_there(browser, serve):
     assert page.evaluate("() => [scrollY, document.activeElement?.id]") == [0, "t"]
 
 
+# The file the deep focus stands in, read across the diff's shadow tree.
+FOCUSED_FILE = """() => {
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    return at?.closest('.lf-diff-file')?.dataset.lfPath ?? null;
+}"""
+
+
+def test_a_patch_that_drops_the_file_a_reviewer_walks_hands_them_to_the_next(
+    browser, serve
+):
+    """A reviewer walking hunks with ] stands in a file the agent's next patch drops,
+    while other files remain: they land on the next file's head, and ] goes on from
+    there."""
+
+    def patch(*names):
+        return "".join(
+            f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n"
+            "@@ -1 +1 @@\n-old\n+new\n"
+            for name in names
+        )
+
+    url = serve(
+        leaf_page("Walk", '<lf-diff id="patch" source="review-patch"></lf-diff>')
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", patch("a.py", "b.py", "c.py")
+    )
+    page = open_page(browser, url)
+    heads = page.locator("lf-diff summary")
+    expect(heads).to_have_count(3)
+    heads.first.focus()
+    page.keyboard.press("]")
+    expect_walk_says(page, "Hunk 1 of 1: a.py")
+    assert page.evaluate(FOCUSED_FILE) == "a.py"
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch("b.py", "c.py"))
+    told(page)
+    expect(heads).to_have_count(2)
+    expect(heads.first).to_be_focused()
+    page.keyboard.press("]")
+    expect_walk_says(page, "Hunk 1 of 1: b.py")
+    assert page.evaluate(FOCUSED_FILE) == "b.py"
+
+
 def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serve):
     """A diff shows each failure, a failed file's or the whole patch's, where the reader
     is looking, inside its shadow stage, and the next good source replaces it. A failed
@@ -1193,13 +1237,12 @@ def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serv
     )
 
 
-def test_a_diff_file_keeps_its_place_and_controls_when_its_evidence_changes_kind(
-    browser, serve
-):
+def test_a_diff_file_keeps_focus_when_its_evidence_changes_kind(browser, serve):
     """A path keeps its controls through replaced evidence, and closing its comment leaves
     focus on its file: a raw patch that starts as a rename, and a manifest that starts as
-    a change. A rename's row and a change's summary are different elements, so the user
-    on one goes where the browser puts them as the evidence changes kind."""
+    a change. A rename's row and a change's summary are different elements, so as the
+    evidence changes kind the user on one lands on the other, where the diff's keys go
+    on."""
     rename = (
         "diff --git a/old.py b/app/handlers.py\n"
         "similarity index 100%\nrename from old.py\nrename to app/handlers.py\n"
@@ -1211,12 +1254,10 @@ def test_a_diff_file_keeps_its_place_and_controls_when_its_evidence_changes_kind
         page_data_model.cmd_data_set(serve.page_dir, source, value(initial))
     page = open_page(browser, url)
     for form, starts_as_rename in zip(DIFF_FORMS, (True, False), strict=True):
-        diff_file_keeps_its_place(page, serve, *form, rename, starts_as_rename)
+        diff_file_keeps_focus(page, serve, *form, rename, starts_as_rename)
 
 
-def diff_file_keeps_its_place(
-    page, serve, diff, source, value, rename, starts_as_rename
-):
+def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_rename):
     """Stand on `diff`'s first file, swap its evidence between a rename and a change
     and back, then change it while the file is closed. The change's second file brings
     the search in above the first, which moves the file by no more than the room the
@@ -1247,12 +1288,21 @@ def diff_file_keeps_its_place(
         rendered(page)
         assert owner.evaluate("node => node.isConnected")
         assert comment.evaluate("node => node.isConnected")
+        assert owner.evaluate("node => node.contains(node.getRootNode().activeElement)")
         room = max(room, owner.evaluate(above))
         assert abs(owner.evaluate(top) - before) <= room + 1, diff
         if patch == regular:
             expect(
                 page.locator(f'{diff} [data-lf-datum=\'["app/handlers.py","new",2]\']')
             ).to_contain_text("new first")
+    if not starts_as_rename:
+        # The diff's keys go on from the head the user landed on: ] steps into a hunk.
+        page.keyboard.press("]")
+        page.wait_for_function(
+            "file => file.contains(document.activeElement)"
+            " && 'line' in document.activeElement.dataset",
+            arg=owner,
+        )
     if starts_as_rename:
         page_data_model.cmd_data_set(serve.page_dir, source, value(regular))
         told(page)

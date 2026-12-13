@@ -842,20 +842,29 @@ export const keepInBand = (where             ) =>
 // under the floating panel, which this landing brings above it, is where the user is
 // (user-place.js, `focusPlace`), so Enter pressed before the frame follows it rather
 // than letting go of it.
-let arrival                                           = null;
+// The arrival hears the user's inputs only while it waits. A pointer press aims where
+// things are drawn, so only a key lands it early.
+let arrival                                                             = null;
 function landArrival(node         ) {
-  arrival = null;
+  if (arrival?.node === node) {
+    cancelRender(arrival.render);
+    arrival.stop();
+    arrival = null;
+  }
   if (deepFocus() !== node) return;
   scrollIntoView(node, { block: "nearest" });
 }
 onCurrentLocation((node                , cause               ) => {
   if (cause !== "step" || !node) return;
-  cancelRender(arrival?.render);
-  arrival = { node, render: nextRender(() => landArrival(node)) };
-});
-// A pointer press aims where things are drawn, so only a key lands the arrival early.
-onUserInput((event) => {
-  if (event.type !== "keydown" || !arrival) return;
-  cancelRender(arrival.render);
-  landArrival(arrival.node);
+  if (arrival) {
+    cancelRender(arrival.render);
+    arrival.stop();
+  }
+  arrival = {
+    node,
+    render: nextRender(() => landArrival(node)),
+    stop: onUserInput((event) => {
+      if (event.type === "keydown") landArrival(node);
+    }),
+  };
 });

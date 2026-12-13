@@ -441,7 +441,6 @@ const ThreadMessagePropsSchema = Schema.Struct({
   place: PlaceSchema,
   folded: Schema.Boolean,
   arrived: Schema.Boolean,
-  standalone: Schema.Boolean,
   news: Schema.NullOr(NewsNoticeSchema),
   asked: AskedSchema,
   // A standalone part's key scopes, which its node names, the thread its keys act in,
@@ -1489,7 +1488,6 @@ export const ThreadMessages = Html.component({
             place,
             folded,
             arrived,
-            standalone: false,
             news: null,
             asked:
               asked?.id === row.message.id

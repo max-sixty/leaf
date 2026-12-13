@@ -189,7 +189,6 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { loadFieldEditor } from "./field-editor.js";
 import { differing } from "./field-editor-reading.js";
-import { onUserInput } from "../../dom/user-inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -449,16 +448,6 @@ class Draft {
   }
 }
 
-// The last Return and whether it held Shift, which a field without its editor reads: a
-// textarea's Return and Shift+Return are both a line break to `beforeinput`
-// (`#typeAtRest`). Seen from the window as it goes down, a key typed in a field is the
-// field's host's; once dispatched, an event from a shadow tree names no target.
-let lastReturn: { field: EventTarget | null; shifted: boolean } | null = null;
-onUserInput((event) => {
-  if (event instanceof KeyboardEvent && event.key === "Enter")
-    lastReturn = { field: event.target, shifted: event.shiftKey };
-});
-
 /** For its tag (`runtime-globals.d.ts`). */
 export type LeafTextElement = LeafText;
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
@@ -492,6 +481,9 @@ class LeafText extends HTMLElement {
   // holds are unfinished until it ends, so they join the draft, and the editor builds,
   // only then.
   #composing = false;
+  // Whether the last Return typed in the empty line's place held Shift: a textarea's
+  // Return and Shift+Return are both a line break to `beforeinput` (`#typeAtRest`).
+  #shiftedReturn = false;
   #nativeInput = false;
   #root;
   // The field's custom states, held: WebKit lets the set go, and `states` then reads as
@@ -695,6 +687,9 @@ class LeafText extends HTMLElement {
     this.#rest.addEventListener("focusin", () => this.#build());
     for (const type of ["beforeinput", "input", "compositionstart", "compositionend"])
       this.#rest.addEventListener(type, (event) => this.#typeAtRest(event));
+    this.#rest.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") this.#shiftedReturn = event.shiftKey;
+    });
     this.#frame.append(this.#placeholderLayer, this.#rest);
     this.#root.append(this.#frame);
     this.#dressRest();
@@ -730,8 +725,8 @@ class LeafText extends HTMLElement {
     }
     if (event instanceof InputEvent && event.type === "beforeinput") {
       if (event.inputType !== "insertLineBreak") return;
-      const shifted = lastReturn?.field === this && lastReturn.shifted;
-      if ((!shifted && !this.#returned()) || this.#oneLine) event.preventDefault();
+      if ((!this.#shiftedReturn && !this.#returned()) || this.#oneLine)
+        event.preventDefault();
       return;
     }
     if (event.type === "compositionend") this.#composing = false;

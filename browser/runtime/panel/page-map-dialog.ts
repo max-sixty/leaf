@@ -197,7 +197,7 @@ export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 // pending keep only lets go of the hold.
 const HoldPlace = flushSubscription(
   "PageMap.holdPlace",
-  Effect.sync(() => {
+  () => {
     let keep: (() => void) | null = null;
     return {
       before: (changed: boolean) => {
@@ -209,7 +209,7 @@ const HoldPlace = flushSubscription(
       },
       dispose: () => keep?.(),
     };
-  }),
+  },
   sheetAtom,
 );
 

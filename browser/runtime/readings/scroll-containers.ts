@@ -18,7 +18,7 @@
    place, which Firefox can't read. That rests on both engines laying a box's content
    out as a scroll write lands, and costs a write and a write back for each box a glide
    moves, whose events fold into those the glide sends every frame. */
-import { onUserInput } from "../dom/user-inputs.js";
+import { userInputLayer } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
@@ -34,6 +34,7 @@ import {
   scrollGoal,
   scrollLimit,
   scrollsFor,
+  trackScrollKey,
   whereGlidesLand,
 } from "../dom/scrolling.js";
 import {
@@ -164,11 +165,13 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
   }
   return innermost ?? pageScroller;
 };
-// An input the browser scrolls for starts the scroll of the box it moves (dom/scrolling.js,
-// `scrollsFor`, `aimScroll`), a frame or more before that box's first scroll event. The
-// input lands on an element: the one under the pointer, or the one holding focus, the
-// body where nothing does.
-onUserInput((event) => {
+/** An input the browser scrolls for starts the scroll of the box it moves
+ *  (dom/scrolling.js, `scrollsFor`, `aimScroll`), a frame or more before that box's first
+ *  scroll event, which says whether a key set it going (`trackScrollKey`). The input
+ *  lands on an element: the one under the pointer, or the one holding focus, the body
+ *  where nothing does. Heard for as long as the root stands. */
+export const scrollAimLayer = userInputLayer((event) => {
+  trackScrollKey(event);
   if (!scrollsFor(event)) return;
   const [at] = event.composedPath();
   if (at instanceof Element) aimScroll(inputScroller(at, event), event);

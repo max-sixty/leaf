@@ -43,7 +43,7 @@ const { entryInputCount, inputCount, userInputsLayer } =
   await import("/runtime/dom/user-inputs.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 // The root's count of the user's inputs, as a page that has drawn counts them.
-provideDocumentLayer(document, userInputsLayer);
+let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
@@ -404,7 +404,8 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.equal(document.activeElement, first);
 });
 
-test("the root's input count hears no foreign event, and no blur into a child frame", () => {
+test("the root's input count hears a wheel, no foreign event and no blur into a child frame, and nothing once its scope closes", () => {
+  stopInputs();
   // Native Firefox can call a sandboxed window's wheel listener with a foreign wrapper
   // whose properties are inaccessible and which is not a local Event. Model that
   // browser delivery at the listener, since dispatchEvent itself requires an accessible
@@ -422,8 +423,11 @@ test("the root's input count hears no foreign event, and no blur into a child fr
       window.addEventListener = listen;
     }
   })();
+  const before = inputCount();
   try {
-    const before = inputCount();
+    assert.equal(wheels.length, 1);
+    window.dispatchEvent(new window.WheelEvent("wheel"));
+    assert.equal(inputCount(), before + 1);
     const foreign = new Proxy(
       {},
       {
@@ -432,8 +436,8 @@ test("the root's input count hears no foreign event, and no blur into a child fr
         },
       },
     );
-    for (const wheel of wheels) assert.doesNotThrow(() => wheel(foreign));
-    assert.equal(inputCount(), before);
+    assert.doesNotThrow(() => wheels[0](foreign));
+    assert.equal(inputCount(), before + 1);
     // Entering a child frame blurs the window while its document still holds input.
     const hasFocus = document.hasFocus;
     document.hasFocus = () => true;
@@ -442,10 +446,13 @@ test("the root's input count hears no foreign event, and no blur into a child fr
     } finally {
       document.hasFocus = hasFocus;
     }
-    assert.equal(inputCount(), before);
+    assert.equal(inputCount(), before + 1);
   } finally {
     stop();
   }
+  window.dispatchEvent(new window.WheelEvent("wheel"));
+  assert.equal(inputCount(), before + 1, "a closed scope hears nothing");
+  stopInputs = provideDocumentLayer(document, userInputsLayer);
 });
 
 test("a press on a label keeps the user on the control they stood on until it lands", async () => {

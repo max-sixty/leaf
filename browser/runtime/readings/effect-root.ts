@@ -81,9 +81,7 @@ import { documentRuntimeFor, syncScheduler } from "../base/effect-runtime.js";
 import { documentContextFor } from "../base/document-context.js";
 import { relayedKeyboard } from "../dom/keyboard/outside-keys.js";
 import { TooltipDismissal } from "../dom/tooltip-keys.js";
-import { focusDestination, focused } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
-import { deepFocus } from "../dom/focus-targets.js";
+import { focusDestination } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { leadChildren } from "../dom/dom-children.js";
 import { move } from "../dom/dom-move.js";
@@ -192,17 +190,10 @@ function keepAcross(scope: Element, keep?: Keep, latest?: () => void) {
     drawn(): Promise<void> {
       const restore =
         (keep ? holdFocus(scope, options) : null) ?? pending?.restore ?? null;
-      // A user on `scope` itself, as on a text field whose placeholder a view draws
-      // inside it, who is still on the node they were on once it has drawn, is where
-      // the hold would leave them, and its restore would lay the page out again to ask
-      // whether `scope` is still drawn. Where the draw hides `scope` through a
-      // stylesheet, as a widget's may once it has nothing to list, the browser lets go of
-      // their focus a frame later.
-      const stays = restore && focused(readAtom) === scope ? deepFocus() : null;
       const drawn: Promise<void> = afterDraw(() => {
         if (pending?.drawn !== drawn) return latestDrawn();
         pending = undefined;
-        if (!stays || deepFocus() !== stays) restore?.(...standIns);
+        restore?.(...standIns);
         const rerun = latestDrawn();
         if (rerun) return rerun;
         latest?.();

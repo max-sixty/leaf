@@ -56,7 +56,6 @@ import {
   asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
@@ -344,49 +343,24 @@ const ReadExpand = Command.make(
 );
 
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
-// and opens the destination root when a new capture moves the user's focused row into a
-// folded root. The mount keeps the datum key of the row the user is on as they move, not
-// the row's node: Effect UI may give it a capture's args after the patch has already
-// replaced that node, and the key still names the row in the new capture.
+// and opens a folded root a new capture moves the user's focused call into: the call is
+// a bound child, so its node, and the user on it, move with it.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
   { args: { capture: CaptureRef } },
-  (tools             , _args, changes) =>
+  (_tools             , _args, changes) =>
     Stream.callback                               ((queue) =>
-      Effect.gen(function* () {
-        const box = tools.parentElement;
-        if (!box) return;
-        const refs = yield* Renderer.Refs;
-        let held                = null;
-        const stop = onCurrentLocation((at, cause) => {
-          if (cause === "drop") return;
-          held =
-            at && box.contains(at)
-              ? (at.closest("[data-lf-datum]")?.getAttribute("data-lf-datum") ?? null)
-              : null;
-        });
-        yield* Effect.addFinalizer(() => Effect.sync(stop));
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, ({ capture }) =>
-            Effect.gen(function* () {
-              const group = capture?.groups.find(({ children }) =>
-                children.some((record) => record.key === held),
-              );
-              if (group) {
-                const root = Option.getOrNull(
-                  yield* refs.lookup(GroupRef.at(group.root.key)),
-                );
-                if (root && !root.open) root.open = true;
-              }
-              const all = yield* lookupGroups(groupKeys(capture));
-              Queue.offerUnsafe(
-                queue,
-                all.some((root) => !root.open),
-              );
-            }),
-          ),
-        );
-      }),
+      Stream.runForEach(changes, ({ capture }) =>
+        Effect.gen(function* () {
+          const all = yield* lookupGroups(groupKeys(capture));
+          for (const root of all)
+            if (!root.open && root.matches(":focus-within")) root.open = true;
+          Queue.offerUnsafe(
+            queue,
+            all.some((root) => !root.open),
+          );
+        }),
+      ),
     ),
 );
 

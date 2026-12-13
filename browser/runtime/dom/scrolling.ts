@@ -79,15 +79,14 @@ const SCROLL_KEYS = new Set([
   "End",
 ]);
 let scrollKeyLast = false;
-onUserInput((event) => {
+/** Hears each of the user's inputs for which kind set the browser scrolling last, from
+ *  the page's reader of the inputs it scrolls for (readings/scroll-containers.js,
+ *  `scrollAimLayer`), ahead of its aim. */
+export function trackScrollKey(event: Event) {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
   } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;
-  // A key is the keyboard controller's to stand a glide down for (`landForKey`).
-  if (!glideIn.size || event instanceof KeyboardEvent || !aimsScroll(event)) return;
-  const path = event.composedPath();
-  for (const box of glideIn.keys()) if (path.includes(box)) stopGlide(box);
-});
+}
 // Whether `event` asks the browser to scroll the boxes on its path: a touch, or an input
 // the browser scrolls for (`scrollsFor`).
 const aimsScroll = (event: Event) => event.type === "touchstart" || scrollsFor(event);
@@ -518,6 +517,8 @@ type Glide = {
   by: (() => number | null) | null;
   raf: ReturnType<typeof nextFrame>;
   release: (landed?: boolean) => void;
+  // Stops the glide's hearing of the inputs that stop it.
+  hearing: () => void;
 };
 // The glide under way in each box, which holds the box's scroll sequence open from its
 // press to its end, so every frame it writes makes one scroll (arrivals.js,
@@ -570,6 +571,7 @@ export function stopGlide(box: Element, landed: boolean = false) {
   if (!glide) return;
   cancelRender(glide.raf);
   glideIn.delete(box);
+  glide.hearing();
   glide.release(landed);
 }
 // A glide's claim on its box: it holds while the box stands where the glide last wrote
@@ -787,6 +789,15 @@ export function glideTo(
     by: null,
     raf: nextFrame(tick),
     release: replaced?.release ?? holdBox(box),
+    // While it runs, a wheel, a touch, or a press the browser scrolls for, aimed at the
+    // box, stops it. A key is the keyboard controller's to stand a glide down for
+    // (`landForKey`).
+    hearing:
+      replaced?.hearing ??
+      onUserInput((event) => {
+        if (event instanceof KeyboardEvent || !aimsScroll(event)) return;
+        if (event.composedPath().includes(box)) stopGlide(box);
+      }),
   });
 }
 

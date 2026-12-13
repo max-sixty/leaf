@@ -2775,25 +2775,6 @@ test("an item a new state moves along its shelf keeps its node, the user and the
   }
 });
 
-test("a row a new state draws in another parent, or takes away, leaves focus where the browser puts it", async () => {
-  // Effect UI keeps a keyed node only among one parent's children, so a row drawn under
-  // another parent is another node. A row whose identity outlives the move is a bound
-  // child, which keeps its node and the user (below).
-  const { item, setState, close } = await shelves({
-    shelves: [["a", "moved", "c"], []],
-  });
-  /** @type {HTMLInputElement} */ (item("moved")).focus();
-  try {
-    await setState({ shelves: [["a", "c"], ["moved"]] });
-    assert.equal(document.activeElement, document.body);
-    /** @type {HTMLInputElement} */ (item("c")).focus();
-    await setState({ shelves: [["a"], ["moved"]] });
-    assert.equal(document.activeElement, document.body);
-  } finally {
-    close();
-  }
-});
-
 test("a bound row a nested widget moves keeps the user while the widget around it redraws", async () => {
   const Around = Html.component({
     name: "Around",

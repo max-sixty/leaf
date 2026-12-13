@@ -828,15 +828,17 @@ let readControls                                                              = 
 let restoring                     = null;
 function beginRestoration(
   record                    ,
-  intent                                     ,
-  ended                     = null,
-  since         = entryInputCount(),
+  ended                    ,
+  since        ,
 )              {
   restoring?.abort();
   const controller = new AbortController();
   const signal = ended
     ? AbortSignal.any([ended, controller.signal])
     : controller.signal;
+  // One count of the user's inputs within the entry, from `since`, which the intent and
+  // what the restoration owes both read.
+  const intent = retainUserIntent({ count: entryInputCount, since });
   const moved = () => entryInputCount() !== since;
   const stands = () => !signal.aborted && !moved();
   const settled                             = Promise.withResolvers();
@@ -879,8 +881,7 @@ export function beginArrival(navigation                 = readNavigationKind()) 
   const record = isRestoredNavigation(navigation)
     ? ((entry?.getState()                           ) ?? null)
     : null;
-  const intent = retainUserIntent({ count: entryInputCount, since: 0 });
-  return beginRestoration(record, intent, null, 0);
+  return beginRestoration(record, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;
@@ -1002,8 +1003,8 @@ export function mountHistory({
       const start = () => {
         const restoration = beginRestoration(
           record ?? null,
-          retainUserIntent({ count: entryInputCount }),
           event.signal,
+          entryInputCount(),
         );
         return restoration.run(traverse(restoration.intent));
       };

@@ -338,24 +338,21 @@ maintainer, 12 Dec).
 
 5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
    contract.
-6. **Editing session.** _Waits on the maintainer (Open maintainer decisions)._ The
-   comment box can change surface while the user types, between its floating place and a
-   widget's outlet. The one-box form the maintainer picked rested on one owner binding
-   every card, which item 8 found Effect UI can't do: it places a node only in the view
-   that draws it, and a widget draws its own outlet. The form recommended in its place
-   draws a fresh box on each surface; the comment's editor state and undo history live
-   in an atom keyed by the comment, which the new box adopts as item 8's replies do, and
-   text an input method is composing during a move is lost. That form retires
-   `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
+6. **Editing session**, _after_ item 8, whose replies it copies. The comment box can
+   change surface while the user types, between its floating place and a widget's
+   outlet. Each surface draws a fresh box (the maintainer, 13 Dec), since Effect UI
+   places a node only in the view that draws it and a widget draws its own outlet. The
+   comment's editor state and undo history live in an atom keyed by the comment, which
+   the new box adopts and focuses as item 8's replies do. Text an input method is
+   composing during a move stays as typed, and the user converts it again. The item
+   retires `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
    `surface.ts`'s hand moves (`composition.seat` and `restore`, the seat-unmount
    rescue), `markTransferring`, `drafts.ts`' listener tables and `message-edit.ts`'s
-   copies of editor state. With one box, `surface.ts`'s hand moves (or a successor doing
-   their job) stay, since they are the code that carries the box between seats. The
-   same-element and zero-blur tests stay. _Test first:_ with one box, a move during an
-   input-method conversion leaves the composed text in the field exactly once where
-   `moveBefore` exists; a failed save that outlives its editor keeps retrying and keeps
-   the unload prompt and the `pagehide` resend; a refused Send returns its words without
-   displacing the next draft; Tab into an empty reply is told from Tab within it.
+   copies of editor state. The same-element and zero-blur tests stay. _Test first:_ a
+   move keeps the words, caret and undo history and leaves focus in the new box; a
+   failed save that outlives its editor keeps retrying and keeps the unload prompt and
+   the `pagehide` resend; a refused Send returns its words without displacing the next
+   draft; Tab into an empty reply is told from Tab within it.
 7. **Held news and focus handoff.** Done: the user stays on every node a draw keeps, as
    Effect UI keeps them (`readings/effect-root.ts`'s header), and a completion compares
    the input count the root's input Layer keeps (`dom/user-inputs.ts`). A widget whose
@@ -687,10 +684,6 @@ maintainer, 12 Dec).
 
 ## Open maintainer decisions
 
-- **How the comment box changes surface (item 6):** a fresh box on each surface, as
-  item 8 draws replies, which retires `surface.ts`'s hand moves (recommended); or one
-  box that those hand moves keep carrying into a widget's outlet, which keeps an
-  input-method conversion under way through a move.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

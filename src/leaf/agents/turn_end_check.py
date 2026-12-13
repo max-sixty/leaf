@@ -84,12 +84,14 @@ have fired catch it, a replay of ordinary recent turns stays near the noise with
 it, and the fork takes no longer. `overtaken` names a thread the user would misread:
 one whose question or state later work overtook, or where an earlier agent message
 still gives an answer a later one shows was wrong. The user chose that it say what is
-misread and leave the repair to the agent, who can edit, reply or fold. When the fork
-named the remedy, the agent rewrote a merge question and folded away the reply
-bringing the news that question waited on. Leaf asks for no finding of a section reporting a
-finding without the material it rests on: that question misses the case it is for,
-and on other turns asks for the run or script behind a count far more often than the
-user asks for material.
+misread and leave the repair to the agent, who can edit, reply or fold. The line
+passing it on quotes the agent's guidance for that choice (`_found`): a thread drifts
+that far late in a long session, by which time compaction has usually dropped the
+reference that holds it. When the fork named the remedy, the agent rewrote a merge
+question and folded away the reply bringing the news that question waited on. Leaf
+asks for no finding of a section reporting a finding without the material it rests
+on: that question misses the case it is for, and on other turns asks for the run or
+script behind a count far more often than the user asks for material.
 
 This module is the fork's one home, shared by every harness: what it is asked
 (`fork_prompt`, with each page's On Me and started items as `page_facts` selects them
@@ -270,8 +272,7 @@ FOUND = {
     "stale": "the page holding what no longer fits the work",
     "settled": "an On Me item already settled",
     "unshown": "work no page shows",
-    "overtaken": 'a thread of yours the user would misread (threads.md, "Keeping a '
-    'thread current")',
+    "overtaken": "a thread of yours the user would misread",
 }
 
 ANSWER = {
@@ -1132,8 +1133,9 @@ def _found(
     """The line passing one finding to the agent: when Leaf already published
     `changes` for it, the words they changed and its summary (`page_repair.published`);
     otherwise which turn the fork read, `current` where no turn has opened since, the
-    transcript words it rests on so the agent can verify and act on it, and `why`
-    Leaf changed nothing where it says."""
+    transcript words it rests on so the agent can verify and act on it, for an
+    `overtaken` thread the agent's guidance for repairing it, and `why` Leaf changed
+    nothing where it says."""
     if changes:
         return page_repair.published(path, changes, [item])
     turn = "your last turn" if current else "a turn before the user's latest message"
@@ -1144,10 +1146,16 @@ def _found(
         if quoted
         else ""
     )
+    how = (
+        "\nYour guidance for it (threads.md):\n"
+        + carrier.reference_paragraph("threads.md", "The user comes back to a thread")
+        if item["kind"] == "overtaken"
+        else ""
+    )
     because = f"\n{why.strip()}" if why else ""
     return (
         f"Leaf's turn-end check read {turn} and found {FOUND[item['kind']]} on "
-        f"{path}: {item['summary']}{rests}{because}\n"
+        f"{path}: {item['summary']}{rests}{how}{because}\n"
         "Leaf changed nothing for this; act on it if it still holds."
     )
 

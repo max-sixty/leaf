@@ -97,7 +97,7 @@ import { afterPresentation, scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
-import { reportFailure } from "/runtime/lib/failure.js";
+import { failureView, reportFailure } from "/runtime/lib/failure.js";
 import {
   cancelRender,
   nextFrame,
@@ -956,12 +956,7 @@ export const Shot = Html.component({
                   ),
                 ),
           }),
-          error
-            ? h.div
-                .class("lf-error")
-                .attrs(generated)
-                .children(`<lf-shot> failed: ${error}`)
-            : undefined,
+          error ? failureView(h, "lf-shot", error) : undefined,
           // Last, so the hold coming and going leaves every other child where it stands.
           (queries.capture.waiting || queries.mask.waiting) && Busy(h, {}),
         ),

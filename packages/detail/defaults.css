@@ -89,7 +89,7 @@ html[data-lf-interactive] lf-dial[inert]::before {
   opacity: 0.22;
   transition: opacity var(--lf-motion-disclosure) ease;
 }
-details[data-lf-dial-ghost="comes"] > summary,
+details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-more[data-lf-dial-ghost="comes"] {
   outline: 1.5px dashed var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);

@@ -1234,8 +1234,11 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     readings = page.locator("lf-diff").evaluate_all(
         """hosts => Object.fromEntries(hosts.map(host => [host.id, {
           rendered: host.hasAttribute('data-lf-rendered'),
-          errors: [...host.querySelectorAll('.lf-error')]
-            .map(box => box.firstChild?.textContent ?? null),
+          errors: [...host.querySelectorAll('.lf-error')].map(box => {
+            const head = box.querySelector('.lf-error-head')?.textContent;
+            const reason = box.querySelector('.lf-error-reason')?.textContent;
+            return head ? `${head}: ${reason ?? ''}` : (box.firstChild?.textContent ?? null);
+          }),
           source: host.querySelector('.lf-error pre')?.textContent ?? null,
           files: [...host.querySelectorAll('.lf-diff-path')].map(
             path => (path.querySelector('.lf-diff-destination-path') ?? path)

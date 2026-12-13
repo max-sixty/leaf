@@ -25,6 +25,7 @@ import {
 
 
 } from "/runtime/effect-widget.js";
+import { phrasing } from "/runtime/widget-api.js";
 import {
   MAX_EDIT_LENGTH,
   alignInlineText,
@@ -194,9 +195,6 @@ function bareAttrs(node               )        {
   return attrs;
 }
 
-const bareChildren = (node               ) =>
-  node.children.map((child) => (typeof child === "string" ? child : bare(child)));
-
 /** `from` drawn again around other children, all else it carries kept but its ids. */
 const rebuilt = (
   from               ,
@@ -205,15 +203,6 @@ const rebuilt = (
   ...from,
   attrs: bareAttrs(from),
   children,
-});
-
-/** The element with a class of the diff's beside its own. */
-const marked = (node               , name        )                => ({
-  ...node,
-  attrs: {
-    ...node.attrs,
-    class: node.attrs.class ? `${node.attrs.class} ${name}` : name,
-  },
 });
 
 /** Whether two nodes draw the same: runs of whitespace in prose read as one space, as
@@ -350,6 +339,15 @@ function sliceAtoms(
 function isMediaOnly(pieces                       )          {
   return pieces.length > 0 && pieces.every((atom) => atom.node?.tag === "img");
 }
+
+/** The attributes of a `del` or `ins` around `pieces`, framed as media where pictures
+ * are all it holds. */
+const markAttrs = (pieces                       )        =>
+  isMediaOnly(pieces) ? { class: "lf-prose-diff-media" } : {};
+
+/** Whether a node stands as a block rather than running in a line of words. */
+const isBlock = (node            )                        =>
+  typeof node !== "string" && !phrasing({ localName: node.tag }           );
 
 /** The nodes for `pieces`, each run directly inside one element in that element and
  * those around it rebuilt, keyed by `keyFor`. */
@@ -489,12 +487,7 @@ function diffInlineNodes(
         : sliceAtoms(aAtoms, aPos, aPos + len);
       const kind = removed ? "del" : "ins";
       children.push(
-        element(
-          kind,
-          keyFor(),
-          isMediaOnly(slice) ? { class: "lf-prose-diff-media" } : {},
-          styledAtoms(slice, keyFor),
-        ),
+        element(kind, keyFor(), markAttrs(slice), styledAtoms(slice, keyFor)),
       );
       if (removed) bPos += len;
       else aPos += len;
@@ -509,6 +502,16 @@ function markupOf(text        )         {
   holder.content.append(text);
   return holder.innerHTML;
 }
+
+/** Code `text` as markup, each of its lines in a `del` or `ins` of its own where it
+ * has a `kind`, so the page still boxes the block's lines (code-lines.ts). */
+const codeLines = (kind                      , text        ) =>
+  text
+    .split(/(?<=\n)/)
+    .map((line) =>
+      kind && line ? `<${kind}>${markupOf(line)}</${kind}>` : markupOf(line),
+    )
+    .join("");
 
 /** A code block that changed (`sameBlock` says which did): a formula on either side
  * whole, and code by line. Its Source holds its markup whole, as the page draws code,
@@ -529,38 +532,12 @@ function diffPre(before               , after               )                 {
         ["del", bText],
         ["ins", aText],
       ];
-  const lines = runs
-    .filter(([, text]) => text)
-    .map(([kind, text]) =>
-      kind ? `<${kind}>${markupOf(text)}</${kind}>` : markupOf(text),
-    )
-    .join("");
+  const lines = runs.map(([kind, text]) => codeLines(kind, text)).join("");
   return {
     changed: true,
-    node: {
-      ...marked(rebuilt(after, []), "lf-prose-diff-pre"),
-      markup: `<code>${lines}</code>`,
-    },
+    node: { ...rebuilt(after, []), markup: `<code>${lines}</code>` },
   };
 }
-
-/** A cell of one text, its words marked. */
-const wordsMarked = (cell               , kind               ) =>
-  rebuilt(cell, [element(kind, `${cell.key}/${kind}`, {}, bareChildren(cell))]);
-
-/** A cell only one text holds, marked whole. */
-const wholeCell = (cell               , kind               ) =>
-  marked(wordsMarked(cell, kind), `lf-prose-diff-cell-${kind}`);
-
-/** A row only one text holds, each cell's words marked. */
-const wrapTableRow = (row               , kind               ) =>
-  marked(
-    rebuilt(
-      row,
-      elementsOf(row).map((cell) => wordsMarked(cell, kind)),
-    ),
-    `lf-prose-diff-row-${kind}`,
-  );
 
 /** `after` drawn around its diffed parts, changed where any part is. */
 const rebuiltAround = (
@@ -616,15 +593,6 @@ function diffTable(before               , after               )                 
   );
 }
 
-const BLOCK_TAGS = new Set([
-  ...BLOCK_CONTAINERS,
-  ...INLINE_LEAF_BLOCKS,
-  "table",
-  "pre",
-  "hr",
-  "figure",
-]);
-
 function splitListItem(li               )
 
 
@@ -632,7 +600,7 @@ function splitListItem(li               )
   const inline               = [];
   const blocks                  = [];
   for (const child of li.children) {
-    if (!blocks.length && (typeof child === "string" || !BLOCK_TAGS.has(child.tag))) {
+    if (!blocks.length && !isBlock(child)) {
       inline.push(child);
     } else if (isElement(child)) {
       blocks.push(child);
@@ -679,39 +647,61 @@ function diffLi(before               , after               )                 {
   return { changed, node: rebuilt(after, children) };
 }
 
-/** Mark a block only one text holds. The `del` or `ins` element is itself the block
- * box, as HTML allows around flow content: an inline one around a paragraph or table
- * would split into an empty marked line above it and another below. A list holds only
- * items, and a table its own parts, so a whole item or caption keeps its element and the
- * box goes inside it, a whole row or cell is marked by its words, and a whole row group
- * row by row. */
-function wrapWholeBlock(block               , kind               )                 {
-  if (block.tag === "tr") return { changed: true, node: wrapTableRow(block, kind) };
-  if (block.tag === "td" || block.tag === "th")
-    return { changed: true, node: wholeCell(block, kind) };
-  const node = bare(block);
-  if (ROW_GROUPS.has(node.tag))
-    return {
-      changed: true,
-      node: {
-        ...node,
-        children: elementsOf(node).map((row) => wrapTableRow(row, kind)),
-      },
-    };
-  const box = (children                       ) =>
-    element(
-      kind,
-      `${node.key}/${kind}`,
-      { class: kind === "del" ? "lf-prose-diff-block-del" : "lf-prose-diff-block-ins" },
-      children,
-    );
-  return {
-    changed: true,
-    node:
-      node.tag === "li" || node.tag === "caption"
-        ? { ...node, children: [box(node.children)] }
-        : box([node]),
+/** Mark a block only one text holds as an edit marks the words it adds or drops, so the
+ * only sign that the whole block is new or gone is that every word in it is marked. */
+const wrapWholeBlock = (block               , kind               )                 => ({
+  changed: true,
+  node: markRuns([bare(block)], kind, block.key)[0]                 ,
+});
+
+/** `nodes` with each run of content between their blocks in a `del` or `ins` keyed
+ * after `key`, and each block marked within (`markBlock`). A mark goes inside a block,
+ * since one around a paragraph or table would split into an empty marked line above it
+ * and another below. It goes only around content the inline diff would mark, so a run
+ * of spaces or a table's `<colgroup>` takes none. */
+function markRuns(
+  nodes                       ,
+  kind               ,
+  key        ,
+)               {
+  const out               = [];
+  let run               = [];
+  const close = () => {
+    const atoms = flattenInlineNodes(run);
+    if (atoms.some((atom) => atom.node || atom.text.trim()))
+      out.push(element(kind, `${key}/${kind}${out.length}`, markAttrs(atoms), run));
+    else out.push(...run);
+    run = [];
   };
+  for (const node of nodes) {
+    if (!isBlock(node)) run.push(node);
+    else {
+      close();
+      out.push(markBlock(node, kind));
+    }
+  }
+  close();
+  return out;
+}
+
+/** A block with its content marked. A code block holds its markup whole, so its lines
+ * are marked inside its `<code>` as a changed block's are (`diffPre`), and its `<code>`
+ * keeps its language. A display formula typesets only while its `<code>` stands alone
+ * in its `<pre>`, and a rule holds no words, so a block-level mark goes around each. */
+function markBlock(block               , kind               )                {
+  if (block.tag === "hr" || (block.tag === "pre" && isMathPre(block)))
+    return element(kind, `${block.key}/${kind}`, { class: "lf-prose-diff-block" }, [
+      block,
+    ]);
+  if (block.tag === "pre" && block.markup !== undefined) {
+    const parsed = document.createElement("template");
+    parsed.innerHTML = block.markup;
+    const [only, ...rest] = parsed.content.childNodes;
+    const fenced = only instanceof Element && only.localName === "code" && !rest.length;
+    (fenced ? only : parsed).innerHTML = codeLines(kind, sourceText(block));
+    return { ...block, markup: parsed.innerHTML };
+  }
+  return { ...block, children: markRuns(block.children, kind, block.key) };
 }
 
 function replaceWholeBlock(
@@ -938,7 +928,7 @@ function foldUnits(blocks                           )             {
       continue;
     }
     const items =
-      block.items ?? elementsOf(list).map((node) => ({ changed: false, node }));
+      block.items ?? elementsOf(list).map((node) => ({ changed: block.changed, node }));
     items.forEach(({ changed, node }, index) =>
       units.push({ changed, node, list: { element: list, index } }),
     );

@@ -1,7 +1,6 @@
-/* Compiled from inline.ts by build/typescript.mjs; edit that file. */ /* Synchronous thread seats outside the panel. Each seat owns its host's children: its
-   retained open thread cards in order, its Resolved disclosure, then its response row.
-   Descriptors contain values; the native editor of a seat's response row remains an
-   explicit capability.
+/* Compiled from inline.ts by build/typescript.mjs; edit that file. */ /* A seat's threads: the cards a widget's outlet draws (`ThreadCards`, threads.ts), each
+   a `ThreadCard` (card.ts) bound by its thread, its open threads in order and then its
+   Resolved disclosure.
 
    A seat in the page's flow gathers its resolved threads under one Resolved
    disclosure after its open ones, closed until the reader opens it, so however many
@@ -16,30 +15,43 @@
    Rejected: folding each resolved thread to a summary of its own, which repeated
    "Resolved" once per thread and named none of them.
 
-   A reading of a seat's drawing, as of the node a seat draws for a thread
-   (surfaces.js, `surfaceFocusTarget`), follows each commit of the seats
-   (`seatsDrawnAtom`). */
-import { setChildren } from "../../dom/dom-children.js";
-import { generatedElement } from "../../dom/widget-elements.js";
-import { keepsText } from "../../lib/keeps.js";
-import { ThreadView, threadReading } from "./thread-card.js";
-import { holdFocus } from "../../dom/focus-holds.js";
-import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
-import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
-import { HeldNews } from "./held-news.js";
-import { landSent } from "./landing.js";
-import { repliesTo } from "./replies.js";
-import { threadStateAtom } from "./state.js";
+   Where a thread stands follows what its card shows of it (`Shown`), so a settling the
+   card holds back behind its notice moves nothing until it shows. Each card is a bound
+   child, so moving between the open threads and the disclosure keeps its node, Model
+   and reply box (`Component.childMany`). A thread the user was in that folds into the
+   closed disclosure, as it settles or as they stop writing in it, leaves them on its
+   summary, whether the move kept them on the hidden thread or dropped them to the body,
+   and the seat brings the summary into view where they saw the thread as it folded; a
+   user on the summary as its only thread reopens goes on to that thread (`HandOn`).
+   The disclosure's fold is the browser's, which the seat follows by its toggle, so a
+   route that opens it to reach a thread (destination.ts) leaves it open. */
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Renderer,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { readAtom } from "../../base/state-atom.js";
+import { COMPOSER_ROW } from "./selectors.js";
+import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
+import { scrollThreadIntoView } from "./reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
-
-
-
-
-
-
-
+import { threadCollectionAtom, threadStateAtom } from "./state.js";
+import { threadKey } from "../../state/thread/model.js";
+import { threadName } from "./messages.js";
+import { repliesTo, replySessionsAtom } from "./replies.js";
+import { seatedThreadsAtom } from "./outlets.js";
+import { ThreadCard } from "./card.js";
+import { ThreadActions } from "./actions.js";
 
 
 /** What a surface draws its threads by besides their records: what the page calls its
@@ -58,334 +70,315 @@ export const surfaceContext = (get          )                 => ({
   gestured: get(threadStateAtom).gestured,
 });
 
-/** What a seat in the page's flow draws its threads by: the surface context, and the
- * replies being written in threads the log has resolved (replies.js,
- * `replySessionsAtom`), whose threads it keeps among its open ones while it shows them
- * resolved. Whether it shows a thread resolved is its own held news's to say
- * (held-news.js): one whose held news still shows it resolved after the log reopened it
- * draws a reply's start or end at the seat's next draw. */
-
-
-
-
-
-
-
-
-
-
-
-
-
-const seats = new WeakMap                     ();
-const activeSeats = new Set            ();
-const EMPTY              = Object.freeze({
-  threads: Object.freeze([]),
-  response: false,
-  ready: false,
-  gestured: Object.freeze([]),
-  editing: new Set        (),
+/** A thread a seat draws: its key, its logged id, its name and whether the log has it
+ *  resolved. */
+const SeatedThread = Schema.Struct({
+  key: Schema.String,
+  id: Schema.String,
+  name: Schema.String,
+  resolved: Schema.Boolean,
 });
-let activeBatch                   = null;
-/** Moves as the seats commit what they drew. */
-export const seatsDrawnAtom = invalidation();
 
-class ResolvedThreads {
-  node = document.createElement("details");
-  summary = document.createElement("summary");
-  // The words after the summary's fixed "Resolved · ", each written only as it changes,
-  // so a selection in the rest of the line outlives an update.
-  #count = new Text();
-  #names = new Text();
 
-  constructor() {
-    this.node.className = "lf-resolved-threads lf-ui";
-    this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
-    generatedElement(this.node);
-    this.node.dataset.lfOffer = "";
-    this.summary.className = "lf-resolved-summary lf-disclosure-marker";
-    this.summary.append("Resolved · ", this.#count, this.#names);
+/** What a seat draws: its threads in order, and the keys of those the user writes a
+ *  reply in, whatever the log says of them, so a card that shows its thread resolved
+ *  before the seat hears of it finds the reply already counted. */
+
+
+
+
+const NO_SEATS                                   = new Map();
+// What each outlet draws, by the datum it is offered for ("" for a widget's own) and
+// its id.
+const seatsAtom = Atom.make((get) => {
+  const seated = get(seatedThreadsAtom);
+  const sessions = get(replySessionsAtom);
+  const byDatum = new Map
+
+
+   ();
+  for (const thread of get(threadCollectionAtom).threads) {
+    const offer = seated.get(thread.id);
+    if (!offer) continue;
+    const datum = offer.datum ?? "";
+    let outlets = byDatum.get(datum);
+    if (!outlets) byDatum.set(datum, (outlets = new Map()));
+    let seat = outlets.get(offer.outlet);
+    if (!seat) outlets.set(offer.outlet, (seat = { threads: [], editing: [] }));
+    const key = threadKey(thread);
+    const resolved = Boolean(thread.resolved);
+    seat.threads.push({ key, id: thread.id, name: threadName(thread), resolved });
+    if (repliesTo(sessions, key)) seat.editing.push(key);
   }
-
-  present(threads                            , nodes                 ) {
-    // A name that is a sentence keeps its words but not its full stop, which a list
-    // of names would read as two marks in a row.
-    const names = threads.map((thread) => thread.name.replace(/\.$/, "")).join(", ");
-    const count = threads.length > 1 ? `${threads.length} · ` : "";
-    keepsText(this.#count, count);
-    keepsText(this.#names, names);
-    setChildren(this.node, [this.summary, ...nodes]);
-  }
-}
-
-class ThreadSeat {
-
-
-  #views                          = new Map();
-  #resolved                         = null;
-  #settled = new Set();
-  #model              = EMPTY;
-  #shown              = EMPTY;
-  #committed              = EMPTY;
-  // A seat holds back news that would move what the reader reads (held-news.js). A
-  // thread in the flow that the user is in draws what its news adds at once, as a chat
-  // does, since the reading that brings it keeps the control they are on still by
-  // scrolling what stands above it up (readings/user-place.js, `holdUserPlace`). Its
-  // settlement still waits behind its notice, since resolving or reopening moves the
-  // thread between the seat's open threads and its Resolved disclosure, out from under
-  // the user.
-  #held                  = null;
-  #commands;
-  #response                           = () => null;
-  // Whether the seat has stood in the document, read at a commit or when its owner
-  // places it (`claim`). A seat that stood there and left is pruned at the next commit;
-  // one drawn but not yet placed is kept for its owner.
-  #connected = false;
-  // Asks the presenter that drew the seat to draw it again (`configure`), and gives
-  // that draw.
-  #repaint                         = () => Promise.resolve();
-
-  constructor(node         , commands                ) {
-    this.node = node;
-    this.#commands = commands;
-  }
-  configure(response                          , repaint                        ) {
-    this.#response = response;
-    this.#repaint = repaint;
-  }
-
-  // What the seat draws: its threads' readings, and the news it holds of them.
-  present(model             , batch                   = activeBatch) {
-    // A refused batch hands the user back their previous location when the seat joined
-    // it (`retainThreadSeats`); this render hands them their place across itself.
-    if (batch && !batch.seats.has(this)) batch.seats.set(this, holdFocus(this.node));
-    const restoreFocus = holdFocus(this.node);
-    const stoodIn = [...this.#views.values()].find(({ node }) =>
-      currentLocationIn(readAtom, node),
+  return byDatum                                                         ;
+});
+const sameSeat = (a             , b             ) =>
+  a.threads.length === b.threads.length &&
+  a.threads.every((thread, at) => {
+    const other = b.threads[at] ;
+    return (
+      thread.key === other.key &&
+      thread.id === other.id &&
+      thread.name === other.name &&
+      thread.resolved === other.resolved
     );
-    const gathered =
-      this.#resolved && currentLocationIn(readAtom, this.#resolved.summary)
-        ? [...this.#resolved.node.children].slice(1)
-        : [];
-    this.#model = model;
-    // The reading that empties a seat names no surface, and is no baseline for news.
-    if (model.surface)
-      this.#held ??= new HeldNews(
-        this.node,
-        (key) => {
-          const view = this.#views.get(key);
-          if (!view) return null;
-          return {
-            node: view.node,
-            newsMoves: (change              ) =>
-              (!currentLocationIn(readAtom, view.node) ||
-                Boolean(change.news.settled)) &&
-              view.newsMoves(change),
-          };
-        },
-        // A release asks the presenter that drew the seat to draw it again, from the
-        // reading as it stands then: one the seat drew last could be one a newer
-        // reading has already replaced, whose news the draw would hold again.
-        () => this.#repaint(),
-      );
-    const prior = this.#shown;
-    const candidate = this.#held?.prepare(model) ?? null;
-    const shown = candidate ? candidate.reading : model;
-    const foot = shown.response ? this.#response() : null;
-    this.#shown = shown;
-    const added = shown.threads.filter(
-      (thread) => !prior.threads.some(({ key }) => key === thread.key),
-    );
-    const wanted = new Set(shown.threads.map((thread) => thread.key));
-    // A thread leaving the seat retires its card and releases its reply, so an active
-    // reply session goes on, with its words, caret and dictation, on the surface that
-    // draws the thread next (replies.js, `release`).
-    for (const [key, view] of this.#views)
-      if (!wanted.has(key)) {
-        view.releaseReply();
-        view.retire();
-      }
-    const settled = shown.threads.filter(
-      (thread) =>
-        thread.resolved &&
-        (!repliesTo(model.editing, thread.key) || this.#settled.has(thread.key)),
-    );
-    this.#settled = new Set(settled.map(({ key }) => key));
-    if (!settled.length) this.#resolved = null;
-    else this.#resolved ??= new ResolvedThreads();
-    const fold = this.#resolved;
-    const drawn = shown.threads.map((descriptor) => {
-      let view = this.#views.get(descriptor.key);
-      if (!view)
-        this.#views.set(
-          descriptor.key,
-          (view = new ThreadView(this.#commands, descriptor)),
-        );
-      view.present(descriptor);
-      return { descriptor, view };
-    });
-    const nodes         = drawn.flatMap(({ descriptor: thread, view }) =>
-      settled.includes(thread) ? [] : [view.node],
-    );
-    if (fold) {
-      fold.present(
-        settled,
-        drawn
-          .filter(({ descriptor }) => settled.includes(descriptor))
-          .map(({ view }) => view.node),
-      );
-      nodes.push(fold.node);
-    }
-    setChildren(this.node, foot ? [...nodes, foot] : nodes);
-    // What the seat drew is the baseline its held news reads the next reading against,
-    // and a release it drew is shown once its views' draws commit (thread-card.js,
-    // `committed`).
-    candidate?.commit(Promise.all(drawn.map(({ view }) => view.committed())));
-    this.#connected ||= this.node.isConnected;
-    // The seat's own box gives way to the thread its message started, and the user is
-    // on that thread, where any send leaves them (`landSent`). A disclosure the user was
-    // on that went, as its last thread reopened, hands them to that thread.
-    const own = added.filter(({ messages }) => messages[0]?.author === "user");
-    const start = own.length === 1 ? own[0] : added.length === 1 ? added[0] : null;
-    const started = drawn.find(({ descriptor }) => descriptor === start)?.view;
-    // The landing on the thread the send started measures that thread, so it waits for
-    // the draw of its messages to commit (thread-card.js, `committed`).
-    const land = () => {
-      restoreFocus?.(started && (() => landSent(started.node)), ...gathered);
-      // A thread the user was in that settling folded into the closed disclosure leaves
-      // them on its summary, whether the move kept them on the hidden thread or dropped
-      // them to the body, and the gesture's landing follows them there (`passOn`). One
-      // reopened out of it keeps them, as its card hands their place across its own
-      // render.
+  }) &&
+  a.editing.length === b.editing.length &&
+  a.editing.every((key, at) => key === b.editing[at]);
+const sameSeats = (
+  a                                  ,
+  b                                  ,
+) =>
+  a.size === b.size &&
+  [...a].every(([outlet, seat]) => {
+    const other = b.get(outlet);
+    return other !== undefined && sameSeat(seat, other);
+  });
+const seatAtom = Atom.family((datum        ) =>
+  Atom.make((get) => get(seatsAtom).get(datum) ?? NO_SEATS).pipe(
+    Atom.withEquality(sameSeats),
+  ),
+);
+/** What each outlet offered for a datum draws, by the outlet's id: a member for each
+ *  datum, "" for a widget's own threads. */
+export const OutletSeat = UiAtom.family(seatAtom, { name: "OutletSeat" });
+
+const SeatMessage = UiSchema.TaggedEnum({
+  // A card says whether the thread it shows stands resolved, and whether the user saw
+  // it then.
+  Shown: { thread: Schema.String, resolved: Schema.Boolean, seen: Schema.Boolean },
+  // The disclosure opened or closed.
+  Toggled: { open: Schema.Boolean },
+  // The seat's threads or the replies being written in them changed.
+  Placed: {},
+  // Put the user on the card of the thread `thread` (`HandOn`).
+  Reach: { thread: Schema.String },
+});
+
+const SummaryRef = Html.ref("SeatThreads.summary", "summary");
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Whether the seat draws `thread` in its Resolved disclosure: as its card shows it
+// resolved, unless the user writes a reply in it outside the disclosure.
+const folds = (model           , props           , thread              ) =>
+  (model.shown[thread.key] ?? thread.resolved) &&
+  (!props.editing.includes(thread.key) || model.folded.includes(thread.key));
+const foldedIn = (model           , props           ) =>
+  props.threads.filter((thread) => folds(model, props, thread)).map(({ key }) => key);
+// The ids of the threads `keys` names.
+const idsOf = (props           , keys                   ) =>
+  props.threads.filter(({ key }) => keys.includes(key)).map(({ id }) => id);
+// `model` with what the disclosure holds read again, and the handoff a change from
+// what it held in `was` asks for (`HandOn`), else null.
+const placing = (
+  was           ,
+  model           ,
+  props           ,
+  reveal         ,
+) => {
+  const folded = foldedIn(model, props);
+  const into = idsOf(
+    props,
+    folded.filter((key) => !was.folded.includes(key)),
+  );
+  // The thread the disclosure's going leaves standing outside it.
+  const reopened = folded.length
+    ? null
+    : (was.folded.find((key) => props.threads.some((thread) => thread.key === key)) ??
+      null);
+  // A card the seat asked to take the user, while it still stands in the seat; one
+  // that leaves and comes back takes no one (`Reach`).
+  const focus =
+    model.focus && props.threads.some(({ key }) => key === model.focus?.thread)
+      ? model.focus
+      : null;
+  return {
+    model: { ...model, folded, focus },
+    hand:
+      into.length || reopened
+        ? HandOn.make({ folded: into, reopened, reveal, outlet: props.outlet })
+        : null,
+  };
+};
+
+// What the seat's Resolved disclosure holds changed, by a settlement, by the user ending
+// a reply or from another tab. A user in a card that folded into the closed disclosure
+// goes on from its summary, wherever the move left them; where they saw the thread as
+// it folded (`reveal`), the summary comes into view, since a long thread's stands where
+// its head stood, which may be above the window, and a reader who scrolled away from the
+// thread stays where they read. A user on the summary as the disclosure goes, as its
+// only thread reopens, goes on to that thread's card (`Reach`), which takes them once it
+// stands outside. Where the user stood is read as Leaf last knew it: a place the draw
+// moved or took away still names it (dom/focus.ts, `getLastLocation`), since this runs
+// after the draw where the change came with the seat's props; a summary the draw took
+// away names the outlet it stood in, so only this seat's own hands the user on.
+const HandOn = Command.make(
+  "SeatThreads.handOn",
+  {
+    args: {
+      folded: Schema.Array(Schema.String),
+      reopened: Schema.NullOr(Schema.String),
+      reveal: Schema.Boolean,
+      outlet: Schema.String,
+    },
+  },
+  ({ folded, reopened, reveal, outlet }) =>
+    Effect.gen(function* () {
+      const at = focused(readAtom);
+      const before = at && at !== document.body ? at : getLastLocation();
+      if (!before) return Component.noop;
+      const refs = yield* Renderer.Refs;
+      const summary = Option.getOrNull(yield* refs.lookup(SummaryRef));
+      const onSummary =
+        before === summary ||
+        (!before.isConnected &&
+          before.matches(".lf-resolved-summary") &&
+          before.getAttribute("data-lf-outlet") === outlet);
+      if (reopened && onSummary) return SeatMessage.Reach({ thread: reopened });
+      const card = before.closest(".lf-page-thread");
+      const id = card?.getAttribute("data-lf-thread");
+      const fold = summary?.parentElement;
+      if (!card || !id || !folded.includes(id) || !summary) return Component.noop;
+      if (!(fold instanceof HTMLDetailsElement) || fold.open || !fold.contains(card))
+        return Component.noop;
       const now = focused(readAtom);
       if (
-        fold &&
-        stoodIn &&
-        fold.node.contains(stoodIn.node) &&
-        !fold.node.open &&
-        (!now ||
-          now === document.body ||
-          currentLocationIn(readAtom, stoodIn.node) ||
-          (currentLocationIn(readAtom, fold.node) && now !== fold.summary))
-      ) {
-        focusDestination(fold.summary, "return");
-        passOn(stoodIn.node, fold.summary);
-      }
-    };
-    if (started) void started.committed().then(land);
-    else land();
-    if (!batch) {
-      this.commit();
-      invalidate(seatsDrawnAtom);
-    }
-    return drawn;
-  }
+        now &&
+        now !== document.body &&
+        !card.contains(now) &&
+        (!fold.contains(now) || now === summary)
+      )
+        return Component.noop;
+      focusDestination(summary, "return");
+      passOn(card, summary);
+      if (reveal) scrollThreadIntoView(summary, summary);
+      return Component.noop;
+    }),
+);
 
-  // Whether the seat draws a thread, or holds a reply or the comment box.
-  drawsAny() {
-    return this.#shown.threads.length > 0 || this.#shown.response;
-  }
-  commit() {
-    this.#committed = this.#model;
-    const wanted = new Set(this.#shown.threads.map((thread) => thread.key));
-    for (const [key, view] of this.#views) {
-      if (!wanted.has(key)) {
-        view.dispose();
-        this.#views.delete(key);
-      }
-    }
-    this.#connected ||= this.node.isConnected;
-  }
-  retain(restoreFocus                              ) {
-    this.present(this.#committed);
-    restoreFocus?.();
-  }
-  prune() {
-    if (!this.#connected || this.node.isConnected) return false;
-    this.#held?.dispose();
-    for (const view of this.#views.values()) view.dispose();
-    this.#views.clear();
-    return true;
-  }
-}
+// Sends the comment box standing in the outlet home as the outlet leaves
+// (surfaces.js, `releaseOutlet`).
+const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (row         ) =>
+  Effect.gen(function* () {
+    const threads = yield* Effect.serviceOption(ThreadActions);
+    if (Option.isSome(threads))
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => threads.value.releaseOutlet(row)),
+      );
+    return Component.noop;
+  }),
+);
 
-function seatFor(
-  host         ,
-  commands                ,
-  response                          ,
-  repaint                        ,
-) {
-  let seat = seats.get(host);
-  if (!seat) {
-    seat = new ThreadSeat(host, commands);
-    seats.set(host, seat);
-    activeSeats.add(seat);
-  }
-  seat.configure(response, repaint);
-  return seat;
-}
-function seatReading(
-  threads                         ,
-  surface        ,
-  commands                ,
-  { agent, ...context }             ,
-  response         ,
-)              {
-  return Object.freeze({
-    ...context,
-    threads: Object.freeze(
-      threads.map((thread) => threadReading(thread, surface, commands, agent)),
-    ),
-    surface,
-    response: Boolean(response),
-  });
-}
-
-export function renderThreadSurface(
-  host         ,
-  threads                         ,
-  commands
-
-
-   ,
-  context             ,
-  response          = null,
-) {
-  const editor = () =>
-    commands.composition.outlet() === host ? commands.composition.node() : null;
-  return seatFor(host, commands, editor, commands.repaint).present(
-    seatReading(threads, "outlet", commands, context, response),
-  );
-}
-
-export function clearThreadSurface(host         ) {
-  seats.get(host)?.present(EMPTY);
-}
-/** Empty every seat but those in `drawn`, which the thread pass draws in this batch. */
-export function clearSeatsBut(
-  drawn                                                      ,
-) {
-  for (const seat of activeSeats)
-    if (!drawn.has(seat.node) && seat.drawsAny()) seat.present(EMPTY);
-}
-
-export function beginThreadSeats() {
-  activeBatch = { seats: new Map() };
-  return activeBatch;
-}
-export function commitThreadSeats(batch           ) {
-  if (activeBatch !== batch) return;
-  for (const seat of batch.seats.keys()) seat.commit();
-  activeBatch = null;
-  for (const seat of activeSeats)
-    if (seat.prune()) {
-      activeSeats.delete(seat);
-      seats.delete(seat.node);
-    }
-  invalidate(seatsDrawnAtom);
-}
-export function retainThreadSeats(batch           ) {
-  if (activeBatch !== batch) return;
-  for (const [seat, restoreFocus] of batch.seats) seat.retain(restoreFocus);
-  activeBatch = null;
-}
+/** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
+ *  class, threads, editing } })`, `outlet` the id its element wears, `threads` the
+ *  threads it draws in order and `editing` the keys of those the user writes a reply
+ *  in. It draws the threads, then the row the comment box stands in. */
+export const SeatThreads = Html.component({
+  name: "leaf/SeatThreads",
+  props: Schema.Struct({
+    outlet: Schema.String,
+    class: Schema.optional(Schema.String),
+    threads: Schema.Array(SeatedThread),
+    editing: Schema.Array(Schema.String),
+  }),
+  model: Schema.Struct({
+    shown: Schema.Record(Schema.String, Schema.Boolean),
+    folded: Schema.Array(Schema.String),
+    open: Schema.Boolean,
+    // The card to put the user on, counted up each time (`HandOn`).
+    focus: Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
+  }),
+  message: SeatMessage,
+  children: ($) => ({
+    cards: Component.childMany(ThreadCard, {
+      keys: $.props.threads.map(({ key }) => key),
+      props: (key) => {
+        const thread = $.props.threads.find((each) => each.key === key);
+        return {
+          thread: key,
+          surface: "outlet",
+          focus: $.model.focus,
+          folded: Boolean(thread && folds($.model, $.props, thread) && !$.model.open),
+        };
+      },
+      onEmit: (event, key) =>
+        event._tag === "Shown"
+          ? SeatMessage.Shown({
+              thread: key,
+              resolved: event.resolved,
+              seen: event.seen,
+            })
+          : undefined,
+    }),
+  }),
+}).make({
+  init: () => ({ shown: {}, folded: [], open: false, focus: null }),
+  onPropsChange: () => SeatMessage.Placed(),
+  update: {
+    Shown: ($, { thread, resolved, seen }) => {
+      const shown = { ...$.model.shown, [thread]: resolved };
+      const { model, hand } = placing($.model, { ...$.model, shown }, $.props, seen);
+      return hand ? $.set(model).run(hand) : $.set(model);
+    },
+    Placed: ($) => {
+      const { model, hand } = placing($.model, $.model, $.props, true);
+      return hand ? $.set(model).run(hand) : $.set(model);
+    },
+    Reach: ($, { thread }) =>
+      $.set({ ...$.model, focus: { thread, n: ($.model.focus?.n ?? 0) + 1 } }),
+    Toggled: ($, { open }) =>
+      open === $.model.open
+        ? $.model
+        : $.set({ ...$.model, open, folded: foldedIn($.model, $.props) }),
+  },
+  view: (h, model) => {
+    const props = h.props;
+    const settled = props.threads.filter((thread) => folds(model, props, thread));
+    const open = props.threads.filter((thread) => !settled.includes(thread));
+    // A name that is a sentence keeps its words but not its full stop, which a list
+    // of names would read as two marks in a row.
+    const names = settled.map(({ name }) => name.replace(/\.$/, "")).join(", ");
+    return h.div
+      .attr("id", props.outlet)
+      .attr("class", props.class)
+      .attr("data-lf-thread-surface", "")
+      .children(
+        open.map(({ key }) => h.children.cards(key)),
+        settled.length
+          ? h.details
+              .key("resolved")
+              .attr("class", "lf-resolved-threads lf-ui")
+              .attr("data-lf-runtime", "")
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-offer", "")
+              // The fold is the browser's; the seat follows it.
+              .on("toggle", ({ open }) => SeatMessage.Toggled({ open }))
+              .children(
+                h.summary
+                  .key("summary")
+                  .ref(SummaryRef)
+                  .attr("class", "lf-resolved-summary lf-disclosure-marker")
+                  .attr("data-lf-outlet", props.outlet)
+                  .children(
+                    "Resolved · ",
+                    settled.length > 1 ? `${settled.length} · ` : "",
+                    names,
+                  ),
+                settled.map(({ key }) => h.children.cards(key)),
+              )
+          : null,
+        h.div.key("composer").attr(COMPOSER_ROW, "").onMount(OutletRelease({})),
+      );
+  },
+});

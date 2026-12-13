@@ -24,6 +24,14 @@ lf-diff {
   font-variant-ligatures: none;
 }
 
+.lf-diff-additions {
+  color: var(--lf-ok-ink);
+}
+
+.lf-diff-deletions {
+  color: var(--lf-danger-ink);
+}
+
 /* CallDiff is literal review evidence rather than a second diagram language. Its
  * unchanged rows hold the mental map still while additions and removals carry the
  * same semantic washes as the source diff. */
@@ -49,12 +57,15 @@ lf-call-diff {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--lf-sp-3);
-  padding: var(--lf-sp-2) var(--lf-sp-3);
-  border-bottom: 1px solid var(--lf-code-border);
+  gap: var(--lf-sp-2);
+  padding: 5px 8px 0 12px;
   background: var(--lf-code-chrome);
   color: var(--lf-code-muted);
   font: var(--lf-font-ui);
+}
+
+.lf-call-tools:has(+ .lf-call-line[data-lf-meta]:last-child) {
+  padding-block: 6px;
 }
 
 .lf-call-summary {
@@ -75,26 +86,26 @@ lf-call-diff {
   margin: 0;
   padding: 0;
   border: 0;
+  border-top: 1px solid var(--lf-code-border);
   border-radius: 0;
 }
 
-/* The root source link is a sibling control before its native disclosure. Both use
- * the disclosure and status columns, so the link aligns with the root's call text
- * without being nested in the summary or positioned over another control. */
+.lf-call-root-location + .lf-call-group {
+  border-top: 0;
+}
+
+/* The root source link is a sibling control before its native disclosure so the link is
+ * never nested inside `<summary>` while staying on the same left edge as the root. */
 .lf-call-root-location {
-  display: grid;
-  grid-template-columns: 1.25rem 2rem minmax(0, 1fr);
-  padding-block-start: var(--lf-sp-1);
-  padding-inline-end: var(--lf-sp-3);
+  display: flex;
+  align-items: baseline;
+  padding: 7px 12px 0;
   border-top: 1px solid var(--lf-code-border);
 }
 
 .lf-call-root-location > .lf-call-location {
-  grid-column: 3;
   min-width: 0;
-  margin-inline-start: 0;
   overflow: hidden;
-  font: var(--lf-font-code);
   text-overflow: ellipsis;
 }
 
@@ -104,52 +115,54 @@ lf-call-diff {
 
 .lf-call-group > summary::before {
   align-self: center;
-  justify-self: center;
   margin: 0;
-  grid-column: 1;
-  grid-row: 1;
   color: var(--lf-code-muted);
 }
 
 .lf-call-group-body {
   overflow-x: auto;
-  border-top: 1px solid color-mix(in srgb, var(--lf-code-border) 60%, transparent);
+  overflow-wrap: normal;
+  border-top: 1px solid color-mix(in srgb, var(--lf-code-border) 55%, transparent);
 }
 
 .lf-call-line {
   display: grid;
-  grid-template-columns: 2rem max-content max-content;
-  min-width: max-content;
-  padding-inline-end: var(--lf-sp-3);
-  white-space: pre;
+  grid-template-columns: 1.25rem minmax(min-content, 1fr);
+  align-items: baseline;
+  column-gap: 6px;
+  box-sizing: border-box;
+  min-width: min-content;
+  padding: 1px 12px 1px 6px;
 }
 
 .lf-call-group-summary {
-  box-sizing: border-box;
-  grid-template-columns: 1.25rem 2rem minmax(0, 1fr) max-content;
-  grid-template-rows: auto;
+  grid-template-columns: auto minmax(0, 1fr) max-content;
   width: 100%;
   min-width: 0;
-  padding-block: var(--lf-sp-1);
+  padding: 3px 12px 7px;
+  white-space: pre;
+}
+
+.lf-call-group:not(.lf-call-root-location + .lf-call-group) > .lf-call-group-summary {
+  padding-block-start: 7px;
+}
+
+.lf-call-group-summary:not([data-lf-status="unchanged"]) {
+  grid-template-columns: auto auto minmax(0, 1fr) max-content;
+}
+
+.lf-call-group-summary[data-lf-status="unchanged"] .lf-call-marker {
+  display: none;
 }
 
 .lf-call-group-summary .lf-call-body {
-  grid-column: 3;
-  grid-row: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* The count stands on the call's baseline, though set smaller and in the sans. */
-.lf-call-group-summary :is(.lf-call-body, .lf-call-group-count) {
-  align-self: baseline;
-}
-
 .lf-call-group-count {
-  grid-column: 4;
-  grid-row: 1;
-  margin-inline-start: var(--lf-sp-4);
+  margin-inline-start: var(--lf-sp-2);
   color: var(--lf-code-muted);
   font: var(--lf-font-small);
   font-variant-numeric: tabular-nums;
@@ -157,12 +170,29 @@ lf-call-diff {
   white-space: nowrap;
 }
 
-.lf-call-line + .lf-call-line {
-  border-top: 1px solid color-mix(in srgb, var(--lf-code-border) 45%, transparent);
+.lf-call-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--lf-sp-3);
+  row-gap: 1px;
 }
 
-.lf-call-group-body .lf-call-line:first-child {
-  border-top: 0;
+.lf-call-content > .lf-call-body {
+  flex: 1 1 11rem;
+  min-width: min-content;
+  padding-inline-start: var(--lf-call-rail);
+  text-indent: calc(var(--lf-call-rail) * -1);
+  white-space: pre-wrap;
+}
+
+.lf-call-content > .lf-call-location {
+  margin-inline-start: auto;
+}
+
+.lf-call-rail {
+  white-space: pre;
+  color: color-mix(in srgb, var(--lf-code-muted) 68%, transparent);
 }
 
 :is(.lf-call-line, .lf-call-root-location)[data-lf-status="added"] {
@@ -178,12 +208,19 @@ lf-call-diff {
 }
 
 .lf-call-line[data-lf-meta] {
-  grid-template-columns: 2rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  padding-block: var(--lf-sp-1);
+  padding: 0 12px 7px;
   background: var(--lf-code-chrome);
   color: var(--lf-code-muted);
-  white-space: normal;
+  font: var(--lf-font-code);
+}
+
+.lf-call-line[data-lf-meta]:last-child {
+  padding-block: var(--lf-sp-2);
+  border-top: 1px solid var(--lf-code-border);
+  background: var(--lf-pre-bg);
+  font: var(--lf-font-ui);
 }
 
 .lf-call-line[data-lf-meta] .lf-call-body {
@@ -192,7 +229,6 @@ lf-call-diff {
 }
 
 .lf-call-marker {
-  padding-inline: var(--lf-sp-2);
   color: var(--lf-code-muted);
   text-align: center;
   user-select: none;
@@ -207,11 +243,10 @@ lf-call-diff {
 }
 
 .lf-call-location {
+  font: var(--lf-font-code);
   white-space: pre;
-  margin-inline-start: var(--lf-sp-4);
   color: var(--lf-code-muted);
-  text-decoration-color: var(--lf-rule);
-  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
 }
 
 /* Only where there is somewhere to go: a row that names its location without linking it
@@ -235,6 +270,7 @@ lf-call-diff {
 @media print {
   lf-call-diff,
   .lf-call-line[data-lf-meta],
+  .lf-call-line[data-lf-meta]:last-child,
   .lf-call-root-location,
   .lf-call-line[data-lf-status="added"],
   .lf-call-line[data-lf-status="removed"] {
@@ -257,16 +293,8 @@ lf-call-diff {
 }
 
 @container (width <= 34rem) {
-  .lf-call-tools {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .lf-call-group-count {
-    display: none;
-  }
-
-  .lf-call-group-summary {
-    grid-template-columns: 1.25rem 2rem minmax(0, 1fr);
+  .lf-call-content > .lf-call-location {
+    margin-inline-start: 0;
+    padding-inline-start: min(var(--lf-call-rail), 9ch);
   }
 }

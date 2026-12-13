@@ -295,10 +295,16 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
     )
     rendered(page)
     page.evaluate("lfWordsJudged()")
-    if activation == "pointer":
+    if activation == "pointer" and failure == "disconnect":
         assert not page.evaluate(editing, roots[0])
         assert page.lf_errors.count(retired_words) == 1, page.lf_errors
         page.lf_errors.remove(retired_words)
+    elif activation == "pointer":
+        # The user stood on the thread as its outlet went, so the thread pass carries
+        # them to where the thread stands now, its margin card, which shows the draft
+        # (records/thread/focus.js, `holdThreadPlace`).
+        assert not page.evaluate(editing, roots[0])
+        assert retired_words not in page.lf_errors, page.lf_errors
     else:
         assert page.evaluate(editing, roots[0])
         assert "Keep this unsent reply." in page.locator(
@@ -327,17 +333,25 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
         )
         == 0
     ), "core views survived in a retired or disconnected widget"
-    assert [
-        outlet.evaluate("node => node.childElementCount") for outlet in prior_outlets
-    ] == [
-        0,
-        0,
-    ], "old core views survived in retired outlets"
+    assert not [
+        outlet
+        for outlet in prior_outlets
+        if outlet.evaluate("node => node.isConnected")
+    ], "retired outlets stayed on the page"
     # A removed picker must release the keyboard, not accept a reaction on its
     # now-invisible target.
     page.keyboard.press("1")
     page.keyboard.press("c")
-    expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+    if failure == "disconnect":
+        expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
+    else:
+        # `c` replies in the thread the margin card the user was carried to shows.
+        expect(
+            page.locator(
+                f'.lf-margin-preview .lf-page-thread[data-lf-thread="{roots[0]}"] '
+                "leaf-text"
+            )
+        ).to_be_focused()
     round_trip(page)
     assert not [
         event

@@ -340,6 +340,77 @@ export const hide = (button) => {
   const reset = button;
   reset.hidden = true;
 };
+export const Paint = Mount.make("Paint", {}, (box: HTMLElement) => {
+  box.style.setProperty("--lf-height", "1px");
+  const marks = document.createElement("div");
+  marks.setAttribute("class", "marks");
+  box.append(marks);
+  tint(box);
+  shade(box);
+  shade(document.body);
+  dim(box);
+  [document.body].forEach(dim);
+  box.querySelector("button").setAttribute("aria-pressed", "true");
+  box.remove();
+  return Effect.void;
+});
+export const Draw = Mount.make("Draw", {}, (box: HTMLElement) => {
+  fill(box);
+  box.querySelector("svg").setAttribute("role", "img");
+  box.parentElement.setAttribute("data-drawn", "");
+  return Effect.void;
+});
+const fill = (node: HTMLElement) => {
+  node.innerHTML = "<svg></svg>";
+};
+export const tint = (node: HTMLElement) => node.setAttribute("data-tint", "");
+const shade = (node: Element) => node.setAttribute("data-shade", "");
+const dim = (node: Element) => node.setAttribute("data-dim", "");
+export const fragmentOf = (markup: string, list: HTMLElement) => {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  for (const link of parsed.content.querySelectorAll("a")) {
+    link.removeAttribute("target");
+    link.parentElement.removeAttribute("hidden");
+  }
+  const item = parsed.content.firstElementChild;
+  list.append(item);
+  item.setAttribute("data-moved", "");
+  return parsed.content;
+};
+const counts = new WeakMap<readonly string[], { counts: number }>();
+const countOf = (labels: readonly string[]) => {
+  let count = counts.get(labels);
+  if (!count) counts.set(labels, (count = { counts: labels.length }));
+  return count.counts;
+};
+const hits = new WeakMap<object, number[]>();
+export const hitsOf = (key: object) => {
+  const hit = hits.get(key);
+  if (hit) return hit;
+  const made = [1];
+  hits.set(key, made);
+  return made;
+};
+export const Count = Html.component({ name: "Count" }).make({
+  view: (h, model) => h.span.children(String(countOf(model.labels))),
+});
+const lasts = new WeakMap<object, number>();
+export const changed = (key: object, value: number) => {
+  const last = lasts.get(key);
+  if (last === value) return false;
+  lasts.set(key, value);
+  return true;
+};
+const boxes = new WeakMap<HTMLElement, number>();
+export const boxOf = (node: HTMLElement) => {
+  let box = boxes.get(node);
+  if (!box) boxes.set(node, (box = 1));
+  return box;
+};
+"""
+SIZE = """\
+export const Size = Mount.make("Size", {}, (box) => box.style.setProperty("--w", "1px"));
 """
 # A helper a widget module keeps in a folder of its own.
 HELPER = """\
@@ -370,6 +441,17 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     # though a parameter elsewhere is named `location`, while a callback `update` makes
     # for later and a view's own Map named as a module Map don't; a field of a record is
     # no element's, though a name bound to a record elsewhere may be one.
+    #
+    # The end-state forms are listed apart. A Mount's work on its own box, and in a
+    # helper it alone hands the box to, is the box's; a node it makes, a tree read from
+    # the box, the write through it, a write that moves the box, and a helper that is
+    # exported, handed on or handed another node too stay, but for a read into a box
+    # whose whole content its Mount writes, though not one out of it. A template's parse
+    # and the reads down from it are detached, but for a read up from it and a node the
+    # code moves out of it. A WeakMap that
+    # only fills a missed lookup is a memo, whichever way the function returns the hit,
+    # and a view calling it is pure; one that tracks the last value or is keyed by an
+    # element stays module state.
     written = run("--write")
     assert written.exit_code == 0
     assert "Check by review" not in written.output
@@ -378,22 +460,42 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
         f"{kind}\tpackages/rows/widgets/{module}.ts\t{declaration}\t{sites}"
         for kind, module, declaration, sites in [
             ("dom-read", "internal/queue", "label", 1),
+            ("dom-read", "lf-rows", "Draw", 1),
+            ("dom-read", "lf-rows", "Paint", 1),
+            ("dom-read", "lf-rows", "fragmentOf", 1),
             ("dom-read", "lf-rows", "labelOf", 2),
-            ("dom-write", "lf-rows", "Follow", 2),
+            ("dom-write", "lf-rows", "Draw", 1),
+            ("dom-write", "lf-rows", "Paint", 4),
+            ("dom-write", "lf-rows", "dim", 1),
+            ("dom-write", "lf-rows", "fragmentOf", 3),
             ("dom-write", "lf-rows", "hide", 1),
+            ("dom-write", "lf-rows", "shade", 1),
+            ("dom-write", "lf-rows", "tint", 1),
             ("element-channel", "lf-rows", "Follow", 2),
             ("element-channel", "lf-rows", "Rows", 1),
             ("impure-component", "lf-rows", "Rows", 4),
             ("module-state", "internal/queue", "pending", 1),
             ("module-state", "lf-rows", "Dimmer", 1),
             ("module-state", "lf-rows", "Light", 1),
+            ("module-state", "lf-rows", "boxes", 1),
             ("module-state", "lf-rows", "drawn", 1),
+            ("module-state", "lf-rows", "lasts", 1),
             ("module-state", "lf-rows", "made", 1),
             ("module-state", "lf-rows", "rows", 1),
             ("stateful-mount", "lf-rows", "Follow", 3),
+            ("detached-parse", "lf-rows", "fragmentOf", 5),
+            ("memo", "lf-rows", "counts", 1),
+            ("memo", "lf-rows", "hits", 1),
+            ("mount-box", "lf-rows", "Draw", 2),
+            ("mount-box", "lf-rows", "Follow", 2),
+            ("mount-box", "lf-rows", "Paint", 2),
+            ("mount-box", "lf-rows", "fill", 1),
         ]
     ]
-    widget.write_text(WIDGET + "let more = 0;\n")
+    assert "\t".join(effect_census.END_STATE_HEADER) in inventory
+    # An end-state form may grow; the old architecture's growth is reported.
+    widget.write_text(WIDGET + "let more = 0;\n" + SIZE)
     grown = run("--write")
     assert grown.exit_code == 0
     assert "packages/rows/widgets/lf-rows.ts\tmore\t+1" in grown.output
+    assert "Size" not in grown.output

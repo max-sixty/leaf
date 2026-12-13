@@ -75,6 +75,9 @@ def test_a_card_says_new_reply_for_an_answer_past_its_transcript_s_foot(browser,
     )
     answer("At the end: " + long_answer)
     expect(press).to_have_text("New reply")
+    # New reply stands at the foot in place of the jump to the end, over no fade.
+    expect(transcript).to_have_attribute("data-lf-awaits", "")
+    expect(preview.locator('.lf-thread-jump[data-lf-jump="end"]')).to_be_hidden()
     # It never goes to its end on the way, which a frame could show.
     scrolled = transcript.evaluate("() => window.lfScrolled")
     assert max([stood, *scrolled]) - stood < 100, (stood, scrolled)

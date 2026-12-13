@@ -1,151 +1,137 @@
-/* The page's commands a finger reaches, as rows of the page's controls (base/page-controls.js).
- * `touch` names a page command a finger needs a row for; the same row serves a mouse, and
- * stands in the floating panel's menu. A scope with a row marked `exit` is a stance, such
- * as page search or Draw mode: while the innermost one stands (dom/keyboard/dispatch.js,
- * `innermostStance`), the panel's row offers that row as its one way out, drawn as
- * Close's ✕, and the panel names it beside the ✕ by the scope's `says`, else its title
- * (status-context.js). Words, availability and activation all come from the same row
- * as keyboard dispatch.
+/* The page's commands a finger reaches, as rows of the page's controls
+ * (base/page-controls.ts), read from the keyboard's reading: each row an owner reports
+ * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
+ * menu it names, and stands in the floating panel's menu. The innermost stance the
+ * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
+ * Close's ✕, and the panel names it beside the ✕ by its words (status-context.ts).
+ * Words, availability and the press all come from the same reports as the keys, and a
+ * press asks for the command by its address, as its key does.
  *
- * A command's words and liveness are read in the repaint frame (`paintTouchControls`),
- * where the register is read, rather than in a presentation's paint: a liveness
- * predicate may read the whole log, which a paint that follows what it reads must not.
- * A change in what stands is said with `pageControlsChanged`.
+ * Each row is registered the first time the reading lists its command, in the repaint
+ * frame (`paintTouchControls`), and from then on reads the reading through `get` where
+ * the menu reads it, so a row says what its owner reports now.
  */
+import { Atom } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
-import {
-  PAGE_CONTROL_RANK,
-  pageControlsChanged,
-  registerPageControl,
-} from "../../base/page-controls.js";
+import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { returnPlace } from "../../records/history.js";
+import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
 import {
-  bindings,
-  live,
-  spell,
-  titleOf,
-  word,
-  type Command,
-} from "../../dom/keyboard/bindings.js";
-import { innermostStance, invokePress } from "../../dom/keyboard/dispatch.js";
-import { touchPresses } from "../../dom/keyboard/register.js";
-import { readAtom } from "../../base/state-atom.js";
-import { runtimeAtoms } from "../../state/context.js";
+  readKeys,
+  type KeyAddress,
+  type KeyLocation,
+} from "../../dom/keyboard/key-reading.js";
+import { askKey } from "../../dom/keyboard/outside-keys.js";
+import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { readAtom, type AtomRead } from "../../base/state-atom.js";
 
-// Each press's latest reading, by the command it invokes, and how its row reads now.
-type TouchPress = ReturnType<typeof touchPresses>[number];
-type Face = { label: string; shortcut: string[]; disabled: boolean };
-type StanceFace = {
-  label: string;
-  disabled: boolean;
-  press: { id: string; row: Command; binding: undefined };
+/** The presses that reach the command `id` from where the user is now, each spelled as a
+ *  key chip spells it: its own key, else the keys of the doors that lead to it, as `g T`
+ *  leads to Threads. Empty where none does. */
+export const pressesOf = (get: AtomRead, id: string): readonly string[] => {
+  const listed = keyReading(get)?.reading.commands.find(({ at }) => at.command === id);
+  return (listed?.keys.length ? listed.keys : (listed?.through ?? [])).map(spell);
 };
-const presses = new Map<string, { press: TouchPress; face: Face | undefined }>();
+// The page itself, with nothing on it focused.
+const ON_THE_PAGE: KeyLocation = {
+  on: [],
+  control: {
+    types: false,
+    names: false,
+    steps: [],
+    presses: [],
+    expanded: null,
+    rtl: false,
+  },
+  around: [],
+};
+// What `?` would list on the page itself: the page's controls are the page's commands, so
+// a menu row names the keys that run its command there, wherever in the panel the user
+// reads the menu, as its search box keeps every letter while they type in it.
+const onThePage = Atom.make((get) => {
+  const mirrored = keyReading(get);
+  return mirrored
+    ? readKeys(
+        { location: ON_THE_PAGE, scopes: mirrored.input.scopes },
+        get(quickShortcutsAtom),
+      ).commands
+    : [];
+});
+/** The presses a menu row shows for the command `id`, as they work on the page: its first
+ *  key, or the doors that lead to it one after another, as `g H`. */
+export const shortcutOf = (get: AtomRead, id: string): readonly string[] => {
+  const listed = get(onThePage).find(({ at }) => at.command === id);
+  return (listed?.keys.length ? listed.keys.slice(0, 1) : (listed?.through ?? [])).map(
+    spell,
+  );
+};
+/** The address of the command `id` where the user is now, as a key of it or `?` names it. */
+export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
+  const reading = keyReading(get)?.reading;
+  return (
+    reading?.bindings.find(({ to }) => to.command === id)?.to ??
+    reading?.commands.find(({ at }) => at.command === id)?.at ??
+    reading?.touch.find(({ at }) => at.command === id)?.at ??
+    null
+  );
+};
 
-function place(press: TouchPress) {
-  const known = presses.get(press.id);
-  if (known) {
-    known.press = press;
-    return press.id;
-  }
-  const record: { press: TouchPress; face: Face | undefined } = {
-    press,
-    face: undefined,
-  };
-  presses.set(press.id, record);
-  const face = () => record.face;
+const touchRow = (get: AtomRead, command: string) =>
+  keyReading(get)?.reading.touch.find(({ at }) => at.command === command) ?? null;
+const registered = new Set<string>();
+
+function place(command: string) {
+  registered.add(command);
   registerPageControl({
-    key: `command:${press.id}`,
+    key: `command:${command}`,
     rank: PAGE_CONTROL_RANK.commands,
-    command: press.id,
-    label: () => face()?.label ?? "",
-    // The row's value is read where the menu paints, through `get`, so one that says how
-    // long ago, as Undo's does, follows its age (state/presence.js, `ago`) rather than
-    // standing as the repaint frame last read it. The row's tooltip says no description: its
-    // words say what pressing it does, and the command reference explains the command.
-    // The user chose that over the rows for Select mode and Design
-    // mode explaining the mode over the page on every hover.
-    value: (get) => {
-      if (!face()) return "";
-      if (record.press.row.touchValue) {
-        get(runtimeAtoms.view);
-        get(runtimeAtoms.unresolved);
-      }
-      return word(get, record.press.row.touchValue) ?? "";
-    },
-    shortcut: () => face()?.shortcut ?? [],
-    // A page command says which of a menu's groups it belongs with (`menu`).
-    group: press.row.menu ?? "page",
-    offered: () => Boolean(face()),
-    disabled: () => face()?.disabled ?? true,
-    // A command that acts on where the reader stood gets that place back before it runs.
-    press: (held: Parameters<typeof returnPlace>[0] | null) => {
-      const current = record.press;
-      if (current.row.retainCurrentLocation && held) returnPlace(held);
-      if (live(readAtom, current.row)) invokePress(current);
+    command,
+    label: (get) => touchRow(get, command)?.words ?? "",
+    // The key that reaches it, which the menu shows beside the words. The row's tooltip
+    // says no description: its words say what pressing it does, and the command
+    // reference explains the command. The user chose that over the rows for Select mode
+    // and Design mode explaining the mode over the page on every hover.
+    shortcut: (get) => shortcutOf(get, command),
+    group: (get) => touchRow(get, command)?.group ?? "page",
+    offered: (get) => Boolean(touchRow(get, command)),
+    disabled: (get) => !touchRow(get, command)?.runs,
+    // A command that acts on where the reader stood gets that place back before it runs,
+    // and is asked for with the key that pressed the row, if any.
+    press: (held: Parameters<typeof returnPlace>[0] | null, binding = null) => {
+      const row = touchRow(readAtom, command);
+      if (!row?.runs) return;
+      if (row.retains && held) returnPlace(held);
+      askKey(row.at, binding);
     },
   });
-  return press.id;
 }
 
-// The way out of the stance the user is in now: its row's words and latest press.
-let stance: StanceFace | null = null;
+// The stance the user is in now, whose way out this row is, named by that row's title.
+const stance = (get: AtomRead) => keyReading(get)?.reading.stance ?? null;
 let stanceRegistered = false;
-
 function placeStanceExit() {
-  if (stanceRegistered) return;
   stanceRegistered = true;
   registerPageControl({
     key: "stance:exit",
     rank: PAGE_CONTROL_RANK.exit,
     exit: true,
-    label: () => stance?.label ?? "",
+    label: (get) => capitalized(stance(get)?.title ?? ""),
     action: "close",
     group: "page",
-    offered: () => Boolean(stance),
-    disabled: () => stance?.disabled ?? true,
+    offered: (get) => Boolean(stance(get)),
+    disabled: (get) => !stance(get)?.runs,
     press: () => {
-      if (stance && live(readAtom, stance.press.row)) invokePress(stance.press);
+      const held = stance(readAtom);
+      if (held?.runs) askKey(held.exit);
     },
   });
 }
 
-const sameStance = (a: StanceFace | null, b: StanceFace | null) =>
-  a?.label === b?.label && a?.disabled === b?.disabled;
-
-const same = (a: Face | undefined, b: Face | undefined) =>
-  a?.label === b?.label &&
-  a?.disabled === b?.disabled &&
-  a?.shortcut.join(" ") === b?.shortcut.join(" ");
-
+/** Register a row for each command the reading lists for a finger that has none yet. */
 export function paintTouchControls() {
-  const shown = new Set(touchPresses().map(place));
-  let changed = false;
-  const held = innermostStance(readAtom);
-  if (held) placeStanceExit();
-  const title = held ? titleOf(readAtom, held.exit) : "";
-  const nextStance: StanceFace | null = held
-    ? {
-        label: capitalized(title),
-        disabled: !live(readAtom, held.exit),
-        press: { id: held.exit.id, row: held.exit, binding: undefined },
-      }
-    : null;
-  if (!sameStance(nextStance, stance)) changed = true;
-  stance = nextStance;
-  for (const [id, record] of presses) {
-    const { press } = record;
-    const [binding] = bindings(readAtom, press.row);
-    const next = shown.has(id)
-      ? {
-          label: word(readAtom, press.words),
-          shortcut: binding ? [spell(binding)] : [],
-          disabled: !live(readAtom, press.row),
-        }
-      : undefined;
-    if (same(next, record.face)) continue;
-    changed = true;
-    record.face = next;
-  }
-  if (changed) pageControlsChanged();
+  const reading = keyReading(readAtom)?.reading;
+  if (!reading) return;
+  if (!stanceRegistered) placeStanceExit();
+  for (const { at } of reading.touch)
+    if (!registered.has(at.command)) place(at.command);
 }

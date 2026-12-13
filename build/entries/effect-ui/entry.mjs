@@ -36,7 +36,13 @@ export {
   UiAtom,
   UiSchema,
 } from "effect/ui";
-export { BrowserHost, Html, HtmlCommand, HtmlSubscription } from "effect/ui/html";
+export {
+  BrowserHost,
+  Html,
+  HtmlCommand,
+  HtmlKeyboard,
+  HtmlSubscription,
+} from "effect/ui/html";
 export {
   Positioning,
   PreviewCard,

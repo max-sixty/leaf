@@ -1,6 +1,10 @@
 /* Resume writing (`g i`, `resumeDraft`, `showDraft`) and orphaned-draft relocation
    into the page comment (`moveToPage`).
 
+   Resume writing is a row of the page's, reached through Go-to (`through`,
+   dom/keyboard/key-reading.ts) and by a finger from the menu, which runs while a writing
+   place stands.
+
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
    supplies `resume` through `watchDraft`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
@@ -38,8 +42,11 @@ import {
   hasEditorsForContext,
 } from "./draft-editors.js";
 import { readAtom } from "../base/state-atom.js";
+import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import type { Caret } from "../base/held-place.js";
-import type { Command } from "../dom/keyboard/bindings.js";
 import type { WritingPlace } from "./drafts.js";
 import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
 
@@ -142,7 +149,6 @@ export function createWritingResume({
     },
   ) => Promise<Element | null | undefined>;
 }): {
-  command: Command;
   resumeDraft: (ctx: string, route?: DraftRoute) => Promise<void>;
   showDraft: (ctx: string, route?: DraftRoute) => Promise<boolean>;
 } {
@@ -259,21 +265,31 @@ export function createWritingResume({
     });
     return Boolean(frame) && intent();
   };
-  return {
-    command: {
-      id: "writing.resume",
-      keys: ["i"],
-      title: "Resume writing",
-      touch: "Resume writing",
-      menu: "keys",
-      travels: true,
-      when: (get) => get(hasWritingPlaceAtom),
-      run: () => {
-        leavePageModes();
-        return resume();
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "writing.resume",
+            title: "Resume writing",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "i" },
+            does: get(hasWritingPlaceAtom) ? "runs" : "unavailable",
+            travels: true,
+            touch: { words: "Resume writing", group: "keys" },
+          },
+        ],
       },
+    ]).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
+      sayRan(row, binding);
+      leavePageModes();
+      void resume();
     },
-    resumeDraft,
-    showDraft,
-  };
+  );
+  return { resumeDraft, showDraft };
 }

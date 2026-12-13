@@ -37,11 +37,8 @@
    document, which a card's news and the reply's own lines move; and a box anchored to
    the card and held at the edge by `max()`, which Firefox leaves where it was laid
    out, carrying it with the card through a scroll rather than placing it again. */
-import {
-  contributionEntry,
-  presentContributionEntry,
-} from "../../features/contribution-controls.js";
-import { KINDS } from "../../base/contribution-model.js";
+import { presentContributionEntry } from "../../features/contribution-controls.js";
+import { contributionEntry, KINDS } from "../../base/contribution-model.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
 import { typesText } from "../../dom/focus-targets.js";

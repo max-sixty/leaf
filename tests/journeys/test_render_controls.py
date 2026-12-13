@@ -2335,6 +2335,34 @@ def test_a_window_sample_is_a_whole_leaf_window_that_scrolls_inside(browser, ser
     )
 
 
+def test_a_sample_a_mount_shows_once_the_page_has_presented_fits_its_page(
+    browser, serve
+):
+    """A Mount that mounts a sample through `mountSampleEffect`, in view and after the
+    page has presented, gives the frame its page's height, as `mountSample` does: Leaf
+    announces the first fit of a frame the reader sees, so the host applies it at once
+    rather than holding it while the reader reads."""
+    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
+    wait_until_ready(page)
+    page.evaluate("""async () => {
+        const {mountSampleEffect} = await window.__lfWidgetApi();
+        const {Effect, Scope} = await import('/vendor/effect-ui.js');
+        window.effectFrame = document.createElement('iframe');
+        document.querySelector('main').prepend(effectFrame);
+        const host = await Effect.runPromise(
+          mountSampleEffect(effectFrame, {template: 'first-source'}).pipe(
+            Scope.provide(Scope.makeUnsafe())));
+        await host.ready;
+    }""")
+    wait_until_ready(page)
+    mounted = page.locator("main > iframe").first.content_frame
+    height = mounted.locator("body").evaluate(
+        "body => Math.ceil(body.getBoundingClientRect().height)"
+    )
+    assert height > 150
+    assert page.evaluate("effectFrame.clientHeight") == height
+
+
 def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve):
     """A held replacement navigation cannot keep a released child alive."""
     page = open_page(browser, serve(LIVE_SAMPLE_PAGE))

@@ -1413,7 +1413,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
   );
 });
 
-test("a thread commits when drawn, and abandoned renders call nothing", async (t) => {
+test("a thread commits when drawn, and a preparation superseded or cancelled before it paints draws nothing", async (t) => {
   const { createPrimaryReader } =
     await import("/runtime/records/thread/primary-reader.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -1421,6 +1421,7 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
   applicationState.adopt(servedReading("suggestion closes a thread"));
   const owner = document.createElement("section");
   const outlet = document.createElement("div");
+  outlet.id = "commit-outlet";
   owner.append(outlet);
   document.body.append(owner);
   const root = agent("commit-question", { kind: "comment", author: "user" });
@@ -1441,17 +1442,24 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
       [],
     ),
   });
+  // The outlet the reader's view offers for the thread (records/thread/outlets.js).
+  const parts = (reading) => [
+    {
+      outlet: outlet.id,
+      part: "thread",
+      thread: reading.threads[0].key,
+      message: null,
+    },
+  ];
   let intent = "opening";
-  let deferred = null;
   const drawn = [];
   const reader = createPrimaryReader(
     owner,
-    (reading, parts) => {
-      const captured = intent;
-      parts.thread(reading.threads[0].key, outlet, {
-        drawn: () => drawn.push({ captured, text: outlet.textContent }),
-      });
-      return deferred?.promise;
+    {
+      wholeThread: () => {
+        const captured = intent;
+        return { drawn: () => drawn.push({ captured, text: outlet.textContent }) };
+      },
     },
     {
       // Every thread draws its reply box; this stands in for the box's input wiring,
@@ -1482,46 +1490,30 @@ test("a thread commits when drawn, and abandoned renders call nothing", async (t
   const never = new AbortController().signal;
   // What the reader draws by: a page that has read the log, with no gesture in flight.
   const CONTEXT = { agent: "the agent", ready: true, gestured: [] };
-  await reader.prepare(CONTEXT, collection(), NO_DOCUMENT, never).paint();
+  const prepare = (reading, signal = never) =>
+    reader.prepare(CONTEXT, reading, NO_DOCUMENT, signal, parts(reading));
+  await prepare(collection()).paint();
   assert.equal(drawn.length, 1);
 
   for (const abandoned of ["superseded", "cancelled"]) {
     intent = abandoned;
     const cancellation = new AbortController();
-    deferred = Promise.withResolvers();
-    const pending = reader.prepare(
-      CONTEXT,
-      collection("Never drawn"),
-      NO_DOCUMENT,
-      cancellation.signal,
-    );
-    deferred = null;
+    const pending = prepare(collection("Never drawn"), cancellation.signal);
     intent = "later navigation";
     const count = drawn.length;
     let accepted;
-    if (abandoned === "superseded")
-      accepted = reader.prepare(
-        CONTEXT,
-        collection("Drawn answer"),
-        NO_DOCUMENT,
-        never,
-      );
+    if (abandoned === "superseded") accepted = prepare(collection("Drawn answer"));
     else cancellation.abort();
-    assert.equal(await pending, null);
+    assert.equal(pending.current(), false, "a preparation abandoned paints nothing");
     assert.equal(drawn.length, count);
-    accepted ??= reader.prepare(
-      CONTEXT,
-      collection("Drawn answer"),
-      NO_DOCUMENT,
-      never,
-    );
+    accepted ??= prepare(collection("Drawn answer"));
     const painted = accepted.paint();
     // The callback follows the thread's draw before asynchronous preparation.
     await afterTask();
     assert.equal(drawn.at(-1).captured, "later navigation");
     assert.match(drawn.at(-1).text, /Drawn answer/);
     await painted;
-    await reader.prepare(CONTEXT, collection(), NO_DOCUMENT, never).paint();
+    await prepare(collection()).paint();
   }
 });
 

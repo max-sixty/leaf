@@ -222,16 +222,18 @@ def test_escape_leaves_the_field_before_it_puts_a_view_away(browser, serve):
         "() => !document.querySelector('.lf-floating-panel').contains(document.activeElement)"
     )
 
-    # A view a pointer opens names its keys as one a key opens does: the field its
-    # Escape, and Threads its `/`.
+    # A view a pointer opens names its keys as one a key opens does: the panel Threads'
+    # `/`, and the field its Escape once the caret is in it, where Escape leaves it.
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
     expect(inventory).to_be_visible()
+    expect(page.locator(".lf-floating-panel")).to_have_attribute(
+        "aria-keyshortcuts", re.compile(r"(^| )/( |$)")
+    )
+    field(page).click()
     expect(page.locator(".lf-fp-editors")).to_have_attribute(
         "aria-keyshortcuts", "Escape"
     )
-    expect(page.locator(".lf-fp-opened")).to_have_attribute("aria-keyshortcuts", "/")
-    field(page).click()
     page.keyboard.press("Escape")
     expect(inventory).to_be_visible()
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
@@ -1333,6 +1335,24 @@ def test_held_news_reads_whole_among_the_thread_s_controls(browser, serve):
         }"""
     )
     expect(field(page)).to_have_js_property("value", "I think the export")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_key_go_to_leaves_unanswered_closes_it_and_walks_threads(
+    engine, request, serve
+):
+    """A key Go-to doesn't answer closes it and does what it does without it: ↓ on a
+    row of Threads walks to the next row."""
+    page = floating(request.getfixturevalue(engine), serve(LONG_PAGE, comments=3))
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(3)
+    rows.first.focus()
+    page.keyboard.press("g")
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(rows.nth(1)).to_be_focused()
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -2845,7 +2865,7 @@ const LateReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
       ),
 });
@@ -2926,7 +2946,7 @@ const WholeReader = Html.component({
       )
       .children(
         model.threads.map((thread) =>
-          h.div.key(thread.key).onMount(ThreadPart({ kind: 'thread', thread: thread.key })),
+          ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
       ),
 });
@@ -2935,7 +2955,7 @@ export default defineWidget('lf-whole-reader', WholeReader);
 
 
 def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, serve):
-    """A package that renders a whole thread (`PrimaryReader` + `ThreadPart({ kind: 'thread' })`):
+    """A package that renders a whole thread (`PrimaryReader` + a `ThreadPart` of `kind: 'thread'`):
     Leaf draws the thread, and news that would move it waits behind the notice beside its
     first message's head, as a card's does, which stands there from its first paint."""
     # Over the page, so drawing it moves none of the page's words.
@@ -2999,21 +3019,21 @@ const PackageReader = Html.component({
         h.button.key('toggle').class('switch-split').on('click', Message.SetMode({ mode: 'split' })).children('Split'),
         ...model.threads.map((thread) =>
           model.mode === 'whole'
-            ? h.div
-                .key(`whole-${thread.key}`)
-                .class('whole-slot')
-                .onMount(ThreadPart({ kind: 'thread', thread: thread.key }))
+            ? ThreadPart(h, {
+                key: `whole-${thread.key}`,
+                props: { kind: 'thread', thread: thread.key, class: 'whole-slot' },
+              })
             : h.div.key(`split-${thread.key}`).children(
                 ...thread.turns.map((turn) =>
-                  h.div
-                    .key(`msg-${turn.key}`)
-                    .class('msg-slot')
-                    .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: turn.key })),
+                  ThreadPart(h, {
+                    key: `msg-${turn.key}`,
+                    props: { kind: 'message', thread: thread.key, message: turn.key, class: 'msg-slot' },
+                  }),
                 ),
-                h.div
-                  .key(`reply-${thread.key}`)
-                  .class('reply-slot')
-                  .onMount(ThreadPart({ kind: 'reply', thread: thread.key })),
+                ThreadPart(h, {
+                  key: `reply-${thread.key}`,
+                  props: { kind: 'reply', thread: thread.key, class: 'reply-slot' },
+                }),
               ),
         ),
       ),
@@ -3764,20 +3784,25 @@ def test_a_walk_s_position_gives_the_field_back_to_the_status(browser, serve):
     )
 
 
-# A widget's step saying its place on a paragraph of the long page (`lf-walk`), among
-# three stops whose first and last are the paragraphs `ends` names.
-SAY_PLACE = """([stop, position, ends]) => document.getElementById(stop).dispatchEvent(
-  new CustomEvent('lf-walk', {bubbles: true, composed: true, detail: {
-    noun: 'Stop', position, total: 3,
-    list: ends.map((end) => document.getElementById(end))}}))"""
+# A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
+# among three stops whose first and last are the paragraphs `ends` names by id. Each
+# stands until the page goes, as a part some other widget still applies would.
+SAY_PLACE = """async ([stop, position, ends]) => {
+  const { Effect, Mount } = await import('/vendor/effect-ui.js');
+  const { WalkStop } = await import('/runtime/effect-widget.js');
+  Effect.runFork(Effect.scoped(Mount.run(WalkStop, {
+    node: document.getElementById(stop),
+    args: { noun: 'Stop', position, total: 3, step: 1, list: ends },
+    send: () => Effect.void,
+  })));
+}"""
 
 
 def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, serve):
-    """The field says the place a widget's step says for the step's moment, as it says
-    a walk of Leaf's own, but the widget gives no reader to keep the place true, so
-    none stands after the moment. A next step that says none, its stops all standing in
-    view, takes the last step's place with it rather than leaving it over a stop the
-    user has left."""
+    """The field says the place a widget's walk stop says for the step's moment, as it
+    says a walk of Leaf's own, and none stands after the moment. A next step that says
+    none, its stops all standing in view, takes the last step's place with it rather
+    than leaving it over a stop the user has left."""
     page = floating(clocked(browser), serve(LONG_PAGE))
     walk = "async () => (await window.__lfCheckApi()).walkPosition()?.text ?? null"
     page.evaluate(SAY_PLACE, ["p0", 1, ["p0", "p59"]])
@@ -4804,10 +4829,10 @@ def test_a_finger_reads_a_version_s_note_whole(browser, serve):
     }""")
 
 
-def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, serve):
-    """While Versions holds focus the page's keys rest, where d and j scrolled the page
-    under it and c left it for the field. A version's number shows that version, not
-    the row in that place, and `?` lists the numbers among the panel's keys."""
+def test_versions_takes_a_version_s_number(browser, serve):
+    """A version's number shows that version, not the row in that place, and `?` lists
+    the numbers among the panel's keys. The page's other keys answer in Versions as
+    they do in Threads."""
     url = serve(LONG_PAGE)
     for words, note in (("Paragraph zero.", "two"), ("Paragraph nought.", "three")):
         stamp_page(serve.page_dir, LONG_PAGE.replace("Paragraph 0.", words), note)
@@ -4817,12 +4842,6 @@ def test_versions_rests_the_page_s_keys_and_takes_a_version_s_number(browser, se
     page.keyboard.press("g")
     page.keyboard.press("Shift+V")
     expect(view.locator(".lf-fp-version")).to_have_count(3)
-    document = "() => document.scrollingElement.scrollTop"
-    before = page.evaluate(document)
-    for key in "djc":
-        page.keyboard.press(key)
-    one_frame(page)
-    assert page.evaluate(document) == before
     # The tab shows v1, the last row, which the key stands on.
     shown = view.locator(".lf-fp-version[data-lf-current] > .lf-fp-item")
     expect(shown).to_have_accessible_name(re.compile(r"^v1\b"))

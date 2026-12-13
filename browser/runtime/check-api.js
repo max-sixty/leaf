@@ -98,23 +98,12 @@ export {
   textNodesUnder,
 } from "./readings/passages.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-export {
-  commandDeclarationsWithin,
-  paintKeys,
-  setContributedCommands,
-} from "./dom/keyboard/scopes.js";
-export {
-  commandRoutes,
-  allBindings,
-  commandEntries,
-  commandPresentations,
-  live,
-} from "./dom/keyboard/bindings.js";
-export {
-  availableCommandRoutes,
-  stack,
-  executeCommand,
-} from "./dom/keyboard/dispatch.js";
+export { keyReading } from "./dom/keyboard/shown-keys.js";
+// What each drawing of a question offers as its answers.
+export { offered } from "./records/obligations/offered.js";
+// A press of the command at an address, as a finger asks for it from the page's controls,
+// and the door an owner outside Effect UI gives its commands through.
+export { askKey, declareKeys } from "./dom/keyboard/outside-keys.js";
 export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onCurrentLocation } from "./dom/focus.js";
@@ -143,7 +132,7 @@ export {
 } from "./readings/reading-place.js";
 export { replaceEntry } from "./records/history.js";
 export { walkOrigin, heldObligation, placeOf } from "./records/current-target.js";
-export { beginWalk, walkPosition } from "./records/walk-position.js";
+export { beginWalk, walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 export { closeNativeLayer, nativeLayers, showNativeLayer } from "./dom/layer-stack.js";
 export { elementFrame } from "./dom/element-frame.js";
@@ -155,7 +144,6 @@ export {
 } from "./dom/element-axes.js";
 export { fitsWhole, alreadyShown } from "./readings/landing-scroll.js";
 export { holdScroll, scrolling, setScroll, watchScrollEnds } from "./dom/arrivals.js";
-export { pageScopes } from "./dom/keyboard/register.js";
 export {
   chromeSheet,
   chromeSharedClasses,

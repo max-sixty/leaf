@@ -4218,44 +4218,45 @@ def test_package_check_refuses_a_malformed_reaction(tmp_path, monkeypatch, emoji
     assert refused.values["path"][:2] == ["$reactions", "emoji"]
 
 
-def test_the_register_is_the_only_way_a_key_enters_the_runtime():
-    """Every surface that names a key is a projection of the register, which holds only if
-    nothing binds a key behind its back. That is not a property a rendered page can be
-    asked about — a listener nobody declared looks exactly like no listener at all until
-    the press it eats goes missing — so it is pinned in the source, the way the
-    document-level class surface is. The listeners are read from each parsed module
-    (tests/js_facts.mjs), so one wrapped across lines or registered for several
-    types in a loop counts as written.
+def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
+    """Every surface that names a key reads the keyboard's one reading of what its owners
+    report (dom/keyboard/key-reading.js), which holds only if nothing answers a key behind
+    its back. That is not a property a rendered page can be asked about — a listener
+    nobody declared looks exactly like no listener at all until the press it eats goes
+    missing — so it is pinned in the source, the way the document-level class surface is.
+    The listeners are read from each parsed module (tests/js_facts.mjs), so one wrapped
+    across lines or registered for several types in a loop counts as written.
 
-    Each allowed one is named here. The dispatcher has a capture listener for a key
-    that lets go of focus the user can't see and for an armed Go-to's keys; a listener
-    on the root element for every other key, after controls' own handling and before
-    the page's listeners on the document and the window; and a listener on the window
-    for a row that waits, which a second, in capture, moves behind the window's other
-    listeners as each key arrives; all of them use the same register.
-    The passive modifier observer (lib/keys.js, watchModifier — shared by aim and
-    lf-draft) is not a binding at all: holding ⌥ or ⌘ claims no command and answers no
-    press, it paints what a modified click would take, and its keyup half has no place
-    in a table of presses. The sample
-    bootstrap's listener enters its browsing context on trusted input without answering a
-    key; the same listener handles pointer input. base/document-inputs.js records inputs
-    from the document's first script. base/field-keys.js stops a field's keys at the field
-    once its readers have seen them, and answers none. dom/focus.js reads keys as the end of a label press
-    and as a Tab's step; neither answers a command. The
-    interaction log records keys and answers none. A control standing over a page block, such as a code block's Copy, hands Tab back to its block. A span Leaf offers as
-    a button takes a button's Enter and Space as their default action
-    (lib/controls.js), on any page; the register names that press as native
-    activation (dom/keyboard/text-entry.js), as it does a <button>'s, so no surface promises
-    a key it misses. The command reference's search answers its own list keys, ↑, ↓
-    and Enter, in the field's `keydown` handler (panel/page-keys/command-reference.js),
-    as a list box's own navigation, which the reference lists as no command; ↑ and ↓
-    between its rows are register rows. The media viewer lets
-    PhotoSwipe's own `keydown` hook pan the image the user is in (records/media.js),
-    and answers no command there.
-    Another is how every
-    drift this register replaced began — a
-    `keydown` beside a display list, the two of them free to disagree about which keys the
-    widget answers."""
+    Each allowed one is named here. The controller (panel/page-keys/controller.js)
+    lets go of focus the user can't see in a capture listener on the window, the first
+    place a key arrives, so the key is heard from where the user lands. It hears keys in
+    three places: in capture on the document, a key that let go, a key aimed at `body`,
+    and an armed Go-to's keys; on Leaf's chrome; and on the root element for every other
+    key, after controls' own handling and before the page's listeners on the document
+    and the window. Escape's
+    last step comes from the platform's close request, which a browser without
+    CloseWatcher hears on the window instead (dom/keyboard/keyboard.js). The passive
+    modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
+    binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
+    what a modified click would take, and its keyup half has no place in a table of
+    presses. The sample bootstrap's listener enters its browsing context on trusted
+    input without answering a key; the same listener handles pointer input.
+    base/document-inputs.js records inputs from the document's first script.
+    base/field-keys.js stops a field's keys at the field once its readers have seen
+    them, and answers none. dom/focus.js reads keys as the end of a label press and as a
+    Tab's step; neither answers a command. The interaction log records keys and answers
+    none. A control standing over a page block, such as a code block's Copy, hands Tab
+    back to its block. A span Leaf offers as a button takes a button's Enter and Space
+    as their default action (lib/controls.js), on any page; the keyboard names that
+    press as native activation (dom/keyboard/text-entry.js), as it does a <button>'s, so
+    no surface promises a key it misses. A combobox's search answers its own list keys,
+    as a list box's own navigation, which `?` lists as no command: ↑, ↓ and Enter in the
+    command reference's (panel/page-keys/command-reference.js), and Enter in Menu's and
+    Threads' (panel/panel-view.js); ↑ and ↓ between the reference's rows are rows of its
+    results' scope. The media viewer lets PhotoSwipe's own `keydown` hook pan the image
+    the user is in (records/media.js), and answers no command there. Another is how
+    every drift the keyboard replaced began — a `keydown` beside a display list, the two
+    of them free to disagree about which keys the widget answers."""
     sources = [
         ROOT / "browser/leaf.js",
         *sorted((ROOT / "browser/runtime").rglob("*.js")),
@@ -4269,6 +4270,7 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         by_file[name] = by_file.get(name, 0) + 1
     assert by_file == {
         "controller.js": 4,
+        "keyboard.js": 1,
         "keys.js": 1,
         "bootstrap.js": 1,
         "document-inputs.js": 1,
@@ -4278,10 +4280,12 @@ def test_the_register_is_the_only_way_a_key_enters_the_runtime():
         "controls.js": 1,
         "field-keys.js": 1,
         "command-reference.js": 1,
+        "panel-view.js": 1,
         "media.js": 1,
     }, (
-        f"the runtime's keydown listeners changed: {listed}. A key belongs in the "
-        "register (keys(el, title, rows)), which is what lets a surface promise it."
+        f"the runtime's keydown listeners changed: {listed}. A key belongs in a scope "
+        "its owner reports (dom/keyboard/key-scopes.js), which is what lets a surface "
+        "promise it."
     )
 
 

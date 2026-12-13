@@ -179,13 +179,6 @@ NAMED = (
     ("dom/focus.ts", "claimReachStop"),
     ("host/widget-seat.ts", "makeSeatLayer.bound"),
     # Where a thread is drawn.
-    ("records/thread/surfaces.ts", "claimedThreadsAtom"),
-    ("panel/panel-state.ts", "panelNominationKey panelNominationStamp"),
-    (
-        "panel/panel-thread-controller.ts",
-        "createPanelThreadController.nominateAsked "
-        "createPanelThreadController.nominateThread",
-    ),
     ("panel/panel-view.ts", "PresentView"),
     # Editing and composition session.
     (
@@ -217,11 +210,7 @@ NAMED = (
         "createApplication.pageReadings createApplication.regionReadings "
         "createApplication.regionIdReadings",
     ),
-    # Keyboard scopes.
-    ("dom/keyboard/scopes.ts", "reflectElementShortcuts"),
-    ("dom/keyboard/control-keys.ts", "painting"),
     # Thread cards and package thread readers.
-    ("records/thread/surfaces.ts", "registerThreadSeat"),
     ("records/thread/inline.ts", "ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
     (

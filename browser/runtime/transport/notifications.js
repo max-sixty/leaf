@@ -64,8 +64,8 @@ import {               } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/focus-targets.js";
-import { saying } from "../dom/keyboard/control-keys.js";
-import { declarationOf } from "../dom/keyboard/scopes.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 
 
@@ -209,9 +209,9 @@ function premisesHold(
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
 export const NOTICE_PRESS = "data-lf-notice-press";
 
-function announceNow(msg                       ) {
+function announceNow(msg                                    , get          ) {
   if (liveEl.firstChild) liveEl.replaceChildren();
-  liveEl.append(wordsText(typeof msg === "function" ? msg() : msg).trim());
+  liveEl.append(wordsText(typeof msg === "function" ? msg(get) : msg).trim());
 }
 
 export class Notifications extends Context.Service
@@ -302,18 +302,19 @@ export class Notifications extends Context.Service
         }
       }
 
-      function announceInLayer(msg                       ) {
+      function announceInLayer(msg                                    ) {
         // Removing and restoring the text node makes repeated identical announcements a
         // fresh live-region change, including when two arrivals' delays overlap. Words
-        // read off the page, as the keys an announcement names (`saying`), come as a
-        // function, read as they are said: after the gesture's frame has laid the page
-        // out, so the reading lays out nothing in the gesture's own task.
+        // read off the page, as the keys an announcement names (`sayKeys`), come as a
+        // function of the registry's reads, read as they are said: after the gesture's
+        // frame has laid the page out, so the reading lays out nothing in the gesture's
+        // own task.
         if (liveEl.firstChild) liveEl.replaceChildren();
         runAnnounce(
           Effect.sleep(30).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                announceNow(msg);
+                announceNow(msg, readInRegistry);
               }),
             ),
           ),
@@ -450,19 +451,19 @@ export class Notifications extends Context.Service
         gesture: gestureInLayer,
       };
 
+      // Words a widget gives with the element they are about, which say its keys too: the
+      // keys of the scopes that element carries.
       const onAnnounce = ({ detail }                                 ) =>
         announceInLayer(
           typeof detail === "object" && detail !== null && "element" in detail
-            ? () => {
-                const target = detail.element;
-                const rows = target ? declarationOf(target)?.rows : undefined;
-                return [detail.words, rows ? saying(rows) : ""]
-                  .filter(Boolean)
-                  .join(" — ");
+            ? (get          ) => {
+                const names = detail.element?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
+                const keys = names.length
+                  ? sayKeys(get, ({ scope }) => names.includes(scope))
+                  : "";
+                return [detail.words, keys].filter(Boolean).join(" — ");
               }
-            : typeof detail === "object" && detail !== null && "rows" in detail
-              ? () => [detail.words, saying(detail.rows)].filter(Boolean).join(" — ")
-              : detail,
+            : detail,
         );
       addEventListener(ANNOUNCE, onAnnounce);
       const stopUserInput = onUserInput((event) => {

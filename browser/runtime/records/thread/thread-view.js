@@ -13,15 +13,17 @@
    (replies.js), so each stands in a box drawn for it alone (readings/effect-root.js,
    `Adopt`).
 
-   The settlement (`settlementView`), the notice (`newsNoticeView`, held-news.js) and
-   Next unread (`nextUnreadView`) are plain view functions drawn inline wherever the
-   thread keeps them.
+   The settlement (`Settlement`), the notice (`newsNoticeView`, held-news.js) and Next
+   unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
+   thread's keys (thread-keys.ts, `ThreadKeys`) come from the same props that draw them.
 
    The owner gives what it sets as props, the thread's reading passed through as it is.
    The view keeps only what the user changes here alone: whether the quote stands open,
    and whether three lines cut it while it is shut, which it measures. Each press is an
    event the owner acts on. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -31,7 +33,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
-import { strictRef } from "../../lib/effect-helpers.js";
+import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { isHTML } from "../../lib/shadow-tree.js";
@@ -42,9 +44,10 @@ import { viewHeadingNodes,                         } from "./messages.js";
 import {
   headControls,
   headNewsView,
-  settlementView,
+  Settlement,
   nextUnreadView,
 } from "./thread-head.js";
+import { ThreadKeys, threadRows } from "./thread-keys.js";
 import { newsNoticeView } from "./held-news.js";
 import { IN_PANEL } from "./threads-in-panel.js";
 
@@ -93,6 +96,13 @@ const ThreadCardProps = Schema.Struct({
   ...headControls,
   // The composer's reply row, where it stands in the thread.
   reply: Schema.NullOr(strictRef(isHTML)),
+  // The scope the thread's own keys report under and the thread they act on, and
+  // whether Enter there goes to the thread's reply.
+  keys: Schema.Struct({
+    scope: Schema.String,
+    of: Schema.String,
+    replies: Schema.Boolean,
+  }),
 });
 
 
@@ -106,6 +116,9 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   ClickedQuoteLabel: {},
   // Whether three lines cut the shut quote, as the quote's size says.
   MeasuredQuote: { cut: Schema.Boolean },
+  PressedSettlement: {},
+  // A key, or a pick from `?`, asked for one of the thread's commands.
+  PressedKey: { command: Schema.String },
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -114,6 +127,9 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   RequestedStep: { delta: Schema.Literals([-1, 1]) },
   RequestedOpenInPanel: {},
   RequestedDismiss: {},
+  RequestedReply: {},
+  RequestedNews: {},
+  RequestedAlreadyResolved: {},
 });
 
 
@@ -275,6 +291,18 @@ const jump = (h   , to                 ) =>
         .on("click", ThreadCardMessage.ClickedJump({ to })),
   );
 
+// A press of the settlement, by pointer or key, means what it drew (thread-card.js,
+// `settlementProps`).
+const PressSettlement = Command.make(
+  "ThreadCardView.pressSettlement",
+  { args: { press: callbackRef            () } },
+  ({ press }) =>
+    Effect.sync(() => {
+      press();
+      return Component.noop;
+    }),
+);
+
 export const ThreadCardView = Html.component({
   name: "ThreadCardView",
   props: ThreadCardProps,
@@ -292,6 +320,31 @@ export const ThreadCardView = Html.component({
     ClickedDismiss: ($) => $.emit(ThreadCardEvent.RequestedDismiss()),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
+    PressedSettlement: ($) => {
+      const { settlement } = $.props;
+      return settlement
+        ? $.run(PressSettlement.make({ press: settlement.press }))
+        : $.model;
+    },
+    PressedKey: ($, { command }) => {
+      switch (command) {
+        case "thread.primary":
+          return $.emit(ThreadCardEvent.RequestedReply());
+        case "thread.resolution.resolve":
+        case "thread.resolution.reopen":
+          return $.props.settlement
+            ? $.run(PressSettlement.make({ press: $.props.settlement.press }))
+            : $.model;
+        case "thread.resolution.already-resolved":
+          return $.emit(ThreadCardEvent.RequestedAlreadyResolved());
+        case "thread.move":
+          return $.emit(ThreadCardEvent.RequestedOpenInPanel());
+        case "thread.news":
+          return $.emit(ThreadCardEvent.RequestedNews());
+        default:
+          return $.model;
+      }
+    },
   },
   view: (h, model) => {
     const props = h.props;
@@ -299,8 +352,35 @@ export const ThreadCardView = Html.component({
       props: props.transcript,
       onEmit: () => ThreadCardMessage.PressedNewReply(),
     });
-    const { news, settlement, line } = props;
-    const settle = settlement ? settlementView(h, settlement) : null;
+    const { news, settlement, line, keys } = props;
+    const settle = settlement
+      ? Settlement(h, {
+          key: "settlement",
+          props: {
+            at: { scope: keys.scope, of: keys.of },
+            reopen: settlement.reopen,
+            label: settlement.label,
+          },
+          onEmit: { Pressed: () => ThreadCardMessage.PressedSettlement() },
+        })
+      : null;
+    const reports = ThreadKeys(h, {
+      key: "keys",
+      props: {
+        scope: keys.scope,
+        of: keys.of,
+        at: keys.scope,
+        rows: threadRows({
+          reply: keys.replies ? "runs" : null,
+          settlement: settlement && { reopen: settlement.reopen, drawn: true },
+          move: line ? "Open in panel" : null,
+          news: Boolean(news),
+        }),
+      },
+      onEmit: {
+        Pressed: ({ command }) => ThreadCardMessage.PressedKey({ command }),
+      },
+    });
     const body = [
       props.scrolls ? jump(h, "start") : null,
       quoteView(h, props, model),
@@ -325,6 +405,7 @@ export const ThreadCardView = Html.component({
     // a box laid out as what it holds; the notice, Next unread and the settlement stand
     // among them, first the notice, held news taking its room from the title.
     return h.div.class("lf-thread-view").children(
+      reports,
       line
         ? [
             h.div

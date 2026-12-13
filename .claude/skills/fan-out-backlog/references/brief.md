@@ -61,8 +61,6 @@ The other agents and Max's own sessions share this Mac (18 cores).
   it throttles headless Chrome to about 10 fps and breaks timing.
 - Don't run `leaf-dev journey run`, `leaf-dev eval run` or CI dispatches unless your brief
   says to.
-- Format with the pre-commit hooks (`uv run pre-commit run --files <files>`), not a
-  bare `ruff` or `npx oxfmt`.
 
 ## Land your work as a draft PR
 

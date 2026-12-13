@@ -417,7 +417,7 @@ const runtimeLayers = [
   { name: "Page readings, places and paint", paths: ["readings/"] },
   { name: "Transport, errors and notices", paths: ["transport/"] },
   { name: "DOM owners", paths: ["dom/"] },
-  { name: "Keyboard register and dispatch", paths: ["dom/keyboard/"] },
+  { name: "Keyboard reading, listener and reports", paths: ["dom/keyboard/"] },
   {
     name: "DOM primitives",
     paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
@@ -1598,8 +1598,6 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Generic `DeclareKeys<Msg>` wrapper over `Mount.makeStream`'s erased args.
-            "browser/runtime/dom/keyboard/scopes.js",
             // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
             "browser/runtime/effect-widget.js",
             // Reads a widget's declared output property by dynamic key.

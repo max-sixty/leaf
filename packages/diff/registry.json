@@ -175,6 +175,9 @@
   "lf-prose-diff": {
     "description": "A rendered Markdown diff between two texts of a document, collapsing long unchanged stretches into disclosures while keeping prose typography and word commenting.",
     "attributes": {
+      "properties": {
+        "label": { "type": "string", "minLength": 1 }
+      },
       "required": ["id", "before"],
       "oneOf": [{ "required": ["after"] }, { "required": ["for"] }]
     },
@@ -192,7 +195,7 @@
         "property": "afterText"
       }
     },
-    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown text, and bind the current text with `after` (to a source) or `for` (to a widget holding a `text-document` output such as `lf-file-editor` or `lf-draft`). The widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise.",
+    "instructions": "Bind `before` to a `text-document` source holding the earlier Markdown text, and bind the current text with `after` (to a source) or `for` (to a widget holding a `text-document` output such as `lf-file-editor` or `lf-draft`). The widget renders both documents as sanitized Markdown, aligns blocks and tables cleanly, coalesces inline phrase edits, marks formatting-only and link-target edits, and folds long unchanged stretches into native disclosures. Hard-wrapped line reflows produce no diff noise. Set `label` to name the diff in its head, such as by the passage it shows; otherwise the head shows the current text's `name`, such as a bound file's path, or else the earlier text's.",
     "example": "<lf-prose-diff id=\"readme-prose-diff\" before=\"readme-before\" after=\"readme-after\"></lf-prose-diff>"
   },
   "lf-call-diff": {

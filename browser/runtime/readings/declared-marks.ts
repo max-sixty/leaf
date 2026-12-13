@@ -39,9 +39,16 @@ const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const LAYOUTS = new Set(["column", "workspace"]);
 
+// A heading's words as its name reads them, less a popover's and a tag chip's
+// (readings/passages.js, `named`).
 const namedText = (node: MarkableElement | string, root: boolean): string => {
   if (typeof node === "string") return node;
-  if (!root && Object.hasOwn(node.attrs, "popover")) return "";
+  if (
+    !root &&
+    (Object.hasOwn(node.attrs, "popover") ||
+      (node.attrs.class ?? "").split(/\s+/).includes("lf-tag"))
+  )
+    return "";
   return node.children.map((child) => namedText(child, false)).join("");
 };
 

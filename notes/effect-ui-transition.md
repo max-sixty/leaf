@@ -440,9 +440,8 @@ maintainer, 12 Dec).
     `base/presentation.ts` (with the `Effect.runCallback` at its edge that runs a
     stage's Effect), `state/semantic-state.ts`'s stages and whole-page waits,
     `readings/anchor-resolution.ts`'s `anchoringReady`,
-    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript`,
-    `dom/arrivals.ts`'s `paintsAsked` (the widgets the render check hears still asking
-    for a paint), and `host/presentation-claims.ts`, with `leaf page check --render` taking the
+    `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript` and
+    `host/presentation-claims.ts`, with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. A widget still drawing reports it through
@@ -453,7 +452,10 @@ maintainer, 12 Dec).
     where the widget draws `aria-busy` and nothing reads it
     (`04_data/10_component-queries.ts:110`), would leave both unaware of an unfinished
     draw, and reading the attribute back off the page would feed a drawn record into the
-    next reading. The frame and resize counting and `holdRendering` go. Startup's hold on
+    next reading. The frame and resize counting and `holdRendering` go with item 17: the
+    check's sweep, screens and thread readings wait on that counting (`rendered`) after
+    each input they make, so until then the check waits through it before its two looks,
+    and a drawing announced with `pending-task` holds it. Startup's hold on
     presenting the page until its widgets have drawn (`upgraded` and `presented`) goes
     with the widget-region claims, once thread and projection presentation stop waiting
     on a widget's region (items 4, 5 and 8). Dropped alone, it would show a reader
@@ -464,7 +466,7 @@ maintainer, 12 Dec).
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages and `holdRendering` this item retires. Today `mountSample` (`widget-api.ts`) dispatches
+    stages this item retires, and off `holdRendering` with item 17. Today `mountSample` (`widget-api.ts`) dispatches
     `pending-task` as a sample's frame comes near, which holds the page's presentation for
     a frame in view and credits the frame's fit to the jump that brought it near; a busy
     report from lf-sample's Mount starts a flush too late for that credit. So
@@ -684,7 +686,10 @@ maintainer, 12 Dec).
 
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
-17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, packages' `nextRender`
+17. **Frame pass and testing idioms**, last: `lib/frame-pass.ts`, `base/rendering.ts`'s
+    frame and resize counting with `holdRendering`, the render check's waits on it
+    (`rendered`) and `dom/arrivals.ts`'s `paintsAsked`, which names the widget a page
+    whose counting never settles is still asking for a paint, packages' `nextRender`
     and `sizeObserver`, `js_lint.py`'s refusal of raw `requestAnimationFrame` and
     `ResizeObserver`, and tests that stub frames,
     timers or `Date.now` where `HtmlScene` and `TestClock` serve. _Test first:_ an

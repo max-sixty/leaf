@@ -16,6 +16,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes, seatFocusSubscription } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
+import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
 
 let trees = 0;
 
@@ -40,9 +41,16 @@ export function mountTree(container, nodes) {
   const scope = Scope.makeUnsafe();
   container.replaceChildren();
   Effect.runSync(
-    mountRoot(Component.provide(AuthoredTree, seatLayer), {}, container, {
-      key: `tree-${++trees}`,
-    }).pipe(Scope.provide(scope)),
+    // The tree hosts the keyboard's shared keys, as a root of the chrome's own does, so a
+    // widget reports its keys as it would on a page.
+    mountRoot(
+      Component.provide(Component.provide(AuthoredTree, seatLayer), relayedKeyboard()),
+      {},
+      container,
+      {
+        key: `tree-${++trees}`,
+      },
+    ).pipe(Scope.provide(scope)),
   );
   return {
     /** @param {readonly any[]} next */

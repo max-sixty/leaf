@@ -32,20 +32,22 @@ import {
 import diffPackage from "../../packages/diff/registry.json" with { type: "json" };
 
 let mounted = 0;
-// A text as the reading Leaf hands the diff, or none.
-const reading = (/** @type {string | null} */ text) =>
-  text === null ? undefined : { value: text, origin: null };
+/** A text, or a document naming its text, as the reading Leaf hands the diff, or none.
+ * @param {string | { name: string, text: string } | null} text */
+const reading = (text) => (text === null ? undefined : { value: text, origin: null });
 
-/** Draw the diff from `before` to `after`, and read what it drew.
- * @param {string} before @param {string} after */
-async function drawDiff(before, after) {
+/** Draw the diff from `before` to `after` on an element with `attrs`, and read what it
+ * drew.
+ * @param {Parameters<typeof reading>[0]} before @param {Parameters<typeof reading>[0]} after
+ * @param {Record<string, string>} [attrs] */
+async function drawDiff(before, after, attrs) {
   const host = document.createElement("lf-prose-diff");
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(
     mountRoot(
       ProseDiff,
-      { beforeText: reading(before), afterText: reading(after) },
+      { beforeText: reading(before), afterText: reading(after), attrs },
       host,
       {
         key: `prose-diff-${++mounted}`,
@@ -55,6 +57,7 @@ async function drawDiff(before, after) {
   await afterDraw(() => {});
   const read = () => ({
     body: /** @type {HTMLElement} */ (host.querySelector(".lf-prose-diff-body")),
+    name: host.querySelector(".lf-prose-diff-name")?.textContent,
     summary: host.querySelector(".lf-prose-diff-summary")?.textContent,
     toggle: host.querySelector(".lf-prose-diff-toggle")?.getAttribute("aria-label"),
     waiting: host.querySelector(".lf-prose-diff-empty")?.textContent,
@@ -78,10 +81,11 @@ async function drawDiff(before, after) {
 }
 
 /** Each case draws its own diff and takes it down after.
- * @param {string} before @param {string} after
- * @param {(drawn: Awaited<ReturnType<typeof drawDiff>>) => void | Promise<void>} check */
-async function withDiff(before, after, check) {
-  const drawn = await drawDiff(before, after);
+ * @param {Parameters<typeof reading>[0]} before @param {Parameters<typeof reading>[0]} after
+ * @param {(drawn: Awaited<ReturnType<typeof drawDiff>>) => void | Promise<void>} check
+ * @param {Record<string, string>} [attrs] */
+async function withDiff(before, after, check, attrs) {
+  const drawn = await drawDiff(before, after, attrs);
   try {
     await check(drawn);
   } finally {
@@ -171,13 +175,14 @@ test("a table's new and dropped rows and columns are marked whole, and a changed
       const [rows, columns] = [...body.querySelectorAll(":scope > table")];
       assert.deepEqual(
         [...rows.querySelectorAll("tbody tr")].map(
-          (tr) => `${tr.className || "same"}: ${tr.textContent}`,
+          (tr) =>
+            `${tr.className || "same"}: ${[...tr.children].map((cell) => cell.textContent).join(" | ")}`,
         ),
         [
-          "same: alphaone dollareuro",
-          "lf-prose-diff-row-del: betatwo",
-          "same: gammathree",
-          "lf-prose-diff-row-ins: deltafour",
+          "same: alpha | one dollareuro",
+          "lf-prose-diff-row-del: beta | two",
+          "same: gamma | three",
+          "lf-prose-diff-row-ins: delta | four",
         ],
       );
       assert.deepEqual(marks(rows, "tbody tr:first-child td del"), ["dollar"]);
@@ -250,6 +255,81 @@ test("a block only one text holds is itself a block-level del or ins", () =>
       }
     },
   ));
+
+test("an edited block stays paired with its earlier version beside blocks added and dropped", () =>
+  withDiff(
+    "- Open the order.\n- Archive orders.\n- Print the receipt. Save a copy.\n- Check the total twice.\n",
+    "- Open the order.\n- Print the invoice.\n- Print all labels.\n- Print the receipt.\n- Check the total.\n",
+    ({ body }) => {
+      assert.deepEqual(marks(body, ".lf-prose-diff-block-del"), ["Archive orders."]);
+      assert.deepEqual(marks(body, ".lf-prose-diff-block-ins"), [
+        "Print the invoice.",
+        "Print all labels.",
+      ]);
+      assert.deepEqual(marks(body, "del:not(.lf-prose-diff-block-del)"), [
+        " Save a copy.",
+        " twice",
+      ]);
+      assert.deepEqual(marks(body, "ins:not(.lf-prose-diff-block-ins)"), []);
+    },
+  ));
+
+test("an item reads the same in a tight list and a loose one", () =>
+  // A blank line between two items makes the list loose, wrapping every item's words in
+  // a paragraph.
+  withDiff(
+    "- Open the file.\n- Check the spelling.\n",
+    "- Save a backup.\n\n- Open the file.\n- Check the spelling carefully.\n",
+    ({ body }) => {
+      assert.deepEqual(
+        marks(body, ".lf-prose-diff-block-ins").map((words) => words?.trim()),
+        ["Save a backup."],
+      );
+      assert.deepEqual(marks(body, "del"), []);
+      assert.deepEqual(marks(body, "ins:not(.lf-prose-diff-block-ins)"), [
+        " carefully",
+      ]);
+      // The two items both texts hold draw in the later text's paragraphs.
+      assert.equal(body.querySelectorAll("ul > li > p").length, 2);
+    },
+  ));
+
+test("a table row inserted above a row whose first cell changed leaves that row paired", () =>
+  withDiff(
+    "| Name | Cost |\n| --- | --- |\n| alpha | one |\n| beta | two dollars |\n",
+    "| Name | Cost |\n| --- | --- |\n| alpha | one |\n| new | nine |\n| Beta | two dollars |\n",
+    ({ body }) => {
+      assert.deepEqual(marks(body, "tr.lf-prose-diff-row-ins"), ["newnine"]);
+      assert.deepEqual(marks(body, "tr:not([class]) del"), ["beta"]);
+      assert.deepEqual(marks(body, "tr:not([class]) ins"), ["Beta"]);
+    },
+  ));
+
+test("a changed cell beside a new column is not read as the new column's cell changed", () =>
+  // Pairing "20 USD" with the new Shipping column's "5 USD" would read as a change of
+  // shipping cost.
+  withDiff(
+    "| Item | Cost |\n| --- | --- |\n| A | 20 USD |\n",
+    "| Item | Shipping | Cost |\n| --- | --- | --- |\n| A | 5 USD | 25 USD |\n",
+    ({ body }) => {
+      assert.deepEqual(marks(body, "tbody .lf-prose-diff-cell-del"), ["20 USD"]);
+      assert.deepEqual(marks(body, "tbody .lf-prose-diff-cell-ins"), [
+        "5 USD",
+        "25 USD",
+      ]);
+    },
+  ));
+
+test("the head names the diff by its label, or else by the current text's name", async () => {
+  const before = { name: "excerpts/old/SKILL.md", text: "Before text\n" };
+  const after = { name: "excerpts/new/SKILL.md", text: "After text\n" };
+  await withDiff(before, after, ({ name }) => {
+    assert.equal(name, "excerpts/new/SKILL.md");
+  });
+  await withDiff(before, after, ({ name }) => assert.equal(name, "Honest prose"), {
+    label: "Honest prose",
+  });
+});
 
 test("code diffs by line, and a nested list item by word", () =>
   withDiff(

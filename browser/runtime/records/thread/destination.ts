@@ -115,6 +115,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
 import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
 import { registerDraftHost } from "../draft-editors.js";
@@ -141,7 +142,10 @@ import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { tabStore } from "../../state/tab-store.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { savedReadingSettled, type Command } from "../../dom/keyboard/bindings.js";
+import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { NavigationStep, Arrive } from "../../dom/arrival-plan.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { Side } from "@floating-ui/dom";
@@ -317,27 +321,44 @@ export function createThreadDestinations({
     last: string | null,
     earlier: string | null,
   ) => (names(last, here) ? earlier : last);
-  const returnCommand = {
-    id: "thread.return",
-    ready: savedReadingSettled,
-    keys: ["b"],
-    title: "Back to last thread",
-    // A finger reaches a thread through its passage or a row of Threads. A menu row
-    // would serve no toggle: opening the leaf's menu takes the user out of the thread,
-    // so the row could only reopen it.
-    touch: false,
-    travels: true,
-    when: (get) => {
+  // Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
+  // through its passage or a row of Threads, so it has no touch row: opening the leaf's
+  // menu takes the user out of the thread, so a menu row could only reopen it.
+  declareKeys(
+    Atom.make((get): readonly KeyScope[] => {
       const here = drawnThreadId(heldThread(get));
       const name = returnName(here, get(lastIn.atom), get(before.atom));
-      return name !== null && threadNamed(name, get(threadStateAtom)) !== null;
-    },
-    run: () => {
+      return [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [
+            {
+              command: "thread.return",
+              title: "Back to last thread",
+              keys: [],
+              through: { command: GO_TO_OPEN, binding: "b" },
+              does: !savedReadingSettled(get)
+                ? "pending"
+                : name !== null && threadNamed(name, get(threadStateAtom)) !== null
+                  ? "runs"
+                  : "unavailable",
+              travels: true,
+            },
+          ],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
       const name = returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
+      if (name === null) return;
+      sayRan(row, binding);
       leavePageModes();
-      return openPageThread(name!, { part: "thread" });
+      void openPageThread(name, { part: "thread" });
     },
-  } satisfies Command;
+  );
   const threadHere = (get: AtomRead) => threadAt(get, focused(get));
   const threadAtCurrentLocation = (get: AtomRead, active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
@@ -409,6 +430,9 @@ export function createThreadDestinations({
   ) {
     if (!intent()) return null;
     part ??= openingPart();
+    const seatedPart = part;
+    // The page's drawing of the thread in the outlet a widget seats it in, as it stands.
+    const seated = () => surfaceFocusTarget(readAtom, id, { part: seatedPart });
     if (reader === "standing") {
       const shown = threadFocusTarget(id, { part: "thread" });
       const presentation = primaryPresentation();
@@ -628,7 +652,7 @@ export function createThreadDestinations({
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.
-        const surface = surfaceFocusTarget(readAtom, id, { part });
+        const surface = seated();
         if (!scroll && (!surface || !presented(surface))) return DECLINED;
         if (preview) intent.handoff(preview.close);
         dismissPrimary();
@@ -641,15 +665,12 @@ export function createThreadDestinations({
           if (!(await scrollToThread(id, { part, focus, intent, departure })))
             return null;
         } else if (focus === false) {
-          if (scroll)
-            await reveal(surfaceFocusTarget(readAtom, id, { part }), intent).ready;
+          if (scroll) await reveal(seated(), intent).ready;
           if (!mayPresent()) return null;
         } else if (
           !(await arrive(
             () => {
-              const current = surfaceFocusTarget(readAtom, id, {
-                part,
-              });
+              const current = seated();
               return (
                 current && {
                   where: current,
@@ -664,9 +685,9 @@ export function createThreadDestinations({
           ))
         )
           return null;
-        return surfaceFocusTarget(readAtom, id, { part });
+        return seated();
       };
-      if (surfaceFocusTarget(readAtom, id, { part })) return openSurface();
+      if (seated()) return openSurface();
       // A card stands beside its passage while the passage is drawn
       // (`commentAttachment`), and a card with nowhere to stand never places. A navigation step
       // whose target sits in an inactive tab or closed disclosure reveals the passage
@@ -787,10 +808,10 @@ export function createThreadDestinations({
         departure,
       });
       if (!arrived) return null;
-      if (focus && surfaceFocusTarget(readAtom, id, { part })) {
-        const seated = await arrive(
+      if (focus && seated()) {
+        const landed = await arrive(
           () => {
-            const current = surfaceFocusTarget(readAtom, id, { part });
+            const current = seated();
             return (
               current && {
                 where: current,
@@ -801,9 +822,9 @@ export function createThreadDestinations({
           },
           { intent },
         );
-        if (!seated) return null;
+        if (!landed) return null;
         dismissPrimary();
-        return surfaceFocusTarget(readAtom, id, { part });
+        return seated();
       }
       if (!control) return threadTarget(readAtom, id);
       intent.handoff(() => focusDestination(control, "move"));
@@ -964,7 +985,6 @@ export function createThreadDestinations({
     cancelOpen,
     openPageThread,
     openThreadSubject,
-    returnCommand,
     returnToPage,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer

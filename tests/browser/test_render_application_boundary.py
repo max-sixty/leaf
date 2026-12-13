@@ -1387,10 +1387,11 @@ def test_thread_obligation_reveals_its_exact_message_in_a_selective_primary(
           )
           .children(
             thread && chosen
-              ? h.section
-                  .key('outlet')
-                  .onMount(ThreadPart({ kind: 'message', thread: thread.key, message: chosen.key }))
-              : h.section.key('outlet'),
+              ? ThreadPart(h, {
+                  key: 'outlet',
+                  props: { kind: 'message', thread: thread.key, message: chosen.key },
+                })
+              : h.section.key('empty'),
           );
       },
     });
@@ -1478,9 +1479,9 @@ def test_failed_primary_reader_restores_the_same_native_obligation_in_core(
     page = open_page(browser, package_workspace(serve, control_reader=True))
     expect(page.locator("#workspace lf-option#email")).to_be_visible()
     page.evaluate("""() => {
-      const render = packageReader.render;
-      packageReader.render = () => {
-        packageReader.render = render;
+      const held = packageReader.held;
+      packageReader.held = () => {
+        packageReader.held = held;
         throw new Error('Deliberate primary failure');
       };
       window.failedRender = packageReader.presentation.update().then(() => false, () => true);
@@ -1561,15 +1562,16 @@ def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
 
 def test_cancelled_primary_travel_adds_no_return_checkpoint(browser, serve):
     """A newer Tab keeps its focus and history while a primary layout completes, and
-    superseding a navigation completes its promise even when a renderer is blocked."""
+    superseding a navigation completes its promise even when the reader's layout is
+    blocked."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
     entries = page.evaluate("history.length")
     page.evaluate("""async () => {
-      const present = packageReader.render;
+      const present = packageReader.reveal;
       const reached = Promise.withResolvers();
       const blocked = Promise.withResolvers();
-      packageReader.render = (...args) => {
-        packageReader.render = present;
+      packageReader.reveal = (...args) => {
+        packageReader.reveal = present;
         reached.resolve();
         return blocked.promise.then(() => present(...args));
       };
@@ -2396,10 +2398,15 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         workspace.evaluate("""async workspace => {
           const reader = workspace.querySelector('.reader');
           const outlet = document.createElement('div');
+          outlet.id = 'reply-only-outlet';
           reader.replaceChildren(outlet);
-          packageReader.render = (collection, parts) => {
-            parts.reply(collection.threads.find(thread => thread.id === 'opening').key, outlet);
-          };
+          const { readAtom } = await window.__lfCheckApi();
+          const { readThreads } = await import('/runtime/threads.js');
+          const key = readThreads(readAtom).threads
+            .find(thread => thread.id === 'opening').key;
+          packageReader.parts = () => [
+            { outlet: outlet.id, part: 'reply', thread: key, message: null },
+          ];
           await packageReader.presentation.update({release: true});
         }""")
     else:
@@ -2548,26 +2555,28 @@ def test_primary_reader_revision_replaces_owner_without_losing_thread_draft(
     ] == ["opening"]
 
 
-def test_primary_parts_keep_identity_and_nomination_order_through_admission(
-    browser, serve
-):
-    """A shared outlet follows nomination order without remounting admitted turns."""
+def test_primary_parts_keep_identity_and_offer_order_through_admission(browser, serve):
+    """A shared outlet follows the order its parts are offered in without remounting
+    admitted turns."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
     page.evaluate("""async () => {
       const check = await window.__lfCheckApi();
       const workspace = document.querySelector('#workspace');
       const reader = workspace.querySelector('.reader');
+      reader.id = 'shared-outlet';
+      const { readThreads } = await import('/runtime/threads.js');
       let reversed = false;
-      const present = (collection, parts) => {
-        const messages = collection.threads.flatMap(thread =>
+      const present = (get) => {
+        const messages = readThreads(get).threads.flatMap(thread =>
           thread.turns.map(message => [thread, message]));
         if (reversed) messages.reverse();
-        for (const [thread, message] of messages)
-          parts.message(thread.key, message.key, reader);
+        return messages.map(([thread, message]) => ({
+          outlet: reader.id, part: 'message', thread: thread.key, message: message.key,
+        }));
       };
       document.addEventListener('keydown', async event => {
         if (event.key === 'F8') {
-          packageReader.render = present;
+          packageReader.parts = present;
           reader.replaceChildren();
           await packageReader.presentation.update();
           window.firstPart = workspace.querySelector('[data-lf-event="answer"]');

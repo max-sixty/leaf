@@ -37,15 +37,17 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
   drawSource,
   MarkHost,
   Navigate,
   viewsOf,
   widgetProps,
+  withKeys,
+  type DrawnKeys,
   type SourceElement,
   type SourceNode,
+  type WidgetKeys,
 } from "/runtime/effect-widget.js";
 import { contents, noop } from "/runtime/lib/effect-helpers.js";
 import {
@@ -1229,34 +1231,65 @@ export const Deck = Html.component({
       .attr("role", exhibit ? undefined : "group")
       .attr("aria-label", exhibit ? undefined : "Cards")
       .attr("aria-hidden", exhibit ? "true" : undefined);
-    const backPress = actionPress(
-      h,
-      "symbol",
-      "lf-deck-back",
-      "Back",
-      { action: "previous", key: "back" },
-      (press) =>
-        exhibit
-          ? press
-          : (open ?? cards) > 0
-            ? press.on("click", Msg.Back())
-            : press.attr("aria-disabled", "true"),
-    );
-    const forwardPress = actionPress(
-      h,
-      "symbol",
-      "lf-deck-forward",
-      word,
-      { action: "next", key: "forward" },
-      (press) => {
-        const named = press.ref(Forward);
-        return exhibit
-          ? named
-          : open !== null
-            ? named.on("click", Msg.Forward())
-            : named.attr("aria-disabled", "true");
-      },
-    );
+    const canBack = !exhibit && (open ?? cards) > 0;
+    const canForward = !exhibit && open !== null;
+    // Back and Next each wear the key that presses them, on their corner (defaults.css).
+    const deckKeys: DrawnKeys<typeof Msg.Type> = {
+      title: "In a deck",
+      at: "host",
+      rows: [
+        {
+          id: "deck.back",
+          keys: [back],
+          title: "Back",
+          when: canBack,
+          message: Msg.Back(),
+        },
+        {
+          id: "deck.forward",
+          keys: [ahead],
+          title: word,
+          when: canForward,
+          message: Msg.Forward(),
+        },
+      ],
+    };
+    const backPress = (keys: WidgetKeys) =>
+      actionPress(
+        h,
+        "symbol",
+        "lf-deck-back",
+        "Back",
+        { action: "previous", key: "back" },
+        (press) => {
+          const keyed = keys
+            .control(press, "deck.back")
+            .children(keys.badge(h.span, "deck.back"));
+          return exhibit
+            ? keyed
+            : canBack
+              ? keyed.on("click", Msg.Back())
+              : keyed.attr("aria-disabled", "true");
+        },
+      );
+    const forwardPress = (keys: WidgetKeys) =>
+      actionPress(
+        h,
+        "symbol",
+        "lf-deck-forward",
+        word,
+        { action: "next", key: "forward" },
+        (press) => {
+          const named = keys
+            .control(press.ref(Forward), "deck.forward")
+            .children(keys.badge(h.span, "deck.forward"));
+          return exhibit
+            ? named
+            : canForward
+              ? named.on("click", Msg.Forward())
+              : named.attr("aria-disabled", "true");
+        },
+      );
     const position = open === null ? "Summary" : `${open + 1} of ${cards}`;
     const countWords = reading?.count ? `${position} · ${reading.count}` : position;
     const count = h.span.class("lf-deck-count").attr("role", "status");
@@ -1280,91 +1313,68 @@ export const Deck = Html.component({
           .on("click", () => (exhibit ? undefined : Msg.Jump({ card: null })))
           .children("Summary"),
     );
-    const bar = h.div
-      .ref(Bar)
-      .attrs(offerAttributes("div", "lf-deck-bar"))
-      .onMount(
-        Contribute<typeof Msg.Type>({
-          keys: {
-            title: "In a deck",
-            at: "host",
-            rows: [
-              {
-                id: "deck.back",
-                keys: [back],
-                title: "Back",
-                control: ".lf-deck-back",
-                bindingBadge: null,
-              },
-              {
-                id: "deck.forward",
-                keys: [ahead],
-                title: word,
-                control: ".lf-deck-forward",
-                bindingBadge: null,
-              },
-            ],
-          },
-        }),
-      )
-      .children(
-        backPress,
-        h.span
-          .class("lf-deck-status")
-          .onMount(
-            WatchDeck({
-              exhibit,
-              aim,
-              pending: move?.aimed === null ? move.id : null,
-            }),
-          )
-          .children(
-            (open !== null && drag?.moving
-              ? pips.onMount(Drag({ card: open, id: drag.id, shown: drag.shown }))
-              : pips
-            ).children(
-              Array.from({ length: cards }, (_, index) => {
-                const mark = reading?.cards[index]?.mark ?? "";
-                const current = index === open ? "step" : undefined;
-                const pipMark = h.span
-                  .class("lf-deck-pip-mark")
-                  .attr("aria-hidden", "true");
-                if (exhibit)
-                  return h.span
-                    .class("lf-deck-pip")
-                    .attr("aria-current", current)
-                    .attr("data-lf-state", mark)
-                    .children(pipMark);
-                return actionPress(
-                  h,
-                  "inline",
-                  "lf-deck-pip",
-                  undefined,
-                  { key: `pip:${index}`, name: pipLabel(index, mark) },
-                  (press) =>
-                    press
-                      .attr("aria-label", pipLabel(index, mark))
+    const bar = (keys: WidgetKeys) =>
+      h.div
+        .ref(Bar)
+        .attrs(offerAttributes("div", "lf-deck-bar"))
+        .children(
+          backPress(keys),
+          h.span
+            .class("lf-deck-status")
+            .onMount(
+              WatchDeck({
+                exhibit,
+                aim,
+                pending: move?.aimed === null ? move.id : null,
+              }),
+            )
+            .children(
+              (open !== null && drag?.moving
+                ? pips.onMount(Drag({ card: open, id: drag.id, shown: drag.shown }))
+                : pips
+              ).children(
+                Array.from({ length: cards }, (_, index) => {
+                  const mark = reading?.cards[index]?.mark ?? "";
+                  const current = index === open ? "step" : undefined;
+                  const pipMark = h.span
+                    .class("lf-deck-pip-mark")
+                    .attr("aria-hidden", "true");
+                  if (exhibit)
+                    return h.span
+                      .class("lf-deck-pip")
                       .attr("aria-current", current)
                       .attr("data-lf-state", mark)
-                      .on("click", Msg.Jump({ card: index }))
-                      .children(pipMark),
-                );
-              }),
+                      .children(pipMark);
+                  return actionPress(
+                    h,
+                    "inline",
+                    "lf-deck-pip",
+                    undefined,
+                    { key: `pip:${index}`, name: pipLabel(index, mark) },
+                    (press) =>
+                      press
+                        .attr("aria-label", pipLabel(index, mark))
+                        .attr("aria-current", current)
+                        .attr("data-lf-state", mark)
+                        .on("click", Msg.Jump({ card: index }))
+                        .children(pipMark),
+                  );
+                }),
+              ),
+              (returning
+                ? count.onMount(
+                    Return({
+                      card: returning.card,
+                      id: returning.id,
+                      from: returning.from,
+                    }),
+                  )
+                : count
+              ).children(countWords),
             ),
-            (returning
-              ? count.onMount(
-                  Return({
-                    card: returning.card,
-                    id: returning.id,
-                    from: returning.from,
-                  }),
-                )
-              : count
-            ).children(countWords),
-          ),
-        summaryPress,
-        forwardPress,
-      );
+          summaryPress,
+          forwardPress(keys),
+        );
 
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
@@ -1449,7 +1459,7 @@ export const Deck = Html.component({
           }),
         },
       }),
-      bar,
+      withKeys(h, deckKeys, bar),
       ...authoredCards,
       end,
     ]);

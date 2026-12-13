@@ -21,6 +21,7 @@ import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { obligationAt, obligationHolding } from "/runtime/records/current-target.js";
 import { drainReading } from "/runtime/readings/passages.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
+import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
 import {
   obligationContexts,
   obligationPlaceNames,
@@ -326,6 +327,77 @@ test("a region's reading through get follows a revision that moves a widget to a
   } finally {
     stop();
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+  }
+});
+
+test("a region of the Source holds a message's widget where the widget seating its thread stands", async () => {
+  // Which surface draws an agent's message is state (records/thread/outlets.js): a widget
+  // whose outlet seats the thread draws its messages, so a region over that widget holds
+  // the widgets they hold, from the Source and the outlets alone, and lets them go as
+  // the outlet does.
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { EMPTY_SOURCE, pageSourceAtom } =
+    await import("/runtime/state/page-source.js");
+  const { sourceNodeById } = await import("/runtime/state/widget-output.js");
+  const { widgetOutletsAtom } = await import("/runtime/records/thread/outlets.js");
+  // The seat of the widget `review` offers `offers`, as its `ThreadCards` do.
+  const offer = (offers) =>
+    documentRuntime.registry.set(widgetOutletsAtom("review"), { seat: "seat", offers });
+  const markup =
+    '<section id="tab"><section id="review"><p>Line</p></section></section>' +
+    '<section id="other"></section>';
+  const template = document.createElement("template");
+  template.innerHTML = markup;
+  documentRuntime.registry.set(pageSourceAtom, walkSource(template.content));
+  document.body.innerHTML = markup;
+  const sent = served("sent", { thread: "t-1" });
+  publish(
+    [sent],
+    [
+      servedThread(
+        [
+          {
+            id: "t-1",
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Look here.",
+            anchor: { section: "review" },
+          },
+          {
+            id: "m-1",
+            kind: "reply",
+            author: "agent",
+            revision: 1,
+            parent: "t-1",
+            text: "Choose.",
+          },
+        ],
+        { anchor: { section: "review" }, seat: "review" },
+      ),
+    ],
+  );
+  setAnchoringReady(true);
+  placeThreads({
+    threads: readAtom(threadsAtom).collection.threads,
+    draft: { open: false, anchor: null },
+    actionAnchor: null,
+    saved: [],
+  });
+  const held = (region) =>
+    readObligations(readAtom, sourceNodeById(readAtom, region)).user.map(
+      (item) => item.id,
+    );
+  try {
+    assert.deepEqual([held("tab"), held("other")], [[], []]);
+    offer([{ outlet: "review-outlet", datum: null, hold: null }]);
+    assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
+    offer([]);
+    assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");
+  } finally {
+    offer([]);
+    documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+    document.body.replaceChildren();
   }
 });
 

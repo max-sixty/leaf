@@ -32,6 +32,7 @@ from render_harness import (
     scroll_settled,
     sending,
     stamp_page,
+    wait_for_check_api,
     wait_for_revision,
 )
 
@@ -781,16 +782,20 @@ def test_a_chart_says_the_value_under_the_pointer_and_the_keyboard(
         ("Home", ["week w1", "kind fixes", "hours 9"]),
         ("ArrowUp", ["week w1", "kind features", "hours 21"]),
         ("End", ["week w2", "kind features", "hours 18"]),
+        ("End", ["week w2", "kind features", "hours 18"]),
     ):
         page.keyboard.press(key)
         expect(preview.locator(".lf-preview-detail")).to_have_text(words[1:])
         assert said(page) == words, key
-    # Each step said its point's place in its series to the page.
+    # Each step said its point's place in its series to the page, from the shape Plot
+    # drew for the point, and a step onto the point the last one reached says it again.
+    page.wait_for_function("() => window.__lfWalksSaid.length >= 6")
     assert walks_said(page) == [
         "Point 2 of 2",
         "Point 2 of 2",
         "Point 1 of 2",
         "Point 1 of 2",
+        "Point 2 of 2",
         "Point 2 of 2",
     ]
 
@@ -956,6 +961,46 @@ def test_a_line_chart_s_step_says_its_place_while_its_series_runs_past_the_windo
     assert "Point 2 of" not in panel_says(page), (
         "a step along a series standing in the window said its place"
     )
+
+
+def test_a_bar_chart_s_step_stands_its_walk_stop_on_the_bar_plot_drew(browser, serve):
+    """A key's step on a bar chart stands Leaf's walk stop on the bar Plot drew for the
+    point it reached (`WalkStop`, which the chart runs on its drawing's node), so the
+    place the panel says names that bar. The chart is taller than the window, so its
+    series runs past both edges and the step says its place. The page's clock stands
+    still from the step on, so the step's moment doesn't end."""
+    loads = [3, 5, 8, 12, 17, 23, 30, 38, 47, 57, 68, 80]
+    body = f"""{{
+  ariaLabel: "Load by hour",
+  marks: [Plot.barY({loads}.map((load, hour) => ({{hour, load}})), {{x: "hour", y: "load"}})],
+}}"""
+    source = leaf_page(
+        "a bar chart",
+        '<h1 id="t">Load</h1>'
+        + chart_markup("tall", body).replace(
+            '<lf-chart id="tall">', '<lf-chart id="tall" data-height="1600">'
+        ),
+    )
+    page = open_page(clocked(browser), serve(source))
+    tall = page.locator("#tall")
+    expect(tall.locator("svg[role=img]")).to_be_visible()
+    tall.evaluate(
+        """el => { const r = el.querySelector('svg[role=img]').getBoundingClientRect();
+                   scrollBy(0, r.top + r.height / 2 - innerHeight / 2);
+                   el.focus({preventScroll: true}); }"""
+    )
+    render_checks_model.rendered(page)
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
+    page.keyboard.press("ArrowRight")
+    page.clock.run_for(100)
+    assert "Point 2 of 12" in panel_says(page)
+    assert page.evaluate(
+        """async () => {
+          const walk = (await window.__lfCheckApi()).walkPosition();
+          const bars = document.querySelectorAll('#tall svg[role=img] g[data-lf-plot=bar] rect');
+          return walk?.target === bars[1];
+        }"""
+    ), "the walk stop stands somewhere other than the bar the step reached"
 
 
 def test_a_finger_on_a_chart_reads_no_point(browser, serve):
@@ -1967,6 +2012,80 @@ def test_c_on_a_commented_point_continues_its_thread_beside_one_on_the_chart(
         ".lf-thread-reply leaf-text"
     )
     expect(reply).to_be_focused()
+    expect(page.locator(".lf-composer")).to_be_hidden()
+
+
+def _c_title_names_the_thread(page, on_thread):
+    """Wait until the title `?` lists for `c` names a thread, or names none."""
+    wait_for_check_api(
+        page,
+        """(api, onThread) => api.keyReading(api.readAtom)?.reading.commands.some(
+          (command) => command.at.command === 'comment.create' &&
+            (command.title === 'comment on the thread') === onThread)""",
+        on_thread,
+    )
+
+
+def _on_week_one_beside_a_commented_week_three(browser, serve):
+    """A focused points chart whose third point holds a thread, its keys on the first."""
+    page = open_page(
+        browser, _seeded(serve, {"section": "p-dots", "visual": POINT_IDS["p-dots"]})
+    )
+    expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#p-dots")).to_be_focused()
+    return page
+
+
+def test_c_s_title_names_the_thread_while_the_keys_stand_on_its_point(browser, serve):
+    """The title `?` lists for `c` says where its press writes as the keys step across
+    the chart, though a step moves the point with no draw: the point's thread while they
+    stand on the commented point, and no thread on either side of it."""
+    page = _on_week_one_beside_a_commented_week_three(browser, serve)
+    for week, on_thread in (("week 2", False), ("week 3", True), ("week 4", False)):
+        page.keyboard.press("ArrowRight")
+        assert said(page)[0] == week
+        _c_title_names_the_thread(page, on_thread)
+
+
+def test_c_as_focus_arrives_takes_the_point_the_chart_settles_on(browser, serve):
+    """A chart settles on its first point as focus arrives, with no draw and no step of
+    its walk, and `c` pressed then comments on that point, which its tooltip names."""
+    page = open_page(browser, serve(POINTS_PAGE))
+    expect(page.locator("#p-bins svg[role=img]")).to_be_visible()
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#p-dots")).to_be_focused()
+    expect(page.locator(PREVIEW).locator(".lf-preview-word")).to_have_text("week 1")
+    page.keyboard.press("c")
+    expect(page.locator("#lf-composer-quote")).to_have_text(
+        "\u00a7 chart \u00b7 week 1, sessions 4,100"
+    )
+
+
+def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
+    """After a key step, the title `?` lists for `c` and what its press writes name the
+    same point: a new comment on the point beside the commented one, and the point's
+    thread on the commented one."""
+    page = _on_week_one_beside_a_commented_week_three(browser, serve)
+    chart = page.locator("#p-dots")
+    page.keyboard.press("ArrowRight")
+    assert said(page)[0] == "week 2"
+    _c_title_names_the_thread(page, False)
+    page.keyboard.press("c")
+    expect(page.locator("#lf-composer-quote")).to_have_text(
+        "\u00a7 chart \u00b7 week 2, sessions 5,200"
+    )
+    page.keyboard.press("Escape")
+    expect(chart).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    assert said(page)[0] == "week 3"
+    _c_title_names_the_thread(page, True)
+    page.keyboard.press("c")
+    expect(page.locator(".lf-page-thread .lf-thread-reply leaf-text")).to_be_focused()
     expect(page.locator(".lf-composer")).to_be_hidden()
 
 

@@ -58,7 +58,6 @@ test("the Summary's last finished item follows its widget's words as a revision 
   const controller = createQueueController({
     controls: document.createElement("div"),
     stage: document.createElement("div"),
-    obligationView: { choicesOf: () => null },
     onMe: {},
     getQueueTab: () => "agent",
     getOpenItem: () => null,
@@ -150,7 +149,6 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   const none = () => {};
   const controller = createQueueController({
     stage: document.createElement("div"),
-    obligationView: { choicesOf: () => null },
     onMe: {
       groupingWith: () => "type",
       arrivesAtWith: () => null,

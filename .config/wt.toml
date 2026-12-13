@@ -17,7 +17,7 @@
 # suite reads. It owns installation and serialization for both entry points.
 # Installs write only ignored files, so they run beside the lint.
 [[pre-merge]]
-checks = "uv run pre-commit run -a"
+checks = "wt lint"
 setup = "uv run --frozen leaf-dev setup"
 
 # Broad discovery keeps the local gate quick, adding only the `tests/browser` and
@@ -64,6 +64,8 @@ setup = "uv run --frozen leaf-dev setup"
 # The same pipeline in the foreground, with failures propagated to the caller.
 [aliases]
 setup = "uv run --frozen leaf-dev setup"
+# Every pre-commit hook, the `manual` stage's linters and analyses included.
+lint = "uv run pre-commit run -a --hook-stage manual"
 
 [[aliases.cloud]]
 setup = "wt setup"

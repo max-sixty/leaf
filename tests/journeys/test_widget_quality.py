@@ -10,7 +10,6 @@ import pytest
 from browser.test_widget_quality import (
     INITIAL_DRAWING_PAGE,
     gallery_page_files_fixture,  # noqa: F401 (fixtures)
-    keyed,
 )
 from click.testing import CliRunner
 from conftest import LEAF_COMMAND
@@ -22,6 +21,46 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log
 from leaf.pages.render_gate.widget_quality import widget_findings
 from leaf.source.render_checks import wait_until_ready
+
+
+def keyed(tag: str, *, badged: bool) -> str:
+    """A widget module whose question has one answer by the context key 1, which it
+    draws a key face for where `badged` says so (`withKeys`' `badge`)."""
+    badge = "keys.badge(h.span, 'go')" if badged else "null"
+    return f"""\
+import {{ Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
+import {{ defineWidget, widgetProps, withKeys }} from "/runtime/effect-widget.js";
+
+const Message = UiSchema.TaggedEnum({{ Went: {{}} }});
+const Keyed = Html.component({{
+  name: "Keyed:{tag}",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Message,
+}}).make({{
+  init: () => null,
+  update: {{ Went: ($) => $.model }},
+  view: (h) =>
+    withKeys(
+      h,
+      {{
+        title: "Keyed",
+        rows: [
+          {{
+            id: "{tag[3:]}.go",
+            title: "Go",
+            decision: true,
+            contextKeys: ["1"],
+            message: Message.Went(),
+          }},
+        ],
+      }},
+      (keys) => h.span.children("Go", {badge.replace("'go'", f"'{tag[3:]}.go'")}),
+    ),
+}});
+
+export default defineWidget("{tag}", Keyed);
+"""
 
 
 @pytest.mark.parametrize(
@@ -55,8 +94,8 @@ def test_package_check_render_reports_advice_and_saves_screens(
     ):
         add_test_widget(package, widget, upgrade=True)
     widgets = package / "widgets"
-    (widgets / "lf-keyed.js").write_text(keyed("lf-keyed", ""))
-    (widgets / "lf-badged.js").write_text(keyed("lf-badged", ", bindingBadge: null"))
+    (widgets / "lf-keyed.js").write_text(keyed("lf-keyed", badged=False))
+    (widgets / "lf-badged.js").write_text(keyed("lf-badged", badged=True))
     # An element the theme does not style is inline, whose box a padding would not
     # grow the way a block's grows.
     (package / "defaults.css").write_text(

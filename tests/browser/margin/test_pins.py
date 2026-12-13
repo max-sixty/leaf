@@ -330,10 +330,11 @@ def test_a_choice_s_pin_stands_on_none_of_its_option_cards(browser, serve, optio
 
 
 def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
-    """An option card lends its key the seat of its own mark (options.css), which a pin
-    keeps clear of as a control, so the keys showing as focus enters the options leave
-    every pin where it stood and under none of them. Read as cover, a shown key would
-    move each pin beside the options a few pixels whenever focus entered or left them."""
+    """An option card draws its key in the seat of its own mark (options-drawn.css),
+    which a pin keeps clear of as a control, so the keys showing as focus enters the
+    options leave every pin where it stood and under none of them. Read as cover, a
+    shown key would move each pin beside the options a few pixels whenever focus
+    entered or left them."""
     options = "".join(
         f'<lf-option id="c-{n}" label="Option {n}"><strong>Option {n}</strong> what choosing it does.</lf-option>'
         for n in range(1, 5)
@@ -355,7 +356,7 @@ def test_an_option_s_key_moves_no_pin_and_stands_under_none(browser, serve):
         expect(row).to_have_attribute("data-lf-place", "pin")
     before = [pin_reading(page, target)["entries"] for target in targets]
     page.locator("#c-1 .lf-pick").focus()
-    keys = page.locator("#c .lf-key-badge[data-lf-binding-badge]")
+    keys = page.locator("#c .lf-key-badge:not(:empty)")
     expect(keys.first).to_be_visible()
     margins_laid_out(page)
     after = [pin_reading(page, target)["entries"] for target in targets]

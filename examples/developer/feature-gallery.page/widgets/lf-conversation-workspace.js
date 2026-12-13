@@ -278,11 +278,14 @@ export const ConversationWorkspace = Html.component({
             h.div
               .key(JSON.stringify([part, key, turn]))
               .attrs(offerAttributes("div"))
-              .onMount(
-                ThreadPart({
-                  kind: part,
-                  thread: key,
-                  ...(turn !== null && { message: turn }),
+              .children(
+                ThreadPart(h, {
+                  key: "part",
+                  props: {
+                    kind: part,
+                    thread: key,
+                    ...(turn !== null && { message: turn }),
+                  },
                 }),
               ),
           ),

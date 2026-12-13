@@ -1058,9 +1058,7 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     assert page.evaluate("() => scrollY") == 0
     # Both card option badges and deck forward badge are live on arrival.
     expect(page.locator("#store-yes .lf-key-badge")).to_have_text("1")
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_text(["→"])
+    expect(page.locator("lf-deck .lf-deck-forward > .lf-key-badge")).to_have_text("→")
 
     # Shortcuts work on the first keystroke without clicking first.
     page.keyboard.press("ArrowRight")
@@ -1070,9 +1068,7 @@ def test_autofocus_deck_lands_on_first_card_with_live_shortcuts_and_badges(
     # Escape lets go to body and clears the live binding badges.
     page.keyboard.press("Escape")
     expect(page.locator("body")).to_be_focused()
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
+    expect(page.locator("lf-deck .lf-deck-forward > .lf-key-badge")).to_have_text("")
 
     # An addressed fragment arrival yields autofocus to the fragment.
     fragment_page = open_page(browser, f"{url}#after")

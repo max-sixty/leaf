@@ -351,7 +351,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
-    hints = group.locator(".lf-key-badge[data-lf-binding-badge]")
+    hints = group.locator(".lf-key-badge:not(:empty)")
     down = """es => es.map(e => { const r = e.getBoundingClientRect();
                                 return [e.textContent, r.x, r.y]; })
                      .sort((a, b) => a[2] - b[2])"""
@@ -1628,11 +1628,12 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#job-heater[selected]")).to_have_count(1)
     expect(page.locator("#job-heater .lf-pick")).to_have_text("selected")
     assert page.locator("#job-heater .lf-pick").evaluate(hidden) == "0px"
-    # The control's accessible name carries the state and the authored option label;
-    # no visible status caption is added to the row.
+    # The control's accessible name carries the state and the authored option label,
+    # which leaves out the row's tag chip ("reversible") as every name does; no visible
+    # status caption is added to the row.
     assert (
         page.locator("#job-heater .lf-pick").get_attribute("aria-label")
-        == "selected: reversible Heat the bird bath, 2 of 3"
+        == "selected: Heat the bird bath, 2 of 3"
     )
 
 
@@ -1874,9 +1875,7 @@ def test_only_bound_cards_yield_their_header_state_to_the_obligation(browser, se
 
     page.keyboard.press("m")
     expect(page.locator("#routes lf-option .lf-key-badge")).to_have_count(10)
-    expect(
-        page.locator("#routes lf-option .lf-key-badge[data-lf-binding-badge]")
-    ).to_have_count(9)
+    expect(page.locator("#routes lf-option .lf-key-badge:not(:empty)")).to_have_count(9)
     opacity = "el => getComputedStyle(el).opacity"
     for index in range(1, 10):
         assert page.locator(f"#route-{index} .lf-pick").evaluate(opacity) == "0"
@@ -2142,14 +2141,14 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     assert page.evaluate("() => getSelection().toString()").strip()
     stop.locator(".lf-pick").hover()
     page.mouse.down()
-    expect(stop.locator(".lf-key-badge")).to_have_attribute("data-lf-binding-badge", "")
+    expect(stop.locator(".lf-key-badge")).to_have_text(re.compile(r"\S"))
     page.mouse.up()
     expect(stop).to_have_attribute("selected", re.compile(".*"))
 
     # The group's digits show now, the Add field's in the field's end corner. A press
     # there is the field's, which a digit that took the press would leave unfocused.
     digit = page.locator("#retry .lf-another > .lf-key-badge")
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
     seat = digit.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#retry .lf-another leaf-text")).to_be_focused()
@@ -2267,7 +2266,7 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(day.locator(".lf-pick")).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     day_row, day_seat = day.bounding_box(), day.locator(".lf-key-badge").bounding_box()
     row, seat = night.bounding_box(), digit.bounding_box()
@@ -2280,10 +2279,10 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     page.mouse.click(seat["x"] + seat["width"] / 2, row["y"] + row["height"] - 4)
     expect(night).to_have_attribute("selected", re.compile(".*"))
     expect(mark).to_be_focused()
-    expect(digit).to_have_attribute("data-lf-binding-badge", "")
+    expect(digit).to_have_text(re.compile(r"\S"))
 
     add = page.locator("#when .lf-another > .lf-key-badge")
-    expect(add).to_have_attribute("data-lf-binding-badge", "")
+    expect(add).to_have_text(re.compile(r"\S"))
     seat = add.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
     expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
@@ -3053,7 +3052,7 @@ def test_a_thread_obligations_done_press_keeps_its_keys_and_one_workflow(
     # one stands), and its badge says the same digit ARIA names.
     expect(done).to_have_attribute("aria-keyshortcuts", re.compile(r"^\d$"))
     digit = done.get_attribute("aria-keyshortcuts")
-    expect(done.locator(".lf-key-badge[data-lf-binding-badge]")).to_have_text(digit)
+    expect(done.locator(".lf-key-badge:not(:empty)")).to_have_text(digit)
     frame = question.bounding_box()
     done_row = question.locator("lf-options-done").bounding_box()
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[
@@ -3093,7 +3092,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
           const badge = o.querySelector('.lf-key-badge');
           const pick = o.querySelector('.lf-pick').getBoundingClientRect();
           const box = badge.getBoundingClientRect();
-          return {worn: badge.hasAttribute('data-lf-binding-badge'),
+          return {worn: badge.textContent !== '',
                   top: box.top - o.getBoundingClientRect().top,
                   seat: Math.abs(pick.height - box.height) < 1.5};
         })"""
@@ -3114,25 +3113,27 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
 
 
 def test_an_obligation_digit_hangs_off_a_corner_clear_of_its_neighbours(browser, serve):
-    """The walk hangs an obligation control's digit off the control's upper-left corner. In
-    the notification playground at 1024px its Create button wraps under Reset and Copy,
-    8px below them, and a digit hung on that corner would stand over Reset's, so it
-    takes the first corner that stands over no other control."""
+    """The walk lights the digit a widget draws on its answer's control, on that
+    control's corner and over no other control. In the notification playground at
+    1024px its Create button wraps under Reset and Copy, 8px below them, so a digit
+    standing above the button's corner would cover theirs."""
     page = open_page(browser, serve(named_source("notification-playground")))
     resized(page, 1024, 768)
+    digit = page.locator('[data-lf-key-for="playground.choose"]')
+    expect(digit).to_be_hidden()
     page.keyboard.press("m")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    expect(chip).to_have_count(1)
-    reading = chip.evaluate(
-        """chip => {
-          const box = chip.getBoundingClientRect();
+    expect(digit).to_have_text("1")
+    expect(digit).to_be_visible()
+    reading = digit.evaluate(
+        """digit => {
+          const box = digit.getBoundingClientRect();
           const create = [...document.querySelectorAll('button')]
-            .find((b) => b.textContent.trim() === 'Create notification')
+            .find((b) => b.textContent.includes('Create notification'))
             .getBoundingClientRect();
           const hit = (r) => r.width && box.left < r.right && r.left < box.right
             && box.top < r.bottom && r.top < box.bottom;
           const others = [...document.querySelectorAll('main button')]
-            .filter((b) => b.textContent.trim() !== 'Create notification')
+            .filter((b) => !b.textContent.includes('Create notification'))
             .map((b) => b.getBoundingClientRect())
             .filter(hit);
           return {covers: others.length, touches: hit(create)};

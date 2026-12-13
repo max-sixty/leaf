@@ -1374,7 +1374,7 @@ stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
 stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
 stateful-mount	packages/default/widgets/lf-board.ts	ShowBoard	1
-stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	16
+stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
 stateful-mount	packages/default/widgets/lf-code.ts	ConnectCode	2
 stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2

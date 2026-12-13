@@ -39,11 +39,11 @@
    - Keeps per-seat lifecycle (`SeatModel`) in `SeatRoot`'s Effect UI Model; stands at
      the trips Leaf makes to the widget's places for as long as its scope does
      (readings/widget-reveals.js, `seatTripsLayer`), which its `WidgetReveal` shares with the
-     widget; gives the events the widget emits the element
-     they are dispatched on from the post-commit `SeatHostMount`; and notifies
-     `decl.visual` widgets with `lf-layout` after commit. Focus stays on every node a
-     draw keeps; a row whose identity outlives a change of parent is a bound child,
-     which Effect UI moves with its nodes.
+     widget; and gives the events the widget emits the element they are dispatched on
+     from the post-commit `SeatHostMount`. A visual widget says its parts moved itself
+     (`declare`, effect-widget.js). Focus stays on every node a draw keeps; a row whose
+     identity outlives a change of parent is a bound child, which Effect UI moves with
+     its nodes.
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -77,7 +77,6 @@ import { failureMessage, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
-import { layoutChanged } from "../lib/widget-events.js";
 import {
   drawSource,
   mergeSourceAttrs,
@@ -667,7 +666,6 @@ const SeatHostMount = Mount.makeStream(
       Effect.gen(function* () {
         const seatHost = yield* SeatHost;
         const host = hostNode           ;
-        const visual = Boolean(registry[initial.ext.node.tag]?.visual);
         const standDrawn = ({ externalAtom, readings }                ) =>
           seatHost.delivery?.drew(readings && { external: externalAtom, readings });
         let seen = initial;
@@ -688,17 +686,15 @@ const SeatHostMount = Mount.makeStream(
               seatHost.delivery?.drew(null);
             }),
         );
-        // Notify layout and presentation once the seat reaches `rendered`, since initially
-        // held widgets mount `settled` while still showing placeholders.
+        // Present the document once the seat reaches `rendered`, since initially held
+        // widgets mount `settled` while still showing placeholders.
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             const before = seen;
             seen = next;
             standDrawn(next);
-            const drawn = before.status !== "rendered" && next.status === "rendered";
-            if (drawn) void presentDocument();
-            if (visual && host.isConnected && (drawn || next.ext !== before.ext))
-              layoutChanged(host);
+            if (before.status !== "rendered" && next.status === "rendered")
+              void presentDocument();
           }),
         );
       }),

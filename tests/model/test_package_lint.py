@@ -331,13 +331,27 @@ def test_js_migrated_runtime_and_package_rules():
     assert [f.code for f in _js('const tip = "\\u2014 x closes";')] == [
         "js-spelled-key"
     ]
-    assert [f.code for f in _js('el.addEventListener("focusin", fn);')] == [
-        "js-focus-listener"
-    ]
-    assert [f.code for f in _js('document.addEventListener("focus", fn);')] == [
-        "js-focus-listener"
-    ]
-    assert _js('el.addEventListener("focus", fn);') == []
+
+    # A listener on the document or window that hears an element's focus reads where the
+    # user is on the page; a component hears focus on its own elements, and the window's
+    # own focus says whether the window has it.
+    for page_wide in (
+        'document.addEventListener("focusin", fn);',
+        'window.addEventListener("focusout", fn);',
+        'addEventListener("focusin", fn);',
+        'document.addEventListener("focus", fn, true);',
+        'globalThis.addEventListener("blur", fn, { capture: true });',
+    ):
+        assert [f.code for f in _js(page_wide)] == ["js-focus-listener"], page_wide
+    for own in (
+        'h.div.on("focusin", Msg.Entered()).on("focusout", ({ within }) => Msg.Left());',
+        'el.addEventListener("focusin", fn);',
+        'el.addEventListener("focus", fn, { capture: true });',
+        'window.addEventListener("focus", fn);',
+        'addEventListener("blur", fn);',
+        'const events = ["focusin", "focusout"];',
+    ):
+        assert _js(own) == [], own
 
 
 def test_js_bindings_across_a_deep_expression():

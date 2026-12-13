@@ -25,7 +25,9 @@ _RENDERING_GLOBALS = frozenset(
 )
 _STORAGE_GLOBALS = frozenset({"localStorage", "sessionStorage", "indexedDB"})
 _KEY_EVENTS = frozenset({"keydown", "keyup", "keypress"})
-_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
+_FOCUS_EVENTS = frozenset({"focus", "blur", "focusin", "focusout"})
+_BUBBLING_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
+_PAGE_TARGETS = {"document": "document", "window": "window", "globalThis": "window"}
 _FUNCTION_TYPES = frozenset(
     {
         "function_declaration",
@@ -37,7 +39,6 @@ _FUNCTION_TYPES = frozenset(
     }
 )
 _OPTIONS_ID_RE = re.compile(r"^opt")
-_FOCUS_TEMPLATE_RE = re.compile(r"@(focusin|focusout)\s*=")
 
 _ACTION_FACES_BLOCK_RE = re.compile(r"const ACTION_FACES\b[^=]*=\s*\{([\s\S]*?)\};")
 _ACTION_FACE_ENTRY_RE = re.compile(r"(\w+):\s*\"([^\"]+)\"")
@@ -293,7 +294,6 @@ class JsLintOptions:
     allow_rendering_globals: bool = False
     allow_layout_classes: bool = False
     is_control_faces: bool = False
-    allowed_focus_events: frozenset[str] = frozenset()
     only_rules: frozenset[str] | None = None
 
 
@@ -362,15 +362,11 @@ def lint_js(
                 if any(c.type == "await" for c in node.children):
                     add("js-top-level-await", line)
 
-        # --- String and template checks (`js-layout-isolation`, `js-spelled-key`, `js-focus-listener`) ---
+        # --- String and template checks (`js-layout-isolation`, `js-spelled-key`) ---
         # `js-spelled-key`: a notice's or error's words name no key; the step they point
         # to is a press the panel's field offers (`panel/field-readings.js`, `press`). The
         # rule matches a dash or semicolon followed by a shortcut doing something ("— v
         # shows them", "; g i resumes it"), past counts and articles ("— 3 changes").
-        # `js-focus-listener`: `focusin`/`focusout` misses moves between two nodes of one
-        # shadow tree beneath it, and a reader that tells runtime returns or keyboard
-        # arrivals apart for itself answers a question `dom/focus.js` (`onCurrentLocation`)
-        # already answers.
         if ntype == "string":
             val = _string_value(node)
             if val is not None:
@@ -379,9 +375,6 @@ def lint_js(
                         add("js-layout-isolation", line, name=m.group(1))
                 if want("js-spelled-key") and _SPELLED_KEY_RE.search(val):
                     add("js-spelled-key", line)
-                if want("js-focus-listener") and val in _FOCUS_EVENTS:
-                    if val not in opts.allowed_focus_events:
-                        add("js-focus-listener", line, event=val)
 
         elif ntype == "template_string":
             for child in node.named_children:
@@ -394,11 +387,6 @@ def lint_js(
                         add("js-layout-isolation", cline, name=m.group(1))
                 if want("js-spelled-key") and _SPELLED_KEY_RE.search(chunk):
                     add("js-spelled-key", cline)
-                if want("js-focus-listener"):
-                    for m in _FOCUS_TEMPLATE_RE.finditer(chunk):
-                        ev = m.group(1)
-                        if ev not in opts.allowed_focus_events:
-                            add("js-focus-listener", cline, event=ev)
 
         # --- js-scroll-write (assignments) ---
         # A script moves a box through the scroll owners (`readings/landing-scroll.js`
@@ -560,13 +548,34 @@ def lint_js(
                     ):
                         add("js-scroll-write", line, kind="bound-end", name=called)
 
-            # Focus listeners: `document.addEventListener("focus"|"blur", ...)` or capture: true
-            if prop_name == "addEventListener" and want("js-focus-listener") and args:
+            # --- js-focus-listener ---
+            # Where the user is on the page, and what moved them there, is `dom/focus.js`'s
+            # reading (`focused`, `onCurrentLocation`). A listener on the document or the
+            # window hears no move between two nodes of one shadow tree, and a reader of its
+            # own would tell the runtime's returns from the keyboard's arrivals by a guess of
+            # its own. So the rule refuses a listener there that hears an element's focus:
+            # `focusin` and `focusout` in either phase, `focus` and `blur` in capture. A
+            # component hears focus on its own elements with its view's handlers
+            # (`.on("focusin", …)`), and a move inside a shadow tree among those elements
+            # leaves focus among them, so the component misses nothing it asks about. The
+            # window's own `focus` and `blur`, in the bubble phase, say whether the window
+            # has focus.
+            if (
+                want("js-focus-listener")
+                and args
+                and (
+                    (prop_name == "addEventListener" and obj_name in _PAGE_TARGETS)
+                    or (
+                        fn_ident == "addEventListener"
+                        and "addEventListener" not in declared_locals
+                    )
+                )
+            ):
                 ev = _string_value(args[0])
-                if ev in ("focus", "blur") and ev not in opts.allowed_focus_events:
-                    capturing = len(args) >= 3 and _is_capture_option(args[2])
-                    if obj_name == "document" or capturing:
-                        add("js-focus-listener", line, event=ev)
+                capturing = len(args) >= 3 and _is_capture_option(args[2])
+                if ev in _BUBBLING_FOCUS_EVENTS or (ev in _FOCUS_EVENTS and capturing):
+                    target = _PAGE_TARGETS.get(obj_name or "window", "window")
+                    add("js-focus-listener", line, event=ev, target=target)
 
             # Package-specific high-precision JS convention rules
             if opts.is_package:

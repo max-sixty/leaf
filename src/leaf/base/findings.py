@@ -1334,9 +1334,10 @@ _TEXT = {
         " through `lf-announce` rather than spelling a shortcut glyph in copy"
     ),
     "js-focus-listener": lambda at, v: (
-        f"{v['file']}:{v['line']}: read focus changes from `onCurrentLocation`"
-        f" (`/runtime/widget-api.js`) rather than listening for `{v['event']}`,"
-        " which misses moves inside shadow trees"
+        f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
+        " misses moves inside shadow trees; read where the user is from"
+        " `onCurrentLocation` (`/runtime/widget-api.js`), or hear focus on your own"
+        f' elements with the view\'s `.on("{v["event"]}", …)`'
     ),
     "js-widget-component": lambda at, v: {
         "lit-class": (

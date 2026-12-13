@@ -26,7 +26,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlCommand,
   Mount,
@@ -198,31 +197,14 @@ function recapWords(
 
 
 
-const readingKeyCache = new WeakMap
-
-
- ();
-
-function deckReadingKeyFor(props       )                 {
-  const children = props.children ?? EMPTY_CHILDREN;
-  const id = props.id ?? props.attrs?.id ?? "";
-  const scope = props.scope ?? "";
-  const sig = `${id}\0${scope}`;
-  let bySig = readingKeyCache.get(children);
-  if (!bySig) {
-    bySig = new Map();
-    readingKeyCache.set(children, bySig);
-  }
-  let key = bySig.get(sig);
-  if (!key) {
-    key = Equal.byReferenceUnsafe({ id, scope, children });
-    bySig.set(sig, key);
-  }
-  return key;
-}
+const deckReadingKeyFor = (props       )                 => ({
+  id: props.id ?? props.attrs?.id ?? "",
+  scope: props.scope ?? "",
+  children: props.children ?? EMPTY_CHILDREN,
+});
 
 export const DeckReading = UiAtom.family(
-  (key                ) =>
+  Atom.family((key                ) =>
     Atom.make((get)                   => {
       const obligations = readObligations(get);
       if (obligations.phase !== "ready") return null;
@@ -243,6 +225,7 @@ export const DeckReading = UiAtom.family(
         count: tallyWords(tally(allObs, userObs), agent),
       };
     }),
+  ),
   { name: "Deck.reading" },
 );
 

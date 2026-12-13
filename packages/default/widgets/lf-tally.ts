@@ -44,10 +44,12 @@ export type TallyReadingValue = Readonly<{
   onAgent: number;
 }>;
 
+/** The region a tally counts: the id its `for` names, in its scope; none for the page. */
+type TallyKey = Readonly<{ address: string; scope: string }>;
+
 export const TallyReading = UiAtom.family(
-  (key: string) => {
-    const [address = "", scope = ""] = key.split("\0");
-    return Atom.make((get): TallyReadingValue => {
+  Atom.family(({ address, scope }: TallyKey) =>
+    Atom.make((get): TallyReadingValue => {
       // Read page obligations even before a named region exists so the reading that
       // brings the region redraws the tally.
       const page = readObligations(get);
@@ -64,8 +66,8 @@ export const TallyReading = UiAtom.family(
         onUser: count.onUser,
         onAgent: count.onAgent,
       };
-    });
-  },
+    }),
+  ),
   { name: "Tally.reading" },
 );
 
@@ -82,7 +84,10 @@ export const Tally = Html.component({
   reads: {
     reading: {
       provider: TallyReading,
-      select: (_model, props) => `${props.attrs?.for ?? ""}\0${props.scope ?? ""}`,
+      select: (_model, props): TallyKey => ({
+        address: props.attrs?.for ?? "",
+        scope: props.scope ?? "",
+      }),
     },
   },
 }).make({

@@ -1042,7 +1042,6 @@ module-state	packages/default/widgets/lf-text-document.ts	drawingAfterPresentati
 module-state	packages/default/widgets/lf-text-document.ts	drawingLater	1
 module-state	packages/default/widgets/lf-toc.ts	MapFit	12
 module-state	packages/default/widgets/lf-toc.ts	Reading	7
-module-state	packages/default/widgets/lf-toc.ts	tocSearchScopeCache	1
 module-state	packages/default/widgets/shot-component.ts	comparing	1
 module-state	packages/default/widgets/shot-component.ts	nextOptionsId	1
 module-state	packages/default/widgets/shot-component.ts	turns	1
@@ -1336,9 +1335,6 @@ detached-parse	packages/diff/widgets/prose-diff.ts	bareMarkup	5
 detached-parse	packages/diff/widgets/prose-diff.ts	isMathPre	2
 detached-parse	packages/diff/widgets/prose-diff.ts	markBlock	3
 detached-parse	packages/diff/widgets/prose-diff.ts	markupOf	2
-memo	packages/deck/widgets/lf-deck.ts	readingKeyCache	1
-memo	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
-memo	packages/default/widgets/lf-tabs.ts	searchScopeCache	1
 memo	packages/diff/widgets/lf-diff.ts	derivations	1
 memo	packages/diff/widgets/lf-diff.ts	heads	1
 memo	packages/diff/widgets/lf-diff.ts	notesCache	1

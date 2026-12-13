@@ -260,7 +260,9 @@ test("an edited block stays paired with its earlier version beside blocks added 
   withDiff(
     "- Open the order.\n- Archive orders.\n- Print the receipt. Save a copy.\n- Check the total twice.\n",
     "- Open the order.\n- Print the invoice.\n- Print all labels.\n- Print the receipt.\n- Check the total.\n",
-    ({ body }) => {
+    ({ body, summary }) => {
+      // The head counts each changed item, not the list that holds them.
+      assert.equal(summary, "5 changed blocks");
       assert.deepEqual(marks(body, ".lf-prose-diff-block-del"), ["Archive orders."]);
       assert.deepEqual(marks(body, ".lf-prose-diff-block-ins"), [
         "Print the invoice.",

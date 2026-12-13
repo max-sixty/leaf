@@ -908,7 +908,8 @@ function diffBlockList(
   return out;
 }
 
-/** Diff two texts' readings into top-level diffed blocks. */
+/** Diff two texts' readings into top-level diffed blocks, counting the changed ones as
+ * the fold does, so each changed item of a top-level list counts apart. */
 export function diffProse(
   before                       ,
   after                       ,
@@ -916,7 +917,7 @@ export function diffProse(
   const blocks = diffBlockList(before.filter(isElement), after.filter(isElement));
   return {
     blocks,
-    changedBlocks: blocks.filter((block) => block.changed).length,
+    changedBlocks: foldUnits(blocks).filter((unit) => unit.changed).length,
   };
 }
 

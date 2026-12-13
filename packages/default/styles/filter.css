@@ -76,13 +76,30 @@ lf-filter {
   font: var(--lf-font-small);
   user-select: none;
 }
-.lf-filter-menu-row[data-zero] {
+.lf-filter-menu-row[data-lf-zero] {
   opacity: 0.45;
 }
 @media (hover: hover) {
   .lf-filter-menu-row:hover {
-    background: var(--lf-offer-hover);
+    box-shadow: var(--lf-offer-hover-shadow);
   }
+}
+.lf-filter-state {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--lf-sp-1);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--lf-chooser);
+  padding: 2px;
+  border: 1px solid var(--lf-rule);
+  border-radius: calc(var(--lf-r) * 2);
+  background: var(--lf-ground);
+}
+.lf-filter-state > button {
+  font: var(--lf-font-choice);
+  margin: 0;
 }
 .lf-filter-menu-val {
   flex: 1 1 auto;

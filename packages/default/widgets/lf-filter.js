@@ -240,7 +240,7 @@ function renderFacetMenu(h             , facet           ) {
               h.label
                 .key(`opt-${facet.field}-${opt.value}`)
                 .class("lf-filter-menu-row lf-choice")
-                .attr("data-zero", opt.count === 0 && !opt.checked ? "" : undefined)
+                .attr("data-lf-zero", opt.count === 0 && !opt.checked ? "" : undefined)
                 .children([
                   h.input
                     .attrs(offerAttributes("input", "", { type: "checkbox" }))
@@ -472,7 +472,7 @@ const Filter = Html.component({
     const selectionControls = hasSelection
       ? h.div
           .key("state-group")
-          .class("lf-radio-group")
+          .class("lf-filter-state")
           .attr("data-lf-gen", "1")
           .attr("role", "group")
           .attr("aria-label", "Selection")

@@ -521,7 +521,12 @@ lines is no bar (the maintainer).
       reaches into nodes the view drew, through a tree read such as `querySelector` or
       `children`, still counts as old architecture, and so does what it writes there.
       The platform's parser on a detached `<template>` and step C's memos keyed by props
-      move apart too.
+      move apart too. The census can credit a Mount's work to its own box only where the
+      Mount stands on the box it fills. A WeakMap that only builds a key for an
+      `Atom.family` lookup is no memo and no end state, since the family compares keys
+      with `Equal` (`effect/src/reactivity/Atom.ts:1605-1640`) and a plain object key
+      serves; the deck's `readingKeyCache` and the tabs' `factsKeyCache` and
+      `searchScopeCache` go after #9501, as the dial's went in #9509.
     - **G. The dial's turn**: done (#9509); `packages/detail/widgets/dial.ts`'s header
       holds the contract. The dial reads its page from Source, its turn is a Model
       target that one Mount follows, and the reader's place is held on the turn's own
@@ -540,9 +545,15 @@ lines is no bar (the maintainer).
       - the text document's listing, whose rows become keyed children, one element per
         line, keyed by the line ids the Mount's diff already computes. Every line a
         revision leaves alone keeps its node, so a selection on any other line survives.
-        A selection inside a line the revision rewrites moves to that line's start (a
-        call the maintainer may reverse): keeping it would take a span-only text write
-        Effect doesn't offer, or keeping that one write outside the view;
+        A selection inside a line the revision rewrites moves to that line's start (the
+        watch's call, which the maintainer may reverse): keeping it would take a
+        span-only text write Effect doesn't offer, or keeping that one write outside the
+        view;
+      - the chart's drawing Mount, which stands on the host and reaches the box it fills
+        through `refs.lookup(DrawingBox)` (`lf-chart.ts`): it moves onto `DrawingBox`,
+        and so does any drawing Mount that reaches its box through a lookup,
+        `shadowStage` (the file tree's Trees) or a callback, since only then does its
+        work leave the old-architecture count (step F);
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

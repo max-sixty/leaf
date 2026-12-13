@@ -66,7 +66,8 @@ export function mountKeyboard({
     if (run(ev)) return;
     // Any key the armed sequence doesn't consume disarms it and keeps its ordinary
     // meaning. Spelled as walking again rather than as a rule, so the meaning a key
-    // keeps is the meaning the register gives it. A modifier alone is half a press
+    // keeps is the meaning the reading gives it once disarmed, which the walk reads at
+    // once (dom/keyboard/keyboard.ts, `Keys`). A modifier alone is half a press
     // rather than a key: the Shift that capitalizes G arrives as a keydown of its own
     // ahead of it, and disarming on that took the window down before the G it was
     // armed for.
@@ -90,8 +91,8 @@ export function mountKeyboard({
   // after it. Between the two the browser runs the microtasks the let-go queued, the
   // root's draw among them (readings/effect-root.ts), so the keyboard hears the key with
   // the reading of where the let-go left the user, as it hears a key pressed there. A
-  // key a script dispatches runs no microtasks between listeners, so it is heard with
-  // the reading from before the let-go.
+  // key a script dispatches runs no microtasks between listeners, so it is heard before
+  // the views where the let-go left the user have drawn what they offer there.
   let wentFrom                       = null;
   window.addEventListener(
     "keydown",

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import {
+  Atom,
   BrowserHost,
   Component,
   Effect,
@@ -126,7 +127,6 @@ test("a command asked for once its owner no longer offers it to run reaches no o
 test("an announcement names the keys of a command whose place several owners share", async () => {
   await drawn(() => [row("page.fold", ["."])]);
   // A second owner at the page's place, reporting from outside the root.
-  const { Atom } = await import("/vendor/effect-ui.js");
   const stop = declareKeys(
     Atom.make(() => [
       {
@@ -168,6 +168,30 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
     ({ command }) => command === "page.fold" || command === "page.copy",
   );
   assert.equal(said, ". page.fold");
+});
+
+test("a key heard again after its own press changed the keys runs what they do now", async () => {
+  // A key Go-to leaves unanswered closes it and is heard again, in the same press, for
+  // what it does without Go-to (panel/page-keys/controller.ts).
+  const ran = await drawn(() => [row("page.walk", ["ArrowDown"])]);
+  const armed = Atom.make(true);
+  const stop = declareKeys(
+    Atom.make((get) =>
+      get(armed)
+        ? [{ scope: "go to", title: "Go to", stands: "over", claims: "all", rows: [] }]
+        : [],
+    ),
+    () => {},
+  );
+  after(stop);
+  await settled();
+  assert.equal(hearKey(pressed("ArrowDown")), false);
+  documentRuntime.registry.set(armed, false);
+  const walked = pressed("ArrowDown");
+  assert.equal(hearKey(walked), true);
+  assert.equal(walked.defaultPrevented, true);
+  await settled();
+  assert.equal(ran(), "page.walk");
 });
 
 // Last, since the scope it draws claims every key for the tests after it.

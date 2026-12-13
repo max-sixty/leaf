@@ -711,18 +711,23 @@ const BrowserSection = (
         .children(`Captured ${new Date(view.observed_at).toLocaleString()}`),
       moved
         ? h.p
-            .class("lf-callout warn lf-inspection-callout")
+            .class("lf-callout lf-inspection-callout")
+            .attr("data-lf-notice", "warn")
             .attr("role", "status")
             .children(
               "This location changed. Close and reopen diagnostics to inspect the current page.",
             )
         : null,
       view.unavailable
-        ? h.p.class("lf-callout warn lf-inspection-callout").children(view.unavailable)
+        ? h.p
+            .class("lf-callout lf-inspection-callout")
+            .attr("data-lf-notice", "warn")
+            .children(view.unavailable)
         : null,
       view.readiness
         ? h.p
-            .class("lf-callout warn lf-inspection-callout")
+            .class("lf-callout lf-inspection-callout")
+            .attr("data-lf-notice", "warn")
             .children(`Captured while the page was settling: ${view.readiness}.`)
         : null,
       checks
@@ -812,11 +817,8 @@ const SourceSections = (
       [
         failure
           ? h.div
-              .class(
-                retries
-                  ? "lf-callout danger lf-inspection-callout"
-                  : "lf-callout lf-inspection-callout",
-              )
+              .class("lf-callout lf-inspection-callout")
+              .attr("data-lf-notice", retries ? "danger" : undefined)
               .children(
                 h.p.attr("role", "status").children(failure),
                 retries
@@ -1098,9 +1100,8 @@ export const PageInspectionNoDeps = Html.component({
           model.copyError
             ? h.div
                 .key("copy-error")
-                .class(
-                  "lf-callout danger lf-inspection-callout lf-inspection-copy-error",
-                )
+                .class("lf-callout lf-inspection-callout lf-inspection-copy-error")
+                .attr("data-lf-notice", "danger")
                 .children(
                   h.span.children(NOT_COPIED),
                   actionPress(h, "word", "", undefined, { key: "select" }, (press) =>

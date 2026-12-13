@@ -1024,7 +1024,8 @@ html[data-lf-draw-mode] {
     color: var(--lf-danger-ink);
     font: var(--lf-font-small);
   }
-  /* Inline callout notices (idioms.css, `.lf-callout`), compacted for dialog width. */
+  /* Inline callout notices (idioms.css, `.lf-callout`), compacted for dialog width.
+     Tone uses `data-lf-notice` so runtime markup keeps every class under `lf-`. */
   .lf-inspection-callout {
     display: flex;
     flex-wrap: wrap;
@@ -1035,6 +1036,12 @@ html[data-lf-draw-mode] {
     padding: var(--lf-sp-2) 10px;
     border-radius: var(--lf-r);
     font: var(--lf-font-small);
+  }
+  .lf-inspection-callout[data-lf-notice="warn"] {
+    --lf-ground: color-mix(in oklab, var(--lf-warn-tint) 62%, var(--lf-paper));
+  }
+  .lf-inspection-callout[data-lf-notice="danger"] {
+    --lf-ground: color-mix(in oklab, var(--lf-danger-tint) 62%, var(--lf-paper));
   }
   .lf-inspection-callout > p {
     margin: 0;

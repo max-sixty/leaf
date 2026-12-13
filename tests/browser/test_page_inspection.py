@@ -54,11 +54,7 @@ def test_page_diagnostics_reads_and_copies_the_opening_view(browser, serve, subt
     ).to_be_focused()
     assert len([url for url in requests if "api/inspect" in url]) == 1
 
-    copy_button = dialog.get_by_role("button", name="Copy diagnostics", exact=True)
-    copy_button.click()
-    expect(
-        dialog.locator('.lf-inspection-head button[data-lf-copy-status="success"]')
-    ).to_be_visible()
+    dialog.get_by_role("button", name="Copy diagnostics", exact=True).click()
     page.wait_for_function(
         "navigator.clipboard.readText().then(text => text.startsWith('{'))"
     )

@@ -71,20 +71,6 @@ _ALLOW_LAYOUT_CLASSES = frozenset(
         "browser/runtime/annotations/annotation-overlay/margin-layout.js",
     }
 )
-_ALLOW_FOCUS_EVENTS: dict[str, frozenset[str]] = {
-    # The owner of every focus event.
-    "browser/runtime/dom/focus.js": frozenset({"focus", "blur", "focusin", "focusout"}),
-    # Records the raw events of a session for the interaction log, the one exception
-    # that is not one element's or one subtree's own question: it records events and
-    # does not read the current location from them.
-    "browser/runtime/transport/interaction-log.js": frozenset({"focusin", "focusout"}),
-    # A reply row's own entry begins its composition; entering its shadow tree reaches
-    # the row, and a move inside it is no new entry.
-    "browser/runtime/records/thread/replies.js": frozenset({"focusin"}),
-    # The text field's empty line hands focus that lands on it to the editor it builds
-    # in its own shadow tree.
-    "browser/runtime/annotations/composing/text-field.js": frozenset({"focusin"}),
-}
 _BROWSER_PAGE_SIDE_ENTRIES = (
     "base.css",
     "shadow.css",
@@ -262,9 +248,6 @@ def lint_repo_files(root: Path, paths: list[Path] | None = None) -> list[Finding
                             allow_layout_classes=rel in _ALLOW_LAYOUT_CLASSES,
                             is_control_faces=rel
                             == "browser/runtime/lib/control-faces.js",
-                            allowed_focus_events=_ALLOW_FOCUS_EVENTS.get(
-                                rel, frozenset()
-                            ),
                         ),
                     )
                 )

@@ -23,6 +23,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
+from leaf.source.render_checks import wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -275,16 +276,16 @@ def test_a_reload_reopens_the_card_the_user_moved_to(browser, serve):
     open_card(page, "notes-ask")
 
     page.reload(wait_until="load")
-    page.wait_for_function(
-        "() => document.body.getAttribute('data-lf-presented') === '1'"
-    )
+    wait_until_ready(page)
     open_card(page, "notes-ask")
 
 
-def test_the_card_the_user_moved_to_stays_open_through_a_revision(browser, serve):
-    """A revision of the page keeps the deck on the card the user moved to, though the
-    address still names the card the tab opened on, and though the revision moves the
-    deck into a section of its own, which draws it anew."""
+def test_a_revision_that_draws_the_deck_anew_keeps_the_card_the_user_moved_to(
+    browser, serve
+):
+    """A revision that moves the deck into a section of its own draws the deck anew,
+    which opens on the card the user moved to, though the address still names the card
+    the tab opened on."""
     page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#store-ask")
     open_card(page, "store-ask")
     page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")

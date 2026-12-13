@@ -39,6 +39,7 @@ import {
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
+import { readNavigationKind } from "./document-arrival.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
@@ -75,13 +76,6 @@ const decoded = (raw: string) => {
   }
 };
 
-const isReloadNavigation = () =>
-  (
-    performance.getEntriesByType("navigation")[0] as
-      | PerformanceNavigationTiming
-      | undefined
-  )?.type === "reload";
-
 // The ids that may name the member a holder opens on, in the order they count: the URL
 // fragment (whole, then its part before a `:`), then the member the tab saved for the
 // holder, which a reload counts first.
@@ -95,7 +89,9 @@ const namingIds = (holderId: string): string[] => {
       : [decoded(raw)];
   const saved = holderId ? tabStore.get("lf-open:" + holderId) : null;
   if (!saved) return fragment;
-  return isReloadNavigation() ? [saved, ...fragment] : [...fragment, saved];
+  return readNavigationKind() === "reload"
+    ? [saved, ...fragment]
+    : [...fragment, saved];
 };
 
 /** The member `holder` opens on, as `viewsOf(holder).opening()` gives it: the member it

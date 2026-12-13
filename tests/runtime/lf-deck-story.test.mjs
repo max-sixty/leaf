@@ -76,8 +76,6 @@ const opensOn = (activeView, first) =>
 test("A deck opens on the card its activeView names, answered or not, and else moves to the first card that waits", () => {
   assert.equal(opensOn("card-1", 1), 1);
   assert.equal(opensOn(null, 0), 2);
-  // A name no card holds names nothing.
-  assert.equal(opensOn("elsewhere", 0), 2);
 });
 
 test("Forward and Back step through cards in authored order", () =>

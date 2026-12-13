@@ -6,14 +6,16 @@ import { TraceComparison } from "../../packages/playwright/widgets/lf-trace-comp
 
 test("a comparison pairs the explicit bookmark key and transfers inspection across source switches", () =>
   Effect.gen(function* () {
-    const members = [
-      { id: "before", label: "Before" },
-      { id: "after", label: "After" },
-    ];
+    const recording = (id, label) => ({
+      tag: "lf-trace",
+      key: id,
+      attrs: { id, label },
+      children: [],
+    });
     const story = yield* Story.make(TraceComparison, {
       id: "comparison",
-      members,
-      initialSelected: 0,
+      children: [recording("before", "Before"), recording("after", "After")],
+      activeView: "before",
       exhibit: false,
     });
 

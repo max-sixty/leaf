@@ -82,18 +82,11 @@ const Member = Schema.Struct({
 
 
 
-const Props = Schema.Struct({
-  ...widgetProps,
-  members: Schema.optional(Schema.Array(Member)),
-  initialSelected: Schema.optional(Schema.Number),
-});
+const Props = Schema.Struct(widgetProps);
 
 
 const parsedCache = new WeakMap                                    ();
 function viewsFromProps(props       )              {
-  if (props.members !== undefined) {
-    return { views: [], members: props.members };
-  }
   const children = props.children ?? [];
   const hit = parsedCache.get(children);
   if (hit) return hit;
@@ -117,16 +110,13 @@ function viewsFromProps(props       )              {
   return result;
 }
 
+// The view `activeView` names, else the first.
 function initialSelectedOf(props       , parsed             )         {
-  if (props.initialSelected !== undefined) return props.initialSelected;
   const active = props.activeView;
-  if (active) {
-    const byView = parsed.views.findIndex((view) => sourceContainsId(view, active));
-    if (byView >= 0) return byView;
-    const byMember = parsed.members.findIndex((member) => member.id === active);
-    if (byMember >= 0) return byMember;
-  }
-  return parsed.members.length > 0 ? 0 : -1;
+  const named = active
+    ? parsed.views.findIndex((view) => sourceContainsId(view, active))
+    : -1;
+  return named >= 0 ? named : parsed.views.length > 0 ? 0 : -1;
 }
 
 const Message = UiSchema.TaggedEnum({
@@ -200,19 +190,12 @@ const ShowRecording = Command.make(
 );
 
 // Each view a link reveals on the comparison's own element.
-const FollowViews = Mount.makeStream("FollowComparedViews", {}, (host             ) =>
-  Stream.callback     ((queue) =>
-    Effect.gen(function* () {
-      const views = viewsOf(host);
-      yield* Stream.runForEach(views.reveals, (view) =>
-        Effect.sync(() => {
-          const index = viewsOf(host).members.indexOf(view);
-          if (index >= 0) Queue.offerUnsafe(queue, Message.RevealedView({ index }));
-        }),
-      );
-    }),
-  ),
-);
+const FollowViews = Mount.makeStream("FollowComparedViews", {}, (host             ) => {
+  const views = viewsOf(host);
+  return views.reveals.pipe(
+    Stream.map((view) => Message.RevealedView({ index: views.members.indexOf(view) })),
+  );
+});
 
 // The chooser's height, which the views' sticky tops clear.
 const MeasureHeader = Mount.makeStream(

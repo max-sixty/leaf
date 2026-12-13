@@ -828,22 +828,20 @@ const drawLoadingAuthored =      (
   activeView                           ,
 ) => {
   const memberSelector = registry[root.source.tag]?.views?.members;
-  const members = memberSelector
-    ? authoredChildren.filter(
-        (child)                         =>
-          typeof child !== "string" && matchesSourceSelector(child, memberSelector),
-      )
-    : [];
-  const open =
-    members.find((member) => activeView && sourceViewMemberId(member) === activeView) ??
-    members[0];
-  const children = authoredChildren.map((child) =>
-    typeof child !== "string" && members.includes(child)
-      ? drawSource(h, child, {
-          attrs: { "data-lf-view": "", hidden: child === open ? undefined : "" },
-        })
-      : drawSource(h, child),
-  );
+  let first = true;
+  const children = authoredChildren.map((child) => {
+    if (
+      typeof child === "string" ||
+      !memberSelector ||
+      !matchesSourceSelector(child, memberSelector)
+    )
+      return drawSource(h, child);
+    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
+    first = false;
+    return drawSource(h, child, {
+      attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
+    });
+  });
   return SeatLoading(h, { props: { root: viewRoot(root) }, slots: { children } });
 };
 

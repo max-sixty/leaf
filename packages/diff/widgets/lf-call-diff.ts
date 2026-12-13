@@ -344,7 +344,8 @@ const ReadExpand = Command.make(
 
 // Keeps the toolbar's Expand/Collapse face in sync with restored or updated root folds,
 // and opens a folded root a new capture moves the user's focused call into: the call is
-// a bound child, so its node, and the user on it, move with it.
+// a bound child, so its node, and the user on it, move with it. A root the user folded
+// from its own summary, which keeps their focus, stays folded.
 const FollowFolds = Mount.makeStream(
   "FollowFolds",
   { args: { capture: CaptureRef } },
@@ -354,7 +355,13 @@ const FollowFolds = Mount.makeStream(
         Effect.gen(function* () {
           const all = yield* lookupGroups(groupKeys(capture));
           for (const root of all)
-            if (!root.open && root.matches(":focus-within")) root.open = true;
+            if (
+              !root.open &&
+              root
+                .querySelector(":scope > .lf-call-group-body")
+                ?.matches(":focus-within")
+            )
+              root.open = true;
           Queue.offerUnsafe(
             queue,
             all.some((root) => !root.open),

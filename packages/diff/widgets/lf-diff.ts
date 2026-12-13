@@ -2046,6 +2046,9 @@ const Connect = Mount.makeStream(
             const head = file && !file.hidden ? headerOf(file) : null;
             if (head && focusDestination(head, "return")) return;
           }
+          // Nothing of the diff stands to take them: a later patch leaves them where the
+          // browser put them.
+          standing = null;
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

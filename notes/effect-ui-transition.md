@@ -303,7 +303,8 @@ maintainer, 12 Dec).
    it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
    `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
-   they move here, after the cutover.
+   they move here, after the cutover and after item 7, since they follow where focus
+   goes.
 
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -351,14 +352,8 @@ maintainer, 12 Dec).
    settle-on-read, the counters and the frame, stretch and part caches go; quote search
    keeps an index only where `leaf-dev bench` growth needs one.
 
-5. **Where a thread is drawn.** Thread items land one at a time: this item, then held
-   news and focus, then the card, then editing, whose box moves with the card's binder. A thread opens
-   where the user chose or Leaf forces, and which outlet draws it is state one owner
-   holds. Retires `records/thread/surfaces.ts`' claims, `threads.ts` `primaryHosts`,
-   `destination.ts`'s one-shot reads, and the panel's nomination round trip. A widget
-   declares which outlet offers a thread (the maintainer approved that package change);
-   the reference design is branch `proof-diff-direct-thread-cards`. _Guides:_
-   `05_state/40_shared-state.ts`.
+5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
+   contract.
 6. **Editing session.** The comment box moves as one box (the maintainer's pick): the
    owner that binds threads (item 8) draws it as one keyed child, so a move between its
    floating place and a widget's outlet keeps its node. Where the browser has
@@ -376,10 +371,14 @@ maintainer, 12 Dec).
    keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
    returns its words without displacing the next draft; Tab into an empty reply is told
    from Tab within it.
-7. **Held news and focus handoff.** A completion moves the user only if they made no
+7. **Held news and focus handoff.** The thread items land one at a time: this one, then
+   the card (item 8), then editing (item 6), whose box moves with the card's binder.
+   A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires `held-news.ts`'s release race, `keepAcross`, `holdFocus`,
-   `SeatFlush` and `dom/focus.ts`'s reader sets and suppression counters.
+   Leaf merely restores. Retires `held-news.ts`'s release race, the focus holds around every
+   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and
+   `dom/focus.ts`'s reader sets and suppression counters; an imperative owner's own
+   `holdFocus` goes with the item that moves the owner.
    A completion compares an input count the root's input Layer keeps ("Kept outside
    Effect UI"), in place of the closure `retainUserIntent` returns
    (`dom/user-intent.ts:55`), and the news a card holds back lives in its Model

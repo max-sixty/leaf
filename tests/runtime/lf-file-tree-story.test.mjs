@@ -63,10 +63,7 @@ test("opening a file asks nothing of Leaf without a key or a reference", () => {
 test("the folders the reader closed are kept for the tab, and none closed keeps nothing", () => {
   /** @param {string[]} closed */
   const keep = (closed) =>
-    Kept.set(
-      { id: "files", name: "closed", tag: "lf-file-tree", scope: undefined },
-      closed,
-    );
+    Kept.set({ id: "files", name: "closed", scope: undefined }, closed);
   story({}, (s) => {
     assert.deepEqual(s.model.closed, []);
     s.send(
@@ -149,8 +146,7 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   const kept = () =>
     [
       .../** @type {string[]} */ (
-        readKeptMembers(readAtom, "lf-file-tree", "returning-files", ["closed"])
-          .closed ?? []
+        readKeptMembers(readAtom, "returning-files", ["closed"]).closed ?? []
       ),
     ].sort();
   /** @param {Element | ShadowRoot} root @returns {HTMLElement[]} */

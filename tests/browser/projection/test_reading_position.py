@@ -503,7 +503,7 @@ def test_revision_changes_follow_authored_text_into_declared_shadow_trees(
     registry_path.write_text(json.dumps(declarations))
     (package / "widgets" / "lf-shadow-reading.js").write_text(
         """import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
@@ -529,9 +529,9 @@ const ShadowReading = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.onMount(
+    drawRoot(h, (root) => root.children(h.div.onMount(
       StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-shadow-reading", ShadowReading);
@@ -934,7 +934,7 @@ def test_revision_does_not_move_an_offset_between_bounded_region_owners(browser,
     }
     module = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 // The authored scroller is the widget's reading region, drawn with its mark.
 const OwnedScroll = Html.component({
@@ -946,13 +946,13 @@ const OwnedScroll = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.span.attr('data-lf-authored', '').style({ display: 'contents' }).children(
+    drawRoot(h, (root) => root.children(h.span.attr('data-lf-authored', '').style({ display: 'contents' }).children(
       (h.props.children ?? []).map((child) =>
         typeof child !== 'string' && 'data-scroll-body' in child.attrs
           ? drawSource(h, child, { attrs: { 'data-lf-scroll': 'body' } })
           : drawSource(h, child),
       ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-owned-scroll', OwnedScroll);

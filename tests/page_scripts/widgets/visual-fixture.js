@@ -1,6 +1,11 @@
 /* A visual stating its parts (`lfParts`), drawn together or revealed in stages. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { declare, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import {
+  declare,
+  defineWidget,
+  drawRoot,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const MARKUP = `<svg viewBox="0 0 240 120" width="240" height="120">
       <g id="outer">
@@ -25,20 +30,17 @@ const VisualMount = Mount.make(
   "test/VisualFixture",
   {
     args: {
-      tag: Schema.String,
       staged: Schema.Boolean,
       invalidPartId: Schema.Boolean,
     },
   },
-  (node, { tag, staged, invalidPartId }) =>
+  (host, { staged, invalidPartId }) =>
     Effect.suspend(() => {
-      node.innerHTML = MARKUP;
-      const host = node.closest(tag);
-      const outer = node.querySelector("#outer");
-      const inner = node.querySelector("#inner");
-      const outerSurface = node.querySelector("#outer-surface");
-      const html = node.querySelector("#html");
-      const htmlSurface = node.querySelector("#html-surface");
+      const outer = host.querySelector("#outer");
+      const inner = host.querySelector("#inner");
+      const outerSurface = host.querySelector("#outer-surface");
+      const html = host.querySelector("#html");
+      const htmlSurface = host.querySelector("#html-surface");
       const parts = [
         {
           id: invalidPartId ? "two words" : "outer",
@@ -49,9 +51,9 @@ const VisualMount = Mount.make(
         { id: "inner", element: inner, label: "Inner decision" },
         { id: "html", element: html, surface: htmlSurface, label: "HTML target" },
       ];
-      if (host) /** @type {any} */ (host).parts = parts;
+      /** @type {any} */ (host).parts = parts;
       if (staged && inner instanceof SVGElement) inner.style.display = "none";
-      const release = declare(node, {
+      const release = declare(host, {
         lfParts: {
           read: () =>
             staged
@@ -66,7 +68,7 @@ const VisualMount = Mount.make(
             reveal: (id) => {
               if (id !== "inner" || !(inner instanceof SVGElement)) return;
               inner.style.display = "";
-              host?.dispatchEvent(
+              host.dispatchEvent(
                 new CustomEvent("lf-layout", { bubbles: true, composed: true }),
               );
             },
@@ -93,9 +95,11 @@ export function defineVisualFixture({
     init: () => null,
     update: {},
     view: (h) =>
-      h.div
-        .style({ display: "contents" })
-        .onMount(VisualMount({ tag, staged, invalidPartId })),
+      drawRoot(h, (root) =>
+        root
+          .onMount(VisualMount({ staged, invalidPartId }))
+          .children(h.div.style({ display: "contents" }).prop("innerHTML", MARKUP)),
+      ),
   });
   return defineWidget(tag, VisualFixture);
 }

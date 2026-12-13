@@ -5,15 +5,11 @@
  * settled or with none waiting (tokens.css, "Leaf's own marks"). */
 lf-tally {
   display: inline-flex;
-  max-width: 100%;
-  vertical-align: middle;
-}
-lf-tally .lf-tally-face {
-  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lf-sp-1) var(--lf-sp-2);
   max-width: 100%;
+  vertical-align: middle;
 }
 lf-tally .lf-tally-count {
   white-space: nowrap;

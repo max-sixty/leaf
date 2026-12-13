@@ -711,9 +711,7 @@ def test_a_sample_shows_its_threads_in_its_panel(browser, serve):
         )
     )
     page = open_page(browser, url)
-    expect(page.locator("#sample > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(page.locator("#sample")).to_have_attribute("data-lf-load-state", "ready")
     child = page.frame_locator("#sample iframe")
     page.locator("#show-thread").click()
     reader = child.locator(panel_view("thread"))

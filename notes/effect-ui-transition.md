@@ -642,7 +642,10 @@ maintainer, 12 Dec).
       event a package documents for page scripts, such as `lf-diagram`'s
       `lf-node-click`, from their own `<tag>` through a Command, so those events keep
       `<tag>` as their target, while the seat still decides that a failed try is told
-      once. The seat's reflector of typed events goes. The change moves Deck's and Trace
+      once. The failure view and the box of a failure beside a drawing tell the page
+      from a Mount (`TellTried`, `TellBeside`), since a failure's telling follows that
+      Mount's lifetime: once as it first stands, and again only as its reason changes.
+      The seat's reflector of typed events goes. The change moves Deck's and Trace
       Compare's marks into their views; the package stylesheets and the passage reader
       that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
@@ -655,9 +658,16 @@ maintainer, 12 Dec).
       Mount beside `dressCode` or `dressCode` returning its release, is decided there,
       and either grows the package interface, so it takes an independent review
       (`packages/AGENTS.md`, "A widget's need of Leaf"). `state/tab-store.ts`'s maps
-      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
-      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
+      go with it: `keptAtoms` to one `Atom.family` keyed by id, name and scope, and
+      `tagByWidgetKey` away, since the tab's keys name a widget by its id and scope,
+      which a page's unique ids make enough; a disclosure's fold takes its widget's scope
+      from the Source its `<tag>` was drawn from. Left for a step after D: `lf-deck`'s
+      copy of the opening resolution (`views.ts`'s fragment, reload and saved
+      selection), once the seat's `activeView` names a member only where the URL, the
+      tab's saved view or the user's last switch names one and each views widget opens
+      its first member otherwise; the deck then reads no store. No item yet moves a
+      reader of the tab store, so it stays on `window.lfStorage` until one does ("Kept
+      outside Effect UI").
       Cases: CSS precedence, direct-child selectors, an
       event's target, which widget a nested widget's event belongs to, the
       file-editor's panes navigated by keyboard, and a widget with its own bound.

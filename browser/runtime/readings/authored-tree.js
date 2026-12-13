@@ -616,7 +616,7 @@ export const drawNodes =      (
  *  with the data the widget draws from and its module's `standIn` (`widget`). The
  *  renderer writes it with the element and again on every patch, so the element a
  *  revision keeps holds the new Source, and a widget's `<tag>` its newest data. */
-export const withSource =                                                  (
+export const withSource =                                                         (
   element   ,
   source               ,
   widget                            ,

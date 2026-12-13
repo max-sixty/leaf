@@ -588,7 +588,7 @@ def test_bad_shadow_words_after_upgrade_keep_the_page_usable(browser, serve):
         "example": '<lf-probe id="probe"></lf-probe>',
     }
     widget = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 const StageProbe = Mount.make('StageProbe', {}, (node) =>
   Effect.sync(() => {
@@ -606,7 +606,7 @@ const Probe = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.attr('data-stage', '').onMount(StageProbe()),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.attr('data-stage', '').onMount(StageProbe()))),
 });
 export default defineWidget('lf-probe', Probe);"""
     page = browser.new_page(viewport={"width": 1200, "height": 900})

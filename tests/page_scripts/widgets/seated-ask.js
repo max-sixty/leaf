@@ -1,9 +1,10 @@
 /* A seated obligation whose press paints optimistically before dispatching settlement. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  RecordAction,
   defineWidget,
   drawAuthored,
+  drawRoot,
+  RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
@@ -61,28 +62,30 @@ const SeatedVerdict = Html.component({
     const { commentable, writing } = h.reads.threads;
     const settled =
       model.optimistic || Boolean(/** @type {any} */ (h.props.state)?.settle?.value);
-    return h.div.style({ display: "contents" }).children(
-      drawAuthored(h, h.props.children ?? []),
-      h.button
-        .key("press")
-        .attrs(offerAttributes("button", "lf-settle"))
-        .attr("aria-pressed", settled ? "true" : "false")
-        .on("click", Message.PressedSettle())
-        .children(settled ? "Accepted" : "Accept"),
-      ThreadCards(h, {
-        key: "threads",
-        props: { class: "lf-test-threads lf-ui lf-ui-face" },
-      }),
-      actionPress(
-        h,
-        "symbol",
-        "lf-test-comment",
-        undefined,
-        { action: "comment", key: "comment" },
-        (press) =>
-          press
-            .attr("hidden", writing || !commentable ? "" : undefined)
-            .on("click", Message.PressedComment()),
+    return drawRoot(h, (root) =>
+      root.children(
+        drawAuthored(h, h.props.children ?? []),
+        h.button
+          .key("press")
+          .attrs(offerAttributes("button", "lf-settle"))
+          .attr("aria-pressed", settled ? "true" : "false")
+          .on("click", Message.PressedSettle())
+          .children(settled ? "Accepted" : "Accept"),
+        ThreadCards(h, {
+          key: "threads",
+          props: { class: "lf-test-threads lf-ui lf-ui-face" },
+        }),
+        actionPress(
+          h,
+          "symbol",
+          "lf-test-comment",
+          undefined,
+          { action: "comment", key: "comment" },
+          (press) =>
+            press
+              .attr("hidden", writing || !commentable ? "" : undefined)
+              .on("click", Message.PressedComment()),
+        ),
       ),
     );
   },

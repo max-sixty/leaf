@@ -1,7 +1,7 @@
 /* Compiled from lf-card.ts by build/typescript.mjs; edit that file. */ /* lf-card: one card on a board, and the controls Leaf draws inside it: its grip and,
-   where a phone shows them, the buttons that move it to another column. The card's
-   words are the author's, drawn directly via `contents` and `drawSource` between the
-   grip (before) and the phone move buttons (after).
+   where a phone shows them, the buttons that move it to another column. The card draws
+   its own `<lf-card>`, and the author's words in it via `drawSource`, between the grip
+   (before) and the phone move buttons (after).
 
    The enclosing `lf-board` wraps each card in a `BoardCardShare` scope that hands the
    card its pure-data `CardFace` (title, column, movability, held state, key availability,
@@ -20,14 +20,14 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+
+  drawRoot,
   drawSource,
   InputReading,
   widgetProps,
   withKeys,
-
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { PRESS, rowArrows } from "/runtime/lib/keys.js";
 
 /** A `choice` value, as the registry's `$data.contracts` declares it. */
@@ -103,7 +103,7 @@ export const BoardCardShare = Component.sharedKey({
 
 /** Direct `<lf-column>` elements owned by `board`, excluding nested boards. */
 export const boardColumnsOf = (board         ) => [
-  ...board.querySelectorAll             (":scope > [data-lf-authored] > lf-column"),
+  ...board.querySelectorAll             (":scope > lf-column"),
 ];
 
 /** The card that drew `control`, one of the controls a card draws, or null. */
@@ -132,7 +132,8 @@ function stacked(card             , row        ) {
 // tooltip. A press on a button says no key of its own there, so the words name it.
 const GRAB = "Drag to move, or press Enter";
 
-const GripRef = Html.ref("Card.grip", "button");
+// The card's own `<lf-card>`, from which an arrow finds its board.
+const CardRoot = Renderer.ref             ("Card.root");
 
 const CardMessage = UiSchema.TaggedEnum({
   PressedGrab: {},
@@ -150,8 +151,7 @@ const ResolveArrow = Command.make(
   ({ binding }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const grip = Option.getOrNull(yield* refs.lookup(GripRef));
-      const card = grip && cardHolding(grip);
+      const card = Option.getOrNull(yield* refs.lookup(CardRoot));
       const board = card?.closest("lf-board");
       const [back, ahead] = board ? rowArrows(board) : ["ArrowLeft", "ArrowRight"];
       const row = binding === "ArrowUp" ? -1 : binding === "ArrowDown" ? 1 : 0;
@@ -250,75 +250,72 @@ export const Card = Html.component({
   },
   view: (h) => {
     const face = h.reads.face ?? null;
-    return contents(h, [
-      // The grip wears the symbol role's face and names its card where it stands. Its
-      // keys work on the grip.
-      face
-        ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
-            actionPress(
-              h,
-              "symbol",
-              "lf-grip",
-              `Move: ${face.title} — ${face.column}`,
-              {
-                action: "move",
-                key: "grip",
-                // Held, the card is moving, so the grip says nothing over it until it
-                // drops.
-                name: face.held ? "" : undefined,
-                detail: [!face.held && GRAB],
-              },
-              (press) =>
-                keys
-                  .control(keys.scope(press))
-                  .ref(GripRef)
-                  // A page styles it as `lf-card [part~="grip"]`.
-                  .attr("part", "grip")
-                  // A revision that rewrites any card replaces the board, and a user on
-                  // this grip is on the same card's grip in the replacement
-                  // (records/carry.js).
-                  .attr("data-lf-carry", "grip")
-                  .attr("aria-description", GRAB)
-                  .attr("aria-disabled", face.movable ? "false" : "true")
-                  .attr("tabindex", face.movable ? "0" : "-1"),
-            ),
-          )
-        : null,
-      ...drawSource(h, h.props.children ?? []),
-      // A button for every column, hidden where the card can't go now, so a move
-      // changes only which buttons show and the page's words stay as they were.
-      face?.destinations.length
-        ? h.div
-            .key("destinations")
-            .attrs(offerAttributes("div", "lf-board-destinations"))
-            .attr("hidden", face.destinations.some((d) => d.offered) ? undefined : "")
-            .attr("role", "group")
-            .attr("aria-label", `Move ${face.title} to`)
-            .children(
-              h.span
-                .class("lf-board-destinations-label")
-                .attr("data-lf-gen", "1")
-                .children("Move to"),
-              face.destinations.map(({ column, label, offered }) =>
-                actionPress(
-                  h,
-                  "word",
-                  "lf-board-destination",
-                  undefined,
-                  { key: column },
-                  (press) =>
-                    press
-                      .attr("hidden", offered ? undefined : "")
-                      .attr("data-lf-board-target", column)
-                      .attr("aria-label", `Move ${face.title} to ${label}`)
-                      .attr("disabled", face.movable ? undefined : "")
-                      .on("click", CardMessage.PressedDestination({ column }))
-                      .children(label),
-                ),
+    return drawRoot(h, (root) =>
+      root.ref(CardRoot).children(
+        face
+          ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
+              actionPress(
+                h,
+                "symbol",
+                "lf-grip",
+                `Move: ${face.title} — ${face.column}`,
+                {
+                  action: "move",
+                  key: "grip",
+                  // Held, the card is moving, so the grip says nothing over it until it
+                  // drops.
+                  name: face.held ? "" : undefined,
+                  detail: [!face.held && GRAB],
+                },
+                (press) =>
+                  keys
+                    .control(keys.scope(press))
+                    // A page styles it as `lf-card [part~="grip"]`.
+                    .attr("part", "grip")
+                    // A revision that rewrites any card replaces the board, and a user on
+                    // this grip is on the same card's grip in the replacement
+                    // (records/carry.js).
+                    .attr("data-lf-carry", "grip")
+                    .attr("aria-description", GRAB)
+                    .attr("aria-disabled", face.movable ? "false" : "true")
+                    .attr("tabindex", face.movable ? "0" : "-1"),
               ),
             )
-        : null,
-    ]);
+          : null,
+        drawSource(h, h.props.children ?? []),
+        face?.destinations.length
+          ? h.div
+              .key("destinations")
+              .attrs(offerAttributes("div", "lf-board-destinations"))
+              .attr("hidden", face.destinations.some((d) => d.offered) ? undefined : "")
+              .attr("role", "group")
+              .attr("aria-label", `Move ${face.title} to`)
+              .children(
+                h.span
+                  .class("lf-board-destinations-label")
+                  .attr("data-lf-gen", "1")
+                  .children("Move to"),
+                face.destinations.map(({ column, label, offered }) =>
+                  actionPress(
+                    h,
+                    "word",
+                    "lf-board-destination",
+                    undefined,
+                    { key: column },
+                    (press) =>
+                      press
+                        .attr("hidden", offered ? undefined : "")
+                        .attr("data-lf-board-target", column)
+                        .attr("aria-label", `Move ${face.title} to ${label}`)
+                        .attr("disabled", face.movable ? undefined : "")
+                        .on("click", CardMessage.PressedDestination({ column }))
+                        .children(label),
+                  ),
+                ),
+              )
+          : null,
+      ),
+    );
   },
 });
 

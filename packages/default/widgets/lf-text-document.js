@@ -79,10 +79,10 @@
  * - The colours, the observers that size and colour the runs in view, and the
  *   measures it tells `update`, which the view draws.
  *
- * It also tracks once the first drawing stands (`Seat` owns `data-lf-rendered` on the
- * host), measures each drawing once the view names it (`settle`), waits for the frame
- * to load each text (`followFrame`), and draws the address of each place in the file a
- * link reaches (`addressPlaces`). */
+ * It also tracks once the first drawing stands (`Seat` marks `data-lf-rendered` on the
+ * element the view draws), measures each drawing once the view names it (`settle`),
+ * waits for the frame to load each text (`followFrame`), and draws the address of each
+ * place in the file a link reaches (`addressPlaces`). */
 import {
   Command,
   Component,
@@ -98,20 +98,21 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
+  Busy,
+
   datumMarks,
   defineWidget,
+
+  drawRoot,
   drawSource,
-  Busy,
-  MarkHost,
+  InputReading,
   Navigate,
   ReadingRegions,
-  WalkStop,
+  ShowFailure,
   viewsOf,
-  InputReading,
+  WalkStop,
   widgetProps,
   withKeys,
-
-
 } from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
@@ -124,7 +125,6 @@ import {
   boundFile,
   readAtom,
 } from "/runtime/widget-api.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -1127,6 +1127,7 @@ class Readings {
 
 
 
+
      ,
     send                        ,
     args             ,
@@ -1135,7 +1136,7 @@ class Readings {
     this.send = send;
     this.args = args;
     this.signal = this.#controller.signal;
-    this.host = figure.closest             ("lf-text-document") ;
+    this.host = parts.host;
     this.listing = parts.listing;
     this.pre = parts.pre;
     this.code = parts.code;
@@ -1211,6 +1212,8 @@ class Readings {
     this.sight.disconnect();
     this.colours?.clear();
     this.shown.clear();
+    this.undress?.();
+    this.undress = null;
   }
 
   // The Source tab takes the preview's height once the preview has shown, so switching
@@ -1689,14 +1692,24 @@ class Readings {
       this.previewed = value;
     }
     // The preview's code is coloured and its formulas typeset, as a Markdown body's
-    // are, once it stands in the page, whose face decides its colour.
-    const dressed = shown instanceof HTMLDivElement ? dressCode(shown) : null;
+    // are, once it stands in the page, whose face decides its colour. The colouring is
+    // taken off as the drawing closes (`undress`).
+    const dressed =
+      shown instanceof HTMLDivElement
+        ? dressCode(shown).then((release) => {
+            if (this.signal.aborted) release();
+            else this.undress = release;
+          })
+        : null;
     this.showLone();
     return dressed;
   }
+  // Takes off the colouring the preview's dressing painted.
+  undress                      = null;
 }
 
 // The drawn elements ReadingsMount and ShowWhole reach directly via Effect UI refs.
+const DocumentRoot = Renderer.ref             ("TextDocument.root");
 const ListingRef = Html.ref("TextDocument.listingBox", "div");
 const ListingPre = Html.ref("TextDocument.listing", "pre");
 const ListingCodeRef = Html.ref("TextDocument.code", "code");
@@ -1716,16 +1729,17 @@ export const ReadingsMount = Mount.makeStream(
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
+        const host = Option.getOrNull(yield* refs.lookup(DocumentRoot));
         const listing = Option.getOrNull(yield* refs.lookup(ListingRef));
         const pre = Option.getOrNull(yield* refs.lookup(ListingPre));
         const code = Option.getOrNull(yield* refs.lookup(ListingCodeRef));
-        if (!listing || !pre || !code) return;
+        if (!host || !listing || !pre || !code) return;
         const preview =
           Option.getOrNull(yield* refs.lookup(PreviewDivRef)) ??
           Option.getOrNull(yield* refs.lookup(PreviewFrameRef));
         const readings = new Readings(
           figure,
-          { listing, pre, code, preview },
+          { host, listing, pre, code, preview },
           (message) => Queue.offerUnsafe(queue, message),
           initial,
         );
@@ -2148,18 +2162,22 @@ export const TextDocument = Html.component({
         readings,
         more,
       );
-    return contents(h, [
-      settled !== value && Busy(h, {}),
-      // A drawing that failed shows why until there is another value to draw.
-      failed?.value === value &&
-        MarkHost(h, {
-          props: { failure: { reason: failed.reason, source: textOf(value.value) } },
-        }),
-      figure,
-      ...(drawn === undefined && h.props.children?.length
-        ? drawSource(h, h.props.children)
-        : []),
-    ]);
+    return drawRoot(h, (root) =>
+      root.ref(DocumentRoot).children(
+        settled !== value && Busy(h, {}),
+        // A drawing that failed shows why until there is another value to draw.
+        failed?.value === value &&
+          ShowFailure(h, {
+            props: { reason: failed.reason, source: textOf(value.value) },
+          }),
+        figure,
+        // Until the first value draws, the written children stand in its place, which the
+        // first drawing's measure keeps the box of (`firstBox`).
+        drawn === undefined && h.props.children?.length
+          ? drawSource(h, h.props.children)
+          : null,
+      ),
+    );
   },
 });
 

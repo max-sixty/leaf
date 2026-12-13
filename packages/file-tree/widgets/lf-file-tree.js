@@ -65,12 +65,13 @@ import { PRESS, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   defineWidget,
+
+  drawRoot,
   InputReading,
   Kept,
   Navigate,
   widgetProps,
   withKeys,
-
 } from "/runtime/effect-widget.js";
 
 const Status = Schema.Literals(["added", "modified", "deleted", "renamed"]);
@@ -138,6 +139,9 @@ const DrawTreesArgs = Schema.Struct({
   // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
   keys: Schema.Record(Schema.String, Schema.String),
 });
+// The navigator's own element, `<lf-file-tree>`.
+const FileTreeRoot = Renderer.ref             ("FileTree.root");
+
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
 const DrawTrees = Mount.makeStream(
@@ -147,7 +151,8 @@ const DrawTrees = Mount.makeStream(
     Stream.callback                                       ((queue) =>
       Effect.gen(function* () {
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
-        const host = node.closest("lf-file-tree");
+        const refs = yield* Renderer.Refs;
+        const host = Option.getOrNull(yield* refs.lookup(FileTreeRoot));
         const stage = shadowStage(node, []);
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -382,7 +387,6 @@ export const FileTree = Html.component({
               {
                 id: $.props.id,
                 name: "closed",
-                tag: "lf-file-tree",
                 scope: $.props.scope,
               },
               next,
@@ -419,25 +423,29 @@ export const FileTree = Html.component({
         : model.rows === 0
           ? "No matching files."
           : null;
-    return withKeys(h, FILE_KEYS, (keys) =>
-      h.div.class("lf-file-tree lf-ui").children(
-        h.div
-          .class("lf-file-tree-rows")
-          .attr("hidden", files.length ? undefined : "")
-          .onMount(
-            DrawTrees({
-              files,
-              ...(value?.current ? { current: value.current } : {}),
-              label,
-              closed: model.closed,
-              keys: keys.field,
-            }),
+    return drawRoot(h, (root) =>
+      root.ref(FileTreeRoot).children(
+        withKeys(h, FILE_KEYS, (keys) =>
+          h.div.class("lf-file-tree lf-ui").children(
+            h.div
+              .class("lf-file-tree-rows")
+              .attr("hidden", files.length ? undefined : "")
+              .onMount(
+                DrawTrees({
+                  files,
+                  ...(value?.current ? { current: value.current } : {}),
+                  label,
+                  closed: model.closed,
+                  keys: keys.field,
+                }),
+              ),
+            // The tree's box is chrome, but its message that it holds no files is the
+            // page's words, so a comment can point at it.
+            empty
+              ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
+              : null,
           ),
-        // The tree's box is chrome, but its message that it holds no files is the page's
-        // words, so a comment can point at it.
-        empty
-          ? h.p.class("lf-file-tree-empty").attr("data-lf-said", "").children(empty)
-          : null,
+        ),
       ),
     );
   },

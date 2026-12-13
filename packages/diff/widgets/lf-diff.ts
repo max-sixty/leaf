@@ -126,25 +126,26 @@ import {
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
+  asReadingRegion,
+  Busy,
   datumMarks,
   defineWidget,
-  drawSource,
-  Busy,
-  MarkHost,
-  Kept,
-  SourceElementRef,
-  SourceNodes,
-  WidgetOutput,
-  WidgetReveal,
-  asReadingRegion,
-  InputReading,
-  widgetProps,
-  withKeys,
-  WalkStop,
   type DrawnKeys,
+  drawRoot,
+  drawSource,
+  InputReading,
+  Kept,
+  ShowFailure,
   type SourceElement,
+  SourceElementRef,
   type SourceNode,
+  SourceNodes,
+  WalkStop,
   type WidgetKeys,
+  WidgetOutput,
+  widgetProps,
+  WidgetReveal,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import {
   actionPress,
@@ -154,7 +155,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
@@ -1634,6 +1635,9 @@ function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlac
 // Refs, and the acts on the drawn nodes
 // ---------------------------------------------------------------------------
 
+// The diff's own element, `<lf-diff>`, which a step reads the user's place in and the
+// keyboard returns to.
+const DiffRoot = Renderer.ref<HTMLElement>("Diff.root");
 const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "input");
 
@@ -1739,7 +1743,7 @@ export const FindStep = Command.make(
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
       if (!body) return Component.noop;
-      const host = body.closest("lf-diff");
+      const host = Option.getOrNull(yield* refs.lookup(DiffRoot));
       const root = body.getRootNode();
       const active =
         root instanceof ShadowRoot || root instanceof Document
@@ -1900,10 +1904,8 @@ export const ReturnFocus = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const search = toSearch ? Option.getOrNull(yield* refs.lookup(SearchRef)) : null;
-      // The patch is the element whose drawing holds the body.
-      const body = search ? null : Option.getOrNull(yield* refs.lookup(BodyRef));
-      const to = search ?? body?.closest("lf-diff");
-      if (to instanceof HTMLElement) focusDestination(to, "return");
+      const to = search ?? Option.getOrNull(yield* refs.lookup(DiffRoot));
+      if (to) focusDestination(to, "return");
       return Component.noop;
     }),
 );
@@ -1950,7 +1952,7 @@ function stepSubscriptions(
   ];
 }
 
-/** Each file the element's declarations read, as the view drew it. */
+/** Each file as the view drew it. */
 const ConnectFile = Schema.Struct({
   path: Schema.String,
   filtered: Schema.Boolean,
@@ -1960,9 +1962,8 @@ const ConnectFile = Schema.Struct({
 });
 type ConnectFile = typeof ConnectFile.Type;
 
-// What Leaf reads off the element for as long as it stands: each file's fold and
-// find-in-page reveal heard, and `lf-layout` as the shown files or the folds change.
-// What a datum is called and what stands for one not drawn are the module's
+// What the files' box hears for as long as it stands: each file's fold and find-in-page
+// reveal. What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
@@ -1982,7 +1983,6 @@ const Connect = Mount.makeStream(
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: DiffMessage) => Queue.offerUnsafe(queue, message);
-        const host = body.closest("lf-diff")!;
         let current = args;
 
         const toggled = (event: Event) => {
@@ -2045,15 +2045,6 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             const was = current;
             current = next;
-            const seating = (files: readonly ConnectFile[]) =>
-              files
-                .filter((file) => !file.filtered)
-                .map(
-                  (file) =>
-                    `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
-                )
-                .join("\n");
-            if (seating(was.files) !== seating(next.files)) layoutChanged(host);
             handOn(was.files);
           }),
         );
@@ -2156,29 +2147,43 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-// What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// new failure of a file as the element's `error`. A diff that can't be read at all says
-// so in its view (`MarkHost`).
-const Present = Mount.makeStream(
-  "PresentDiff",
+// The files as they take room: those the filter shows, each with whether its rows stand
+// open and which expansion they show.
+const seating = (files: readonly ConnectFile[]) =>
+  files
+    .filter((file) => !file.filtered)
+    .map((file) => `${file.path}\t${file.open && file.loaded}\t${file.expanded}`)
+    .join("\n");
+// What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
+// files first stood drawn (`drawn`), `lf-layout` as the shown files or their folds
+// change, and each new failure of a file as the element's `error`. A diff that can't be
+// read at all says so in its view (`ShowFailure`).
+const Tell = Mount.makeStream(
+  "TellDiff",
   {
-    args: { failures: Schema.Array(Failure) },
+    args: {
+      drawn: Schema.Boolean,
+      files: Schema.Array(ConnectFile),
+      failures: Schema.Array(Failure),
+    },
   },
-  (foot: HTMLDivElement, args, changes) =>
+  (host: HTMLElement, args, changes) =>
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
-        const host = foot.closest("lf-diff")!;
         let previous: typeof args | null = null;
-        const show = (next: typeof args) => {
+        const tell = (next: typeof args) => {
+          if (next.drawn && !previous?.drawn)
+            Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
+          if (previous && seating(previous.files) !== seating(next.files))
+            layoutChanged(host);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
           previous = next;
         };
-        show(args);
-        Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
+        tell(args);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.sync(() => show(next)),
+          Effect.sync(() => tell(next)),
         );
       }),
     ),
@@ -3115,25 +3120,22 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const places = placeNotes(props.notes, derived.entries);
   const ready = model.arrived || derived.settled;
   const failed = refusalOf(props, derived);
+  const shown = derived.entries.map((entry) => ({
+    path: entry.path,
+    filtered: entry.filtered,
+    loaded: entry.rendering !== null,
+    open: entry.open,
+    // The expansion the drawn rows show, which can trail the Model's while the file
+    // draws again.
+    expanded: entry.rendering?.expandedKey ?? "",
+  }));
   const body = h.div
     .key("body")
     .ref(BodyRef)
     .class("lf-diff-body")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
-    .onMount(
-      Connect({
-        files: derived.entries.map((entry) => ({
-          path: entry.path,
-          filtered: entry.filtered,
-          loaded: entry.rendering !== null,
-          open: entry.open,
-          // The expansion the drawn rows show, which can trail the Model's while
-          // the file draws again.
-          expanded: entry.rendering?.expandedKey ?? "",
-        })),
-      }),
-    );
+    .onMount(Connect({ files: shown }));
   const drawn = (keys: WidgetKeys) =>
     failed
       ? body.children(files(h, props, model, derived, places))
@@ -3154,35 +3156,45 @@ function view(h: H, props: DiffProps, model: DiffModel) {
               derived.tools ? tools(h, derived, model.query, keys) : null,
               files(h, props, model, derived, places),
             );
-  // The review's keys stand on its own element, so they work wherever in it the user is.
-  return withKeys(h, keysOf(props, model, derived), (keys) =>
-    h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
+  return drawRoot(h, (root) =>
+    root
+      .ref(DiffRoot)
+      .onMount(
+        Tell({
+          drawn: ready || failed !== null,
+          files: shown,
+          failures: ready && !failed ? failuresOf(props, derived) : [],
+        }),
+      )
       .children(
-        !failed &&
-          derived.entries.flatMap(({ source, wanted, current }) =>
-            "file" in source && wanted && !current
-              ? [Busy(h, { key: `busy:${source.path}` })]
-              : [],
-          ),
-        failed &&
-          MarkHost(h, {
-            props: {
-              failure: { reason: failed.message, source: failed.text ?? undefined },
-            },
-          }),
-        drawn(keys),
-        ready || failed
-          ? h.div
-              .key("foot")
-              .onMount(Present({ failures: failed ? [] : failuresOf(props, derived) }))
-              .children(
-                places
-                  .filter((place) => place.path === null)
-                  .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
-              )
-          : null,
+        // The review's keys stand on its own element, so they work wherever in it the
+        // user is.
+        withKeys(h, keysOf(props, model, derived), (keys) =>
+          contents(h, [
+            ...(failed
+              ? [
+                  ShowFailure(h, {
+                    key: "failure",
+                    props: { reason: failed.message, source: failed.text ?? undefined },
+                  }),
+                ]
+              : derived.entries.flatMap(({ source, wanted, current }) =>
+                  "file" in source && wanted && !current
+                    ? [Busy(h, { key: `busy:${source.path}` })]
+                    : [],
+                )),
+            drawn(keys),
+            ready || failed
+              ? h.div
+                  .key("foot")
+                  .children(
+                    places
+                      .filter((place) => place.path === null)
+                      .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
+                  )
+              : null,
+          ]),
+        ),
       ),
   );
 }
@@ -3368,7 +3380,7 @@ const keepDiff = (
   value: unknown,
 ) => {
   const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name, tag: "lf-diff", scope: props.scope }, value) : null;
+  return id ? Kept.set({ id, name, scope: props.scope }, value) : null;
 };
 
 export const Diff = Html.component({

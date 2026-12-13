@@ -16,6 +16,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   RecordAction,
   widgetProps,
@@ -26,7 +27,7 @@ import { rankAt } from "/runtime/lib/rank.js";
 
 const ENTRY = "lf-test-entry";
 
-const ListRef = Html.ref("TestList.box", "div");
+const ListRoot = Renderer.ref("TestList.root");
 
 const DragState = Schema.Struct({
   unit: Schema.String,
@@ -81,8 +82,7 @@ const ResolveKeyStep = Command.make(
   ({ delta }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const box = Option.getOrNull(yield* refs.lookup(ListRef));
-      const host = box?.closest("lf-test-list");
+      const host = Option.getOrNull(yield* refs.lookup(ListRoot));
       const entry = document.activeElement?.closest(ENTRY);
       if (!host || !entry || entry.closest("lf-test-list") !== host || !entry.id)
         return Component.noop;
@@ -96,26 +96,23 @@ const FocusEntry = Command.make(
   ({ unit }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const box = Option.getOrNull(yield* refs.lookup(ListRef));
-      const host = box?.closest("lf-test-list");
+      const host = Option.getOrNull(yield* refs.lookup(ListRoot));
       const entry = host?.querySelector(`#${CSS.escape(unit)}`);
       if (entry instanceof HTMLElement) focusDestination(entry, "move");
       return Component.noop;
     }),
 );
 
-const DragEntries = Mount.makeStream("DragTestListEntries", {}, (box) =>
+const DragEntries = Mount.makeStream("DragTestListEntries", {}, (host) =>
   Stream.callback((queue) =>
     Effect.gen(function* () {
-      const host = box.closest("lf-test-list");
-      if (!host) return;
       const controller = new AbortController();
       yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
       const entriesIn = () =>
-        [...box.querySelectorAll(ENTRY)].filter(
+        [...host.querySelectorAll(ENTRY)].filter(
           (el) => el.closest("lf-test-list") === host,
         );
-      box.addEventListener(
+      host.addEventListener(
         "pointerdown",
         (event) => {
           if (event.button !== 0 || !(event.target instanceof Element)) return;
@@ -226,17 +223,15 @@ const TestList = Html.component({
         },
       ],
     };
-    return withKeys(h, keys, () =>
-      h.div.style({ display: "contents" }).children([
-        h.div
-          .ref(ListRef)
-          .attr("data-lf-authored", "")
-          .style({ display: "contents" })
-          .onMount(DragEntries())
-          .children(
+    return drawRoot(h, (root) =>
+      root
+        .ref(ListRoot)
+        .onMount(DragEntries())
+        .children(
+          withKeys(h, keys, () =>
             ordered.map((entry) => drawSource(h, entry, { attrs: { tabindex: "0" } })),
           ),
-      ]),
+        ),
     );
   },
 });

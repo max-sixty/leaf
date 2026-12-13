@@ -31,7 +31,7 @@ def keyed(tag: str, *, badged: bool) -> str:
     badge = "keys.badge(h.span, 'go')" if badged else "null"
     return f"""\
 import {{ Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, widgetProps, withKeys }} from "/runtime/effect-widget.js";
+import {{ defineWidget, drawRoot, widgetProps, withKeys }} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({{ Went: {{}} }});
 const Keyed = Html.component({{
@@ -43,7 +43,7 @@ const Keyed = Html.component({{
   init: () => null,
   update: {{ Went: ($) => $.model }},
   view: (h) =>
-    withKeys(
+    drawRoot(h, (root) => root.children(withKeys(
       h,
       {{
         title: "Keyed",
@@ -58,7 +58,7 @@ const Keyed = Html.component({{
         ],
       }},
       (keys) => h.span.children("Go", {badge.replace("'go'", f"'{tag[3:]}.go'")}),
-    ),
+    ))),
 }});
 
 export default defineWidget("{tag}", Keyed);

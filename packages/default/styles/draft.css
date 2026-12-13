@@ -100,9 +100,8 @@ lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
 }
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
-/* The component's boxes draw nothing of their own: the editor and toolbar inside them
- * stand in the draft's grid and corner (lf-draft.js). */
-.lf-draft-face,
+/* The editor's room draws nothing of its own: the editor stands in the draft's grid
+ * (lf-draft.js). */
 .lf-draft-room {
   display: contents;
 }
@@ -153,16 +152,16 @@ lf-draft > pre {
   }
   /* Holding ⌘ (Ctrl off a Mac) over a hovered editable draft arms its frame and Edit
      mark to promise direct-to-word entry without changing cursor or layout. */
-  lf-draft:has(.lf-draft-face[data-lf-armed]) {
+  lf-draft[data-lf-armed] {
     border-color: var(--lf-ok);
   }
-  .lf-draft-face[data-lf-armed] .lf-draft-tools {
+  lf-draft[data-lf-armed] > .lf-draft-tools {
     border-color: var(--lf-ok);
   }
-  .lf-draft-face[data-lf-armed] [data-lf-draft-action="edit"] {
+  lf-draft[data-lf-armed] > .lf-draft-tools [data-lf-draft-action="edit"] {
     color: var(--lf-ok);
   }
-  lf-draft:has(.lf-draft-face[aria-busy="true"]) {
+  lf-draft[aria-busy="true"] {
     cursor: progress;
   }
   lf-draft .lf-draft-edit {

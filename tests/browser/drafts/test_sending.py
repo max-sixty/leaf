@@ -105,7 +105,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     draft_control(page, "edit", "draft-ops").click()
     write(draft.locator("leaf-text"), sent)
     press_draft_control(page, "save", "draft-ops")
-    expect(draft.locator(".lf-draft-face")).to_have_attribute("aria-busy", "true")
+    expect(draft).to_have_attribute("aria-busy", "true")
     assert stored_draft_text(page, "widget:edit:draft-ops") == sent
     expect(draft.locator(".lf-draft-body")).to_have_text(sent)
     expect(draft).to_have_css("opacity", "1")
@@ -119,7 +119,7 @@ def test_a_draft_send_owns_the_editor_until_its_response(browser, serve):
     expect(draft.locator("leaf-text")).to_have_count(0)
 
     page.evaluate("window.releaseDraftSend()")
-    expect(draft.locator(".lf-draft-face")).not_to_have_attribute("aria-busy", "true")
+    expect(draft).not_to_have_attribute("aria-busy", "true")
     until_draft_settled(page, "widget:edit:draft-ops")
     events = [
         event
@@ -1255,7 +1255,7 @@ def test_taking_back_a_widget_s_words_puts_them_back_in_its_box(browser, serve, 
 NOTE_WIDGET = """\
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { draft } from "/runtime/widget-api.js";
-import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const NoteBox = Mount.make(
   "test/NoteBox",
@@ -1295,7 +1295,7 @@ const Note = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),
       h.div
         .onMount(NoteBox({ id: h.props.id ?? "" }))
@@ -1303,7 +1303,7 @@ const Note = Html.component({
           h.textarea.attr("aria-label", "Note"),
           h.button.attr("type", "button").children("Save"),
         ),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-note", Note);

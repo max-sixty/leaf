@@ -6,9 +6,10 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
-  widgetProps,
   type SourceElement,
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { WorktreeSummaryReport, WorktreeSummaryShare } from "./lf-worktree.js";
@@ -78,47 +79,50 @@ export const WorktreeDiffs = Html.component({
       additions += report.additions;
       deletions += report.deletions;
     }
-    // The overview stands directly before the authored members via `contents`, so it and
-    // every `<lf-worktree>` are direct items of the collection's one grid.
-    return contents(h, [
-      h.div
-        .class("lf-worktree-overview")
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-said", "")
-        .children(
-          h.strong
-            .class("lf-worktree-total")
-            .children(
-              memberCount
-                ? `${memberCount} ${memberCount === 1 ? "worktree" : "worktrees"}`
-                : "No worktrees supplied",
-            ),
-          h.span
-            .class("lf-worktree-stats")
-            .attr("hidden", knownCount ? undefined : "")
-            .children(
-              h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-              h.span.class("lf-worktree-additions").children(`+${additions}`),
-              h.span.class("lf-worktree-deletions").children(`−${deletions}`),
-              h.span
-                .class("lf-worktree-binary")
-                .attr("hidden", binary ? undefined : "")
-                .children(`${binary} binary`),
-            ),
-          h.span
-            .class("lf-worktree-unavailable")
-            .attr("hidden", knownCount === memberCount ? "" : undefined)
-            .children(`${memberCount - knownCount} unavailable`),
-        ),
-      WorktreeSummaryScope(h, {
-        key: "worktrees",
-        props: {},
-        onEmit: {
-          Collected: ({ reports }) => WorktreeDiffsMsg.CollectedWorktrees({ reports }),
-        },
-        view: () => contents(h, drawSource(h, children)),
-      }),
-    ]);
+    // The overview stands directly before the authored members, so it and every
+    // `<lf-worktree>` are direct items of the collection's one grid.
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .class("lf-worktree-overview")
+          .attr("data-lf-gen", "1")
+          .attr("data-lf-said", "")
+          .children(
+            h.strong
+              .class("lf-worktree-total")
+              .children(
+                memberCount
+                  ? `${memberCount} ${memberCount === 1 ? "worktree" : "worktrees"}`
+                  : "No worktrees supplied",
+              ),
+            h.span
+              .class("lf-worktree-stats")
+              .attr("hidden", knownCount ? undefined : "")
+              .children(
+                h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
+                h.span.class("lf-worktree-additions").children(`+${additions}`),
+                h.span.class("lf-worktree-deletions").children(`−${deletions}`),
+                h.span
+                  .class("lf-worktree-binary")
+                  .attr("hidden", binary ? undefined : "")
+                  .children(`${binary} binary`),
+              ),
+            h.span
+              .class("lf-worktree-unavailable")
+              .attr("hidden", knownCount === memberCount ? "" : undefined)
+              .children(`${memberCount - knownCount} unavailable`),
+          ),
+        WorktreeSummaryScope(h, {
+          key: "worktrees",
+          props: {},
+          onEmit: {
+            Collected: ({ reports }) =>
+              WorktreeDiffsMsg.CollectedWorktrees({ reports }),
+          },
+          view: () => contents(h, drawSource(h, children)),
+        }),
+      ),
+    );
   },
 });
 

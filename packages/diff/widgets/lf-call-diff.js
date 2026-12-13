@@ -49,11 +49,12 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
+  asReadingRegion,
   datumMarks,
   defineWidget,
+  drawRoot,
   InputReading,
   Navigate,
-  asReadingRegion,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -431,15 +432,16 @@ export const CallDiff = Html.component({
   },
   view: (h, model) => {
     const { capture } = model;
-    const frame = h.div.attr("data-lf-gen", "1").style({ display: "contents" });
     if (!capture)
-      return frame.children(
-        h.div
-          .class("lf-call-line lf-call-missing")
-          .attrs(
-            datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
-          )
-          .children("Waiting for call-diff data."),
+      return drawRoot(h, (root) =>
+        root.children(
+          h.div
+            .class("lf-call-line lf-call-missing")
+            .attrs(
+              datumMarks("unavailable", null, { label: "Call-diff data unavailable" }),
+            )
+            .children("Waiting for call-diff data."),
+        ),
       );
 
     const href = hrefOf(h.props);
@@ -447,8 +449,8 @@ export const CallDiff = Html.component({
     const { meta, groups } = capture;
     const rows = groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = groups.length;
-    return frame.children(
-      h.div.style({ display: "contents" }).children(
+    return drawRoot(h, (root) =>
+      root.children(
         h.div
           .key("tools")
           .class("lf-call-tools")

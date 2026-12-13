@@ -48,7 +48,7 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
             layer_widgets={
                 "lf-shadow-focus.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 import { offerAction } from '/runtime/lib/controls.js';
 if (!customElements.get('ring-select')) {
@@ -158,7 +158,7 @@ const ShadowFocus = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageShadow()),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageShadow()))),
 });
 export default defineWidget('lf-shadow-focus', ShadowFocus);
 """

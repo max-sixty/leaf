@@ -20,8 +20,8 @@
    - a control under the user's hands below growth on screen, as an agent's turn
      arriving just above the reply box they type in, or an action joining Page Map
      just above the row they are on, which anchoring keeps still only where its anchor
-     stands below the growth: a reading from outside the tab keeps it
-     (`holdUserPlace`, below);
+     stands below the growth: a reading from outside the tab, or the surface that
+     changes with no reading behind it, keeps it (`holdUserPlace`, below);
    - for a reader whose focus is scrolled away, the reading line, a quarter of the way
      down the window the page shows, where growth starts below the box anchoring holds
      and above the line, as an edit growing the first paragraph of the message whose
@@ -365,7 +365,9 @@ export function holdPlace(
 // server took with the agent's news in it, taken once where that reading is applied and
 // kept once the page shows it, every renderer and the data its widgets read included
 // (host/state-application.js), or across a change a surface makes with no reading behind it,
-// as a thread's held news releasing (records/thread/held-news.js). The place is what the
+// as a thread's held news releasing (records/thread/held-news.js), or Page Map drawing an
+// entry a widget's own work added, around that draw (panel/page-map-dialog.js,
+// `HoldPlace`). The place is what the
 // user last named: the control under a
 // resting pointer, which rests on nothing once it has left the window (base/pointer.js), or
 // the control holding focus, whichever input came last, and then the other (dom/focus.js,

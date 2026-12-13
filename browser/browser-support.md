@@ -1516,6 +1516,18 @@ stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --b
 no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
 again.
 
+### `text-decoration: line-through` across an inline formula
+
+On 2026-12-13, neither Playwright Chromium 159.0.8154.6 (build 1255) nor Playwright
+Firefox 159.0 (build 1572) drew a `<del>`'s strike-through across a typeset inline
+formula in `lf-prose-diff` (`packages/diff/styles/prose-diff.css`). The strike crossed
+only the dropped words and spaces beside the formula. Chromium lays out an inline
+`<math>` as an atomic inline box, and CSS carries no text decoration into one. Firefox
+draws no text decoration inside MathML. On screen the red tint marks the formula as
+deleted; under forced colours, which drop the tint, nothing marks the formula itself.
+Left as it is. Recheck with `uv run leaf-dev probe … --browser firefox` and `--browser
+chromium` on an `lf-prose-diff` whose after-text drops an inline `\frac`.
+
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium
 
 Under Leaf's Chrome 132 browser floor, `browser/runtime/dom/reach.ts` lends no

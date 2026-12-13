@@ -229,3 +229,11 @@ lf-prose-diff {
     display: block;
   }
 }
+
+/* Where the tint drops, as on paper or under forced colours, a rule marks a whole
+ * block, since an inserted one holds no inline mark of its own. */
+@media print, (forced-colors: active) {
+  .lf-prose-diff-body :is(.lf-prose-diff-block-del, .lf-prose-diff-block-ins) {
+    border-inline-start: 3px solid;
+  }
+}

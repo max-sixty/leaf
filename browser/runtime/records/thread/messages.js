@@ -743,6 +743,8 @@ function coordinatePlace(
   gone                    ,
 ) {
   if (about === "design") {
+    // A design subject is named as the page draws it.
+    followWords(get);
     const addressable = anchor?.section ? addressableAt(anchor.section) : null;
     return addressable
       ? designName(addressable)
@@ -763,8 +765,12 @@ function coordinatePlace(
     const named = source ?? addressable;
     return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
-  const named = source ?? addressableAt(anchor.section);
-  return `§ ${named ? sectionLabelWith(get, named) : absent}`;
+  if (source) return `§ ${sectionLabelWith(get, source)}`;
+  // A section no Source holds is named as the page draws it, or by `absent` until it
+  // does.
+  followWords(get);
+  const drawn = addressableAt(anchor.section);
+  return `§ ${drawn ? sectionLabelWith(get, drawn) : absent}`;
 }
 
 

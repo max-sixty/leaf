@@ -374,6 +374,59 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
   }
 });
 
+// What no Source holds, a thread's place reads as the page draws it, and follows the
+// page as it is presented (`followWords`).
+/** @param {(get: any) => string} read @param {string} before @param {string} markup */
+const followsThePage = async (read, before, markup) => {
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { presentDocument } = await import("/runtime/state/semantic-state.js");
+  const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
+  documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
+  document.body.innerHTML = `<main>${before}</main>`;
+  /** @type {string | undefined} */
+  let latest;
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make(read),
+    (value) => {
+      latest = value;
+    },
+    { immediate: true },
+  );
+  try {
+    const first = latest;
+    /** @type {Element} */ (document.querySelector("main")).innerHTML = markup;
+    await presentDocument();
+    return [first, latest];
+  } finally {
+    stop();
+    document.body.replaceChildren();
+  }
+};
+
+test("a design comment's place follows its subject as the page redraws it", async () => {
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  assert.deepEqual(
+    await followsThePage(
+      (get) => anchorLabel(get, { section: "x" }, "design"),
+      '<p id="x">Words</p>',
+      '<section id="x"><h2>Redrawn</h2></section>',
+    ),
+    ["design · paragraph · x", "design · section · x"],
+  );
+});
+
+test("a thread's place on a section no Source holds follows the page as it draws it", async () => {
+  const { anchorLabel } = await import("/runtime/widget-api.js");
+  assert.deepEqual(
+    await followsThePage(
+      (get) => anchorLabel(get, { section: "y" }),
+      "<p>Before</p>",
+      '<p id="y">Drawn later</p>',
+    ),
+    ["§ y", "§ paragraph · Drawn later"],
+  );
+});
+
 test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");

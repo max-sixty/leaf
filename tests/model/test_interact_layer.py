@@ -4239,9 +4239,10 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
-    presses. The sample bootstrap's listener enters its browsing context on trusted
-    input without answering a key; the same listener handles pointer input.
-    base/document-inputs.js records inputs from the document's first script.
+    presses. The root's input Layer (dom/user-inputs.js) enters a framed document's
+    browsing context on trusted input without answering a key; the same listener
+    handles pointer input. base/document-inputs.js notes a password field a key goes to,
+    and prepaint hears a key as the user staying on the page.
     base/field-keys.js stops a field's keys at the field once its readers have seen
     them, and answers none. dom/focus.js reads keys as the end of a label press and as a
     Tab's step; neither answers a command. The interaction log records keys and answers
@@ -4272,8 +4273,9 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "controller.js": 4,
         "keyboard.js": 1,
         "keys.js": 1,
-        "bootstrap.js": 1,
         "document-inputs.js": 1,
+        "prepaint.js": 1,
+        "user-inputs.js": 1,
         "focus.js": 2,
         "interaction-log.js": 1,
         "block-controls.js": 1,

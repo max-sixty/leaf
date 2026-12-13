@@ -433,12 +433,6 @@
     font: var(--lf-font-code);
     overflow-wrap: anywhere;
   }
-  .lf-diff-additions {
-    color: var(--lf-ok-ink);
-  }
-  .lf-diff-deletions {
-    color: var(--lf-danger-ink);
-  }
   .lf-diff-metadata > .lf-diff-stat {
     white-space: normal;
   }

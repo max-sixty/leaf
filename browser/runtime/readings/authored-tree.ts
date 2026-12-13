@@ -626,17 +626,11 @@ export const drawNodes = <Msg>(
  *  it, and a widget's `<tag>` takes it from its seat (`widget`). The renderer writes it
  *  with the element and again on every patch, so the element a revision keeps holds the
  *  new Source. */
-export const withSource = <
-  E extends { readonly prop: (name: never, value: never) => E },
->(
+export const withSource = <E extends View.ElementBuilder<unknown, unknown>>(
   element: E,
   source: SourceElement,
   widget = false,
-): E =>
-  element.prop(
-    "lfDrawn" as never,
-    { source, widget } satisfies DrawnOccurrence as never,
-  );
+): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
 
 const drawElement = (
   h: Html.H<never>,
@@ -731,30 +725,22 @@ const drawAttributed = (
   const drawn = node.opaque
     ? element
     : markup !== undefined
-      ? element.prop("innerHTML" as never, markup as never)
+      ? element.prop("innerHTML", markup)
       : element.children(
           overrides?.children !== undefined
             ? (overrides.children as never)
             : drawNodes(h, node.children),
         );
-  const leafMount = node.opaque
+  const dressing = node.opaque
     ? OpaqueMount({ markup: node.markup ?? "" })
     : node.shadow
       ? DeclaredShadow(node.shadow)
       : markup !== undefined && node.tag !== "template"
         ? CodeBlock({ markup })
         : undefined;
-  const linked = node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#");
-  // An element takes one Mount, so one Leaf dresses itself, or a link whose card's
-  // trigger carries Leaf's, takes no Mount of the view's own.
-  if (overrides?.mount !== undefined && (leafMount || linked))
-    throw new Error(
-      `drawSource draws <${node.tag}> with a Mount of Leaf's own, so it takes no mount`,
-    );
-  const dressing = leafMount ?? overrides?.mount;
   // A link to a place on the page opens the card that shows it (annotations/previews.js),
   // whose trigger carries a mount of its own.
-  if (!dressing && linked)
+  if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))
     return region === undefined
       ? placeLink(h, drawn as never, node.key)
       : ReadingRegions(h, {

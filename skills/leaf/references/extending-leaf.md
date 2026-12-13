@@ -163,9 +163,8 @@ listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.mak
 `Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
 `drawSource(h, node, overrides)` (using `drawAuthored(h, children)` only to re-enter
-the reading face inside a generated box). Its overrides set `attrs`, the `children` in
-place of the authored ones, and a `mount` of the widget's own on the element, which an
-element Leaf dresses itself (code, a shadow root, a link into the page) can't take. Draw Markdown the widget holds, such as a body
+the reading face inside a generated box). Its overrides set `attrs`, and the `children`
+in place of the authored ones, a `<pre>`'s code included. Draw Markdown the widget holds, such as a body
 record's words, as the page draws a `"markdown"` body:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`
 (`runtime/lib/markdown.js`), where `key` prefixes its elements' keys. A Markdown file

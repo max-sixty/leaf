@@ -2674,7 +2674,8 @@ test("drawSource keeps the author's nodes and their typed values as the view's o
 });
 
 // A view that shows all the author's children between two lines of its own inside
-// `data-lf-authored` and marks the child named `a`.
+// `data-lf-authored`, marks the child named `a`, and draws code of its own in the place
+// of what the `<pre>` named `code` holds.
 const Holding = Html.component({
   name: "Holding",
   props: Schema.Struct({ ...widgetProps }),
@@ -2693,7 +2694,9 @@ const Holding = Html.component({
           (h.props.children ?? []).map((child) =>
             typeof child !== "string" && child.attrs.id === "a"
               ? drawSource(h, child, { attrs: { "data-marked": "" } })
-              : drawSource(h, child),
+              : typeof child !== "string" && child.attrs.id === "code"
+                ? drawSource(h, child, { children: h.code.children("drawn = 2") })
+                : drawSource(h, child),
           ),
         ),
       h.p.class("after").children("after"),
@@ -2703,7 +2706,8 @@ const Holding = Html.component({
 test("drawAuthored / drawSource shows the author's children in order between drawn siblings and marks named children", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Holding);
   const mountedTree = mountMarkup(
-    `<${tag} id="hold-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p></${tag}>`,
+    `<${tag} id="hold-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p>` +
+      `<pre id="code">authored = 1</pre></${tag}>`,
   );
   try {
     await whenApplicationPresented();
@@ -2713,63 +2717,15 @@ test("drawAuthored / drawSource shows the author's children in order between dra
       [...(holder?.parentElement?.children ?? [])].map((child) => child.className),
       ["before", "", "after"],
     );
-    assert.deepEqual(ids(holder?.children ?? []), ["a", "b"]);
+    assert.deepEqual(ids(holder?.children ?? []), ["a", "b", "code"]);
     assert.equal(el.querySelector("#a")?.hasAttribute("data-marked"), true);
     assert.equal(el.querySelector("#b")?.hasAttribute("data-marked"), false);
     assert.ok(el.querySelector("#a #typed"));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A Mount of the widget's own on an authored element it draws, which keeps the element
-// associated with its Source, and the children it draws in place of the authored ones,
-// a `<pre>`'s markup among them.
-const mountedOn = /** @type {Element[]} */ ([]);
-const OwnMount = Mount.make("test/OwnMount", {}, (/** @type {Element} */ node) =>
-  Effect.sync(() => {
-    mountedOn.push(node);
-    return Component.noop;
-  }),
-);
-const Mounting = Html.component({
-  name: "Mounting",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-}).make({
-  init: () => ({}),
-  update: {},
-  view: (h) =>
-    contents(
-      h,
-      (h.props.children ?? []).map((child) =>
-        typeof child === "string"
-          ? child
-          : drawSource(h, child, {
-              mount: OwnMount(),
-              children: h.code.children(`drawn in ${child.tag}`),
-            }),
-      ),
-    ),
-});
-
-test("drawSource puts a widget's own Mount on the authored element it draws, which stays drawn from its Source", async () => {
-  mountedOn.length = 0;
-  const tag = registerWidget(`lf-effect-${++tags}`, Mounting);
-  const mountedTree = mountMarkup(
-    `<${tag} id="mounting-${tags}"><ol id="list"><li>one</li></ol><pre id="code">x = 1</pre></${tag}>`,
-  );
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const list = /** @type {Element} */ (el.querySelector("#list"));
+    // The view's code takes the place of the markup the `<pre>` holds, drawn from its
+    // Source.
     const code = /** @type {Element} */ (el.querySelector("#code"));
-    assert.deepEqual(mountedOn, [list, code]);
-    assert.equal(drawnFrom(list)?.attrs.id, "list");
+    assert.equal(code.textContent, "drawn = 2");
     assert.equal(drawnFrom(code)?.attrs.id, "code");
-    assert.equal(code.textContent, "drawn in pre");
   } finally {
     mountedTree.close();
   }

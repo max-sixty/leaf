@@ -112,11 +112,11 @@ const MergeSteps = Html.component({
     return h.div
       .attr("data-lf-authored", "")
       .style({ display: "contents" })
+      .onMount(ClickStepRow())
       .children(
         (h.props.children ?? []).map((child) => {
           if (typeof child !== "string" && child.tag === "ol") {
             return drawSource(h, child, {
-              mount: ClickStepRow(),
               children: child.children.map((item) =>
                 typeof item !== "string" && item.tag === "li"
                   ? drawStepRow(h, item, frame)

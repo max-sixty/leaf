@@ -5,10 +5,8 @@ import { strictRef } from "../lib/effect-helpers.js";
 
 
 /** What a view draws of an authored element in place of what its Source says
- *  (readings/authored-tree.js, `drawSource`): attributes over the authored ones, the
- *  children in place of the authored ones or the markup the element holds, and a Mount
- *  of the view's own on the element, which one Leaf dresses itself takes none of. */
-
+ *  (readings/authored-tree.js, `drawSource`): attributes over the authored ones, and the
+ *  children in place of the authored ones or the markup the element holds. */
 
 
 

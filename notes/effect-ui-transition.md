@@ -232,8 +232,9 @@ maintainer, 12 Dec).
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
-   it, after item 3's previews, whose modules it shares, and the chrome's move into
-   `<body>` (item 1). The form below held on one journey through the real page in
+   it, after item 3's previews, whose modules it shares, the chrome's move into
+   `<body>` (item 1), and item 8, whose thread component reports the thread's commands
+   from its own state. The form below held on one journey through the real page in
    Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
    thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
 
@@ -354,28 +355,17 @@ maintainer, 12 Dec).
    keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
    returns its words without displacing the next draft; Tab into an empty reply is told
    from Tab within it.
-7. **Held news and focus handoff.** The thread items land one at a time: this one, then
-   the card (item 8), then editing (item 6), whose box moves with the card's binder.
-   A completion moves the user only if they made no
-   newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires the focus holds around every
-   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
-   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
-   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
-   empty as items 8 to 11 and 13 move their readers into components, its suppression
-   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
-   with the last owner's `holdFocus`.
-   A completion compares an input count the root's input Layer keeps ("Kept outside
-   Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
-   (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
-   (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
-   which a Subscription's payload doesn't carry, listens natively from its own Mount,
-   such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
-   that stops when the reader scrolls its box (`dom/scrolling.ts`).
-   Showing held news stays a release its imperative callers await until item 8.
-   _Test first:_ held news survives an incidental focus return; `handoff`,
-   `restrictUserIntent` and history's per-entry input counts.
+7. **Held news and focus handoff.** Done: the user stays on every node a draw keeps, as
+   Effect UI keeps them (`readings/effect-root.ts`'s header), and a completion compares
+   the input count the root's input Layer keeps (`dom/user-inputs.ts`). A widget whose
+   draw removes the focused row hands the user on from its own code where it needs to,
+   as `lf-diff` does. What remains goes with the items that move its owners: an
+   imperative owner's `keep` and `holdFocus` with that owner, and `dom/focus.ts`'s
+   state with its last user. Its reader sets empty as items 8 to 11 and 13 move their
+   readers into components, its suppression counters go with item 2's rest
+   (`dom/focus-layers.ts`), and its placement generation with the last owner's
+   `holdFocus`. Showing held news stays a release its imperative callers await until
+   item 8.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
    moves one child within the root. Retires `inline.ts`' splices and rescue,
    `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
@@ -472,7 +462,7 @@ maintainer, 12 Dec).
     Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
     launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
-13. **History, views and the thread address** (`records/history.ts`,
+13. _After item 8:_ **History, views and the thread address** (`records/history.ts`,
     `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`), and the
     version comparison whole: its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes

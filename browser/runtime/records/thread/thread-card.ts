@@ -251,7 +251,7 @@ export type ThreadReading = {
 // place of their own, and the head's title for any other.
 // A view reading it through `get` follows the page as it is presented and where
 // placement puts the thread, through the readers it reads them by.
-function quoteReading(get: AtomRead, thread: ThreadRecord) {
+export function quoteReading(get: AtomRead, thread: ThreadRecord) {
   const quoted = threadPassage(thread);
   const gone = goneLabel(thread);
   const place = anchorPlaceWith(get, quoted, thread.root.about, gone);
@@ -633,7 +633,7 @@ const replyBox = () => {
 
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one; `settle` is what its press does, by pointer or key.
-const settlementProps = (
+export const settlementProps = (
   model: ThreadViewModel,
   state: NonNullable<ThreadViewModel["settlement"]>,
   settle: Record<"resolve" | "reopen", () => void>,
@@ -1274,6 +1274,9 @@ export class ThreadView {
         return;
       case "RequestedAlreadyResolved":
         sayAlreadyResolved(this.#model.id);
+        return;
+      case "RequestedSettlement":
+        this.#settle(event.reopen);
     }
   }
 

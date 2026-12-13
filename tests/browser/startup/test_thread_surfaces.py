@@ -327,12 +327,11 @@ def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
         )
         == 0
     ), "core views survived in a retired or disconnected widget"
-    assert [
-        outlet.evaluate("node => node.childElementCount") for outlet in prior_outlets
-    ] == [
-        0,
-        0,
-    ], "old core views survived in retired outlets"
+    assert not [
+        outlet
+        for outlet in prior_outlets
+        if outlet.evaluate("node => node.isConnected")
+    ], "retired outlets stayed on the page"
     # A removed picker must release the keyboard, not accept a reaction on its
     # now-invisible target.
     page.keyboard.press("1")

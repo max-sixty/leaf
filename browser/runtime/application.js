@@ -1038,6 +1038,7 @@ function createApplication({
       registerThreadPresentation: threadPresenter.registerThreadPresentation,
       startThread,
       threadActions,
+      cardCommands: inlineView,
     }),
     pageMapActions({
       activate: annotations.activate,

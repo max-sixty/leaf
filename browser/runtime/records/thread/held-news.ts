@@ -141,11 +141,17 @@ import {
 } from "../../dom/geometry.js";
 import { offerAction, actionPress } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { focusThread } from "./focus.js";
-import { isReaction, messageKey, turns } from "../../state/thread/model.js";
-import { threadIdNamed, threadStateAtom } from "./state.js";
+import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
+import {
+  threadIdNamed,
+  threadNamed,
+  threadStateAtom,
+  type ThreadState,
+} from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
@@ -372,7 +378,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
 // derives them: they change the title's status and a message's head row in place, as
 // in a thread that holds nothing, so a resolution held from the card already takes its
 // turn off the title.
-function withheld(was: ThreadRecord, now: ThreadRecord) {
+export function withheld(was: ThreadRecord, now: ThreadRecord) {
   const current = new Map(now.msgs.map((message) => [messageKey(message), message]));
   // How the drawn reading ended each message held from it, by the held message.
   const drawnEnd = new Map<object, string | null | undefined>();
@@ -444,7 +450,7 @@ const NEWS_ROOM = newsCount(99);
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
 // Null where only the working message changed, which waits with no notice (the header).
-const said = (news: ThreadChange["news"]) => {
+export const said = (news: ThreadChange["news"]) => {
   const { settled, replies, messages, edits, reactions, summaries } = news;
   const total = (settled ? 1 : 0) + replies + messages + edits + reactions + summaries;
   return total ? { text: newsCount(total), label: newsParts(news).join(" · ") } : null;
@@ -567,16 +573,44 @@ function pressNews(node: HTMLElement, open: () => Element | null) {
   node.addEventListener("click", show);
 }
 
-// Every live seat's HeldNews, so an arrival can show what any of them holds of its
-// thread.
+// Every live HeldNews, so an arrival can show what any of them holds of its thread.
 const holders = new Set<HeldNews>();
 
-/** Shows what every seat holds of the thread `id` names, a message's id naming its
- *  thread: an arrival at it, or a route whose destination it holds. Each seat draws it
- *  as the presenter that drew the seat draws it again. Gives the draws that show it
- *  (`HeldNews.show`), or null where no seat held anything of it. */
+/** What a route or an arrival last asked of the cards of a thread (card.ts), each a
+ *  count that moves as it asks: show what they hold (`show`), or decide again as for a
+ *  user now in the thread (`redraw`). */
+type Wake = Readonly<{ show: number; redraw: number }>;
+export const NO_WAKE: Wake = Object.freeze({ show: 0, redraw: 0 });
+export const wakes = Atom.make<ReadonlyMap<string, Wake>>(new Map()).pipe(
+  Atom.keepAlive,
+);
+
+/** `held` with only the members of threads `state` holds, so what the registry holds
+ *  for a thread goes as the thread leaves the page. */
+export const standing = <T>(held: ReadonlyMap<string, T>, state: ThreadState) =>
+  new Map([...held].filter(([key]) => threadNamed(key, state) !== null));
+
+/** Ask every card of the thread `key` to show what it holds (`show`), or to decide
+ *  again as for a user now in it (`redraw`). A card does in the flush this starts. */
+export function wakeCards(key: string, kind: keyof Wake) {
+  const { registry } = documentRuntime;
+  const held = registry.get(wakes);
+  const was = held.get(key) ?? NO_WAKE;
+  const next = standing(held, readAtom(threadStateAtom));
+  next.set(key, { ...was, [kind]: was[kind] + 1 });
+  registry.set(wakes, next);
+}
+
+/** Shows what every surface holds of the thread `id` names, a message's id naming its
+ *  thread: an arrival at it, or a route whose destination it holds. A card shows it in
+ *  the flush this starts; a HeldNews draws it as the presenter that drew its surface
+ *  draws it again. Gives those draws (`HeldNews.show`), or null where none held
+ *  anything of it. */
 export function showHeld(id: string) {
-  const thread = threadIdNamed(id, readAtom(threadStateAtom));
+  const state = readAtom(threadStateAtom);
+  const record = threadNamed(id, state);
+  if (record) wakeCards(threadKey(record), "show");
+  const thread = threadIdNamed(id, state);
   const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
   return draws.length ? Promise.all(draws) : null;
 }
@@ -600,6 +634,8 @@ onCurrentLocation((node: Node | null, cause: string) => {
   currentLocation = id;
   if (!arrived || cause === "return") return;
   const keep = node === thread ? () => {} : holdUserPlace();
+  const record = threadNamed(id, readAtom(threadStateAtom));
+  if (record) wakeCards(threadKey(record), cause === "press" ? "redraw" : "show");
   // The keep follows the draws this arrival starts.
   const draws = [...holders].map((held) =>
     cause === "press" ? held.redraw(id) : held.show(id),
@@ -667,7 +703,7 @@ export function transcriptNewsMoves(
 
 /** Which newly added summaries cover a message the user currently holds focus in or is
  *  reading on screen inside `container`, querying only the covered message elements. */
-function keptOpenSummaries(
+export function keptOpenSummaries(
   container: Element,
   messages: readonly Pick<MessageReading, "id" | "key">[],
   addedSummaries: readonly ThreadReading["summaries"][number][],

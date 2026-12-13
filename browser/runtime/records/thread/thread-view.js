@@ -22,8 +22,6 @@
    and whether three lines cut it while it is shut, which it measures. Each press is an
    event the owner acts on. */
 import {
-  Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -33,7 +31,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
-import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { isHTML } from "../../lib/shadow-tree.js";
@@ -130,6 +128,9 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   RequestedReply: {},
   RequestedNews: {},
   RequestedAlreadyResolved: {},
+  // A press of the settlement, by pointer or key, which means what it drew: Reopen where
+  // it drew `reopen`.
+  RequestedSettlement: { reopen: Schema.Boolean },
 });
 
 
@@ -291,18 +292,6 @@ const jump = (h   , to                 ) =>
         .on("click", ThreadCardMessage.ClickedJump({ to })),
   );
 
-// A press of the settlement, by pointer or key, means what it drew (thread-card.js,
-// `settlementProps`).
-const PressSettlement = Command.make(
-  "ThreadCardView.pressSettlement",
-  { args: { press: callbackRef            () } },
-  ({ press }) =>
-    Effect.sync(() => {
-      press();
-      return Component.noop;
-    }),
-);
-
 export const ThreadCardView = Html.component({
   name: "ThreadCardView",
   props: ThreadCardProps,
@@ -320,12 +309,15 @@ export const ThreadCardView = Html.component({
     ClickedDismiss: ($) => $.emit(ThreadCardEvent.RequestedDismiss()),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
-    PressedSettlement: ($) => {
-      const { settlement } = $.props;
-      return settlement
-        ? $.run(PressSettlement.make({ press: settlement.press }))
-        : $.model;
-    },
+    // A press of the settlement asks the owner to settle the thread as it drew it.
+    PressedSettlement: ($) =>
+      $.props.settlement
+        ? $.emit(
+            ThreadCardEvent.RequestedSettlement({
+              reopen: $.props.settlement.reopen,
+            }),
+          )
+        : $.model,
     PressedKey: ($, { command }) => {
       switch (command) {
         case "thread.primary":
@@ -333,7 +325,11 @@ export const ThreadCardView = Html.component({
         case "thread.resolution.resolve":
         case "thread.resolution.reopen":
           return $.props.settlement
-            ? $.run(PressSettlement.make({ press: $.props.settlement.press }))
+            ? $.emit(
+                ThreadCardEvent.RequestedSettlement({
+                  reopen: $.props.settlement.reopen,
+                }),
+              )
             : $.model;
         case "thread.resolution.already-resolved":
           return $.emit(ThreadCardEvent.RequestedAlreadyResolved());

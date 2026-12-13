@@ -2,12 +2,12 @@
 
    Which outlet draws a thread is state (outlets.js): each widget's seat holds the outlets
    its view draws, and a thread stands in the one that offers its target where placement
-   finds that target exactly. The thread pass draws each outlet's threads, and the comment
-   box being written on its target, where that state says (`seatThreads`), finding the
-   outlet by the id its element wears; it decides nothing of where. An outlet that goes
-   hands back what Leaf drew in it as its element leaves (`releaseOutlet`): the comment box
-   goes home, and each thread releases its reply, so the words being written go on where
-   the thread is drawn next.
+   finds that target exactly. Each outlet draws the threads that state seats in it
+   (inline.js). The thread pass stands the comment box being written on an outlet's
+   target in that outlet's row for it (`seatComposer`), finding the outlet by the id its
+   element wears; it decides nothing of where. An outlet that goes sends the comment box
+   home as its row leaves (`releaseOutlet`), and each card in it hands its reply back as
+   it ends (card.js), so the words being written go on where the thread is drawn next.
 
    A thread an outlet seats is the page's drawing of it beside its target, so a node inside
    an outlet stands at the thread's place, and the comment box's while it stands there
@@ -19,22 +19,14 @@ import {
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
-import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
-import {
-  clearSeatsBut,
-  clearThreadSurface,
-  renderThreadSurface,
-  seatsDrawnAtom,
-  type SeatContext,
-} from "./inline.js";
-import { type ThreadCollection, threadIdNamed, threadStateAtom } from "./state.js";
+import { COMPOSER_ROW, drawnThreadId, drawnThreadsWithId } from "./selectors.js";
+import { threadIdNamed, threadStateAtom } from "./state.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
 import { declareSide } from "../current-target.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
 
-import type { ThreadCommands, ThreadRecord } from "./thread-card.js";
 import { pendingPlacement, placedThread } from "./placement.js";
 import type { Anchor } from "../../../types/domain.js";
 import type { ThreadPart } from "./destination.js";
@@ -63,11 +55,13 @@ const OUTLET = "[data-lf-thread-surface]";
 const outletNode = (offer: SeatOffer | null | undefined) =>
   offer ? elementById(offer.outlet) : null;
 
-/** Hand back what Leaf drew in `outlet` as it leaves: the comment box standing in it goes
- *  home, and each thread drawn in it releases its reply. */
-export function releaseOutlet(outlet: Element, composition: CompositionSurface) {
-  if (composition.outlet() === outlet) composition.restore();
-  clearThreadSurface(outlet);
+// The row of the outlet `offer` names that the comment box stands in.
+const composerRow = (offer: SeatOffer | null | undefined) =>
+  outletNode(offer)?.querySelector(`:scope > [${COMPOSER_ROW}]`) ?? null;
+
+/** Send the comment box home as the outlet row `row` it stands in leaves. */
+export function releaseOutlet(row: Element, composition: CompositionSurface) {
+  if (composition.outlet() === row) composition.restore();
 }
 
 /** A node inside an outlet stands at the place of the thread drawn there, or of the
@@ -79,7 +73,7 @@ export const declareOutletSide = (composition: Pick<CompositionSurface, "outlet"
     const thread = closestAcross(node, ".lf-page-thread");
     if (thread && under(thread, outlet))
       return placedThread(get, drawnThreadId(thread))?.place ?? null;
-    return outlet === composition.outlet(get)
+    return composition.outlet(get)?.parentElement === outlet
       ? (pendingPlacement(get)?.place ?? null)
       : null;
   });
@@ -115,52 +109,18 @@ export function composeThread(
 export const datumAnchorFor = (caller: WidgetIdentity, datum: string): Anchor | null =>
   commentTarget(caller, datum)?.anchor ?? null;
 
-/** Draw each seated thread of `collection` in the outlet `seated` says draws it, and the
- *  comment box in `composing`, the outlet it stands in, where those outlets stand; every
- *  other outlet draws no thread. Each draws its threads by `context` (inline.js). */
-export function seatThreads(
-  collection: Pick<ThreadCollection, "threads">,
-  seated: ReadonlyMap<string, SeatOffer>,
+/** Stand the comment box in the row of `composing`, the outlet it stands in, where that
+ *  outlet stands, else send it home. */
+export function seatComposer(
   composing: SeatOffer | null,
-  context: SeatContext,
-  commands: ThreadCommands & {
-    composition: CompositionSurface;
-    repaint: () => Promise<unknown>;
-  },
+  composition: Pick<CompositionSurface, "seat" | "restore">,
 ) {
-  const byOutlet = new Map<Element, ThreadRecord[]>();
-  for (const thread of collection.threads) {
-    const outlet = outletNode(seated.get(thread.id));
-    if (!outlet) continue;
-    const threads = byOutlet.get(outlet);
-    if (threads) threads.push(thread);
-    else byOutlet.set(outlet, [thread]);
-  }
-  const box = outletNode(composing);
-  if (box && !byOutlet.has(box)) byOutlet.set(box, []);
-
-  const previousComposition = commands.composition.outlet();
-  try {
-    if (!box || !commands.composition.seat(box, composing?.hold ?? null))
-      commands.composition.restore();
-    clearSeatsBut(byOutlet);
-    for (const [outlet, threads] of byOutlet) {
-      const response =
-        outlet === commands.composition.outlet() ? commands.composition.node() : null;
-      renderThreadSurface(outlet, threads, commands, context, response);
-    }
-  } catch (error) {
-    if (
-      !previousComposition?.isConnected ||
-      !commands.composition.seat(previousComposition, composing?.hold ?? null)
-    )
-      commands.composition.restore();
-    throw error;
-  }
+  const row = composerRow(composing);
+  if (!row || !composition.seat(row, composing?.hold ?? null)) composition.restore();
 }
 
 // The node an outlet draws for a thread's part, read through `get`, which follows which
-// outlet draws each thread and each draw of the outlets, or once with `readAtom`.
+// outlet draws each thread, or once with `readAtom`.
 export function surfaceFocusTarget(
   get: AtomRead,
   name: string,
@@ -168,7 +128,6 @@ export function surfaceFocusTarget(
 ) {
   const id = threadIdNamed(name, get(threadStateAtom));
   const outlet = outletNode(get(seatedThreadsAtom).get(id));
-  get(seatsDrawnAtom);
   const thread = outlet
     ? [...drawnThreadsWithId(outlet, id)].find(
         (node) => closestAcross(node, OUTLET) === outlet,

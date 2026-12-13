@@ -32,27 +32,16 @@ import { LayerClient } from "../../transport/layer-client.js";
 import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
-import { holdReplyCompositions, replySessionsAtom } from "./replies.js";
+import { holdReplyCompositions } from "./replies.js";
 import { createPrimaryReader, type PrimaryParts } from "./primary-reader.js";
-import { declareOutletSide, seatThreads, surfaceFocusTarget } from "./surfaces.js";
-import {
-  composerOutlet,
-  outletsOf,
-  seatedThreadsAtom,
-  type PartOffer,
-} from "./outlets.js";
-import {
-  beginThreadSeats,
-  commitThreadSeats,
-  retainThreadSeats,
-  surfaceContext,
-} from "./inline.js";
+import { declareOutletSide, seatComposer, surfaceFocusTarget } from "./surfaces.js";
+import { composerOutlet, outletsOf, type PartOffer } from "./outlets.js";
+import { surfaceContext } from "./inline.js";
 import { documentStage, whenWidgetsPresented } from "../../state/semantic-state.js";
 import { sameFields } from "../../base/snapshot.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { settlementsWith } from "../../readings/passages.js";
-import { alike, draftAnchor, draftsAtom, replyContext } from "../drafts.js";
-import { threadKey } from "../../state/thread/model.js";
+import { alike, draftAnchor, draftsAtom } from "../drafts.js";
 import {
   hearPlacements,
   placeThreads,
@@ -72,8 +61,6 @@ import type { createReadTracking } from "./read.js";
 
 type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 const NO_PARTS: readonly PartOffer[] = Object.freeze([]);
-const sameSet = <T>(a: ReadonlySet<T>, b: ReadonlySet<T>) =>
-  a.size === b.size && [...a].every((item) => b.has(item));
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
  *  (`parts`, outlets.js), read through `get`, what it asks of a whole thread
@@ -169,11 +156,8 @@ export function createThreadPresentation({
     );
     return Object.assign(ids, { box: offered(get(composingAtom)?.anchor.section) });
   });
-  // Which outlet draws each thread, and the comment box, as placement stands.
-  const seatingAtom = Atom.make((get) => ({
-    seated: get(seatedThreadsAtom),
-    box: composerOutlet(get, get(composingAtom)),
-  }));
+  // Which outlet the comment box stands in, as placement stands.
+  const composerSeatAtom = Atom.make((get) => composerOutlet(get, get(composingAtom)));
   // The saved comment drafts, each by its context, the words it is about, which
   // placement places, and its drawing, which the page's ink draws (`drawingPaint`,
   // which still reads the drawings itself as it paints). A reply's or a rewrite's draft
@@ -187,20 +171,6 @@ export function createThreadPresentation({
       return [{ context: draft.context, anchor, drawing }];
     }),
   ).pipe(Atom.withEquality(alike));
-  // The replies being written in threads the log has resolved, by their contexts. Only a
-  // seat showing a thread resolved reads a reply, to keep the thread open while one
-  // stands in it (inline.js, `SeatContext`), so a reply starting or ending in an open
-  // thread leaves this as it was and claims no pass.
-  const editingAtom = Atom.make((get) => {
-    const sessions = get(replySessionsAtom);
-    const editing = new Set<string>();
-    if (sessions.size)
-      for (const thread of get(threadCollectionAtom).threads) {
-        const context = replyContext(threadKey(thread));
-        if (thread.resolved && sessions.has(context)) editing.add(context);
-      }
-    return editing as ReadonlySet<string>;
-  }).pipe(Atom.withEquality<ReadonlySet<string>>(sameSet));
   // The stage's reading, each field one value the paint draws from, so a reading that
   // leaves every one as it was claims nothing (`documentStage`). A publication claims
   // the region as it moves the threads and the page's phase, which the collection
@@ -212,10 +182,8 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The replies being written in resolved threads, by which a seat keeps a thread it
-  // shows resolved open (`editingAtom`), the comment box's draft, the box where it is open, the
-  // bar's target and the saved comment drafts, which placement and the seats read,
-  // claim the region as each moves. Of the page's words, placement reads its nodes, a
+  // The comment box's draft, the box where it is open, the bar's target and the saved
+  // comment drafts, which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
   // script's change to which it places itself (`changes`, below), and the document
   // presented, which moves only in a pass that presents the whole document and so claims
   // every region already (`presentDocument`).
@@ -227,7 +195,6 @@ export function createThreadPresentation({
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
-    editing: get(editingAtom),
     draft: get(draftAtom),
     composing: get(composingAtom),
     actionAnchor: activeActionAnchor(get),
@@ -252,8 +219,6 @@ export function createThreadPresentation({
   });
 
   const present = () => presenter.present();
-  // A seat in a widget's outlet asks this presenter to draw it again.
-  const seatCommands = { ...surfaceView, repaint: present };
   declareOutletSide(surfaceView.composition);
   // Placement places again the threads, or the comment box's anchor, a script's change
   // to the page moved, and tells which after the script; where an outlet is offered for
@@ -272,10 +237,9 @@ export function createThreadPresentation({
     current: () => boolean,
   ): Effect.Effect<void, unknown> {
     const abort = new AbortController();
-    const batch = beginThreadSeats();
-    const { collection, draft, saved, agent, ready, gestured, editing } = reading;
+    const { collection, draft, saved, agent, ready, gestured } = reading;
     const { threads } = collection;
-    const context = { agent, ready, gestured, editing };
+    const context = { agent, ready, gestured };
     let replyHold: ReturnType<typeof holdReplyCompositions> | null = null;
     let repliesContinued = false;
 
@@ -330,11 +294,10 @@ export function createThreadPresentation({
 
       if (!current()) return;
       // Preparation may materialize or retire targets without another publication, so
-      // the seats stand where placement puts them once it has.
+      // the comment box stands where placement puts it once it has; each outlet draws
+      // the threads placement seats in it (inline.js).
       placeTargets();
-      const { seated, box } = readAtom(seatingAtom);
-      seatThreads(collection, seated, box, context, seatCommands);
-      commitThreadSeats(batch);
+      seatComposer(readAtom(composerSeatAtom), surfaceView.composition);
       surfaceView.composition.finishPlacement();
       pageGeometry.pageShifted();
       read.present();
@@ -371,8 +334,6 @@ export function createThreadPresentation({
           anchorControls.withholdVisualActions();
           read.abort();
           primary?.reader.cancel();
-          if (!current()) return;
-          retainThreadSeats(batch);
         }),
       ),
       Effect.ensuring(

@@ -267,7 +267,10 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
   await withMounted(
     {
       releaseOutlet: (outlet) =>
-        released.push([outlet.matches("[data-lf-thread-surface]"), outlet.isConnected]),
+        released.push([
+          outlet.parentElement?.matches("[data-lf-thread-surface]"),
+          outlet.isConnected,
+        ]),
     },
     async () => {
       const { el, close } = mountWidget(tag, "seat-widget", Comp);

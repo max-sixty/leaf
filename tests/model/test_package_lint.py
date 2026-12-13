@@ -342,6 +342,9 @@ def test_js_migrated_runtime_and_package_rules():
         'document.addEventListener("focus", fn, true);',
         'globalThis.addEventListener("blur", fn, { capture: true });',
         'Stream.fromEventListener(document, "focusin");',
+        'document.body.addEventListener("focusin", fn);',
+        'document.documentElement.addEventListener("focusout", fn);',
+        'window.document.addEventListener("focusin", fn);',
         'eventInvalidation(window, "focus", { capture: true });',
     ):
         assert [f.code for f in _js(page_wide)] == ["js-focus-listener"], page_wide

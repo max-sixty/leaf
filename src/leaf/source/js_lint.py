@@ -27,7 +27,15 @@ _STORAGE_GLOBALS = frozenset({"localStorage", "sessionStorage", "indexedDB"})
 _KEY_EVENTS = frozenset({"keydown", "keyup", "keypress"})
 _FOCUS_EVENTS = frozenset({"focus", "blur", "focusin", "focusout"})
 _BUBBLING_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
-_PAGE_TARGETS = {"document": "document", "window": "window", "globalThis": "window"}
+_PAGE_TARGETS = {
+    "document": "document",
+    "document.body": "document",
+    "document.documentElement": "document",
+    "window": "window",
+    "globalThis": "window",
+}
+_GLOBAL_PREFIX_RE = re.compile(r"^(?:window|globalThis)\.(?=.)")
+_SPACE_RE = re.compile(r"\s+")
 _FUNCTION_TYPES = frozenset(
     {
         "function_declaration",
@@ -241,19 +249,30 @@ def _is_capture_option(node) -> bool:
     return False
 
 
-def _page_listener(fn_ident, obj_name, args, declared_locals) -> str | None:
-    """The page-wide target a call listens on, or None: the document or the window it
-    names as its receiver or an argument, as `document.addEventListener(type, …)` and
+def _page_target(node) -> str | None:
+    """The page-wide target `node` names, or None: the document, its body or its root
+    element, or the window, reached directly or through `window.` or `globalThis.`."""
+    if node is None or node.type not in ("identifier", "member_expression"):
+        return None
+    name = _GLOBAL_PREFIX_RE.sub("", _SPACE_RE.sub("", _text(node)))
+    return _PAGE_TARGETS.get(name)
+
+
+def _page_listener(fn, fn_ident, args, declared_locals) -> str | None:
+    """The page-wide target a call listens on, or None: the one it names as its
+    receiver or an argument, as `document.addEventListener(type, …)` and
     `Stream.fromEventListener(document, type)` do, or the window a bare
     `addEventListener` stands for."""
-    if obj_name in _PAGE_TARGETS:
-        return _PAGE_TARGETS[obj_name]
+    receiver = (
+        fn.child_by_field_name("object")
+        if fn is not None and fn.type == "member_expression"
+        else None
+    )
+    if target := _page_target(receiver):
+        return target
     if fn_ident == "addEventListener" and "addEventListener" not in declared_locals:
         return "window"
-    for arg in args:
-        if arg.type == "identifier" and _text(arg) in _PAGE_TARGETS:
-            return _PAGE_TARGETS[_text(arg)]
-    return None
+    return next((t for arg in args if (t := _page_target(arg))), None)
 
 
 def _bindings(root) -> tuple[set[str], set[str]]:
@@ -570,9 +589,7 @@ def lint_js(
             # `focus` and `blur`, in the bubble phase, say whether the window has focus.
             # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
             target = (
-                _page_listener(fn_ident, obj_name, args, declared_locals)
-                if args
-                else None
+                _page_listener(fn, fn_ident, args, declared_locals) if args else None
             )
             if target:
                 events = [v for a in args if (v := _string_value(a)) is not None]

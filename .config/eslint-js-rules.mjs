@@ -514,10 +514,11 @@ export const pressRoleRule = {
           new Tokenizer({ sourceCodeLocationInfo: true }, handler).write(markup, true);
         };
 
-        // A builder handed to a call that isn't a child list, as a kit part takes
-        // `dialog.trigger(h.button)`, is that call's to finish, as the part's wrapper
-        // dresses it (`p.part(dialog.trigger, (b) => b.class(…))`). A child list is
-        // `.children(…)` or a call of a builder itself, such as `h.div(…)`.
+        // A bare builder, with nothing chained on it, handed to a call that isn't a
+        // child list, as a kit part takes `dialog.trigger(h.button)`, is that call's to
+        // finish, as the part's wrapper dresses it (`p.part(dialog.trigger, (b) =>
+        // b.class(…))`). A child list is `.children(…)` or a call of a builder itself,
+        // such as `h.div(…)`.
         const builderRooted = (expr) => {
           let at = expr;
           while (at) {
@@ -528,8 +529,8 @@ export const pressRoleRule = {
           }
           return at?.type === "Identifier" && (at.name === "h" || at.name === "Html");
         };
-        const handedToPart = (top) => {
-          let at = top;
+        const handedToPart = (builder) => {
+          let at = builder;
           while (
             at.parent?.type === "ParenthesizedExpression" ||
             at.parent?.type === "TSAsExpression" ||
@@ -571,7 +572,7 @@ export const pressRoleRule = {
             ) {
               const top = calls.at(-1) ?? node;
               seenViewRoots.add(top);
-              if (!viewDressed(calls) && !handedToPart(top)) {
+              if (!viewDressed(calls) && !(calls.length === 0 && handedToPart(node))) {
                 context.report({ node: top, message: PRESS_MESSAGE });
               }
             }
@@ -601,7 +602,7 @@ export const pressRoleRule = {
             const top = calls.at(-1) ?? node;
             if (!seenViewRoots.has(top)) {
               seenViewRoots.add(top);
-              if (!viewDressed(calls) && !handedToPart(top)) {
+              if (!viewDressed(calls)) {
                 context.report({ node: top, message: PRESS_MESSAGE });
               }
             }

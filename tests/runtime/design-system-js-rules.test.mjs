@@ -53,6 +53,8 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     `{ const bareRole = h.div.attr("role", "button").children("Go"); }`,
     `{ const bareChild = h.div.children(h.button); }`,
     `{ const bareShort = h.div(h.button.class("lf-raw")); }`,
+    `{ const tipped = withTip(h.button.class("lf-raw").children("Go")); }`,
+    `{ const maybe = Option.some(h.button.class("lf-raw")); }`,
   ]) {
     assert.ok(
       ruleReports(pressRoleRule, undressed, { filename: pkgFile }).length >= 1,

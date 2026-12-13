@@ -2377,16 +2377,6 @@ def test_an_activation_that_opens_nothing_leaves_a_later_open_passive(
     rendered(page)
     assert page.locator("#patch details").get_attribute("open") is None
     judge_watches()
-    if not cancelled:
-        # The click's listener restates `open` the activation then takes back.
-        consume_browser_errors(
-            page,
-            {
-                "code": "unchanged-write",
-                "what": "open",
-                "node": ["details.lf-diff-fold"],
-            },
-        )
     assert page.lf_errors == []
 
     page.evaluate("document.querySelector('#patch details').open = true")

@@ -950,6 +950,20 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 0 auto;
         }
       }
+      /* A closed tab of one block says so too, so opening it changes only its display.
+       * Chromium keeps a child's style query answer from a read while its container
+       * showed nothing (a closed tab's editor measuring its ancestors), and doesn't ask
+       * again when the container's value changes as it shows. */
+      @container style(--lf-full-height: 1) {
+        :scope:is(lf-tabs)
+          > lf-tab:has(
+            > :nth-child(1 of :not(script, style, template)):nth-last-child(
+              1 of :not(script, style, template)
+            )
+          ) {
+          --lf-full-height: inherit;
+        }
+      }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:not([hidden]):has(
@@ -960,7 +974,6 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 1 0;
           display: flex;
           flex-direction: column;
-          --lf-full-height: inherit;
         }
       }
       @container style(--lf-full-height: 1) {

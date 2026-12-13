@@ -90,7 +90,7 @@ atom-read	browser/runtime/panel/change-walk.ts	changeQualifier	1
 atom-read	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 atom-read	browser/runtime/panel/change-walk.ts	position	1
 atom-read	browser/runtime/panel/change-walk.ts	step	1
-atom-read	browser/runtime/panel/field-controller.ts	createFieldController	17
+atom-read	browser/runtime/panel/field-controller.ts	createFieldController	18
 atom-read	browser/runtime/panel/field-controller.ts	passing	1
 atom-read	browser/runtime/panel/field-controller.ts	pressCommand	1
 atom-read	browser/runtime/panel/field-controller.ts	pressReading	1

@@ -491,7 +491,7 @@ export function createFieldController({
     // On the page's field a walk with pips keeps its position for as long as it stands,
     // past its step's moment (`fieldPips`).
     const { walk } = get(statusContextAtom);
-    const lasting = page && walk && fieldPips(get) ? walkWords(walk, STANDING) : null;
+    const lasting = page && walk?.marks ? walkWords(walk, STANDING) : null;
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -563,7 +563,7 @@ export function createFieldController({
       ? position && leafSays(position)
       : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
     return lead
-      ? hint(leadNodes, { pips: position ? fieldPips(readAtom) : null, lead })
+      ? hint(leadNodes, { pips: walk && position ? walkStops(walk) : null, lead })
       : null;
   }
 

@@ -281,7 +281,7 @@ chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
 chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9
-dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	3
+dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	4
 dom-read	packages/deck/widgets/lf-deck.ts	focused	5
 dom-read	packages/default/widgets/chart-drawing.ts	ChartDrawing	15
 dom-read	packages/default/widgets/chart-drawing.ts	axisGroup	1
@@ -301,7 +301,8 @@ dom-read	packages/default/widgets/lf-card.ts	boardColumnsOf	1
 dom-read	packages/default/widgets/lf-card.ts	cardHolding	1
 dom-read	packages/default/widgets/lf-card.ts	gripOf	1
 dom-read	packages/default/widgets/lf-card.ts	stacked	2
-dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	1
+dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	2
+dom-read	packages/default/widgets/lf-chart.ts	followFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
@@ -1360,9 +1361,7 @@ memo	packages/playwright/widgets/lf-trace.ts	timelineMarks	1
 memo	packages/playwright/widgets/timeline.ts	laidOut	1
 memo	packages/playwright/widgets/timeline.ts	rowsOf	1
 memo	packages/timeline/widgets/lf-timeline.ts	readingCache	1
-mount-box	packages/deck/widgets/lf-deck.ts	WatchDeck	1
-mount-box	packages/default/widgets/lf-chart.ts	ChartSurface	2
-mount-box	packages/default/widgets/lf-chart.ts	followFocus	1
+mount-box	packages/default/widgets/lf-chart.ts	ChartSurface	1
 mount-box	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 mount-box	packages/default/widgets/lf-sample.ts	SampleElement	2
 mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1

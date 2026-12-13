@@ -218,26 +218,12 @@ const INWARD = new Set([
   "textContent",
   "contains",
 ]);
-// The reads of a node's own attributes, and the states of its own a selector names.
+// The reads of a node's own attributes.
 const OWN_READS = new Set([
   "getAttribute",
   "getAttributeNS",
   "hasAttribute",
   "classList",
-]);
-const OWN_STATES = new Set([
-  "focus",
-  "focus-visible",
-  "hover",
-  "active",
-  "dir",
-  "modal",
-  "open",
-  "popover-open",
-  "checked",
-  "disabled",
-  "enabled",
-  "defined",
 ]);
 // A node's own parts, which belong to it as its attributes do.
 const OWN_PARTS = new Set(["style", "dataset", "classList"]);
@@ -1234,19 +1220,10 @@ for (const file of modules) {
     const origin = originOf(receiver);
     const box = origin?.startsWith("box@");
     const [first] = node.arguments ?? [];
-    const bare =
-      typeof first?.value === "string"
-        ? first.value.trim().replace(/\[[^\]]*\]|\([^)]*\)/g, "")
-        : null;
+    // `matches` reads the node's ancestors too, which a parse has none of outside it.
     const own =
       kind === "dom-read"
-        ? OWN_READS.has(name) ||
-          (name === "matches" &&
-            bare !== null &&
-            !/[\s>+~,]/.test(bare) &&
-            [...bare.matchAll(/:([\w-]+)/g)].every(([, state]) =>
-              OWN_STATES.has(state),
-            ))
+        ? OWN_READS.has(name) || (name === "matches" && origin === PARSED)
         : !box ||
           !(
             WRITES_OUT.has(name) ||

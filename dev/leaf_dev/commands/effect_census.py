@@ -89,19 +89,19 @@ enforces them nor reports their growth:
 - `mount-box`: in a widget module, a DOM site whose receiver is the element a Mount
   stands on, or its `style`, `dataset` or `classList`: a write to the box, unless it
   moves the box (`remove`, `before`, `after`, `replaceWith`, `outerHTML =`, an
-  `insertAdjacent…` beside it), or a read of its own attributes or states (`matches`
-  with a selector of no combinator and only the node's own states, as `:focus` or
-  `:dir()`). A read of the nodes inside the box (`querySelector`, `children`,
-  `firstChild`, `textContent`, `contains`, …) stays in `dom-read`, since the view may
-  have drawn them, and so does a write to what it finds. Where the module writes the
-  box's whole content (`innerHTML =`, `textContent =`, `replaceChildren`), the view
-  can't draw there too, so the nodes inside are the Mount's drawing, and work on them
-  and reads into them are the box's as well. A read that reaches out of a node
-  (`closest`, `parentElement`, …) always stays.
+  `insertAdjacent…` beside it), or a read of its own attributes (`getAttribute`,
+  `hasAttribute`, `classList.contains`). A read of the nodes inside the box
+  (`querySelector`, `children`, `firstChild`, `textContent`, `contains`, …) stays in
+  `dom-read`, since the view may have drawn them, and so does a write to what it
+  finds. Where the module writes the box's whole content (`innerHTML =`,
+  `textContent =`, `replaceChildren`), the view can't draw there too, so the nodes
+  inside are the Mount's drawing, and work on them and reads into them are the box's
+  as well. A read that reaches out of a node (`closest`, `parentElement`, `matches`,
+  whose selector may name ancestors, …) always stays.
 - `detached-parse`: in a widget module, a DOM site on the platform's parse of markup
   (a `<template>` element and its `content`, `DOMParser`'s `parseFromString`,
   `createContextualFragment`, `parseHTMLUnsafe`) or on the nodes inside it: any write,
-  and a read of its own attributes or the nodes inside it.
+  and a read of its own attributes, `matches` included, or the nodes inside it.
 - `memo`: in a widget module, a top-level `const` WeakMap whose key type names no node
   type, which the module only reads with `get` or `has`, and fills only where a lookup
   missed: each `set` follows a `get` of the same key bound to a name, inside an

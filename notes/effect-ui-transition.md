@@ -643,9 +643,15 @@ maintainer, 12 Dec).
       second step that lands on the same place.
     - **C. Authored occurrences, regions and focus.** The authored rendering boundary
       (`drawElement`) keeps one association of each drawn occurrence with its source,
-      for a widget and an ordinary element alike, in place of the seat's
-      `lfSourceNode` and `lfWidgetHost`; a selection, revision retention and
-      `drawingWidget` read it. Whoever draws a box that scrolls or is bounded applies
+      for a widget and an ordinary element alike: one property, which one helper writes
+      in the same commit as the element, applied by whoever draws it (the seat, and
+      after step D the widget with the rest of Leaf's attributes for its root), in place
+      of the seat's `lfSourceNode` and `lfWidgetHost`; a widget host is an occurrence
+      whose source's tag upgrades. Effect UI gives a parent no hook on a node a child
+      draws (`Renderer.ts`, refs resolve only in the issuing instance), and a Mount per
+      element would land late on a large draw. A selection, revision retention,
+      `drawingWidget` and the table of contents read it, the last through an accessor
+      beside `says` and `named`. Whoever draws a box that scrolls or is bounded applies
       the reading-region part to it, as a widget does for its inner scroller or its own
       bound; where a widget's own root is a pane's body, the layout registers that root
       from its own Mount on the pane. A visual widget's view calls `layoutChanged`

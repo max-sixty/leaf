@@ -181,9 +181,10 @@ const openedFrom = new Map                ();
 // gesture gives back what it took"): the words to their draft (`standGesture`, or with
 // the error of a refusal delivery covered, `keepRefusedWords`), and, while the user has
 // done nothing since Send, the user to the box they come back in: `back`, the caller's
-// way into that box, run once the words are back, which says itself where a box no
-// longer stands for those words. Only whether they have acted since counts, not where
-// focus stands, since withdrawing the thread the send landed them on hands their focus on.
+// way into that box, run once the words are back and only while that draft still holds
+// them, which says itself where a box no longer stands for those words. Only whether
+// they have acted since counts, not where focus stands, since withdrawing the thread
+// the send landed them on hands their focus on.
 // After a later key or press the words wait for Resume writing.
 export function sendMessage(
   ctx        ,
@@ -242,8 +243,14 @@ export function sendMessage(
       activePlace.context === sentPlace.context
     )
       keepWritingPlace(previousPlace);
+    // Words a refusal moved to another draft, as a reply held under its refused
+    // comment (`keepRefusedWords`), are no longer this box's, so nothing calls the user
+    // back to it.
     if (!sent && !getService(LayerClient).deliveryReloading())
-      onceUnmasked(current.attempt, () => untouched.handoff(back));
+      onceUnmasked(current.attempt, () => {
+        if (activeDraftRecord(ctx)?.attempt === current.attempt)
+          untouched.handoff(back);
+      });
   });
   return { attempt: current.attempt, id: `${PENDING}${current.attempt}` };
 }

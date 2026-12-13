@@ -100,6 +100,7 @@ const applyAnswerState = (
 
 
 
+
 function createDelivery({
   ledger,
   applyAcceptedState,
@@ -221,7 +222,7 @@ function createDelivery({
       return Effect.gen(function* () {
         if (!accepted) {
           dependents = yield* Effect.tryPromise({
-            try: () => settleRejected(entry, state),
+            try: () => settleRejected(entry, state, coverRefusal),
             catch: (error) => error,
           });
         }
@@ -247,7 +248,8 @@ function createDelivery({
       const { accepted, application, refusal, state } = yield* deliver(entry);
       if (accepted) ledger.accept(entry, accepted);
       if (refusal) coverRefusal(entry.event.attempt);
-      // What the refusal took down with this gesture, such as a reply to its message.
+      // What the refusal took down with this gesture, such as a reply to its message,
+      // covered as it is refused, before its sender hears.
       const dependents = yield* settle(entry, accepted, state);
       if (application) void application.finally(() => entry.resolve(accepted));
       else {

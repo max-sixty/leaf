@@ -1021,6 +1021,7 @@ module-state	browser/runtime/records/thread/thread-keys.ts	threadAtPlace	1
 module-state	browser/runtime/records/thread/threads-in-panel.ts	inPanel	1
 module-state	browser/runtime/records/thread/transcript.ts	nextSurface	1
 module-state	browser/runtime/records/thread/transcript.ts	nextTranscript	1
+module-state	browser/runtime/records/views.ts	lastShownIds	1
 module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1

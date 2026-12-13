@@ -254,7 +254,6 @@ function seatable(
   return seat === anchor.section && placement.kind === "element";
 }
 
-
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */
 export function seatedIn(get          , thread              )                   {

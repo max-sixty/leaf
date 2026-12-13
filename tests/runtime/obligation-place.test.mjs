@@ -390,9 +390,7 @@ test("a region of the Source holds a message's widget where the widget seating i
     );
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
-    offer([
-      { outlet: "review-outlet", datum: null, hold: null },
-    ]);
+    offer([{ outlet: "review-outlet", datum: null, hold: null }]);
     assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
     offer([]);
     assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");

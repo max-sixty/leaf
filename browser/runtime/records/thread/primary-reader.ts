@@ -399,7 +399,15 @@ export function createPrimaryReader(
       const key = offer.thread;
       nominations.push(
         offer.part === "message"
-          ? { kind: "message", key, message: message as string, outlet, options: {}, identity, thread }
+          ? {
+              kind: "message",
+              key,
+              message: message as string,
+              outlet,
+              options: {},
+              identity,
+              thread,
+            }
           : offer.part === "thread"
             ? {
                 kind: "thread",
@@ -410,7 +418,15 @@ export function createPrimaryReader(
                 identity,
                 thread,
               }
-            : { kind: "reply", key, message: null, outlet, options: {}, identity, thread },
+            : {
+                kind: "reply",
+                key,
+                message: null,
+                outlet,
+                options: {},
+                identity,
+                thread,
+              },
       );
     }
     if (!active || current !== generation || abort.signal.aborted) return null;

@@ -319,13 +319,18 @@ function drawnInMessages   (
   key                               ,
 )      {
   if (!items.length) return [];
-  if (key === null) return items.filter((item) => messageElementIn(ids.widget(item), region));
+  if (key === null)
+    return items.filter((item) => messageElementIn(ids.widget(item), region));
   const inSource = (
     index                              ,
     id                    ,
   )          => {
     const parents = sourceParentsOf(index);
-    for (let at = id ? (index.get(id)                             ) : undefined; at; at = parents.get(at))
+    for (
+      let at = id ? (index.get(id)                             ) : undefined;
+      at;
+      at = parents.get(at)
+    )
       if (typeof key === "string" ? at.attrs.id === key : at === key) return true;
     return false;
   };
@@ -334,7 +339,8 @@ function drawnInMessages   (
     const index = readSourceIndex(get, scope);
     return items.filter(
       (item) =>
-        ids.message(item)?.message === scope.message && inSource(index, ids.widget(item)),
+        ids.message(item)?.message === scope.message &&
+        inSource(index, ids.widget(item)),
     );
   }
   const seated = get(seatedThreadsAtom);
@@ -342,7 +348,11 @@ function drawnInMessages   (
   const page = readPageSourceIndex(get);
   return items.filter((item) => {
     const thread = threadNamed(ids.message(item)?.thread ?? "", threads);
-    return Boolean(thread && seated.has(thread.id) && inSource(page, thread.anchor?.section ?? undefined));
+    return Boolean(
+      thread &&
+      seated.has(thread.id) &&
+      inSource(page, thread.anchor?.section ?? undefined),
+    );
   });
 }
 const WIDGET = {

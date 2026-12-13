@@ -59,8 +59,8 @@ export type CompositionSurface = {
 // surface of threads.
 const OUTLET = "[data-lf-thread-surface]";
 
-/** The element of the outlet `offer` names, where it stands in the page. */
-export const outletNode = (offer: SeatOffer | null | undefined) =>
+// The element of the outlet `offer` names, where it stands in the page.
+const outletNode = (offer: SeatOffer | null | undefined) =>
   offer ? elementById(offer.outlet) : null;
 
 /** Hand back what Leaf drew in `outlet` as it leaves: the comment box standing in it goes

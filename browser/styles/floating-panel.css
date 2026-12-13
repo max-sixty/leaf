@@ -795,19 +795,32 @@
   .lf-fp-field .lf-stop[data-lf-stop="settled"] {
     box-shadow: inset 0 0 0 1.5px var(--lf-muted);
   }
+  /* Where the stops' gap is narrower than the ring, the stop the user is at takes the
+     difference beside each neighbour, so its ring covers neither. */
   .lf-fp-field .lf-stop[data-lf-current] {
+    --lf-ring-clear: max(
+      0px,
+      calc(var(--lf-focus-ring-room) - var(--lf-stop-pitch) * 0.45)
+    );
     inline-size: 22px;
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-gap);
   }
-  /* News's dot shrinks with the stop's share, so on a long walk it marks its stop
-     rather than covering its neighbours. */
+  .lf-fp-field .lf-stop[data-lf-current]:not(:first-child) {
+    margin-inline-start: var(--lf-ring-clear);
+  }
+  .lf-fp-field .lf-stop[data-lf-current]:not(:last-child) {
+    margin-inline-end: var(--lf-ring-clear);
+  }
+  /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
+     long walk, where it would read as noise between the stops, draws none; Threads
+     and the leaf still mark the news. */
   .lf-fp-field .lf-stop > .lf-unread-dot {
     position: absolute;
-    inset-block-start: -3px;
-    inset-inline-end: -3px;
-    inline-size: min(6px, calc(var(--lf-stop-pitch) * 0.4));
-    block-size: min(6px, calc(var(--lf-stop-pitch) * 0.4));
+    inset-block-start: -4px;
+    inset-inline-end: -4px;
+    inline-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
+    block-size: clamp(0px, calc((var(--lf-stop-pitch) - 9px) * 0.67), 6px);
     box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
   }
   .lf-fp-field .lf-stop[data-lf-working] {

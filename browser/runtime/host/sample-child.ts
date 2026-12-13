@@ -182,9 +182,10 @@ const wear = (worn: SampleAppearance | null, next: SampleAppearance | null) => {
     setRuntimeRootAttribute(root, name, value);
   for (const name of Object.keys(worn?.properties ?? {}))
     if (!Object.hasOwn(properties, name)) removeRuntimeRootStyle(root, name);
+  // A style property set to the value it holds is no write (lib/keeps.js).
   for (const [name, value] of Object.entries(properties))
-    if (worn?.properties[name] !== value) setRuntimeRootStyle(root, name, value);
-  setRuntimeRootAttribute(root, "data-lf-sample-connecting", null);
+    setRuntimeRootStyle(root, name, value);
+  root.toggleAttribute("data-lf-sample-connecting", false);
 };
 
 /** Works around Effect: a sample's appearance goes on `<html>` from a Mount.

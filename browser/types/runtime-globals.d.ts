@@ -68,20 +68,6 @@ type LeafActionRole =
   | "fold"
   | "proxy";
 
-/** Root-state writers required by bootstrap before runtime modules load. */
-interface LeafRootState {
-  setRuntimeRootAttribute(node: Element, name: string, value: unknown): void;
-  setRuntimeRootStyle(
-    node: ElementCSSInlineStyle,
-    property: string,
-    value: string,
-    priority?: string,
-  ): void;
-  removeRuntimeRootStyle(node: ElementCSSInlineStyle, property: string): void;
-  attributes(node: Element): Set<string>;
-  styles(node: ElementCSSInlineStyle): Set<string>;
-}
-
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
@@ -98,7 +84,6 @@ interface Window {
     /** What this document hands on as it goes from now on (prepaint.js). */
     handOnWith(handingOn: () => object | null): void;
   };
-  lfRootState: LeafRootState;
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */
   lfSampleConnection?: Promise<

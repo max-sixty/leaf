@@ -76,8 +76,7 @@ import type {
     // A framed sample paints once its page has worn what the host offered with the port
     // (document-root.js) or failed to start. A document opened as a window has no
     // containing page and paints at once.
-    if (window.parent !== window)
-      window.lfRootState.setRuntimeRootAttribute(root, "data-lf-sample-connecting", "");
+    root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
     window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
     // A frame's own navigation never keeps its document in the page cache, so a
     // persisted pagehide is the containing page's, which takes this document and its
@@ -95,11 +94,7 @@ import type {
     // the hold until its root draws.
     window.addEventListener("lf-startup-fault", () => {
       if (!root.hasAttribute("data-lf-interactive"))
-        window.lfRootState.setRuntimeRootAttribute(
-          root,
-          "data-lf-sample-connecting",
-          null,
-        );
+        root.toggleAttribute("data-lf-sample-connecting", false);
       const detail = root.lfStartupException ?? {
         message: root.dataset.lfStartupError || "Sample could not start",
       };

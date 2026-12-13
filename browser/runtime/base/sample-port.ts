@@ -7,11 +7,11 @@
    port as the Subscription of the page the host frames starts reading them
    (host/sample-child.js, `HostedSample`), and a transferred port holds what the host
    sent until then, in order (HTML's channel messaging), so nothing the host says is
-   dropped before the page can hear it. What this document sends waits for the
-   connection, in the order it was sent, since the host may not have offered the port
-   yet (`sendToHost`): the page's Commands send through the service, and the owners
-   outside the root's tree that tell the host something call `sendToHost`. */
-import { Context, Effect, Layer, Queue, Stream } from "/vendor/effect-ui.js";
+   dropped before the page can hear it. The page's Commands send through the service,
+   on the same port. The owners outside the root's tree that tell the host something,
+   some of them before the host has offered the port, call `sendToHost`, which waits
+   for the connection and keeps the order they sent in. */
+import { Context, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import type { ChildMessage, ParentMessage } from "./sample-protocol.js";
 
 const connection = window.lfSampleConnection;
@@ -37,18 +37,19 @@ export class SamplePort extends Context.Service<SamplePort, SamplePortService>()
   /** The service for `port`, the port the handshake connected, or for a document no
    *  host frames where it is undefined. */
   static readonly layer = (port: MessagePort | undefined) =>
-    Layer.succeed(SamplePort, {
-      messages: port
-        ? Stream.callback<ParentMessage>((queue) =>
-            Effect.acquireRelease(
-              Effect.sync(() => {
-                port.onmessage = ({ data }: MessageEvent<ParentMessage>) =>
-                  Queue.offerUnsafe(queue, data);
-              }),
-              () => Effect.sync(() => (port.onmessage = null)),
+    Layer.succeed(
+      SamplePort,
+      port
+        ? {
+            messages: Stream.fromEventListener<MessageEvent<ParentMessage>>(
+              port,
+              "message",
+            ).pipe(
+              Stream.onStart(Effect.sync(() => port.start())),
+              Stream.map(({ data }) => data),
             ),
-          )
-        : Stream.empty,
-      send: (message) => Effect.sync(() => sendToHost(message)),
-    });
+            send: (message) => Effect.sync(() => port.postMessage(message)),
+          }
+        : { messages: Stream.empty, send: () => Effect.void },
+    );
 }

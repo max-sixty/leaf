@@ -89,30 +89,38 @@ def test_a_revision_leaves_root_attributes_it_does_not_change_untouched(browser,
 
 
 def test_a_revision_that_changes_lang_or_dir_keeps_it(browser, serve):
-    """A revision that changes the page's authored `lang` or `dir` keeps the new value
-    through the revisions after it, each of which draws the document again, `dir="auto"`
-    included."""
+    """A revision that changes or removes the page's authored `lang` or `dir` keeps
+    what it wrote through the revisions after it, each of which draws the document
+    again: a removed one stays removed, rather than coming back as the value the page
+    was delivered with, and `dir="auto"` stands as written."""
+
+    def page_with(title, attributes):
+        doc = leaf_page(title, f'<h1 id="title">{title}</h1>')
+        return doc.replace('<html lang="en">', f"<html {attributes}>")
 
     def publish(title, attributes):
-        doc = leaf_page(title, f'<h1 id="title">{title}</h1>')
-        (serve.page_dir / "index.html").write_text(
-            doc.replace('<html lang="en">', f"<html {attributes}>")
-        )
+        (serve.page_dir / "index.html").write_text(page_with(title, attributes))
         told(page)
         expect(page).to_have_title(title)
 
-    first = leaf_page("First", '<h1 id="title">First</h1>')
-    page = open_page(browser, live_url(serve(first)))
+    page = open_page(
+        browser, live_url(serve(page_with("First", 'lang="ar" dir="rtl"')))
+    )
     root = page.locator("html")
     for title, attributes, lang, dir in [
-        ("Second", 'lang="ar" dir="rtl"', "ar", "rtl"),
-        ("Third", 'lang="ar" dir="rtl" class="later"', "ar", "rtl"),
-        ("Fourth", 'lang="ar" dir="auto"', "ar", "auto"),
-        ("Fifth", 'lang="fr" dir="ltr"', "fr", "ltr"),
+        ("Second", 'lang="en" dir="ltr"', "en", "ltr"),
+        ("Third", 'lang="en" dir="ltr" class="later"', "en", "ltr"),
+        ("Fourth", 'lang="en"', "en", None),
+        ("Fifth", "", None, None),
+        ("Sixth", 'lang="fr" dir="auto"', "fr", "auto"),
+        ("Seventh", 'dir="auto"', None, "auto"),
     ]:
         publish(title, attributes)
-        expect(root).to_have_attribute("lang", lang)
-        expect(root).to_have_attribute("dir", dir)
+        for name, value in (("lang", lang), ("dir", dir)):
+            if value is None:
+                expect(root).not_to_have_attribute(name, re.compile(".*"))
+            else:
+                expect(root).to_have_attribute(name, value)
 
 
 ROOTS = """() => [document.documentElement, document.body].map((root) => ({

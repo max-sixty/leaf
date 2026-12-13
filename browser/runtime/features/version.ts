@@ -44,7 +44,7 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead } from "/vendor/effect-ui.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
@@ -838,12 +838,14 @@ export function createVersionController({
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
         // the revision publishes below (document-root.js), and puts the author's
         // values back each time it writes, so a value a page script set there stands
-        // only until then.
+        // only until then. The head's marker (`HtmlHead.marker`), which delivery
+        // writes on every version and the head rewrites with what it holds, is the
+        // head's too, so no revision writes it.
         reviseAttributes(
           document.documentElement,
           outgoing.ownerDocument.documentElement,
           doc.documentElement,
-          ["lang", "dir"],
+          ["lang", "dir", HtmlHead.marker],
         );
         reviseAttributes(document.body, outgoing, source);
         keeps(

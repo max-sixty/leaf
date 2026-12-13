@@ -1008,6 +1008,8 @@ module-state	browser/runtime/state/page-source.ts	indexLabels	1
 module-state	browser/runtime/state/page-source.ts	indexParents	1
 module-state	browser/runtime/state/presence.ts	clock	1
 module-state	browser/runtime/state/registry.ts	registry	1
+module-state	browser/runtime/state/root-state.ts	runtimeAttributes	1
+module-state	browser/runtime/state/root-state.ts	runtimeStyles	1
 module-state	browser/runtime/state/semantic-state.ts	activePresentation	1
 module-state	browser/runtime/state/semantic-state.ts	registeredStages	1
 module-state	browser/runtime/state/storage.ts	userStore	1

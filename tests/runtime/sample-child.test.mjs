@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-// A sample whose host has yet to offer the port.
-window.lfSampleConnection = new Promise(() => {});
 const { hearHost, registerSampleCommand } =
   await import("../../browser/runtime/host/sample-child.js");
 const { describeFailure, exceptionError, exceptionText } =

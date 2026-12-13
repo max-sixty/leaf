@@ -188,12 +188,10 @@ KEPT = frozenset(
         "browser/runtime/bootstrap.ts\tarrived",
         "browser/runtime/bootstrap.ts\tscript",
         "browser/runtime/bootstrap.ts\troot",
-        # The root, the tab store and the root-state registry, which prepaint and a
-        # sample's connection write through before any module runs.
+        # The root and the tab store, which prepaint writes through before any module
+        # runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
-        "browser/runtime/prepaint.ts\truntimeAttributes",
-        "browser/runtime/prepaint.ts\truntimeStyles",
         # The handoff prepaint writes as the page leaves, which a page that can't start
         # passes on.
         "browser/runtime/prepaint.ts\tgone",

@@ -153,7 +153,7 @@ export const FoldedProse = Html.component({
           h.div
             .class("lf-prose-diff-title")
             .children(
-              title ? h.code.class("lf-prose-diff-name").children(title) : null,
+              title ? h.span.class("lf-prose-diff-name").children(title) : null,
               h.span
                 .class("lf-prose-diff-summary")
                 .children(
@@ -191,6 +191,7 @@ const drawProseDiff = (
   h: Html.H<ProseDiffMessage>,
   before: Reading | null,
   after: Reading | null,
+  label: string | null,
 ) => {
   const frame = h.div.class("lf-prose-diff-frame").attr("data-lf-gen", "1");
   if (before === null || after === null)
@@ -206,7 +207,7 @@ const drawProseDiff = (
     FoldedProse(h, {
       key: "diff",
       props: {
-        title: nameOf(after.doc) || nameOf(before.doc),
+        title: label || nameOf(after.doc) || nameOf(before.doc),
         changedBlocks,
         parts: foldProse(blocks),
       },
@@ -249,7 +250,8 @@ export const ProseDiff = Html.component({
         after: readingOf($.props.afterText?.value ?? null, "after", $.model.after),
       }),
   },
-  view: (h, { before, after }) => h.lazy(drawProseDiff, before, after),
+  view: (h, { before, after }) =>
+    h.lazy(drawProseDiff, before, after, h.props.attrs?.label ?? null),
 });
 
 export default defineWidget("lf-prose-diff", ProseDiff);

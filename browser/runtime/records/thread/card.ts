@@ -46,7 +46,12 @@ import { contents, noop, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen, whenNone } from "../../dom/geometry.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
+import {
+  currentLocationIn,
+  focusDestination,
+  focused,
+  onCurrentLocation,
+} from "../../dom/focus.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { focusPlace } from "../../readings/user-place.js";
@@ -621,13 +626,24 @@ const CardWork = Mount.makeStream(
             };
             // Where the user is: arriving at the card from outside it shows what it holds,
             // and a press into it decides again, as for a user in the thread. A focus Leaf
-            // restores or drops is no arrival.
+            // restores or drops is no arrival. A head line's row dropping to one thread
+            // takes its steps away, and a user it drops from one goes on to Close, the
+            // line's next control.
             let inside = currentLocationIn(readAtom, node);
             yield* Effect.acquireRelease(
               Effect.sync(() =>
-                onCurrentLocation((at, cause) => {
+                onCurrentLocation((at, cause, left) => {
                   const was = inside;
                   inside = Boolean(at && node.contains(at));
+                  if (
+                    cause === "drop" &&
+                    was &&
+                    left?.matches(".lf-margin-preview-step")
+                  ) {
+                    const close = node.querySelector(".lf-margin-preview-close");
+                    if (close) focusDestination(close, "return");
+                    return;
+                  }
                   if (!inside || was || cause === "drop" || cause === "return") return;
                   if (cause !== "press") return release();
                   decided = null;

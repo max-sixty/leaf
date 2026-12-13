@@ -19,13 +19,11 @@
 
    The owner gives what it sets as props, the thread's reading passed through as it is.
    The view keeps only what the user changes here alone: whether the quote stands open,
-   and whether three lines cut it while it is shut, which it measures, and whether the
-   user is on the head line's steps, so a row dropping to one thread, which takes the
-   steps away, hands them on to Close. Each press is an event the owner acts on. */
+   and whether three lines cut it while it is shut, which it measures. Each press is an
+   event the owner acts on. */
 import {
   Effect,
   Html,
-  HtmlCommand,
   Mount,
   Queue,
   Schema,
@@ -33,7 +31,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
-import { noop, strictRef } from "../../lib/effect-helpers.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { isHTML } from "../../lib/shadow-tree.js";
@@ -119,10 +117,6 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   PressedSettlement: {},
   // A key, or a pick from `?`, asked for one of the thread's commands.
   PressedKey: { command: Schema.String },
-  // The user came onto the head line's steps, or left them.
-  SteppedOn: { on: Schema.Boolean },
-  // The head line's row dropped to one thread, which takes its steps away.
-  StepsWent: {},
 });
 export const ThreadCardEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -298,31 +292,15 @@ const jump = (h   , to                 ) =>
         .on("click", ThreadCardMessage.ClickedJump({ to })),
   );
 
-// The head line's Close, which takes the user from steps that go.
-const CloseRef = Html.ref("ThreadCardView.close", "button");
-const stepped = (props                 ) => (props.line?.count ?? 0) >= 2;
-
 export const ThreadCardView = Html.component({
   name: "ThreadCardView",
   props: ThreadCardProps,
-  model: Schema.Struct({
-    quoteOpen: Schema.Boolean,
-    quoteCut: Schema.Boolean,
-    onStep: Schema.Boolean,
-  }),
+  model: Schema.Struct({ quoteOpen: Schema.Boolean, quoteCut: Schema.Boolean }),
   message: ThreadCardMessage,
   events: ThreadCardEvent,
 }).make({
-  init: () => ({ quoteOpen: false, quoteCut: false, onStep: false }),
-  onPropsChange: (props, previous) =>
-    stepped(previous) && !stepped(props) ? ThreadCardMessage.StepsWent() : undefined,
+  init: () => ({ quoteOpen: false, quoteCut: false }),
   update: {
-    SteppedOn: ($, { on }) =>
-      on === $.model.onStep ? $.model : $.evolve({ onStep: () => on }),
-    StepsWent: ($) =>
-      $.model.onStep
-        ? $.evolve({ onStep: () => false }).run(HtmlCommand.focus(CloseRef, noop))
-        : $.model,
     PressedNewReply: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
     ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
@@ -445,12 +423,6 @@ export const ThreadCardView = Html.component({
                       ? h.span
                           .key("nav")
                           .class("lf-margin-preview-nav")
-                          .on("focusin", ThreadCardMessage.SteppedOn({ on: true }))
-                          .on("focusout", (payload) =>
-                            (payload                        ).within
-                              ? undefined
-                              : ThreadCardMessage.SteppedOn({ on: false }),
-                          )
                           .children(
                             actionPress(
                               h,
@@ -515,7 +487,6 @@ export const ThreadCardView = Html.component({
                       { action: "close", key: "dismiss" },
                       (press) =>
                         press
-                          .ref(CloseRef)
                           .attr("data-lf-carry", "dismiss")
                           .on("click", ThreadCardMessage.ClickedDismiss()),
                     ),

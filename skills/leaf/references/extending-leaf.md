@@ -400,25 +400,18 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 ## Threads, visual parts, and margin contributions
 
 Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Render `ThreadCards(h, { key, props: { datum } })` beside each projected row whose
-threads the widget shows now, one for each datum, and issue `ComposeThread.make({ datum
-})` to open Leaf's comment box (no registry key is needed; Leaf manages drafts, editor
-rescue, and margin fallback). Drawing the outlet offers it: Leaf draws a thread there
-while the widget draws it, and lists the thread in the margin while it doesn't, as for
-a line of a file the reader closed. Style resolved disclosures via
-`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
-margin entries, and declare `visual` parts for movable elements.
+Draw `ThreadCards(h, { key, props: { datum } })` beside each row whose threads the
+widget shows, one per datum: Leaf draws the row's threads there while the widget draws
+it, else in the margin. `ComposeThread.make({ datum })` opens Leaf's comment box, with
+no registry key needed. Style resolved disclosures via `.lf-resolved-threads` and
+`.lf-resolved-summary`. Pass `margin` to `Contribute` for margin entries; declare
+`visual` parts for movable elements.
 
-For a thread surface of your own, mount `PrimaryReader({ ready, release? })` on your
-view's root and draw a `ThreadPart(h, { key, props: { kind, thread, message?, class? }
-})` where the view shows each part; Leaf draws the part inside it. `kind` is `"thread"`
-for the whole thread, `"message"` for one turn, or `"reply"` for its reply box;
-`thread` is the thread's `key`, and `message` the turn's `key`, both from the
-`Threads` event. The reader emits `Threads` with the threads it holds and `Open` when
-Leaf asks it to show one; each carries a `token`, and echoing the latest in `ready`
-once your view has drawn what the event asked tells Leaf the parts stand. Advancing
-`release` shows the news the reader holds back. A widget that draws `ThreadCards` or
-`ThreadPart` needs an `id`, which Leaf files its outlets under.
+For your own thread surface, mount `PrimaryReader({ ready, release? })` on the view's
+root and draw `ThreadPart(h, { key, props: { kind, thread, message? } })` per part: a
+`kind` of `"thread"`, `"message"` or `"reply"`, with the keys its `Threads` event gives.
+Echo each event's `token` in `ready` once drawn; advance `release` to show held news. A
+widget drawing either outlet needs an `id`.
 
 ## Themes, styling, and Leaf's chrome
 

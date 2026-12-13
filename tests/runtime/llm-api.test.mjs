@@ -12,8 +12,9 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 const { Layer } = await import("/vendor/effect-ui.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { CommandDispatch, PageNavigation, ThreadActions } =
+const { CommandDispatch, PageNavigation } =
   await import("/runtime/host/app-services.js");
+const { ThreadActions } = await import("/runtime/records/thread/actions.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 provideDocumentLayer(
   document,

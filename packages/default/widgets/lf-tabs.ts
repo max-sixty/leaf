@@ -1240,10 +1240,11 @@ export const TabSet = Html.component({
         : stripWithToggle;
     };
 
-    // On a Leaf page (`props.activeView` present), let `activeView` drive panel
-    // `hidden` so `OpenPanel`'s `viewsOf(host).show(open)` captures the leaving
-    // panel's reading place while it is still visible, then flips visibility through
-    // `activeViewAtom` and restores the incoming panel's place in `afterDraw`.
+    // The panel `activeView` names stays drawn until `OpenPanel`'s
+    // `viewsOf(host).show(open)` names the next one, so Leaf captures the leaving
+    // panel's reading place while it is still visible; the new name then reaches
+    // `activeView` and Leaf restores the incoming panel's place in `afterDraw`. Where
+    // `activeView` names no panel, before the set's first show, `openId` is drawn.
     const shownPanelId =
       props.activeView && members.some((m) => (m.attrs.id ?? "") === props.activeView)
         ? props.activeView

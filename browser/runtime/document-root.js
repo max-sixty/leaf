@@ -74,6 +74,7 @@ import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
 import { reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
+import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
 import { Presence } from "./state/presence.js";
 import {
@@ -365,6 +366,7 @@ const LeafDocument = Html.component({
   subscriptions: () => [
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
+    ReadingPlace,
   ],
   head: ({ model: { authored, sample } }) => [
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),

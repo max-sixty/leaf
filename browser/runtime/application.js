@@ -668,7 +668,7 @@ function createApplication({
   const deliveryLayer = Delivery.layer({
     ledger,
     applyAcceptedState: receiveState,
-    settleRejected: async (entry, state) => {
+    settleRejected: async (entry, state, cover) => {
       if (state)
         await receiveState(state).catch((error) =>
           getService(LayerClient).reportCarried(
@@ -677,7 +677,7 @@ function createApplication({
           ),
         );
       return getService(StateApplication).runSerialized(async () => {
-        const dependents = ledger.refuse(entry);
+        const dependents = ledger.refuse(entry, cover);
         await invalidateDom().finally(() =>
           applicationState.markDrawn([
             entry.event.attempt,

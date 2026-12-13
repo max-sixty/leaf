@@ -58,6 +58,7 @@ function setupDelivery(t) {
   const applied = [];
   const rejected = [];
   const settled = [];
+  const covered = [];
   const core = coreServicesLayer;
   const restoreDelivery = provideDocumentLayer(
     document,
@@ -66,9 +67,12 @@ function setupDelivery(t) {
       applyAcceptedState: async (state) => {
         applied.push(state);
       },
-      settleRejected: async (entry, state) => {
+      settleRejected: async (entry, state, cover) => {
         rejected.push({ attempt: entry.event.attempt, state });
-        return ledger.refuse(entry);
+        return ledger.refuse(entry, (attempt) => {
+          covered.push(attempt);
+          cover(attempt);
+        });
       },
       settlementChanged: (entry, accepted) => {
         settled.push({ attempt: entry.event.attempt, accepted });
@@ -84,7 +88,7 @@ function setupDelivery(t) {
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
-  return { ledger, delivery, applied, rejected, settled };
+  return { ledger, delivery, applied, rejected, settled, covered };
 }
 
 test("drain() starts the first POST synchronously in the calling task", async (t) => {
@@ -402,6 +406,31 @@ test("a final server refusal settles without retrying and reports the server's r
   );
 });
 
+test("a refusal covers the reply it takes down before the reply's sender hears", async (t) => {
+  const { ledger, delivery, covered } = setupDelivery(t);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/interaction") return new Response(null, { status: 204 });
+    return Response.json(
+      { ok: false, final: true, error: "refused before append" },
+      { status: 400 },
+    );
+  });
+  const comment = ledger.enqueue({ kind: "comment", text: "refused" });
+  const pending = applicationState.entry(comment.event.attempt).localId;
+  const reply = ledger.enqueue({ kind: "reply", parent: pending, text: "under it" });
+  // The reply's words wait for the refusal's error only where its attempt is covered
+  // (records/draft-delivery.js, `coverRefusal`) by the time its answer reaches them.
+  const coveredWhenAnswered = reply.answer.then(() =>
+    covered.includes(reply.event.attempt),
+  );
+
+  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+
+  assert.equal(await reply.answer, null);
+  assert.equal(await coveredWhenAnswered, true);
+});
+
 test("an unexpected defect in delivery fails fast, clears held errors, and does not wedge the queue", async (t) => {
   const { ledger, delivery } = setupDelivery(t);
   let calls = 0;
@@ -451,7 +480,7 @@ test("an unexpected defect in delivery fails fast, clears held errors, and does 
   );
 
   // Drop the wedged entry and confirm a subsequent gesture still drains.
-  ledger.refuse(first);
+  ledger.refuse(first, () => {});
   second = ledger.enqueue({ kind: "comment", text: "after-defect" });
   delivery.drain();
   assert.equal((await second.answer).attempt, second.event.attempt);
@@ -491,5 +520,5 @@ test("a comment POST returning JSON null in delivery.drain() reaches the defect 
     postedErrors.some((text) => /event delivery/i.test(text) && /TypeError/.test(text)),
     `expected reported error event, got: ${JSON.stringify(postedErrors)}`,
   );
-  ledger.refuse(first);
+  ledger.refuse(first, () => {});
 });

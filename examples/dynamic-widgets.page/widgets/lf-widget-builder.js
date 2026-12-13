@@ -83,8 +83,6 @@ const Props = Schema.Struct({ ...widgetProps });
 const Lanes = Schema.Struct({ leaf: Lane, html: Lane });
 const Model = Schema.Struct({
   request: Schema.NullOr(Schema.String),
-  // The words in the request field, once the reader has typed there or the tab kept some.
-  draft: Schema.NullOr(Schema.String),
   start: Schema.Number,
   now: Schema.Number,
   lanes: Lanes,
@@ -200,23 +198,37 @@ function displayOf({ request, start, now, lanes }) {
 }
 
 // Restores a tab-kept draft into the uncontrolled textarea once on mount without
-// interfering with live typing, and captures form submission.
+// interfering with live typing, keeps what the reader types there, and captures the
+// request form's submission, on the box that holds the author's markup.
 const BindBuilderForm = Mount.makeStream(
   "BindWidgetBuilderForm",
   { args: { initialRequest: Schema.NullOr(Schema.String) } },
-  (form, { initialRequest }) =>
+  (authored, { initialRequest }) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const field = /** @type {HTMLTextAreaElement | null} */ (
-          form.querySelector("#widget-request")
+          authored.querySelector("#widget-request")
         );
         if (field && initialRequest !== null) field.value = initialRequest;
         const controller = new AbortController();
         const { signal } = controller;
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
-        form.addEventListener(
+        authored.addEventListener(
+          "input",
+          (event) => {
+            if (
+              event.target instanceof HTMLTextAreaElement &&
+              event.target.id === "widget-request"
+            )
+              Queue.offerUnsafe(queue, Message.Typed({ text: event.target.value }));
+          },
+          { signal },
+        );
+        authored.addEventListener(
           "submit",
           (event) => {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || form.id !== "widget-form") return;
             event.preventDefault();
             const current = /** @type {HTMLTextAreaElement | null} */ (
               form.querySelector("#widget-request")
@@ -238,12 +250,11 @@ const BindBuilderForm = Mount.makeStream(
 const DressListing = Mount.make(
   "DressWidgetBuilderListing",
   { args: { text: Schema.String } },
-  (pre, _initial, changes) =>
+  (code, _initial, changes) =>
     Stream.runForEach(changes, () =>
       Effect.sync(() => {
-        const code = pre.querySelector("code");
         if (code instanceof HTMLElement) delete code.dataset.lfSyntax;
-        void dressCode(pre);
+        void dressCode(code);
       }),
     ).pipe(Effect.as(Component.noop)),
 );
@@ -432,30 +443,9 @@ const LISTING_META = {
 };
 
 /** Recursively decorate authored builder markup from pure display state. */
-function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) {
+function drawBuilderNode(h, node, display, activeLane) {
   if (typeof node === "string") return node;
   const id = node.attrs.id ?? "";
-
-  if (node.tag === "form" && id === "widget-form") {
-    const children = node.children.map((child) =>
-      drawBuilderNode(h, child, display, initialRequest, exhibit, activeLane),
-    );
-    if (exhibit) return drawSource(h, node, { children });
-    return h.form
-      .key(node.key)
-      .attrs(node.attrs)
-      .prop("lfSourceNode", node)
-      .onMount(BindBuilderForm({ initialRequest }))
-      .children(children);
-  }
-
-  if (node.tag === "textarea" && id === "widget-request") {
-    return drawSource(h, node, {
-      on: exhibit
-        ? undefined
-        : { input: ({ value }) => Message.Typed({ text: value }) },
-    });
-  }
 
   if (node.tag === "button" && id === "widget-generate") {
     return drawSource(h, node, {
@@ -472,18 +462,14 @@ function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) 
     const meta = LISTING_META[id];
     const output = display.lanes[meta.lane].output;
     const text = output?.[meta.part] || meta.fallback;
-    return h.pre
-      .key(node.key)
-      .attrs(node.attrs)
-      .prop("lfSourceNode", node)
-      .onMount(DressListing({ text }))
-      .children(
-        h.code
-          .key(meta.part)
-          .class(meta.lang)
-          .attr("data-part", meta.part)
-          .children(text),
-      );
+    return drawSource(h, node, {
+      children: h.code
+        .key(meta.part)
+        .class(meta.lang)
+        .attr("data-part", meta.part)
+        .onMount(DressListing({ text }))
+        .children(text),
+    });
   }
 
   const nextLane =
@@ -512,7 +498,7 @@ function drawBuilderNode(h, node, display, initialRequest, exhibit, activeLane) 
 
   return drawSource(h, node, {
     children: node.children.map((child) =>
-      drawBuilderNode(h, child, display, initialRequest, exhibit, nextLane),
+      drawBuilderNode(h, child, display, nextLane),
     ),
   });
 }
@@ -523,20 +509,20 @@ export const WidgetBuilder = Html.component({
   model: Model,
   message: Message,
 }).make({
-  init: ({ props }) => ({
+  init: () => ({
     request: null,
-    draft: keptDraft(props),
     start: 0,
     now: 0,
     lanes: { leaf: idle, html: idle },
   }),
   update: {
+    // The textarea holds what the reader types; the tab keeps it, so a reload restores
+    // it (`keptDraft`).
     Typed: ($, { text }) => {
-      const next = $.evolve({ draft: text });
       const id = $.props.id;
       return id
-        ? next.run(Kept.set({ id, name: "draft", scope: $.props.scope }, text))
-        : next;
+        ? $.run(Kept.set({ id, name: "draft", scope: $.props.scope }, text))
+        : $.model;
     },
     Submitted: ($, { input, at }) => {
       if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
@@ -575,6 +561,8 @@ export const WidgetBuilder = Html.component({
     const exhibit = Boolean(h.props.exhibit);
     const display = displayOf(model);
     const initialRequest = keptDraft(h.props);
+    // The box that holds the author's markup, on which the request form is bound.
+    const authored = h.div.attr("data-lf-authored", "").style({ display: "contents" });
     const requestDoc = model.request ?? "No generation yet.";
     const docs = {
       "leaf-instructions": approaches.leaf.instructions,
@@ -608,14 +596,14 @@ export const WidgetBuilder = Html.component({
                       : null;
                   }),
                 ),
-          h.div
-            .attr("data-lf-authored", "")
-            .style({ display: "contents" })
-            .children(
-              (h.props.children ?? []).map((child) =>
-                drawBuilderNode(h, child, display, initialRequest, exhibit, null),
-              ),
+          (exhibit
+            ? authored
+            : authored.onMount(BindBuilderForm({ initialRequest }))
+          ).children(
+            (h.props.children ?? []).map((child) =>
+              drawBuilderNode(h, child, display, null),
             ),
+          ),
         ),
     });
   },

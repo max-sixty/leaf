@@ -619,6 +619,31 @@ test("a figure shows its picture under its caption, and a drawing its title", ()
   );
 });
 
+test("a datum projected from bound data previews its words, as the page says them", () => {
+  // A link to the part of a widget its key names lands on a datum, whose words are the
+  // page's (`says`), though no author wrote them; words a widget drew in it still say
+  // nothing.
+  const datum = (attributes) =>
+    previewed(`<h2>Slow queries</h2><div id="it" ${attributes}>
+      <span data-lf-gen="1">Drawn by a widget</span>
+      <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span></div>`).parts;
+  assert.deepEqual(datum(`data-lf-projection="" data-lf-datum="q-1990"`), [
+    ["name", "Slow queries"],
+    ["text", "09:13:31"],
+    ["text", "s5 replica"],
+  ]);
+  // A section holding a datum reads it among its parts.
+  assert.deepEqual(
+    previewed(`<section id="it"><h2>Log</h2>
+      <div data-lf-projection="" data-lf-datum="q"><p>The slowest query.</p></div>
+      </section>`).parts,
+    [
+      ["name", "Log"],
+      ["text", "The slowest query."],
+    ],
+  );
+});
+
 test("a link whose fragment names something on the page names a place", () => {
   document.body.innerHTML = `<main><p id="target">Here.</p>
     <a id="in" href="#target">in</a><a id="out" href="https://example.com/#target">out</a>

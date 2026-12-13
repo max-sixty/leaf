@@ -772,7 +772,8 @@ def test_a_diff_refresh_keeps_the_readers_inspection(browser, serve):
               open: [...diff.querySelectorAll('details.lf-diff-fold')]
                 .map(details => details.open),
               focus: document.activeElement?.className,
-              top: diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]').getBoundingClientRect().top};
+              top: diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`)
+                .getBoundingClientRect().top};
     }"""
     before = page.evaluate(reading)
     page_data_model.cmd_data_set(
@@ -803,7 +804,7 @@ def test_a_changed_diff_file_keeps_its_sideways_reader(browser, serve):
         ).to_be_focused()
     reading = """() => {
       const diff = document.querySelector('lf-diff');
-      const row = diff.lfDataDatum('[\"app/handlers.py\",\"new\",81]');
+      const row = diff.querySelector(`[data-lf-datum='["app/handlers.py","new",81]']`);
       return {scroll: scrollY, sideways: row.closest('code').scrollLeft,
               focus: document.activeElement?.dataset.lfDatum};
     }"""

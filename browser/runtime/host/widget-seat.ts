@@ -3,9 +3,9 @@
    Every declared tag with a widget module renders through one shared `Seat`:
    - Draws the outer `<tag>` once on first render (with authored attributes, declared
      registry marks, widget-owned `data-<tag>-*` marks and `--<tag>-*` custom properties
-     collected via `HostMarks` / `MarkHost`, `.prop("lfSourceNode", node)`,
-     `.prop("lfWidgetHost", true)`, and a per-seat scoped Layer providing `LeafServices`
-     and `SeatHost`).
+     collected via `HostMarks` / `MarkHost`, associated with its Source as a widget's
+     (readings/authored-tree.js, `withSource`), and a per-seat scoped Layer providing
+     `LeafServices` and `SeatHost`).
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
@@ -83,6 +83,7 @@ import {
   mergeSourceAttrs,
   sourceDataBody,
   SourceNodes,
+  withSource,
 } from "../readings/authored-tree.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
@@ -136,6 +137,7 @@ import {
   scopeKeyOf,
   widgetKey,
   widgetMetaAtom,
+  type StandIn,
   type WidgetMeta,
   type WidgetIdentity,
 } from "../state/widget-output.js";
@@ -244,6 +246,11 @@ type DerivedExternal = Readonly<{
   // Each input's reading, its value and where the value came from, under its property,
   // and the authored body's words under `value` where no input supplies it.
   inputProps: Readonly<Record<string, unknown>>;
+  // The widget's id, scope and input readings, as its props carry them, from which its
+  // module says what its data holds for a key it hasn't drawn (`standIn`,
+  // state/widget-output.js, `StandIn`).
+  data: Readonly<Record<string, unknown>>;
+  standIn: StandIn | undefined;
   inputFailed: boolean;
   waitingData: boolean;
   quietWords: string;
@@ -358,7 +365,8 @@ const seatExternalAtom = Atom.family(
     // Structural equality keeps the reference `Seat` holds as its current snapshot when a
     // recomputation changes nothing.
     return Atom.make((get): DerivedExternal => {
-      const boundInputs = boundInputsFor(node, outputScope, get(widgetMetaAtom(tag)));
+      const meta = get(widgetMetaAtom(tag));
+      const boundInputs = boundInputsFor(node, outputScope, meta);
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
       const state: WidgetState | undefined =
         get(replaysAtom) > 0 && rawState
@@ -410,6 +418,8 @@ const seatExternalAtom = Atom.family(
         settlement: settlement?.outcome ?? null,
         activeView,
         inputProps: Object.freeze(inputProps),
+        data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
+        standIn: meta?.standIn,
         inputFailed,
         waitingData,
         quietWords,
@@ -618,7 +628,7 @@ const seatStatus = (
         : "loading";
 
 // The `<tag>` `SeatRoot` draws, which its own Commands act on.
-const SeatElement = Renderer.ref<HTMLElement>("leaf/Seat.element");
+const SeatElement = Renderer.ref("leaf/Seat.element");
 
 // Tells the page the widget failed with an `error` event on `<tag>`, which names the
 // widget to the agent. A thread seated in the drawing a failure view replaces moves out
@@ -630,30 +640,11 @@ const ReportFailure = Command.make(
   ({ reason }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(SeatElement));
+      const host = Option.getOrNull(yield* refs.lookup(SeatElement)) as Element | null;
       if (host) reportFailure(host, reason);
       return Component.noop;
     }),
 );
-
-// Custom element bindings per widget tag, which type the properties `Seat` sets on it.
-const makeSeatElement = (tag: string) =>
-  Html.customElement({
-    tag: tag as `${string}-${string}`,
-    properties: {
-      lfSourceNode: Schema.Any,
-      lfWidgetHost: Schema.Boolean,
-    },
-  });
-const seatElements = new Map<string, ReturnType<typeof makeSeatElement>>();
-const seatElementFor = (tag: string) => {
-  let bound = seatElements.get(tag);
-  if (!bound) {
-    bound = makeSeatElement(tag);
-    seatElements.set(tag, bound);
-  }
-  return bound;
-};
 
 // Post-commit mount on `<tag>` holding what Leaf does to the widget's element for as long
 // as it stands: the element the widget's events are dispatched on, what a reader of the
@@ -902,16 +893,14 @@ const widgetPropsOf = (
   ext: DerivedExternal,
   kept: Readonly<Record<string, unknown>> | undefined,
 ) => ({
-  id: ext.node.attrs.id ?? "",
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
   exhibit: Boolean(ext.node.inExhibit),
   surface: ext.scope.kind,
-  scope: ext.scopeKey,
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
-  ...ext.inputProps,
+  ...ext.data,
 });
 
 const SeatInnerModel = Schema.Struct({
@@ -1200,13 +1189,12 @@ const SeatRoot = Html.component({
     const region = regionArgs(attrs);
     return ReadingRegions(h, {
       view: (regions) => {
-        const host = seatElementFor(node.tag)(h)
-          .key(node.key)
-          .ref(SeatElement)
-          .attrs(attrs);
-        return (region === undefined ? host : regions.region(host, region))
-          .prop("lfSourceNode", node)
-          .prop("lfWidgetHost", true)
+        const host = h.el(node.tag).key(node.key).ref(SeatElement).attrs(attrs);
+        return withSource(
+          region === undefined ? host : regions.region(host, region),
+          node,
+          { data: ext.data, standIn: ext.standIn },
+        )
           .onMount(mount)
           .children(quiet, inner, besideBox);
       },

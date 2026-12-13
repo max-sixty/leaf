@@ -1919,3 +1919,27 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
         and "thrown in the sample" in failure.values["text"]
         for failure in failures
     ), failures
+
+
+def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
+    """A widget whose paint schedules another keeps the page's rendering from settling.
+    The wait fails at its deadline as it does for any stage, and names the element
+    still asking for a paint, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { frameFor } = await import("/runtime/widget-api.js");
+          const paint = frameFor(document.getElementById("t"), () => paint());
+          paint();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "rendering"
+    assert str(unready.value) == (
+        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
+        " and <h1 id=t> was still asking for a paint"
+    )

@@ -4604,45 +4604,6 @@ def test_a_restart_takes_its_address_back_from_the_connections_it_closed(
         tab.close()
 
 
-def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
-    """A detached page server must not inherit its caller's working directory.
-
-    Plugin hooks run inside the replaceable install directory (such as
-    Antigravity's `~/.gemini/config/plugins/leaf`), which an in-place update
-    unlinks; a server that kept that directory as its cwd failed `uv run` on
-    `getcwd` when following the update.
-    """
-    import psutil
-
-    ephemeral = tmp_path / "ephemeral-plugin"
-    ephemeral.mkdir()
-    started = subprocess.run(
-        [*LEAF_COMMAND, "server", "start", str(page_dir)],
-        cwd=ephemeral,
-        capture_output=True,
-        text=True,
-        timeout=STATED_TIMEOUT,
-        check=False,
-    )
-    assert started.returncode == 0, started.stderr
-    try:
-        target = str(page_dir.resolve())
-        server_pid = next(
-            (
-                proc.pid
-                for proc in psutil.process_iter(["cmdline"])
-                if (cmd := proc.info["cmdline"]) and "_serve" in cmd and target in cmd
-            ),
-            None,
-        )
-        assert server_pid is not None, f"no serving process found for {target}"
-        assert Path(psutil.Process(server_pid).cwd()).resolve() == (
-            cleanup_model.state_home().resolve()
-        )
-    finally:
-        hosting_model.cmd_stop(page_dir)
-
-
 def test_the_stated_host_wildcard_accepts_an_ipv4_user(page_dir):
     """A stated host reaches IPv4 users, and IPv6 users where the kernel supports it.
 

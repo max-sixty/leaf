@@ -11,7 +11,6 @@ from render_cases_interaction import live_url, panel_comment
 from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     clocked,
-    consume_browser_errors,
     displayed,
     hold_routes,
     holding,
@@ -25,7 +24,6 @@ from render_harness import (
     root_overflow,
     scroll_settled,
     sending,
-    shown,
     stamp_page,
     told,
     undo,
@@ -897,26 +895,10 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
         },
     )
     page = open_page(browser, live_url(url))
-    marks = page.locator("#queue .lf-tab-answer")
-    on_me = page.locator("#queue .lf-tab-on-me")
-    # The user's turn ends each row's name in On Me's symbol in --lf-ok and leaves the
-    # answer line empty; the tab's description says it in words.
-    expect(on_me).to_have_count(2)
-    expect(on_me.nth(0)).to_be_visible()
-    assert on_me.nth(0).evaluate(
-        """el => {
-            const probe = document.createElement('span');
-            probe.style.color = 'var(--lf-ok)';
-            el.parentElement.append(probe);
-            const expected = getComputedStyle(probe).color;
-            probe.remove();
-            return getComputedStyle(el).color === expected;
-        }"""
-    )
-    expect(marks.nth(0)).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
-    expect(page.get_by_role("tab").nth(0)).to_have_accessible_description(
-        re.compile("To answer")
-    )
+    rows = page.locator("#queue").get_by_role("tab")
+    expect(rows.locator("[data-lf-icon=inbox]")).to_have_count(2)
+    expect(rows.first.locator(".lf-tab-answer")).to_have_text("")
+    expect(rows.first).to_have_accessible_description("To answer")
     stamp_page(
         serve.page_dir,
         source.replace('id="only-options"', 'id="only-options" settled').replace(
@@ -925,11 +907,9 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
         "Retire unanswered requests",
     )
     wait_for_revision(page, 2)
-    expect(marks.nth(0)).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
-    expect(marks.nth(1)).to_have_attribute("data-lf-obligations", "answered")
-    expect(marks.nth(1)).to_have_text("Keep")
-    expect(on_me.nth(0)).to_be_hidden()
-    expect(on_me.nth(1)).to_be_hidden()
+    expect(rows.first.locator(".lf-tab-status")).to_have_count(0)
+    expect(rows.last.locator("[data-lf-icon=check]")).to_be_visible()
+    expect(rows.last.locator(".lf-tab-answer")).to_have_text("Keep")
 
 
 def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve):
@@ -958,7 +938,7 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
         "Ask the first question",
     )
     wait_for_revision(page, 2)
-    expect(rows.nth(1).locator(".lf-tab-on-me")).to_be_visible()
+    expect(rows.nth(1).locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(rows.nth(0).locator(".lf-tab-answer")).to_have_count(0)
 
 
@@ -1020,9 +1000,7 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     page.locator("#o-a-close").get_by_role("checkbox").click()
     expect(answer).to_have_text("Escalate to engineering")
     assert row.bounding_box() == before
-    words = answer.locator(".lf-tab-answer-words")
-    expect(words).to_be_visible()
-    assert words.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert answer.evaluate("el => el.scrollWidth <= el.clientWidth")
 
     undo(page)
     expect(answer).to_have_text("Fix")
@@ -1033,218 +1011,11 @@ def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, s
     assert row.bounding_box() == before
     # The group wears its digits over each card's mark, so the card takes the press.
     page.locator("#o-a-long").click()
-    expect(words).to_have_text(
+    expect(answer).to_have_text(
         "Escalate to the international engineering incident response team"
     )
-    assert words.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert answer.evaluate("el => el.scrollWidth > el.clientWidth")
     assert row.bounding_box() == before
-
-
-def test_a_queue_stands_its_items_under_their_groups(browser, serve):
-    """Each run of neighbouring queue items that share a `group` stands under a label
-    of it: a heading over the run in the side column, and in the same grouped vertical
-    list opened as an overlay drawer from a 1-line queue bar when the container is
-    narrower than 41.5rem. A run of items with no group is ruled off from the run before
-    it, so it never reads as part of that group. A label is not a tab, so the walk
-    passes it by and assistive technology hears the group in each tab's description
-    instead. A revision that moves an item to another group moves it under that
-    group's label."""
-
-    def item(key, group):
-        name = f"Item {key} with a long name" + (
-            " that no label can share a phone's row with" if key == "c" else ""
-        )
-        return (
-            f'<lf-tab id="i-{key}" label="{name}"'
-            + (f' group="{group}"' if group else "")
-            + f' summary="{key} summary"><p id="p-{key}">Item {key}.</p></lf-tab>'
-        )
-
-    def queue(groups):
-        return leaf_page(
-            "Grouped queue",
-            '<h1 id="title">Triage</h1><lf-tabs id="queue" list="side">'
-            + "".join(
-                item(key, group) for key, group in zip("abcdef", groups, strict=True)
-            )
-            + "</lf-tabs>",
-        )
-
-    url = live_url(serve(queue(["Merge", "Merge", "Close", None, "FYI", "FYI"])))
-    page = open_page(browser, url)
-    resized(page, 1200, 900)
-    # Each run: its label's words, whether the label stands above (in the column) or
-    # before (in the row) the run's first tab and is hidden from assistive technology
-    # and the keyboard, whether a rule stands between it and the run before, and its
-    # tabs.
-    runs = """() => {
-      const box = (el) => el.getBoundingClientRect();
-      return [...document.querySelectorAll('#queue > .lf-tabstrip > .lf-tab-run')]
-        .map((run) => {
-          const label = run.querySelector(':scope > .lf-tab-group');
-          const first = run.querySelector('[role="tab"]');
-          const style = getComputedStyle(run);
-          return {
-            label: label?.textContent ?? null,
-            placed: !label || (label.getAttribute('aria-hidden') === 'true'
-              && label.tabIndex === -1
-              && (box(label).bottom <= box(first).top + 0.5
-                || box(label).right <= box(first).left + 0.5)),
-            ruled: parseFloat(style.borderTopWidth) + parseFloat(style.borderLeftWidth) > 0,
-            tabs: [...run.querySelectorAll('[role="tab"]')]
-              .map((tab) => tab.getAttribute('aria-controls')),
-          };
-        });
-    }"""
-    expected = [
-        {"label": "Merge", "placed": True, "ruled": False, "tabs": ["i-a", "i-b"]},
-        {"label": "Close", "placed": True, "ruled": True, "tabs": ["i-c"]},
-        {"label": None, "placed": True, "ruled": True, "tabs": ["i-d"]},
-        {"label": "FYI", "placed": True, "ruled": True, "tabs": ["i-e", "i-f"]},
-    ]
-    assert page.evaluate(runs) == expected
-    # The list says the group, so the open panel carries no stacked heading of it.
-    assert page.evaluate(
-        "() => getComputedStyle(document.getElementById('i-a'), '::before').content"
-    ) in ("none", "normal")
-
-    tabs = page.locator("#queue").get_by_role("tab")
-    expect(tabs).to_have_count(6)
-    # A row's summary shows under its name, so the name says it and the description
-    # says only the group the row stands under.
-    expect(tabs.nth(2)).to_have_accessible_name(re.compile(r" c summary$"))
-    expect(tabs.nth(2)).to_have_accessible_description("Close group")
-    expect(tabs.nth(3)).to_have_accessible_description("")
-    tabs.nth(1).focus()
-    page.keyboard.press("ArrowDown")
-    expect(tabs.nth(2)).to_have_attribute("aria-selected", "true")
-    expect(tabs.nth(2)).to_be_focused()
-
-    revised = queue(["Merge", "Merge", "Merge", None, "FYI", "FYI"])
-    wait_for_revision(page, stamp_page(serve.page_dir, revised, "Regroup")["revision"])
-    expect(page.locator("#queue > .lf-tabstrip .lf-tab-group")).to_have_text(
-        ["Merge", "FYI"]
-    )
-    expect(tabs.nth(2)).to_have_accessible_description("Merge group")
-    # The revision takes the Close label from above the rows after it, and with the
-    # list unscrolled nothing can absorb that, so they move straight up by its room,
-    # as a reload would draw them.
-    page.evaluate("() => window.lfShiftsJudged()")
-    moves = consume_browser_errors(
-        page, lambda problem: problem.code == "moved-without-input"
-    )
-    rises = {tuple(problem.values["by"]) for problem in moves}
-    assert len(rises) == 1 and all(x == 0 > y for x, y in rises), shown(moves)
-
-    # Below 41.5rem (a thin sidecar pane or phone), a side list keeps the panel full-width
-    # under a 1-line queue bar and opens the same grouped vertical list as an anchored
-    # overlay drawer.
-    thin = open_page(
-        browser,
-        url,
-        context=browser.new_context(viewport={"width": 603, "height": 800}),
-    )
-    bar = thin.locator("#queue > .lf-tabbar")
-    toggle = bar.locator(".lf-tabbar-toggle")
-    thin_strip = thin.locator("#queue > .lf-tabstrip")
-    expect(bar).to_be_visible()
-    expect(thin_strip).to_be_hidden()
-    expect(toggle).to_have_attribute("aria-expanded", "false")
-    expect(bar.locator(".lf-tabbar-group")).to_have_text("Merge")
-    expect(bar.locator(".lf-tabbar-label")).to_have_text("Item a with a long name")
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("1 / 6")
-
-    # Opening the drawer anchors the vertical grouped list under the bar and focuses
-    # the open tab.
-    toggle.click()
-    expect(toggle).to_have_attribute("aria-expanded", "true")
-    expect(thin_strip).to_be_visible()
-    assert thin.evaluate(runs) == [
-        {
-            "label": "Merge",
-            "placed": True,
-            "ruled": False,
-            "tabs": ["i-a", "i-b", "i-c"],
-        },
-        {"label": None, "placed": True, "ruled": True, "tabs": ["i-d"]},
-        {"label": "FYI", "placed": True, "ruled": True, "tabs": ["i-e", "i-f"]},
-    ]
-    geometry = thin.evaluate("""() => {
-      const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
-      const strip = document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect();
-      const panel = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
-      return {bar, strip, panel};
-    }""")
-    assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
-    assert geometry["strip"]["top"] == pytest.approx(
-        geometry["bar"]["bottom"] + 4, abs=1
-    )
-    assert geometry["strip"]["bottom"] <= 800
-
-    thin_tabs = thin.locator("#queue").get_by_role("tab")
-    expect(thin_tabs.first).to_be_focused()
-    # Stepping with ArrowDown switches panels while keeping the drawer open.
-    thin.keyboard.press("ArrowDown")
-    expect(thin_tabs.nth(1)).to_have_attribute("aria-selected", "true")
-    expect(thin_tabs.nth(1)).to_be_focused()
-    expect(thin_strip).to_be_visible()
-    # Pressing Enter on a tab picks it, closes the drawer, and returns focus to the bar toggle.
-    thin.keyboard.press("Enter")
-    expect(thin_strip).to_be_hidden()
-    expect(toggle).to_be_focused()
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("2 / 6")
-
-    # Escape closes an open drawer and restores focus to the toggle.
-    toggle.click()
-    expect(thin_strip).to_be_visible()
-    thin.keyboard.press("Escape")
-    expect(thin_strip).to_be_hidden()
-    expect(toggle).to_be_focused()
-
-    # Tab out of an open drawer closes it and moves focus to the next control after the invoker.
-    toggle.click()
-    expect(thin_strip).to_be_visible()
-    expect(thin_tabs.nth(1)).to_be_focused()
-    thin.keyboard.press("Tab")
-    expect(thin_strip).to_be_hidden()
-    expect(bar.get_by_role("button", name="Previous tab")).to_be_focused()
-
-    # Clicking a tab picks it and closes the drawer; clicking the backdrop closes it too.
-    toggle.click()
-    thin_tabs.nth(4).click()
-    expect(thin_strip).to_be_hidden()
-    expect(bar.locator(".lf-tabbar-group")).to_have_text("FYI")
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("5 / 6")
-
-    toggle.click()
-    expect(thin_strip).to_be_visible()
-    thin.mouse.click(550, 400)
-    expect(thin_strip).to_be_hidden()
-
-    # Bar prev/next steppers cycle items with wrap-around.
-    bar.get_by_role("button", name="Next tab").click()
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("6 / 6")
-    bar.get_by_role("button", name="Next tab").click()
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("1 / 6")
-    bar.get_by_role("button", name="Previous tab").click()
-    expect(bar.locator(".lf-tabbar-count")).to_have_text("6 / 6")
-
-    # Widening back past 41.5rem closes an open popover drawer, hides the bar, and restores
-    # a proportional side rail narrower than the 18rem cap at narrow desktop widths.
-    toggle.click()
-    expect(thin_strip).to_be_visible()
-    resized(thin, 800, 800)
-    expect(bar).to_be_hidden()
-    expect(thin_strip).to_be_visible()
-    thin.wait_for_function(
-        "() => !document.querySelector('#queue > .lf-tabstrip').matches(':popover-open')"
-    )
-    narrow_desktop = thin.evaluate("""() => ({
-      strip: document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect().width,
-      panel: document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect().width,
-    })""")
-    assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
-    assert narrow_desktop["panel"] > 480, narrow_desktop
 
 
 def test_a_scrolling_queue_brings_a_group_s_heading_in_with_its_first_item(
@@ -1751,13 +1522,9 @@ def test_the_list_of_parts_stays_in_reach_in_every_window(browser, serve, subtes
 
 
 def test_each_part_s_row_says_where_its_question_stands(browser, serve):
-    """Side-rail page views mark each tab's obligations as a queue's rows do, so the
-    reader sees from the list which views they have answered: On Me's symbol at the end
-    of the name's line while one waits on them, whose turn it is once they comment on
-    it, a check with the answer's words once they answer it through its widget, and On
-    Me's symbol again when an undo reopens it. A part that asks nothing reserves no
-    line, one that asks keeps its line either way, so an answer moves no row, and below
-    41.5rem the sticky bar and its popover drawer keep the On Me marks and answer lines."""
+    """In a side list or its drawer, the symbol beside the name marks the user's
+    turn, the agent's turn after a comment, or a recorded answer. Answering or undoing
+    leaves the rows in place. A part that asks nothing needs no mark or answer line."""
 
     def part(key):
         return (
@@ -1786,62 +1553,65 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
             "tab", name=re.compile(f"^{key.title()}( |$)")
         )
 
-    def mark(key):
+    def answer(key):
         return row(key).locator(".lf-tab-answer")
 
-    def on_me(key):
-        return row(key).locator(".lf-tab-on-me")
-
-    def on_name_line(key):
+    def status(key, icon):
+        symbol = row(key).locator(".lf-tab-status svg")
+        expect(symbol).to_have_attribute("data-lf-icon", icon)
+        expect(symbol).to_be_visible()
         name = row(key).locator(".lf-tab-name").bounding_box()
-        symbol = on_me(key).bounding_box()
-        middle = symbol["y"] + symbol["height"] / 2
-        return name["y"] <= middle <= name["y"] + name["height"]
+        box = symbol.bounding_box()
+        middle = box["y"] + box["height"] / 2
+        assert name["y"] <= middle <= name["y"] + name["height"]
+        return symbol
+
+    def one_column():
+        positions = page.locator("#parts .lf-tab-status").evaluate_all(
+            "icons => icons.map(icon => icon.getBoundingClientRect().x)"
+        )
+        assert len(positions) == 4 and len(set(positions)) == 1, positions
 
     for key in ("untouched", "answered", "sent", "reopened"):
-        expect(on_me(key)).to_be_visible()
-        expect(mark(key)).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
-        assert on_name_line(key), key
+        status(key, "inbox")
+        expect(answer(key)).to_have_text("")
     expect(row("untouched")).to_have_accessible_description("To answer")
-    expect(mark("notes")).to_have_count(0)
+    expect(row("notes").locator(".lf-tab-status")).to_have_count(0)
+    expect(answer("notes")).to_have_count(0)
     height = row("untouched").bounding_box()["height"]
     assert row("notes").bounding_box()["height"] < height
 
     row("answered").click()
     with sending(page, "the answered part's pick"):
         page.locator("#answered .lf-pick").first.click()
-    expect(mark("answered")).to_have_attribute("data-lf-obligations", "answered")
-    expect(mark("answered")).to_have_text("Alpha")
-    expect(on_me("answered")).to_be_hidden()
+    status("answered", "check")
+    expect(answer("answered")).to_have_text("Alpha")
     # The answer line is in the name, so the description adds only that it's answered.
     expect(row("answered")).to_have_accessible_name("Answered Alpha")
     expect(row("answered")).to_have_accessible_description("Answered")
     name = row("answered").locator(".lf-tab-name").bounding_box()
-    assert mark("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
+    assert answer("answered").bounding_box()["y"] >= name["y"] + name["height"] - 0.5
     assert row("answered").bounding_box()["height"] == height
 
     # A comment on the open question hands it to the agent until a reply.
     panel_comment(serve.page_dir, "Why only two routes?", {"section": "sent-ask"})
-    expect(mark("sent")).to_have_text("On Claude")
-    expect(mark("sent")).to_have_attribute("data-lf-obligations", "agent")
-    expect(mark("sent")).to_have_css("color", token_colour(page, "--lf-accent"))
-    expect(on_me("sent")).to_be_hidden()
-    expect(row("sent")).to_have_accessible_name("Sent On Claude")
-    expect(row("sent")).to_have_accessible_description("")
+    status("sent", "waiting")
+    expect(answer("sent")).to_have_text("")
+    expect(row("sent")).to_have_accessible_name("Sent")
+    expect(row("sent")).to_have_accessible_description("On Claude")
+    assert row("sent").bounding_box()["height"] == height
+    one_column()
 
     row("reopened").click()
     with sending(page, "the reopened part's pick"):
         page.locator("#reopened .lf-pick").first.click()
-    expect(mark("reopened")).to_have_text("Alpha")
+    expect(answer("reopened")).to_have_text("Alpha")
     undo(page)
-    expect(on_me("reopened")).to_be_visible()
-    expect(mark("reopened")).not_to_have_attribute(
-        "data-lf-obligations", re.compile(".*")
-    )
+    status("reopened", "inbox")
+    expect(answer("reopened")).to_have_text("")
     assert row("reopened").bounding_box()["height"] == height
 
-    # Below 41.5rem the bar marks the active part's On Me state, and opening the popover
-    # drawer keeps the vertical list with every part's answer line and On Me mark visible.
+    # The bar marks the active part. Opening the drawer reveals the same column of icons.
     resized(page, 390, 800)
     bar = page.locator("#parts > .lf-tabbar")
     expect(bar).to_be_visible()
@@ -1850,9 +1620,15 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     strip = page.locator("#parts > .lf-tabstrip")
     expect(strip).to_be_visible()
     expect(strip).to_have_css("flex-direction", "column")
-    expect(mark("answered")).to_be_visible()
-    expect(mark("sent")).to_be_visible()
-    expect(on_me("untouched")).to_be_visible()
+    expect(answer("answered")).to_be_visible()
+    for key, icon, token in (
+        ("untouched", "inbox", "--lf-ok"),
+        ("answered", "check", "--lf-muted"),
+        ("sent", "waiting", "--lf-accent"),
+    ):
+        symbol = status(key, icon)
+        expect(symbol).to_have_css("color", token_colour(page, token))
+    one_column()
 
 
 def test_a_search_step_onto_a_name_in_a_shut_drawer_opens_it_at_its_bar(serve, browser):
@@ -2114,15 +1890,15 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tally_count).to_have_text("2 left to answer")
     expect(next_on_me).to_be_enabled()
 
-    expect(tabs.nth(0).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tabs.nth(0).locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(tabs.nth(0).locator(".lf-tab-answer")).to_have_count(0)
     expect(tabs.nth(0)).to_have_accessible_description("To answer")
 
-    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tabs.nth(1).locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
 
-    expect(tabs.nth(2).locator(".lf-tab-on-me")).to_have_count(0)
+    expect(tabs.nth(2).locator(".lf-tab-status")).to_have_count(0)
 
     # Next On Me steps to the first anchored On Me thread; clicking again steps on to
     # the second thread in another tab, and closing + tabbing back to Next On Me wraps
@@ -2152,8 +1928,8 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
         },
     )
     told(page)
-    expect(tabs.nth(0).locator(".lf-tab-on-me")).to_have_count(0)
-    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_visible()
+    expect(tabs.nth(0).locator(".lf-tab-status")).to_have_count(0)
+    expect(tabs.nth(1).locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(tally_count).to_have_text("1 left to answer")
 
     append_command(
@@ -2168,7 +1944,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
         },
     )
     told(page)
-    expect(tabs.nth(1).locator(".lf-tab-on-me")).to_be_hidden()
+    expect(tabs.nth(1).locator("[data-lf-icon=check]")).to_be_visible()
     expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
     expect(tabs.nth(1)).to_have_accessible_description("Answered")
     expect(tally_count).to_have_text("Answered")
@@ -2309,8 +2085,8 @@ def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, s
     decide = page.get_by_role("tab", name="Decide")
     notes = page.get_by_role("tab", name="Notes")
 
-    expect(decide.locator(".lf-tab-on-me")).to_be_visible()
-    expect(notes.locator(".lf-tab-on-me")).to_have_count(0)
+    expect(decide.locator("[data-lf-icon=inbox]")).to_be_visible()
+    expect(notes.locator(".lf-tab-status")).to_have_count(0)
     expect(decide).to_have_accessible_description("To answer")
     # Single-row height matches a tab without an On Me icon.
     assert decide.bounding_box()["height"] == pytest.approx(
@@ -2319,7 +2095,7 @@ def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, s
 
     with sending(page, "horizontal tab pick"):
         page.locator("#route .lf-pick").first.click()
-    expect(decide.locator(".lf-tab-on-me")).to_have_count(0)
+    expect(decide.locator(".lf-tab-status")).to_have_count(0)
     expect(decide).to_have_accessible_description("")
 
 

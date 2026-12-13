@@ -376,7 +376,7 @@ dom-read	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	namedParts	3
 dom-read	packages/diagram/widgets/lf-diagram.ts	wordsOf	6
 dom-read	packages/diff/widgets/lf-call-diff.ts	FollowFolds	2
-dom-read	packages/diff/widgets/lf-diff.ts	Connect	8
+dom-read	packages/diff/widgets/lf-diff.ts	Connect	7
 dom-read	packages/diff/widgets/lf-diff.ts	FindStep	6
 dom-read	packages/diff/widgets/lf-diff.ts	FocusRow	1
 dom-read	packages/diff/widgets/lf-diff.ts	FoldAll	1
@@ -518,7 +518,6 @@ element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1
 element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
 element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
-element-channel	packages/diff/widgets/lf-diff.ts	Connect	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
 hand-runtime	browser/leaf.ts	boot	5
@@ -860,7 +859,6 @@ module-state	browser/runtime/host/sample-child.ts	commands	1
 module-state	browser/runtime/host/sample-child.ts	observers	1
 module-state	browser/runtime/host/sample.ts	mounted	1
 module-state	browser/runtime/host/widget-seat.ts	liveSeats	1
-module-state	browser/runtime/host/widget-seat.ts	seatElements	1
 module-state	browser/runtime/host/widget-seat.ts	seatRegions	1
 module-state	browser/runtime/lib/controls.ts	spaceOnRoleButton	1
 module-state	browser/runtime/lib/failure.ts	reported	1
@@ -1104,7 +1102,7 @@ module-state	packages/diff/widgets/lf-diff.ts	derivations	1
 module-state	packages/diff/widgets/lf-diff.ts	heads	1
 module-state	packages/diff/widgets/lf-diff.ts	notesCache	1
 module-state	packages/diff/widgets/lf-diff.ts	parseCount	1
-module-state	packages/diff/widgets/lf-diff.ts	parses	1
+module-state	packages/diff/widgets/lf-diff.ts	parsed	1
 module-state	packages/diff/widgets/lf-diff.ts	prepared	1
 module-state	packages/diff/widgets/lf-diff.ts	stepIntents	1
 module-state	packages/diff/widgets/pierre.ts	renderer	1

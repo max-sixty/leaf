@@ -665,7 +665,7 @@ AIM_BOXES = browser_function("aims.js", "offeredAims")
 # on a surface the walk has to open, and each was under the floor.
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
-    '.lf-copyable-text:has(pre[aria-label="Preview diagnostics"]) button',
+    '.lf-inspection-dialog button[aria-label="Copy Preview diagnostics"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -1939,6 +1939,48 @@ def test_a_live_revision_mounts_and_resets_its_new_sample(browser, serve):
     expect(sample.frame_locator("iframe").locator("#arrival-heading")).to_have_text(
         "Practice added in the revision"
     )
+    wait_until_ready(page)
+
+
+def test_a_sample_shown_nowhere_opens_its_panel_thread_without_motion(
+    firefox_browser, serve
+):
+    """A sample under a hidden ancestor, as in a shut tab, still loads and opens the
+    thread its `thread-target` names in its panel. Its document has no rendering, and
+    Firefox computes no style there, so its motion tokens read empty; the panel's fade
+    would hand `Element.animate` a NaN duration, which Firefox throws on. Motion plays
+    only in a document that renders (`motionPlays`), so the console stays empty, as
+    `firefox_browser` requires."""
+    source = leaf_page(
+        "Hidden study",
+        """
+        <h1>Hidden study</h1><output id="arrivals">0</output>
+        <div hidden>
+          <lf-sample id="hidden-history" label="hidden treatment" thread-target="panel:question" window>
+            <template id="hidden-history-page" data-sample data-sample-events="history">
+              <h1>Weekend service</h1><p id="timetable">Trains run hourly.</p>
+            </template>
+          </lf-sample>
+        </div>
+        """,
+        head="""
+        <script id="history" type="application/json">
+          [{"id":"question","kind":"comment","anchor":{"section":"timetable"},
+            "text":"Does Sunday keep this timetable?"}]
+        </script>
+        <script type="module">
+          document.addEventListener('lf-sample-ready', () => {
+            const arrivals = document.querySelector('#arrivals');
+            arrivals.textContent = String(Number(arrivals.textContent) + 1);
+          });
+        </script>
+        """,
+    )
+    page = open_page(firefox_browser, serve(source))
+    start_near_work(page)
+    expect(page.locator("#arrivals")).to_have_text("1")
+    frame = page.frame_locator("#hidden-history iframe")
+    expect(frame.locator(f'{PANEL_THREAD}[data-lf-thread="question"]')).to_be_attached()
     wait_until_ready(page)
 
 

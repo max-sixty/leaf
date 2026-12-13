@@ -6,13 +6,22 @@
 lf-prose-diff {
   --lf-block-frame: 1;
   display: block;
-  max-width: 100%;
   margin: var(--lf-sp-3) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
   color: var(--lf-ink);
+}
+
+/* A prose diff is read as lines of text, so its frame keeps the reading measure as its
+ * words do (base.css), and in a box wider than the column its head and ground end
+ * where its prose does. */
+@media screen {
+  lf-prose-diff {
+    box-sizing: border-box;
+    max-inline-size: var(--lf-measure);
+  }
 }
 
 .lf-prose-diff-head {
@@ -153,17 +162,14 @@ lf-prose-diff {
   display: block;
   padding: var(--lf-clear) var(--lf-sp-2);
   border: 0;
-  border-inline-start: 3px solid;
   border-radius: 0;
 }
 
 .lf-prose-diff-body .lf-prose-diff-block-del {
-  border-inline-start-color: color-mix(in srgb, var(--lf-danger) 70%, transparent);
   background: color-mix(in srgb, var(--lf-danger) 8%, transparent);
 }
 
 .lf-prose-diff-body .lf-prose-diff-block-ins {
-  border-inline-start-color: color-mix(in srgb, var(--lf-ok) 70%, transparent);
   background: color-mix(in srgb, var(--lf-ok) 8%, transparent);
 }
 
@@ -230,5 +236,13 @@ lf-prose-diff {
 
   .lf-prose-diff-fold:not([open]) > .lf-prose-diff-fold-body {
     display: block;
+  }
+}
+
+/* Where the tint drops, as on paper or under forced colours, a rule marks a whole
+ * block, since an inserted one holds no inline mark of its own. */
+@media print, (forced-colors: active) {
+  .lf-prose-diff-body :is(.lf-prose-diff-block-del, .lf-prose-diff-block-ins) {
+    border-inline-start: 3px solid;
   }
 }

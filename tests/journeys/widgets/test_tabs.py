@@ -1,14 +1,21 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import re
+
 import pytest
 from browser.widgets.test_tabs import ROOT_PARTS_PAGE, ROOT_TABS_PAGE
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_harness import (
+    consume_browser_errors,
     leaf_page,
     open_page,
     resized,
     root_overflow,
     scroll_settled,
+    shown,
+    stamp_page,
+    wait_for_revision,
 )
 
 from leaf.source.render_checks import rendered
@@ -741,3 +748,210 @@ def test_a_workspace_inside_views_flows_when_its_view_or_root_font_is_narrow(
     assert zoomed["fullHeight"] == "", zoomed
     assert zoomed["headPos"] == "sticky", zoomed
     assert zoomed["partHeight"] >= 1200, zoomed
+
+
+def test_a_queue_stands_its_items_under_their_groups(browser, serve):
+    """Each run of neighbouring queue items that share a `group` stands under a label
+    of it: a heading over the run in the side column, and in the same grouped vertical
+    list opened as an overlay drawer from a 1-line queue bar when the container is
+    narrower than 41.5rem. A run of items with no group is ruled off from the run before
+    it, so it never reads as part of that group. A label is not a tab, so the walk
+    passes it by and assistive technology hears the group in each tab's description
+    instead. A revision that moves an item to another group moves it under that
+    group's label."""
+
+    def item(key, group):
+        name = f"Item {key} with a long name" + (
+            " that no label can share a phone's row with" if key == "c" else ""
+        )
+        return (
+            f'<lf-tab id="i-{key}" label="{name}"'
+            + (f' group="{group}"' if group else "")
+            + f' summary="{key} summary"><p id="p-{key}">Item {key}.</p></lf-tab>'
+        )
+
+    def queue(groups):
+        return leaf_page(
+            "Grouped queue",
+            '<h1 id="title">Triage</h1><lf-tabs id="queue" list="side">'
+            + "".join(
+                item(key, group) for key, group in zip("abcdef", groups, strict=True)
+            )
+            + "</lf-tabs>",
+        )
+
+    url = live_url(serve(queue(["Merge", "Merge", "Close", None, "FYI", "FYI"])))
+    page = open_page(browser, url)
+    resized(page, 1200, 900)
+    # Each run: its label's words, whether the label stands above (in the column) or
+    # before (in the row) the run's first tab and is hidden from assistive technology
+    # and the keyboard, whether a rule stands between it and the run before, and its
+    # tabs.
+    runs = """() => {
+      const box = (el) => el.getBoundingClientRect();
+      return [...document.querySelectorAll('#queue > .lf-tabstrip > .lf-tab-run')]
+        .map((run) => {
+          const label = run.querySelector(':scope > .lf-tab-group');
+          const first = run.querySelector('[role="tab"]');
+          const style = getComputedStyle(run);
+          return {
+            label: label?.textContent ?? null,
+            placed: !label || (label.getAttribute('aria-hidden') === 'true'
+              && label.tabIndex === -1
+              && (box(label).bottom <= box(first).top + 0.5
+                || box(label).right <= box(first).left + 0.5)),
+            ruled: parseFloat(style.borderTopWidth) + parseFloat(style.borderLeftWidth) > 0,
+            tabs: [...run.querySelectorAll('[role="tab"]')]
+              .map((tab) => tab.getAttribute('aria-controls')),
+          };
+        });
+    }"""
+    expected = [
+        {"label": "Merge", "placed": True, "ruled": False, "tabs": ["i-a", "i-b"]},
+        {"label": "Close", "placed": True, "ruled": True, "tabs": ["i-c"]},
+        {"label": None, "placed": True, "ruled": True, "tabs": ["i-d"]},
+        {"label": "FYI", "placed": True, "ruled": True, "tabs": ["i-e", "i-f"]},
+    ]
+    assert page.evaluate(runs) == expected
+    # The list says the group, so the open panel carries no stacked heading of it.
+    assert page.evaluate(
+        "() => getComputedStyle(document.getElementById('i-a'), '::before').content"
+    ) in ("none", "normal")
+
+    tabs = page.locator("#queue").get_by_role("tab")
+    expect(tabs).to_have_count(6)
+    # A row's summary shows under its name, so the name says it and the description
+    # says only the group the row stands under.
+    expect(tabs.nth(2)).to_have_accessible_name(re.compile(r" c summary$"))
+    expect(tabs.nth(2)).to_have_accessible_description("Close group")
+    expect(tabs.nth(3)).to_have_accessible_description("")
+    tabs.nth(1).focus()
+    page.keyboard.press("ArrowDown")
+    expect(tabs.nth(2)).to_have_attribute("aria-selected", "true")
+    expect(tabs.nth(2)).to_be_focused()
+
+    revised = queue(["Merge", "Merge", "Merge", None, "FYI", "FYI"])
+    wait_for_revision(page, stamp_page(serve.page_dir, revised, "Regroup")["revision"])
+    expect(page.locator("#queue > .lf-tabstrip .lf-tab-group")).to_have_text(
+        ["Merge", "FYI"]
+    )
+    expect(tabs.nth(2)).to_have_accessible_description("Merge group")
+    # The revision takes the Close label from above the rows after it, and with the
+    # list unscrolled nothing can absorb that, so they move straight up by its room,
+    # as a reload would draw them.
+    page.evaluate("() => window.lfShiftsJudged()")
+    moves = consume_browser_errors(
+        page, lambda problem: problem.code == "moved-without-input"
+    )
+    rises = {tuple(problem.values["by"]) for problem in moves}
+    assert len(rises) == 1 and all(x == 0 > y for x, y in rises), shown(moves)
+
+    # Below 41.5rem (a thin sidecar pane or phone), a side list keeps the panel full-width
+    # under a 1-line queue bar and opens the same grouped vertical list as an anchored
+    # overlay drawer.
+    thin = open_page(
+        browser,
+        url,
+        context=browser.new_context(viewport={"width": 603, "height": 800}),
+    )
+    bar = thin.locator("#queue > .lf-tabbar")
+    toggle = bar.locator(".lf-tabbar-toggle")
+    thin_strip = thin.locator("#queue > .lf-tabstrip")
+    expect(bar).to_be_visible()
+    expect(thin_strip).to_be_hidden()
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+    expect(bar.locator(".lf-tabbar-group")).to_have_text("Merge")
+    expect(bar.locator(".lf-tabbar-label")).to_have_text("Item a with a long name")
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("1 / 6")
+
+    # Opening the drawer anchors the vertical grouped list under the bar and focuses
+    # the open tab.
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(thin_strip).to_be_visible()
+    assert thin.evaluate(runs) == [
+        {
+            "label": "Merge",
+            "placed": True,
+            "ruled": False,
+            "tabs": ["i-a", "i-b", "i-c"],
+        },
+        {"label": None, "placed": True, "ruled": True, "tabs": ["i-d"]},
+        {"label": "FYI", "placed": True, "ruled": True, "tabs": ["i-e", "i-f"]},
+    ]
+    geometry = thin.evaluate("""() => {
+      const bar = document.querySelector('#queue > .lf-tabbar').getBoundingClientRect();
+      const strip = document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect();
+      const panel = document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect();
+      return {bar, strip, panel};
+    }""")
+    assert geometry["panel"]["width"] == pytest.approx(geometry["bar"]["width"], abs=1)
+    assert geometry["strip"]["top"] == pytest.approx(
+        geometry["bar"]["bottom"] + 4, abs=1
+    )
+    assert geometry["strip"]["bottom"] <= 800
+
+    thin_tabs = thin.locator("#queue").get_by_role("tab")
+    expect(thin_tabs.first).to_be_focused()
+    # Stepping with ArrowDown switches panels while keeping the drawer open.
+    thin.keyboard.press("ArrowDown")
+    expect(thin_tabs.nth(1)).to_have_attribute("aria-selected", "true")
+    expect(thin_tabs.nth(1)).to_be_focused()
+    expect(thin_strip).to_be_visible()
+    # Pressing Enter on a tab picks it, closes the drawer, and returns focus to the bar toggle.
+    thin.keyboard.press("Enter")
+    expect(thin_strip).to_be_hidden()
+    expect(toggle).to_be_focused()
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("2 / 6")
+
+    # Escape closes an open drawer and restores focus to the toggle.
+    toggle.click()
+    expect(thin_strip).to_be_visible()
+    thin.keyboard.press("Escape")
+    expect(thin_strip).to_be_hidden()
+    expect(toggle).to_be_focused()
+
+    # Tab out of an open drawer closes it and moves focus to the next control after the invoker.
+    toggle.click()
+    expect(thin_strip).to_be_visible()
+    expect(thin_tabs.nth(1)).to_be_focused()
+    thin.keyboard.press("Tab")
+    expect(thin_strip).to_be_hidden()
+    expect(bar.get_by_role("button", name="Previous tab")).to_be_focused()
+
+    # Clicking a tab picks it and closes the drawer; clicking the backdrop closes it too.
+    toggle.click()
+    thin_tabs.nth(4).click()
+    expect(thin_strip).to_be_hidden()
+    expect(bar.locator(".lf-tabbar-group")).to_have_text("FYI")
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("5 / 6")
+
+    toggle.click()
+    expect(thin_strip).to_be_visible()
+    thin.mouse.click(550, 400)
+    expect(thin_strip).to_be_hidden()
+
+    # Bar prev/next steppers cycle items with wrap-around.
+    bar.get_by_role("button", name="Next tab").click()
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("6 / 6")
+    bar.get_by_role("button", name="Next tab").click()
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("1 / 6")
+    bar.get_by_role("button", name="Previous tab").click()
+    expect(bar.locator(".lf-tabbar-count")).to_have_text("6 / 6")
+
+    # Widening back past 41.5rem closes an open popover drawer, hides the bar, and restores
+    # a proportional side rail narrower than the 18rem cap at narrow desktop widths.
+    toggle.click()
+    expect(thin_strip).to_be_visible()
+    resized(thin, 800, 800)
+    expect(bar).to_be_hidden()
+    expect(thin_strip).to_be_visible()
+    thin.wait_for_function(
+        "() => !document.querySelector('#queue > .lf-tabstrip').matches(':popover-open')"
+    )
+    narrow_desktop = thin.evaluate("""() => ({
+      strip: document.querySelector('#queue > .lf-tabstrip').getBoundingClientRect().width,
+      panel: document.querySelector('#queue > lf-tab:not([hidden])').getBoundingClientRect().width,
+    })""")
+    assert 190 <= narrow_desktop["strip"] < 230, narrow_desktop
+    assert narrow_desktop["panel"] > 480, narrow_desktop

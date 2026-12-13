@@ -141,22 +141,23 @@ const Demo = Html.component({
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
-`defineWidget`'s options say what the widget's authored Source or data settles, which
-Leaf reads wherever it names the widget, drawn or not, and follows as a revision changes
-the Source: `kept` (the Model fields the tab keeps), `answerWords` and `answered` (what
-a gesture answers), `word` (the word for its kind, from its Source, as a suggestion is
-a rewrite), `says` (the words that name it where its author gave it none, as a
-suggestion says the change it suggests) and `datumLabel` (what it calls the item of
-its data a key names, as a diff names a line it hasn't drawn).
+`defineWidget`'s options say what the widget's Source or data settles, which Leaf
+reads wherever it names the widget, drawn or not: `kept` (the Model fields the tab
+keeps), `answerWords` and `answered` (what a gesture answers), `word` (its kind's word,
+as a suggestion is a rewrite), `says` (the words that name it where its author gave it
+none), `datumLabel` (what it calls the item a key names, as a diff names a line it
+hasn't drawn) and `standIn(key, data)` (for an undrawn key, from its props' id, scope
+and readings: keys Leaf tries in order for a drawn place, `[]` for the widget, or
+`"gone"`).
 
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
 widget rendering `<tag>` and passing `widgetProps` plus each declared input's reading
 whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or `data-lf-failed` (plus any scalar `value`-record
-attributes) on `<tag>` and mounts the widget's view directly inside `<tag>` with no
-intermediate wrapper. To set widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom
-properties on `<tag>` without wrapping authored children, place one `MarkHost(h, { props:
+attributes) on `<tag>` and mounts the widget's view directly inside `<tag>`. To set
+widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom properties on `<tag>`
+without wrapping authored children, place one `MarkHost(h, { props:
 { attrs, style } })` in `view` (authored inline styles take precedence, and marks outside
 the widget's tag prefix are refused); keep other state on drawn elements. Scope native
 listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
@@ -289,8 +290,9 @@ verbs.
 Read page structure and obligations from `Source` via `readPageSource`, `sourceById`,
 `readObligations(get, regionId)`, `readThreads(get, regionId)`, and `sourceText` inside
 atoms/queries, and use `says`, `named`, `data-body.js`, or `phrasing` inside `Mount`s
-and `Command`s so generated `data-lf-gen` chrome is excluded. Mark generated words that
-speak as page content with `data-lf-said`. When a widget renders a generated view holder
+and `Command`s so generated `data-lf-gen` chrome is excluded; `drawnFrom(element)` gives
+the `Source` an element was drawn from. Mark generated words that speak as page content
+with `data-lf-said`. When a widget renders a generated view holder
 (`data-lf-gen` on a `[data-lf-views]` or `[data-lf-view-members]` element), page search
 reads only its active view. Quotes that name no datum resolve only in its first view,
 while explicit `datum` anchors still resolve in any view.

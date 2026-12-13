@@ -41,7 +41,18 @@ const view = {
 };
 const makeOpening = (overrides = {}) => ({
   identity: [
-    { label: "Link", copies: "http://localhost/page?t=x", title: "Grants access." },
+    {
+      label: "Link",
+      copies: "http://localhost/page?t=x",
+      title: "Grants access.",
+      facts: null,
+    },
+    {
+      label: "Leaf version",
+      copies: "Leaf layer\nrevision: 3",
+      title: "",
+      facts: [{ label: "Revision", value: "3" }],
+    },
   ],
   view,
   revision: 3,
@@ -52,7 +63,11 @@ const counts = { bytes: 10, rules: 1, declarations: 2, inline_styles: 0, importa
 const source = {
   basis: { revision: 3 },
   css: { page: counts, layer: counts, sources: [], coverage: ["Page CSS only."] },
-  javascript: { page: { bytes: 0, inline_scripts: 0, files: 0 }, sources: [] },
+  javascript: {
+    page: { bytes: 0, inline_scripts: 0, files: 0 },
+    sources: [],
+    coverage: [],
+  },
   page_widgets: [],
 };
 
@@ -71,6 +86,7 @@ const presented = (label, value) =>
     error: `${capitalized(label)} not copied · select the text to copy`,
   });
 const link = presented("Link", "http://localhost/page?t=x");
+const leafVersion = presented("Leaf version", "Leaf layer\nrevision: 3");
 const reportCopied = WatchCopy({
   from: "lf-inspection-report",
   success: "Diagnostics copied",
@@ -148,7 +164,7 @@ test("opening runs CaptureOpening before drawing dialog, focuses Close, and canc
       .emitted(PageInspectionEvents.RequestedClose());
 
     scene({}, (s) => {
-      s.expectMount(link);
+      s.expectMount(link).expectMount(leafVersion);
       s.loaded("source", source);
       assert.equal(
         s.get(HtmlLocator.role("dialog", { name: "About this page" })).props?.open,
@@ -221,11 +237,12 @@ test("an opening reads its revision's source, its whole copy held until it is dr
     assert.deepEqual(statuses(s), ["Reading source…"]);
     s.expect(Locator.attr("aria-busy", "true")).toExist();
     s.expect(texts).toHaveCount(1);
-    s.expectMount(link).expectMount(reportCopied);
+    s.expectMount(link).expectMount(leafVersion).expectMount(reportCopied);
     assert.equal(s.get(reportCopy).props?.disabled, true);
     s.loaded("source", source);
     assert.deepEqual(statuses(s), []);
-    s.expect(Locator.text("Source captured for r3. Page CSS only.")).toExist();
+    s.expect(Locator.text("Source captured for r3")).toExist();
+    s.expect(Locator.text("Page CSS only.")).toExist();
     s.expect(HtmlLocator.role("region", { name: "Authored JavaScript" })).toExist();
     assert.equal(report(s).css.coverage[0], "Page CSS only.");
     assert.equal(report(s).source_pending, false);
@@ -241,15 +258,16 @@ test("a page whose server reads no source says so, and offers no retry", () => {
     );
     assert.match(statuses(s)[0] ?? "", /^Source inspection is unavailable/);
     s.expect(retry).toBeAbsent();
-    s.expect(HtmlLocator.role("region", { name: "Browser observation" })).toExist();
+    s.expect(HtmlLocator.role("region", { name: "This tab at opening" })).toExist();
     assert.equal(report(s).basis, null);
+    s.expectMount(leafVersion);
     copies(s);
   });
 });
 
 test("a failed read says why, and Retry reads it again", () => {
   scene({}, (s) => {
-    s.expectMount(link);
+    s.expectMount(link).expectMount(leafVersion);
     s.loadFailed("source", "Source inspection unavailable: refused");
     assert.deepEqual(statuses(s), ["Source inspection unavailable: refused"]);
     assert.equal(
@@ -289,7 +307,7 @@ test("a place gone since the capture is said in the dialog", () => {
       located: new Map([[observation, new WeakRef(document.createElement("div"))]]),
     },
     (s) => {
-      s.expectMount(link);
+      s.expectMount(link).expectMount(leafVersion);
       s.loaded("source", source);
       copies(s);
       s.click(HtmlLocator.role("button", { name: "Show on page" }))
@@ -302,7 +320,7 @@ test("a place gone since the capture is said in the dialog", () => {
 
 test("a refused copy of the report says so beside it, and offers the report to select", () => {
   scene({}, (s) => {
-    s.expectMount(link);
+    s.expectMount(link).expectMount(leafVersion);
     s.loaded("source", source);
     copies(s);
     s.mounted(WatchCopy, "error");
@@ -314,7 +332,11 @@ test("a refused copy of the report says so beside it, and offers the report to s
     s.click(HtmlLocator.role("button", { name: "Select report text" }));
     s.expectExact(SelectReport).resolve(SelectReport, undefined);
     s.mounted(WatchCopy, "copied");
-    s.expect(Locator.text("Diagnostics copied")).toExist();
+    s.expect(
+      Locator.text(
+        "Diagnostics not copied. Select the report text to copy it manually.",
+      ),
+    ).toBeAbsent();
     s.expect(HtmlLocator.role("button", { name: "Select report text" })).toBeAbsent();
   });
 });

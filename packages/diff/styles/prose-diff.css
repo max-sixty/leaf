@@ -6,13 +6,22 @@
 lf-prose-diff {
   --lf-block-frame: 1;
   display: block;
-  max-width: 100%;
   margin: var(--lf-sp-3) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
   color: var(--lf-ink);
+}
+
+/* A prose diff is read as lines of text, so its frame keeps the reading measure as its
+ * words do (base.css), and in a box wider than the column its head and ground end
+ * where its prose does. */
+@media screen {
+  lf-prose-diff {
+    box-sizing: border-box;
+    max-inline-size: var(--lf-measure);
+  }
 }
 
 .lf-prose-diff-head {

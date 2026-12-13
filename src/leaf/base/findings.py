@@ -970,7 +970,8 @@ _TEXT = {
         f"{at} reaches past the column's start edge and takes its words with it, so"
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article or details around it hands"
-        " the page's room"
+        " the page's room; to set an aside beside it in the margin, keep it on the"
+        ' column (page-layout.md, "Document flow")'
     ),
     "squeezed-table": _squeezed,
     "broken-name": _broken_names,

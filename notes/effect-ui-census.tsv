@@ -256,7 +256,7 @@ atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
-atom-write	browser/runtime/records/views.ts	setActiveView	1
+atom-write	browser/runtime/records/views.ts	keepView	1
 atom-write	browser/runtime/state/page-search.ts	publishPageSearch	1
 atom-write	browser/runtime/state/widget-output.ts	dropSourceIndex	2
 atom-write	browser/runtime/state/widget-output.ts	outputProducer	2
@@ -498,7 +498,6 @@ hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
 hand-runtime	browser/runtime/widget-api.ts	mountSample	1
 hand-runtime	packages/default/widgets/lf-options-addition.ts	OptionAddition	2
-impure-component	packages/deck/widgets/lf-deck.ts	Deck	1
 impure-component	packages/default/widgets/lf-tabs.ts	TabSet	1
 impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
@@ -1000,8 +999,8 @@ module-state	browser/runtime/records/thread/thread-keys.ts	threadAtPlace	1
 module-state	browser/runtime/records/thread/threads-in-panel.ts	inPanel	1
 module-state	browser/runtime/records/thread/transcript.ts	nextSurface	1
 module-state	browser/runtime/records/thread/transcript.ts	nextTranscript	1
+module-state	browser/runtime/records/views.ts	lastShownIds	1
 module-state	browser/runtime/records/views.ts	shown	1
-module-state	browser/runtime/records/views.ts	viewStates	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
@@ -1182,7 +1181,7 @@ named	browser/runtime/records/native-content.ts	watchNativeContent	1
 named	browser/runtime/records/thread/address.ts	createThreadAddress.followOpenThread.last	1
 named	browser/runtime/records/thread/held-news.ts	newsNotice	1
 named	browser/runtime/records/thread/replies.ts	replyStateAtom	1
-named	browser/runtime/records/views.ts	activeViewAtom	1
+named	browser/runtime/records/views.ts	lastShownAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
 named	browser/runtime/state/context.ts	DELIVERY	1
 named	browser/runtime/state/context.ts	PAGE_ROOT	1

@@ -115,9 +115,8 @@ import {
 import { getService } from "../base/document-context.js";
 import { readActiveDraft, widgetDraft } from "../records/drafts.js";
 import {
-  initialViewId,
+  activeViewId,
   matchesSourceSelector,
-  readActiveView,
   sourceViewMemberId,
 } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
@@ -383,13 +382,8 @@ const seatExternalAtom = Atom.family(
         get(replaysAtom) > 0 && rawState
           ? Equal.byReferenceUnsafe({ ...rawState })
           : rawState;
-      // A stored `null` means the holder shows no view; only `undefined` (no selection
-      // yet) falls back to the authored opening view.
-      const storedView = decl?.views && id ? readActiveView(get, id) : undefined;
       const activeView = decl?.views
-        ? storedView !== undefined
-          ? storedView
-          : initialViewId(id, node.children, decl.views.members)
+        ? activeViewId(get, id, node.children, decl.views.members)
         : undefined;
       const waitingData = awaitsDataAttrs(tag, node.attrs, get);
 
@@ -845,7 +839,8 @@ const viewRoot = (root: WidgetRoot): WidgetRoot =>
   root.quiet || root.failure ? { ...root, quiet: "", failure: null } : root;
 
 // While a widget loads, its authored children show as written, with every view but the
-// open one hidden as the loaded widget will hide them, inside the inert `<tag>`.
+// one it opens on (`activeView`, else its first) hidden as the loaded widget will hide
+// them, inside the inert `<tag>`.
 const drawLoadingAuthored = <Msg>(
   h: Html.H<Msg>,
   root: WidgetRoot,
@@ -853,15 +848,16 @@ const drawLoadingAuthored = <Msg>(
   activeView: string | null | undefined,
 ) => {
   const memberSelector = registry[root.source.tag]?.views?.members;
+  let first = true;
   const children = authoredChildren.map((child) => {
     if (
       typeof child === "string" ||
       !memberSelector ||
-      activeView === undefined ||
       !matchesSourceSelector(child, memberSelector)
     )
       return drawSource(h, child);
-    const isOpen = activeView !== null && sourceViewMemberId(child) === activeView;
+    const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
+    first = false;
     return drawSource(h, child, {
       attrs: { "data-lf-view": "", hidden: isOpen ? undefined : "" },
     });

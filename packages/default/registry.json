@@ -485,7 +485,7 @@
     "content": "members",
     "views": { "members": "lf-tab" },
     "flow": { "when": { "flow": ["page"] } },
-    "instructions": "The first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give a set `flow=\"page\"` to share the document's space without a frame, as page-layout.md describes, or omit it for a boxed tab set; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab. Use `list=\"side\"` for a queue or status rail listed beside the item it opens.",
+    "instructions": "The first `lf-tabs` written directly in `main` owns the page's view history and URL. Inside a Layout, give a set `flow=\"page\"` to share the document's space without a frame, as page-layout.md describes, or omit it for a boxed tab set; page views directly in a Layout-less `main` are already unframed without `flow=\"page\"`. Visual flow does not choose history ownership. Put the page's title in a `<header>` before page views (or before page tabs), and put the main current view first. Make each `lf-tab` a self-contained view; history, threads and versions belong to the whole page. When current work no longer needs a view, remove it. Move any context still needed, and any passage an open thread or an unretracted decision is anchored to, into a `details` in the relevant tab. `page-layout.md`, \"Page views\", says when to use `list=\"side\"` and which `main` holds the set.",
     "example": "<lf-tabs id=\"views\">\n  <lf-tab id=\"tab-implementation\" label=\"Implementation\">\n    <p id=\"rollout-plan\">Wire the first site this week.</p>\n  </lf-tab>\n  <lf-tab id=\"tab-vision\" label=\"Vision\">\n    <p id=\"product-vision\">Keep the original outcome and constraints in reach.</p>\n  </lf-tab>\n</lf-tabs>"
   },
   "lf-tally": {
@@ -525,7 +525,7 @@
     },
     "owners": ["lf-tabs"],
     "flow": true,
-    "instructions": "In a side-list queue, write each tab's `summary` and `group` as `page-layout.md`, \"A workspace\", says. In page-level views (an `lf-tabs` directly under a Layout-less `main`), place each tab's Layout (`layout-column` or `layout-workspace`) on a child element inside `lf-tab`. Keep ids distinct across tabs, which share the page's id space."
+    "instructions": "In a `list=\"side\"` set, write each tab's `summary` and `group` as `page-layout.md`, \"A workspace\", says. In page-level views (an `lf-tabs` directly under a Layout-less `main`), place each tab's Layout (`layout-column` or `layout-workspace`) on a child element inside `lf-tab`. Keep ids distinct across tabs, which share the page's id space."
   },
   "lf-draft": {
     "description": "A block of text the user owns and can rewrite in place, with recorded revision history.",

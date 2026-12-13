@@ -270,7 +270,8 @@ let leaves: Leaf[] = [];
 const listing = new Set<string>();
 // Whether the user has the session's name carry how much is On them (the plugin
 // option `on_me_in_title`), and the name the module last renamed the session to,
-// which the follower lists again until Claude Code holds it.
+// which the follower lists again until Claude Code holds it, kept until the follower
+// lists none or the session ends.
 let onMeInTitle = false;
 let named: string | undefined;
 let following: { stop: () => unknown } | undefined;
@@ -546,9 +547,9 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
-        if (onMeInTitle && listed.title && listed.title !== named) {
+        if (onMeInTitle && listed.title !== named) {
           named = listed.title;
-          void $.command.run({ command: "rename", args: named });
+          if (named) void $.command.run({ command: "rename", args: named });
         }
         show($, listed.pages, since);
         void carry($, session, listed.do);
@@ -915,6 +916,7 @@ export const register: Register = (on, options) => {
     e.source === "compact" ? delivered($, e, next) : next(e),
   );
   on("classic.SessionEnd", async ($, e, next) => {
+    named = undefined;
     const [, ended] = await Promise.all([
       hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
       next(e),

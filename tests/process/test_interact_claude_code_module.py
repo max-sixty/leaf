@@ -370,8 +370,9 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
 ):
     """Where the user turns the plugin option on, the module renames the session
     through `/rename` to the name the follower lists, which `claude agents` shows,
-    once however often the follower lists it before Claude Code holds it; off, it
-    leaves the name alone."""
+    once however often the follower lists it before Claude Code holds it, and again
+    once the name loses the count after Claude Code held it; off, it leaves the
+    name alone."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     page = {
@@ -389,18 +390,26 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         },
     }
     title = "🍃2 Release notes"
-    first = {"pages": [page], "do": [], "title": title}
-    again = {"pages": [{**page, "title": "Release again"}], "do": [], "title": title}
-    go = tmp_path / "go"
-    launcher.write_text(
-        "#!/bin/sh\n"
-        'case "$*" in *--pages*)\n'
-        f"  echo '{json.dumps(first)}'\n"
-        f"  while [ ! -e '{go}' ]; do sleep 0.05; done\n"
-        f"  echo '{json.dumps(again)}'\n"
-        "  exec sleep 60;;\n"
-        "esac\n"
-    )
+    # Each listing as the follower prints it, the page titled for the band to tell
+    # them apart: the name to take, again before Claude Code holds it, none once it
+    # does, and the name again once the user takes the count off by hand.
+    listings = [
+        ("Release one", title),
+        ("Release two", title),
+        ("Release three", None),
+        ("Release four", title),
+    ]
+    script = ["#!/bin/sh", 'case "$*" in *--pages*)']
+    for n, (shown, name) in enumerate(listings):
+        listed = {"pages": [{**page, "title": shown}], "do": []}
+        if name:
+            listed["title"] = name
+        if n:
+            script.append(
+                f"  while [ ! -e '{tmp_path / str(n)}' ]; do sleep 0.05; done"
+            )
+        script.append(f"  echo '{json.dumps(listed)}'")
+    launcher.write_text("\n".join([*script, "  exec sleep 60;;", "esac", ""]))
     launcher.chmod(0o755)
     driven = ClaudeCode(
         spawn,
@@ -408,30 +417,25 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
-
-    def drawn(title):
-        return lambda band: any(
-            line[0].startswith(f"Leaf {title}")
-            for line in band_lines(band["terminal"], "terminal")
-        )
-
-    wait_for(
-        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
-        drawn("Release ·"),
-        failure="the follower's first listing never arrived",
-    )
-    driven.settle()
-    go.touch()
-    wait_for(
-        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
-        drawn("Release again"),
-        failure="the follower's second listing never arrived",
-    )
-    driven.settle()
     renames = []
-    while not driven.commands.empty():
-        renames.append(driven.commands.get())
-    assert renames == ([{"command": "rename", "args": title}] if option else [])
+    for n, (shown, _) in enumerate(listings):
+        if n:
+            (tmp_path / str(n)).touch()
+        wait_for(
+            lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+            lambda band, shown=shown: any(
+                line[0].startswith(f"Leaf {shown}")
+                for line in band_lines(band["terminal"], "terminal")
+            ),
+            failure=f"the follower's listing for {shown} never arrived",
+        )
+        driven.settle()
+        while not driven.commands.empty():
+            renames.append((shown, driven.commands.get()))
+    rename = {"command": "rename", "args": title}
+    assert renames == (
+        [("Release one", rename), ("Release four", rename)] if option else []
+    )
     driven.quit()
 
 

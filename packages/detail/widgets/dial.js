@@ -7,16 +7,16 @@
  *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting obligations:
  *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
- *   `DialReading` derives the plan for the obligations as they stand, with each depth's
- *   time from the words and pictures its blocks show; at Skim the view plans again over
- *   the awaiting obligations it snapshotted, so a question answered at Skim stays in
- *   view until the reader turns the dial.
+ *   `DialReading` reads what in the dial asks the user something, and derives the plan
+ *   for it as it stands, with each depth's time from the words and pictures its blocks
+ *   show; at Skim the view plans again over the questions it snapshotted as it turned
+ *   there, so a question answered at Skim stays in view until the reader turns the dial.
  * - At Skim, folded blocks receive `data-lf-dial-folded` and `hidden="until-found"`, a
  *   `beforematch` on any of them opens its whole gap, and `.lf-dial-more` buttons render
  *   inline after each gap's last block in its box. At Everything (`all`),
- *   authored-closed `<details>` receive `open=""` and `data-lf-dial-opened`. While the
- *   reader points at another depth, the view marks what turning to it would hide
- *   (`data-lf-dial-ghost="goes"`) and where it would open more (`"comes"`).
+ *   authored-closed `<details>` receive `open=""`. While the reader points at another
+ *   depth, the view marks what turning to it would hide (`data-lf-dial-ghost="goes"`)
+ *   and where it would open more (`"comes"`).
  * - Depth persists via `Kept` (`kept: ["depth"]`). A turn or a gap's press is a target
  *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
  *   where each drawn block stands, and tells `update` to make the turn, which records
@@ -27,7 +27,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   HtmlSubscription,
   Mount,
@@ -75,7 +74,6 @@ const PREVIEWS = {
 };
 
 const FOLDED = "data-lf-dial-folded";
-const OPENED = "data-lf-dial-opened";
 const PARTIAL = "data-lf-partial";
 const MOVING = 120;
 const EMPTY_CHILDREN                        = Object.freeze([]);
@@ -118,64 +116,31 @@ const barsAt = (blocks         , depth       , scale        ) => {
 };
 const rowsOf = (bars                ) => bars.reduce((sum, bar) => sum + bar.rows, 0);
 
-const BlockKind = Schema.Literals(["heading", "picture", "text"]);
 
 
 
 
 
 
-const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
 
 
-const Bars = Schema.Array(Bar);
-const SizesRead = Schema.Struct({
-  skim: Schema.Number,
-  read: Schema.Number,
-  all: Schema.Number,
-  bars: Schema.Struct({ skim: Bars, read: Bars, all: Bars }),
+
+
+// ---------------------------------------------------------------------------
+// The dial's reading of the page: open questions, Skim's plan and each depth's time
+// ---------------------------------------------------------------------------
+
+
+
+
+
+
+
+const dialKeyFor = (props                   )          => ({
+  id: props.id ?? props.attrs?.id ?? "",
+  scope: props.scope ?? "",
+  children: props.children ?? EMPTY_CHILDREN,
 });
-
-
-// ---------------------------------------------------------------------------
-// Reactive obligations atom for `<lf-dial>` over `Source`
-// ---------------------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const obligationsKeyCache = new WeakMap
-
-
- ();
-
-function dialObligationsKeyFor(props                   )                     {
-  const children = props.children ?? EMPTY_CHILDREN;
-  const id = props.id ?? props.attrs?.id ?? "";
-  const scope = props.scope ?? "";
-  const sig = `${id}\0${scope}`;
-  let bySig = obligationsKeyCache.get(children);
-  if (!bySig) {
-    bySig = new Map();
-    obligationsKeyCache.set(children, bySig);
-  }
-  let key = bySig.get(sig);
-  if (!key) {
-    key = Equal.byReferenceUnsafe({ id, scope, children });
-    bySig.set(sig, key);
-  }
-  return key;
-}
 
 function collectAskingKeys(
   get                 ,
@@ -197,55 +162,45 @@ function collectAskingKeys(
   return found;
 }
 
-const obligationsOf = Atom.family((key                    ) =>
-  Atom.make((get)                       => {
-    const page = readObligations(get);
-    const selfSource = key.id
-      ? (sourceById(get, key.id, key.scope || undefined)                             )
-      : undefined;
-    const regional = selfSource ? readObligations(get, selfSource) : null;
-    const phase = regional?.phase ?? page.phase;
-    if (phase === "ready") {
-      const unanswered = regional ? regional.unanswered : [];
-      const openAwaitingIds = unanswered
-        .map((item) => {
-          const src = item.source;
-          if (src.kind === "widget") return src.id;
-          if ("subject" in src && "id" in src.subject) return src.subject.id;
-          return "";
-        })
-        .filter(Boolean);
-      return {
-        phase,
-        signature: unanswered.map((item) => item.id).join("\0"),
-        openAwaitingIds,
-        openAwaitingKeys: openAwaitingIds,
-      };
-    }
-    const asks = regional ? regional.asks : false;
-    const openAwaitingKeys = asks ? collectAskingKeys(get, key.children) : [];
+// The ids of what in the dial asks the user something: its unanswered obligations once
+// the server's reading is ready, and before that each widget whose markup asks.
+function awaitingIn(get                 , key         ) {
+  const page = readObligations(get);
+  const selfSource = key.id
+    ? (sourceById(get, key.id, key.scope || undefined)                             )
+    : undefined;
+  const regional = selfSource ? readObligations(get, selfSource) : null;
+  const phase = regional?.phase ?? page.phase;
+  if (phase !== "ready")
     return {
       phase,
-      signature: phase,
-      openAwaitingIds: [],
-      openAwaitingKeys,
+      awaiting: regional?.asks ? collectAskingKeys(get, key.children) : [],
     };
-  }),
-);
+  const awaiting = (regional?.unanswered ?? [])
+    .map(({ source }) =>
+      source.kind === "widget"
+        ? source.id
+        : "subject" in source && "id" in source.subject
+          ? source.subject.id
+          : "",
+    )
+    .filter(Boolean);
+  return { phase, awaiting };
+}
 
-export const DialObligations = UiAtom.family(obligationsOf, {
-  name: "Dial.obligations",
-});
 
 
 
-// Skim's plan for the obligations as they stand, and each depth's time.
+
+
+
+
 export const DialReading = UiAtom.family(
-  Atom.family((key                    ) =>
+  Atom.family((key         ) =>
     Atom.make((get)                   => {
-      const awaiting = new Set(get(obligationsOf(key)).openAwaitingKeys);
-      const plan = planSkim(key.children, awaiting, key.id);
-      return { plan, sizes: sizesOf(plan) };
+      const { phase, awaiting } = awaitingIn(get, key);
+      const plan = planSkim(key.children, new Set(awaiting), key.id);
+      return { phase, awaiting, plan, sizes: sizesOf(plan) };
     }),
   ),
   { name: "Dial.reading" },
@@ -327,7 +282,6 @@ const outermostSourceHeadingNames = (blocks                          )          
   for (const block of blocks) visit(block);
   return names;
 };
-
 
 
 
@@ -471,7 +425,6 @@ export function planSkim(
     runs.push({
       token: `${prefix}${runs.length}`,
       after: current.after,
-      firstBox,
       lastInFirstBox,
       blocks: current.blocks,
       previewItems: outermostSourceHeadingNames(current.blocks),
@@ -693,7 +646,7 @@ const Turn = Schema.Union([
 
 const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
-  ObligationsChanged: {},
+  ReadingChanged: {},
   Chosen: { depth: Depth },
   Turned: { seq: Schema.Number, depth: Depth },
   GapPressed: { gap: Schema.String },
@@ -865,7 +818,6 @@ const drawGapMarker = (
     );
 };
 
-const Ghost = Schema.Literals(["goes", "comes"]);
 
 
 // What the view draws over the governed children: Skim's folds and the ⋯ after each
@@ -878,7 +830,6 @@ function governed(
   depth       ,
   openGaps                   ,
   pointed              ,
-  dialId        ,
 ) {
   const attrs = new Map                                       ();
   const markers = new Map                              ();
@@ -897,10 +848,7 @@ function governed(
       markers.set(run.lastInFirstBox, run);
     }
   if (depth === "all")
-    for (const details of plan.closedDetails) {
-      mark(details, "open", "");
-      mark(details, OPENED, dialId);
-    }
+    for (const details of plan.closedDetails) mark(details, "open", "");
   const ghosts = pointed !== null && (pointed !== depth || open.size > 0);
   const inFold = (node               ) => {
     for (let at                       = node; at; at = plan.parentOf.get(at) ?? null)
@@ -919,8 +867,9 @@ function governed(
   if (ghosts && pointed === "all" && depth !== "all")
     for (const details of plan.closedDetails)
       if (!inFold(details)) mark(details, GHOST, "comes");
+  // Each ⋯ follows a folded block, whose box is already drawn anew.
   const dirty = new Set               ();
-  for (const node of [...attrs.keys(), ...markers.keys()])
+  for (const node of attrs.keys())
     for (
       let at = plan.parentOf.get(node) ?? null;
       at;
@@ -957,14 +906,10 @@ const Dial = Html.component({
   }),
   message: Message,
   reads: {
-    obligations: {
-      provider: DialObligations,
-      select: (_model, props) => dialObligationsKeyFor(props),
-      onChange: () => Message.ObligationsChanged(),
-    },
     reading: {
       provider: DialReading,
-      select: (_model, props) => dialObligationsKeyFor(props),
+      select: (_model, props) => dialKeyFor(props),
+      onChange: () => Message.ReadingChanged(),
     },
   },
 }).make({
@@ -994,17 +939,17 @@ const Dial = Html.component({
       $.evolve({
         openGaps: [],
         skimAwaiting: null,
-        settledReady: $.reads.obligations.phase === "ready",
+        settledReady: $.reads.reading.phase === "ready",
       }),
-    ObligationsChanged: ($) => {
-      const obs = $.reads.obligations;
+    ReadingChanged: ($) => {
+      const reading = $.reads.reading;
       // When the first server reading arrives on a page restored at Skim, settle folds
       // against the now-known open obligations; later answers while at Skim keep their
       // snapshotted awaiting set until the reader turns the dial again.
-      if ($.model.settledReady || obs.phase !== "ready") return $;
+      if ($.model.settledReady || reading.phase !== "ready") return $;
       return $.evolve({
         settledReady: true,
-        skimAwaiting: $.model.depth === "skim" ? [...obs.openAwaitingKeys] : null,
+        skimAwaiting: $.model.depth === "skim" ? [...reading.awaiting] : null,
         openGaps: [],
       });
     },
@@ -1013,7 +958,7 @@ const Dial = Html.component({
         ? $
         : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
     Turned: ($, { seq, depth }) => {
-      const obs = $.reads.obligations;
+      const reading = $.reads.reading;
       const id = $.props.id ?? $.props.attrs?.id ?? "";
       const { preview } = $.model;
       // The sheets follow the choice while they hang, as an arrow key moves it, and
@@ -1021,8 +966,8 @@ const Dial = Html.component({
       const next = $.evolve({
         depth,
         openGaps: [],
-        skimAwaiting: depth === "skim" ? [...obs.openAwaitingKeys] : null,
-        settledReady: obs.phase === "ready",
+        skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
+        settledReady: reading.phase === "ready",
         turned: seq,
         preview: preview && { ...preview, depth },
       });
@@ -1061,16 +1006,13 @@ const Dial = Html.component({
     const dialId = h.props.id ?? h.props.attrs?.id ?? "";
     const children = h.props.children ?? EMPTY_CHILDREN;
     const { plan: standing, sizes } = h.reads.reading;
+    // At Skim the view keeps the questions it snapshotted as it turned there.
     const plan =
-      depth === "skim"
-        ? planSkim(
-            children,
-            new Set(skimAwaiting ?? h.reads.obligations.openAwaitingKeys),
-            dialId,
-          )
+      depth === "skim" && skimAwaiting
+        ? planSkim(children, new Set(skimAwaiting), dialId)
         : standing;
     const partial = openGaps.length > 0;
-    const drawing = governed(plan, depth, openGaps, preview?.depth ?? null, dialId);
+    const drawing = governed(plan, depth, openGaps, preview?.depth ?? null);
 
 
     const drawGoverned = (nodes                       )                  => {

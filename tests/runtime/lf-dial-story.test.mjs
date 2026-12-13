@@ -12,26 +12,16 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { servedObligationRow, servedState } from "../served.mjs";
-import {
-  Dial,
-  DialObligations,
-  DialReading,
-  planSkim,
-} from "../../packages/detail/widgets/dial.js";
+import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
-const readyObligations = {
-  phase: "ready",
-  signature: "",
-  openAwaitingIds: [],
-  openAwaitingKeys: [],
-};
-
-const ready = (story) => {
-  story.shared(DialObligations, readyObligations);
-  const sizes = { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } };
-  story.shared(DialReading, { plan: planSkim([], new Set(), ""), sizes });
-};
+const ready = (story) =>
+  story.shared(DialReading, {
+    phase: "ready",
+    awaiting: [],
+    plan: planSkim([], new Set(), ""),
+    sizes: { skim: 0, read: 0, all: 0, bars: { skim: [], read: [], all: [] } },
+  });
 
 // The tab keeps `depth` via `Kept.set`.
 test("a new depth turns the page and is kept in the tab, while refolding only turns", () =>

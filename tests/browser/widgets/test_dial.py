@@ -116,14 +116,21 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     expect(page.locator("details[open]")).to_have_count(0)
     expect(page.locator("main [hidden]")).to_have_count(0)
 
-    # The depths are one radio group: an arrow from Read chooses the depth beside it.
+    # The depths are one radio group: an arrow from Read chooses the depth beside it,
+    # and keeps the place being read as a press does.
     read = page.get_by_role("radio", name=re.compile(r"^Read \d+ min$"))
     skim = page.get_by_role("radio", name=re.compile(r"^Skim \d+ min$"))
     read.focus()
+    page.locator("#cause-1").evaluate(
+        "p => document.scrollingElement.scrollTop += "
+        "p.getBoundingClientRect().top - innerHeight * 0.25 + 10"
+    )
+    reading = top(page, "#cause-1")
     page.keyboard.press("ArrowLeft")
     expect(skim).to_be_focused()
     expect(skim).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(4 * len(SECTIONS))
+    assert abs(top(page, "#cause-gist") - reading) < 2
     page.keyboard.press("ArrowRight")
     expect(read).to_have_attribute("aria-checked", "true")
     expect(folded).to_have_count(0)

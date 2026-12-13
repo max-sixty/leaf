@@ -1063,7 +1063,6 @@ module-state	packages/default/widgets/lf-toc.ts	tocSearchScopeCache	1
 module-state	packages/default/widgets/shot-component.ts	comparing	1
 module-state	packages/default/widgets/shot-component.ts	nextOptionsId	1
 module-state	packages/default/widgets/shot-component.ts	turns	1
-module-state	packages/detail/widgets/dial.ts	obligationsKeyCache	1
 module-state	packages/diagram/widgets/lf-diagram.ts	diagrams	1
 module-state	packages/diagram/widgets/lf-diagram.ts	rendererReady	1
 module-state	packages/diff/widgets/lf-diff.ts	derivations	1

@@ -14,6 +14,7 @@ bindings, so its editors edit the same files there.
 
 import html
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -179,6 +180,32 @@ def main_body(source: Path, parsed: SourceDocument) -> str:
     return text[start:end].strip()
 
 
+STYLE = re.compile(r"(<style[^>]*>)(.*)(</style>)", re.DOTALL)
+IMPORTS = re.compile(r"\s*@import\s[^;]*;")
+
+
+def scoped_style(markup: str, stem: str) -> str:
+    """A page's head `<style>`, its rules scoped to the page's tab.
+
+    A page's own rules for `main`, `:root` or any element describe its own
+    document; unscoped in the corpus they would lay out the corpus's `<main>`, and
+    every other page's tab, too. `@import` has no place inside `@scope`, so the
+    imports it leads with stay in a sheet of their own, ahead of it.
+    """
+    match = STYLE.fullmatch(markup.strip())
+    if match is None:
+        raise ValueError(f"unreadable authored style: {markup[:80]!r}")
+    opening, css, closing = match.groups()
+    imports = []
+    while found := IMPORTS.match(css):
+        imports.append(found.group().strip())
+        css = css[found.end() :]
+    scoped = f"{opening}\n@scope (#corpus-{stem}) {{\n{css}\n}}\n{closing}"
+    if not imports:
+        return scoped
+    return f"{opening}\n{chr(10).join(imports)}\n{closing}\n{scoped}"
+
+
 def build(inputs: list[Path]) -> str:
     owner = {"corpus": CORPUS.name, "corpus-lede": CORPUS.name}
     tabs = []
@@ -191,7 +218,8 @@ def build(inputs: list[Path]) -> str:
         # Keep source order: an inline override after a linked stylesheet must
         # still win. Assets inside main already travel with the page body.
         authored_assets.extend(
-            f"<!-- {source.name} authored {asset.tag} -->\n{asset.html}"
+            f"<!-- {source.name} authored {asset.tag} -->\n"
+            + (scoped_style(asset.html, stem) if asset.tag == "style" else asset.html)
             for asset in parsed.tree.select("head > style, head > script, head > link")
             if asset.tag != "link" or "stylesheet" in rel_tokens(dict(asset.attrs))
         )

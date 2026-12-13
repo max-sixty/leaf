@@ -51,27 +51,22 @@ user is in it (`panel/page-keys/command-reference.ts`).
 
 ## Scopes and places
 
-Where the user is comes from the focused element and one climb through the elements
-around it: each element that carries `data-lf-key-scope` names the scopes the user is in
-there, the nearer first (`key-location.ts`). So a thread drawn in the margin, the panel
-or a widget stands where the document puts it, and a focus move tells no scope anything
-but those it enters and leaves. A scope that stands for something shown in several
-places, such as a question whose digits answer it from its thread, its card on On Me and
-the author's group around the widget, is named by each of those places.
+Leaf determines the user's current key scopes by starting at the focused element and
+walking up its DOM ancestors: each element with `data-lf-key-scope` lists the scopes
+active there, ordered from nearest to farthest (`key-location.ts`). Because scopes follow
+the DOM tree, a thread rendered in the margin, the panel, or a widget inherits whatever
+scopes surround it, and moving focus notifies only the scopes entered or left. When one
+logical scope appears in several places (such as a question whose number keys work from
+its thread, its On Me card, and the authored group around the widget), each of those
+elements names that scope in `data-lf-key-scope`.
 
-A scope stands `around` the elements that name it. A few stand at a place in `PLACES`
-instead, which no element orders: a layer `over` whatever the user is in, such as a
-preview or Go-to; a surface `open` beside them, whose Escape closes it from anywhere; and
-the `page`, which answers wherever the user is. A key is read innermost first: what
-stands over the user, the scope on the focused element, the keys the focused control
-keeps for itself, the scopes around it, then the page. A nearer scope keeps a key it
-declares even while its command can't run, so a letter never changes its meaning to an
-outer command's as a control disables. A focused text field or select keeps characters,
-composition, Enter, caret movement and deletion, a native control keeps its activation
-press, and a widget whose ARIA pattern types ahead keeps the letters and digits typed in
-it (`text-entry.ts`). So a row that gives one of a control's editing keys an action of
-its own, such as Enter sending a box, stands in a scope on the control itself, and a
-surface that takes the whole keyboard claims every key (`claims: "all"`).
+Most scopes attach `around` the DOM elements that name them; some register instead at a
+slot in `PLACES` (`over`, `open`, or `page`), which no element orders. `key-reading.ts`'s
+header defines the innermost-first lookup order across all scopes and explains why a
+nearer scope retains a key even while its command is disabled. To give one of a focused
+control's own editing keys an action (such as making Enter submit a comment field; see
+`text-entry.ts` for the keys controls reserve), declare that command in a scope on the
+control itself. A surface that captures the entire keyboard declares `claims: "all"`.
 
 Leaf hears most keys on the root element: after the listeners on the focused control and
 on each element around it, the page's among them, and before the page's listeners on the
@@ -133,13 +128,15 @@ digits (`1`–`9`), and they answer it wherever the user is in the question.
 
 ## Touch routes
 
-Every page capability a key reaches but no direct gesture does has a row among the
-page's controls (`base/page-controls.ts`), from the row's `touch` words
-(`panel/page-keys/touch-controls.ts`), and a press there asks for the command by its
-address as its key does. Actions within a scope have controls beside the content they
-act on, so their rows carry no `touch`. The panel offers the innermost stance's way out
-as its ✕ (`panel/floating-panel.ts`). Words owe a finger the same reach as a pointer
-(`browser/AGENTS.md`, "Pointing reads; pressing acts").
+Every page-level command that has a keyboard shortcut but no direct tap or scroll
+gesture must appear as a menu row in the page controls (`base/page-controls.ts`). That
+row is generated from the command's `touch` field (`panel/page-keys/touch-controls.ts`),
+and tapping it dispatches the command by its address just as pressing the shortcut does.
+Scoped actions already have controls beside the content they act on, so their command
+rows omit `touch`. For the innermost active mode (`stance`, such as Draw mode or page
+search), the floating panel shows its exit action as the `✕` button
+(`panel/floating-panel.ts`). Touch screens have no hover, so tooltips are unreachable by
+touch (`browser/AGENTS.md`, "Pointing reads; pressing acts").
 
 ## Testing a binding
 

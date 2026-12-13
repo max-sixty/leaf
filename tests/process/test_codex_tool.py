@@ -12,7 +12,7 @@ import time
 
 import pytest
 from conftest import LEAF_COMMAND
-from interact_support import ROOT, STATED_TIMEOUT
+from interact_support import ROOT, STATED_TIMEOUT, wait_for
 
 from leaf.base.machine import pid_alive
 
@@ -192,10 +192,11 @@ def test_a_call_ends_before_codex_gives_up_on_it(tmp_path, monkeypatch):
 
 
 def _written_pid(path) -> int:
-    deadline = time.monotonic() + STATED_TIMEOUT
-    while not (text := path.read_text() if path.exists() else ""):
-        assert time.monotonic() < deadline, f"nothing wrote {path}"
-        time.sleep(0.05)
+    text = wait_for(
+        lambda: path.read_text() if path.exists() else "",
+        bool,
+        failure=f"nothing wrote {path}",
+    )
     return int(text)
 
 

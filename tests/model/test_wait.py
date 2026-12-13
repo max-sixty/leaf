@@ -1272,8 +1272,7 @@ def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed):
     the Interrupt its predecessor answered (`hooks.main`), and the close keeps the
     time it has."""
     sessions_model.prompt_turn("s1")
-    ended = time.time()
-    time.sleep(0.01)
+    ended = time.time() - 1
     sessions_model.prompt_turn("s1")
     interrupt = {"hook_event_name": "Interrupt", "session_id": "s1"}
     hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": ended})
@@ -1286,8 +1285,7 @@ def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed):
     assert turn_record_4 is not None
     assert turn_record_4["turn_closed"] is not None
 
-    time.sleep(0.01)
-    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time()})
+    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time() + 1})
     assert sessions_model.session_record("s1") == turn_record_4
 
 

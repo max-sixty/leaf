@@ -1945,7 +1945,7 @@ export const Playground = Html.component({
                           .on("click", () => (choosable ? Message.Chose() : undefined))
                           .children(
                             h.span.children(submitWords),
-                            // Its digit, on its corner (playground.css).
+                            // Its digit, on its corner (defaults.css).
                             keys.badge(h.span, "playground.choose"),
                           ),
                     ),
@@ -2101,6 +2101,10 @@ export const Playground = Html.component({
                         ? controlsPane
                         : null,
                     previewRegion,
+                    // The page's own submit wears the digit as Leaf's does, on its corner,
+                    // from here by its anchor (defaults.css), so its button keeps what the
+                    // author wrote in it.
+                    pageSubmit ? keys.badge(h.span, "playground.choose") : null,
                     toolbar ? null : rail(regions),
                     pageSubmit && output !== null
                       ? h.div

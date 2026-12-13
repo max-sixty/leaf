@@ -331,6 +331,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     document_controls = page.locator(".lf-chrome .lf-code-copy")
     expect(document_controls).to_have_count(2)
     expect(page.locator("#colored")).to_have_attribute("tabindex", "0")
+    # The block names its Copy key while the user is on it, where Enter copies.
+    page.locator("#colored").focus()
     expect(page.locator("#colored")).to_have_attribute("aria-keyshortcuts", "Enter")
     expect(page.locator("#numbered .lf-quiet")).to_have_count(1)
 
@@ -399,9 +401,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         assert 0 <= frame[0] + frame[2] - overlay[0] - overlay[2] <= 8, before
         if keyboard:
             # Enter on the source copies it, though the control stands outside
-            # authored markup and the Tab sequence. The register names that press
-            # wherever it names keys: the command reference and the block's
-            # aria-keyshortcuts.
+            # authored markup and the Tab sequence. Leaf names that press wherever it
+            # names keys: the command reference and the block's aria-keyshortcuts.
             pre.focus()
             expect(pre).to_have_attribute("aria-keyshortcuts", "Enter")
             page.keyboard.press("?")
@@ -476,7 +477,10 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copy("#plain", document_controls.first, plain)
 
     # A renderer can keep the pre while changing what it holds. Leaving the code
-    # shape must retire its generated control just as removing the pre does.
+    # shape must retire its generated control just as removing the pre does, and with
+    # it the Copy key the block names while the user is on it.
+    page.locator("#plain").focus()
+    expect(page.locator("#plain")).to_have_attribute("aria-keyshortcuts", "Enter")
     page.locator("#plain").evaluate("pre => pre.replaceChildren('ordinary text')")
     expect(page.locator("#plain > code")).to_have_count(0)
     expect(document_controls).to_have_count(0)

@@ -25,6 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   anchorLabel,
+  drawnFrom,
   elementById,
   nameOf,
   readHistory,
@@ -307,7 +308,11 @@ const fragmentExists = (get                 , fragment        )          => {
   } catch {
     // An address no id spells may still name what the page draws.
   }
-  return elementById(get, fragment) !== null;
+  // The Source answers for what it drew: an element drawn from a Source that no longer
+  // holds the id is leaving with the draw a revision brings, which this reading may run
+  // ahead of, and nothing tells the reading when the draw removes it.
+  const element = elementById(get, fragment);
+  return element !== null && drawnFrom(element) === null;
 };
 
 // Which of those fragments name an element standing in the document as it is now, read

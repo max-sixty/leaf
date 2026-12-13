@@ -16,7 +16,7 @@ def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):
     draws as it was: Leaf's faces for its controls and widgets rank above the page's
     `base` (layer.py, `DOCUMENT_LAYER_ORDER`). Ranked below it, as a theme's rules
     are, the reset would take the padding, border and ground from Leaf's buttons and
-    fields and the frame from a choice group."""
+    fields and the frame from a titled option's card."""
     body = (
         '<h1>Retention</h1><p id="own">Words.</p><p id="controls"></p>'
         '<lf-group id="window-q" label="How long?">'
@@ -32,7 +32,7 @@ def test_a_page_s_reset_leaves_leaf_s_controls_their_faces(browser, serve):
     plain = open_page(browser, serve(leaf_page("Retention", body), reading=False))
     plain.evaluate(LEAF_CONTROLS)
     expected = plain.evaluate(faces)
-    assert expected["press"][0] != "0px" and expected["window"][2] != "0px", expected
+    assert expected["press"][0] != "0px" and expected["short"][2] != "0px", expected
     reset = open_page(
         browser,
         serve(

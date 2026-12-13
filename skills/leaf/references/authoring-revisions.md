@@ -90,15 +90,12 @@ history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it.
 
-The opening, the title and the lede under it, stays the same length however far the
-work goes: a sentence or two saying what the work is, where it stands and whether
-anything waits on the user. Each item's state belongs where the item is, such as its
-card, row or section, so an update changes it in one place. The opening counts the
-items rather than naming them (9 of 14 done, 3 being built), which keeps unstarted work
-in view after finished items leave the body. What changed since the user last looked
-goes beside the change, marked as "Make changes easy to find" says, and in your reply
-or a stamped version's note; Leaf tells a returning user how much changed since the
-version they last saw.
+The page's lede says in a sentence or two what the work is, where it stands and
+whether anything waits on the user, and stays that size as the work goes on; a tab's
+summary is as brief. On a multi-part effort they count the items (9 of 14 done, 3
+being built), so unstarted work stays in view, and each item's state is written once,
+on its card or row. News of what changed goes in your reply or a version note, with
+marks beside the change ("Make changes easy to find").
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

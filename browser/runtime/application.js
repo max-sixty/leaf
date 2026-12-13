@@ -604,7 +604,6 @@ function createApplication({
     leavePageMap,
     openPageMap,
     pageMapDialogContains,
-    threadCommands: inlineView,
     marksFor: (id) => anchorPaint.marksFor(id),
     openInPanel: (id) => floatingPanel.openThread(id),
   });

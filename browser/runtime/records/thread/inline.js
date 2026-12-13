@@ -244,10 +244,14 @@ export const SeatThreads = Html.component({
           folded: Boolean(thread && folds($.model, $.props, thread) && !$.model.open),
         };
       },
-      onEmit: {
-        Shown: ({ resolved, seen }, key) =>
-          SeatMessage.Shown({ thread: key, resolved, seen }),
-      },
+      onEmit: (event, key) =>
+        event._tag === "Shown"
+          ? SeatMessage.Shown({
+              thread: key,
+              resolved: event.resolved,
+              seen: event.seen,
+            })
+          : undefined,
     }),
   }),
 }).make({

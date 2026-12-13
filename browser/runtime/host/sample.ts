@@ -127,6 +127,7 @@ import {
 } from "../base/frame-visibility.js";
 import { keeps } from "../lib/keeps.js";
 import { inputInFrame } from "../dom/focus.js";
+import { repaint } from "../dom/repaint.js";
 import { move } from "../dom/dom-move.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
@@ -756,6 +757,9 @@ export class SampleRuntime extends Context.Service<
             else if (data.type === "input") {
               const { type } = data.detail;
               inputInFrame(frame, type);
+              // A key or a press in the frame changes whether its focus shows
+              // (dom/focus.js, `visibleFocus`), which the page's paints read.
+              repaint();
               if (type === "click" || type === "keydown" || type === "input") claim();
               notify("input", data.detail);
             } else if (data.type === "height") resize(data.detail.height);

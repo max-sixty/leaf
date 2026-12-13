@@ -397,12 +397,22 @@ def _has_on_root(selector: str) -> bool:
 
 def _has_reads_focus_before_subject(selector: str) -> bool:
     """Whether a `:has()` that reads focus stands in a compound before the rule's
-    subject, as `.a:has(:focus-visible) .b` does, rather than in the subject's own."""
+    subject, as `.a:has(:focus-visible) .b` does, rather than in the subject's own,
+    including inside a selector an `:is()`, `:where()` or `:not()` takes, as
+    `.x:is(.a:has(:focus-visible) .b)` does."""
     compounds = _split_top(selector, " >+~")
-    return any(
+    if any(
         _READS_FOCUS_RE.search(arg)
         for compound in compounds[:-1]
         for arg in _has_arguments(compound)
+    ):
+        return True
+    return any(
+        _has_reads_focus_before_subject(inner)
+        for compound in compounds
+        for part in _simple_selectors(compound.split("::", 1)[0])
+        if part.startswith((":is(", ":where(", ":not("))
+        for inner in _split_top(part[part.index("(") + 1 : -1], ",")
     )
 
 

@@ -124,6 +124,10 @@ def test_css_has_and_selector_cost_rules():
         f.code for f in _css(".a:has(> .b:focus-visible) > .c { color: inherit; }")
     ] == ["css-no-has-focus"]
     assert [
+        f.code for f in _css(".x:is(.a:has(:focus-visible) .b) { color: inherit; }")
+    ] == ["css-no-has-focus"]
+    assert _css(".x:is(:focus-visible, :has(:focus-visible)) { opacity: 1; }") == []
+    assert [
         f.code
         for f in _css("@scope (.a:has(:focus-visible)) { .x { color: inherit; } }")
     ] == ["css-no-has-focus"]

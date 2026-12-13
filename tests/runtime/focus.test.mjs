@@ -19,7 +19,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 const before = document.createElement("iframe");
 document.body.append(before);
 before.focus();
-const { focusDestination, focused, inputInFrame, onCurrentLocation } =
+const { focusDestination, focused, inputInFrame, onCurrentLocation, visibleFocus } =
   await import("/runtime/dom/focus.js");
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
@@ -723,6 +723,23 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   const restore = holdFocus(box, { key: "data-row", alike: false });
   assert.equal(restore(box), true);
   assert.equal(focused(readAtom), frame);
+});
+
+test("a frame shows its focus while a key, not a press, is the user's latest input in it", async () => {
+  const { box } = scene();
+  const frame = document.createElement("iframe");
+  // A browser never matches `:focus-visible` on a frame's host; happy-dom does.
+  frame.matches = (selector) =>
+    selector !== ":focus-visible" && Element.prototype.matches.call(frame, selector);
+  box.append(frame);
+  key(document.body);
+  frame.focus();
+  await settled();
+  assert.equal(visibleFocus(frame), frame);
+  inputInFrame(frame, "pointerdown");
+  assert.equal(visibleFocus(frame), null);
+  inputInFrame(frame, "keydown");
+  assert.equal(visibleFocus(frame), frame);
 });
 
 test("a user going back into a frame a change hid stands in the frame again", async () => {

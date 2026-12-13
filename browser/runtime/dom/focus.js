@@ -662,12 +662,17 @@ function watchCurrentLocationAround(node                ) {
 // Where the user is, where it shows its focus: the element they are on while the browser
 // shows it as `:focus-visible`, or a text field, which shows its focus however the user
 // arrived, as the platform's own fields do. A closed field's root exposes only its
-// host, which never matches `:focus-visible` (annotations/composing/text-field.js).
+// host, which never matches `:focus-visible` (annotations/composing/text-field.js). A
+// frame's host never matches it either, so a frame shows its focus unless a press put
+// the user there or is their latest input in it (`inputInFrame`), as a live sample
+// rings its frame.
 export function visibleFocus(node                 = focused(readAtom)) {
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
-    (node.matches(":focus-visible") || node.matches(TEXT_BOX))
+    (node.matches(":focus-visible") ||
+      node.matches(TEXT_BOX) ||
+      (isHTML(node, "iframe") && !pressLed()))
     ? node
     : null;
 }

@@ -63,11 +63,11 @@ test("a jump asks the owner to go to the messages' start or end", () =>
 
 test("the quote's label opens and folds the quote, and its measure says whether lines cut it", () =>
   story(ThreadCardView, props, (s) => {
-    assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false });
+    assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false, onStep: false });
     s.send({ _tag: "MeasuredQuote", cut: true });
     s.send({ _tag: "ClickedQuoteLabel" });
-    assert.deepEqual(s.model, { quoteOpen: true, quoteCut: true });
+    assert.deepEqual(s.model, { quoteOpen: true, quoteCut: true, onStep: false });
     s.send({ _tag: "ClickedQuoteLabel" });
     s.send({ _tag: "MeasuredQuote", cut: false });
-    assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false });
+    assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false, onStep: false });
   }));

@@ -1263,7 +1263,7 @@ def test_an_interrupt_watch_delivers_input_never_handed_to_the_stopped_turn(
     assert outcome[0].startswith(f"{claimed} has new input")
 
 
-def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed):
+def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed, monkeypatch):
     """An extension's watch closes an interrupted turn only after the extension saw it
     end, and a Claude Code or Pi turn has no id, so a prompt in between renews
     the same turn. The Interrupt payload states when the turn ended, and a turn
@@ -1272,22 +1272,34 @@ def test_a_late_interrupt_leaves_a_turn_opened_after_it_open(claimed):
     the Interrupt its predecessor answered (`hooks.main`), and the close keeps the
     time it has."""
     sessions_model.prompt_turn("s1")
-    ended = time.time()
-    time.sleep(0.01)
-    sessions_model.prompt_turn("s1")
+    opened_record = sessions_model.session_record("s1")
+    assert opened_record is not None
+    opened = datetime.fromisoformat(opened_record["turn_opened"])
+    # The turn ends a second after it opens, and a prompt renews it a second later.
+    ended = opened + timedelta(seconds=1)
+    renewed = opened + timedelta(seconds=2)
+    with monkeypatch.context() as clock:
+        clock.setattr(
+            sessions_model,
+            "now_iso",
+            lambda: renewed.isoformat(timespec="milliseconds"),
+        )
+        sessions_model.prompt_turn("s1")
     interrupt = {"hook_event_name": "Interrupt", "session_id": "s1"}
-    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": ended})
+    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": ended.timestamp()})
     turn_record_3 = sessions_model.session_record("s1")
     assert turn_record_3 is not None
     assert turn_record_3["turn_closed"] is None
 
-    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time()})
+    after = renewed + timedelta(seconds=1)
+    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": after.timestamp()})
     turn_record_4 = sessions_model.session_record("s1")
     assert turn_record_4 is not None
     assert turn_record_4["turn_closed"] is not None
 
-    time.sleep(0.01)
-    hooks_model.cmd_hook("claude-code", {**interrupt, "ended_at": time.time()})
+    hooks_model.cmd_hook(
+        "claude-code", {**interrupt, "ended_at": after.timestamp() + 1}
+    )
     assert sessions_model.session_record("s1") == turn_record_4
 
 

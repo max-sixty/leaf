@@ -131,7 +131,6 @@ function initialSelectedOf(props       , parsed             )         {
 
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
-  SyncedOpening: { index: Schema.Number },
   RevealedView: { index: Schema.Number },
   ChoseMoment: { id: Schema.String, key: Schema.String },
   CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
@@ -200,36 +199,19 @@ const ShowRecording = Command.make(
     }),
 );
 
-// Leaf's view store on the comparison's own element: the view it opens on, which the
-// tab or the address keeps, and each view a link reveals.
-const FollowViews = Mount.makeStream(
-  "FollowComparedViews",
-  { args: { selected: Schema.Number } },
-  (host             , initial) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        const send = (message     ) => Queue.offerUnsafe(queue, message);
-        const views = viewsOf(host);
-        // Consult Leaf's view store (fragment / tab-kept view) before recording
-        // the opening selection so reload and fragment navigation keep their view.
-        const opening = views.opening();
-        const openingIndex = opening ? views.members.indexOf(opening) : -1;
-        if (openingIndex >= 0) {
-          views.show(opening);
-          if (openingIndex !== initial.selected)
-            send(Message.SyncedOpening({ index: openingIndex }));
-        }
-        host.dispatchEvent(
-          new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-        );
-        yield* Stream.runForEach(views.reveals, (view) =>
-          Effect.sync(() => {
-            const index = viewsOf(host).members.indexOf(view);
-            if (index >= 0) send(Message.RevealedView({ index }));
-          }),
-        );
-      }),
-    ),
+// Each view a link reveals on the comparison's own element.
+const FollowViews = Mount.makeStream("FollowComparedViews", {}, (host             ) =>
+  Stream.callback     ((queue) =>
+    Effect.gen(function* () {
+      const views = viewsOf(host);
+      yield* Stream.runForEach(views.reveals, (view) =>
+        Effect.sync(() => {
+          const index = viewsOf(host).members.indexOf(view);
+          if (index >= 0) Queue.offerUnsafe(queue, Message.RevealedView({ index }));
+        }),
+      );
+    }),
+  ),
 );
 
 // The chooser's height, which the views' sticky tops clear.
@@ -290,16 +272,16 @@ export const TraceComparison = Html.component({
   message: Message,
 }).make({
   init: ($) => {
-    const parsed = viewsFromProps($.props);
-    return {
-      selected: initialSelectedOf($.props, parsed),
+    const selected = initialSelectedOf($.props, viewsFromProps($.props));
+    return $.set({
+      selected,
       pairSeq: 0,
       paired: null,
       inspectionSeq: 0,
       inspection: null,
       inspections: {},
       headHeight: null,
-    };
+    }).run(ShowRecording.make({ selected }));
   },
   update: {
     ChoseSource: ($, { index }) => {
@@ -322,11 +304,6 @@ export const TraceComparison = Html.component({
       return $.evolve({ selected: index, ...transfer }).run(
         ShowRecording.make({ selected: index }),
       );
-    },
-    SyncedOpening: ($, { index }) => {
-      const { members } = viewsFromProps($.props);
-      if (!members[index] || index === $.model.selected) return $;
-      return $.evolve({ selected: index });
     },
     RevealedView: ($, { index }) => {
       const { members } = viewsFromProps($.props);
@@ -361,7 +338,7 @@ export const TraceComparison = Html.component({
         .style({
           "--lf-trace-compare-head-h": headHeight !== null && layoutPx(headHeight),
         })
-        .onMount(FollowViews({ selected }))
+        .onMount(FollowViews({}))
         .children(
           h.div
             .class("lf-trace-compare-controls")

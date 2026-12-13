@@ -15,8 +15,10 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     undo,
     wait_for_check_api,
+    wait_for_revision,
     write,
 )
 
@@ -247,8 +249,59 @@ def test_a_new_tab_opens_on_the_first_card_that_waits(browser, serve):
     answer(first, "store-no")
     open_card(first, "beta-ask")
 
-    second = open_page(browser, url)
+    # An address naming the deck itself names none of its cards.
+    second = open_page(browser, f"{url}#deck")
     open_card(second, "beta-ask")
+
+
+def test_an_address_naming_a_place_in_a_card_opens_the_deck_on_that_card(
+    browser, serve
+):
+    """A link to a card, or to a place inside one, opens the deck on that card."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#notes-choice")
+    open_card(page, "notes-ask")
+
+
+def pip(page, index):
+    page.locator("lf-deck .lf-deck-pip").nth(index).click()
+
+
+def test_a_reload_reopens_the_card_the_user_moved_to(browser, serve):
+    """A reload opens the deck on the card the user last moved to, not on the card the
+    address named when the tab opened."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#store-ask")
+    open_card(page, "store-ask")
+    pip(page, 2)
+    open_card(page, "notes-ask")
+
+    page.reload(wait_until="load")
+    page.wait_for_function(
+        "() => document.body.getAttribute('data-lf-presented') === '1'"
+    )
+    open_card(page, "notes-ask")
+
+
+def test_the_card_the_user_moved_to_stays_open_through_a_revision(browser, serve):
+    """A revision of the page keeps the deck on the card the user moved to, though the
+    address still names the card the tab opened on, and though the revision moves the
+    deck into a section of its own, which draws it anew."""
+    page = open_page(browser, f"{live_url(serve(DECK_PAGE))}#store-ask")
+    open_card(page, "store-ask")
+    page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")
+    pip(page, 2)
+    open_card(page, "notes-ask")
+
+    stamp_page(
+        serve.page_dir,
+        DECK_PAGE.replace('<lf-deck id="deck">', '<section><lf-deck id="deck">')
+        .replace("</lf-deck>", "</lf-deck></section>")
+        .replace("Post the notes?", "Post the release notes?"),
+        "move the deck into a section",
+    )
+    wait_for_revision(page, 2)
+    expect(page.locator("#notes-ask-h")).to_have_text("Post the release notes?")
+    assert not page.evaluate("() => window.firstDeck.isConnected")
+    open_card(page, "notes-ask")
 
 
 def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve):

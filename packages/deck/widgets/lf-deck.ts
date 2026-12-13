@@ -1,14 +1,15 @@
 /* A pile of authored cards, each answered with the controls it already holds.
  *
- * The page's obligations decide what still waits. A gesture that answers the open
- * card moves the deck in the same task, including when a draft saves as the gesture
- * leaves it. An answer from another tab moves it too. A comment that leaves the
- * question with the agent, or a question ended without an answer, leaves the card
- * open. Back and Forward step through the cards in authored order (and Forward from
- * the last card opens the recap); the index pips jump directly to any card or the
- * recap, while answering a card or walking On Me (`m`) moves to the next waiting
- * card. At the end, the recap links to each question's answer target, even when the
- * card itself has no id.
+ * The deck opens on the card its `activeView` names (the address, the tab or the
+ * user's last move), else on the first card that waits. The page's obligations decide
+ * what still waits. A gesture that answers the open card moves the deck in the same
+ * task, including when a draft saves as the gesture leaves it. An answer from another
+ * tab moves it too. A comment that leaves the question with the agent, or a question
+ * ended without an answer, leaves the card open. Back and Forward step through the
+ * cards in authored order (and Forward from the last card opens the recap); the index
+ * pips jump directly to any card or the recap, while answering a card or walking On Me
+ * (`m`) moves to the next waiting card. At the end, the recap links to each question's
+ * answer target, even when the card itself has no id.
  *
  * Single-tree Effect UI:
  * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
@@ -143,55 +144,6 @@ const sourceContainsId = (node: SourceElement, targetId: string): boolean => {
     if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
   return false;
 };
-
-const decodedFragment = (raw: string): string => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
-
-const fragmentIds = (): string[] => {
-  if (typeof location === "undefined") return [];
-  const raw = location.hash.slice(1);
-  if (!raw) return [];
-  const at = raw.indexOf(":");
-  return at > 0
-    ? [decodedFragment(raw), decodedFragment(raw.slice(0, at))]
-    : [decodedFragment(raw)];
-};
-
-const isReloadNavigation = (): boolean => {
-  if (typeof performance === "undefined" || !performance.getEntriesByType) return false;
-  const entry = performance.getEntriesByType("navigation")[0] as
-    | PerformanceNavigationTiming
-    | undefined;
-  return entry?.type === "reload";
-};
-
-const storedOpen = (holderId: string): string | null => {
-  if (!holderId) return null;
-  return window.lfStorage.tabStore.get(`lf-open:${holderId}`);
-};
-
-// Matches `views.opening(null)`: returns the matching card index when the URL fragment
-// or the tab's saved card names one; otherwise -1 so the deck opens on the first waiting
-// card once obligations arrive. `Seat`'s `activeView` can't answer this: it falls back
-// to the first card when nothing names one. Every card the deck shows saves itself as
-// the tab's card, so the saved card covers any selection made before a remount.
-function resolveDeckOpening(holderId: string, cards: readonly SourceElement[]): number {
-  const named: (string | null)[][] = [fragmentIds(), [storedOpen(holderId)]];
-  if (isReloadNavigation()) named.reverse();
-  for (const ids of named) {
-    for (const target of ids) {
-      if (!target) continue;
-      const idx = cards.findIndex((card) => sourceContainsId(card, target));
-      if (idx >= 0) return idx;
-    }
-  }
-  return -1;
-}
 
 function readCard(
   get: typeof readAtom,
@@ -1033,8 +985,12 @@ export const Deck = Html.component({
 }).make({
   init: ($) => {
     const cards = cardNodesOf($.props.children);
-    const id = $.props.id ?? $.props.attrs?.id ?? "";
-    const opening = resolveDeckOpening(id, cards);
+    // The card the address, the tab or the user's last move names, else the first card,
+    // which gives way to the first card that waits once the reading arrives.
+    const named = $.props.activeView;
+    const opening = named
+      ? cards.findIndex((card) => sourceContainsId(card, named))
+      : -1;
     const open = opening >= 0 ? opening : cards.length ? 0 : null;
     const rtl = $.props.attrs?.dir === "rtl";
     return $.set({

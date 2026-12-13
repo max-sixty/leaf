@@ -31,7 +31,7 @@ const tell = (story) =>
     const s = yield* Story.make(Deck, {
       id: "deck",
       children: makeCards(3),
-      activeView: "card-0",
+      activeView: null,
       exhibit: false,
     });
     const [{ command }] = s.pending;
@@ -54,6 +54,31 @@ const switchCard = (s, next, reason) => {
   assert.equal(s.model.open, next);
   return move.id;
 };
+
+// The card a deck opens on, with the reading that then arrives: card 1 answered and
+// card 2 waiting.
+const opensOn = (activeView, first) =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Deck, {
+      id: "deck",
+      children: makeCards(3),
+      activeView,
+      exhibit: false,
+    });
+    const [{ command }] = s.pending;
+    assert.equal(command.args.next, first);
+    s.shared(DeckReading, { cards: [answered, answered, waiting("three")], count: "" });
+    s.resolve(command, Msg.ReadingChanged());
+    for (const { command } of s.pending) s.resolve(command, Component.noop);
+    return s.model.open;
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("A deck opens on the card its activeView names, answered or not, and else moves to the first card that waits", () => {
+  assert.equal(opensOn("card-1", 1), 1);
+  assert.equal(opensOn(null, 0), 2);
+  // A name no card holds names nothing.
+  assert.equal(opensOn("elsewhere", 0), 2);
+});
 
 test("Forward and Back step through cards in authored order", () =>
   tell((s) => {
@@ -135,7 +160,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
     const s = yield* Story.make(Deck, {
       id: "deck",
       children: makeCards(2),
-      activeView: "card-0",
+      activeView: null,
       exhibit: false,
     });
     s.shared(DeckReading, {
@@ -208,7 +233,7 @@ test("A card retains an item passed to the agent while another waits, and does n
     const s = yield* Story.make(Deck, {
       id: "deck",
       children: makeCards(2),
-      activeView: "card-0",
+      activeView: null,
       exhibit: false,
     });
     s.shared(DeckReading, {

@@ -595,14 +595,13 @@ export const Busy = Component.define({
 
 export type HolderViews = {
   readonly members: readonly Element[];
-  opening(fallback?: Element | null): Element | null;
+  opening(): Element | null;
   show(member: Element | null, leaving?: Element | null): () => void;
   readonly reveals: Stream.Stream<Element>;
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const opening = (fallback?: Element | null): Element | null =>
-    openingView(holder, fallback);
+  const opening = (): Element | null => openingView(holder);
   return {
     get members() {
       return viewMembers(holder);
@@ -613,7 +612,7 @@ export function viewsOf(holder: Element): HolderViews {
     },
     get reveals() {
       return listenEvents<Element>((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening(null) === member),
+        Stream.filter((member) => opening() === member),
       );
     },
   };

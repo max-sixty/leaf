@@ -72,7 +72,10 @@ if (child) {
   // a stale `false` until the return's report crossed the port, and keep focus. The
   // user's own click here that leaves them on nothing, as one on the page's blank area
   // does, is a leaving: the parent's hold moves focus into this frame before it asks
-  // for the control back, so only a click tells the two apart.
+  // for the control back, so only a click tells the two apart. The click is read a
+  // task later, once the readers have heard where it left the user: a leaving for
+  // nowhere reaches them a task after the blur (dom/focus.js, `readDeparture`), and a
+  // tap, or a click whose release beats that task, blurs in the click's own task.
   let currentLocation: Element | null = null;
   let onNothing = true;
   const report = () =>
@@ -88,9 +91,12 @@ if (child) {
   window.addEventListener(
     "click",
     (event) => {
-      if (!event.isTrusted || !onNothing || !currentLocation) return;
-      currentLocation = null;
-      report();
+      if (!event.isTrusted) return;
+      setTimeout(() => {
+        if (!onNothing || !currentLocation) return;
+        currentLocation = null;
+        report();
+      });
     },
     { passive: true },
   );

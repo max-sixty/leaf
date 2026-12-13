@@ -313,8 +313,10 @@ export function threadAnswers({
             limit: measured?.limit ?? scrollLimit(scroller),
           },
         };
-      // Whether the box holds New reply at its foot, which a fade there leaves whole.
-      if (scroller) keeps(scroller, "data-lf-awaits", waiting ? "" : null);
+      // Whether the box holds New reply at its foot, which a fade there leaves whole. A
+      // transcript that is its own box draws it (transcript.ts).
+      if (scroller && scroller !== transcript())
+        keeps(scroller, "data-lf-awaits", waiting ? "" : null);
       trackUnfold(model, unfolds && Boolean(scroller) && prior !== null);
       measured = null;
     },

@@ -26,6 +26,7 @@ import { ariaKeys, spell } from "../dom/keyboard/bindings.js";
 import { declarationFor } from "../state/registry.js";
 import { questionScope } from "../state/obligations/source.js";
 import { contributionEntry, isContributionEntry } from "../base/contribution-model.js";
+import { wordsText } from "../base/voice.js";
 
 
 
@@ -177,12 +178,13 @@ function paintAgentDescription(control         ) {
     [reading?.description, ...work].filter(Boolean).join(" · ") || null,
   );
   // No view draws a margin entry, so the browser's own tooltip says its label, unless its
-  // face is that, as a reaction's emoji is, and what its contributor and its receipt say
-  // beyond it.
+  // face is that, as a reaction's emoji is, then its context line and what its
+  // contributor and its receipt say beyond them.
   const record = records.get(control);
   if (!record || !control.matches(".lf-margin-entry")) return;
   const label = record.glyph === record.label ? null : record.label;
-  const parts = [...new Set([label, record.title, ...work])];
+  const context = record.context ? wordsText(record.context) : null;
+  const parts = [...new Set([label, context, record.title, ...work])];
   keeps(
     control,
     "title",

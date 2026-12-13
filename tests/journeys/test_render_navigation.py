@@ -31,7 +31,6 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     PANEL,
-    PREVIEW,
     RELEASE_FOCUS,
     TEST_KEYS,
     all_pages_offered,
@@ -935,12 +934,10 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     expect(glyph.locator(".lf-margin-entry-glyph")).to_have_text("🤔")
     count = sample("count badge")
     expect(count.locator(":scope > .lf-badges > .lf-badge-count")).to_have_text("3")
-    label = sample("label + context")
-    label.hover()
-    preview = page.locator(PREVIEW)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Label + context…")
-    expect(preview.locator(".lf-preview-detail")).to_have_text("Patch ready")
-    page.mouse.move(0, 0)
+    # A margin entry's preview is the browser's own tooltip, its label then its context.
+    expect(sample("label + context")).to_have_attribute(
+        "title", "Label + context · Patch ready"
+    )
 
     resting = sample("resting")
     picked_up = sample("delivered")
@@ -1017,7 +1014,9 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     expect(interactive).to_have_css(
         "border-top-color", token_colour(page, "--lf-accent")
     )
-    expect(page.locator(PREVIEW)).to_be_visible()
+    expect(interactive).to_have_attribute(
+        "title", "Hover or focus · Inspect the source"
+    )
     page.mouse.move(0, 0)
     interactive.focus()
     page.keyboard.press("Tab")
@@ -1041,10 +1040,7 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     ).get_by_role("button", name="Inspect projection", exact=True)
     expect(projection).to_be_visible()
     projection.focus()
-    assert preview_parts(projection) == [
-        "Inspect projection…",
-        "Compact face · full row",
-    ]
+    assert preview_parts(projection) == ["Inspect projection · Compact face · full row"]
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)

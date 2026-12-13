@@ -284,6 +284,7 @@ Usage: leaf task status [OPTIONS] PAGE ID {running|active|later|on-
                             any start and any on-hold wait
   on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
                             clears any start and keeps it in `on_hold` on deliveries
+                            add --follow PAGE ID to save a task reference
   done                      end an open to-do or settle an owed page update
                             (optional --text "<detail>")
   failed|dropped            end an open to-do (optional --text "<detail>")
@@ -297,10 +298,22 @@ Options:
                      (what you wait on); optional with done/failed/dropped
                      (where the result is, or why); not used with active or
                      later
+  --follow PAGE ID   with on-hold, also save the other to-do's page directory
+                     and id
   --gates WIDGET:ID  with active, later, or on-hold: set the widget decisions
                      (widget:<id>) gated off On Me while this to-do is open;
                      repeatable
   --help             Show this message and exit.
+
+## leaf task show --help
+Usage: leaf task show [OPTIONS] PAGE ID
+
+  Read ID on PAGE, even after it ends or the server stops. This reads the
+  published page without activating saved edits, claiming it or acknowledging
+  input.
+
+Options:
+  --help  Show this message and exit.
 
 ## leaf page report --help
 Usage: leaf page report [OPTIONS] PAGE WIDGET VERB [NAME=VALUE]...

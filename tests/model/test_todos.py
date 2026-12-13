@@ -220,6 +220,16 @@ def test_a_todo_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
         "version 2",
     )
 
+    # Another session can read the result by the reply id without publishing
+    # the owner's next edit or mistaking the thread id for the task.
+    (page_dir / "index.html").write_text(FLOW_PAGE)
+    before = (page_dir / EVENTS_FILE).read_bytes()
+    shown = written(leaf("task", "show", page_dir, todo["id"]))
+    assert (shown["outcome"], shown["end"]) == (ended["outcome"], ended["end"])
+    missing = leaf("task", "show", page_dir, comment["id"])
+    assert missing.exit_code != 0 and "unknown to-do" in missing.output
+    assert (page_dir / EVENTS_FILE).read_bytes() == before
+
 
 def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
     """An answer declares whether it delivers (`--done`) or promises work
@@ -984,6 +994,16 @@ def test_a_thread_todo_runs_under_its_start_line(page_dir, capsys, start):
     )
 
 
+def comment_batch(page_dir) -> dict:
+    """Deliver a new user comment and return the batch the agent receives."""
+    said = append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Picked."},
+    )
+    [batch] = freeze_events(page_dir, [said])["batches"]
+    return batch
+
+
 def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_dir):
     """A to-do may name what its work waits on, opened by a reply or by `task
     create`, and carries it until a start takes the work up: a start that lapses or
@@ -1048,18 +1068,9 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         created["id"]: "its review by the release…",
     }
 
-    def delivered() -> dict:
-        """The batch a delivery of a new comment of the user's hands the agent."""
-        said = append_carried_log_record(
-            page_dir,
-            {"kind": "comment", "author": "user", "revision": 1, "text": "Picked."},
-        )
-        [batch] = freeze_events(page_dir, [said])["batches"]
-        return batch
-
     # Every delivery from the page lists what is on hold, whatever its input, and an
     # input that owes an answer is told how to take one up.
-    batch = delivered()
+    batch = comment_batch(page_dir)
     assert batch["on_hold"] == [
         {
             "id": held["id"],
@@ -1116,11 +1127,13 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         held["id"]: None,
         created["id"]: "its review by the release…",
     }
-    assert [item["id"] for item in delivered()["on_hold"]] == [created["id"]]
+    assert [item["id"] for item in comment_batch(page_dir)["on_hold"]] == [
+        created["id"]
+    ]
 
     written(leaf("task", "status", page_dir, held["id"], "done"))
     written(leaf("task", "status", page_dir, created["id"], "dropped"))
-    assert "on_hold" not in delivered()
+    assert "on_hold" not in comment_batch(page_dir)
     state = state_json(page_dir, "--all")
     assert {
         record["id"]: (record["state"], record["waiting_on"])
@@ -1128,6 +1141,52 @@ def test_a_todo_waits_on_what_the_agent_named_until_it_takes_the_work_up(page_di
         if record["source"]["kind"] == "todo"
     } == {held["id"]: ("done", None), created["id"]: ("done", None)}
     assert steps() == {held["id"]: ("done", None), created["id"]: ("done", None)}
+
+
+def test_following_a_task_preserves_its_address_only_while_waiting(page_dir):
+    """The agent picking up the wait gets both the reason and the exact address,
+    even when the other page is unavailable."""
+    publish(page_dir)
+    todo = written(leaf("task", "create", page_dir, "page", "--title", "Ship it"))
+    status = ("task", "status", page_dir, todo["id"])
+    peer = "other pages/review-the-release-candidate-for-production"
+    hold = (*status, "on-hold", "--text", "Release review")
+    follow = ("--follow", peer, "abc123de")
+    address = {"page": str(page_dir.parent / peer), "task": "abc123de"}
+
+    def task():
+        return next(
+            item
+            for item in state_json(page_dir, "--all")["obligations"]
+            if item["id"] == todo["id"]
+        )
+
+    refused = leaf(*status, "active", *follow)
+    assert refused.exit_code != 0 and "--follow" in refused.output
+    assert leaf(*status, "on-hold", *follow).exit_code != 0
+
+    # A pasted browser link would put its access key in the log and deliveries.
+    link = "http://localhost:1234/?t=private-key"
+    refused = leaf(*hold, "--follow", link, "abc123de")
+    assert (
+        refused.exit_code != 0
+        and "private-key" not in (page_dir / EVENTS_FILE).read_text()
+    )
+
+    held = written(leaf(*hold, *follow))
+    assert held["following"] == address
+    waiting = task()
+    [delivered_wait] = comment_batch(page_dir)["on_hold"]
+    assert waiting["following"] == delivered_wait["following"] == address
+    assert waiting["waiting_on"] == delivered_wait["waiting_on"] == "Release review"
+
+    written(leaf(*status, "on-hold", "--text", "Review"))
+    replaced = task()
+    assert replaced["waiting_on"] == "Review" and not replaced.get("following")
+    for args in (("running", "--text", "Preparing release"), ("done",)):
+        written(leaf(*hold, *follow))
+        written(leaf(*status, *args))
+        assert not task().get("following")
 
 
 @pytest.fixture

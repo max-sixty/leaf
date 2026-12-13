@@ -260,9 +260,15 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       --lf-more-fade-to: #000;
     }
-    lf-tabs[data-lf-views]:not(:has(> .lf-error)) > lf-tab::before {
+    /* The strip carries the label. A failed set (`data-lf-failed`, which the seat sets
+     * whenever it shows the set's `.lf-error`) draws no strip, so its panels keep their
+     * names. The attribute answers here rather than `:has(> .lf-error)`: Chromium asks a
+     * `:has()` above the subject again for every panel each time a child of the set is
+     * inserted or removed, so opening a tab restyled every panel and loading the set
+     * restyled them once per child it drew (`leaf-dev bench documents --input reveal`). */
+    lf-tabs[data-lf-views]:not([data-lf-failed]) > lf-tab::before {
       content: none;
-    } /* the strip carries the label */
+    }
     lf-tabs[data-lf-views] > lf-tab {
       margin: 0;
       padding: var(--lf-sp-4) var(--lf-sp-4) var(--lf-tab-end);

@@ -95,8 +95,9 @@ export const kindWord = (node: Nameable | null | undefined) =>
 // for their sections" without saying which element is the section, and an element that
 // opens with its heading is the case where the two agree. No other element is named by
 // a heading inside it, and a <strong> names nothing. The words are the ones the author
-// wrote less a popover's (the `named` reading), so a gloss's explanation is no part of
-// a heading's name, and generated chrome names nothing: chrome inside the element,
+// wrote less a popover's and a tag chip's (the `named` reading), so neither a gloss's
+// explanation nor a "new" chip is part of a heading's name, and generated chrome names
+// nothing: chrome inside the element,
 // asked about the element's own insides, since a section an agent sent in a reply
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names an obligation's

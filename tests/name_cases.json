@@ -150,6 +150,16 @@
     "name": "Which cache?"
   },
   {
+    "id": "a reading-role group's name leaves out its heading's tag chip",
+    "registry": {
+      "lf-group": {
+        "reading-role": "group"
+      }
+    },
+    "markup": "<lf-group id=\"it\"><h2>Which cache? <small class=\"lf-tag\">new</small></h2><p>Both hold a day.</p></lf-group>",
+    "name": "Which cache?"
+  },
+  {
     "id": "a reading-role group without label takes its opening hgroup heading",
     "registry": {
       "lf-group": {

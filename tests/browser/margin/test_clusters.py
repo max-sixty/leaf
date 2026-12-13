@@ -149,7 +149,7 @@ def test_a_touch_screen_names_the_answers_keys_and_wears_none(browser, serve):
     item = page.locator('[data-lf-margin-for="s-replace"]')
     for answer, digit in (("Accept", "1"), ("Reject", "2")):
         expect(
-            item.locator(".lf-margin-entry[aria-label^='%s the ']" % answer)
+            item.locator(f".lf-margin-entry[aria-label^='{answer} the ']")
         ).to_have_attribute("aria-keyshortcuts", digit)
     expect(item.locator(".lf-margin-entry .lf-key-badge:not(:empty)")).to_have_count(0)
 

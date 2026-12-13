@@ -3670,14 +3670,19 @@ async function viewer() {
   return { el, id, close: mountedTree.close };
 }
 
-test("a views widget told to show no view receives activeView null, not its opening view", async () => {
+test("a views widget's activeView names no member until one is shown, and keeps the last one shown through a show of none", async () => {
   const { el, id, close } = await viewer();
   try {
-    assert.equal(shown(el), `${id}-a`);
-    viewsOf(el).show(null, el.querySelector(`#${id}-a`));
+    // Nothing in the address or the tab names a member, so the widget opens its first.
+    assert.equal(shown(el), "none");
+    viewsOf(el).show(el.querySelector(`#${id}-b`));
     await whenApplicationPresented();
     await settled();
-    assert.equal(shown(el), "none");
+    assert.equal(shown(el), `${id}-b`);
+    viewsOf(el).show(null, el.querySelector(`#${id}-b`));
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(shown(el), `${id}-b`);
   } finally {
     close();
   }
@@ -3686,7 +3691,8 @@ test("a views widget told to show no view receives activeView null, not its open
 test("a views widget's own redraw after it shows the view it opened on never lends its host a tab stop", async () => {
   const { el, id, close } = await viewer();
   try {
-    // Showing the view the widget already opens on recomputes an equal snapshot.
+    // Showing the view the widget opens on names it once; later recomputations keep an
+    // equal snapshot.
     viewsOf(el).show(el.querySelector(`#${id}-a`));
     await whenApplicationPresented();
     await settled();

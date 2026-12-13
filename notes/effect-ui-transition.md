@@ -375,7 +375,7 @@ maintainer, 12 Dec).
    the card (item 8), then editing (item 6), whose box moves with the card's binder.
    A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires `held-news.ts`'s release race, the focus holds around every
+   Leaf merely restores. Retires the focus holds around every
    draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
    document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
    moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
@@ -384,14 +384,13 @@ maintainer, 12 Dec).
    with the last owner's `holdFocus`.
    A completion compares an input count the root's input Layer keeps ("Kept outside
    Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`), and showing the news a seat or reader holds back is state it
-   draws, with no release race (`HeldNews#shown` goes); item 8 moves it into the card's
-   Model. The runtime's readers of the document-input fan-out
+   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
    (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
    (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
    which a Subscription's payload doesn't carry, listens natively from its own Mount,
    such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
    that stops when the reader scrolls its box (`dom/scrolling.ts`).
+   Showing held news stays a release its imperative callers await until item 8.
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
@@ -399,8 +398,10 @@ maintainer, 12 Dec).
    `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
    and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
    the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
-   its retry loop (`records/thread/destination.ts`); the news a card holds back moves into
-   its Model. A reply box that a revision no longer redraws
+   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
+   its Model, and the card that draws a shown message focuses it itself
+   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
+   resolvers and the release race go. A reply box that a revision no longer redraws
    needs no restore from the box before it (`LeafText.restore`), which retires once
    nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
    thread. _Guides:_ `02_composition/50_bound-children.ts`.

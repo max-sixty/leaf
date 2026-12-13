@@ -150,7 +150,11 @@ function opened(event: ToggleEvent) {
     return stays;
   });
   reported.set([...standing, { root: target, unwatch, opener, source }]);
-  queueMicrotask(settle);
+  // Read again once a scripted opening's call returns, when its kind shows. A press on a
+  // declarative control announces from the browser's own activation, so this runs before
+  // the layer shows; letting go of what isn't open yet here would lose the layer, and its
+  // `toggle` settles it instead.
+  queueMicrotask(() => reported.set([...reported.peek()]));
 }
 
 // A layer opened while nothing held focus has nobody to hand focus back to as it closes,

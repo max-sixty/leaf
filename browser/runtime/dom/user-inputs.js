@@ -1,5 +1,6 @@
 /* Compiled from user-inputs.ts by build/typescript.mjs; edit that file. */ /* The user's inputs on the running page, counted by the root's input Layer
-   (`userInputsLayer`), and each reader's own hearing of them (`onUserInput`).
+   (`userInputsLayer`), each reader's own hearing of them (`onUserInput`), and what
+   they changed (`UserInputs`).
 
    Delayed work compares the count it began at (dom/user-intent.js), as a hand-back
    waiting a frame for its target does: a key, a press, a wheel, a touch, text entered,
@@ -24,8 +25,14 @@
    The Layer also brings focus into a framed document on a trusted press or key. A
    framed document places focus only while it holds input (dom/focus-targets.js,
    `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
-   layout, so a trusted input enters the browsing context before those handlers run. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+   layout, so a trusted input enters the browsing context before those handlers run.
+
+   `UserInputs` holds the controls the user changed and the fields that held a
+   password, which the carry of typed words, the arrival, revision admission and the
+   interaction log read. The document's core provides it (document-root.js,
+   `coreServicesLayer`), since the interaction log, which records from boot, reads it,
+   so its listeners start before the root draws, when no control shows to change. */
+import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
@@ -119,3 +126,142 @@ export const onUserInput = (read                        ) => {
   hearInputs(read, listening.signal);
   return () => listening.abort();
 };
+
+/** A set of elements that lists its members and keeps none the page has let go. */
+
+
+
+
+
+
+const listedWeakly = ()              => {
+  const references                                     = new WeakMap();
+  const members                        = new Set();
+  return {
+    has: (node) => references.has(node),
+    add(node) {
+      if (references.has(node)) return;
+      const reference = new WeakRef(node);
+      references.set(node, reference);
+      members.add(reference);
+    },
+    delete(node) {
+      const reference = references.get(node);
+      if (reference) members.delete(reference);
+      references.delete(node);
+    },
+    *[Symbol.iterator]() {
+      for (const reference of members) {
+        const node = reference.deref();
+        if (node) yield node;
+        else members.delete(reference);
+      }
+    },
+  };
+};
+
+// The exclusive group `node` stands in, as its scope and its kind and name.
+const groupOf = (node         )                        => {
+  if (node instanceof HTMLInputElement && node.type === "radio" && node.name)
+    return [node.form ?? node.getRootNode(), `radio ${node.name}`];
+  const name = node instanceof HTMLDetailsElement && node.getAttribute("name");
+  return name ? [node.getRootNode(), `details ${name}`] : null;
+};
+
+
+
+
+
+
+
+
+
+
+
+/** What the user changed in this document, heard until the document's scope closes.
+
+    The controls the user has changed (`changed`), whose state a reload's arrival leaves
+    as they left it (features/version-continuity.js, `installArrival`), and whose words a
+    reload or a revision carries (records/carry.js, `captureTyped`): a field or box a
+    trusted `beforeinput` or `input` came from, seen as it starts, whatever the page's
+    own handlers do with it, and a disclosure whose summary took a trusted `click`,
+    which the browser fires for a press, a tap or a key that activates it, and for no
+    right-click or cancelled press. A control in an exclusive group counts as changed
+    where the user changed any member (`edited`), since HTML keeps the group to one
+    choice and restoring one member would undo theirs: radios of one name in one form,
+    or in one tree where they have none, and disclosures of one name in one tree. A
+    page's own script makes no trusted input, so a disclosure find-in-page opens reads
+    as the page's. Two more readings stand by what they cost: a click on a control
+    inside a summary marks its disclosure, and its group, though nothing toggled, which
+    needs such a control and a press during a start; and a form's native Reset is no
+    change, so the arrival puts back words in the fields the user didn't touch, where
+    they see them come back. A carry lets a control go once its words have gone
+    elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
+    draw of the page reads the set whole (records/typed-words.js).
+
+    The fields that have held a password (`secret`), as the user presses, types, scrolls
+    or touches in one, or as a reader asks of one, keep the words typed in them out of
+    everything Leaf carries or records, though a show-password control has made them
+    text fields since (records/carry.js; transport/interaction-log.js). */
+export class UserInputs extends Context.Service                               ()(
+  "leaf/UserInputs",
+) {
+  static          layer = Layer.effect(
+    UserInputs,
+    Effect.gen(function* () {
+      const signal = yield* Effect.abortSignal;
+      const changed = listedWeakly();
+      const changedGroups                             = new WeakMap();
+      const secrets                   = new WeakSet();
+      const secret = (node                                ) => {
+        if (node instanceof HTMLInputElement && node.type === "password")
+          secrets.add(node);
+        return node instanceof Element && secrets.has(node);
+      };
+      const noteChange = (node         ) => {
+        changed.add(node);
+        const group = groupOf(node);
+        if (!group) return;
+        const [scope, name] = group;
+        changedGroups.set(scope, (changedGroups.get(scope) ?? new Set()).add(name));
+      };
+      // Firefox can send an arriving sandboxed window an inaccessible foreign wheel
+      // object, which is not this realm's Event.
+      const hear = (event       ) => {
+        if (!(event instanceof Event)) return;
+        secret(event.target);
+        if (!event.isTrusted) return;
+        const path = event.composedPath();
+        if (event.type === "beforeinput" || event.type === "input") {
+          if (path[0] instanceof Element) noteChange(path[0]);
+          return;
+        }
+        if (event.type !== "click") return;
+        const summary = path.find(
+          (node) => node instanceof HTMLElement && node.localName === "summary",
+        );
+        const details = summary instanceof HTMLElement ? summary.parentElement : null;
+        if (details instanceof HTMLDetailsElement) noteChange(details);
+      };
+      for (const type of [
+        "pointerdown",
+        "keydown",
+        "wheel",
+        "touchstart",
+        "beforeinput",
+        "input",
+        "click",
+      ])
+        window.addEventListener(type, hear, { capture: true, passive: true, signal });
+      return UserInputs.of({
+        changed,
+        secret,
+        edited(node) {
+          if (changed.has(node)) return true;
+          const group = groupOf(node);
+          return Boolean(group && changedGroups.get(group[0])?.has(group[1]));
+        },
+      });
+    }),
+  );
+}

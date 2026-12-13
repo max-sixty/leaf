@@ -1652,6 +1652,73 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
     expect(who).to_have_value("Ada local")
 
 
+@pytest.mark.parametrize("group", ["radios", "disclosures"])
+def test_a_choice_made_while_a_startup_script_loads_outlasts_the_one_its_group_carried(
+    browser, serve, group
+):
+    """A choice the user makes in an exclusive group, among radios of one name or
+    disclosures of one name, after a reload put back the one they made before it and
+    while a page script still loads, stays once the script has run: putting back the
+    member the reload carried would undo theirs."""
+    members = ("slow", "steady", "fast")
+    markup = {
+        "radios": '<form autocomplete="off">'
+        + "".join(
+            f'<label><input type="radio" name="pace" id="{member}"'
+            f"{' checked' if member == 'steady' else ''}> {member}</label>"
+            for member in members
+        )
+        + "</form>",
+        "disclosures": "".join(
+            f'<details name="pace" id="{member}"><summary>{member}</summary>'
+            f"<p>At a {member} pace.</p></details>"
+            for member in members
+        ),
+    }[group]
+    url = live_url(
+        serve(
+            leaf_page(
+                "Restarted",
+                f'<h1>Form</h1>{markup}<script src="page/held.js"></script>',
+            ),
+            page_files={"held.js": ""},
+        )
+    )
+    held, hold = [], {"script": False}
+
+    def script(route):
+        if hold["script"]:
+            held.append(route)
+        else:
+            route.fulfill(content_type="text/javascript", body="")
+
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    context.route("**/held.js", script)
+    page = open_page(browser, url, context=context)
+
+    def choose(member):
+        if group == "radios":
+            page.locator(f"#{member}").check()
+        else:
+            page.locator(f"#{member} > summary").click()
+
+    def chosen(member):
+        if group == "radios":
+            expect(page.locator(f"#{member}")).to_be_checked()
+        else:
+            expect(page.locator(f"#{member}")).to_have_attribute("open", "")
+
+    choose("slow")
+    hold["script"] = True
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the page's script")
+    chosen("slow")
+    choose("fast")
+    held.pop().fulfill(content_type="text/javascript", body="")
+    wait_until_ready(page)
+    chosen("fast")
+
+
 def test_a_reload_returns_focus_to_a_control_its_place_alone_names(browser, serve):
     """Focus on a control that takes no typing, which nothing names, comes back after a
     reload by the control's place among those like it."""
@@ -2049,11 +2116,15 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
 
 def scroll_away(page):
     """Scroll the page with the wheel, and wait until the document has heard it: an
-    input of the user's, as its clock counts them (base/document-inputs.js). A document
-    that has not painted yet may not hear a wheel at all."""
+    input of the user's, as the page counts them (dom/user-inputs.js). A document that
+    has not painted yet may not hear a wheel at all."""
+    page.evaluate(
+        "addEventListener('wheel', () => { window.__lfWheeled = true; },"
+        " {capture: true, once: true, passive: true})"
+    )
     page.mouse.move(400, 300)
     page.mouse.wheel(0, 200)
-    page.wait_for_function('Reflect.get(window, Symbol.for("leaf.inputs")).count > 0')
+    page.wait_for_function("window.__lfWheeled === true")
 
 
 def reload_with_its_answers_held(page, serve, anchored=True):

@@ -20,6 +20,7 @@ import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime, reportFault } from "/runtime/base/effect-runtime.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
+import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
@@ -347,7 +348,12 @@ test("InteractionLog pagehide keepalive uses onlyIfMissing so a repeat pagehide 
     provideDocumentLayer(
       document,
       InteractionLog.layer.pipe(
-        Layer.provideMerge(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            Layer.succeed(DocumentConfig, readDocumentConfig(document)),
+            UserInputs.layer,
+          ),
+        ),
       ),
     ),
   );

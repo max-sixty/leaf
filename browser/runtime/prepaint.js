@@ -65,10 +65,10 @@
   // The runtime will upgrade the widgets here. Styles reserve fixed control rows;
   // authored content stays readable while modules load. A source file or a page with
   // scripts off keeps that content, and only a served page draws the live chrome
-  // (`data-lf-live`, bootstrap.js).
+  // (`data-lf-live`, which its delivery writes on the root: http_assets.py,
+  // `page_delivery`).
   root.toggleAttribute("data-lf-interactive", true);
 
-  const inputs = Reflect.get(window, Symbol.for("leaf.inputs"))                  ;
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
   // wheel turn, on a page that shows is them acting here (`handingOn`). Delivery sends
   // the body inside the source template (`#lf-source`), which shows nothing. The page
@@ -145,7 +145,7 @@
 
       )?.controls ??
       [];
-    keepWords(inputs.wordsOf(carried));
+    keepWords(carried);
   };
   const onceParsed = (work            ) => {
     if (document.readyState === "loading")
@@ -353,9 +353,16 @@
   // (`keepWords`); a page that starts puts them back.
   let handingOn                      = () =>
     handoff && { ...handoff, ...(acted && { entry: null }) };
-  // The words a reload carried into a page that couldn't start, after the notice that
-  // says so, in a box the user can copy them from.
-  function keepWords(words        ) {
+  // The words a reload carried into a page that couldn't start, each after the label of
+  // the control they were typed in, as a page that starts keeps them in its draft
+  // (records/draft-resume.js, `keepOnPage`, which this classic script cannot import),
+  // after the notice that says so, in a box the user can copy them from.
+  function keepWords(records                    ) {
+    const words = records
+      .flatMap(({ words, label }) =>
+        words?.trim() ? [label ? `${label}: ${words}` : words] : [],
+      )
+      .join("\n\n");
     if (!words) return;
     const kept = document.createElement("label");
     kept.className = "lf-chrome";

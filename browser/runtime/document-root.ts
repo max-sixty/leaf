@@ -54,7 +54,7 @@ import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { scrollBehavior } from "./dom/motion.js";
 import { keyCaretsLayer } from "./dom/focus-targets.js";
-import { userInputsLayer } from "./dom/user-inputs.js";
+import { UserInputs, userInputsLayer } from "./dom/user-inputs.js";
 import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
@@ -459,6 +459,7 @@ const coreFoundationLayer = Layer.mergeAll(
   leafHttpLayer,
   Presence.layer,
   Traffic.layer,
+  UserInputs.layer,
 );
 const coreTelemetryLayer = Layer.mergeAll(
   InteractionLog.layer,
@@ -469,11 +470,12 @@ const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer)
 const coreClientLayer = LayerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
- *  services other Layers build on, the walk of the page's words (`PageWalk`) and where
- *  its blocks stand on screen (`ReadingGeometry`), the
- *  presentation of code drawn outside every seat, and the page's wait for drawing Leaf's
- *  tree doesn't do. `seatLayer` (which needs `app.layer` widget commands), `SampleRuntime`, and `<lf-age>`
- *  compose above this core at the document root or test boot layer. */
+ *  services other Layers build on, what the user changed (`UserInputs`) among them,
+ *  the walk of the page's words (`PageWalk`) and where its blocks stand on screen
+ *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
+ *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
+ *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
+ *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
   Layer.mergeAll(Drafts.layer, PageWalk.layer).pipe(
     Layer.provideMerge(coreClientLayer),

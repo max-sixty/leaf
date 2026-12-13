@@ -142,7 +142,8 @@
   /* Reached by the keyboard, the row holds its whole path as it does on paper (below),
      where a resting pointer reads it in the row's title (lf-diff.js, `pathSizes`). The
      row stands taller only while it holds the keyboard. */
-  :scope[data-lf-rendered]
+  :scope
+    > .lf-diff-body
     :where(.lf-diff-file)
     > details
     > summary[data-lf-focus-visible] {

@@ -656,10 +656,10 @@ export const Timeline = Html.component({
         .style({ "--lf-axis-at": mark.at })
         .children(mark.label ?? null);
     // A click on a chart mark or label enters the timeline's key scope without adding
-    // a stop before its controls in Tab order.
+    // a stop before its controls in Tab order, unless its author gave it a stop.
     return drawRoot(h, (root) =>
       root
-        .attr("tabindex", "-1")
+        .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
         .onMount(DeclareTimeline({ reading, ruler: model.ruler }))
         .children(
           withKeys(h, timelineKeys(reading, current), (keys) => [

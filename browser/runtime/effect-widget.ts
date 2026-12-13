@@ -25,6 +25,7 @@ import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
 import { registerContribution } from "./features/contributions.js";
 import type { LeafServices } from "./host/leaf-services.js";
 import {
+  FailureBeside,
   HostMarks,
   WidgetPresentation,
   WidgetRootRef,
@@ -66,11 +67,7 @@ export {
   TakeBack,
   type LeafServices,
 } from "./host/leaf-services.js";
-export {
-  drawRoot,
-  WidgetOutput,
-  type WidgetRoot,
-} from "./readings/widget-primitives.js";
+export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -558,10 +555,7 @@ export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
  *  work that began on an earlier value than the view now draws has no failure to show. */
 export const ShowFailure = Component.define({
   name: "ShowFailure",
-  props: Schema.Struct({
-    reason: Schema.Defect({ includeStack: true }),
-    source: Schema.optional(Schema.String),
-  }),
+  props: FailureBeside,
   model: Schema.Null,
   message: Schema.Never,
   reads: {

@@ -245,15 +245,9 @@ const LivePage = Mount.makeStream(
           () => send(Message.ReturnedFromFrame()),
           { signal },
         );
-        const emit = (name: string, detail: object) =>
-          host.dispatchEvent(
-            new CustomEvent(name, { bubbles: true, composed: true, detail }),
-          );
         const failed = (error: unknown) => {
           if (signal.aborted || cancelled(error)) return;
-          const failure = describeFailure(error);
-          send(Message.FailedLoad({ failure }));
-          emit("lf-sample-failed", { sample: host, failure });
+          send(Message.FailedLoad({ failure: describeFailure(error) }));
         };
         const report = (error: unknown) => {
           if (!signal.aborted && !cancelled(error)) reportFailure(host, error);
@@ -297,7 +291,6 @@ const LivePage = Mount.makeStream(
               showTarget();
               restoreLocation();
               send(Message.SucceededLoad());
-              emit("lf-sample-ready", { sample: host });
             },
             (error: unknown) => {
               if (reading === child?.ready) failed(error);
@@ -358,6 +351,25 @@ const LivePage = Mount.makeStream(
 );
 
 const FullButton = Html.ref("Sample.full", "button");
+// Tells page scripts the sample's page loaded (`lf-sample-ready`) or failed
+// (`lf-sample-failed`, with the failure), from the sample's own element.
+export const TellLoad = Command.make(
+  "TellSampleLoad",
+  { args: { failure: Schema.NullOr(Schema.String) } },
+  ({ failure }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
+      sample?.dispatchEvent(
+        new CustomEvent(failure === null ? "lf-sample-ready" : "lf-sample-failed", {
+          bubbles: true,
+          composed: true,
+          detail: failure === null ? { sample } : { sample, failure },
+        }),
+      );
+      return Component.noop;
+    }),
+);
 // Puts the user on the sample.
 const ReturnToSample = Command.make("ReturnToSample", {}, () =>
   Effect.gen(function* () {
@@ -404,8 +416,12 @@ export const SampleComponent = Html.component({
   update: {
     StartedLoad: ($) =>
       $.evolve({ loadState: "loading", failure: null, focusedContent: false }),
-    SucceededLoad: ($) => $.evolve({ loadState: "ready", failure: null }),
-    FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
+    SucceededLoad: ($) =>
+      $.evolve({ loadState: "ready", failure: null }).run(
+        TellLoad.make({ failure: null }),
+      ),
+    FailedLoad: ($, { failure }) =>
+      $.evolve({ loadState: "failed", failure }).run(TellLoad.make({ failure })),
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),

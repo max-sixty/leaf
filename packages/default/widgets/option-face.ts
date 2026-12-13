@@ -43,9 +43,9 @@ export type Face = typeof Face.Type;
 export const markOf = (option: Element): HTMLElement | null =>
   option.querySelector<HTMLElement>(":scope > .lf-pick[role=checkbox]");
 
-// The options the group's view draws in its outlet.
+// The options the group's view draws.
 const optionsOf = (group: Element): HTMLElement[] => [
-  ...group.querySelectorAll<HTMLElement>(":scope > [data-lf-authored] > lf-option"),
+  ...group.querySelectorAll<HTMLElement>(":scope > lf-option"),
 ];
 
 /** The arrows' walk over `group`'s marks, in its options' order. */
@@ -55,10 +55,6 @@ export const markWalk = (group: Element) =>
     noun: "Option",
     rows: () => optionsOf(group).flatMap((option) => markOf(option) ?? []),
   });
-
-/** The group `option` answers in. */
-export const groupOf = (option: Element): HTMLElement | null =>
-  option.parentElement?.closest("lf-options") ?? null;
 
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation

@@ -126,7 +126,7 @@ interface Element {
   readonly updateComplete?: Promise<unknown>;
   /** The authored `SourceElement` this element was drawn from, and for a widget's
    *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
-   *  seat's name, by which a reader of the page tells the seat of its drawing:
+   *  atom by which a reader of the page tells the seat of its drawing:
    *  every element `drawSource` draws (`readings/authored-tree.js`, `withSource`). The
    *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
    *  package through `drawnFrom` (`base/ui-marks.js`). */
@@ -136,7 +136,9 @@ interface Element {
       | Readonly<{
           data: Readonly<Record<string, unknown>>;
           standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
-          seat?: string | undefined;
+          refusal?:
+            | import("effect/reactivity").Atom.Writable<string | null>
+            | undefined;
         }>
       | undefined;
   }>;

@@ -43,9 +43,9 @@ export const Face = Schema.Struct({
 export const markOf = (option         )                     =>
   option.querySelector             (":scope > .lf-pick[role=checkbox]");
 
-// The options the group's view draws in its outlet.
+// The options the group's view draws.
 const optionsOf = (group         )                => [
-  ...group.querySelectorAll             (":scope > [data-lf-authored] > lf-option"),
+  ...group.querySelectorAll             (":scope > lf-option"),
 ];
 
 /** The arrows' walk over `group`'s marks, in its options' order. */
@@ -55,10 +55,6 @@ export const markWalk = (group         ) =>
     noun: "Option",
     rows: () => optionsOf(group).flatMap((option) => markOf(option) ?? []),
   });
-
-/** The group `option` answers in. */
-export const groupOf = (option         )                     =>
-  option.parentElement?.closest("lf-options") ?? null;
 
 // The thread the group's obligation names, where the user replies to the group. A page
 // obligation owns the ordinary add form below its options instead; an obligation

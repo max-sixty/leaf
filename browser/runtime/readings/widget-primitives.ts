@@ -131,7 +131,7 @@ export const WidgetPresentation = Html.component({
 
 /** A failure that stands beside what a widget draws: what went wrong, and the text it
  *  went wrong on, where that helps the reader. */
-const FailureBeside = Schema.Struct({
+export const FailureBeside = Schema.Struct({
   reason: Schema.Defect({ includeStack: true }),
   source: Schema.optional(Schema.String),
 });
@@ -189,7 +189,6 @@ export const HostMarks = Html.component({
  *  provenance a listener hears before the drawing, and a failure that stands beside the
  *  drawing. */
 export type WidgetRoot = Readonly<{
-  tag: string;
   attrs: Readonly<Record<string, string>>;
   source: SourceElement;
   widget: NonNullable<DrawnOccurrence["widget"]>;
@@ -270,7 +269,9 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
         .children(root.quiet)
     : null;
   const element = withSource(
-    new Html.Element<Msg, never, Html.Events, HTMLElement>(root.tag).attrs(attrs),
+    new Html.Element<Msg, never, Html.Events, HTMLElement>(root.source.tag).attrs(
+      attrs,
+    ),
     root.source,
     root.widget,
   );
@@ -279,11 +280,11 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn: Html.Element<Msg, any, any, any, any> = view(element.children(quiet));
   const own = drawn.elementAttrs.style;
-  if (authoredStyle)
+  if (authoredStyle !== undefined)
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
   if (root.failure)
     drawn = drawn.children(
-      failureBox(h, root.tag, root.failure)
+      failureBox(h, root.source.tag, root.failure)
         .key("lf-failure")
         .onMount(TellBeside({ reason: root.failure.reason })),
     );

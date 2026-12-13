@@ -909,3 +909,34 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
     restore();
   }
 });
+
+test("a labelled recording is a region unless its author gave it a role", async () => {
+  adoptRegistry({
+    "lf-trace": {
+      content: "members",
+      inputs: {
+        trace: { contract: "playwright-trace", source: "source", property: "value" },
+      },
+    },
+    $modules: { "lf-trace": true },
+  });
+  const restore = formInternals();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const tpl = document.createElement("template");
+  tpl.innerHTML =
+    '<lf-trace label="Checkout recording"></lf-trace>' +
+    '<lf-trace label="Login recording" role="figure"></lf-trace>';
+  const tree = mountTree(container, walkSource(tpl.content));
+  try {
+    await settled();
+    const [labelled, authored] = container.querySelectorAll("lf-trace");
+    assert.equal(labelled?.getAttribute("role"), "region");
+    assert.equal(authored?.getAttribute("role"), "figure");
+    assert.equal(authored?.getAttribute("aria-label"), "Login recording");
+  } finally {
+    tree.close();
+    container.remove();
+    restore();
+  }
+});

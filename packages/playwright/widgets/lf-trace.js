@@ -3273,11 +3273,19 @@ function draw(
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
   const hold = picture.pending && model.viewportWidth !== 0 && Busy(h, {});
+  // A labelled recording is a region, unless its author gave it a role of their own.
   const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   return drawRoot(h, (root) =>
     root
       .ref(TraceRoot)
-      .attrs(label ? { role: "region", "aria-label": label } : {})
+      .attrs(
+        label
+          ? {
+              "aria-label": label,
+              ...(props.attrs?.role ? {} : { role: "region"          }),
+            }
+          : {},
+      )
       .onMount(
         ConnectTrace({
           value: props.value?.value ?? null,

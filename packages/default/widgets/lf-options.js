@@ -9,12 +9,11 @@
  * title its author writes in it, as a group shows the heading written in it.
  *
  * How it is drawn (single-tree Effect UI):
- * - The group draws its own `<lf-options>`, which holds the settled row, the outlet
- *   holding every authored child from `props.children` (`[data-lf-authored]`), the add
- *   field and Done. The outlet decorates each `<lf-option>` via `OptionItem`
- *   (`option-face.ts`) with `selected`, `hidden="until-found"`, key badge, mark
- *   (`OptionMark`), and § reference, and appends user-added options (`AddedOptionItem`)
- *   after the authored ones.
+ * - The group draws its own `<lf-options>`, which holds the settled row, every authored
+ *   child from `props.children` directly, as the author wrote it, then the add field and
+ *   Done. `OptionItem` (`option-face.ts`) draws each authored `<lf-option>` with
+ *   `selected`, `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference,
+ *   and user-added options (`AddedOptionItem`) follow the authored ones.
  * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
  *   and `settledOpen` is kept in `Kept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, listens there for clicks on option
@@ -67,7 +66,6 @@ import { renderedWords } from "/runtime/lib/markdown.js";
 import { AddField, addedWordsHtml } from "./lf-options-addition.js";
 import {
   AddedOptionItem,
-  groupOf,
   KeyBadge,
   markOf,
   markWalk,
@@ -444,7 +442,6 @@ const renderGroupChildren = (
   collapsed         ,
 ) => [
   ...children.map((child) => {
-    if (typeof child === "string") return child;
     if (isSourceOption(child)) {
       const face = faceById.get(child.attrs.id ?? "");
       if (face)
@@ -662,21 +659,16 @@ export const Options = Html.component({
                   toggled: OptionsMessage.ToggledSettled(),
                 })
               : null,
-            h.div
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(
-                renderGroupChildren(
-                  h,
-                  keys,
-                  props.children ?? [],
-                  added,
-                  groupId,
-                  offered,
-                  faceById,
-                  collapsed,
-                ),
-              ),
+            ...renderGroupChildren(
+              h,
+              keys,
+              props.children ?? [],
+              added,
+              groupId,
+              offered,
+              faceById,
+              collapsed,
+            ),
             offered
               ? h.form
                   .ref(AnotherForm)
@@ -769,7 +761,7 @@ class GroupLight {
     if (!this.args?.numbered || !this.args.canChoose || !(target instanceof Element))
       return;
     const option = target.closest("lf-option");
-    if (!option || groupOf(option) !== this.host) return;
+    if (option?.parentElement !== this.host) return;
     const aimed = aimedAt(event, option);
     if (aimed !== option && aimed !== markOf(option)) return;
     event.preventDefault();

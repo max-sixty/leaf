@@ -13,6 +13,9 @@
    other value is kept whole under the member's key. */
 import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { drawnFrom } from "../base/ui-marks.js";
+import { PAGE_OUTPUT_SCOPE } from "./page-source.js";
+import { scopeKeyOf } from "./widget-output.js";
 
 export const tabStore: LeafStore = window.lfStorage.tabStore;
 
@@ -29,9 +32,14 @@ const keyFor = (id: string, scope: string, ...names: string[]) => {
     : JSON.stringify([id, ...names]);
 };
 
-/** The tab's key for what the widget `element` keeps under `names` (`keyFor`). */
+/** The tab's key for what the widget `element` keeps under `names` (`keyFor`), in the
+ *  scope of the Source its `<tag>` was drawn from, as its `Kept` members are. */
 export const widgetKey = (element: Element, ...names: string[]) =>
-  keyFor(element.id, "page", ...names);
+  keyFor(
+    element.id,
+    scopeKeyOf(drawnFrom(element)?.scope ?? PAGE_OUTPUT_SCOPE),
+    ...names,
+  );
 
 type Entries = Readonly<Record<string, unknown>>;
 
@@ -109,36 +117,30 @@ const stripUndefined = (value: unknown): unknown => {
   );
 };
 
-// The value the tab keeps for a member: the stored one as a reader first reads it, and
-// the one last set while readers stand, so a member nobody reads lets go and reads the
-// store again.
-const keptValue = Atom.family((key: string) => {
-  const [id, name, scope] = JSON.parse(key) as [string, string, string];
-  return Atom.writable(
-    () => readStored(id, name, scope),
-    (ctx, value: unknown) => ctx.setSelf(value),
-  );
-});
+type KeptMemberKey = Readonly<{ id: string; name: string; scope: string }>;
 
-// A member as a widget sets it: its new value is stored, entry by entry where it is a
-// record, unless it equals the one kept.
-const keptMember = Atom.family((key: string) => {
-  const [id, name, scope] = JSON.parse(key) as [string, string, string];
-  const value = keptValue(key);
-  return Atom.writable(
-    (get) => get(value),
+// A kept member: the stored value as a reader first reads it, and the one last set while
+// readers stand, so a member nobody reads lets go and reads the store again. A widget's
+// new value is stored, entry by entry where it is a record, unless it equals the one
+// kept.
+const keptMember = Atom.family(({ id, name, scope }: KeptMemberKey) => {
+  const member: Atom.Writable<unknown> = Atom.writable(
+    () => readStored(id, name, scope),
     (ctx, next: unknown) => {
-      const prev = ctx.get(value);
+      const prev = ctx.get(member);
       const cleaned = stripUndefined(next);
       if (Equal.equals(prev, cleaned)) return;
       writeStored(id, name, prev, cleaned, scope);
-      ctx.set(value, cleaned);
+      ctx.setSelf(cleaned);
     },
   );
+  return member;
 });
 
+// The member for an argument as callers give it, with the page's scope where it names
+// none, so both spellings of the page's scope reach one member.
 const keptAtom = ({ id, name, scope }: KeptArg) =>
-  keptMember(JSON.stringify([id, name, scope || "page"]));
+  keptMember({ id, name, scope: scope || "page" });
 
 /** Tab-scoped kept widget state (`UiAtom.family`), updated via
  *  `$.run(Kept.set({ id, name, scope }, value))`. */

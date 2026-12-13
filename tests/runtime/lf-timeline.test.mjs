@@ -46,11 +46,12 @@ const lanes = (list) =>
 
 const run = (label, list) => `<lf-run label="${label}">${lanes(list)}</lf-run>`;
 
-/** Draws the timeline whose authored content is `markup`, as a page would. */
-const timeline = (markup, start) => {
+/** Draws the timeline whose authored content is `markup`, as a page would, with any
+ *  further authored `attributes`. */
+const timeline = (markup, start, attributes = "") => {
   const id = `timeline-${Math.random().toString(36).slice(2)}`;
   const tpl = document.createElement("template");
-  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}>${markup}</lf-timeline>`;
+  tpl.innerHTML = `<lf-timeline id="${id}" aria-label="Race"${start ? ` start="${start}"` : ""}${attributes}>${markup}</lf-timeline>`;
   const nodes = walkSource(tpl.content);
   const container = document.createElement("div");
   /** @type {string[]} */
@@ -206,6 +207,15 @@ test("Previous and Next are buttons that wear their action's symbol and name", (
   }
   assert.equal(drawing.controls.getAttribute("role"), "group");
   assert.equal(drawing.controls.getAttribute("aria-label"), "Race");
+});
+
+test("A timeline takes no Tab stop of its own unless its author gives it one", () => {
+  const markup = lanes([["Ada", [["a", 0]]]]);
+  assert.equal(timeline(markup).host.getAttribute("tabindex"), "-1");
+  assert.equal(
+    timeline(markup, undefined, ' tabindex="0"').host.getAttribute("tabindex"),
+    "0",
+  );
 });
 
 test("A timeline given a start shows its steps and position as times of day", async () => {

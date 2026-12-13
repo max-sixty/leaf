@@ -5,7 +5,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { Kept, readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
+import {
+  Kept,
+  readKeptMembers,
+  tabStore,
+  widgetKey,
+} from "/runtime/state/tab-store.js";
 
 /** @param {string} tag @param {string} id */
 const widget = (tag, id) => {
@@ -98,6 +103,32 @@ test("a record is kept an entry to a key and read back whole, and any other valu
   } finally {
     tabStore.set = set;
   }
+});
+
+test("a widget's fold is its own where messages hold widgets of the same id", () => {
+  /** @param {import("/runtime/state/page-source.js").OutputScope | undefined} scope */
+  const drawn = (scope) => {
+    const element = widget("lf-trace", "same");
+    element.lfDrawn = {
+      source: {
+        tag: "lf-trace",
+        key: "same",
+        attrs: { id: "same" },
+        children: [],
+        scope,
+      },
+    };
+    return element;
+  };
+  const message = (/** @type {string} */ id) =>
+    drawn({ kind: "message", thread: "t1", message: id });
+  const keys = [drawn(undefined), message("m1"), message("m2")].map((element) =>
+    widgetKey(element, "fold", "tree"),
+  );
+  assert.equal(new Set(keys).size, keys.length);
+  // Another drawing of the same message shows the same fold.
+  const again = drawn({ kind: "message", thread: "t1", message: "m1", drawing: "d2" });
+  assert.equal(widgetKey(again, "fold", "tree"), keys[1]);
 });
 
 test("what the tab holds that no member wrote reads as nothing kept", () => {

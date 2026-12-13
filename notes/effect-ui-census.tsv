@@ -311,7 +311,7 @@ dom-read	packages/default/widgets/lf-filter.ts	Watch	2
 dom-read	packages/default/widgets/lf-gloss.ts	Card	1
 dom-read	packages/default/widgets/lf-gloss.ts	cardOf	1
 dom-read	packages/default/widgets/lf-gloss.ts	openCard	1
-dom-read	packages/default/widgets/lf-options.ts	GroupLight	2
+dom-read	packages/default/widgets/lf-options.ts	GroupLight	3
 dom-read	packages/default/widgets/lf-options.ts	ReachAnother	1
 dom-read	packages/default/widgets/lf-sample.ts	SampleElement	5
 dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
@@ -339,7 +339,6 @@ dom-read	packages/default/widgets/lf-toc.ts	TocSearch	2
 dom-read	packages/default/widgets/lf-toc.ts	documentTop	1
 dom-read	packages/default/widgets/lf-toc.ts	outlineDocumentFallback	3
 dom-read	packages/default/widgets/markdown-file.ts	markdownFileFragment	5
-dom-read	packages/default/widgets/option-face.ts	groupOf	2
 dom-read	packages/default/widgets/option-face.ts	markOf	1
 dom-read	packages/default/widgets/option-face.ts	optionsOf	1
 dom-read	packages/default/widgets/search-counts.ts	rangeStartNode	1

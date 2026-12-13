@@ -93,9 +93,9 @@ exports only `default` and any documented Effect UI share keys its children impo
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `root` in
 `/runtime/effect-widget.js`), each declared input's reading on `h.props` (under the
-input's `property`, which it needs to reach the component), Model, `h.queries`, and
+input's `property`, which none of those names may be), Model, `h.queries`, and
 Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
 exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
 depends on standing inside a thread message (for example, omitting a secondary
@@ -164,7 +164,7 @@ attributes (the author's, recorded values, readiness stamps); the view adds its
 attributes, class, style, handlers, Mount and children, and the author's inline style
 wins. While the module loads or where it fails Leaf draws `<tag>`, so the element is new
 once code arrives or a failure shows. A documented event goes out from `<tag>` through
-the widget's own Command on its root's ref. Scope native
+the widget's own Command. Scope native
 listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
 `Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and

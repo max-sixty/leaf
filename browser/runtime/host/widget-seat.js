@@ -173,19 +173,24 @@ const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 let seatRegions = 0;
 
 // Why no comment can name one row of the data a seat's widget draws, null while each can
-// be named, under the seat's name: its Source's scope and key, and the drawing of the
-// message it stands in. A member lasts while its seat reads it.
+// be named, for each seat: its Source's scope and key, which a revision keeps, and the
+// drawing of the message it stands in. The widget's element carries its seat's member,
+// and a member lasts while its seat reads it.
+
 const dataRefusal = Atom.family((_seat        ) => Atom.make               (null));
+const seatAt = (node               , drawing               )         => ({
+  scope: scopeKeyOf(node.scope ?? PAGE_OUTPUT_SCOPE),
+  key: node.key,
+  drawing,
+});
 const DataRefusalFamily = UiAtom.family(dataRefusal, { name: "leaf/SeatDataRefusal" });
-const seatName = (node               , drawing               ) =>
-  JSON.stringify([scopeKeyOf(node.scope ?? PAGE_OUTPUT_SCOPE), node.key, drawing]);
 
 /** Tell the seat that drew `widget` why no comment can name one row of the data it draws,
- *  or, with null, that each can be named (records/projection/data.ts): by the seat's
- *  name its element carries, until item 4's readings name the drawing. */
+ *  or, with null, that each can be named (records/projection/data.ts): through the
+ *  member its element carries, until item 4's readings name the drawing. */
 export const refuseData = (widget         , reason               ) => {
-  const seat = widget.lfDrawn?.widget?.seat;
-  if (seat) documentRuntime.registry.set(dataRefusal(seat), reason);
+  const refusal = widget.lfDrawn?.widget?.refusal;
+  if (refusal) documentRuntime.registry.set(refusal, reason);
 };
 
 // Moved by each replay (`replayWidgets`).
@@ -781,9 +786,11 @@ const SeatFailure = Html.component({
           drawSource(h, fixedSource(h.props.children)),
           failureBox(
             h,
-            root.tag,
+            root.source.tag,
             { reason },
-            SeatDrafts(h, { props: { tag: root.tag, id: root.source.attrs.id ?? "" } }),
+            SeatDrafts(h, {
+              props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
+            }),
           ),
         ),
     );
@@ -825,7 +832,7 @@ const drawLoadingAuthored =      (
   authoredChildren                       ,
   activeView                           ,
 ) => {
-  const memberSelector = registry[root.tag]?.views?.members;
+  const memberSelector = registry[root.source.tag]?.views?.members;
   const children = authoredChildren.map((child) => {
     if (
       typeof child === "string" ||
@@ -1084,7 +1091,7 @@ const SeatRoot = Html.component({
     },
     refused: {
       provider: DataRefusalFamily,
-      select: (_model, props) => seatName(props.node, props.drawing),
+      select: (_model, props) => seatAt(props.node, props.drawing),
       onChange: () => SeatMsg.PresentationChanged(),
     },
   },
@@ -1125,14 +1132,17 @@ const SeatRoot = Html.component({
         : {}),
     };
     const root             = {
-      tag: node.tag,
       attrs: mergeSourceAttrs(node, {
         ...overrides?.attrs,
         ...ext.recorded,
         ...seatMarks,
       }),
       source: node,
-      widget: { data: ext.data, standIn: ext.standIn, seat: seatName(node, drawing) },
+      widget: {
+        data: ext.data,
+        standIn: ext.standIn,
+        refusal: dataRefusal(seatAt(node, drawing)),
+      },
       quiet: ext.quietWords,
       failure: beside,
     };

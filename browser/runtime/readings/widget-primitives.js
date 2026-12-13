@@ -131,7 +131,7 @@ export const WidgetPresentation = Html.component({
 
 /** A failure that stands beside what a widget draws: what went wrong, and the text it
  *  went wrong on, where that helps the reader. */
-const FailureBeside = Schema.Struct({
+export const FailureBeside = Schema.Struct({
   reason: Schema.Defect({ includeStack: true }),
   source: Schema.optional(Schema.String),
 });
@@ -188,7 +188,6 @@ export const HostMarks = Html.component({
  *  was drawn from with the data the widget draws from and its `standIn`, the
  *  provenance a listener hears before the drawing, and a failure that stands beside the
  *  drawing. */
-
 
 
 
@@ -270,7 +269,9 @@ export const drawRoot =                                                       (
         .children(root.quiet)
     : null;
   const element = withSource(
-    new Html.Element                                      (root.tag).attrs(attrs),
+    new Html.Element                                      (root.source.tag).attrs(
+      attrs,
+    ),
     root.source,
     root.widget,
   );
@@ -279,11 +280,11 @@ export const drawRoot =                                                       (
   // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn                                        = view(element.children(quiet));
   const own = drawn.elementAttrs.style;
-  if (authoredStyle)
+  if (authoredStyle !== undefined)
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
   if (root.failure)
     drawn = drawn.children(
-      failureBox(h, root.tag, root.failure)
+      failureBox(h, root.source.tag, root.failure)
         .key("lf-failure")
         .onMount(TellBeside({ reason: root.failure.reason })),
     );

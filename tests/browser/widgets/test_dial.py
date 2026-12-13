@@ -129,6 +129,35 @@ def test_depths_fold_keep_the_place_and_restore(browser, serve):
     expect(folded).to_have_count(0)
 
 
+def words(count, word="word"):
+    return " ".join([word] * count)
+
+
+def test_each_depth_s_time_counts_the_words_and_pictures_it_shows(browser, serve):
+    """Each depth's time is its words at 238 a minute and 12 seconds a picture: Skim
+    counts the heading and the gist it keeps, Read the page as written with a closed
+    detail's summary but not its body, and Everything the detail's body too."""
+    picture = '<img alt="The hit rate" width="40" height="30">'
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Dial",
+                '<h1>Report</h1><lf-dial id="dial"><section><h2>Cause</h2>'
+                f'<p class="gist">{words(475)}</p><p>{words(714)}</p>'
+                f"<figure>{picture * 3}</figure>"
+                f"<details><summary>Method</summary><p>{words(952)}</p></details>"
+                "</section></lf-dial>",
+            )
+        ),
+    )
+    # Skim: 476 words, 2.0 min. Read: 1,191 words and three pictures, 5.6 min.
+    # Everything: 2,143 words and three pictures, 9.6 min.
+    expect(page.locator("lf-dial .lf-dial-time")).to_have_text(
+        ["2 min", "6 min", "10 min"]
+    )
+
+
 def test_each_gap_keeps_its_fold_after_a_gist_is_closed(browser, serve):
     """A disclosure closing between two gaps must leave each ⋯ opening its own text."""
     page = open_page(

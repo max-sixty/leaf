@@ -635,9 +635,11 @@ maintainer, 12 Dec).
       each new reading. Keeping focus across a replacement is item 7's, which retires
       `SeatFlush`. Cases: the file-editor's panes navigated by keyboard; a widget with
       its own bound. Retires the seat's region and source registrations, and its highlight cleanup
-      once the Mount that paints highlights releases them. Each diff's parse moves into
-      its Model, which retires `lf-diff`'s module cache of parses (`MAX_PARSES`): past
-      64 diffs on a page it parses each source again on every draw.
+      once the Mount that paints highlights releases them. Each diff's parse is derived
+      from its data, kept under the readings it was parsed from for as long as they
+      stand (`parsed`), which the view and the `standIn` option share: a copy in the
+      Model would be a second source beside the props, and `standIn`, which reads only
+      the data, would parse again.
     - **D. The tags.** In one change, each widget, its loading view and its failure
       view draw their own `<tag>` with what the authored renderer computes for it once:
       the attributes (the authored ones, recorded values and Leaf's marks, with the

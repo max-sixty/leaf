@@ -1110,7 +1110,7 @@ module-state	packages/diff/widgets/lf-diff.ts	derivations	1
 module-state	packages/diff/widgets/lf-diff.ts	heads	1
 module-state	packages/diff/widgets/lf-diff.ts	notesCache	1
 module-state	packages/diff/widgets/lf-diff.ts	parseCount	1
-module-state	packages/diff/widgets/lf-diff.ts	parses	1
+module-state	packages/diff/widgets/lf-diff.ts	parsed	1
 module-state	packages/diff/widgets/lf-diff.ts	prepared	1
 module-state	packages/diff/widgets/lf-diff.ts	stepIntents	1
 module-state	packages/diff/widgets/pierre.ts	renderer	1

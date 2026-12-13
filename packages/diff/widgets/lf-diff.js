@@ -338,15 +338,19 @@ function comparedFiles({ before, after }            )               {
   ];
 }
 
-// The records of the source each diff last read, keyed by `(scope, id)`, so every draw
-// and update of it reads one parse, and its files keep their identity for `h.lazy` and
-// their highlighting (`prepared`) while the source stands, across new props, a new Model
-// and a root that mounts again, as a thread view's reopening does. A comparison is keyed
-// by its current text and the earlier text it was made against.
-const MAX_PARSES = 64;
-const parses = new Map                                                             ();
+// The files each reading of a diff's source holds, parsed once for each: a patch under
+// its reading, two compared texts under the current text's reading and then the
+// earlier text's, so diffs that compare one text against different earlier texts each
+// keep their own. A parse is a function of its readings alone, which stay the same
+// objects while the data they read does (host/data.js), so it is kept while they stand
+// and goes with them. Every draw and update of a diff and its `standIn` option read the
+// one parse, however many diffs the page holds, and its files keep their identity for
+// `h.lazy` and their highlighting (`prepared`). A view that mounts again once its
+// readings have gone parses its source again.
+const parsed = new WeakMap
 
 
+ ();
 
 
 
@@ -361,19 +365,6 @@ const parses = new Map                                                          
 
 
 
-/** The source the props hold: two compared texts while both stand, else `value`. */
-function sourceOf({ value, beforeText, afterText }             ) {
-  if (beforeText?.value != null && afterText?.value != null)
-    return {
-      key: afterText.value,
-      before: beforeText.value,
-      source: { before: beforeText.value, after: afterText.value },
-    };
-  return value?.value == null
-    ? null
-    : { key: value.value, before: undefined, source: value.value };
-}
-
 /** Where the texts the props hold came from, read from their readings, which a parse of
  *  the same text read through another source leaves as they are. */
 function originsOf({ value, beforeText, afterText }             )          {
@@ -385,25 +376,32 @@ function originsOf({ value, beforeText, afterText }             )          {
     : { before: patch, after: patch };
 }
 
-/** The files of the source the props hold, or null while there is none. */
-function recordsOf(props             )                 {
-  const held = sourceOf(props);
+/** The files of the source the props hold, or null while there is none (`parsed`). */
+function recordsOf({ value, beforeText, afterText }             )                 {
+  const held                                                                  =
+    beforeText?.value != null && afterText?.value != null
+      ? {
+          reading: afterText,
+          before: beforeText,
+          source: { before: beforeText.value, after: afterText.value },
+        }
+      : value?.value != null
+        ? { reading: value, source: value.value }
+        : null;
   if (!held) return null;
-  const cacheKey = `${props.scope ?? "page"}\0${props.id ?? ""}`;
-  const hit = parses.get(cacheKey);
-  if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
+  const { reading, before, source } = held;
+  let byReading = parsed.get(reading);
+  if (!byReading) parsed.set(reading, (byReading = { against: new WeakMap() }));
+  const hit = before ? byReading.against.get(before) : byReading.patch;
+  if (hit) return hit;
   let records         ;
   try {
-    records = { files: sourceFiles(held.source) };
+    records = { files: sourceFiles(source) };
   } catch (error) {
-    records = { error, text: typeof held.source === "string" ? held.source : null };
+    records = { error, text: typeof source === "string" ? source : null };
   }
-  if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
-    const oldest = parses.keys().next().value;
-    if (oldest !== undefined) parses.delete(oldest);
-  }
-  parses.delete(cacheKey);
-  parses.set(cacheKey, { key: held.key, before: held.before, records });
+  if (before) byReading.against.set(before, records);
+  else byReading.patch = records;
   return records;
 }
 
@@ -981,9 +979,10 @@ const attributesOf = (element         ) => {
 
 
 
-// Each parsed file's highlighted Pierre renderer, kept beside its parse so expanding
-// hidden lines re-slices the cached highlight synchronously without re-tokenizing.
-const prepared = new WeakMap                          ();
+// Each parsed file's highlighted Pierre renderer for each way it wraps, kept beside its
+// parse so expanding hidden lines re-slices the cached highlight synchronously without
+// re-tokenizing, and two diffs that read one source and wrap it differently keep both.
+const prepared = new WeakMap                                                     ();
 
 function lineFromNode(
   node         ,
@@ -1145,8 +1144,8 @@ async function renderFile(
   expanded               ,
 )                     {
   const { file } = source;
-  const cached = prepared.get(file);
-  if (cached && cached.overflow === overflow) {
+  const cached = prepared.get(file)?.[overflow];
+  if (cached) {
     const resliced = resliceFile(source, cached, expanded);
     if (resliced) return resliced;
   }
@@ -1174,7 +1173,10 @@ async function renderFile(
     ? hunkLargest
     : Math.max(file.deletionLines.length, file.additionLines.length, hunkLargest);
   const digits = String(largest).length;
-  prepared.set(file, { overflow, renderer, foreground, renderHTML, digits });
+  prepared.set(file, {
+    ...prepared.get(file),
+    [overflow]: { overflow, renderer, foreground, renderHTML, digits },
+  });
   return extractRendering(
     source,
     overflow,

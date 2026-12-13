@@ -31,11 +31,18 @@ import {
   Query,
   Renderer,
   Schema,
+  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { capitalized } from "../lib/words.js";
 import { describeFailure } from "../lib/exception.js";
-import { callbackRef, contents, elementRef, noop } from "../lib/effect-helpers.js";
+import {
+  callbackRef,
+  contents,
+  elementRef,
+  listenEvents,
+  noop,
+} from "../lib/effect-helpers.js";
 import { offlineInteractive, runtime } from "../state/context.js";
 import { PresentCopy, WatchCopy } from "../transport/copy-control.js";
 import { pageControls } from "../base/page-controls.js";
@@ -753,7 +760,6 @@ export const PageInspectionNoDeps = Html.component({
       .attr("aria-label", "About this page")
       .modal(!model.closing)
       .on("cancel", PageInspectionMessage.Dismissed(), { preventDefault: "always" })
-      .on("close", PageInspectionMessage.Closed())
       .onMount(StandLayer({}))
       .attr(KEY_SCOPE, ABOUT_SCOPE.scope)
       .children(
@@ -834,15 +840,33 @@ export const PageInspection = Component.provide(
 // ---------------------------------------------------------------------------
 
 // Open About's `<dialog>` as a native layer recorded against whichever opener
-// activated About. Effect UI's `.modal(!model.closing)` calls `showModal()`/`close()`
-// and `.on("cancel")` / `.on("close")` drive dismissal without duplicate listeners.
-export const StandLayer = Mount.make(
+// activated About, and tell the Model of every closing as the browser announces it.
+// Effect UI's `.modal(!model.closing)` calls `showModal()`/`close()`, and any commit
+// shows a modal dialog again while the Model still wants it; the browser's `close`
+// event for the earlier showing then reaches no handler. `beforetoggle` fires inside
+// `close()` itself, so a closing the Model didn't make, such as a scripted
+// `dialog.close()`, still reaches it as `Closed`; one it made finds `closing` set.
+export const StandLayer = Mount.makeStream(
   "PageInspection.layer",
   {},
   (element                   ) =>
-    Effect.sync(() => {
-      const opener =
-        nativeLayers().findLast((entry) => entry.root === element)?.opener ?? null;
-      openLayer(element, opener);
-    }).pipe(Effect.as(Component.noop)),
+    Stream.merge(
+      Stream.fromEffect(
+        Effect.sync(() => {
+          const opener =
+            nativeLayers().findLast((entry) => entry.root === element)?.opener ?? null;
+          openLayer(element, opener);
+        }),
+      ).pipe(Stream.drain),
+      listenEvents                       ((send, signal) => {
+        element.addEventListener(
+          "beforetoggle",
+          (event) => {
+            if ((event               ).newState === "closed")
+              send(PageInspectionMessage.Closed());
+          },
+          { signal },
+        );
+      }),
+    ),
 );

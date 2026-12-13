@@ -64,8 +64,12 @@ def expect_preview_named(page, interaction, checkout):
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
     details = about.get_by_role("region", name="Page details")
-    expect(details).to_contain_text(f"interaction: {interaction}")
-    expect(details).to_contain_text(f"checkout: {checkout}")
+    expect(details.locator("dt", has_text="Interaction").locator("+ dd")).to_have_text(
+        interaction
+    )
+    expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
+        checkout
+    )
     about.get_by_role("button", name="Close About this page", exact=True).click()
     expect(about).to_be_hidden()
 

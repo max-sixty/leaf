@@ -1261,12 +1261,13 @@ sibling's subtree. Previously, unkeyed frame-edge trims in `rendered.css`,
 `main` restyled the whole page: 280 to 310 ms over 97,000 rows, and 24 ms with the trims
 written as `:first-child` and `:last-child` and the two sibling rules taken out. The
 first is Firefox's to change. The eyebrow rules (`reading.css`) now end at an `hgroup`
-or a heading's place in it. The frame-edge trims (`rendered.css`) use `:first-child` and
-`:last-child`, and the one `+` among them names its parent's tag, `lf-old` or `lf-new`:
-Stylo drops a rule at once for an element whose ancestors lack a tag it names, before it
-matches the `+`. Written with no parent, that `+` took an insertion at the top of a
-150-section page from under 1 ms to 20 in Playwright Firefox 159 on 2026-12-11. Rewriting
-`.lf-inspection-body :is(h2, h3) + *` (`chrome.css`) remains open (#5194).
+or a heading's place in it, and the inspection dialog (`chrome.css`) parts its sections
+with bands and body padding instead of sibling rules. The frame-edge trims
+(`rendered.css`) use `:first-child` and `:last-child`, and the one `+` among them names
+its parent's tag, `lf-old` or `lf-new`: Stylo drops a rule at once for an element whose
+ancestors lack a tag it names, before it matches the `+`. Written with no parent, that
+`+` took an insertion at the top of a 150-section page from under 1 ms to 20 in
+Playwright Firefox 159 on 2026-12-11.
 
 To recheck, build a `pre` of 97,000 `div` rows in runs of 128 with
 `content-visibility: auto`, each row numbered by a `::before` counter, let it paint,

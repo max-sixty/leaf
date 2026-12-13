@@ -90,19 +90,20 @@
   /* A status a tag or a callout carries, in the three tones every status on the page is
      drawn in ($tones). The tint is the whole of the marking and the ink its text, so a
      tone never needs a word of its own to be read, and never stands in for one. A
-     callout's prose stays in the body's ink. */
+     callout's prose stays in the body's ink. Runtime callouts carry `data-lf-tone`
+     instead of bare status classes, keeping every runtime class under `lf-`. */
   .lf-tag.ok,
-  .lf-callout.ok {
+  .lf-callout:is(.ok, [data-lf-tone="ok"]) {
     --lf-tone-tint: var(--lf-ok-tint);
     --lf-tone-ink: var(--lf-ok-ink);
   }
   .lf-tag.warn,
-  .lf-callout.warn {
+  .lf-callout:is(.warn, [data-lf-tone="warn"]) {
     --lf-tone-tint: var(--lf-warn-tint);
     --lf-tone-ink: var(--lf-warn-ink);
   }
   .lf-tag.danger,
-  .lf-callout.danger {
+  .lf-callout:is(.danger, [data-lf-tone="danger"]) {
     --lf-tone-tint: var(--lf-danger-tint);
     --lf-tone-ink: var(--lf-danger-ink);
   }
@@ -110,7 +111,14 @@
     background: var(--lf-tone-tint);
     color: var(--lf-tone-ink);
   }
-  .lf-callout:is(.ok, .warn, .danger) {
+  .lf-callout:is(
+    .ok,
+    .warn,
+    .danger,
+    [data-lf-tone="ok"],
+    [data-lf-tone="warn"],
+    [data-lf-tone="danger"]
+  ) {
     /* A full paragraph needs less colour than a tag. */
     --lf-ground: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
   }

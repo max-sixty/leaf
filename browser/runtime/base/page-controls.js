@@ -10,7 +10,8 @@
  * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), whether
+ * it copies where it copies one (`copies`), its structured label/value pairs where About
+ * lays them out instead of one flat block (`facts`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -77,10 +78,24 @@ const revision = invalidation();
 
 
 
-const read =                                                                    (
+
+
+
+
+
+const read =
+
+
+
+
+
+
+
+ (
   value                     ,
   get          ,
 )    => (typeof value === "function" ? value(get) : value);
+
 
 
 
@@ -137,6 +152,7 @@ export function readPageControls(
         shortcut: read(row.shortcut, get) ?? EMPTY,
         group: includeGroup ? read(row.group, get) : null,
         copies: read(row.copies, get) ?? "",
+        facts: read(row.facts, get) ?? null,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,

@@ -16,9 +16,6 @@ import {
  *  (readings/authored-tree.js, `withSource`). */
 
 
-
-
-
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
  *  boundary associates each element it draws with its Source in the commit that draws

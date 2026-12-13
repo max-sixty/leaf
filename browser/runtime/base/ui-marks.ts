@@ -14,10 +14,7 @@ import {
 /** What the authored rendering boundary says of an element it drew: the `Source`
  *  element it was drawn from, and whether it is a widget's `<tag>`
  *  (readings/authored-tree.js, `withSource`). */
-export type DrawnOccurrence = Readonly<{
-  source: import("../state/page-source.js").SourceElement;
-  widget: boolean;
-}>;
+export type DrawnOccurrence = NonNullable<Element["lfDrawn"]>;
 
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering

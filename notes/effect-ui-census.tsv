@@ -1294,7 +1294,6 @@ service-bridge	browser/runtime/annotations/design.ts	createDesignMode	1
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
 service-bridge	browser/runtime/application.ts	createApplication	12
 service-bridge	browser/runtime/base/document-context.ts	getService	1
-service-bridge	browser/runtime/base/state-atom.ts	keyed	1
 service-bridge	browser/runtime/check-api.ts	dispatchWidget	1
 service-bridge	browser/runtime/check-api.ts	notice	1
 service-bridge	browser/runtime/check-api.ts	onClockTick	1

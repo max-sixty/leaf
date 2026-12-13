@@ -130,7 +130,10 @@ interface Element {
    *  widget's `<tag>`: every element `drawSource` draws (`readings/authored-tree.js`,
    *  `withSource`). The runtime reads it through `drawnFrom` and `isWidgetHost`, and a
    *  package through `drawnFrom` (`base/ui-marks.js`). */
-  lfDrawn?: import("../runtime/base/ui-marks.js").DrawnOccurrence;
+  lfDrawn?: Readonly<{
+    source: import("../runtime/state/page-source.js").SourceElement;
+    widget: boolean;
+  }>;
   cloneNode(deep?: boolean): Element;
   /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
   lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;

@@ -4,7 +4,8 @@
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawAuthored,
+  drawRoot,
+  drawSource,
   WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -46,7 +47,8 @@ const GeneratedDocument = Html.component({
       return $.model.text === text ? $ : $.evolve({ text });
     },
   },
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) =>
+    drawRoot(h, (root) => root.children(drawSource(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-generated-document", GeneratedDocument);

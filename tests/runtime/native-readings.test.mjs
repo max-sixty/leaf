@@ -17,6 +17,8 @@ import {
   keyCaretsLayer,
 } from "/runtime/dom/focus-targets.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { KEY_SCOPE, keyLocation } from "/runtime/dom/keyboard/key-location.js";
+import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
 // The root's reading of the carets as each key goes down.
@@ -98,6 +100,36 @@ test("a reading of the layers hears a modal in a staged root, and none in a root
   staged.remove();
   await removed;
   assert.equal(registry.get(reading), false);
+});
+
+// A modal opened over another, as the command reference over the image viewer, is the
+// user's: the one beneath is inert and keeps no key, so Escape takes the step of the
+// scope the user is in rather than leaving it to the browser.
+test("a modal beneath the one the user is in keeps Escape from no scope of theirs", async (t) => {
+  const stopHearing = hearLayers(document);
+  const beneath = document.body.appendChild(document.createElement("dialog"));
+  const over = document.body.appendChild(document.createElement("dialog"));
+  over.setAttribute(KEY_SCOPE, "over");
+  const field = over.appendChild(document.createElement("button"));
+  const scope = {
+    scope: "over",
+    title: "Over",
+    stands: "around",
+    rows: [{ command: "over.close", title: "close", keys: ["Escape"], does: "runs" }],
+  };
+  t.after(() => {
+    stopHearing();
+    over.close();
+    beneath.close();
+    over.remove();
+    beneath.remove();
+  });
+  beneath.showModal();
+  over.showModal();
+  field.focus();
+  await Promise.resolve();
+  const reading = readKeys({ location: readAtom(keyLocation), scopes: [scope] }, true);
+  assert.equal(reading.closes?.command, "over.close");
 });
 
 test("a press reads the page's selection as it stands, and a reaction follows its selectionchange", (t) => {

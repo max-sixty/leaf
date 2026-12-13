@@ -8,8 +8,8 @@
  * pending targets coalesce; clearing one after its reply lets the next identical
  * gesture run again. A replacement supersedes a target the surface hasn't acted
  * on. A fresh surface waits for its drawing before it acts on an outstanding
- * target. The surface also owns the parts that Leaf reads from its SVG,
- * and hears the pointer and focus on the chart it stands in.
+ * target. The surface, a Mount on the chart's own element, also owns the parts that
+ * Leaf reads from its SVG, and hears the pointer and focus on the chart.
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
@@ -30,24 +30,27 @@ import {
   FiberHandle,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { Component } from "/vendor/effect-ui.js";
 import {
-  declare,
-  defineWidget,
-  withKeys,
   Announce,
   Busy,
+  declare,
+  defineWidget,
+  drawRoot,
   WalkStop,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -190,6 +193,9 @@ function walkPlace(
   };
 }
 
+// The box Plot's drawing stands in, inside the chart's own element.
+const DrawingBox = Html.ref("chart-drawing", "div");
+
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
   {
@@ -201,10 +207,12 @@ const ChartSurface = Mount.makeStream(
       by: By,
     },
   },
-  (node: HTMLDivElement, initial, changes) =>
-    Stream.callback<Msg>((queue) =>
+  (host: HTMLElement, initial, changes) =>
+    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const host = node.closest<HTMLElement>("lf-chart")!;
+        const refs = yield* Renderer.Refs;
+        const node = Option.getOrNull(yield* refs.lookup(DrawingBox));
+        if (!node) throw new Error("chart needs its drawing box");
         const controller = new AbortController();
         const { signal } = controller;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
@@ -237,7 +245,6 @@ const ChartSurface = Mount.makeStream(
         let width = 0;
         let height = 0;
         let legendHeight = 0;
-        let asked = false;
         let frame = 0;
         let settled = false;
         const settle = () => {
@@ -278,8 +285,7 @@ const ChartSurface = Mount.makeStream(
             legend.disconnect();
             cancelRender(frame);
             drawing = undefined;
-            keeps(host, "tabindex", null);
-            if (asked && host.isConnected) layoutChanged(host);
+            if (host.isConnected) layoutChanged(host);
           }),
         );
 
@@ -325,14 +331,10 @@ const ChartSurface = Mount.makeStream(
         host.addEventListener("blur", () => send(Message.Blurred()), { signal });
         yield* followFocus(host, send, signal);
 
-        declare(node, {
+        declare(host, {
           lfParts: {
-            read: () => {
-              asked = true;
-              return drawing?.parts() ?? [];
-            },
+            read: () => drawing?.parts() ?? [],
             find: (id) => {
-              asked = true;
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
               return plot?.part(id, () => {
@@ -468,16 +470,15 @@ const ChartSurface = Mount.makeStream(
             next.present(presented, next.point(points.away));
             node.replaceChildren(next.nodes.built);
             const { axis, series } = next.reading;
-            keeps(host, "tabindex", series.length ? "0" : null);
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;
             if (!hasLegend) settle();
-            if (hasLegend || asked)
-              nextRender(() => {
-                if (signal.aborted || drawing !== next) return;
-                if (hasLegend) legend.observe(next.nodes.built);
-                if (asked) layoutChanged(host);
-              });
+            // Its parts stand where this drawing put them once it renders.
+            nextRender(() => {
+              if (signal.aborted || drawing !== next) return;
+              if (hasLegend) legend.observe(next.nodes.built);
+              layoutChanged(host);
+            });
             send(
               Message.Drawn({
                 info: { axis, lengths: series.map((run) => run.length), height },
@@ -647,9 +648,9 @@ export const Chart = Html.component({
     const authoredHeight = Number(h.props.attrs?.["data-height"]);
     const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
     const drawing = h.div
+      .ref(DrawingBox)
       .class("lf-chart-drawing")
-      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
-      .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
+      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {});
     const hold = waiting && Busy(h, {});
     const tip =
       said &&
@@ -660,8 +661,18 @@ export const Chart = Html.component({
         ...said,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
-    return withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () =>
-      h.div.attr("data-lf-gen", "1").children(hold, drawing, tip),
+    return drawRoot(h, (root) =>
+      root
+        // A chart with points to step through takes a stop of its own.
+        .attr("tabindex", info?.lengths.length ? "0" : undefined)
+        .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }))
+        .children(
+          withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
+            hold,
+            drawing,
+            tip,
+          ]),
+        ),
     );
   },
 });

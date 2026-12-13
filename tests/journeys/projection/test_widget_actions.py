@@ -113,7 +113,7 @@ def test_withdrawing_a_custom_settlement_clears_the_layers_mark(
     registry_path.write_text(json.dumps(declarations))
     (tmp_path / ".leaf" / "widgets" / "lf-trial.js").write_text(
         """import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Trial = Html.component({
   name: "lf-trial",
@@ -125,10 +125,10 @@ const Trial = Html.component({
   update: {},
   view: (h) => {
     const decision = h.props.state?.decide?.detail?.decision ?? "open";
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .attr("data-decision", decision)
-      .children(drawAuthored(h, h.props.children ?? []));
+      .children(drawAuthored(h, h.props.children ?? []))));
   },
 });
 

@@ -1,18 +1,27 @@
 /* The rows stay in the authored tree, including while hidden. That keeps open
  * disclosures and links intact. Find and Leaf travel can expose a filtered row
  * until the next edit without throwing away what the reader typed. */
-import { Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Option,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   Kept,
-  sourceText,
-  widgetProps,
   type SourceElement,
   type SourceNode,
+  sourceText,
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { asSearchField } from "/runtime/widget-api.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
   offerAttributes,
   pressAttributes,
@@ -35,11 +44,17 @@ const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
   Found: { key: Schema.String },
 });
-const Watch = Mount.makeStream("Filter.Watch", {}, (field: HTMLInputElement) =>
-  listenEvents<typeof Message.Type>((send, signal) => {
+// Keys typed into the search stay with Leaf (`asSearchField`).
+const SearchField = Mount.make("Filter.SearchField", {}, (field: HTMLInputElement) =>
+  Effect.sync(() => {
     asSearchField(field);
-    const host = field.closest("lf-filter");
-    host?.addEventListener(
+    return Component.noop;
+  }),
+);
+// A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown.
+const Watch = Mount.makeStream("Filter.Watch", {}, (host: HTMLElement) =>
+  listenEvents<typeof Message.Type>((send, signal) => {
+    host.addEventListener(
       "beforematch",
       (event) => {
         const target = event.target;
@@ -98,12 +113,7 @@ const Filter = Html.component({
     Changed: ($, { criteria }) =>
       $.evolve({ criteria, revealed: [] }).run(
         Kept.set(
-          {
-            tag: "lf-filter",
-            id: $.props.id ?? "",
-            name: "filter",
-            scope: $.props.scope,
-          },
+          { id: $.props.id ?? "", name: "filter", scope: $.props.scope },
           criteria,
         ),
       ),
@@ -174,7 +184,7 @@ const Filter = Html.component({
           value: criteria.query,
           input: (input) =>
             input
-              .onMount(Watch())
+              .onMount(SearchField())
               .value(criteria.query)
               .on("input", ({ value }) => search(value)),
           onClear: search(""),
@@ -198,17 +208,19 @@ const Filter = Html.component({
       typeof node === "string" || !rows.has(node)
         ? drawSource(h, node)
         : drawSource(h, node, { attrs: attrs(node) });
-    return contents(h, [
-      tools,
-      ...nodes.map((node) =>
-        typeof node !== "string" && node.tag === "section"
-          ? drawSource(h, node, {
-              attrs: attrs(node),
-              children: node.children.map(drawRow),
-            })
-          : drawRow(node),
+    return drawRoot(h, (root) =>
+      root.onMount(Watch()).children(
+        tools,
+        nodes.map((node) =>
+          typeof node !== "string" && node.tag === "section"
+            ? drawSource(h, node, {
+                attrs: attrs(node),
+                children: node.children.map(drawRow),
+              })
+            : drawRow(node),
+        ),
       ),
-    ]);
+    );
   },
 });
 export default defineWidget("lf-filter", Filter, { kept: ["filter"] });

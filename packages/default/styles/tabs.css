@@ -231,12 +231,12 @@ lf-tabs[data-lf-views] > lf-tab {
      * names under it into the strip's background, so the layer's edge fade is off. A
      * finger or a trackpad scrolls the strip itself, and an opened tab brings itself
      * into view. */
-    /* Native layout keeps the strip's room while its controls load. The same
-     * stated row height sizes both; side columns reserve no additional row. A set
-     * whose module failed draws its panels beside the failure box (`.lf-error`, a
-     * child of the set) and no strip, so it keeps no room for one and its panels keep
-     * their names (below). */
-    lf-tabs[data-lf-views]:not([data-lf-rendered], :has(> .lf-error))::before {
+    /* Native layout keeps the strip's room while its controls load, as the set's
+     * loading view (`[inert]`) stands in for it. The same stated row height sizes
+     * both; side columns reserve no additional row. A set whose module failed draws
+     * its panels beside the failure box (`.lf-error`, a child of the set) and no
+     * strip, so it keeps no room for one and its panels keep their names (below). */
+    lf-tabs[data-lf-views][inert]::before {
       content: "";
       display: block;
       min-block-size: var(--lf-tabstrip-h);
@@ -260,13 +260,15 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-press: max(36px, var(--lf-aim-floor));
       --lf-more-fade-to: #000;
     }
-    /* The strip carries the label. A failed set (`data-lf-failed`, which the seat sets
-     * whenever it shows the set's `.lf-error`) draws no strip, so its panels keep their
-     * names. The attribute answers here rather than `:has(> .lf-error)`: Chromium asks a
+    /* The strip carries the label: in the panels the set's view draws, each a
+     * `[data-lf-view]`, and while the loading view (`[inert]`) keeps the strip's room.
+     * A failed set draws no strip, so its panels keep their names. The panel's own
+     * attribute answers here rather than `:has(> .lf-tabstrip)`: Chromium asks a
      * `:has()` above the subject again for every panel each time a child of the set is
      * inserted or removed, so opening a tab restyled every panel and loading the set
      * restyled them once per child it drew (`leaf-dev bench documents --input reveal`). */
-    lf-tabs[data-lf-views]:not([data-lf-failed]) > lf-tab::before {
+    lf-tabs[data-lf-views][inert] > lf-tab::before,
+    lf-tabs[data-lf-views] > lf-tab[data-lf-view]::before {
       content: none;
     }
     lf-tabs[data-lf-views] > lf-tab {
@@ -947,6 +949,20 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 0 auto;
         }
       }
+      /* A closed tab of one block says so too, so opening it changes only its display.
+       * Chromium keeps a child's style query answer from a read while its container
+       * showed nothing (a closed tab's editor measuring its ancestors), and doesn't ask
+       * again when the container's value changes as it shows. */
+      @container style(--lf-full-height: 1) {
+        :scope:is(lf-tabs)
+          > lf-tab:has(
+            > :nth-child(1 of :not(script, style, template)):nth-last-child(
+              1 of :not(script, style, template)
+            )
+          ) {
+          --lf-full-height: inherit;
+        }
+      }
       @container style(--lf-full-height: 1) {
         :scope:is(lf-tabs)
           > lf-tab:not([hidden]):has(
@@ -957,7 +973,6 @@ lf-tabs[data-lf-views] > lf-tab {
           flex: 1 1 0;
           display: flex;
           flex-direction: column;
-          --lf-full-height: inherit;
         }
       }
       @container style(--lf-full-height: 1) {

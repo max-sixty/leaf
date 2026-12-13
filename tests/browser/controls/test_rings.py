@@ -326,7 +326,7 @@ def _button_pairs(serve):
         layer_widgets={
             "lf-button-pairs.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAction } from '/runtime/lib/controls.js';
 
 const MountPairs = Mount.make(
@@ -359,7 +359,7 @@ const ButtonPairs = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.style({ display: 'contents' }).onMount(MountPairs({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).onMount(MountPairs({})))),
 });
 
 export default defineWidget('lf-button-pairs', ButtonPairs);

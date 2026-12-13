@@ -17,6 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   Generate,
   Kept,
@@ -247,20 +248,18 @@ const BindBuilderForm = Mount.makeStream(
     ),
 );
 
-const DressListing = Mount.make(
-  "DressWidgetBuilderListing",
-  { args: { text: Schema.String } },
-  (code, _initial, changes) =>
-    Stream.runForEach(changes, () =>
-      Effect.sync(() => {
-        if (code instanceof HTMLElement) delete code.dataset.lfSyntax;
-        void dressCode(code);
-      }),
-    ).pipe(Effect.as(Component.noop)),
+// Dresses a listing's code, which the view draws anew for each text it shows, and
+// releases the dressing as the listing goes.
+const DressListing = Mount.make("DressWidgetBuilderListing", {}, (code) =>
+  Effect.acquireRelease(
+    Effect.promise(() => dressCode(code)),
+    (release) => Effect.sync(release),
+  ).pipe(Effect.as(Component.noop)),
 );
 
 // Stages the generated iframe inside its lane's authored `<lf-sample>` preview container
-// and keeps the empty placeholder hidden while ready.
+// and keeps the empty placeholder hidden while ready. Its marker stands in the widget's
+// own element, beside the author's markup.
 const Preview = Mount.makeStream(
   "WidgetBuilderPreview",
   {
@@ -274,14 +273,13 @@ const Preview = Mount.makeStream(
   (marker, { name, output, start }, changes) =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
-        const host = marker.closest("lf-widget-builder");
-        const section = host?.querySelector(`[data-approach="${name}"]`);
+        const lane = marker.parentElement?.querySelector(`[data-approach="${name}"]`);
         const container = /** @type {HTMLElement | null} */ (
-          section?.querySelector('[data-part="preview"]') ?? null
+          lane?.querySelector('[data-part="preview"]') ?? null
         );
         if (!container) return;
         const empty = /** @type {HTMLElement | null} */ (
-          section?.querySelector('[data-part="empty"]') ?? null
+          lane?.querySelector('[data-part="empty"]') ?? null
         );
         /** @param {unknown} error */
         const failed = (error) => {
@@ -464,10 +462,10 @@ function drawBuilderNode(h, node, display, activeLane) {
     const text = output?.[meta.part] || meta.fallback;
     return drawSource(h, node, {
       children: h.code
-        .key(meta.part)
+        .key(text)
         .class(meta.lang)
         .attr("data-part", meta.part)
-        .onMount(DressListing({ text }))
+        .onMount(DressListing())
         .children(text),
     });
   }
@@ -573,19 +571,20 @@ export const WidgetBuilder = Html.component({
     return BuilderDocumentsScope(h, {
       props: { docs },
       view: () =>
-        h.div.style({ display: "contents" }).children(
-          // The previews' mount anchors come first, so the author's last block is the
-          // last child of the page's frame, whose margin it trims (rendered.css).
-          exhibit
-            ? null
-            : h.div
-                .attr("hidden", "")
-                .attr("data-lf-gen", "1")
-                .children(
-                  names.map((name) => {
-                    const { phase, output } = model.lanes[name];
-                    return output && (phase === "rendering" || phase === "ready")
-                      ? h.span.key(`${name}:${model.start}`).onMount(
+        drawRoot(h, (root) =>
+          root.children(
+            // The previews' mount anchors come first, so the author's last block is the
+            // last child of the page's frame, whose margin it trims (rendered.css).
+            exhibit
+              ? null
+              : names.map((name) => {
+                  const { phase, output } = model.lanes[name];
+                  return output && (phase === "rendering" || phase === "ready")
+                    ? h.span
+                        .key(`${name}:${model.start}`)
+                        .attr("hidden", "")
+                        .attr("data-lf-gen", "1")
+                        .onMount(
                           Preview({
                             name,
                             output,
@@ -593,15 +592,15 @@ export const WidgetBuilder = Html.component({
                             ready: phase === "ready",
                           }),
                         )
-                      : null;
-                  }),
-                ),
-          (exhibit
-            ? authored
-            : authored.onMount(BindBuilderForm({ initialRequest }))
-          ).children(
-            (h.props.children ?? []).map((child) =>
-              drawBuilderNode(h, child, display, null),
+                    : null;
+                }),
+            (exhibit
+              ? authored
+              : authored.onMount(BindBuilderForm({ initialRequest }))
+            ).children(
+              (h.props.children ?? []).map((child) =>
+                drawBuilderNode(h, child, display, null),
+              ),
             ),
           ),
         ),

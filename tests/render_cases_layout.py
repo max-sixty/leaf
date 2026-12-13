@@ -494,7 +494,7 @@ DRAWING_CONTROL_LAYER = {
 DRAWING_CONTROL_WIDGETS = {
     "lf-test-drawing-control.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 const DrawingControl = Html.component({
   name: 'DrawingControl',
@@ -505,11 +505,11 @@ const DrawingControl = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.button
+    drawRoot(h, (root) => root.children(h.button
       .attrs(offerAttributes('button', 'drawing-control'))
       .attr('id', `${h.props.id ?? ''}-control`)
       .style({ width: '100%' })
-      .children('Inspect'),
+      .children('Inspect'))),
 });
 export default defineWidget('lf-test-drawing-control', DrawingControl);
 """
@@ -1506,10 +1506,10 @@ def shown_frames(page):
 # refuses it at the door — and no shipped widget makes the mistake, the gate being green.
 # It replaces the scaffold's view, drawing a chrome row after the authored words.
 BADGE_CHROME = """  view: (h) =>
-    h.div.style({ display: "contents" }).children(
+    drawRoot(h, (root) => root.children(
       drawAuthored(h, h.props.children ?? []),
       h.div.class("lf-ui").children("Sent by the reviewer"),
-    ),"""
+    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

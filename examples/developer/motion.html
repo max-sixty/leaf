@@ -71,7 +71,7 @@
         <pre
           id="motion-script"
         ><code class="language-javascript">import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const TravelDot = Html.component({
@@ -87,17 +87,21 @@ const TravelDot = Html.component({
   update: {},
   view: (h) =&gt; {
     const time = h.reads.clock?.time ?? 0;
-    return h.svg
-      .attr("viewBox", "0 0 300 60")
-      .attr("role", "img")
-      .attr("aria-label", "Dot moving right")
-      .children(
-        h.circle
-          .attr("cx", String(20 + (260 * time) / 600))
-          .attr("cy", "30")
-          .attr("r", "10")
-          .attr("fill", "currentColor"),
-      );
+    return drawRoot(h, (root) =&gt;
+      root.children(
+        h.svg
+          .attr("viewBox", "0 0 300 60")
+          .attr("role", "img")
+          .attr("aria-label", "Dot moving right")
+          .children(
+            h.circle
+              .attr("cx", String(20 + (260 * time) / 600))
+              .attr("cy", "30")
+              .attr("r", "10")
+              .attr("fill", "currentColor"),
+          ),
+      ),
+    );
   },
 });
 

@@ -625,7 +625,7 @@ ITEMS_LAYER = {
 ITEMS_WIDGETS = {
     "lf-items.js": """
 import { Command, Effect, Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps, WidgetReveal } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const ItemsMsg = UiSchema.TaggedEnum({
@@ -671,7 +671,7 @@ const Items = Html.component({
     Show: ($, { item, shown }) => $.evolve({ item, shown: () => shown }),
   },
   view: (h, model) =>
-    h.div.style({ display: 'contents' }).children(
+    drawRoot(h, (root) => root.children(h.div.style({ display: 'contents' }).children(
       ...['a', 'b'].map((item) =>
         h.button
           .key(`show-${item}`)
@@ -688,14 +688,14 @@ const Items = Html.component({
           .style({ minHeight: '400px' })
           .children(`Item ${model.item}, part ${part}.`),
       ),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-items', Items);
 """,
     "lf-item-link.js": """
 import {Command, Component, Html, Schema, UiSchema} from '/vendor/effect-ui.js';
-import {defineWidget, Navigate, widgetProps} from '/runtime/effect-widget.js';
+import { defineWidget, Navigate, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Message = UiSchema.TaggedEnum({Clicked: {}});
 const ItemLink = Html.component({
   name: 'ItemLink',
@@ -711,7 +711,7 @@ const ItemLink = Html.component({
       }).pipe(Command.map(() => Component.noop)),
     ),
   },
-  view: (h) => h.button.on('click', Message.Clicked()).children(`Open ${h.props.attrs?.key ?? ''}`),
+  view: (h) => drawRoot(h, (root) => root.children(h.button.on('click', Message.Clicked()).children(`Open ${h.props.attrs?.key ?? ''}`))),
 });
 export default defineWidget('lf-item-link', ItemLink);
 """,

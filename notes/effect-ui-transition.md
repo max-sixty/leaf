@@ -60,9 +60,10 @@ form it would have to take apart.
 - **App-wide state** lives in providers hosted on the root. Components read it with
   `reads`, change it with `$.send`, and report to it with `collects`, such as the key
   rows in force and which surfaces are open.
-- **Threads**: one owner binds every thread with `Component.childMany` and places each in
-  the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
-  Model.
+- **Threads**: each surface that seats threads binds its own cards with
+  `Component.childMany`, keyed by thread, since Effect UI places a bound child only in
+  its binder's own view. What a move between surfaces keeps lives in atoms keyed by
+  thread in the document's registry.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and
@@ -582,7 +583,8 @@ maintainer, 12 Dec).
     reading region (`ReadingRegions`) on a box that scrolls or is bounded, applied by
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
-    events page scripts hear on them, in one change. Each step proves the cases it
+    events page scripts hear on them and the region and code dressing a root takes from
+    whoever draws it, in one change. Each step proves the cases it
     names and deletes the code whose last consumer it moves. D waits on B and C, though
     not on B's missing row.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
@@ -619,22 +621,19 @@ maintainer, 12 Dec).
       second copy of the widget's state that goes stale with the next value. What a
       widget calls a datum is its `datumLabel` option. A walking widget says each step's
       place by applying the walk-stop part to its stop (`records/walk-position.ts`).
-    - **C. Authored occurrences, regions and focus.** Each drawn element, a widget's
-      `<tag>` included, names the Source it was drawn from in one property written in
-      the same commit (`withSource`), which after step D the widget writes on its root
-      with the rest of Leaf's attributes. Whoever draws a box that scrolls or is bounded applies
-      the reading-region part to it, as a widget does for its inner scroller or its own
-      bound; where a widget's own root is a pane's body, the layout registers that root
-      from its own Mount on the pane. A visual widget's view calls `layoutChanged`
-      itself when it rearranges without resizing, in place of the seat's call after
-      each new reading. Keeping focus across a replacement is item 7's, which retires
-      `SeatFlush`. Cases: the file-editor's panes navigated by keyboard; a widget with
-      its own bound. Retires the seat's region and source registrations, and its highlight cleanup
-      once the Mount that paints highlights releases them. Each diff's parse is derived
-      from its data, kept under the readings it was parsed from for as long as they
-      stand (`parsed`), which the view and the `standIn` option share: a copy in the
-      Model would be a second source beside the props, and `standIn`, which reads only
-      the data, would parse again.
+    - **C. Authored occurrences, regions and focus**: done. Each drawn element, a
+      widget's `<tag>` included, names the Source it was drawn from in one property
+      written in the same commit (`withSource`), which after step D the widget writes
+      on its root with the rest of Leaf's attributes. A box gets its reading region
+      from whoever draws it, read from the attributes Leaf computes for it, as a widget
+      does for its inner scroller; until step D the seat draws `<tag>` and applies the
+      region its attributes name, a pane's body, a bound or data included. A visual
+      widget says `layoutChanged` itself after each draw that moves its parts, through
+      `declare` or a call of its own. The seat's highlight cleanup stays until step D.
+      Each diff's parse is derived from its data, kept under the readings it was parsed
+      from for as long as they stand (`parsed`), which the view and the `standIn`
+      option share: a copy in the Model would be a second source beside the props, and
+      `standIn`, which reads only the data, would parse again.
     - **D. The tags.** In one change, each widget, its loading view and its failure
       view draw their own `<tag>` with what the authored renderer computes for it once:
       the attributes (the authored ones, recorded values and Leaf's marks, with the
@@ -643,18 +642,35 @@ maintainer, 12 Dec).
       event a package documents for page scripts, such as `lf-diagram`'s
       `lf-node-click`, from their own `<tag>` through a Command, so those events keep
       `<tag>` as their target, while the seat still decides that a failed try is told
-      once. The seat's reflector of typed events goes. The change moves Deck's and Trace
+      once. The failure view and the box of a failure beside a drawing tell the page
+      from a Mount (`TellTried`, `TellBeside`), since a failure's telling follows that
+      Mount's lifetime: once as it first stands, and again only as its reason changes.
+      The seat's reflector of typed events goes. The change moves Deck's and Trace
       Compare's marks into their views; the package stylesheets and the passage reader
       that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
       content the widget draws; and the widget-local Mounts, `leaf package init`'s
       starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
       `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
-      widget's `failure` alone, under a name that says so. `state/tab-store.ts`'s maps
-      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
-      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
+      widget's `failure` alone, under a name that says so, and the seat's region part,
+      since each widget applies the region its root's attributes name. Each widget's
+      root Mount dresses its own code and releases it, which retires the seat's
+      `clearHighlights`: how a widget's Mount gets dressing that releases, a scoped
+      Mount beside `dressCode` or `dressCode` returning its release, is decided there,
+      and either grows the package interface, so it takes an independent review
+      (`packages/AGENTS.md`, "A widget's need of Leaf"). `state/tab-store.ts`'s maps
+      go with it: `keptAtoms` to one `Atom.family` keyed by id, name and scope, and
+      `tagByWidgetKey` away, since the tab's keys name a widget by its id and scope,
+      which a page's unique ids make enough; a disclosure's fold takes its widget's scope
+      from the Source its `<tag>` was drawn from. Left for a step after D: `lf-deck`'s
+      copy of the opening resolution (`views.ts`'s fragment, reload and saved
+      selection), once the seat's `activeView` names a member only where the URL, the
+      tab's saved view or the user's last switch names one and each views widget opens
+      its first member otherwise; the deck then reads no store. No item yet moves a
+      reader of the tab store, so it stays on `window.lfStorage` until one does ("Kept
+      outside Effect UI").
       Cases: CSS precedence, direct-child selectors, an
-      event's target, and which widget a nested widget's event belongs to.
+      event's target, which widget a nested widget's event belongs to, the
+      file-editor's panes navigated by keyboard, and a widget with its own bound.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
     comment on a datum whose key a revision reuses or makes ambiguous stays detached.

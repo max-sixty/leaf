@@ -2831,7 +2831,7 @@ def _reader_entry(tag):
 
 LATE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 window.revealed = [];
 const Message = UiSchema.TaggedEnum({
@@ -2853,7 +2853,7 @@ const LateReader = Html.component({
     Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -2867,7 +2867,7 @@ const LateReader = Html.component({
         model.threads.map((thread) =>
           ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-late-reader', LateReader);
 """
@@ -2916,7 +2916,7 @@ def test_a_conversation_reader_arriving_later_takes_the_open_thread(browser, ser
 
 WHOLE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Open: { token: Schema.Number },
@@ -2934,7 +2934,7 @@ const WholeReader = Html.component({
     Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -2948,7 +2948,7 @@ const WholeReader = Html.component({
         model.threads.map((thread) =>
           ThreadPart(h, { key: thread.key, props: { kind: 'thread', thread: thread.key } }),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-whole-reader', WholeReader);
 """
@@ -2981,7 +2981,7 @@ def test_a_package_s_whole_thread_takes_its_notice_where_a_card_does(browser, se
 # and split fragment (`kind: 'message'` + `kind: 'reply'`) layouts.
 PACKAGE_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader, ThreadPart } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Open: { token: Schema.Number },
@@ -3005,7 +3005,7 @@ const PackageReader = Html.component({
     SetMode: ($, { mode }) => ({ ...$.model, mode }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .onMount(
         PrimaryReader({ ready: model.token }).pipe(
           Mount.map((event) =>
@@ -3036,7 +3036,7 @@ const PackageReader = Html.component({
                 }),
               ),
         ),
-      ),
+      ))),
 });
 export default defineWidget('lf-package-reader', PackageReader);
 """
@@ -3119,7 +3119,7 @@ def test_a_package_s_places_for_a_thread_s_parts_take_them_as_its_outlet_does(
 
 QUIET_PRIMARY_READER = """
 import { Html, Mount, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { PrimaryReader } from '/runtime/threads.js';
 const Message = UiSchema.TaggedEnum({
   Ack: { token: Schema.Number },
@@ -3133,11 +3133,11 @@ const QuietReader = Html.component({
   init: () => ({ token: 0 }),
   update: { Ack: ($, { token }) => ({ token }) },
   view: (h, model) =>
-    h.div.onMount(
+    drawRoot(h, (root) => root.children(h.div.onMount(
       PrimaryReader({ ready: model.token }).pipe(
         Mount.map((event) => Message.Ack({ token: event.token })),
       ),
-    ),
+    ))),
 });
 export default defineWidget('lf-quiet-reader', QuietReader);
 """

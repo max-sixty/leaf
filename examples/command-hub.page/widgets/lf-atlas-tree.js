@@ -6,6 +6,7 @@ import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui
 import {
   datumMarks,
   defineWidget,
+  drawRoot,
   HoldReading,
   InputReading,
   widgetProps,
@@ -42,8 +43,8 @@ const HoldSnapshot = HoldReading(
   },
 );
 
-// Tells the plan the worktree's reading changed, and hears its request to show the
-// latest.
+// On `<lf-atlas-tree>` itself: tells the plan the worktree's reading changed, and hears
+// its request to show the latest.
 const SyncWorktree = Mount.makeStream(
   "SyncAtlasWorktree",
   {
@@ -53,8 +54,7 @@ const SyncWorktree = Mount.makeStream(
       pending: Schema.Boolean,
     },
   },
-  (summary, _args, changes) => {
-    const host = /** @type {HTMLElement} */ (summary.closest("lf-atlas-tree"));
+  (host, _args, changes) => {
     const reports = changes.pipe(
       Stream.tap(() =>
         Effect.sync(() => {
@@ -93,46 +93,48 @@ export const AtlasTree = Html.component({
   view: (h, { value, pending, release }) => {
     const { id } = h.props;
     const record = worktree(value.value, id);
-    return h.details
-      .class("atlas-tree")
-      .attrs(datumMarks(id, value.origin, { identity: record ? id : undefined }))
-      .attr("data-atlas-pending", pending ? "" : undefined)
-      .onMount(
-        HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(
-          Mount.map(({ shown, pending }) =>
-            Message.SnapshotRead({ value: shown, pending }),
+    return drawRoot(h, (root) =>
+      root.onMount(SyncWorktree({ id, value, pending })).children(
+        h.details
+          .class("atlas-tree")
+          .attrs(datumMarks(id, value.origin, { identity: record ? id : undefined }))
+          .attr("data-atlas-pending", pending ? "" : undefined)
+          .onMount(
+            HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(
+              Mount.map(({ shown, pending }) =>
+                Message.SnapshotRead({ value: shown, pending }),
+              ),
+            ),
+          )
+          .children(
+            h.summary.children("Worktree evidence"),
+            record
+              ? [
+                  h.dl
+                    .class("lf-facts")
+                    .children(
+                      h.dt.children("Branch"),
+                      h.dd.children(record.branch),
+                      h.dt.children("Revision"),
+                      h.dd.children(`${record.base}…${record.head}`),
+                      h.dt.children("Against base"),
+                      h.dd.children(
+                        `↑${record.ahead} ↓${record.behind} · +${record.additions} −${record.deletions} · ${record.commits} commits`,
+                      ),
+                      h.dt.children("Tests"),
+                      h.dd.children(record.tests),
+                      h.dt.children("Observed"),
+                      h.dd.children(h.el("lf-age").attr("datetime", record.observedAt)),
+                    ),
+                  h.h4.children("Files"),
+                  h.pre.children(record.files ?? "No files recorded."),
+                  h.h4.children("Diff"),
+                  h.pre.children(record.diff ?? "No diff recorded."),
+                ]
+              : h.p.children("No worktree snapshot."),
           ),
-        ),
-      )
-      .children(
-        h.summary
-          .onMount(SyncWorktree({ id, value, pending }))
-          .children("Worktree evidence"),
-        record
-          ? [
-              h.dl
-                .class("lf-facts")
-                .children(
-                  h.dt.children("Branch"),
-                  h.dd.children(record.branch),
-                  h.dt.children("Revision"),
-                  h.dd.children(`${record.base}…${record.head}`),
-                  h.dt.children("Against base"),
-                  h.dd.children(
-                    `↑${record.ahead} ↓${record.behind} · +${record.additions} −${record.deletions} · ${record.commits} commits`,
-                  ),
-                  h.dt.children("Tests"),
-                  h.dd.children(record.tests),
-                  h.dt.children("Observed"),
-                  h.dd.children(h.el("lf-age").attr("datetime", record.observedAt)),
-                ),
-              h.h4.children("Files"),
-              h.pre.children(record.files ?? "No files recorded."),
-              h.h4.children("Diff"),
-              h.pre.children(record.diff ?? "No diff recorded."),
-            ]
-          : h.p.children("No worktree snapshot."),
-      );
+      ),
+    );
   },
 });
 

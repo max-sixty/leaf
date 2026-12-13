@@ -18,19 +18,18 @@ lf-diagram {
   /* The authored `data-height`, which the drawing keeps as its least height (below). */
   --lf-diagram-reserved: attr(data-height px, 0px);
 }
-/* Where the runtime runs, an authored `data-height` holds the diagram's box from first
- * paint until its seat marks it drawn, so nothing below it moves as it draws. Paper
- * lays it out as it stands. */
+/* Where the runtime runs, an authored `data-height` holds the diagram's box while its
+ * code loads and until its drawing lands, so nothing below it moves as it draws. Paper
+ * lays it out as it stands. The loading view is the `<tag>` that is both inert and
+ * busy; an author's own `inert` alone leaves the drawn diagram its full height. */
 @media screen {
-  html[data-lf-interactive]
-    lf-diagram[data-height]:not(
-      [data-lf-rendered],
-      [data-lf-failed],
-      :has(> .lf-error)
-    ) {
+  html[data-lf-interactive] lf-diagram[data-height][inert][aria-busy] {
     box-sizing: border-box;
     block-size: attr(data-height px);
     overflow: clip;
+  }
+  .lf-diagram-drawing:empty {
+    min-block-size: var(--lf-diagram-reserved);
   }
 }
 /* The drawing is laid out for the box the page grants it and

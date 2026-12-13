@@ -555,10 +555,13 @@ Effect UI component exported as `default` from `defineWidget(tag, component, opt
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
 on `<body>` (`runtime/document-root.js`), drawing the page and, last, `.lf-chrome`.
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the page's
-source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
-authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
-places the module's component inside it as a `Component.lazy` child (inert, showing its
-authored children, while the module or initial page data loads). Every
+source, and each widget's `Seat` (`runtime/host/widget-seat.js`) places the module's
+component as a `Component.lazy` child, which draws the widget's own `<tag>` from what the
+seat computes for it (`drawRoot`, `runtime/readings/widget-primitives.js`: authored
+attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`). While the module
+or initial page data loads, the seat's loading view draws `<tag>` inert, showing its
+authored children, and where the module or the widget's code fails, its failure view
+draws `<tag>` with the failure beside them. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree
@@ -594,15 +597,16 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget draws its own view directly inside `<tag>`** (no wrapper element from
-  `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
-  `Source` children as "Authored markup stays intact" describes. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record attributes, and
-  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties reported
-  through `MarkHost` (`runtime/effect-widget.js`) onto `<tag>`; widgets keep all other
-  state on their drawn elements (and style host selectors with `:has()` when needed). A
-  shadow root stays only where a third-party library draws into one of its own inside a
-  `Mount` (`shadowStage`).
+- **A widget draws its own `<tag>`** with `drawRoot` and its view directly inside it
+  (mark generated chrome `data-lf-gen="1"` where CSS reads it), and places authored
+  `Source` children as "Authored markup stays intact" describes. Leaf's attributes on
+  `<tag>` (`data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record
+  attributes, the key scopes Leaf names there) come with the root `drawRoot` hands the
+  view; the widget writes its own attributes, class, style, handlers and Mount on it, and
+  keeps other state on its drawn elements. An event a package documents for page
+  scripts goes out from `<tag>` through a Command of the widget's own. A shadow root
+  stays only where a third-party library draws into one of its own inside a `Mount`
+  (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer

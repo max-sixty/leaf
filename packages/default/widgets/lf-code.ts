@@ -9,7 +9,8 @@
  * `scope`), `value` (from `content: data`), and `playhead` (from `inputs.playhead`).
  * Authored `<lf-note>` children are drawn inline between lines via `drawSource` inside
  * `[data-lf-authored]` spans (zero `Outlet`), `wrap` and `notesShown` persist via
- * `Kept.set`, and `Seat` owns `data-lf-rendered` on `<lf-code>`. */
+ * `Kept.set`, and the view draws `<lf-code>` itself (`drawRoot`), with the keys and
+ * the toolbar on it. */
 import {
   AsyncResult,
   Command,
@@ -26,21 +27,21 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
-  drawSource,
   Busy,
+  defineWidget,
+  type DrawnRow,
+  drawRoot,
+  drawSource,
   InputReading,
   Kept,
   ReadingRegions,
-  withKeys,
-  type DrawnRow,
   type SourceElement,
   type SourceNode,
   widgetProps,
   WidgetReveal,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { onUserInput, scrollersOf } from "/runtime/widget-api.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import {
@@ -206,6 +207,7 @@ type Msg = typeof Message.Type;
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
+const Bar = Html.ref("code-bar", "div");
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service<ColorCode>()("lf-code/ColorCode", {
@@ -229,32 +231,31 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
+// `followed` is the id the block's `for` names: the widget whose input the playhead
+// follows, which takes the pane back from the reader's own scrolling (`follow`).
 const ConnectCode = Mount.makeStream(
   "ConnectCode",
-  { args: { playhead: Playhead } },
+  { args: { playhead: Playhead, followed: Schema.NullOr(Schema.String) } },
   (pre: HTMLPreElement, { playhead }, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const host = pre.closest("lf-code") as HTMLElement;
         const interactive =
           pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
         if (!interactive) {
           Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
         }
-        const bar = pre.parentElement?.querySelector<HTMLElement>(
-          ":scope > .lf-code-bar",
-        );
-        if (bar) pre.lfBar = bar;
         const refs = yield* Renderer.Refs;
+        const bar = Option.getOrNull(yield* refs.lookup(Bar));
+        if (bar) pre.lfBar = bar;
         let arrived = playhead != null;
         let previous = playhead;
-        yield* Stream.runForEach(changes, ({ playhead: next }) => {
+        yield* Stream.runForEach(changes, ({ playhead: next, followed }) => {
           const follows = arrived && next != null && next !== previous;
           previous = next;
           arrived ||= next != null;
           return follows
             ? Effect.map(refs.lookup(PlayheadRow), (row) => {
-                if (Option.isSome(row)) follow(row.value, host);
+                if (Option.isSome(row)) follow(row.value, followed);
               })
             : Effect.void;
         }).pipe(Effect.forkScoped);
@@ -290,12 +291,11 @@ export const RefreshCodeLayout = Command.make(
     }),
 );
 
-function follow(row: HTMLSpanElement, host: HTMLElement) {
+function follow(row: HTMLSpanElement, id: string | null) {
   if (!row.checkVisibility()) return;
   const [scroller] = scrollersOf(row);
   if (!scroller || scroller === document.scrollingElement) return;
-  const root = host.getRootNode();
-  const id = host.getAttribute("for");
+  const root = row.getRootNode();
   const followed =
     id && (root instanceof Document || root instanceof ShadowRoot)
       ? root.getElementById(id)
@@ -447,7 +447,9 @@ export const Code = Html.component({
       const pre = props.children?.find(
         (node): node is SourceElement => typeof node !== "string" && node.tag === "pre",
       );
-      return contents(h, [hold, pre ? drawSource(h, pre) : h.text("")]);
+      return drawRoot(h, (root) =>
+        root.children(hold, pre ? drawSource(h, pre) : h.text("")),
+      );
     }
 
     // A source colored before draws plain, in the same nodes, while its new
@@ -488,14 +490,12 @@ export const Code = Html.component({
         : []),
     ];
     // The keys stand on the block's own element, so they work wherever in it the user is.
-    return withKeys(
-      h,
-      { title: "On a code block", rows: rowsOfKeys, at: "host" },
-      (keys) =>
-        h.div
-          .class("lf-code-frame")
-          .attr("data-lf-gen", "1")
-          .children(
+    return drawRoot(h, (root) =>
+      root.class("lf-code-frame").children(
+        withKeys(
+          h,
+          { title: "On a code block", rows: rowsOfKeys, at: "host" },
+          (keys) => [
             hold,
             // The listing scrolls its long lines sideways, from a part's layer beside the
             // mount that connects it.
@@ -516,7 +516,9 @@ export const Code = Html.component({
                     style: `--lf-code-digits: ${String(last).length}`,
                   })
                   .prop("lfCopy", () => source)
-                  .onMount(ConnectCode({ playhead }))
+                  .onMount(
+                    ConnectCode({ playhead, followed: props.attrs?.for ?? null }),
+                  )
                   .children(
                     rows.flatMap((row, index) => {
                       const to = row.kind === "elided" ? row.to : row.from;
@@ -537,6 +539,7 @@ export const Code = Html.component({
             }),
             interactive
               ? h.div
+                  .ref(Bar)
                   .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
                   .attr("data-lf-joined", "")
                   .children(
@@ -558,7 +561,9 @@ export const Code = Html.component({
                       : null,
                   )
               : null,
-          ),
+          ],
+        ),
+      ),
     );
   },
 });

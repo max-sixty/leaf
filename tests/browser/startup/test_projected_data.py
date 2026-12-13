@@ -180,7 +180,7 @@ def test_a_comment_on_an_identified_datum_follows_the_subject_across_replacement
     }
     module = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Feed = Html.component({
   name: 'Feed',
@@ -194,7 +194,7 @@ const Feed = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     const rows = value?.rows ?? [];
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .children(
         ...rows.map((row) =>
@@ -203,7 +203,7 @@ const Feed = Html.component({
             .attrs(datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }))
             .children(`${row.label} ${row.updated}`),
         ),
-      );
+      )));
   },
 });
 
@@ -467,7 +467,7 @@ def test_a_comment_follows_an_unversioned_derived_datum_by_its_stable_key(
     contract = {"description": "Readiness rows.", "schema": {"type": "array"}}
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 
 const Row = Schema.Struct({ key: Schema.String, value: Schema.String });
@@ -501,7 +501,7 @@ const Derived = Html.component({
     Show: ($, { rows }) => ({ rows }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(DerivedHost())
       .children(
@@ -514,7 +514,7 @@ const Derived = Html.component({
               h.button.attrs(offerAttributes('button', 'inspect')).children('Inspect'),
             ),
         ),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-derived', Derived);
@@ -1009,7 +1009,7 @@ def test_data_consumers_fail_and_recover_across_contract_only_rebindings(
 
     def module(tag):
         return """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const RecordDelivery = Mount.make(
   'test/RecordDelivery',
@@ -1033,9 +1033,9 @@ const Feed = Html.component({
   update: {},
   view: (h) => {
     const value = h.props.value?.value ?? null;
-    return h.span
+    return drawRoot(h, (root) => root.children(h.span
       .onMount(RecordDelivery({ id: h.props.id ?? '', value }))
-      .children(JSON.stringify(value));
+      .children(JSON.stringify(value))));
   },
 });
 
@@ -1252,7 +1252,7 @@ def test_a_held_reading_shows_once_unseen_after_its_owner_returns(browser, serve
     }
     module = """
 import { Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, HoldReading, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, HoldReading, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const Msg = UiSchema.TaggedEnum({
   SetValue: { value: Schema.String },
@@ -1296,7 +1296,7 @@ const Probe = Html.component({
     Held: ($, { value, pending }) => $.evolve({ shown: value, pending }),
   },
   view: (h, model) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(ProbeControl({}))
       .children(
@@ -1308,7 +1308,7 @@ const Probe = Html.component({
             ),
           )
           .children(model.shown),
-      ),
+      ))),
 });
 
 export default defineWidget('lf-held-probe', Probe);
@@ -1546,7 +1546,7 @@ def test_data_written_while_a_fresh_revision_starts_shows_once_it_has_started(
 # navigation names as its caller.
 REVEALING_MODULE = """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { datumMarks, defineWidget, widgetProps, WidgetReveal } from '/runtime/effect-widget.js';
+import { datumMarks, defineWidget, widgetProps, WidgetReveal, drawRoot } from '/runtime/effect-widget.js';
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Msg = UiSchema.TaggedEnum({ Asked: { id: Schema.Number, key: Schema.String } });
@@ -1574,12 +1574,12 @@ const Revealing = Html.component({
       }),
   },
   view: (h, { more }) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.p.key('a').attrs(datumMarks('a', null)).children('Row a'),
       h.p.key('first').attrs(datumMarks('dup', null)).children('First copy'),
       h.p.key('second').attrs(datumMarks('dup', null)).children('Second copy'),
       ...more.map((key) => h.p.key(key).attrs(datumMarks(key, null)).children(`Row ${key}`)),
-    ),
+    ))),
 });
 
 export default defineWidget('lf-revealing', Revealing);

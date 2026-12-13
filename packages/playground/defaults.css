@@ -1071,3 +1071,18 @@ lf-playground-output output {
   left: 0;
   translate: -50% -50%;
 }
+/* The page's own submit wears it there too. The digit stands after the stage, beside
+   the author's button rather than in it, and takes the button's corner by its anchor;
+   each playground scopes the name to its own submit. */
+lf-playground {
+  anchor-scope: --lf-playground-submit;
+}
+lf-playground [data-lf-playground-action="submit"] {
+  anchor-name: --lf-playground-submit;
+}
+.lf-playground-split > .lf-key-badge {
+  position-anchor: --lf-playground-submit;
+  top: anchor(top);
+  left: anchor(left);
+  translate: -50% -50%;
+}

@@ -3,6 +3,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   FetchFromConnection,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -33,13 +34,15 @@ const ConnectionRead = Html.component({
     Answered: ($, { status }) => $.evolve({ status, busy: false }),
   },
   view: (h, model) =>
-    h.div.children(
-      h.button
-        .attr("type", "button")
-        .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
-        .on("click", Message.Pressed())
-        .children("Read"),
-      h.p.attr("role", "status").children(model.status),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button
+          .attr("type", "button")
+          .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
+          .on("click", Message.Pressed())
+          .children("Read"),
+        h.p.attr("role", "status").children(model.status),
+      ),
     ),
 });
 

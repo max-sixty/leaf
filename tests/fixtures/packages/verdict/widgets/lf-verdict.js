@@ -7,6 +7,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   InputReading,
   RecordAction,
   widgetProps,
@@ -46,18 +47,20 @@ const Verdict = Html.component({
   view: (h) => {
     const decide = h.props.state?.decide;
     const notes = h.props.notes?.value ?? null;
-    return h.div.style({ display: "contents" }).children(
-      CHOICES.map(([value, label]) =>
-        h.button
-          .key(value)
-          .attr("type", "button")
-          .attr("value", value)
-          .attr("data-lf-part", `choice:${value}`)
-          .attr("aria-pressed", String(decide?.value === value))
-          .attr("aria-disabled", String(!decide?.available))
-          .attr("title", notes?.[value] ?? undefined)
-          .on("click", Message.Chose({ value, label }))
-          .children(label),
+    return drawRoot(h, (root) =>
+      root.children(
+        CHOICES.map(([value, label]) =>
+          h.button
+            .key(value)
+            .attr("type", "button")
+            .attr("value", value)
+            .attr("data-lf-part", `choice:${value}`)
+            .attr("aria-pressed", String(decide?.value === value))
+            .attr("aria-disabled", String(!decide?.available))
+            .attr("title", notes?.[value] ?? undefined)
+            .on("click", Message.Chose({ value, label }))
+            .children(label),
+        ),
       ),
     );
   },

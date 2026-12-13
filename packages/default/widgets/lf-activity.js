@@ -25,6 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   anchorLabel,
+  drawnFrom,
   elementById,
   nameOf,
   readHistory,
@@ -32,12 +33,13 @@ import {
 
 } from "/runtime/widget-api.js";
 import {
+  asReadingRegion,
   defineWidget,
+  drawRoot,
   HoldReading,
   Kept,
-  asReadingRegion,
-  widgetProps,
 
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -306,7 +308,11 @@ const fragmentExists = (get                 , fragment        )          => {
   } catch {
     // An address no id spells may still name what the page draws.
   }
-  return elementById(get, fragment) !== null;
+  // The Source answers for what it drew: an element drawn from a Source that no longer
+  // holds the id is leaving with the draw a revision brings, which this reading may run
+  // ahead of, and nothing tells the reading when the draw removes it.
+  const element = elementById(get, fragment);
+  return element !== null && drawnFrom(element) === null;
 };
 
 // Which of those fragments name an element standing in the document as it is now, read
@@ -471,6 +477,8 @@ export const Activity = Html.component({
         { key: `target:${row.id}`, detail: [when] },
       );
     };
+    // The feed's own `<lf-activity>` keeps its presentation; the box inside it holds
+    // back the rows that arrive while the reader reads (`HoldRows`).
     const sync = SyncActivity({ presentation });
     const feed =
       ready && (model.shown === null || (model.open && news))
@@ -485,11 +493,8 @@ export const Activity = Html.component({
             ),
           )
         : h.div;
-    return h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
-      .onMount(sync)
-      .children(
+    return drawRoot(h, (root) =>
+      root.onMount(sync).children(
         feed.children(
           actionPress(
             h,
@@ -554,7 +559,8 @@ export const Activity = Html.component({
             .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
             .children("Nothing shown yet."),
         ),
-      );
+      ),
+    );
   },
 });
 

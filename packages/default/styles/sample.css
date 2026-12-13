@@ -101,7 +101,7 @@ lf-sample:not(
     [interactive],
     :has(> template[data-sample]),
     :has(> div > template[data-sample]),
-    :has(> .lf-sample-shell)
+    :has(> .lf-sample-view)
   )::before {
   content: "quoted";
   display: table-caption;
@@ -129,17 +129,13 @@ lf-sample:not(
   color: inherit;
   background: transparent;
 }
-.lf-sample-shell {
-  display: contents;
-}
-.lf-sample-shell:has(> .lf-sample-view:modal) {
-  display: block;
+lf-sample:has(> .lf-sample-view:modal) {
   height: var(--lf-sample-height);
 }
 lf-sample:has(
   > template[data-sample],
   > div > template[data-sample],
-  > .lf-sample-shell
+  > .lf-sample-view
 ) {
   padding-left: 0;
   border-left: 0;

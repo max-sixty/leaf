@@ -202,7 +202,8 @@
  * invalid and the mark draws whole. The room is a length too, so a script reads it in
  * pixels (dom/geometry.js, `markedBox`). The ink is the one a package may set: a box
  * that rings for a control inside it sets it to `initial` in its ring rule, so a mark
- * on the box keeps the user's ink and the ring with it (`--lf-focus-box`, below). */
+ * on the box draws in the user's ink (`--lf-focus-box`, below). An action target's
+ * mark keeps its own 1px width there, a ring as thin as the mark while it shows. */
 @property --lf-band-gap {
   syntax: "<length>";
   inherits: false;

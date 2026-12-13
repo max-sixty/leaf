@@ -20,17 +20,18 @@
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
- * the same nodes each time. Next On Me stands before the count, so a count whose words
- * widen or narrow leaves it under the pointer while the tally's own start holds still; a
- * row that rewraps as the count widens moves the whole tally. The chip sizes to its
- * words. */
+ * the same nodes of its own `<lf-tally>` each time. Next On Me stands before the count,
+ * so a count whose words widen or narrow leaves it under the pointer while the tally's
+ * own start holds still; a row that rewraps as the count widens moves the whole tally.
+ * The chip sizes to its words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { agentName, readObligations, sourceById } from "/runtime/widget-api.js";
 import {
   defineWidget,
+  drawRoot,
   Navigate,
-  widgetProps,
 
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { tally, tallyWords } from "/runtime/lib/obligation-tally.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -96,10 +97,8 @@ export const Tally = Html.component({
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
     const { ready, words, onUser, onAgent } = h.reads.reading;
     const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
-    return h.span
-      .class("lf-tally-face")
-      .attr("data-lf-gen", "1")
-      .children(
+    return drawRoot(h, (root) =>
+      root.children(
         ready
           ? [
               next && onUser > 0
@@ -118,11 +117,13 @@ export const Tally = Html.component({
                 : null,
               h.span
                 .class("lf-tally-count lf-chip")
+                .attr("data-lf-gen", "1")
                 .attr("data-lf-tone", tone)
                 .children(words),
             ]
           : null,
-      );
+      ),
+    );
   },
 });
 

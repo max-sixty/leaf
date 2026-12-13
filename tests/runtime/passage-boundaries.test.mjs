@@ -275,36 +275,24 @@ test("words that become the runtime's own leave the next reading", () => {
   assert.doesNotMatch(pageText().raw, /Beta/);
 });
 
-test("drawing a data widget silences its source in quotes and keeps what the author wrote", () => {
+test("a data widget's source is the page's words where its view shows it, and goes with a drawing that leaves it out", () => {
+  // The loading view, the failure view or a stand-in the widget draws shows the source.
   document.body.innerHTML =
-    '<main><lf-walk data-lf-content="data"><pre>return 42</pre>' +
-    '<div data-lf-gen="1"><pre>return 42</pre></div></lf-walk></main>';
+    '<main><lf-walk data-lf-content="data" data-lf-rendered=""><pre>return 42</pre>' +
+    "</lf-walk></main>";
   const widget = document.querySelector("lf-walk");
   const source = widget.querySelector(":scope > pre").firstChild;
-  const drawn = widget.querySelector("div pre").firstChild;
-
   assert.ok(pageText().positions.has(source));
-  widget.setAttribute("data-lf-rendered", "");
+
+  // The widget's own drawing takes its place: quotes find what it drew.
+  widget.innerHTML = '<div data-lf-gen="1"><pre>return 42</pre></div>';
+  const drawn = widget.querySelector("div pre").firstChild;
   const rendered = pageText();
   assert.equal(rendered.positions.has(source), false);
   assert.deepEqual(
     findQuote(rendered, "return 42", {}, widget).map(({ node }) => node),
     [drawn],
   );
-  assert.equal(elementReading(readAtom, widget, "wrote"), "return 42");
-
-  widget.removeAttribute("data-lf-content");
-  assert.ok(pageText().positions.has(source));
-  widget.setAttribute("data-lf-content", "data");
-  assert.equal(pageText().positions.has(source), false);
-  widget.removeAttribute("data-lf-rendered");
-  assert.ok(pageText().positions.has(source));
-
-  widget.setAttribute("data-lf-rendered", "");
-  assert.equal(pageText().positions.has(source), false);
-  widget.removeAttribute("data-lf-content");
-  widget.removeAttribute("data-lf-rendered");
-  assert.ok(pageText().positions.has(source));
 });
 
 test("a mark the runtime paints is not a change to what the page says", () => {

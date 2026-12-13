@@ -1,10 +1,10 @@
 /* lf-gloss: a brief explanation at the phrase that needs it.
  *
- * The authored phrase and its popover card are drawn directly inside `<lf-gloss>` via
- * `Contents` and `drawSource`, and print places the explanation after the phrase. A
- * gloss with no popover child draws the phrase alone. The card is a popover, whose words
- * the page doesn't say (readings/passages.js, `says`): a quote or a search of the
- * sentence runs from the phrase straight on to the words after the gloss, and a
+ * The gloss draws its own `<lf-gloss>`, and the authored phrase and its popover card
+ * directly inside it via `drawSource`, and print places the explanation after the
+ * phrase. A gloss with no popover child draws the phrase alone. The card is a popover,
+ * whose words the page doesn't say (readings/passages.js, `says`): a quote or a search
+ * of the sentence runs from the phrase straight on to the words after the gloss, and a
  * comment on words in the open card carries no passage.
  *
  * Pointing reads; pressing acts. A pointer resting on the phrase and a Tab onto it read
@@ -33,15 +33,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
-  sourceText,
-  widgetProps,
   type SourceElement,
   type SourceNode,
+  sourceText,
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { aimedAt } from "/runtime/widget-api.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
@@ -79,11 +79,12 @@ function parseGloss(children: readonly SourceNode[] | undefined) {
   return { card, phrase, words };
 }
 
-// The author's popover card drawn beside `mark` inside the `<lf-gloss>` host.
-const cardBeside = (mark: Element) =>
-  mark.closest("lf-gloss")?.querySelector<HTMLElement>(":scope > [popover]") ?? null;
+// The author's popover card, drawn in the gloss's own `<lf-gloss>`.
+const cardOf = (gloss: Element) =>
+  gloss.querySelector<HTMLElement>(":scope > [popover]");
 
-// The phrase's proxy, beside which the press's Command finds the card.
+// The gloss's own `<lf-gloss>`, and the phrase's proxy.
+const GlossRoot = Renderer.ref<HTMLElement>("Gloss.root");
 const MarkRef = Html.ref("Gloss.mark", "button");
 
 export const ToggleCard = Command.make(
@@ -92,21 +93,25 @@ export const ToggleCard = Command.make(
   ({ startedOpen }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
-      const card = mark && cardBeside(mark);
+      const gloss = Option.getOrNull(yield* refs.lookup(GlossRoot));
+      const card = gloss && cardOf(gloss);
       // Light dismissal can close the card between pointerdown and click.
       if (card?.isConnected) card.togglePopover(!startedOpen && !openCard(card));
       return Message.CardChanged({ open: Boolean(card && openCard(card)) });
     }),
 );
 
+// On the gloss's own `<lf-gloss>`: a press on the phrase or its proxy, the card's
+// toggle, and whether the phrase is out of view while the card stands open.
 const Card = Mount.makeStream(
   "GlossCard",
   { args: { cardKey: Schema.String } },
-  (mark: HTMLButtonElement, _initial, changes) =>
-    Stream.callback<typeof Message.Type>((queue) =>
+  (host: HTMLElement, _initial, changes) =>
+    Stream.callback<typeof Message.Type, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
-        const host = mark.closest<HTMLElement>("lf-gloss")!;
+        const refs = yield* Renderer.Refs;
+        const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
+        if (!mark) return;
         let controller: AbortController | null = null;
         // A gloss before its field in a label with no `for` (the header).
         if (mark.closest("label")?.control === mark)
@@ -125,7 +130,7 @@ const Card = Mount.makeStream(
         };
         yield* Effect.addFinalizer(() => Effect.sync(release));
         const bind = () => {
-          const card = cardBeside(mark);
+          const card = cardOf(host);
           if (!card) return release();
           mark.ariaControlsElements = [card];
           controller?.abort();
@@ -231,24 +236,29 @@ export const Gloss = Html.component({
       }
       return drawSource(h, node);
     });
-    if (!card || words === null) return contents(h, rendered);
-    return contents(h, [
-      tooltip(
-        h,
-        h.button
-          .ref(MarkRef)
-          .attrs(pressAttributes("proxy", "lf-gloss-mark"))
-          .attr("aria-label", `Explain “${phrase}”`)
-          .attr("aria-expanded", open ? "true" : "false")
-          .attr("aria-describedby", cardId)
-          .onMount(Card({ cardKey: card.key })),
-        // Nothing more to say while its card stands open.
-        open
-          ? { key: "mark" }
-          : { key: "mark", forParent: true, name: phrase, detail: [words] },
-      ),
-      ...rendered,
-    ]);
+    if (!card || words === null)
+      return drawRoot(h, (root) => root.ref(GlossRoot).children(rendered));
+    return drawRoot(h, (root) =>
+      root
+        .ref(GlossRoot)
+        .onMount(Card({ cardKey: card.key }))
+        .children(
+          tooltip(
+            h,
+            h.button
+              .ref(MarkRef)
+              .attrs(pressAttributes("proxy", "lf-gloss-mark"))
+              .attr("aria-label", `Explain “${phrase}”`)
+              .attr("aria-expanded", open ? "true" : "false")
+              .attr("aria-describedby", cardId),
+            // Nothing more to say while its card stands open.
+            open
+              ? { key: "mark" }
+              : { key: "mark", forParent: true, name: phrase, detail: [words] },
+          ),
+          rendered,
+        ),
+    );
   },
 });
 

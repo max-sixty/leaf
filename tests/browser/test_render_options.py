@@ -1953,7 +1953,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
     round_trip(page)
-    own = "#outer > div > lf-options-done"
+    own = "#outer > lf-options-done"
     outer_done, inner_done = (
         page.locator(f"{own} .lf-done"),
         page.locator("#inner .lf-done"),

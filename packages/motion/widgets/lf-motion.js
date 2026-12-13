@@ -1,7 +1,7 @@
 /* Compiled from lf-motion.ts by build/typescript.mjs; edit that file. */ /* lf-motion: one transport for page-authored illustrations and compared video
  * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
- * own tree: a transport above the authored previews, which the view draws directly
- * inside `<lf-motion>` via `contents()` + `drawSource`.
+ * own tree: `<lf-motion>`, which the view draws itself (`drawRoot`), holding a transport
+ * above the authored previews it draws via `drawSource`.
  *
  * The Model is what the user does with the study: the clock's time, its speed and
  * whether it plays, and what it was told by the page around it (reduced motion, whether
@@ -9,7 +9,7 @@
  * frame). Descendant drawing widgets subscribe to `MotionClock` (`reads` + optional
  * `report` + `$.send(MotionClock, ...)`) to draw pure frames from `{ time, rate,
  * playing, duration, reduced }` and report readiness or draw failures. Recordings are
- * DOM work after each commit, done by one mount on the transport (`DriveStudy`): it
+ * DOM work after each commit, done by one mount on `<lf-motion>` (`DriveStudy`): it
  * normalizes child `<video>` elements, seeks, plays and pauses them, and reports what
  * the page tells it back as messages.
  *
@@ -54,12 +54,13 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+
+  drawRoot,
   drawSource,
   Kept,
+
   widgetProps,
   withKeys,
-
-
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -242,6 +243,8 @@ const playable = (model                                                         
 const clamp = (time        , duration        ) => Math.max(0, Math.min(duration, time));
 
 const ControlsRef = Html.ref("Motion.controls", "div");
+// The study's own element, `<lf-motion>`, which its failures reach Leaf from.
+const MotionRoot = Renderer.ref             ("Motion.root");
 
 const ReportDrawFailure = Command.make(
   "MotionReportDrawFailure",
@@ -249,8 +252,7 @@ const ReportDrawFailure = Command.make(
   ({ message }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
-      const host = controls?.closest("lf-motion");
+      const host = Option.getOrNull(yield* refs.lookup(MotionRoot));
       if (host) reportFailure(host, new Error(message));
       return Component.noop;
     }),
@@ -264,7 +266,7 @@ const persistClock = (
   if (!id || model.playing) return [];
   return [
     Kept.set(
-      { id, name: "clock", tag: "lf-motion", scope: props.scope },
+      { id, name: "clock", scope: props.scope },
       { time: model.time, rate: model.rate },
     ),
   ];
@@ -321,14 +323,14 @@ const DriveStudy = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (clock         , _args, changes) =>
-    Stream.callback               ((queue) =>
+  (host             , _args, changes) =>
+    Stream.callback                                     ((queue) =>
       Effect.gen(function* () {
         const send = (message               ) => Queue.offerUnsafe(queue, message);
-        const host = clock.closest("lf-motion") ;
-        const controls = clock.closest(".lf-motion-controls") ;
+        const refs = yield* Renderer.Refs;
+        const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
         const inControls = (target                    ) =>
-          target instanceof Node && controls.contains(target);
+          target instanceof Node && Boolean(controls?.contains(target));
         // The recordings the previews hold as drawn; the observer below hears any that
         // arrive later.
         const videos = ()                     =>
@@ -469,7 +471,7 @@ const DriveStudy = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             const changed = new MutationObserver((records) => {
-              if (records.some((record) => !controls.contains(record.target))) report();
+              if (records.some((record) => !inControls(record.target))) report();
             });
             changed.observe(host, { childList: true, subtree: true });
             return changed;
@@ -668,103 +670,107 @@ export const Motion = Html.component({
     const shownTime = duration > 0 ? Math.min(model.time, duration) : 0;
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model) || hasVideoInSource(h.props.children);
-    return contents(h, [
-      withKeys(h, motionKeys(word, canPlay), () =>
-        h.div
-          .ref(ControlsRef)
-          .attrs(offerAttributes("div", "lf-motion-controls"))
-          .attr("part", "controls")
-          .attr("role", "group")
-          .attr("aria-label", label)
-          .children(
-            // The play button wears the symbol role's face and names its action, which
-            // its state turns.
-            actionPress(
-              h,
-              "symbol",
-              "lf-motion-play",
-              word,
-              { key: "play", action: model.playing ? "pause" : "play" },
-              (press) =>
-                press
-                  .attr("part", "play")
-                  .attr("aria-disabled", canPlay ? undefined : "true")
-                  .on("click", MotionMessage.ClickedPlay()),
-            ),
-            h.input
-              .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
-              .attr("part", "time")
-              .attr("type", "range")
-              .attr("name", "time")
-              .attr("min", "0")
-              .attr("max", String(duration))
-              .attr("step", "1")
-              .attr("aria-label", "Time")
-              .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
-              .value(String(shownTime))
-              .on("input", ({ value }) =>
-                MotionMessage.Sought({ time: Number(value) }),
-              ),
-            h.span
-              .attrs(offerAttributes("span", "lf-motion-clock"))
-              .attr("part", "clock")
-              .onMount(
-                DriveStudy({
-                  time: model.time,
-                  duration,
-                  rate: model.rate,
-                  playing: model.playing,
-                }),
-              )
-              .children(model.failure ?? `${Math.round(model.time)} ms`),
-            h.label
-              .attrs(offerAttributes("label", "lf-motion-speed"))
-              .attr("part", "speed")
+    return drawRoot(h, (root) =>
+      root
+        .ref(MotionRoot)
+        .onMount(
+          DriveStudy({
+            time: model.time,
+            duration,
+            rate: model.rate,
+            playing: model.playing,
+          }),
+        )
+        .children(
+          withKeys(h, motionKeys(word, canPlay), () =>
+            h.div
+              .ref(ControlsRef)
+              .attrs(offerAttributes("div", "lf-motion-controls"))
+              .attr("part", "controls")
+              .attr("role", "group")
+              .attr("aria-label", label)
               .children(
-                "Speed",
-                h.select
-                  .attrs(offerAttributes("select"))
-                  .attr("part", "speed-select")
-                  .attr("name", "speed")
-                  .value(String(model.rate))
-                  .on("change", ({ value }) =>
-                    MotionMessage.ChoseRate({ rate: Number(value) }),
-                  )
+                // The play button wears the symbol role's face and names its action, which
+                // its state turns.
+                actionPress(
+                  h,
+                  "symbol",
+                  "lf-motion-play",
+                  word,
+                  { key: "play", action: model.playing ? "pause" : "play" },
+                  (press) =>
+                    press
+                      .attr("part", "play")
+                      .attr("aria-disabled", canPlay ? undefined : "true")
+                      .on("click", MotionMessage.ClickedPlay()),
+                ),
+                h.input
+                  .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
+                  .attr("part", "time")
+                  .attr("type", "range")
+                  .attr("name", "time")
+                  .attr("min", "0")
+                  .attr("max", String(duration))
+                  .attr("step", "1")
+                  .attr("aria-label", "Time")
+                  .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
+                  .value(String(shownTime))
+                  .on("input", ({ value }) =>
+                    MotionMessage.Sought({ time: Number(value) }),
+                  ),
+                h.span
+                  .attrs(offerAttributes("span", "lf-motion-clock"))
+                  .attr("part", "clock")
+                  .children(model.failure ?? `${Math.round(model.time)} ms`),
+                h.label
+                  .attrs(offerAttributes("label", "lf-motion-speed"))
+                  .attr("part", "speed")
                   .children(
-                    RATES.map((rate) =>
-                      h.option.attr("value", String(rate)).children(`${rate}×`),
-                    ),
+                    "Speed",
+                    h.select
+                      .attrs(offerAttributes("select"))
+                      .attr("part", "speed-select")
+                      .attr("name", "speed")
+                      .value(String(model.rate))
+                      .on("change", ({ value }) =>
+                        MotionMessage.ChoseRate({ rate: Number(value) }),
+                      )
+                      .children(
+                        RATES.map((rate) =>
+                          h.option.attr("value", String(rate)).children(`${rate}×`),
+                        ),
+                      ),
                   ),
               ),
           ),
-      ),
-      model.broken
-        ? h.div
-            .class("lf-error")
-            .attr("data-lf-gen", "1")
-            .attr("part", "error")
-            .children(`<lf-motion> failed: ${model.broken}`)
-        : null,
-      MotionClockScope(h, {
-        key: "clock",
-        props: {
-          time: model.time,
-          rate: model.rate,
-          playing: model.playing,
-          duration,
-          reduced: model.reduced,
-        },
-        onEmit: {
-          Play: () => MotionMessage.RequestedPlay(),
-          Pause: () => MotionMessage.Interrupted(),
-          Seek: ({ time }) => MotionMessage.Sought({ time }),
-          FailedDraw: ({ message }) => MotionMessage.FailedDraw({ message }),
-          Drew: () => MotionMessage.Drew(),
-          Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
-        },
-        view: () => contents(h, drawSource(h, h.props.children ?? [])),
-      }),
-    ]);
+          model.broken
+            ? h.div
+                .class("lf-error")
+                .attr("data-lf-gen", "1")
+                .attr("part", "error")
+                .children(`<lf-motion> failed: ${model.broken}`)
+            : null,
+          MotionClockScope(h, {
+            key: "clock",
+            props: {
+              time: model.time,
+              rate: model.rate,
+              playing: model.playing,
+              duration,
+              reduced: model.reduced,
+            },
+            onEmit: {
+              Play: () => MotionMessage.RequestedPlay(),
+              Pause: () => MotionMessage.Interrupted(),
+              Seek: ({ time }) => MotionMessage.Sought({ time }),
+              FailedDraw: ({ message }) => MotionMessage.FailedDraw({ message }),
+              Drew: () => MotionMessage.Drew(),
+              Collected: ({ reports }) => MotionMessage.CollectedReports({ reports }),
+            },
+            view: () => contents(h, drawSource(h, h.props.children ?? [])),
+          }),
+        ),
+    );
   },
   subscriptions: ({ model }) => [
     HtmlSubscription.onMediaQuery(REDUCED_MOTION, (reduced) =>

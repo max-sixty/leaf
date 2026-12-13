@@ -703,9 +703,7 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
-        expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-            "data-lf-load-state", "ready"
-        )
+        expect(sample).to_have_attribute("data-lf-load-state", "ready")
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):
@@ -1030,7 +1028,7 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         "const Paint = Html.component({\n"
         '  name: "lf-paint",\n'
         "  props: Schema.Struct(widgetProps),\n"
@@ -1040,22 +1038,24 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        "    h.svg\n"
-        '      .attr("width", "160")\n'
-        '      .attr("height", "80")\n'
-        '      .attr("viewBox", "0 0 160 80")\n'
-        "      .children(\n"
-        "        h.rect\n"
-        '          .attr("data-id", "missing")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--accent-glow)"),\n'
-        "        h.rect\n"
-        '          .attr("x", "80")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--diagram-safe)"),\n'
-        "      ),\n"
+        "    drawRoot(h, (root) => root.children(\n"
+        "      h.svg\n"
+        '        .attr("width", "160")\n'
+        '        .attr("height", "80")\n'
+        '        .attr("viewBox", "0 0 160 80")\n'
+        "        .children(\n"
+        "          h.rect\n"
+        '            .attr("data-id", "missing")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--accent-glow)"),\n'
+        "          h.rect\n"
+        '            .attr("x", "80")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--diagram-safe)"),\n'
+        "        ),\n"
+        "    )),\n"
         "});\n"
         'export default defineWidget("lf-paint", Paint);\n'
     )

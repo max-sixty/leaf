@@ -1524,7 +1524,6 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     )
     draft = page.locator("#draft-ops")
     body = draft.locator(".lf-draft-body")
-    face = draft.locator(".lf-draft-face")
     editor = draft.locator("leaf-text")
 
     # Plain click and drag selection stay in reading mode.
@@ -1557,19 +1556,19 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     # hover, active selection (e.g. ⌘C to copy), and window blur.
     page.mouse.move(spot["x"], spot["y"])
     page.keyboard.down("ControlOrMeta")
-    expect(face).to_have_attribute("data-lf-armed", "")
+    expect(draft).to_have_attribute("data-lf-armed", "")
     link = body.locator("a")
     link.hover()
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.mouse.move(spot["x"], spot["y"])
-    expect(face).to_have_attribute("data-lf-armed", "")
+    expect(draft).to_have_attribute("data-lf-armed", "")
     page.evaluate("() => window.dispatchEvent(new Event('blur'))")
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.keyboard.up("ControlOrMeta")
 
     page.mouse.dblclick(spot["x"], spot["y"])
     page.keyboard.down("ControlOrMeta")
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.keyboard.up("ControlOrMeta")
     page.evaluate("() => getSelection().removeAllRanges()")
 
@@ -1605,7 +1604,7 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         page.mouse.down()
         expect(editor).to_be_focused()
         expect(draft).to_have_css("outline-style", "solid")
-        expect(face).not_to_have_attribute("data-lf-armed", "")
+        expect(draft).not_to_have_attribute("data-lf-armed", "")
         page.mouse.up()
     finally:
         page.keyboard.up("ControlOrMeta")

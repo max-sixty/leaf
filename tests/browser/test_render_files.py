@@ -702,7 +702,7 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
     kept = (
         "(() => { const el = document.querySelector('lf-file-editor');"
         " return window.lfStorage.tabStore.get("
-        "JSON.stringify(['lf-file-editor', el.id, 'kept', 'drafts', 'notes'])); })()"
+        "JSON.stringify([el.id, 'kept', 'drafts', 'notes'])); })()"
     )
     assert page.evaluate(kept) is not None
     for _ in "Draft.":

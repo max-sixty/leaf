@@ -1827,9 +1827,7 @@ def test_a_playground_dresses_each_sample_child_and_never_its_own_page(browser, 
     })()""")
     tone_sample = page.locator("#tone-sample")
     tone_sample.get_by_role("button", name="Reset", exact=True).click()
-    expect(tone_sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-        "data-lf-load-state", "ready"
-    )
+    expect(tone_sample).to_have_attribute("data-lf-load-state", "ready")
     page.locator("#tone-sample").evaluate("""sample => {
       window.lfTonePaints = null;
       const frame = sample.querySelector('iframe');
@@ -1988,10 +1986,17 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.keyboard.press("Space")
     assert values()["dim"] is False
 
-    # A sample whose page stands on nothing holds no one there.
-    page.frame_locator("#ring-sample iframe").get_by_text(
+    # A sample whose page stands on nothing holds no one there, whether the user came
+    # from a control outside it or from one inside it.
+    sample_text = page.frame_locator("#ring-sample iframe").get_by_text(
         "The page the candidate"
-    ).click()
+    )
+    sample_text.click()
+    thin.click()
+    expect(thin).to_be_focused()
+    child_button.click()
+    assert child_button.evaluate(focused)
+    sample_text.click()
     thin.click()
     expect(thin).to_be_focused()
 

@@ -666,7 +666,7 @@ def test_the_render_gate_holds_a_settled_slot_to_the_logs_decision(
     module.write_text(
         """\
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
 const MarkSettled = Mount.make("MarkSettled", {}, (node) =>
@@ -705,10 +705,10 @@ const Trial = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .onMount(MarkSettled())
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget("lf-trial", Trial);

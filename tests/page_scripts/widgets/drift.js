@@ -2,7 +2,12 @@
  * Its offset is authoritative; deep stages animated words in a shadow root, and
  * bare deliberately omits their element so the page must refuse presentation. */
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  drawSource,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { motion, shadowStage } from "/runtime/widget-api.js";
 
 const DriftMount = Mount.make(
@@ -14,14 +19,9 @@ const DriftMount = Mount.make(
       bare: Schema.Boolean,
     },
   },
-  (node, initial, changes) =>
+  (host, initial, changes) =>
     Effect.suspend(() => {
-      const host = node.closest("lf-drift");
-      if (!(host instanceof HTMLElement)) return Effect.succeed(Component.noop);
       let current = initial.offset;
-      const place = (offset) => {
-        host.style.transform = `translateY(${offset}px)`;
-      };
       if (initial.deep) {
         // `deep` renders the same words from inside the widget's own root, and moves
         // them there: an animation a document-level reading cannot see.
@@ -31,7 +31,7 @@ const DriftMount = Mount.make(
           // of the page's text in its own element, so the run is staged as its text.
           shadowStage(
             host,
-            [...node.childNodes].map((child) =>
+            [...host.childNodes].map((child) =>
               child instanceof HTMLElement && child.dataset.lfAuthored === "text"
                 ? document.createTextNode(child.textContent ?? "")
                 : child,
@@ -39,22 +39,19 @@ const DriftMount = Mount.make(
           );
         } else {
           const held = document.createElement("div");
-          held.append(...node.childNodes);
+          held.append(...host.childNodes);
           shadowStage(host, [held]);
           held.animate([{ transform: "translateY(120px)" }, { transform: "none" }], {
             duration: 30000,
           });
-          place(current);
         }
-      } else {
-        place(current);
       }
+      // The view places the widget at its new offset; the motion eases it there.
       return Stream.runForEach(Stream.drop(changes, 1), ({ offset }) =>
         Effect.sync(() => {
           if (offset === current) return;
           const from = current;
           current = offset;
-          place(offset);
           // Held at the old offset for nine tenths of the run, so the words are over
           // their neighbour's for as long as the motion lasts. A move that eased the
           // whole way would leave a last fifth of a second in which a reading taken
@@ -87,10 +84,12 @@ const Drift = Html.component({
     const offset = String(h.props.state?.settle?.value ?? attrs.offset ?? "0");
     const deep = Object.hasOwn(attrs, "deep");
     const bare = Object.hasOwn(attrs, "bare");
-    return h.div
-      .style({ display: "contents" })
-      .onMount(DriftMount({ offset, deep, bare }))
-      .children(drawSource(h, h.props.children ?? []));
+    // A bare stage stands unmoved; every other drift stands at its offset.
+    return drawRoot(h, (root) =>
+      (deep && bare ? root : root.style({ transform: `translateY(${offset}px)` }))
+        .onMount(DriftMount({ offset, deep, bare }))
+        .children(drawSource(h, h.props.children ?? [])),
+    );
   },
 });
 

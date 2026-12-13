@@ -3608,7 +3608,7 @@ def test_a_control_a_widget_draws_in_its_shadow_tree_yields_to_the_widget_s_rule
             layer_widgets={
                 "lf-own-controls.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const sheet = new CSSStyleSheet();
@@ -3645,7 +3645,7 @@ const OwnControls = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageControls({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageControls({})))),
 });
 
 export default defineWidget('lf-own-controls', OwnControls);

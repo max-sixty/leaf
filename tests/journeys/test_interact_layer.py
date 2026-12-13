@@ -970,10 +970,10 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     widgets.mkdir()
     callout_module = (
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawAuthored, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         'const View = Html.component({ name: "lf-callout", props: Schema.Struct(widgetProps), '
         "model: Schema.Null, message: Schema.Never }).make({ "
-        "init: () => null, update: {}, view: (h) => drawAuthored(h, h.props.children ?? []) });\n"
+        "init: () => null, update: {}, view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))) });\n"
         'export default defineWidget("lf-callout", View);\n'
     )
     (widgets / "lf-calout.js").write_text(callout_module)

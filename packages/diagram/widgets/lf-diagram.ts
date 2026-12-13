@@ -12,24 +12,27 @@
  * cannot fit scrolls at its own size (defaults.css). A box that shrinks to its
  * drawing's width skips a redraw at exactly that width, as Pele's mount does. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  Busy,
   declare,
   defineWidget,
-  Busy,
+  drawRoot,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { frameFor } from "/runtime/widget-api.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native
@@ -154,22 +157,30 @@ export function widthToDraw(
     : room;
 }
 
-// Each width the box comes to, as a whole number of px, once a frame at most.
-const rooms = (node: HTMLElement, host: HTMLElement) =>
+// Each width the box comes to, as a whole number of px, once a frame at most: the
+// drawing lays out in the frame after a change, never in the size delivery the drawing
+// would resize.
+const rooms = (node: HTMLElement) =>
   Stream.callback<number>((queue) =>
     Effect.gen(function* () {
       let room: number | undefined;
-      const measured = frameFor(node, () => {
-        if (room !== undefined) Queue.offerUnsafe(queue, room);
-      });
+      let frame = 0;
       const sizes = sizeObserver((entries) => {
         const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
         if (room === next) return;
         room = next;
-        measured();
+        frame ||= nextRender(() => {
+          frame = 0;
+          if (room !== undefined) Queue.offerUnsafe(queue, room);
+        });
       });
-      sizes.observe(host);
-      yield* Effect.addFinalizer(() => Effect.sync(() => sizes.disconnect()));
+      sizes.observe(node);
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          sizes.disconnect();
+          cancelRender(frame);
+        }),
+      );
     }),
   );
 
@@ -203,21 +214,37 @@ const DiagramMessage = UiSchema.TaggedEnum({
   ClickedNode: { id: Schema.String },
 });
 type DiagramMsg = typeof DiagramMessage.Type;
-const DiagramEvent = UiSchema.TaggedEnum({
-  "lf-node-click": { id: Schema.String },
-});
+// The diagram's own element, which `lf-node-click` goes out from.
+const DiagramRoot = Renderer.ref<HTMLElement>("Diagram.root");
+// Tells page scripts of a click on a named box with a bubbling `lf-node-click` from the
+// diagram's element, whose detail names the box (`{ id }`).
+const NodeClick = Command.make(
+  "DiagramNodeClick",
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      Option.getOrNull(yield* refs.lookup(DiagramRoot))?.dispatchEvent(
+        new CustomEvent("lf-node-click", {
+          bubbles: true,
+          composed: true,
+          detail: { id },
+        }),
+      );
+      return Component.noop;
+    }),
+);
 
 // Pele on the node the view draws: it parses the source once its renderer and the
 // page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.
-// The page waits for the first drawing, or for the Mount to end without one. The
-// diagram it draws for is the one the node stands in.
+// The page waits for the first drawing, or for the Mount to end without one. It lays
+// the diagram out for the width of the node, which fills the diagram's box.
 const Paint = Mount.makeStream(
   "PaintDiagram",
   { args: { source: Schema.String } },
   (node: HTMLElement, _args, changes) =>
     Stream.callback<DiagramMsg>((queue) =>
       Effect.gen(function* () {
-        const host = node.closest<HTMLElement>("lf-diagram")!;
         let reported = false;
         const reportDrawn = () => {
           if (reported) return;
@@ -235,9 +262,9 @@ const Paint = Mount.makeStream(
           Effect.sync(() => node.removeEventListener("click", onClick)),
         );
         const [pele] = yield* Effect.promise(() =>
-          Promise.all([loadRenderer(), host.ownerDocument.fonts.ready]),
+          Promise.all([loadRenderer(), node.ownerDocument.fonts.ready]),
         );
-        const style = getComputedStyle(host);
+        const style = getComputedStyle(node);
         const options = {
           idPrefix: `lf-diagram-${++diagrams}`,
           fontFamily: style.getPropertyValue("--lf-sans").trim(),
@@ -274,8 +301,8 @@ const Paint = Mount.makeStream(
                 };
                 // Even a folded diagram has comment targets, so it draws at its natural
                 // size until it has a box to measure.
-                paint(undefined, host.checkVisibility({ contentVisibilityAuto: true }));
-                return rooms(node, host).pipe(
+                paint(undefined, node.checkVisibility({ contentVisibilityAuto: true }));
+                return rooms(node).pipe(
                   Stream.tap((room) => Effect.sync(() => paint(room, true))),
                 );
               }),
@@ -298,27 +325,28 @@ export const Diagram = Html.component({
   }),
   model: Schema.Struct({ drawn: Schema.Boolean }),
   message: DiagramMessage,
-  events: DiagramEvent,
 }).make({
   init: () => ({ drawn: false }),
   update: {
     Drawn: ($) => ($.model.drawn ? $ : $.evolve({ drawn: true })),
-    ClickedNode: ($, { id }) => $.emit(DiagramEvent["lf-node-click"]({ id })),
+    ClickedNode: ($, { id }) => $.run(NodeClick.make({ id })),
   },
   // A drawing too wide for its box scrolls there (defaults.css), so once drawn its box is
   // a scroll surface whose cut edges fade, held from a part beside the Mount that paints.
   view: (h, model) =>
-    contents(h, [
-      !model.drawn && Busy(h, {}),
-      ReadingRegions(h, {
-        key: "drawing",
-        view: (regions) =>
-          (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
-            .class("lf-diagram-drawing")
-            .attr("data-lf-gen", "1")
-            .onMount(Paint({ source: sourceOf(h.props.value) })),
-      }),
-    ]),
+    drawRoot(h, (root) =>
+      root.ref(DiagramRoot).children(
+        !model.drawn && Busy(h, {}),
+        ReadingRegions(h, {
+          key: "drawing",
+          view: (regions) =>
+            (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
+              .class("lf-diagram-drawing")
+              .attr("data-lf-gen", "1")
+              .onMount(Paint({ source: sourceOf(h.props.value) })),
+        }),
+      ),
+    ),
 });
 
 export default defineWidget("lf-diagram", Diagram);

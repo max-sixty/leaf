@@ -1,7 +1,12 @@
 /* The gallery's generation: Generate asks the host's model once for a five-word
    headline, and the status line shows it with the model's name, or why none came. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, Generate, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  Generate,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Pressed: {},
@@ -37,13 +42,15 @@ const HeadlineGeneration = Html.component({
     Answered: ($, { status }) => $.evolve({ status, busy: false }),
   },
   view: (h, model) =>
-    h.div.children(
-      h.button
-        .attr("type", "button")
-        .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
-        .on("click", Message.Pressed())
-        .children("Generate"),
-      h.p.attr("role", "status").children(model.status),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button
+          .attr("type", "button")
+          .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
+          .on("click", Message.Pressed())
+          .children("Generate"),
+        h.p.attr("role", "status").children(model.status),
+      ),
     ),
 });
 

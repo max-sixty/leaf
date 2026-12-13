@@ -12,7 +12,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { datumMarks, InputReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  drawRoot,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -178,8 +183,12 @@ test("a value drawn after a newer one arrived names the value it shows", async (
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.onMount(
-          DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.onMount(
+              DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+            ),
+          ),
         ),
     }),
   );
@@ -191,12 +200,13 @@ test("a value drawn after a newer one arrived names the value it shows", async (
   );
   try {
     await settle();
-    const widget = main.querySelector("#note");
+    // The widget draws its element anew once its code arrives.
+    const widget = () => main.querySelector("#note");
     await notifyDataSubscribers();
-    while (!widget.querySelector("p"))
+    while (!widget().querySelector("p"))
       await new Promise((resolve) => setTimeout(resolve, 0));
     const read = () => {
-      const p = widget.querySelector("p");
+      const p = widget().querySelector("p");
       return [p.textContent, p.dataset.lfValue];
     };
     const first = read();
@@ -265,13 +275,17 @@ test("a value the widget holds keeps its source and revision however many newer 
             $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
         view: (h, { held }) =>
-          h.div.children(
-            h.p
-              .attrs(datumMarks("row", held?.origin ?? null))
-              .children(JSON.stringify(held?.value ?? null)),
-            h.span
-              .class("current")
-              .children(JSON.stringify(h.props.value?.value ?? null)),
+          drawRoot(h, (root) =>
+            root.children(
+              h.div.children(
+                h.p
+                  .attrs(datumMarks("row", held?.origin ?? null))
+                  .children(JSON.stringify(held?.value ?? null)),
+                h.span
+                  .class("current")
+                  .children(JSON.stringify(h.props.value?.value ?? null)),
+              ),
+            ),
           ),
       }),
     );
@@ -961,20 +975,24 @@ const adoptRecords = ({ delivered = true } = {}) => {
       update: {},
       view: (h) => {
         const origin = h.props.record?.origin ?? null;
-        return h.div.children(
-          h.p
-            .attrs(
-              datumMarks(
-                "label",
-                origin && {
-                  source: origin.source,
-                  value: valueDigest(h.props.record?.value?.label),
-                },
-              ),
-            )
-            .children(h.props.record?.value?.label ?? ""),
-          h.p.attrs(datumMarks("whole", origin)).children("whole"),
-          h.textarea.key("words"),
+        return drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.p
+                .attrs(
+                  datumMarks(
+                    "label",
+                    origin && {
+                      source: origin.source,
+                      value: valueDigest(h.props.record?.value?.label),
+                    },
+                  ),
+                )
+                .children(h.props.record?.value?.label ?? ""),
+              h.p.attrs(datumMarks("whole", origin)).children("whole"),
+              h.textarea.key("words"),
+            ),
+          ),
         );
       },
     }),
@@ -998,10 +1016,14 @@ const adoptRecords = ({ delivered = true } = {}) => {
       init: () => 0,
       update: { Published: ($) => $.model + 1 },
       view: (h) =>
-        h.button
-          .class("publish")
-          .on("click", RecordsMessage.Published())
-          .children("Publish"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.button
+              .class("publish")
+              .on("click", RecordsMessage.Published())
+              .children("Publish"),
+          ),
+        ),
     }),
   );
 };
@@ -1237,20 +1259,27 @@ const adoptRows = () => {
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          // Keyed by place, so two rows may carry one datum key.
-          (h.props.value?.value?.rows ?? []).map((row, at) =>
-            h.p
-              .key(String(at))
-              .attrs(
-                datumMarks(
-                  row.id,
-                  h.props.value?.origin
-                    ? { source: h.props.value.origin.source, value: valueDigest(row) }
-                    : null,
-                ),
-              )
-              .children(row.text),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              // Keyed by place, so two rows may carry one datum key.
+              (h.props.value?.value?.rows ?? []).map((row, at) =>
+                h.p
+                  .key(String(at))
+                  .attrs(
+                    datumMarks(
+                      row.id,
+                      h.props.value?.origin
+                        ? {
+                            source: h.props.value.origin.source,
+                            value: valueDigest(row),
+                          }
+                        : null,
+                    ),
+                  )
+                  .children(row.text),
+              ),
+            ),
           ),
         ),
     }),
@@ -1381,10 +1410,14 @@ test("each drawing of a message answers for the rows it draws", async () => {
       init: () => false,
       update: { Pressed: ($) => !$.model },
       view: (h, alike) =>
-        h.div.children(
-          h.button.on("click", Pressed.Pressed()).children("Alike"),
-          h.p.attrs(datumMarks("a", null)).children("One"),
-          h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.button.on("click", Pressed.Pressed()).children("Alike"),
+              h.p.attrs(datumMarks("a", null)).children("One"),
+              h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+            ),
+          ),
         ),
     }),
   );

@@ -41,11 +41,11 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
-  widgetProps,
   type SourceElement,
+  widgetProps,
 } from "/runtime/effect-widget.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   focusDestination,
   growthIsSeen,
@@ -59,10 +59,10 @@ import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 
+// The sample's own element, which its events go out from and its user returns to.
+const SampleRoot = Renderer.ref<HTMLElement>("Sample.root");
 // The element that shows the user's keyboard focus, or none.
 const FocusShown = Atom.make(shownFocus);
-// The sample whose view drew `node`.
-const sampleOf = (node: Element) => node.closest<HTMLElement>("lf-sample")!;
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 
 export type ThreadTarget = Readonly<{
@@ -158,13 +158,16 @@ function sampleMeta(props: SampleProps) {
   return { template, markup, label, asWindow, threadTarget, templateNode };
 }
 
-const HostCommands = Mount.makeStream(
-  "SampleHostCommands",
-  { args: {} },
-  (shell: Element) =>
+// The sample's own element: the commands its invokers send it, and its Full view's
+// modality, matched to the view's posture before its focus command runs. Returning uses
+// the open attribute because show() would focus and could scroll the page. Full view
+// reserves the height the sample stood at while its dialog is modal (sample.css).
+const SampleElement = Mount.makeStream(
+  "SampleElement",
+  { beforeCommit: true, args: { expanded: Schema.Boolean } },
+  (host: HTMLElement, _initial, changes) =>
     Stream.callback<SampleMessage>((out) =>
       Effect.gen(function* () {
-        const host = sampleOf(shell);
         const controller = new AbortController();
         yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
         host.addEventListener(
@@ -186,6 +189,32 @@ const HostCommands = Mount.makeStream(
           },
           { signal: controller.signal },
         );
+        yield* Stream.runForEach(changes, ({ expanded }) =>
+          Effect.sync(() => {
+            const dialog = host.querySelector<HTMLDialogElement>(
+              ":scope > dialog.lf-sample-view",
+            );
+            if (!dialog) return;
+            if (expanded) {
+              const controls = dialog.querySelector(".lf-sample-controls");
+              const frame = dialog.querySelector("iframe");
+              if (!controls || !frame) return;
+              host.style.setProperty(
+                "--lf-sample-height",
+                layoutPx(
+                  frame.getBoundingClientRect().bottom -
+                    controls.getBoundingClientRect().top,
+                ),
+              );
+              dialog.close();
+              dialog.showModal();
+            } else {
+              if (dialog.matches(":modal")) dialog.close();
+              if (!dialog.open) dialog.setAttribute("open", "");
+              host.style.removeProperty("--lf-sample-height");
+            }
+          }),
+        );
       }),
     ),
 );
@@ -203,9 +232,11 @@ const LivePage = Mount.makeStream(
     },
   },
   (frame: HTMLIFrameElement, initial, changes) =>
-    Stream.callback<SampleMessage>((out) =>
+    Stream.callback<SampleMessage, never, Renderer.Refs>((out) =>
       Effect.gen(function* () {
-        const host = sampleOf(frame);
+        const refs = yield* Renderer.Refs;
+        const host = Option.getOrNull(yield* refs.lookup(SampleRoot));
+        if (!host) throw new Error("sample needs its element");
         const notices = yield* Queue.unbounded<"loading" | "departed">();
         const signal = yield* Effect.abortSignal;
         let args = initial;
@@ -239,15 +270,9 @@ const LivePage = Mount.makeStream(
           );
           yield* Effect.addFinalizer(() => Effect.sync(stopShown));
         }
-        const emit = (name: string, detail: object) =>
-          host.dispatchEvent(
-            new CustomEvent(name, { bubbles: true, composed: true, detail }),
-          );
         const failed = (error: unknown) => {
           if (signal.aborted || cancelled(error)) return;
-          const failure = describeFailure(error);
-          send(Message.FailedLoad({ failure }));
-          emit("lf-sample-failed", { sample: host, failure });
+          send(Message.FailedLoad({ failure: describeFailure(error) }));
         };
         const report = (error: unknown) => {
           if (!signal.aborted && !cancelled(error)) reportFailure(host, error);
@@ -291,7 +316,6 @@ const LivePage = Mount.makeStream(
               showTarget();
               restoreLocation();
               send(Message.SucceededLoad());
-              emit("lf-sample-ready", { sample: host });
             },
             (error: unknown) => {
               if (reading === child?.ready) failed(error);
@@ -351,44 +375,32 @@ const LivePage = Mount.makeStream(
     ),
 );
 
-// Match the dialog to the view's posture before its focus command runs. Returning
-// uses the open attribute because show() would focus and could scroll the page.
-const Modal = Mount.make(
-  "SampleModality",
-  { beforeCommit: true, args: { expanded: Schema.Boolean } },
-  (dialog: HTMLDialogElement, _args, changes) =>
-    Stream.runForEach(changes, ({ expanded }) =>
-      Effect.sync(() => {
-        const shell = dialog.closest<HTMLElement>(".lf-sample-shell");
-        if (expanded) {
-          const controls = dialog.querySelector(".lf-sample-controls");
-          const frame = dialog.querySelector("iframe");
-          if (!controls || !frame) return;
-          shell?.style.setProperty(
-            "--lf-sample-height",
-            layoutPx(
-              frame.getBoundingClientRect().bottom -
-                controls.getBoundingClientRect().top,
-            ),
-          );
-          dialog.close();
-          dialog.showModal();
-        } else {
-          if (dialog.matches(":modal")) dialog.close();
-          if (!dialog.open) dialog.setAttribute("open", "");
-          shell?.style.removeProperty("--lf-sample-height");
-        }
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
 const FullButton = Html.ref("Sample.full", "button");
-// Puts the user on the sample, found from the Full view press the view drew.
+// Tells page scripts the sample's page loaded (`lf-sample-ready`) or failed
+// (`lf-sample-failed`, with the failure), from the sample's own element.
+export const TellLoad = Command.make(
+  "TellSampleLoad",
+  { args: { failure: Schema.NullOr(Schema.String) } },
+  ({ failure }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
+      sample?.dispatchEvent(
+        new CustomEvent(failure === null ? "lf-sample-ready" : "lf-sample-failed", {
+          bubbles: true,
+          composed: true,
+          detail: failure === null ? { sample } : { sample, failure },
+        }),
+      );
+      return Component.noop;
+    }),
+);
+// Puts the user on the sample.
 const ReturnToSample = Command.make("ReturnToSample", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const press = Option.getOrNull(yield* refs.lookup(FullButton));
-    if (press) focusDestination(sampleOf(press), "return");
+    const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
+    if (sample) focusDestination(sample, "return");
     return Component.noop;
   }),
 );
@@ -433,8 +445,12 @@ export const SampleComponent = Html.component({
   update: {
     StartedLoad: ($) =>
       $.evolve({ loadState: "loading", failure: null, focusedContent: false }),
-    SucceededLoad: ($) => $.evolve({ loadState: "ready", failure: null }),
-    FailedLoad: ($, { failure }) => $.evolve({ loadState: "failed", failure }),
+    SucceededLoad: ($) =>
+      $.evolve({ loadState: "ready", failure: null }).run(
+        TellLoad.make({ failure: null }),
+      ),
+    FailedLoad: ($, { failure }) =>
+      $.evolve({ loadState: "failed", failure }).run(TellLoad.make({ failure })),
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
@@ -476,9 +492,9 @@ export const SampleComponent = Html.component({
       loadState,
       failure,
       expanded,
+      frame,
       holdsKeys,
       showsFocus,
-      frame,
       commandTarget,
       hasCommandTarget,
       threadTargetSeq,
@@ -487,85 +503,87 @@ export const SampleComponent = Html.component({
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
-      return contents(h, drawSource(h, h.props.children ?? []));
+      return drawRoot(h, (root) =>
+        root.children(drawSource(h, h.props.children ?? [])),
+      );
     }
     const effectiveTarget = hasCommandTarget ? commandTarget : threadTarget;
     const loading = loadState === "loading";
-    return h.div
-      .class("lf-sample-shell")
-      .attr("data-lf-gen", "1")
-      .attr("data-lf-load-state", loadState)
-      .onMount(HostCommands({}))
-      .children(
-        h.dialog
-          .class("lf-sample-view")
-          .attr("open", "")
-          .attr("role", expanded ? "dialog" : "presentation")
-          .attr("aria-label", expanded ? label : undefined)
-          .on("cancel", Message.CancelledView(), { preventDefault: true })
-          .onMount(Modal({ expanded }))
-          .children(
-            h.div.class("lf-sample-controls lf-ui").children(
-              h.div.children(
-                actionPress(
-                  h,
-                  "symbol",
-                  Action,
-                  "Reset",
-                  { key: "reset", action: "reset" },
-                  (press) =>
-                    press
-                      .attr("aria-disabled", loading ? "true" : undefined)
-                      .on("click", Message.ClickedReset()),
-                ),
-                actionPress(
-                  h,
-                  "symbol",
-                  Action,
-                  expanded ? "Return to page" : "Full view",
-                  { key: "full", action: expanded ? "collapse" : "expand" },
-                  (press) =>
-                    press.ref(FullButton).on("click", Message.ClickedFullView()),
-                ),
-                h.span
-                  .class("lf-sample-status")
-                  .attr("role", "status")
-                  .children(
-                    failure
-                      ? h.details
-                          .class("lf-sample-failure")
-                          .children(
-                            h.summary.class("lf-disclosure-marker").children(failure),
-                          )
-                      : loading
-                        ? "Loading sample…"
-                        : "",
+    return drawRoot(h, (root) =>
+      root
+        .ref(SampleRoot)
+        .attr("data-lf-load-state", loadState)
+        .onMount(SampleElement({ expanded }))
+        .children(
+          h.dialog
+            .class("lf-sample-view")
+            .attr("open", "")
+            .attr("role", expanded ? "dialog" : "presentation")
+            .attr("aria-label", expanded ? label : undefined)
+            .on("cancel", Message.CancelledView(), { preventDefault: true })
+            .children(
+              h.div.class("lf-sample-controls lf-ui").children(
+                h.div.children(
+                  actionPress(
+                    h,
+                    "symbol",
+                    Action,
+                    "Reset",
+                    { key: "reset", action: "reset" },
+                    (press) =>
+                      press
+                        .attr("aria-disabled", loading ? "true" : undefined)
+                        .on("click", Message.ClickedReset()),
                   ),
+                  actionPress(
+                    h,
+                    "symbol",
+                    Action,
+                    expanded ? "Return to page" : "Full view",
+                    { key: "full", action: expanded ? "collapse" : "expand" },
+                    (press) =>
+                      press.ref(FullButton).on("click", Message.ClickedFullView()),
+                  ),
+                  h.span
+                    .class("lf-sample-status")
+                    .attr("role", "status")
+                    .children(
+                      failure
+                        ? h.details
+                            .class("lf-sample-failure")
+                            .children(
+                              h.summary.class("lf-disclosure-marker").children(failure),
+                            )
+                        : loading
+                          ? "Loading sample…"
+                          : "",
+                    ),
+                ),
               ),
+              h.div
+                .class("lf-sample-exhibit")
+                .attr("data-lf-holds-keys", holdsKeys ? "" : undefined)
+                .children(
+                  h.iframe
+                    .key(`${template}:${frame}:${markup ?? ""}`)
+                    .class("lf-sample-frame")
+                    .attr("data-lf-shows-focus", showsFocus ? "" : undefined)
+                    .attr("title", label)
+                    .onMount(
+                      LivePage({
+                        template,
+                        asWindow: asWindow || expanded,
+                        threadTarget: effectiveTarget,
+                        threadTargetSeq,
+                        appearance: h.reads.sampleHost?.appearance,
+                        restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
+                      }),
+                    ),
+                ),
             ),
-            h.div
-              .class("lf-sample-exhibit")
-              .attr("data-lf-holds-keys", holdsKeys ? "" : undefined)
-              .children(
-                h.iframe
-                  .key(`${template}:${frame}:${markup ?? ""}`)
-                  .class("lf-sample-frame")
-                  .attr("data-lf-shows-focus", showsFocus ? "" : undefined)
-                  .attr("title", label)
-                  .onMount(
-                    LivePage({
-                      template,
-                      asWindow: asWindow || expanded,
-                      threadTarget: effectiveTarget,
-                      threadTargetSeq,
-                      appearance: h.reads.sampleHost?.appearance,
-                      restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
-                    }),
-                  ),
-              ),
-          ),
-        templateNode ? drawSource(h, templateNode) : null,
-      );
+          templateNode ? drawSource(h, templateNode) : null,
+        ),
+    );
   },
 });
 

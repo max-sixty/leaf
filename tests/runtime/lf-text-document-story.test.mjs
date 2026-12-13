@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { MarkHost, Navigate } from "/runtime/effect-widget.js";
+import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -148,7 +148,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     named(config, "4");
     // A drawing that fails shows why, unless its file has given way to another.
     const failures = () =>
-      Scene.children(s.view, MarkHost).map(({ props }) => props.failure);
+      Scene.children(s.view, ShowFailure).map(({ props }) => props);
     const reason = new Error("a row broke");
     s.mounted(
       ReadingsMount,

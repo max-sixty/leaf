@@ -11,22 +11,24 @@
  * it leaves, and the focus in them; the readings are the Model's. The view diffs them
  * (`diffProse`) and folds long unchanged stretches (`foldProse`), again only when a
  * reading changes (`h.lazy`).
- * `FoldedProse` draws the result as the page draws Source (`drawSource`), which
- * dresses whole code blocks and formulas, beneath its toolbar, and owns which folds
- * stand open: the reader's toggles and Expand all or Collapse all, which sets the folds
- * it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
+ * `FoldedProse` draws its toolbar and, beneath it, the result as the page draws Source
+ * (`drawSource`), which dresses whole code blocks and formulas. Both stand directly in
+ * the element, marked generated (`data-lf-gen`), since their words are the texts' and
+ * not the page's. It owns which folds stand open: the reader's toggles and Expand all
+ * or Collapse all, which sets the folds it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
  * change makes or brings back arrives closed. */
 
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
   defineWidget,
+  drawRoot,
   drawSource,
   InputReading,
   markdownSource,
+
+
   widgetProps,
-
-
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -149,6 +151,7 @@ export const FoldedProse = Html.component({
       h.div
         .key("head")
         .class("lf-prose-diff-head")
+        .attr("data-lf-gen", "1")
         .children(
           h.div
             .class("lf-prose-diff-title")
@@ -178,6 +181,7 @@ export const FoldedProse = Html.component({
       h.div
         .key("body")
         .class("lf-prose-diff-body lf-markdown-body")
+        .attr("data-lf-gen", "1")
         .children(
           parts.map((part) =>
             h.lazy(drawPart, part, "fold" in part && open.includes(part.fold)),
@@ -193,26 +197,27 @@ const drawProseDiff = (
   after                ,
   label               ,
 ) => {
-  const frame = h.div.class("lf-prose-diff-frame").attr("data-lf-gen", "1");
   if (before === null || after === null)
-    return frame.children(
+    return contents(h, [
       h.div
         .key("waiting")
         .class("lf-prose-diff-empty")
+        .attr("data-lf-gen", "1")
         .children("Waiting for before and after text."),
-      h.div.key("body").class("lf-prose-diff-body lf-markdown-body"),
-    );
+      h.div
+        .key("body")
+        .class("lf-prose-diff-body lf-markdown-body")
+        .attr("data-lf-gen", "1"),
+    ]);
   const { blocks, changedBlocks } = diffProse(before.nodes, after.nodes);
-  return frame.children(
-    FoldedProse(h, {
-      key: "diff",
-      props: {
-        title: label || nameOf(after.doc) || nameOf(before.doc),
-        changedBlocks,
-        parts: foldProse(blocks),
-      },
-    }),
-  );
+  return FoldedProse(h, {
+    key: "diff",
+    props: {
+      title: label || nameOf(after.doc) || nameOf(before.doc),
+      changedBlocks,
+      parts: foldProse(blocks),
+    },
+  });
 };
 
 const ProseDiffMessage = UiSchema.TaggedEnum({ ChangedTexts: {} });
@@ -251,7 +256,9 @@ export const ProseDiff = Html.component({
       }),
   },
   view: (h, { before, after }) =>
-    h.lazy(drawProseDiff, before, after, h.props.attrs?.label ?? null),
+    drawRoot(h, (root) =>
+      root.children(h.lazy(drawProseDiff, before, after, h.props.attrs?.label ?? null)),
+    ),
 });
 
 export default defineWidget("lf-prose-diff", ProseDiff);

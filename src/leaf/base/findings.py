@@ -1353,9 +1353,9 @@ _TEXT = {
         f" `{v['name']}`"
     ),
     "js-widget-keyboard": lambda at, v: (
-        f"{v['file']}:{v['line']}: declare widget shortcuts via `Contribute({{ keys }})`"
-        f" instead of global `{v['event']}` listeners so Leaf's key register and help"
-        " stay unified"
+        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
+        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
+        " command reference stay unified"
     ),
     "js-widget-time": lambda at, v: (
         f'{v["file"]}:{v["line"]}: draw `<lf-age datetime="…">` for relative ages'
@@ -2146,9 +2146,9 @@ _TEXT = {
     ),
     "shows-context-keys": lambda at, v: (
         f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
-        " context keys and no"
-        " bindingBadge, so its key works with nothing on the page showing it; lend"
-        " the command a face, or request a corner badge with bindingBadge: null"
+        " context keys and the widget draws no key for it, so its key works with"
+        " nothing on the page showing it; draw it with the badge part withKeys gives"
+        " the view (keys.badge)"
     ),
     "grows-with-content": lambda at, v: (
         f"{at} grows-with-content: in a {v['layout']} page, {v['box']} holds"

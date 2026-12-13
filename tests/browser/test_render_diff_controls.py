@@ -986,7 +986,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
 
 
 def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
-    """A tree names Enter, Space and the arrows, on its element and in the key
+    """A tree names Enter, Space and the arrows, on its tree element and in the key
     reference, only while focus stands on one of its own rows: not after focus moves
     to another tree's row, nor on a tree the page draws itself."""
     url = serve(
@@ -1009,10 +1009,16 @@ def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):
     page = open_page(browser, url)
     first, second = page.locator("#first"), page.locator("#second")
     first.get_by_role("treeitem", name=re.compile(r"README\.md")).click()
-    expect(first).to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
+    expect(first.get_by_role("tree")).to_have_attribute(
+        "aria-keyshortcuts", re.compile("Enter")
+    )
     second.get_by_role("treeitem", name=re.compile(r"README\.md")).click()
-    expect(second).to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
-    expect(first).not_to_have_attribute("aria-keyshortcuts", re.compile("Enter"))
+    expect(second.get_by_role("tree")).to_have_attribute(
+        "aria-keyshortcuts", re.compile("Enter")
+    )
+    expect(first.get_by_role("tree")).not_to_have_attribute(
+        "aria-keyshortcuts", re.compile("Enter")
+    )
     page.get_by_role("treeitem", name="Overview").focus()
     page.keyboard.press("?")
     expect(page.get_by_role("option").first).to_be_visible()

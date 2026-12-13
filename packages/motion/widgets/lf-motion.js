@@ -33,8 +33,8 @@
  * into Show end, which seeks to the end, and leaves manual seeking available.
  *
  * Play is the widget's own button: its click plays, and the transport draws it
- * `aria-disabled` while there is nothing to play. Leaf reads the Play command, which binds no key, from `Contribute`
- * and names the button by it in its command reference. A playback failure says so in
+ * `aria-disabled` while there is nothing to play. Its command binds no key, and Leaf's
+ * command reference lists it for the study (`withKeys`) and runs it as the click does. A playback failure says so in
  * the clock's place and reaches Leaf as the element's `error` event. A frame that fails
  * shows the failure box under the transport, with the study still standing, and stops
  * the clock: the box stays until a frame draws. */
@@ -53,11 +53,12 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
   drawSource,
   Kept,
   widgetProps,
+  withKeys,
+
 
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -271,10 +272,18 @@ const persistClock = (
 
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
-const motionKeys = (word        ) => ({
+// Play binds no key; `?` lists it for the study, and runs it as a click does.
+const motionKeys = (word        , canPlay         )                           => ({
   title: "In a motion study",
-  at: "host"         ,
-  rows: [{ id: "motion.play", title: word, control: ".lf-motion-play" }],
+  at: "host",
+  rows: [
+    {
+      id: "motion.play",
+      title: word,
+      when: canPlay,
+      message: MotionMessage.ClickedPlay(),
+    },
+  ],
 });
 
 
@@ -660,72 +669,75 @@ export const Motion = Html.component({
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model) || hasVideoInSource(h.props.children);
     return contents(h, [
-      h.div
-        .ref(ControlsRef)
-        .attrs(offerAttributes("div", "lf-motion-controls"))
-        .attr("part", "controls")
-        .attr("role", "group")
-        .attr("aria-label", label)
-        .onMount(Contribute({ keys: motionKeys(word) }))
-        .children(
-          // The play button wears the symbol role's face and names its action, which
-          // its state turns.
-          actionPress(
-            h,
-            "symbol",
-            "lf-motion-play",
-            word,
-            { key: "play", action: model.playing ? "pause" : "play" },
-            (press) =>
-              press
-                .attr("part", "play")
-                .attr("aria-disabled", canPlay ? undefined : "true")
-                .on("click", MotionMessage.ClickedPlay()),
-          ),
-          h.input
-            .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
-            .attr("part", "time")
-            .attr("type", "range")
-            .attr("name", "time")
-            .attr("min", "0")
-            .attr("max", String(duration))
-            .attr("step", "1")
-            .attr("aria-label", "Time")
-            .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
-            .value(String(shownTime))
-            .on("input", ({ value }) => MotionMessage.Sought({ time: Number(value) })),
-          h.span
-            .attrs(offerAttributes("span", "lf-motion-clock"))
-            .attr("part", "clock")
-            .onMount(
-              DriveStudy({
-                time: model.time,
-                duration,
-                rate: model.rate,
-                playing: model.playing,
-              }),
-            )
-            .children(model.failure ?? `${Math.round(model.time)} ms`),
-          h.label
-            .attrs(offerAttributes("label", "lf-motion-speed"))
-            .attr("part", "speed")
-            .children(
-              "Speed",
-              h.select
-                .attrs(offerAttributes("select"))
-                .attr("part", "speed-select")
-                .attr("name", "speed")
-                .value(String(model.rate))
-                .on("change", ({ value }) =>
-                  MotionMessage.ChoseRate({ rate: Number(value) }),
-                )
-                .children(
-                  RATES.map((rate) =>
-                    h.option.attr("value", String(rate)).children(`${rate}×`),
-                  ),
-                ),
+      withKeys(h, motionKeys(word, canPlay), () =>
+        h.div
+          .ref(ControlsRef)
+          .attrs(offerAttributes("div", "lf-motion-controls"))
+          .attr("part", "controls")
+          .attr("role", "group")
+          .attr("aria-label", label)
+          .children(
+            // The play button wears the symbol role's face and names its action, which
+            // its state turns.
+            actionPress(
+              h,
+              "symbol",
+              "lf-motion-play",
+              word,
+              { key: "play", action: model.playing ? "pause" : "play" },
+              (press) =>
+                press
+                  .attr("part", "play")
+                  .attr("aria-disabled", canPlay ? undefined : "true")
+                  .on("click", MotionMessage.ClickedPlay()),
             ),
-        ),
+            h.input
+              .attrs(offerAttributes("input", "lf-motion-time", { type: "range" }))
+              .attr("part", "time")
+              .attr("type", "range")
+              .attr("name", "time")
+              .attr("min", "0")
+              .attr("max", String(duration))
+              .attr("step", "1")
+              .attr("aria-label", "Time")
+              .attr("aria-valuetext", `${Math.round(model.time)} milliseconds`)
+              .value(String(shownTime))
+              .on("input", ({ value }) =>
+                MotionMessage.Sought({ time: Number(value) }),
+              ),
+            h.span
+              .attrs(offerAttributes("span", "lf-motion-clock"))
+              .attr("part", "clock")
+              .onMount(
+                DriveStudy({
+                  time: model.time,
+                  duration,
+                  rate: model.rate,
+                  playing: model.playing,
+                }),
+              )
+              .children(model.failure ?? `${Math.round(model.time)} ms`),
+            h.label
+              .attrs(offerAttributes("label", "lf-motion-speed"))
+              .attr("part", "speed")
+              .children(
+                "Speed",
+                h.select
+                  .attrs(offerAttributes("select"))
+                  .attr("part", "speed-select")
+                  .attr("name", "speed")
+                  .value(String(model.rate))
+                  .on("change", ({ value }) =>
+                    MotionMessage.ChoseRate({ rate: Number(value) }),
+                  )
+                  .children(
+                    RATES.map((rate) =>
+                      h.option.attr("value", String(rate)).children(`${rate}×`),
+                    ),
+                  ),
+              ),
+          ),
+      ),
       model.broken
         ? h.div
             .class("lf-error")

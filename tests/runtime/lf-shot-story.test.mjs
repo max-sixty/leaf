@@ -3,6 +3,8 @@ import test from "node:test";
 import { Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
 import { Busy, Kept } from "/runtime/effect-widget.js";
+import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   evidenceOf,
   inspectionOf,
@@ -149,6 +151,9 @@ test("a pair's reading and mask read the frames its capture query holds, and a r
 
     // In Scene, Busy stays in view while capture or active mask is waiting.
     const scene = Scene.start(Shot, props(undefined, "pixels"));
+    scene.shared(InKeyScope, false);
+    scene.shared(ScopeBindings, {});
+    scene.shared(AdvertisesKeys, true);
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(attrs()));
     assert.equal(Scene.children(scene.view, Busy).length, 1);

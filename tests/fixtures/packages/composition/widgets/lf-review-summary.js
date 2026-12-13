@@ -1,10 +1,10 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
   drawAuthored,
   RecordAction,
   widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
@@ -43,59 +43,62 @@ const ReviewSummary = Html.component({
           ? "Failed review"
           : "Not reviewed";
     const exhibit = Boolean(h.props.exhibit);
-    const controls = h.div.class("review-controls").children(
-      h.p
-        .class("review-result")
-        .attr("data-lf-gen", "1")
-        .attr("data-lf-said", "")
-        .attr("data-outcome", typeof outcome === "string" ? outcome : "")
-        .children(result),
-      exhibit
-        ? null
-        : h.div.class("review-buttons").children(
-            h.button
-              .attrs(pressAttributes("word", "review-pass"))
-              .attr("aria-disabled", available ? undefined : "true")
-              .on("click", Message.Reviewed({ outcome: "pass" }))
-              .children("Pass review"),
-            h.button
-              .attrs(pressAttributes("word", "review-fail"))
-              .attr("aria-disabled", available ? undefined : "true")
-              .on("click", Message.Reviewed({ outcome: "fail" }))
-              .children("Fail review"),
-          ),
-    );
-    const root = h.div
-      .class("review-summary")
-      .style({ display: "contents" })
-      .children(drawAuthored(h, h.props.children ?? []), controls);
-    return exhibit
-      ? root
-      : root.onMount(
-          Contribute({
-            keys: {
-              title: "Review result",
-              rows: [
-                {
-                  id: "review.pass",
-                  title: "Pass review",
-                  keys: ["p"],
-                  control: ".review-pass",
-                  bindingBadge: null,
-                  when: available,
-                },
-                {
-                  id: "review.fail",
-                  title: "Fail review",
-                  keys: ["f"],
-                  control: ".review-fail",
-                  bindingBadge: null,
-                  when: available,
-                },
-              ],
-            },
-          }),
+    // Each key presses its button's click, and wears its key on the button's corner.
+    const rows = exhibit
+      ? []
+      : [
+          {
+            id: "review.pass",
+            title: "Pass review",
+            keys: ["p"],
+            when: available,
+            message: Message.Reviewed({ outcome: "pass" }),
+          },
+          {
+            id: "review.fail",
+            title: "Fail review",
+            keys: ["f"],
+            when: available,
+            message: Message.Reviewed({ outcome: "fail" }),
+          },
+        ];
+    const button = (keys, outcome, words) =>
+      keys
+        .control(h.button, `review.${outcome}`)
+        .attrs(pressAttributes("word", `review-${outcome}`))
+        .attr("aria-disabled", available ? undefined : "true")
+        .style({ position: "relative" })
+        .on("click", Message.Reviewed({ outcome }))
+        .children(
+          words,
+          keys
+            .badge(h.span, `review.${outcome}`)
+            .style({ top: "0", left: "0", translate: "-50% -50%" }),
         );
+    return withKeys(h, { title: "Review result", at: "host", rows }, (keys) =>
+      h.div
+        .class("review-summary")
+        .style({ display: "contents" })
+        .children(
+          drawAuthored(h, h.props.children ?? []),
+          h.div.class("review-controls").children(
+            h.p
+              .class("review-result")
+              .attr("data-lf-gen", "1")
+              .attr("data-lf-said", "")
+              .attr("data-outcome", typeof outcome === "string" ? outcome : "")
+              .children(result),
+            exhibit
+              ? null
+              : h.div
+                  .class("review-buttons")
+                  .children(
+                    button(keys, "pass", "Pass review"),
+                    button(keys, "fail", "Fail review"),
+                  ),
+          ),
+        ),
+    );
   },
 });
 

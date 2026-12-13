@@ -153,7 +153,7 @@ import { carried, growthIsSeen, showsContents } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock } from "../../dom/motion.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
-import { landInThread } from "./landing.js";
+import { landInThread, sayAlreadyResolved } from "./landing.js";
 import { threadRewrites } from "./message-edit.js";
 import { authoredTitle } from "../../base/tab-title.js";
 import { readingIsContinuous } from "../../base/reading-continuity.js";
@@ -171,6 +171,14 @@ import {
 
 } from "./transcript.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import {
+  askedQuestion,
+  drawingScopes,
+  messageKeysIn,
+  nameDrawing,
+  threadScopes,
+} from "./thread-keys.js";
 import {
   drawThreadHead,
 
@@ -549,7 +557,11 @@ const lastTurn = (model                 ) =>
 /* Where a container stands the thread's parts, and what it asks the thread to draw and
    do (the header), each optional.
    - `drawThreadHead`, which gives the thread's controls to its container to draw on its
-     own head line. Without it the controls stand inside the card.
+     own head line, and their keys to report. Without it the controls stand inside the
+     card, whose node names the thread's key scopes (thread-keys.ts).
+   - `messageKeysIn`, the scope the container names on its elements standing for the
+     thread, as the floating panel's head and view do, under which the thread's messages
+     report their copy keys; without it they report under a name of the thread's node.
    - `reply`, the place for the reply box (`outlet`), which otherwise closes the thread,
      and what its empty box reads and how a send lands (`options`, replies.js,
      `createReplyView`).
@@ -581,6 +593,7 @@ const lastTurn = (model                 ) =>
 /** The thread as a thread draws it, held news included, which its reply box's words
  * read: whether it is resolved and by which agent, and whose turn it is (workflow.js,
  * `threadAttention`). */
+
 
 
 
@@ -696,6 +709,8 @@ export class ThreadView {
   // Whether this opening offers Next unread, and whether that has been asked (header).
   #unreadSeat = false;
   #unreadAsked = false;
+  // The scopes this drawing names for the thread's keys and its messages'.
+  #keys = threadScopes();
   // What the settlement's press does, one callback for each way it settles.
   #settlePress = {
     resolve: () => this.#settle(false),
@@ -737,6 +752,7 @@ export class ThreadView {
       arrived: false,
       awaited: null,
       region: null,
+      keys: this.#messageKeys(model.id),
       commands: this.#transcriptCommands,
     };
     this.#propsAtom = Atom.make(this.#props());
@@ -746,6 +762,7 @@ export class ThreadView {
       this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
       generatedElement(this.node);
       this.node.dataset.lfOffer = "";
+      nameDrawing(this.node, this.#keys.thread);
     }
   }
 
@@ -874,7 +891,19 @@ export class ThreadView {
       resolved: this.#model.resolved,
       attempt: this.#model.attempt || null,
       ariaLabel: `Thread, ${excerptWords(this.#model.name, LISTED_NAME)}`,
+      // The key scopes the node stands for, unless its container names its own.
+      keyScope: this.#outlets[messageKeysIn]
+        ? null
+        : `${this.#keys.thread} ${this.#keys.messages}`,
     };
+  }
+
+  // Where the thread's messages report their copy keys, and the thread they act in.
+  #messageKeys(of        ) {
+    const keys = this.#outlets[messageKeysIn];
+    return keys
+      ? { scope: keys, of, at: "" }
+      : { scope: this.#keys.messages, of, at: this.#keys.thread };
   }
 
   /** Forward an event emitted by a parent-drawn `ThreadCardView` (`embedded`). */
@@ -886,6 +915,7 @@ export class ThreadView {
    *  parent Effect UI view draws `ThreadCardView` directly (`embedded`). */
   attach(node                ) {
     this.node = node;
+    nameDrawing(node, this.#keys.thread);
     const transcript = node.querySelector             (
       ":scope > .lf-thread-view .lf-thread-transcript",
     );
@@ -987,6 +1017,12 @@ export class ThreadView {
       // its foot, the growing tail of the region holding it, as the panel's view is
       // (tests/shift_watch.js).
       keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
+      keeps(
+        this.node,
+        KEY_SCOPE,
+        host.keyScope &&
+          drawingScopes(host.keyScope, askedQuestion(this.#model.source)),
+      );
     }
     const settlement = model.settlement
       ? settlementProps(model, model.settlement, this.#settlePress)
@@ -1014,6 +1050,7 @@ export class ThreadView {
       settlement: drawHead ? null : settlement,
       unread: inLine ? unread : null,
       reply: replyApart ? null : this.#reply.node,
+      keys: this.#threadKeys(model, !drawHead),
     };
     const unfold =
       Boolean(this.#outlets.scroller) &&
@@ -1030,6 +1067,7 @@ export class ThreadView {
       arrived: prior !== null,
       awaited: this.#waiting ? { label: this.#waiting.label } : null,
       region: this.#outlets.region ?? null,
+      keys: this.#messageKeys(model.id),
       commands: this.#transcriptCommands,
     };
     this.#rewrites.drawn();
@@ -1186,7 +1224,15 @@ export class ThreadView {
       settlement: null,
       unread: null,
       reply: null,
+      keys: this.#threadKeys(this.#model, false),
     };
+  }
+
+  // The scope the thread's own keys report under, the thread they act on, and whether
+  // Enter there lands in its reply, which a container that draws the head apart offers
+  // itself, as the floating panel does.
+  #threadKeys({ id }                , replies         ) {
+    return { scope: this.#keys.thread, of: id, replies };
   }
 
   // Draws the view again, and gives that draw's promise.
@@ -1219,6 +1265,15 @@ export class ThreadView {
         return;
       case "RequestedDismiss":
         this.#outlets.onDismiss?.();
+        return;
+      case "RequestedReply":
+        landInThread(this.#reply?.input ?? null);
+        return;
+      case "RequestedNews":
+        this.#showNews();
+        return;
+      case "RequestedAlreadyResolved":
+        sayAlreadyResolved(this.#model.id);
     }
   }
 

@@ -125,6 +125,10 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
+
+
+
+
 const rowSurfaces = new WeakMap                       ();
 // Tracks focused Send buttons so `replyControlDestination` and `replyThreadKey` still
 // identify a Send button after `CompositionFrame` detaches it on disconnect.
@@ -199,8 +203,7 @@ export const releaseReplyIn = (node         ) => {
   const surface = surfaceOf(node.querySelector(SAY_ROW));
   if (surface) release(surface);
 };
-export const replyDraftContext = (node                ) =>
-  surfaceOf(node)?.context ?? null;
+const replyDraftContext = (node                ) => surfaceOf(node)?.context ?? null;
 export const replyThreadKey = (node                ) => surfaceOf(node)?.key ?? null;
 
 // Capture active reply owners before preparation can detach their surfaces. A complete
@@ -537,15 +540,17 @@ export function createReplyView(
     },
     // ↑ from an empty box reaches back to the user's own last words in the thread, to
     // rewrite them where they stand (`message-edit.js`).
-    rows: [
-      {
-        id: "message.edit.last",
-        keys: ["ArrowUp"],
-        title: "edit last message",
-        when: (get) => sync.empty(get) && Boolean(editLast?.available(get)),
-        run: () => editLast?.open(),
-      },
-    ],
+    keys: {
+      rows: (get, box) => [
+        {
+          command: "message.edit.last",
+          title: "edit last message",
+          keys: ["ArrowUp"],
+          does: box.empty(get) && editLast?.available(get) ? "runs" : "unavailable",
+        },
+      ],
+      press: () => editLast?.open(),
+    },
   });
 
   const made               = {

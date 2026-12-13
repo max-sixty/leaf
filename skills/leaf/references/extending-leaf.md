@@ -299,15 +299,26 @@ while explicit `datum` anchors still resolve in any view.
 
 ### Commands and keyboard routes
 
-Declare shortcuts and margin entries via `Contribute({ keys, margin })` rather than global
-key listeners. `Contribute` on a control built with `offerAttributes` scopes its keys to
-that control; pass `at: "host"` in `keys` for keys that stand anywhere in the widget, as
-a toolbar's do. Name a real `<button>` as `control` (omitting `run`/`message`) so keys
-click it natively while the view owns clicks and `aria-disabled`. When the widget
-draws a text field, such as an editor, name it with `keys.also` (a selector) so the
-same keys stand on the field, where they come before the keys typing claims. An editor
-that saves changes to existing content binds `Mod+s` to its Save; a box that writes a
-new comment or reply leaves `Mod+s` to the browser. Reuse
+Declare shortcuts with `withKeys(h, { title, rows }, (keys) => view)` rather than
+global key listeners, and margin entries with `Contribute({ margin })`. Each row is what
+the view knows now: its `id`, `title`, `keys`, and the `message` a press sends, the one
+its control's click sends, with `when: false` from the same Model that disables the
+control. A row with no `message` names keys the browser or the focused control answers
+itself. The keys work where the view marks with `keys.scope(element)`; pass `at: "host"`
+for keys that stand anywhere in the widget, as a toolbar's do. `keys.control(element,
+...ids)` puts the keys that run those rows on a control as `aria-keyshortcuts`, and
+`keys.badge(element, id)`, on a `<span>` or `<kbd>`, draws the key that runs a row now
+in Leaf's key face, empty where none does or where the page shows no keys; the widget's
+stylesheet seats it, as on its control's corner. When the widget's mount creates the
+element its keys work in, such as an editor or a library's tree, it gives that element the attributes in `keys.field` each time they change, so the
+keys stand on it, ahead of any keys typing there claims, and it says them. A view that draws two sets of keys gives each its
+own title. An editor that saves changes to existing content binds `Mod+s` to its Save; a
+box that writes a new comment or reply leaves `Mod+s` to the browser.
+
+A widget that asks a question (`awaits`) marks its answers `decision: true`, with
+`recommended`, `chosen` and `commits` from its Model: On Me offers them as answer
+buttons, and the answer's `contextKeys`, such as an option's digit, answer it wherever
+the user is in the question, the widget's thread and its On Me card included. Reuse
 `controls.js` (`actionPress`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`.
 
 A button built with `actionPress` shows its tooltip itself: its name where it shows only

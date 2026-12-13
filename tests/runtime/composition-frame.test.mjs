@@ -10,7 +10,6 @@ import { Locator, Scene, Story } from "effect/ui/testing";
 import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
-import { DeclareKeys } from "/runtime/dom/keyboard/scopes.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   ArmSend,
@@ -20,9 +19,11 @@ import {
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
-// The keys a box declares, which the scenes never read.
-const boxKeys = () => ({ at: editor, title: "", rows: [] });
-const micKeys = () => ({ at: editor, title: "", rows: [] });
+// The keys of the box's words, which the scenes never read.
+const boxKeys = {
+  box: { scope: "box", title: "In a text box", stands: "around", rows: [] },
+  leaves: false,
+};
 const send = {
   label: "Comment",
   action: "send",
@@ -59,11 +60,9 @@ const scene = (given, read) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
     s.expectMount(Adopt({ nodes: [editor] }));
-    s.expectMount(DeclareKeys({ declared: boxKeys }));
     // A composer's shelf of attachments scrolls sideways.
     s.expectMount(ReadingRegion({ name: "" }));
     if (given.send !== null) s.expectMount(ArmSend({}));
-    if (given.dictation) s.expectMount(DeclareKeys({ declared: micKeys }));
     return read(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
@@ -97,7 +96,6 @@ test("a press on the microphone asks for a dictation only while it stands and wo
     status: "",
     hidden: false,
     disabled: false,
-    keys: micKeys,
   };
   for (const [dictation, asks] of [
     [null, false],
@@ -123,7 +121,6 @@ test("an empty box offering dictation stands the microphone in Send's place", ()
         status: "",
         hidden: false,
         disabled: false,
-        keys: micKeys,
       },
     },
     (s) => {

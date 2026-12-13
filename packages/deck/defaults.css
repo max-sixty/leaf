@@ -22,6 +22,17 @@ lf-deck[data-lf-deck-flying] {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
+/* Back and Next each wear the key that presses them, while it does, on their upper-left
+   corner, as a label for the control it touches. */
+.lf-deck-back,
+.lf-deck-forward {
+  position: relative;
+}
+:is(.lf-deck-back, .lf-deck-forward) > .lf-key-badge {
+  top: 0;
+  left: 0;
+  translate: -50% -50%;
+}
 /* The count follows the marks where both fit and wraps below them on a phone.
    Give it room for a position and two tallies, so the words changing as a card is
    answered neither move the marks nor squeeze them. */

@@ -6,7 +6,6 @@ import {
   createAnnotationInventory,
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
-import { contributionEntry } from "/runtime/features/contribution-controls.js";
 import { registerContribution } from "/runtime/features/contributions.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
@@ -54,7 +53,7 @@ test("an entry stays one object until what it is made from changes", () => {
     key: "probe",
     target: document.getElementById("other"),
     read: () => ({
-      entries: [contributionEntry({ key: "go", label: "Go", icon: "check" })],
+      entries: [{ key: "go", label: "Go", icon: "check" }],
     }),
     activate() {},
   });

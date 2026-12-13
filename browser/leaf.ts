@@ -97,16 +97,14 @@ import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
-import { declarePreviewDismissal } from "./runtime/annotations/previews.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 // The page's own keyboard parts join the register as this module evaluates; every other
 // owner contributes its own as it is constructed in `mountApplication`.
-import { declareCurrentLocation } from "./runtime/panel/page-keys/page.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
+import { declarePageKeys } from "./runtime/panel/page-keys/page.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
-import { paintKeys } from "./runtime/dom/keyboard/scopes.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
 import {
   openDocumentLayout,
@@ -266,13 +264,8 @@ async function boot() {
     let chrome!: ReturnType<typeof app.mountChrome>;
 
     // Where a landing in the document goes, which is version continuity's reading of what is
-    // on screen. Declared beside the let-go that uses it, for the same reason: the owner
-    // stands by now and nothing has read the register yet.
+    // on screen: the owner stands by now and nothing has landed yet.
     declareReading(landingPlace);
-
-    // The let-go's external readings stand by now, so the scope is declared before anything
-    // reads the register.
-    declareCurrentLocation({ pageState: app.hasPageState });
 
     // The sample host binds to this child's owners, rather than importing another
     // window's runtime. This capability is ready before the child presents.
@@ -397,16 +390,16 @@ async function boot() {
       writingResume,
       goToSequence,
     } = chrome;
-    declarePreviewDismissal();
 
-    // Widget commands belong to interactive documents, including offline exports.
-    // The register admits page and chrome commands only in a live document.
+    // Widget commands belong to interactive documents, including offline exports; the
+    // keyboard keeps page and chrome commands to a live document (keyboard.ts).
     mountKeyboard({
       goToSequenceActive: goToSequence.goToSequenceActive,
       setGoToSequence: goToSequence.setGoToSequence,
       reactArmed: reactions.isReactArmed,
       setReact: reactions.setReact,
     });
+    declarePageKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past
@@ -543,7 +536,6 @@ async function boot() {
         document.dispatchEvent(new Event(PRESENTATION));
         return;
       }
-      paintKeys();
       repaint();
       app.overlay?.flushLayout();
       landFragment();
@@ -623,7 +615,6 @@ async function boot() {
       }
       anchorControls.publishVisualActions();
       responseSurface.updateFab();
-      paintKeys();
       getService(StateFeed).startFeed(presentPage, initialStateRead);
     }
 

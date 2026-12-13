@@ -115,6 +115,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
 import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
 import { registerDraftHost } from "../draft-editors.js";
@@ -141,7 +142,10 @@ import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { tabStore } from "../../state/tab-store.js";
 import { leavePageModes } from "../../dom/page-modes.js";
-import { savedReadingSettled,              } from "../../dom/keyboard/bindings.js";
+import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
+import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { sayRan } from "../../dom/keyboard/key-scopes.js";
+import { GO_TO_OPEN,               } from "../../dom/keyboard/key-reading.js";
 
 
 
@@ -317,27 +321,44 @@ export function createThreadDestinations({
     last               ,
     earlier               ,
   ) => (names(last, here) ? earlier : last);
-  const returnCommand = {
-    id: "thread.return",
-    ready: savedReadingSettled,
-    keys: ["b"],
-    title: "Back to last thread",
-    // A finger reaches a thread through its passage or a row of Threads. A menu row
-    // would serve no toggle: opening the leaf's menu takes the user out of the thread,
-    // so the row could only reopen it.
-    touch: false,
-    travels: true,
-    when: (get) => {
+  // Go-to's `b`, a page command that names Go-to its door. A finger reaches a thread
+  // through its passage or a row of Threads, so it has no touch row: opening the leaf's
+  // menu takes the user out of the thread, so a menu row could only reopen it.
+  declareKeys(
+    Atom.make((get)                      => {
       const here = drawnThreadId(heldThread(get));
       const name = returnName(here, get(lastIn.atom), get(before.atom));
-      return name !== null && threadNamed(name, get(threadStateAtom)) !== null;
-    },
-    run: () => {
+      return [
+        {
+          scope: "page",
+          stands: "page",
+          title: null,
+          rows: [
+            {
+              command: "thread.return",
+              title: "Back to last thread",
+              keys: [],
+              through: { command: GO_TO_OPEN, binding: "b" },
+              does: !savedReadingSettled(get)
+                ? "pending"
+                : name !== null && threadNamed(name, get(threadStateAtom)) !== null
+                  ? "runs"
+                  : "unavailable",
+              travels: true,
+            },
+          ],
+        },
+      ];
+    }).pipe(Atom.withEquality(Equal.equals)),
+    (row, _scope, binding) => {
+      if (row.does !== "runs") return;
       const name = returnName(currentLocationThreadId(), lastIn.peek(), before.peek());
+      if (name === null) return;
+      sayRan(row, binding);
       leavePageModes();
-      return openPageThread(name , { part: "thread" });
+      void openPageThread(name, { part: "thread" });
     },
-  }                  ;
+  );
   const threadHere = (get          ) => threadAt(get, focused(get));
   const threadAtCurrentLocation = (get          , active = focused(get)) => {
     const here = drawnThreadId(threadAt(get, active));
@@ -964,7 +985,6 @@ export function createThreadDestinations({
     cancelOpen,
     openPageThread,
     openThreadSubject,
-    returnCommand,
     returnToPage,
     // Whether the page shows the thread `key` names, or at least its place, so a route
     // to the page alone has somewhere to go: false for a thread whose passage no longer

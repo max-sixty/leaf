@@ -78,7 +78,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
     working: null,
     news: null,
     settlement: null,
-    source: { id: "question", anchor: null, root: {} },
+    source: { id: "question", anchor: null, root: {}, msgs: [], obligations: [] },
   });
   const view = new ThreadView(
     {
@@ -123,6 +123,8 @@ test("Resume writing answers none where the message can no longer be rewritten",
     arrived: false,
     standalone: true,
     news: null,
+    asked: null,
+    keys: null,
     commands,
   });
   const alone = mountChrome(ThreadMessage, box, props);
@@ -137,6 +139,8 @@ test("Resume writing answers none where the message can no longer be rewritten",
     arrived: false,
     standalone: true,
     news: null,
+    asked: null,
+    keys: null,
     commands,
   });
   const settled = await Promise.race([
@@ -172,7 +176,7 @@ test("a card fits the answer a later reading brings once that reading's draw lan
     working,
     news: null,
     settlement: null,
-    source: { id: "question", anchor: null, root: {}, msgs: [] },
+    source: { id: "question", anchor: null, root: {}, msgs: [], obligations: [] },
   });
   const view = new ThreadView(
     {

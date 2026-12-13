@@ -3,8 +3,7 @@ import {
   DIRECT_PRESSES,
   inChrome,
   textNodesUnder,
-  commandDeclarationsWithin,
-  commandRoutes,
+  offered,
   readAtom,
   drawsAbsentParts,
   pageDocument,
@@ -363,35 +362,46 @@ export function heldScrollers(tags) {
   return found;
 }
 
-// Each command in one of `tags`' widgets that declares context keys and no
-// `bindingBadge`. Context keys are the widget's aliases for pressing a control from
-// elsewhere, as an obligation forwards its digits; a key the page never shows works only
-// for a user who already knows it (extending-leaf.md, "Commands and keyboard
-// routes"). A route without its own `bindingBadge` takes its row's. The reading is the
-// declaration, not the keys reachable now, so a command whose keys depend on state is
-// read the same in every state. A command belongs to the nearest Leaf widget holding
-// the element that declared it, as a box does in `heldScrollers`, so a dependency's
-// widget nested in one of `tags`' answers for its own commands.
+// Each answer of a question one of `tags`' widgets asks whose keys answer it from
+// elsewhere (its `contextKeys`, which work wherever the user is in the question) and which
+// no place naming the question draws a key face for: the widget (`withKeys`' `badge`,
+// which names the command it shows a key of, effect-widget.ts), or a margin entry
+// answering it (features/contribution-controls.ts, `paintFace`). A key the page never
+// shows works only for a user who already knows it (extending-leaf.md, "Commands and
+// keyboard routes"). The widget offers its question's answers whatever the user is on
+// (records/obligations/offered.ts), and the question's name stands on the asking widget
+// (state/obligations/source.ts, `questionScope`), so the reading is the same wherever
+// the user is. A dependency's widget nested in one of `tags`' answers for its own
+// questions.
 /** @param {string[]} tags */
 export function unshownContextKeys(tags) {
   const own = new Set(tags);
   const found = [];
   const seen = new Set();
-  for (const { source, scope } of commandDeclarationsWithin(document.body)) {
-    /** @type {Element | null} */
-    let owner = source;
-    while (owner && !owner.localName.startsWith("lf-")) owner = upFrom(owner);
-    if (!owner || !own.has(owner.localName)) continue;
-    for (const row of scope.rows)
-      for (const command of [row, ...commandRoutes(readAtom, row)]) {
-        if (command.contextKeys === undefined) continue;
-        const badge =
-          command.bindingBadge !== undefined ? command.bindingBadge : row.bindingBadge;
-        if (badge !== undefined) continue;
-        const key = `${owner.localName}#${owner.id}#${command.id}`;
+  const questions = new Set(
+    [...document.querySelectorAll('[data-lf-key-scope*="question:"]')].flatMap((at) =>
+      (at.getAttribute("data-lf-key-scope") ?? "")
+        .split(" ")
+        .filter((name) => name.startsWith("question:")),
+    ),
+  );
+  for (const question of questions) {
+    // Each place that names the question: the widget, and controls standing for it
+    // elsewhere, as the margin entries it contributes.
+    const places = [
+      ...document.querySelectorAll(`[data-lf-key-scope~="${CSS.escape(question)}"]`),
+    ];
+    const owner = places.find((place) => own.has(place.localName));
+    if (!owner) continue;
+    for (const { answers } of offered(readAtom, question))
+      for (const { command, keys } of answers) {
+        if (!keys.length) continue;
+        const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
+        if (places.some((place) => place.querySelector(face))) continue;
+        const key = `${owner.localName}#${owner.id}#${command}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        found.push({ tag: owner.localName, id: owner.id, command: command.id });
+        found.push({ tag: owner.localName, id: owner.id, command });
       }
   }
   return found;

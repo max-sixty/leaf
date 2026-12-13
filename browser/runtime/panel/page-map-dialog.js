@@ -39,9 +39,10 @@
    Up and Down walk its rows, Down or Enter in the search enters or opens the first
    match, Up on the first row and `/` anywhere in the map return to the search, Escape
    clears a live search before closing the dialog, and a row's Enter is its own press.
-   The view declares these keys on the nodes it draws (dom/keyboard/scopes.ts,
-   `DeclareKeys`), and the rows they reach are the ones the search shows, read from the
-   groups rather than from the list as drawn, so nothing but the search hides a row. A
+   The view reports these keys as two scopes, the map's on its dialog and the search's
+   on its field (dom/keyboard/key-scopes.ts), and the modal claims every other key for
+   them; the rows they reach are the ones the search shows, read from the groups rather
+   than from the list as drawn, so nothing but the search hides a row. A
    finger opens the map on its first row rather than in the search, since focusing the
    search raises a soft keyboard over the list the finger came to tap. A disclosure's
    deferred child arrival yields to newer input while its revealed choices stay
@@ -56,7 +57,6 @@ import {
   HtmlCommand,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   Stream,
@@ -72,20 +72,13 @@ import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
-import {
-  DeclareKeys,
-  standKeys,
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { askKey } from "../dom/keyboard/outside-keys.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 
-
-} from "../dom/keyboard/scopes.js";
-import { pressCommand } from "../dom/keyboard/dispatch.js";
 import { coarsePointer } from "../base/pointer.js";
-import {
-  landOn,
-  listWalkPosition,
-  walkKeys,
-  walkTarget,
-} from "../records/walk-position.js";
+import { landOn, listWalkPosition, walkTarget } from "../records/walk-position.js";
 import {
   CaretSchema,
   EntryPlaceSchema,
@@ -574,102 +567,105 @@ function presentRow(control             , action        , related               
 }
 
 // The first row the search shows, by its key, and whether it presses.
-const FirstSchema = Schema.Struct({ key: Schema.String, available: Schema.Boolean });
 
 
 // The search: Leaf's search field (`asSearchField`), starting on the selection the
-// words it opens with had (`caret`), and its keys (`searchKeys`), stood here since its
-// editor takes this one Mount.
-const SearchField = Mount.makeStream(
+// words it opens with had (`caret`).
+const SearchField = Mount.make(
   "PageMap.search",
-  {
-    args: { first: Schema.NullOr(FirstSchema), caret: Schema.NullOr(CaretSchema) },
-  },
-  (
-    field                  ,
-    { caret }                         ,
-    changes                                        ,
-  ) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        asSearchField(field);
-        if (caret) field.setSelectionRange(...caret);
-        const send = (message     ) => void Queue.offerUnsafe(queue, message);
-        let withdraw = () => {};
-        yield* Effect.addFinalizer(() => Effect.sync(() => withdraw()));
-        yield* Stream.runForEach(changes, ({ first }) =>
-          Effect.sync(() => {
-            withdraw();
-            withdraw = standKeys(field, searchKeys(first), send);
-          }),
-        );
-      }),
-    ),
+  { args: { caret: Schema.NullOr(CaretSchema) } },
+  (field                  , { caret }                         ) =>
+    Effect.sync(() => {
+      asSearchField(field);
+      if (caret) field.setSelectionRange(...caret);
+      return Component.noop;
+    }),
 );
 
-// The search's keys stand on its editor, before its typing, which keeps Down and Enter
+// The search's keys stand on its field, before its typing, which keeps Down and Enter
 // as caret and form keys that do nothing in a one-line box. Down steps into the first
-// row the search shows, and Enter presses it. The first row isn't named as Enter's
-// `control` (extending-leaf.md, "Commands and keyboard routes"), which would give that
-// row Enter as a shortcut of its own (`aria-keyshortcuts`).
-const searchKeys =
-  (first              )                    =>
-  (field, send) => ({
-    at: field,
-    title: "In the Page Map's search",
-    rows: [
-      {
-        id: "map.search.enter",
-        keys: ["ArrowDown"],
-        title: "to the entries",
-        when: () => first !== null,
-        run: () => send(PageMapMessage.SteppedIntoRows()),
-      },
-      {
-        id: "map.search.open",
-        keys: ["Enter"],
-        title: "open first",
-        when: () => Boolean(first?.available),
-        run: () => first && send(PageMapMessage.Pressed({ key: first.key })),
-      },
-    ],
-  });
+// row the search shows, and Enter presses it. The first row shows no Enter of its own
+// (`aria-keyshortcuts`), since Enter there is the search's.
+const SEARCH_KEYS = "page-map-search";
+const searchKeys = (first              )           => ({
+  scope: SEARCH_KEYS,
+  stands: "around",
+  title: "In the Page Map's search",
+  rows: [
+    {
+      command: "map.search.enter",
+      keys: ["ArrowDown"],
+      title: "to the entries",
+      does: first ? "runs" : "unavailable",
+    },
+    {
+      command: "map.search.open",
+      keys: ["Enter"],
+      title: "open first",
+      does: first?.available ? "runs" : "unavailable",
+    },
+  ],
+});
+const searchPressed = ({ command }                     , first              ) =>
+  command === "map.search.enter"
+    ? PageMapMessage.SteppedIntoRows()
+    : first
+      ? PageMapMessage.Pressed({ key: first.key })
+      : undefined;
 
 // The map's own scope on the dialog, which answers wherever else the user is in it: the
 // walk over the rows, `/` to return to the search, and Escape, which clears the search's
 // words before it closes the dialog.
-const WALK_ROWS = walkKeys({ id: "map", noun: "Entry", plural: "entries" }).map(
-  (row) => ({
-    ...row,
-    message: (binding        ) => PageMapMessage.Walked({ binding }),
-  }),
-);
-const mapKeys = (query        )                  => ({
+const MAP_KEYS = "page-map";
+const WALK                                                 = [
+  ["map.previous", "ArrowUp", "Previous entry"],
+  ["map.next", "ArrowDown", "Next entry"],
+  ["map.first", "Home", "First entry"],
+  ["map.last", "End", "Last entry"],
+];
+const WALK_ROWS                    = WALK.map(([command, key, title]) => ({
+  command,
+  keys: [key],
+  title,
+  does: "runs",
+  travels: true,
+  ...(key.startsWith("Arrow") && { repeat: true }),
+}));
+const mapKeys = (query        )           => ({
+  scope: MAP_KEYS,
+  stands: "around",
   title: "In the Page Map",
   rows: [
     ...WALK_ROWS,
     {
-      id: "map.search.focus",
+      command: "map.search.focus",
       keys: ["/"],
       title: "find in Page Map",
-      message: PageMapMessage.FocusedSearch(),
+      does: "runs",
     },
     {
-      id: "map.search.clear",
+      command: "map.search.clear",
       keys: ["Escape"],
       title: "clear search",
-      when: query !== "",
-      message: PageMapMessage.ClearedSearch(),
+      does: query ? "runs" : "unavailable",
     },
     {
-      id: "map.close",
+      command: "map.close",
       keys: ["Escape"],
       title: "close Page Map",
-      when: query === "",
-      message: PageMapMessage.Dismissed(),
+      does: query ? "unavailable" : "runs",
     },
   ],
 });
+const mapPressed = ({ command }                     ) => {
+  const step = WALK.find(([walk]) => walk === command);
+  if (step) return PageMapMessage.Walked({ binding: step[1] });
+  return command === "map.search.focus"
+    ? PageMapMessage.FocusedSearch()
+    : command === "map.search.clear"
+      ? PageMapMessage.ClearedSearch()
+      : PageMapMessage.Dismissed();
+};
 
 // The map belongs to the place it opened on, and a move elsewhere ends it
 // (records/dialog-opening.js), keeping the words in its search for the next opening.
@@ -855,32 +851,35 @@ const groupView = (
       h.lazy(groupRows, group, headings),
     );
 
-const searchView = (
-  h   ,
-  value        ,
-  first                    ,
-  caret              ,
-) =>
-  searchFieldView(h, SEARCH, {
-    value,
-    input: (field) =>
-      field
-        .ref(SearchRef)
-        .value(value)
-        .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
-        .onMount(
-          SearchField({
-            first: first
-              ? {
-                  key: first.key,
-                  available: !(first.kind === "control" && first.record.disabled),
-                }
-              : null,
-            caret,
-          }),
-        ),
-    onClear: PageMapMessage.ClearedSearch(),
+// The field names the keys its scope runs there now (`aria-keyshortcuts`).
+const searchView = (h   , value        , caret              ) =>
+  ScopeKeys(h, {
+    key: "search-keyed",
+    props: { scope: SEARCH_KEYS },
+    view: (keys) =>
+      searchFieldView(h, SEARCH, {
+        value,
+        input: (field) =>
+          keys.control(
+            field
+              .ref(SearchRef)
+              .value(value)
+              .attr(KEY_SCOPE, SEARCH_KEYS)
+              .on("input", ({ value: query }) => PageMapMessage.Searched({ query }))
+              .onMount(SearchField({ caret })),
+          ),
+        onClear: PageMapMessage.ClearedSearch(),
+      }),
   });
+
+// The first row the search shows, which its keys reach.
+const firstOf = (first                    )               =>
+  first
+    ? {
+        key: first.key,
+        available: !(first.kind === "control" && first.record.disabled),
+      }
+    : null;
 
 export const PageMap = Html.component({
   name: "PageMap",
@@ -1014,6 +1013,7 @@ export const PageMap = Html.component({
     const query = needle(model.query);
     const shown = groups.filter((group) => shows(group, query)).length;
     const stops = stopsOf(groups, query);
+    const first = firstOf(stops[0]);
     return h.dialog
       .ref(DialogRef)
       .class("lf-ui lf-page-map-dialog")
@@ -1022,8 +1022,18 @@ export const PageMap = Html.component({
       .modal(!model.closing)
       .on("cancel", PageMapMessage.Dismissed(), { preventDefault: "always" })
       .on("close", PageMapMessage.Closed())
-      .onMount(DeclareKeys({ keys: mapKeys(model.query) }))
+      .attr(KEY_SCOPE, MAP_KEYS)
       .children(
+        KeyScopeRows(h, {
+          key: "keys",
+          props: { scope: mapKeys(model.query) },
+          onEmit: { Pressed: mapPressed },
+        }),
+        KeyScopeRows(h, {
+          key: "search-keys",
+          props: { scope: searchKeys(first) },
+          onEmit: { Pressed: (pressed) => searchPressed(pressed, first) },
+        }),
         h.div
           .class("lf-page-map-body")
           .onMount(KeepPlace({ key: h.props.opening.key }))
@@ -1045,7 +1055,7 @@ export const PageMap = Html.component({
                     press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
                 ),
               ),
-            searchView(h, model.query, stops[0], h.props.opening.caret),
+            searchView(h, model.query, h.props.opening.caret),
             // The list scrolls a reading region hosted by `dialog`.
             h.div
               .class("lf-page-map-list")
@@ -1084,6 +1094,7 @@ export function declarePageMap() {
     command: "navigation.page-map",
     offered: (get) => get(pageMapEntriesAtom).length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
-    press: () => pressCommand("navigation.page-map"),
+    // Go-to holds the map's door at the page, and opens it as any press of it would.
+    press: () => askKey({ scope: "page", command: "navigation.page-map" }),
   });
 }

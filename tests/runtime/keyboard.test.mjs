@@ -1,0 +1,216 @@
+/* The keyboard as the document's root hosts it: a key runs one command once, and Escape's
+   last step waits for every listener of the page's (dom/keyboard/keyboard.js). */
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import {
+  Atom,
+  BrowserHost,
+  Component,
+  Effect,
+  Fiber,
+  Html,
+  Layer,
+  Schema,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { coarsePointer } from "/runtime/base/pointer.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import {
+  hearKey,
+  keyEvents,
+  nativeKeyEvents,
+} from "/runtime/dom/keyboard/key-events.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
+import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
+import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+/** A page whose own commands are the rows `rowsOf` gives for the presses so far, beside
+ * any scope `other` another owner reports.
+ * @param {(ran: readonly string[]) => any[]} rowsOf @param {object} [other] */
+async function drawn(rowsOf, other) {
+  const Owner = Html.component({
+    name: "Owner",
+    model: Schema.Array(Schema.String),
+    message: Pressed,
+  }).make({
+    init: () => [],
+    update: ($, { command }) => [...$.model, command],
+    view: (h, ran) =>
+      contents(h, [
+        h.p.key("ran").children(ran.join(" ")),
+        KeyScopeRows(h, {
+          key: "rows",
+          props: {
+            scope: {
+              scope: "page",
+              title: null,
+              stands: "page",
+              rows: rowsOf(ran),
+            },
+          },
+          onEmit: { Pressed: ({ command }) => Pressed.Pressed({ command }) },
+        }),
+        other && KeyScopeRows(h, { key: "other", props: { scope: other } }),
+        Keys(h, { key: "keys" }),
+      ]),
+  });
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(
+      BrowserHost.mount(Owner.pipe(Component.provide(keyboardProviders)), {}, at),
+    ).pipe(Effect.provide(documentRuntime.layer)),
+  );
+  after(() => Effect.runPromise(Fiber.interrupt(root)));
+  await settled();
+  return () => at.querySelector("p")?.textContent;
+}
+/** @param {string} command @param {string[]} keys @param {object} [facts] */
+const row = (command, keys, facts = {}) => ({
+  command,
+  title: command,
+  keys,
+  does: "runs",
+  ...facts,
+});
+/** @param {string} key */
+const pressed = (key) => new KeyboardEvent("keydown", { key, cancelable: true });
+
+test("the first listener to take a key ends it", () => {
+  // A press can change what the keys do, as one that leaves the next press to the
+  // browser too, before the next listener is asked.
+  const heard = /** @type {string[]} */ ([]);
+  const listen = (/** @type {any} */ events, /** @type {string} */ name) =>
+    events.listen("document", "keydown", { capture: false }, (_press, take) => {
+      heard.push(name);
+      take();
+    });
+  const stops = [listen(keyEvents, "first"), listen(nativeKeyEvents, "native")];
+  after(() => stops.forEach((stop) => stop()));
+  const press = pressed("x");
+  assert.equal(hearKey(press), true);
+  assert.deepEqual(heard, ["first"]);
+  assert.equal(press.defaultPrevented, true);
+
+  stops.shift()?.();
+  const native = pressed("x");
+  assert.equal(hearKey(native), true);
+  assert.equal(native.defaultPrevented, false);
+});
+
+test("a command asked for with no key reaches its owner, each time it is asked", async () => {
+  const ran = await drawn(() => [row("page.fold", ["."], { touch: "Fold" })]);
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  assert.equal(ran(), "page.fold page.fold");
+});
+
+test("a command asked for once its owner no longer offers it to run reaches no one", async () => {
+  // The command can't run once it has, as a control disables after its press.
+  const ran = await drawn((done) => [
+    row("page.fold", ["."], { does: done.length ? "unavailable" : "runs" }),
+  ]);
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  askKey({ scope: "page", command: "page.fold" });
+  await settled();
+  assert.equal(ran(), "page.fold");
+});
+
+test("an announcement names the keys of a command whose place several owners share", async () => {
+  await drawn(() => [row("page.fold", ["."])]);
+  // A second owner at the page's place, reporting from outside the root.
+  const stop = declareKeys(
+    Atom.make(() => [
+      {
+        scope: "page",
+        title: null,
+        stands: "page",
+        rows: [{ command: "page.walk", title: "walk", keys: ["t"], does: "runs" }],
+      },
+    ]),
+    () => {},
+  );
+  after(stop);
+  await settled();
+  const said = () =>
+    sayKeys(
+      (atom) => documentRuntime.registry.get(atom),
+      ({ command }) => command === "page.walk" || command === "page.fold",
+    );
+  assert.equal(said(), ". page.fold, t walk");
+  // A touchscreen hears no keys, as it is shown none.
+  Object.defineProperty(coarsePointer, "matches", {
+    configurable: true,
+    get: () => true,
+  });
+  after(() => delete coarsePointer.matches);
+  assert.equal(said(), "");
+});
+
+test("a scope that can't be read fails its own reporter and leaves the others", async () => {
+  // A key spelled as no key is, which `?` couldn't list or the listener hear.
+  await drawn(() => [row("page.fold", ["."])], {
+    scope: "page",
+    title: "Broken",
+    stands: "page",
+    rows: [row("page.copy", ["R"])],
+  });
+  const said = sayKeys(
+    (atom) => documentRuntime.registry.get(atom),
+    ({ command }) => command === "page.fold" || command === "page.copy",
+  );
+  assert.equal(said, ". page.fold");
+});
+
+test("a key heard again after its own press changed the keys runs what they do now", async () => {
+  // A key Go-to leaves unanswered closes it and is heard again, in the same press, for
+  // what it does without Go-to (panel/page-keys/controller.ts).
+  const ran = await drawn(() => [row("page.walk", ["ArrowDown"])]);
+  const armed = Atom.make(true);
+  const stop = declareKeys(
+    Atom.make((get) =>
+      get(armed)
+        ? [{ scope: "go to", title: "Go to", stands: "over", claims: "all", rows: [] }]
+        : [],
+    ),
+    () => {},
+  );
+  after(stop);
+  await settled();
+  assert.equal(hearKey(pressed("ArrowDown")), false);
+  documentRuntime.registry.set(armed, false);
+  const walked = pressed("ArrowDown");
+  assert.equal(hearKey(walked), true);
+  assert.equal(walked.defaultPrevented, true);
+  await settled();
+  assert.equal(ran(), "page.walk");
+});
+
+// Last, since the scope it draws claims every key for the tests after it.
+test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
+  await drawn(() => [], {
+    scope: "go to",
+    title: "Go to",
+    stands: "over",
+    claims: "all",
+    rows: [row("go.miss", [], { misses: true })],
+  });
+  const taken = pressed("x");
+  assert.equal(hearKey(taken), true);
+  assert.equal(taken.defaultPrevented, true);
+  // With quick shortcuts off, a letter is the page's, as every printed binding is.
+  setQuickShortcuts(false);
+  after(() => setQuickShortcuts(true));
+  await settled();
+  const left = pressed("x");
+  hearKey(left);
+  assert.equal(left.defaultPrevented, false);
+});

@@ -10,7 +10,8 @@
    with a reload, and a new page opens with the layer shown: a lasting "never show
    markers" would hide every arrival on every page.
 
-   `g H` (Hidden) hides or shows it, one of Go-to's named rows (go-to-sequence.js),
+   `g H` (Hidden) hides or shows it, a row of the page's that Go-to reaches
+   (`through`, go-to-sequence.js) and a finger reaches from the menu's Annotations,
    rather than a key of its own: the user hides it rarely, so it spends none of the few
    single letters the page has free. The user chose H for Hidden over leaving H to the
    changes `h` walks, as `g T` and `g M` open the lists `t` and `m` walk. Hiding it is
@@ -32,14 +33,17 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { tabStore } from "../state/tab-store.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
+import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
+import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { declareKeys } from "../dom/keyboard/outside-keys.js";
 
 import { ANNOTATIONS_KEY } from "../state/restore-state.js";
-import type { Command } from "../dom/keyboard/bindings.js";
 
 const hidden = createStateAtom(false);
 
@@ -50,33 +54,51 @@ documentRuntime.registry.subscribe(hidden.atom, (on) => {
   tabStore.set(ANNOTATIONS_KEY, on ? "hidden" : null);
 });
 
-// Go-to's row for the layer, which Go-to also declares to the page (leaf.js,
-// `directDestinations`), so the leaf's menu and a finger reach it as `g H` does.
-export const ANNOTATIONS_TOGGLE: Command = {
-  id: "annotations.toggle",
-  keys: ["Shift+h"],
-  title: (get) => (get(hidden.atom) ? "show annotations" : "hide annotations"),
-  touch: (get) => (get(hidden.atom) ? "Show annotations" : "Hide annotations"),
-  menu: "annotate",
-  // A notice while the press's result stands, about the annotations (transport/notifications.js,
-  // `about`); hiding them offers Show annotations as its press.
-  run: () => {
-    const on = !hidden.peek();
-    hidden.set(on);
-    const stands = (get: AtomRead) => get(hidden.atom) === on;
-    getService(Notifications).notice(on ? "Annotations hidden" : "Annotations shown", {
-      about: "annotations",
-      stands,
-      press: on
-        ? {
-            action: "show-annotations",
-            command: "annotations.toggle",
-            stands,
-          }
-        : null,
-    });
+const TOGGLE = "annotations.toggle";
+// A notice while the press's result stands, about the annotations
+// (transport/notifications.js, `about`); hiding them offers Show annotations as its press.
+function toggleAnnotations() {
+  const on = !hidden.peek();
+  hidden.set(on);
+  const stands = (get: AtomRead) => get(hidden.atom) === on;
+  getService(Notifications).notice(on ? "Annotations hidden" : "Annotations shown", {
+    about: "annotations",
+    stands,
+    press: on ? { action: "show-annotations", command: TOGGLE, stands } : null,
+  });
+}
+
+// The layer's row of the page's, reached through Go-to as `g H` and by a finger from the
+// menu's Annotations.
+declareKeys(
+  Atom.make((get): readonly KeyScope[] => {
+    const shown = !get(hidden.atom);
+    return [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: TOGGLE,
+            title: shown ? "hide annotations" : "show annotations",
+            keys: [],
+            through: { command: GO_TO_OPEN, binding: "Shift+h" },
+            does: "runs",
+            touch: {
+              words: shown ? "Hide annotations" : "Show annotations",
+              group: "annotate",
+            },
+          },
+        ],
+      },
+    ];
+  }).pipe(Atom.withEquality(Equal.equals)),
+  (row, _scope, binding) => {
+    sayRan(row, binding);
+    toggleAnnotations();
   },
-};
+);
 
 // Restore before presentation, after the actual overlay has installed its readers.
 export function restoreAnnotations() {

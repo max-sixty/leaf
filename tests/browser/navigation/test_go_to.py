@@ -826,22 +826,21 @@ SAID_AND_CONFIRMED = """() => {
 }"""
 
 
-def test_g_on_a_control_that_holds_escape_arms_nothing_and_says_nothing_ran(
-    browser, serve
-):
-    """A control holding Escape for a step of its own, as a grabbed card does, would
-    give one Escape two owners under an armed Go-to, so `g` there is no command: it
-    arms nothing, and nothing says Go-to opened."""
+def test_g_on_a_control_that_holds_escape_arms_go_to_over_it(browser, serve):
+    """A control holding Escape for a step of its own, as a grabbed card does, still lets
+    `g` arm Go-to, which stands over it: Escape closes Go-to first, and the next one is
+    the control's, which cancels the grab."""
     page = open_page(browser, serve(BOARD_PAGE))
     tab_onto(page.get_by_role("button", name="Move: Squirrel baffle — Todo"))
     page.keyboard.press("Enter")
     expect(page.locator(".lf-live")).to_contain_text("Squirrel baffle grabbed")
-    page.evaluate(SAID_AND_CONFIRMED)
     page.keyboard.press("g")
-    rendered(page)
-    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
-    assert page.evaluate("window.said") == []
+    expect(page.locator("body")).to_have_attribute("data-lf-go-to-active", "")
     page.keyboard.press("Escape")
+    expect(page.locator("body")).not_to_have_attribute("data-lf-go-to-active", "")
+    expect(page.locator(".lf-lift")).not_to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-lift")).to_have_count(0)
 
 
 def test_go_to_stands_a_jump_wearing_its_key_at_each_edge_the_page_can_reach(
@@ -1324,11 +1323,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     # declared grammar so a new destination cannot stale a copied alphabet or count.
     reserved = page.evaluate(
         """async () => {
-          const {pageScopes, allBindings, readAtom} = await window.__lfCheckApi();
+          const {keyReading, readAtom} = await window.__lfCheckApi();
           const generated = 'navigation.target';
-          const scope = pageScopes().find(scope => scope.rows?.some(row => row.id === generated));
-          return [...new Set(scope.rows.filter(row => row.id !== generated)
-            .flatMap(row => allBindings(readAtom, row)).filter(key => /^[a-z]$/.test(key)))];
+          const scope = keyReading(readAtom).input.scopes.find(({scope}) => scope === 'go to');
+          return [...new Set(scope.rows.filter(row => row.command !== generated)
+            .flatMap(row => row.keys).filter(key => /^[a-z]$/.test(key)))];
         }"""
     )
     assert reserved

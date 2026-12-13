@@ -4608,7 +4608,13 @@ def _paint_mode(page, mode):
     if mode == "obligation":
         page.keyboard.press("m")
         expect(page.locator("#pane-ask")).to_be_focused()
-        expect(page.locator(".lf-command-binding-badge")).to_have_count(2)
+        # Accept and Reject wear their digits in their own margin faces.
+        expect(
+            page.locator(
+                '[data-lf-margin-for="pane-ask"] .lf-margin-entry'
+                " .lf-key-badge:not(:empty)"
+            )
+        ).to_have_count(2)
     elif mode == "design":
         _design_mode(page)
     elif mode == "ink":

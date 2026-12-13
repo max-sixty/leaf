@@ -405,8 +405,13 @@ export function createEditor(
     readOnly = false,
     label = "File contents",
     description = "Changes save automatically. If the file changes elsewhere, review both versions before saving.",
+    keys = {},
     onChange,
   }
+
+
+
+
 
 
 
@@ -418,7 +423,9 @@ export function createEditor(
 ) {
   const editable = new Compartment(),
     language = new Compartment(),
-    hint = new Compartment();
+    hint = new Compartment(),
+    keyed = new Compartment();
+  let shownKeys = keys;
   let shownHint = "";
   let readonly = readOnly,
     shownLanguage                            = null,
@@ -474,6 +481,7 @@ export function createEditor(
           autocapitalize: "off",
           autocomplete: "off",
         }),
+        keyed.of(EditorView.contentAttributes.of(shownKeys)),
         editable.of(readonlyExtension()),
         EditorView.lineWrapping,
         hangs,
@@ -570,6 +578,19 @@ export function createEditor(
       shownHint = text;
       view.dispatch({ effects: hint.reconfigure(text ? placeholder(text) : []) });
     },
+    // The attributes of the widget's keys as they stand now.
+    set keys(value                                  ) {
+      const names = Object.keys(value);
+      if (
+        names.length === Object.keys(shownKeys).length &&
+        names.every((name) => shownKeys[name] === value[name])
+      )
+        return;
+      shownKeys = value;
+      view.dispatch({
+        effects: keyed.reconfigure(EditorView.contentAttributes.of(value)),
+      });
+    },
     set readOnly(value         ) {
       if (readonly === value) return;
       readonly = value;
@@ -609,6 +630,7 @@ export function createEditor(
         effects: [
           editable.reconfigure(readonlyExtension()),
           hint.reconfigure(shownHint ? placeholder(shownHint) : []),
+          keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
           languageEffect(langForPath(name)),
         ],
       }).state;

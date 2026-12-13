@@ -27,6 +27,15 @@ import { orderChildren } from "../../dom/dom-children.js";
 import { move } from "../../dom/dom-move.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { drawThreadHead } from "./thread-head.js";
+import {
+  askedQuestion,
+  drawingScopes,
+  messageKeysIn,
+  nameDrawing,
+  threadScopes,
+} from "./thread-keys.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { landInThread } from "./landing.js";
 import { HeldNews, newsNotice } from "./held-news.js";
 import { turns } from "../../state/thread/model.js";
 import type { SemanticDocument } from "../../state/semantic-application.js";
@@ -89,7 +98,12 @@ type MessagePart = PartBase & {
   messageKey: string;
   // The message as the pass that last placed the part read it.
   reading: MessageReading | null;
-  present: (reading: MessageReading, news: HeldThread["news"] | null) => Promise<void>;
+  present: (
+    reading: MessageReading,
+    news: HeldThread["news"] | null,
+    thread: string,
+    question: string | null,
+  ) => Promise<void>;
 };
 type ReplyPart = PartBase & {
   kind: "reply";
@@ -483,7 +497,8 @@ export function createPrimaryReader(
           if (item.kind === "message") {
             // A press on a reply's reactions is the user acting in this thread, so
             // what the reader holds of it shows with it, as in a card (thread-card.js).
-            // The part's box holds `ThreadMessage` directly, its notice in its head.
+            // The part's box holds `ThreadMessage` directly, its notice in its head, and
+            // names its key scopes as a drawing of the thread (thread-keys.ts).
             const partCommands = {
               ...commands,
               reaction: {
@@ -494,6 +509,8 @@ export function createPrimaryReader(
             };
             let mounted: ChromeView | null = null;
             let propsAtom: Atom.Writable<ThreadMessageProps> | null = null;
+            const scopes = threadScopes();
+            nameDrawing(node, scopes.thread);
             declareThreadParts(node, {
               reply: () => replyOf(item.key),
               settlement: () => null,
@@ -506,8 +523,13 @@ export function createPrimaryReader(
               node,
               messageKey: item.message,
               reading: null,
-              present(reading, news) {
+              present(reading, news, thread, question) {
                 this.reading = reading;
+                keeps(
+                  node,
+                  KEY_SCOPE,
+                  drawingScopes(`${scopes.thread} ${scopes.messages}`, question),
+                );
                 const next: ThreadMessageProps = {
                   message: reading,
                   place: ALONE,
@@ -515,6 +537,16 @@ export function createPrimaryReader(
                   arrived: false,
                   standalone: true,
                   news,
+                  asked: null,
+                  keys: {
+                    ...scopes,
+                    of: thread,
+                    // Enter on the part writes in the reply its reader draws for the
+                    // thread, where it draws one.
+                    replies: (destinations.get(item.key) ?? []).some(
+                      (part) => part.kind !== "message",
+                    ),
+                  },
                   commands: partCommands,
                 };
                 if (mounted && propsAtom) {
@@ -522,7 +554,12 @@ export function createPrimaryReader(
                   return mounted.committed();
                 }
                 propsAtom = Atom.make(next);
-                mounted = mountChrome(ThreadMessage, node, propsAtom);
+                mounted = mountChrome(ThreadMessage, node, propsAtom, {
+                  onEmit: (event) => {
+                    if (event._tag === "RequestedReply")
+                      landInThread(replyOf(item.key));
+                  },
+                });
                 return Promise.resolve();
               },
               dispose() {
@@ -604,6 +641,7 @@ export function createPrimaryReader(
           // `CardOutlets`).
           const {
             [drawThreadHead]: drawHead,
+            [messageKeysIn]: keysIn,
             reply,
             quote,
             scroller,
@@ -611,6 +649,7 @@ export function createPrimaryReader(
           } = item.options;
           view.setOutlets({
             ...(drawHead && { [drawThreadHead]: drawHead }),
+            ...(keysIn && { [messageKeysIn]: keysIn }),
             ...(reply && { reply }),
             ...(quote && { quote }),
             ...(scroller && { scroller }),
@@ -629,7 +668,12 @@ export function createPrimaryReader(
         const notice = first === item ? (news ?? null) : null;
         if (view.kind === "message") {
           draws.push(
-            view.present(messageModel(item.thread, view.messageKey, agent), notice),
+            view.present(
+              messageModel(item.thread, view.messageKey, agent),
+              notice,
+              item.thread.id,
+              askedQuestion(item.thread),
+            ),
           );
           rewrites.get(item.key)?.drawn();
         } else if (notice) {

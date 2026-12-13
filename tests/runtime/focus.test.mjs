@@ -11,28 +11,17 @@
    nothing out. */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compile } from "../../build/typescript.mjs";
-import { Window } from "happy-dom";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
-// the modules loaded. A choice's ring is drawn from these marks alone (controls.css),
-// and a frame's ring from the input that put the user there.
+// the modules loaded.
 const before = document.createElement("iframe");
-// A browser never matches `:focus-visible` on a frame's host; happy-dom does.
-before.matches = (selector) =>
-  selector !== ":focus-visible" && Element.prototype.matches.call(before, selector);
 document.body.append(before);
 before.focus();
-const {
-  focusDestination,
-  focused,
-  inputInFrame,
-  onCurrentLocation,
-  onFocusVisibility,
-} = await import("/runtime/dom/focus.js");
+const { focusDestination, focused, inputInFrame, onCurrentLocation, shownFocus } =
+  await import("/runtime/dom/focus.js");
+const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
   await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
@@ -40,7 +29,13 @@ const { closeLayer, handBack, layerLanding, openLayer, openerOf } =
   await import("/runtime/dom/focus-layers.js");
 const { onPress, pressing, pressRecords } = await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
-const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { retainUserIntent, restrictUserIntent } =
+  await import("/runtime/dom/user-intent.js");
+const { entryInputCount, inputCount, userInputsLayer } =
+  await import("/runtime/dom/user-inputs.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+// The root's count of the user's inputs, as a page that has drawn counts them.
+let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
@@ -99,12 +94,10 @@ const unheard = (move) => {
   }
 };
 
-test("focus held before the runtime loaded wears its marks, and a pressed frame no ring", async () => {
+test("focus held before the runtime loaded is where the user stands", async () => {
   await settled();
   assert.equal(document.activeElement, before);
-  assert.equal(before.hasAttribute("data-lf-focus"), true);
-  assert.equal(before.hasAttribute("data-lf-focus-visible"), false);
-  assert.equal(document.body.hasAttribute("data-lf-focus-within"), false);
+  assert.equal(focused(readAtom), before);
 });
 
 test("a departing package releases its current location reader", () => {
@@ -158,72 +151,30 @@ test("a placement reaches every reader with the cause it names", () => {
   assert.throws(() => focusDestination(first), TypeError);
 });
 
-test("focus paint follows the settled destination without painting same-script round trips", async () => {
-  const { box, first, second } = scene();
-  focusDestination(first, "move");
-  await settled();
-  const writes = [];
-  const observer = new MutationObserver((records) => writes.push(...records));
-  observer.observe(box, { attributes: true, subtree: true });
-  focusDestination(second, "move");
-  focusDestination(first, "return");
-  await settled();
-  assert.deepEqual(
-    writes.map(({ attributeName }) => attributeName),
-    [],
-  );
-  assert.equal(first.hasAttribute("data-lf-focus"), true);
-  assert.equal(second.hasAttribute("data-lf-focus"), false);
-  focusDestination(second, "move");
-  await settled();
-  observer.disconnect();
-  assert.equal(first.hasAttribute("data-lf-focus"), false);
-  assert.equal(second.hasAttribute("data-lf-focus"), true);
-  assert.equal(box.hasAttribute("data-lf-focus-within"), true);
-});
-
-test("the box a control names shows its focus while the control holds it", async () => {
+test("a control's face is the box it names, and a ring stands on it while it holds focus", () => {
   const { box, first, second } = scene();
   first.style.setProperty("--lf-focus-box", "section");
+  assert.equal(focusBox(first), box);
+  assert.equal(ringBox(first), first);
   focusDestination(first, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), true);
-  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  assert.equal(ringBox(first), box);
+  assert.equal(focusBox(second), null);
   focusDestination(second, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+  assert.equal(ringBox(second), second);
 });
 
-test("a control that stops naming its box while it holds focus takes the box's marks off", async () => {
-  const { box, first } = scene();
-  const style = document.createElement("style");
-  style.textContent = "section > input:not([data-off]) { --lf-focus-box: section; }";
-  document.head.append(style);
-  focusDestination(first, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), true);
-  first.toggleAttribute("data-off", true);
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  style.remove();
-});
-
-test("a box named by something that isn't a selector is reported, and the paint goes on", async () => {
-  const { box, first } = scene();
+test("a face named by something that isn't a selector is reported, and names no box", () => {
+  const { first } = scene();
   const reported = [];
   const report = globalThis.reportError;
   globalThis.reportError = (error) => reported.push(error);
-  const visibility = [];
-  const stop = onFocusVisibility(() => visibility.push(focused(readAtom)));
   first.style.setProperty("--lf-focus-box", '"section"');
-  focusDestination(first, "move");
-  await settled();
-  stop();
-  globalThis.reportError = report;
+  try {
+    assert.equal(focusBox(first), null);
+  } finally {
+    globalThis.reportError = report;
+  }
   assert.equal(reported.length, 1);
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  assert.deepEqual(visibility, [first]);
 });
 
 test("a hold gives way to a placement, not to typing where it holds", () => {
@@ -274,6 +225,72 @@ test("delayed work gives way to any input since its gesture", () => {
   const typed = retainUserIntent();
   key(first);
   assert.equal(typed(), false);
+});
+
+// A completion hands the user on only while its gesture stands, and the gesture goes on
+// from where the handoff left them: a later check asks about that place, and an input
+// since the gesture runs no move.
+test("a handoff moves the user while its gesture stands, and the gesture goes on from where it landed", () => {
+  const { box, first, other } = scene();
+  focusDestination(first, "move");
+  const intent = retainUserIntent({ source: box });
+  assert.equal(
+    intent.handoff(() => focusDestination(other, "move")),
+    true,
+  );
+  assert.equal(focused(readAtom), other);
+  assert.equal(intent(), true, "the gesture stands where its move landed");
+  key(other);
+  const moved = [];
+  assert.equal(
+    intent.handoff(() => moved.push("stale move")),
+    false,
+  );
+  assert.deepEqual(moved, [], "an input since the gesture runs no move");
+});
+
+// A nested destination narrows the gesture's availability without taking a newer one.
+test("a restricted intent asks its destination and the gesture both", () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const intent = retainUserIntent();
+  let open = true;
+  const restricted = restrictUserIntent(intent, () => open);
+  const moved = [];
+  assert.equal(restricted(), true);
+  assert.equal(restricted.available(), true);
+  open = false;
+  assert.equal(restricted(), false);
+  assert.equal(restricted.available(), false);
+  assert.equal(
+    restricted.handoff(() => moved.push("move")),
+    false,
+  );
+  open = true;
+  key(first);
+  assert.equal(restricted(), false, "an input since the gesture supersedes it too");
+  assert.deepEqual(moved, []);
+});
+
+// A return to an entry's record counts the user's inputs within the entry alone: a step
+// Back or Forward, which brings them to it, supersedes no such return, and an act in the
+// entry does.
+test("a return to an entry's record yields to inputs in the entry, not to a step between entries", () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const returning = retainUserIntent({
+    count: entryInputCount,
+    since: entryInputCount(),
+  });
+  const gesture = retainUserIntent();
+  // A step Back or Forward, as the Navigation API tells it.
+  const step = new window.Event("navigate");
+  Object.defineProperty(step, "navigationType", { value: "traverse" });
+  window.navigation.dispatchEvent(step);
+  assert.equal(returning(), true, "a step between entries leaves the return standing");
+  assert.equal(gesture(), false, "but supersedes a gesture under way");
+  key(first);
+  assert.equal(returning(), false);
 });
 
 // A send refused after it moved the user onto a thread that a widget draws in its own
@@ -335,32 +352,30 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.equal(document.activeElement, first);
 });
 
-test("early input ignores inaccessible foreign events, counts none before the page shows, and counts keys before interception", async () => {
-  const page = new Window({ url: "https://leaf.test/" });
-  page.document.body.innerHTML = '<template id="lf-source"><p>Words.</p></template>';
+test("the root's input count hears a wheel, no foreign event and no blur into a child frame, and nothing once its scope closes", () => {
+  stopInputs();
+  // Native Firefox can call a sandboxed window's wheel listener with a foreign wrapper
+  // whose properties are inaccessible and which is not a local Event. Model that
+  // browser delivery at the listener, since dispatchEvent itself requires an accessible
+  // Event before it can dispatch anything.
+  const wheels = [];
+  const listen = window.addEventListener;
+  window.addEventListener = function (type, handler, options) {
+    if (type === "wheel") wheels.push(handler);
+    return listen.call(this, type, handler, options);
+  };
+  const stop = (() => {
+    try {
+      return provideDocumentLayer(document, userInputsLayer);
+    } finally {
+      window.addEventListener = listen;
+    }
+  })();
+  const before = inputCount();
   try {
-    let wheel;
-    const listen = page.addEventListener.bind(page);
-    page.addEventListener = (type, handler, options) => {
-      if (type === "wheel" && !wheel) wheel = handler;
-      listen(type, handler, options);
-    };
-    page.eval(
-      compile(
-        readFileSync(
-          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
-          "utf8",
-        ),
-        "browser/runtime/base/document-inputs.ts",
-      ),
-    );
-    const inputs = page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))');
-    const heard = [];
-    inputs.observe((event) => heard.push(event.type));
-    // Native Firefox can call a sandboxed window's wheel listener with a foreign
-    // wrapper whose properties are inaccessible and which is not a local Event.
-    // Model that browser delivery at its listener, since dispatchEvent itself
-    // requires an accessible Event before it can dispatch anything.
+    assert.equal(wheels.length, 1);
+    window.dispatchEvent(new window.WheelEvent("wheel"));
+    assert.equal(inputCount(), before + 1);
     const foreign = new Proxy(
       {},
       {
@@ -369,32 +384,23 @@ test("early input ignores inaccessible foreign events, counts none before the pa
         },
       },
     );
-    assert.doesNotThrow(() => wheel(foreign));
-    assert.equal(inputs.count, 0);
-    assert.deepEqual(heard, []);
-    // A body holding the source template shows nothing, whatever an extension adds, so
-    // a wheel there moves no count, though subscribers hear it; the page Leaf draws in
-    // the template's place does.
-    page.document.body.append(page.document.createElement("extension-host"));
-    wheel(new page.WheelEvent("wheel"));
-    assert.equal(inputs.count, 0);
-    page.document.body.innerHTML = "<p>Words.</p>";
-    wheel(new page.WheelEvent("wheel"));
-    // Bootstrap holds startup shortcuts at window capture. The user's key must
-    // count before that handler stops it from reaching the document.
-    page.addEventListener("keydown", (event) => event.stopImmediatePropagation(), true);
-    page.document.body.dispatchEvent(
-      new page.KeyboardEvent("keydown", {
-        key: "c",
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    assert.equal(inputs.count, 2);
-    assert.deepEqual(heard, ["wheel", "wheel", "keydown"]);
+    assert.doesNotThrow(() => wheels[0](foreign));
+    assert.equal(inputCount(), before + 1);
+    // Entering a child frame blurs the window while its document still holds input.
+    const hasFocus = document.hasFocus;
+    document.hasFocus = () => true;
+    try {
+      window.dispatchEvent(new window.FocusEvent("blur"));
+    } finally {
+      document.hasFocus = hasFocus;
+    }
+    assert.equal(inputCount(), before + 1);
   } finally {
-    await page.happyDOM.close();
+    stop();
   }
+  window.dispatchEvent(new window.WheelEvent("wheel"));
+  assert.equal(inputCount(), before + 1, "a closed scope hears nothing");
+  stopInputs = provideDocumentLayer(document, userInputsLayer);
 });
 
 test("a press on a label keeps the user on the control they stood on until it lands", async () => {
@@ -719,6 +725,23 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   assert.equal(focused(readAtom), frame);
 });
 
+test("a frame shows its focus while a key, not a press, is the user's latest input in it", async () => {
+  const { box } = scene();
+  const frame = document.createElement("iframe");
+  // A browser never matches `:focus-visible` on a frame's host; happy-dom does.
+  frame.matches = (selector) =>
+    selector !== ":focus-visible" && Element.prototype.matches.call(frame, selector);
+  box.append(frame);
+  key(document.body);
+  frame.focus();
+  await settled();
+  assert.equal(shownFocus(readAtom), frame);
+  inputInFrame(frame, "pointerdown");
+  assert.equal(shownFocus(readAtom), null);
+  inputInFrame(frame, "keydown");
+  assert.equal(shownFocus(readAtom), frame);
+});
+
 test("a user going back into a frame a change hid stands in the frame again", async () => {
   const { box } = scene();
   const frame = document.createElement("iframe");
@@ -869,10 +892,6 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
   assert.equal(restore(), true);
   const at = focused(readAtom);
   assert.equal(at.classList.contains("remove"), true);
-  await settled();
-  assert.equal(at.hasAttribute("data-lf-focus"), true);
-  assert.equal(host.hasAttribute("data-lf-focus"), false);
-  assert.equal(host.hasAttribute("data-lf-focus-within"), true);
   assert.equal(at.parentElement.dataset.row, "c");
 });
 

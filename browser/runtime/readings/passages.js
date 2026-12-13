@@ -190,9 +190,7 @@ import {
   OPENING,
   PHRASING,
   TEXT_BLOCK,
-  marks,
 } from "../state/kernel-facts.js";
-import { DATA_BODY } from "./syntax.js";
 import {
   EDGE,
   cut,
@@ -559,16 +557,11 @@ const BLOCKS = `${TEXT_BLOCK}, ${DATUM}`;
 // label starts the page's words again inside chrome, null where it starts neither.
 const chromeMark = (el         ) => (el.matches(UI_MARKS) ? !el.matches(SAID) : null);
 // What no label can speak through: script and style text, a slot the user's
-// decision retired, a native field's default value, the no-script fallback, and
-// a widget's source once its rendered view takes over. The source is still authored.
+// decision retired, a native field's default value and the no-script fallback. A
+// widget's source the widget's own drawing takes over is gone with what that drawing
+// leaves out; where its drawing shows it, it is the page's words.
 const SILENT_TAGS = new Set(["script", "style", "textarea", "noscript"]);
-const RENDERED_ATTR = "data-lf-rendered";
-const silences = (el         ) =>
-  SILENT_TAGS.has(el.localName) ||
-  (el.localName === "pre" &&
-    el.parentElement?.hasAttribute(RENDERED_ATTR) &&
-    el.matches(DATA_BODY)) ||
-  retiredSlot(el);
+const silences = (el         ) => SILENT_TAGS.has(el.localName) || retiredSlot(el);
 // Whether a passage holds words of a native editing host's value, which the user may
 // change, so automatic control capture never quotes them. A user's actual Range there
 // remains readable.
@@ -1436,8 +1429,7 @@ export const named = (get          , el                      ) => {
 // is a Leaf surface (`LEAF_SURFACE`), in no document's reading (`readingDocument`), so its
 // records are not read.
 //
-// `class` is in the filter for `.lf-ui` and for the `.lf-rendered` mark that silences a
-// widget's source. `slot` and `name` are in it for slot
+// `class` is in the filter for `.lf-ui`. `slot` and `name` are in it for slot
 // assignment, and `name` assigns only on a `<slot>`: a chrome that rewrites the
 // `name` of its `<details>` rows on every paint says nothing about any words. `id` says
 // nothing about them either, but an anchor's section is found by it, so its changes
@@ -1458,8 +1450,6 @@ const NAMES = [SUMMARY, CAPTIONS, "label", ...NAMED_BY.map((name) => `[${name}]`
 );
 const READING_MARKERS = [
   "class",
-  RENDERED_ATTR,
-  marks.content.attribute,
   "data-lf-said",
   "data-lf-gen",
   "data-lf-markdown-words",
@@ -1556,8 +1546,7 @@ const namesSettlement = (record                , held                    ) => {
   );
 };
 // Whether an attribute record moves what the walk reads, wherever the target stands. A
-// marker the walk reads at the element moves it (`enter`); `lf-rendered` and the content
-// mark move it only at the `pre` they silence (`silences`); a node's `slot` only among a
+// marker the walk reads at the element moves it (`enter`); a node's `slot` only among a
 // declared host's children, and a `name` only on a slot of a declared tree, where each
 // moves which slot shows which of the host's children. An id and the attributes a part
 // is named by move none of its words (`renames`), nor do the marks naming a datum
@@ -1570,16 +1559,11 @@ const markerMoves = (record                ) => {
     DATA_MARKS.includes(record.attributeName ?? "")
   )
     return false;
-  const holdsSource = () => target.querySelector(":scope > pre") !== null;
   switch (record.attributeName) {
     case "class": {
       const was = (record.oldValue ?? "").split(/[\t\n\f\r ]+/);
       return was.includes("lf-ui") !== target.classList.contains("lf-ui");
     }
-    case RENDERED_ATTR:
-      return holdsSource();
-    case marks.content.attribute:
-      return target.hasAttribute(RENDERED_ATTR) && holdsSource();
     case "slot":
       return declaresHost(target.parentElement);
     case "name":

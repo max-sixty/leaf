@@ -18,10 +18,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Kept,
   datumMarks,
   defineWidget,
+  drawRoot,
   drawSource,
+  Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
@@ -178,12 +179,12 @@ const Shards = Html.component({
         h.span.attr("aria-hidden", "true"),
       );
     if (!readings)
-      return h.div
-        .class("sgrid-body")
-        .children(
+      return drawRoot(h, (root) =>
+        root.children(
           head,
           h.p.key("wait").class("empty").children("Waiting for the first readings."),
-        );
+        ),
+      );
     const lag = lagOf(readings);
     const idx = model.at == null ? null : Math.round(model.at * (lag.n - 1));
     const span = (lag.n - 1) * LAG_STEP * 1000;
@@ -216,11 +217,13 @@ const Shards = Html.component({
             .children(h.div.attr("role", "cell").children(drawSource(h, note))),
         );
     });
-    return h.div
-      .class(idx == null ? "sgrid-body" : "sgrid-body hover")
-      .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })
-      .onMount(Pointer({}))
-      .children(head, rows, axis(h, lag));
+    return drawRoot(h, (root) =>
+      root
+        .class(idx != null && "hover")
+        .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })
+        .onMount(Pointer({}))
+        .children(head, rows, axis(h, lag)),
+    );
   },
 });
 

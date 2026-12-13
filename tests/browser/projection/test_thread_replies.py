@@ -184,7 +184,7 @@ def test_thread_body_initial_state_comes_from_source_before_upgrade(
             "layer_widgets": {
                 f"{tag}.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keepsText } from '/runtime/lib/keeps.js';
 import { PendingTaskEvent } from '/runtime/lib/pending-task.js';
 
@@ -223,10 +223,10 @@ const DelayedBody = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? '' }))
-      .children(drawSource(h, h.props.children ?? [])),
+      .children(drawSource(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-delayed-body', DelayedBody);
@@ -368,7 +368,7 @@ def test_a_response_crossing_a_reply_s_widget_module_keeps_the_widget(browser, s
     }
     open_panel_thread(page, "draft-question")
     expect(page.locator("#crossed-draft")).to_have_count(1)
-    expect(page.locator("#crossed-tally .lf-tally-face")).to_have_count(1)
+    expect(page.locator("#crossed-tally:not([inert])")).to_have_count(1)
     expect(page.locator("#crossed-tally .lf-tally-next")).to_have_count(0)
     widget = page.locator("#crossed-draft")
     original = widget.element_handle()
@@ -428,9 +428,7 @@ def test_a_question_in_a_reply_counts_in_the_reply_s_own_tally(browser, serve):
     open_panel_thread(page, "jobs-question")
     expect(page.locator("#jobs-where")).to_be_visible()
     expect(page.locator("#jobs-tally .lf-tally-next")).to_have_count(1)
-    expect(page.locator("#jobs-tally .lf-tally-face")).not_to_have_text(
-        "Nothing to answer"
-    )
+    expect(page.locator("#jobs-tally")).not_to_have_text("Nothing to answer")
 
 
 def test_a_reply_widget_replays_and_withdraws_its_action(browser, serve):

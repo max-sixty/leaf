@@ -23,7 +23,9 @@ from render_harness import (
     press_draft_control,
     resized,
     sending,
+    stamp_page,
     told,
+    wait_for_revision,
 )
 
 from browser.margin import (
@@ -988,6 +990,87 @@ def test_threads_on_two_parts_of_a_picture_stand_an_entry_each_tracing_its_part(
             )
         page.mouse.move(2, 2)
         expect(traced).to_have_count(0)
+
+
+# Pictures whose next version draws the commented part elsewhere in a box of the same
+# size: the diagram swaps its two boxes, and the timeline moves an event to its other
+# lane. Each names the part, the element that draws it, and the two versions.
+LANES = (
+    '<lf-timeline id="steps" aria-label="Steps">'
+    '<lf-lane label="First"><lf-event id="steps-a" at="0" label="Starts"></lf-event>{}'
+    "</lf-lane>"
+    '<lf-lane label="Second"><lf-event id="steps-c" at="4000" label="Ends"></lf-event>{}'
+    "</lf-lane></lf-timeline>"
+)
+MOVED = '<lf-event id="steps-moved" at="2000" label="Moves"></lf-event>'
+MOVED_PARTS = {
+    "flow": (
+        "node:B",
+        '#flow g[data-id="B"]',
+        '<lf-diagram id="flow"><pre>\ngraph TD\n  A[Alpha] --> B[Bravo]\n</pre></lf-diagram>',
+        '<lf-diagram id="flow"><pre>\ngraph TD\n  B[Bravo] --> A[Alpha]\n</pre></lf-diagram>',
+    ),
+    "steps": (
+        "event:steps-moved",
+        '#steps [data-lf-event="steps-moved"]',
+        LANES.format(MOVED, ""),
+        LANES.format("", MOVED),
+    ),
+}
+
+
+@pytest.mark.parametrize("picture", MOVED_PARTS)
+def test_a_thread_s_margin_entry_follows_its_part_to_where_a_new_version_draws_it(
+    browser, serve, picture
+):
+    """A new version of a diagram or a timeline that draws a commented part elsewhere
+    in a box of the same size, so nothing resizes, moves the part's margin entry level
+    with the part's new place: the picture says it moved its parts."""
+    part, drawn, before, after = MOVED_PARTS[picture]
+    url = serve(
+        leaf_page("moved parts", '<h1 id="t">Parts</h1>' + before),
+        packages=("default", "diagram", "timeline"),
+        events=[
+            {**_comment_on(picture), "anchor": {"section": picture, "visual": part}}
+        ],
+    )
+    page = open_page(browser, live_url(url))
+    resized(page, 1440, 900)
+    marker = page.locator(
+        f'.lf-margin-cluster[data-lf-margin-for="{picture}"] .lf-margin-marker'
+    )
+    expect(marker).to_have_count(1)
+    level = """([marker, drawn]) => {
+      const part = document.querySelector(drawn);
+      const top = (node) => node.getBoundingClientRect().top;
+      return part && Math.abs(top(marker) - top(part)) < 1 ? top(part) : null;
+    }"""
+    was = page.wait_for_function(
+        level, arg=[marker.element_handle(), drawn]
+    ).json_value()
+    box = page.locator(f"#{picture}").bounding_box()
+    # Nothing resizes, so what places the entry again is the picture saying its parts
+    # moved (`lf-layout`) once it has drawn the part elsewhere.
+    page.evaluate(
+        """([picture, drawn, was]) => {
+          window.__saidMoved = false;
+          document.addEventListener("lf-layout", ({ target }) => {
+            const part = document.querySelector(drawn);
+            if (document.getElementById(picture).contains(target) && part)
+              window.__saidMoved ||= part.getBoundingClientRect().top !== was;
+          });
+        }""",
+        [picture, drawn, was],
+    )
+    source = (serve.page_dir / "index.html").read_text()
+    note = stamp_page(serve.page_dir, source.replace(before, after), "Moved a part.")
+    wait_for_revision(page, note["revision"])
+    page.wait_for_function("() => window.__saidMoved")
+    page.wait_for_function(
+        f"(args) => {{ const top = ({level})(args); return top !== null && top !== args[2]; }}",
+        arg=[marker.element_handle(), drawn, was],
+    )
+    assert page.locator(f"#{picture}").bounding_box() == box
 
 
 def test_a_draft_on_a_chart_s_point_traces_the_point_after_the_chart_draws_again(

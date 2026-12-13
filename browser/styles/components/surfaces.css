@@ -281,14 +281,13 @@ a[data-lf-external]::after,
    laid over it, its ::after, one band inside its edge. Two kinds of box draw it:
    - a ring frame (`.lf-ring-frame`) for the scroll surface it frames, the child marked
      `data-lf-scroll`, such as a scroller of positioned lines, and a pane for its body
-     (base.css). That child names it as the box that shows its focus (`--lf-focus-box`,
-     base.css), and it declares that it wears the band (`--lf-wears-ring`, base.css).
-     Whatever else it holds, such as a pane's header or a listing's Copy, wears its own
-     ring, and the frame's own focus wears the ordinary band;
+     (base.css), while that child shows focus. The child names it as its face
+     (`--lf-focus-box`, base.css). Whatever else it holds, such as a pane's header or a
+     listing's Copy, wears its own ring, and the frame's own focus wears the ordinary
+     band;
    - a ring overlay (`.lf-ring-overlay`) for its own focus, such as a box whose
      positioned contents would paint over its outline. It wears no outline of its own
-     while focused, the browser's ring included, which `:focus-visible` gives it before
-     the focus paint marks it (dom/focus-paint.js).
+     while focused, the browser's ring included.
    Either is a positioned box, so its ::after covers it. That ::after is at no weight
    and no height of its own: the box's own rule says how high it stacks over what the
    box holds, and where it stands when that isn't the box's edge, such as an anchor or
@@ -297,17 +296,13 @@ a[data-lf-external]::after,
 [data-lf-reading-role="pane"] > [data-lf-scroll] {
   --lf-focus-box: .lf-ring-frame, [data-lf-reading-role=pane];
 }
-:is(.lf-ring-frame, [data-lf-reading-role="pane"])[data-lf-control-focus-visible] {
-  --lf-wears-ring: 1;
-}
-.lf-ring-overlay:is([data-lf-focus-visible], :focus-visible),
-:is(.lf-ring-frame, [data-lf-reading-role="pane"])
-  > [data-lf-scroll][data-lf-focus-visible] {
+.lf-ring-overlay:focus-visible,
+:is(.lf-ring-frame, [data-lf-reading-role="pane"]) > [data-lf-scroll]:focus-visible {
   outline: none;
 }
-:where(.lf-ring-overlay[data-lf-focus-visible])::after,
-:where(.lf-ring-frame[data-lf-control-focus-visible])::after,
-:where([data-lf-reading-role="pane"][data-lf-control-focus-visible])::after {
+:where(.lf-ring-overlay:focus-visible)::after,
+:where(.lf-ring-frame:has(> [data-lf-scroll]:focus-visible))::after,
+:where([data-lf-reading-role="pane"]:has(> [data-lf-scroll]:focus-visible))::after {
   content: "";
   position: absolute;
   inset: 0;

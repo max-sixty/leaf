@@ -119,32 +119,33 @@ import {
   asSearchField,
   focusDestination,
   langForPath,
+  onCurrentLocation,
   retainUserIntent,
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
-  datumMarks,
-  declare,
-  defineWidget,
-  drawSource,
-  Busy,
-  MarkHost,
-  Kept,
-  SourceElementRef,
-  SourceNodes,
-  WidgetOutput,
-  WidgetReveal,
   asReadingRegion,
-  InputReading,
-  widgetProps,
-  withKeys,
-  WalkStop,
+  Busy,
+  datumMarks,
+  defineWidget,
   type DrawnKeys,
+  drawRoot,
+  drawSource,
+  InputReading,
+  Kept,
+  ShowFailure,
   type SourceElement,
+  SourceElementRef,
   type SourceNode,
+  SourceNodes,
+  WalkStop,
   type WidgetKeys,
+  WidgetOutput,
+  widgetProps,
+  WidgetReveal,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import {
   actionPress,
@@ -154,7 +155,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
@@ -339,17 +340,21 @@ function comparedFiles({ before, after }: Comparison): SourceFile[] {
   ];
 }
 
-// The records of the source each diff last read, keyed by `(scope, id)`, so every draw
-// and update of it reads one parse, and its files keep their identity for `h.lazy` and
-// their highlighting (`prepared`) while the source stands, across new props, a new Model
-// and a root that mounts again, as a thread view's reopening does. A comparison is keyed
-// by its current text and the earlier text it was made against.
-const MAX_PARSES = 64;
-const parses = new Map<string, { key: unknown; before: unknown; records: Records }>();
+// The files each reading of a diff's source holds, parsed once for each: a patch under
+// its reading, two compared texts under the current text's reading and then the
+// earlier text's, so diffs that compare one text against different earlier texts each
+// keep their own. A parse is a function of its readings alone, which stay the same
+// objects while the data they read does (host/data.js), so it is kept while they stand
+// and goes with them. Every draw and update of a diff and its `standIn` option read the
+// one parse, however many diffs the page holds, and its files keep their identity for
+// `h.lazy` and their highlighting (`prepared`). A view that mounts again once its
+// readings have gone parses its source again.
+const parsed = new WeakMap<
+  object,
+  { patch?: Records; readonly against: WeakMap<object, Records> }
+>();
 
 type SourceProps = {
-  readonly id?: string | undefined;
-  readonly scope?: string | undefined;
   readonly value?: InputReading<DataUnifiedDiff> | undefined;
   readonly beforeText?: InputReading<DataTextDocument> | undefined;
   readonly afterText?: InputReading<DataTextDocument> | undefined;
@@ -362,19 +367,6 @@ type Origins = {
   readonly after: string | null;
 };
 
-/** The source the props hold: two compared texts while both stand, else `value`. */
-function sourceOf({ value, beforeText, afterText }: SourceProps) {
-  if (beforeText?.value != null && afterText?.value != null)
-    return {
-      key: afterText.value,
-      before: beforeText.value,
-      source: { before: beforeText.value, after: afterText.value },
-    };
-  return value?.value == null
-    ? null
-    : { key: value.value, before: undefined, source: value.value };
-}
-
 /** Where the texts the props hold came from, read from their readings, which a parse of
  *  the same text read through another source leaves as they are. */
 function originsOf({ value, beforeText, afterText }: SourceProps): Origins {
@@ -386,25 +378,32 @@ function originsOf({ value, beforeText, afterText }: SourceProps): Origins {
     : { before: patch, after: patch };
 }
 
-/** The files of the source the props hold, or null while there is none. */
-function recordsOf(props: SourceProps): Records | null {
-  const held = sourceOf(props);
+/** The files of the source the props hold, or null while there is none (`parsed`). */
+function recordsOf({ value, beforeText, afterText }: SourceProps): Records | null {
+  const held: { reading: object; before?: object; source: DiffSource } | null =
+    beforeText?.value != null && afterText?.value != null
+      ? {
+          reading: afterText,
+          before: beforeText,
+          source: { before: beforeText.value, after: afterText.value },
+        }
+      : value?.value != null
+        ? { reading: value, source: value.value }
+        : null;
   if (!held) return null;
-  const cacheKey = `${props.scope ?? "page"}\0${props.id ?? ""}`;
-  const hit = parses.get(cacheKey);
-  if (hit && hit.key === held.key && hit.before === held.before) return hit.records;
+  const { reading, before, source } = held;
+  let byReading = parsed.get(reading);
+  if (!byReading) parsed.set(reading, (byReading = { against: new WeakMap() }));
+  const hit = before ? byReading.against.get(before) : byReading.patch;
+  if (hit) return hit;
   let records: Records;
   try {
-    records = { files: sourceFiles(held.source) };
+    records = { files: sourceFiles(source) };
   } catch (error) {
-    records = { error, text: typeof held.source === "string" ? held.source : null };
+    records = { error, text: typeof source === "string" ? source : null };
   }
-  if (parses.size >= MAX_PARSES && !parses.has(cacheKey)) {
-    const oldest = parses.keys().next().value;
-    if (oldest !== undefined) parses.delete(oldest);
-  }
-  parses.delete(cacheKey);
-  parses.set(cacheKey, { key: held.key, before: held.before, records });
+  if (before) byReading.against.set(before, records);
+  else byReading.patch = records;
   return records;
 }
 
@@ -655,6 +654,36 @@ const datumLabel = (key: string) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   return coordinate.file ? fileLabel(coordinate) : lineLabel(coordinate);
+};
+
+// What the data a diff draws from holds for a key it hasn't drawn (`standIn`, an option
+// of `defineWidget`). A line of a file the data holds stands on the row drawn for it
+// under its own key where the key names it another way, as an old-side line names a
+// context row, and else on its file's head, as a folded file shows its head alone; so
+// does a line the file no longer holds, which the head's value then says is outdated,
+// and the file's own key. A file the data can't parse stands on the widget, and a key no
+// file of the data holds is gone. Whether the row or the head is drawn is the page's to
+// say. The data is parsed as the view's is (`recordsOf`).
+const standIn = (key: string, data: SourceProps) => {
+  const records = recordsOf(data);
+  if (!records || !("files" in records)) return [];
+  const coordinate = readDiffCoordinate(key);
+  const entry = findDiffFile(
+    records.files.map((source) => ({
+      path: source.path,
+      record: "file" in source ? source.file.record : { path: source.path },
+      parsed: "file" in source ? source.file : null,
+    })),
+    coordinate,
+  );
+  if (!coordinate || !entry) return "gone";
+  const head = fileKey(entry.path);
+  const line =
+    !coordinate.file && entry.parsed
+      ? findDiffLine(sourceLines(entry.parsed), coordinate)
+      : null;
+  const own = line && diffDatumKey(line);
+  return own && own !== key ? [own, head] : [head];
 };
 
 function operationWord(record: FileSummary) {
@@ -952,9 +981,10 @@ type PreparedFile = {
   readonly digits: number;
 };
 
-// Each parsed file's highlighted Pierre renderer, kept beside its parse so expanding
-// hidden lines re-slices the cached highlight synchronously without re-tokenizing.
-const prepared = new WeakMap<ParsedFile, PreparedFile>();
+// Each parsed file's highlighted Pierre renderer for each way it wraps, kept beside its
+// parse so expanding hidden lines re-slices the cached highlight synchronously without
+// re-tokenizing, and two diffs that read one source and wrap it differently keep both.
+const prepared = new WeakMap<ParsedFile, Partial<Record<Overflow, PreparedFile>>>();
 
 function lineFromNode(
   node: Element,
@@ -1116,8 +1146,8 @@ async function renderFile(
   expanded: FileExpansion,
 ): Promise<Rendering> {
   const { file } = source;
-  const cached = prepared.get(file);
-  if (cached && cached.overflow === overflow) {
+  const cached = prepared.get(file)?.[overflow];
+  if (cached) {
     const resliced = resliceFile(source, cached, expanded);
     if (resliced) return resliced;
   }
@@ -1145,7 +1175,10 @@ async function renderFile(
     ? hunkLargest
     : Math.max(file.deletionLines.length, file.additionLines.length, hunkLargest);
   const digits = String(largest).length;
-  prepared.set(file, { overflow, renderer, foreground, renderHTML, digits });
+  prepared.set(file, {
+    ...prepared.get(file),
+    [overflow]: { overflow, renderer, foreground, renderHTML, digits },
+  });
   return extractRendering(
     source,
     overflow,
@@ -1602,6 +1635,9 @@ function placeNotes(notes: readonly Note[], entries: readonly Entry[]): NotePlac
 // Refs, and the acts on the drawn nodes
 // ---------------------------------------------------------------------------
 
+// The diff's own element, `<lf-diff>`, which a step reads the user's place in and the
+// keyboard returns to.
+const DiffRoot = Renderer.ref<HTMLElement>("Diff.root");
 const BodyRef = Html.ref("Diff.body", "div");
 const SearchRef = Html.ref("Diff.search", "input");
 
@@ -1707,7 +1743,7 @@ export const FindStep = Command.make(
       const refs = yield* Renderer.Refs;
       const body = Option.getOrNull(yield* refs.lookup(BodyRef));
       if (!body) return Component.noop;
-      const host = body.closest("lf-diff");
+      const host = Option.getOrNull(yield* refs.lookup(DiffRoot));
       const root = body.getRootNode();
       const active =
         root instanceof ShadowRoot || root instanceof Document
@@ -1868,10 +1904,8 @@ export const ReturnFocus = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const search = toSearch ? Option.getOrNull(yield* refs.lookup(SearchRef)) : null;
-      // The patch is the element whose drawing holds the body.
-      const body = search ? null : Option.getOrNull(yield* refs.lookup(BodyRef));
-      const to = search ?? body?.closest("lf-diff");
-      if (to instanceof HTMLElement) focusDestination(to, "return");
+      const to = search ?? Option.getOrNull(yield* refs.lookup(DiffRoot));
+      if (to) focusDestination(to, "return");
       return Component.noop;
     }),
 );
@@ -1918,20 +1952,9 @@ function stepSubscriptions(
   ];
 }
 
-const ParsedFileRef = Schema.NullOr(
-  strictRef((value): value is ParsedFile => isObject(value)),
-);
-
-/** Each file the element's declarations read, as the view drew it. */
+/** Each file as the view drew it. */
 const ConnectFile = Schema.Struct({
   path: Schema.String,
-  // What a datum key names the file by (`findDiffFile`).
-  record: Schema.Struct({
-    path: Schema.String,
-    previousPath: Schema.optional(Schema.String),
-    operation: Schema.optional(Schema.String),
-  }),
-  parsed: ParsedFileRef,
   filtered: Schema.Boolean,
   loaded: Schema.Boolean,
   open: Schema.Boolean,
@@ -1939,9 +1962,16 @@ const ConnectFile = Schema.Struct({
 });
 type ConnectFile = typeof ConnectFile.Type;
 
-// What Leaf reads off the element for as long as it stands: what stands for a datum not
-// drawn, each file's fold and find-in-page reveal heard, and `lf-layout` as the shown
-// files or the folds change. What a datum is called is the module's (`datumLabel`).
+// What the files' box hears for as long as it stands: each file's fold and find-in-page
+// reveal. What a datum is called and what stands for one not drawn are the module's
+// (`datumLabel`, `standIn`).
+//
+// It also hands the user on where a new patch takes away the node they stood on in a
+// file, which drops them to the page's body: Effect UI keeps only the nodes it still
+// draws. They land on the file's head where the file still stands, as one whose
+// evidence turns between a pure rename and a change, whose head is another element,
+// else on the head of the nearest file still shown, after theirs where there is one, so
+// the keys that walk the diff go on from there.
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
@@ -1953,46 +1983,7 @@ const Connect = Mount.makeStream(
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: DiffMessage) => Queue.offerUnsafe(queue, message);
-        const host = body.closest("lf-diff")!;
         let current = args;
-        const fileOf = (key: string) => {
-          const coordinate = readDiffCoordinate(key);
-          const entry = findDiffFile(current.files, coordinate);
-          return coordinate && entry ? { coordinate, entry } : null;
-        };
-        const fileNode = (path: string) => fileIn(body, path);
-        const lineNode = (path: string, coordinate: DiffCoordinate) => {
-          const rows = [
-            ...(fileNode(path)?.querySelectorAll<HTMLElement>(
-              "[data-lf-hunk-row] > [data-lf-datum]",
-            ) ?? []),
-          ];
-          const line = findDiffLine(
-            rows.map((node) => {
-              const {
-                side = "",
-                oldLine,
-                newLine,
-              } = readDiffCoordinate(node.dataset.lfDatum ?? "") ?? {};
-              return { node, side, oldLine, newLine };
-            }),
-            coordinate,
-          );
-          return line?.node ?? null;
-        };
-        const dataDatum = (key: string, { outdated = false } = {}) => {
-          const found = fileOf(key);
-          if (!found) return null;
-          const { coordinate, entry } = found;
-          const node = fileNode(entry.path);
-          if (coordinate.file) return node && headerOf(node);
-          if (outdated || !entry.loaded || entry.filtered) return node;
-          const line = lineNode(entry.path, coordinate);
-          if (line) return line;
-          return expansionForLine(entry.parsed, coordinate) ? node : null;
-        };
-
-        const undeclare = declare(body, { lfDataDatum: dataDatum });
 
         const toggled = (event: Event) => {
           const fold = event.target;
@@ -2012,9 +2003,39 @@ const Connect = Mount.makeStream(
         };
         body.addEventListener("toggle", toggled, true);
         body.addEventListener("beforematch", matched);
+        // The node the user stands on in a file, and the file's path.
+        let standing: { node: Element; path: string } | null = null;
+        const stopStanding = onCurrentLocation((at, cause) => {
+          if (cause === "drop") return;
+          const file = at?.closest<HTMLElement>(".lf-diff-file");
+          standing =
+            at && file?.parentElement === body && file.dataset.lfPath !== undefined
+              ? { node: at, path: file.dataset.lfPath }
+              : null;
+        });
+        const handOn = (was: readonly ConnectFile[]) => {
+          if (!standing || standing.node.isConnected) return;
+          const active = document.activeElement;
+          if (active && active !== document.body) return;
+          const order = was.map(({ path }) => path);
+          const at = order.indexOf(standing.path);
+          const nearest = [
+            standing.path,
+            ...order.slice(at + 1),
+            ...order.slice(0, Math.max(at, 0)).reverse(),
+          ];
+          for (const path of nearest) {
+            const file = fileIn(body, path);
+            const head = file && !file.hidden ? headerOf(file) : null;
+            if (head && focusDestination(head, "return")) return;
+          }
+          // Nothing of the diff stands to take them: a later patch leaves them where the
+          // browser put them.
+          standing = null;
+        };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            undeclare();
+            stopStanding();
             body.removeEventListener("toggle", toggled, true);
             body.removeEventListener("beforematch", matched);
           }),
@@ -2024,15 +2045,7 @@ const Connect = Mount.makeStream(
           Effect.sync(() => {
             const was = current;
             current = next;
-            const seating = (files: readonly ConnectFile[]) =>
-              files
-                .filter((file) => !file.filtered)
-                .map(
-                  (file) =>
-                    `${file.path}\t${file.open && file.loaded}\t${file.expanded}`,
-                )
-                .join("\n");
-            if (seating(was.files) !== seating(next.files)) layoutChanged(host);
+            handOn(was.files);
           }),
         );
       }),
@@ -2134,29 +2147,43 @@ const WatchPath = Mount.make("WatchDiffPath", {}, (path: HTMLElement) => {
 
 /** A failure the root reports, once each time it arrives. */
 const Failure = Schema.Struct({ key: Schema.String, message: Schema.String });
-// What Leaf hears of a drawing it can't read itself, once the draw has committed: each
-// new failure of a file as the element's `error`. A diff that can't be read at all says
-// so in its view (`MarkHost`).
-const Present = Mount.makeStream(
-  "PresentDiff",
+// The files as they take room: those the filter shows, each with whether its rows stand
+// open and which expansion they show.
+const seating = (files: readonly ConnectFile[]) =>
+  files
+    .filter((file) => !file.filtered)
+    .map((file) => `${file.path}\t${file.open && file.loaded}\t${file.expanded}`)
+    .join("\n");
+// What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
+// files first stood drawn (`drawn`), `lf-layout` as the shown files or their folds
+// change, and each new failure of a file as the element's `error`. A diff that can't be
+// read at all says so in its view (`ShowFailure`).
+const Tell = Mount.makeStream(
+  "TellDiff",
   {
-    args: { failures: Schema.Array(Failure) },
+    args: {
+      drawn: Schema.Boolean,
+      files: Schema.Array(ConnectFile),
+      failures: Schema.Array(Failure),
+    },
   },
-  (foot: HTMLDivElement, args, changes) =>
+  (host: HTMLElement, args, changes) =>
     Stream.callback<DiffMessage>((queue) =>
       Effect.gen(function* () {
-        const host = foot.closest("lf-diff")!;
         let previous: typeof args | null = null;
-        const show = (next: typeof args) => {
+        const tell = (next: typeof args) => {
+          if (next.drawn && !previous?.drawn)
+            Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
+          if (previous && seating(previous.files) !== seating(next.files))
+            layoutChanged(host);
           const reported = new Set(previous?.failures.map(({ key }) => key));
           for (const { key, message } of next.failures)
             if (!reported.has(key)) reportFailure(host, new Error(message));
           previous = next;
         };
-        show(args);
-        Queue.offerUnsafe(queue, DiffMessage.DrewFiles());
+        tell(args);
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.sync(() => show(next)),
+          Effect.sync(() => tell(next)),
         );
       }),
     ),
@@ -3094,27 +3121,22 @@ function view(h: H, props: DiffProps, model: DiffModel) {
   const places = placeNotes(props.notes, derived.entries);
   const ready = model.arrived || derived.settled;
   const failed = refusalOf(props, derived);
+  const shown = derived.entries.map((entry) => ({
+    path: entry.path,
+    filtered: entry.filtered,
+    loaded: entry.rendering !== null,
+    open: entry.open,
+    // The expansion the drawn rows show, which can trail the Model's while the file
+    // draws again.
+    expanded: entry.rendering?.expandedKey ?? "",
+  }));
   const body = h.div
     .key("body")
     .ref(BodyRef)
     .class("lf-diff-body")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
-    .onMount(
-      Connect({
-        files: derived.entries.map((entry) => ({
-          path: entry.path,
-          record: entry.record,
-          parsed: "file" in entry.source ? entry.source.file : null,
-          filtered: entry.filtered,
-          loaded: entry.rendering !== null,
-          open: entry.open,
-          // The expansion the drawn rows show, which can trail the Model's while
-          // the file draws again.
-          expanded: entry.rendering?.expandedKey ?? "",
-        })),
-      }),
-    );
+    .onMount(Connect({ files: shown }));
   const drawn = (keys: WidgetKeys) =>
     failed
       ? body.children(files(h, props, model, derived, places))
@@ -3135,35 +3157,45 @@ function view(h: H, props: DiffProps, model: DiffModel) {
               derived.tools ? tools(h, derived, model.query, keys) : null,
               files(h, props, model, derived, places),
             );
-  // The review's keys stand on its own element, so they work wherever in it the user is.
-  return withKeys(h, keysOf(props, model, derived), (keys) =>
-    h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
+  return drawRoot(h, (root) =>
+    root
+      .ref(DiffRoot)
+      .onMount(
+        Tell({
+          drawn: ready || failed !== null,
+          files: shown,
+          failures: ready && !failed ? failuresOf(props, derived) : [],
+        }),
+      )
       .children(
-        !failed &&
-          derived.entries.flatMap(({ source, wanted, current }) =>
-            "file" in source && wanted && !current
-              ? [Busy(h, { key: `busy:${source.path}` })]
-              : [],
-          ),
-        failed &&
-          MarkHost(h, {
-            props: {
-              failure: { reason: failed.message, source: failed.text ?? undefined },
-            },
-          }),
-        drawn(keys),
-        ready || failed
-          ? h.div
-              .key("foot")
-              .onMount(Present({ failures: failed ? [] : failuresOf(props, derived) }))
-              .children(
-                places
-                  .filter((place) => place.path === null)
-                  .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
-              )
-          : null,
+        // The review's keys stand on its own element, so they work wherever in it the
+        // user is.
+        withKeys(h, keysOf(props, model, derived), (keys) =>
+          contents(h, [
+            ...(failed
+              ? [
+                  ShowFailure(h, {
+                    key: "failure",
+                    props: { reason: failed.message, source: failed.text ?? undefined },
+                  }),
+                ]
+              : derived.entries.flatMap(({ source, wanted, current }) =>
+                  "file" in source && wanted && !current
+                    ? [Busy(h, { key: `busy:${source.path}` })]
+                    : [],
+                )),
+            drawn(keys),
+            ready || failed
+              ? h.div
+                  .key("foot")
+                  .children(
+                    places
+                      .filter((place) => place.path === null)
+                      .map(({ node, unmatched }) => noteOutlet(h, node, unmatched)),
+                  )
+              : null,
+          ]),
+        ),
       ),
   );
 }
@@ -3349,7 +3381,7 @@ const keepDiff = (
   value: unknown,
 ) => {
   const id = props.id ?? props.attrs?.id ?? "";
-  return id ? Kept.set({ id, name, tag: "lf-diff", scope: props.scope }, value) : null;
+  return id ? Kept.set({ id, name, scope: props.scope }, value) : null;
 };
 
 export const Diff = Html.component({
@@ -3731,4 +3763,5 @@ const DiffHost = Html.component({
 export default defineWidget("lf-diff", DiffHost, {
   kept: ["filter", "folds", "expanded"],
   datumLabel,
+  standIn,
 });

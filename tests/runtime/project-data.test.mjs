@@ -12,7 +12,12 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { datumMarks, InputReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  datumMarks,
+  drawRoot,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -178,8 +183,12 @@ test("a value drawn after a newer one arrived names the value it shows", async (
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.onMount(
-          DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.onMount(
+              DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
+            ),
+          ),
         ),
     }),
   );
@@ -191,12 +200,13 @@ test("a value drawn after a newer one arrived names the value it shows", async (
   );
   try {
     await settle();
-    const widget = main.querySelector("#note");
+    // The widget draws its element anew once its code arrives.
+    const widget = () => main.querySelector("#note");
     await notifyDataSubscribers();
-    while (!widget.querySelector("p"))
+    while (!widget().querySelector("p"))
       await new Promise((resolve) => setTimeout(resolve, 0));
     const read = () => {
-      const p = widget.querySelector("p");
+      const p = widget().querySelector("p");
       return [p.textContent, p.dataset.lfValue];
     };
     const first = read();
@@ -265,13 +275,17 @@ test("a value the widget holds keeps its source and revision however many newer 
             $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
         view: (h, { held }) =>
-          h.div.children(
-            h.p
-              .attrs(datumMarks("row", held?.origin ?? null))
-              .children(JSON.stringify(held?.value ?? null)),
-            h.span
-              .class("current")
-              .children(JSON.stringify(h.props.value?.value ?? null)),
+          drawRoot(h, (root) =>
+            root.children(
+              h.div.children(
+                h.p
+                  .attrs(datumMarks("row", held?.origin ?? null))
+                  .children(JSON.stringify(held?.value ?? null)),
+                h.span
+                  .class("current")
+                  .children(JSON.stringify(h.props.value?.value ?? null)),
+              ),
+            ),
           ),
       }),
     );
@@ -426,9 +440,62 @@ test("a comment on a whole datum drawn twice or with no key stands detached, and
   document.body.replaceChildren();
 });
 
-// A datum a widget hasn't drawn is judged by the item the widget offers for it, and by
-// nothing else it drew: another row says nothing of what the datum shows.
-test("an undrawn datum is judged by the item its widget offers for it alone", () => {
+// A widget's seat associates its `<tag>` with the data the widget draws and its module's
+// `standIn` option (host/widget-seat.js), as this stands in for here.
+const seatedData = (widget, standIn, data = {}) => {
+  widget.lfDrawn = {
+    source: { tag: widget.localName, key: widget.id, attrs: {}, children: [] },
+    widget: { data, standIn },
+  };
+};
+
+// A datum a widget hasn't drawn stands where its data says: on the first drawn place
+// its module's `standIn` names for it, on the widget as outdated once the data no
+// longer holds it, and on the widget where the data holds it but shows nothing of it.
+test("an undrawn datum stands where its widget's data says, and is outdated once the data no longer holds it", () => {
+  adoptRegistry({
+    "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
+  });
+  document.body.innerHTML = `<main><lf-marked id="partial" source="rows">
+      <p>Other row</p><p>Head</p>
+    </lf-marked></main>`;
+  const widget = document.querySelector("#partial");
+  const [other, head] = widget.querySelectorAll("p");
+  mark(other, datumMarks("other", null));
+  mark(head, datumMarks("head", null));
+  const anchor = { section: "partial", datum: "line" };
+  const data = { rows: { value: "the rows", origin: null } };
+  const asked = [];
+  // The nearest place first: a line its file's head stands in for, the line itself not
+  // drawn, as a diff's folded file shows its head alone.
+  seatedData(
+    widget,
+    (key, held) => {
+      asked.push([key, held]);
+      return key === "line" ? ["line-alias", "head"] : "gone";
+    },
+    data,
+  );
+  const folded = resolveAnchor(anchor);
+  assert.equal(folded?.status, "fallback");
+  assert.equal(folded?.element, head);
+  assert.deepEqual(asked[0], ["line", data]);
+  // A line the data no longer holds, as a revision removes it, reads as outdated.
+  seatedData(widget, () => "gone", data);
+  const removed = resolveAnchor(anchor);
+  assert.equal(removed?.status, "outdated");
+  assert.equal(removed?.element, widget);
+  // A key the data holds but shows nothing for stands on the widget.
+  seatedData(widget, () => [], data);
+  const held = resolveAnchor(anchor);
+  assert.equal(held?.status, "fallback");
+  assert.equal(held?.element, widget);
+  document.body.replaceChildren();
+});
+
+// A datum a widget hasn't drawn is judged by the place its data says stands in for it,
+// and by nothing else it drew: another row says nothing of what the datum shows.
+test("an undrawn datum is judged by the place its widget's data says stands in for it alone", () => {
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
@@ -447,16 +514,13 @@ test("an undrawn datum is judged by the item its widget offers for it alone", ()
     source: "rows",
     value: "aaaaaaaaaaaaaaaa",
   };
+  seatedData(widget, () => []);
   assert.equal(resolveAnchor(anchor)?.status, "fallback");
-  // The widget offers the head of the line's file, drawn from the later revision.
-  widget.lfDataDatum = (key) => (key === "line" ? head : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
-  // Or it offers the closed file itself, judged by the head it holds.
-  const file = document.createElement("section");
-  head.replaceWith(file);
-  file.append(head);
-  widget.lfDataDatum = (key) => (key === "line" ? file : null);
-  assert.equal(resolveAnchor(anchor)?.status, "outdated");
+  // The head of the line's file stands in, drawn from the later revision.
+  seatedData(widget, (key) => (key === "line" ? ["head"] : "gone"));
+  const outdated = resolveAnchor(anchor);
+  assert.equal(outdated?.status, "outdated");
+  assert.equal(outdated?.element, head);
   document.body.replaceChildren();
 });
 
@@ -911,20 +975,24 @@ const adoptRecords = ({ delivered = true } = {}) => {
       update: {},
       view: (h) => {
         const origin = h.props.record?.origin ?? null;
-        return h.div.children(
-          h.p
-            .attrs(
-              datumMarks(
-                "label",
-                origin && {
-                  source: origin.source,
-                  value: valueDigest(h.props.record?.value?.label),
-                },
-              ),
-            )
-            .children(h.props.record?.value?.label ?? ""),
-          h.p.attrs(datumMarks("whole", origin)).children("whole"),
-          h.textarea.key("words"),
+        return drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.p
+                .attrs(
+                  datumMarks(
+                    "label",
+                    origin && {
+                      source: origin.source,
+                      value: valueDigest(h.props.record?.value?.label),
+                    },
+                  ),
+                )
+                .children(h.props.record?.value?.label ?? ""),
+              h.p.attrs(datumMarks("whole", origin)).children("whole"),
+              h.textarea.key("words"),
+            ),
+          ),
         );
       },
     }),
@@ -948,10 +1016,14 @@ const adoptRecords = ({ delivered = true } = {}) => {
       init: () => 0,
       update: { Published: ($) => $.model + 1 },
       view: (h) =>
-        h.button
-          .class("publish")
-          .on("click", RecordsMessage.Published())
-          .children("Publish"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.button
+              .class("publish")
+              .on("click", RecordsMessage.Published())
+              .children("Publish"),
+          ),
+        ),
     }),
   );
 };
@@ -1187,20 +1259,27 @@ const adoptRows = () => {
       init: () => null,
       update: {},
       view: (h) =>
-        h.div.children(
-          // Keyed by place, so two rows may carry one datum key.
-          (h.props.value?.value?.rows ?? []).map((row, at) =>
-            h.p
-              .key(String(at))
-              .attrs(
-                datumMarks(
-                  row.id,
-                  h.props.value?.origin
-                    ? { source: h.props.value.origin.source, value: valueDigest(row) }
-                    : null,
-                ),
-              )
-              .children(row.text),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              // Keyed by place, so two rows may carry one datum key.
+              (h.props.value?.value?.rows ?? []).map((row, at) =>
+                h.p
+                  .key(String(at))
+                  .attrs(
+                    datumMarks(
+                      row.id,
+                      h.props.value?.origin
+                        ? {
+                            source: h.props.value.origin.source,
+                            value: valueDigest(row),
+                          }
+                        : null,
+                    ),
+                  )
+                  .children(row.text),
+              ),
+            ),
           ),
         ),
     }),
@@ -1331,10 +1410,14 @@ test("each drawing of a message answers for the rows it draws", async () => {
       init: () => false,
       update: { Pressed: ($) => !$.model },
       view: (h, alike) =>
-        h.div.children(
-          h.button.on("click", Pressed.Pressed()).children("Alike"),
-          h.p.attrs(datumMarks("a", null)).children("One"),
-          h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div.children(
+              h.button.on("click", Pressed.Pressed()).children("Alike"),
+              h.p.attrs(datumMarks("a", null)).children("One"),
+              h.p.attrs(datumMarks(alike ? "a" : "b", null)).children("Two"),
+            ),
+          ),
         ),
     }),
   );

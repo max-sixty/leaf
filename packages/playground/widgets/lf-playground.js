@@ -21,8 +21,10 @@
  *   `$.send(PlaygroundShare, PlaygroundMessage.SetValues(...))`.
  * - Unsent field and slice edits live in `Kept` (`kept: ["unsent"]`), shared across
  *   mounted copies, surviving remounts, and pruned once the log's `tune` holds them.
- * - `MarkHost` reflects fields on the playground and the sample share carries them into
- *   child pages. `Show` syncs native fields, output slots and authored submit/reset buttons. */
+ * - The view writes each field on `<lf-playground>` (`data-lf-playground-field-*` and
+ *   `--lf-playground-field-*`) and the sample share carries them into child pages.
+ *   `Show`, the Mount on `<lf-playground>`, syncs native fields, output slots and
+ *   authored submit/reset buttons, and hears the user's edits and presses. */
 import {
   Command,
   Component,
@@ -39,21 +41,21 @@ import {
 } from "/vendor/effect-ui.js";
 
 import {
+  asReadingRegion,
   defineWidget,
+
+  drawRoot,
   drawSource,
   Kept,
-  MarkHost,
-  asReadingRegion,
   RecordAction,
+
+
   SourceNodes,
   sourceText,
   TakeBack,
   widgetProps,
+
   withKeys,
-
-
-
-
 } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
@@ -145,6 +147,14 @@ const words = (value                  , between = " ") =>
     : Array.isArray(value)
       ? value.join(between)
       : String(value);
+
+// Whether a field's value stands as one declaration of `property` in the playground's
+// style attribute, so that a semicolon, quote or bracket in an authored value neither
+// ends it early nor runs on into the declarations after it, the author's own among them:
+// CSS takes it as the property's value, and a semicolon after it ends it, where an open
+// quote or bracket would take the semicolon in.
+const declares = (property        , value        ) =>
+  CSS.supports(property, value) && !CSS.supports(property, `${value};`);
 
 // ---------- fields ----------
 
@@ -688,12 +698,9 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
   Effect.as(Effect.sleep(PAUSE_MS), Message.Ended()),
 );
 
-const SplitRef = Html.ref("Playground.split", "div");
-const QuotedRef = Html.ref("Playground.quoted", "span");
+const PlaygroundRoot = Renderer.ref             ("Playground.root");
 
 let nextFormId = 0;
-
-const playgroundOf = (node         ) => node.closest             ("lf-playground") ;
 
 export const Refuse = Command.make(
   "PlaygroundRefusal",
@@ -701,10 +708,8 @@ export const Refuse = Command.make(
   ({ words }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
-      const drawn =
-        Option.getOrNull(yield* refs.lookup(SplitRef)) ??
-        Option.getOrNull(yield* refs.lookup(QuotedRef));
-      if (drawn) reportFailure(playgroundOf(drawn), new TypeError(words));
+      const host = Option.getOrNull(yield* refs.lookup(PlaygroundRoot));
+      if (host) reportFailure(host, new TypeError(words));
       return Component.noop;
     }),
 );
@@ -901,6 +906,11 @@ const ownFormOf = (host             ) =>
     ":scope > .lf-playground-split > form.lf-playground-form",
   );
 
+const stageOf = (host             ) =>
+  host.querySelector             (
+    ":scope > .lf-playground-split > .lf-playground-preview-region > .lf-playground-stage",
+  );
+
 function memberOf(host             ) {
   const ownFormId = ownFormOf(host)?.id || null;
   return (control         ) => {
@@ -1020,112 +1030,120 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) 
   ),
 );
 
-const Hear = Mount.makeStream(
-  "PlaygroundHear",
-  {
-    args: {
-      fields: Schema.Array(Field),
-      editors: Schema.Array(Schema.String),
-      focusedSample: Schema.Boolean,
-    },
-  },
-  (region             , args, changes) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        const host = playgroundOf(region);
-        const stage =
-          region.querySelector             (".lf-playground-stage") ?? region;
-        let { fields, editors, focusedSample } = args;
-        const send = (message     ) => Queue.offerUnsafe(queue, message);
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const controller = new AbortController();
-            const { signal } = controller;
-            host.addEventListener(
-              "input",
-              (event) => {
-                const { target } = event;
-                if (!(target instanceof Element)) return;
-                const found = fieldOfControl(host, fields, target);
-                if (!found) return;
-                const { field, controls } = found;
-                const value = read(field, controls);
-                send(
-                  value === undefined
-                    ? Message.Blanked({ name: field.name })
-                    : Message.Edited({ name: field.name, value }),
-                );
-              },
-              { capture: true, signal },
-            );
-            for (const type of ["change", "click"])
-              host.addEventListener(
-                type,
-                (event) => {
-                  if (event.target !== host) send(Message.Ended());
-                },
-                { signal },
+// What `Show` shows and hears by: the model's working configuration and decision, and
+// the editors and sample whose focus a press in the controls keeps.
+const ShowArgs = Schema.Struct({
+  interactive: Schema.Boolean,
+  choosable: Schema.Boolean,
+  chosen: Schema.Boolean,
+  fields: Schema.Array(Field),
+  // What the fields are drawn from, so a revision that draws one anew writes its value.
+  children: SourceNodes,
+  submitRoom: Schema.NullOr(Schema.String),
+  values: Configuration,
+  blank: Schema.Array(Schema.String),
+  instruction: Schema.NullOr(Schema.String),
+  authoredInstruction: Schema.String,
+  settled: Schema.Boolean,
+  editors: Schema.Array(Schema.String),
+  focusedSample: Schema.Boolean,
+});
+
+
+// The user's edits and presses anywhere in the playground, its controls and preview.
+const hearing = (host             , args          , changes                         ) =>
+  Stream.callback     ((queue) =>
+    Effect.gen(function* () {
+      let { fields, editors, focusedSample } = args;
+      const send = (message     ) => Queue.offerUnsafe(queue, message);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const controller = new AbortController();
+          const { signal } = controller;
+          host.addEventListener(
+            "input",
+            (event) => {
+              const { target } = event;
+              if (!(target instanceof Element)) return;
+              const found = fieldOfControl(host, fields, target);
+              if (!found) return;
+              const { field, controls } = found;
+              const value = read(field, controls);
+              send(
+                value === undefined
+                  ? Message.Blanked({ name: field.name })
+                  : Message.Edited({ name: field.name, value }),
               );
+            },
+            { capture: true, signal },
+          );
+          for (const type of ["change", "click"])
             host.addEventListener(
-              "click",
+              type,
               (event) => {
-                const { target } = event;
-                if (!(target instanceof Element)) return;
-                const pick = candidate(target, host, fields);
-                if (!pick || aimedAt(event, pick.box) !== pick.box) return;
-                event.preventDefault();
-                focusDestination(pick.radio, "press");
-                pick.radio.click();
+                if (event.target !== host) send(Message.Ended());
               },
               { signal },
             );
-            host.addEventListener(
-              "mousedown",
-              (event) => {
-                const { target } = event;
-                if (!(target instanceof Element)) return;
-                const pressed = target.closest(ONE_PRESS);
-                if (
-                  pressed?.closest("lf-playground") !== host ||
-                  stage.contains(pressed)
-                )
-                  return;
-                if (!previewLocation(host, stage, fields, editors, focusedSample))
-                  return;
-                const selection = getSelection();
-                if (selection && !stage.contains(selection.focusNode))
-                  selection.removeAllRanges();
-                if (!target.closest('input[type="range"]')) event.preventDefault();
-              },
-              { signal },
-            );
-            const stopPress = onPress((start) =>
-              holdRangePreview(
-                start,
-                signal,
-                host,
-                stage,
-                fields,
-                () => editors,
-                () => focusedSample,
-                () => send(Message.RestoreSampleFocus()),
-              ),
-            );
-            return () => {
-              controller.abort();
-              stopPress();
-            };
-          }),
-          (release) => Effect.sync(release),
-        );
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            ({ fields, editors, focusedSample } = next);
-          }),
-        );
-      }),
-    ),
-);
+          host.addEventListener(
+            "click",
+            (event) => {
+              const { target } = event;
+              if (!(target instanceof Element)) return;
+              const pick = candidate(target, host, fields);
+              if (!pick || aimedAt(event, pick.box) !== pick.box) return;
+              event.preventDefault();
+              focusDestination(pick.radio, "press");
+              pick.radio.click();
+            },
+            { signal },
+          );
+          host.addEventListener(
+            "mousedown",
+            (event) => {
+              const { target } = event;
+              if (!(target instanceof Element)) return;
+              const pressed = target.closest(ONE_PRESS);
+              const stage = stageOf(host);
+              if (
+                !stage ||
+                pressed?.closest("lf-playground") !== host ||
+                stage.contains(pressed)
+              )
+                return;
+              if (!previewLocation(host, stage, fields, editors, focusedSample)) return;
+              const selection = getSelection();
+              if (selection && !stage.contains(selection.focusNode))
+                selection.removeAllRanges();
+              if (!target.closest('input[type="range"]')) event.preventDefault();
+            },
+            { signal },
+          );
+          const stopPress = onPress((start) =>
+            holdRangePreview(
+              start,
+              signal,
+              host,
+              fields,
+              () => editors,
+              () => focusedSample,
+              () => send(Message.RestoreSampleFocus()),
+            ),
+          );
+          return () => {
+            controller.abort();
+            stopPress();
+          };
+        }),
+        (release) => Effect.sync(release),
+      );
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          ({ fields, editors, focusedSample } = next);
+        }),
+      );
+    }),
+  );
 
 function candidate(target         , host             , fields                  ) {
   const radioNames = new Set(
@@ -1176,7 +1194,6 @@ function holdRangePreview(
   start              ,
   connected             ,
   host             ,
-  stage         ,
   fields                  ,
   editors                         ,
   focusedSample               ,
@@ -1187,7 +1204,13 @@ function holdRangePreview(
   if (!(target instanceof Element)) return;
   const range = target.closest('input[type="range"]');
   const pressed = target.closest(ONE_PRESS);
-  if (!range || pressed?.closest("lf-playground") !== host || stage.contains(pressed))
+  const stage = stageOf(host);
+  if (
+    !range ||
+    !stage ||
+    pressed?.closest("lf-playground") !== host ||
+    stage.contains(pressed)
+  )
     return;
   const currentLocation = previewLocation(
     host,
@@ -1233,209 +1256,203 @@ function holdRangePreview(
 
 const ACTION = "data-lf-playground-action";
 
+// The model in the authored form: its fields, output slots and authored submit/reset
+// buttons.
+const showing = (host             , args          , changes                         ) =>
+  Stream.callback     ((queue) =>
+    Effect.gen(function* () {
+      let latest = args;
+      let formId                = null;
+      let wiredSubmit                           = null;
+      let wiredReset                           = null;
+      let authoredSubmit                = null;
+      const undoFace = document.createElement("span");
+      undoFace.setAttribute("data-lf-gen", "1");
+      undoFace.textContent = UNDO_WORDS;
+
+      const setSubmitFace = (button                   , chosen         ) => {
+        if (chosen && !authoredSubmit) {
+          authoredSubmit = [...button.childNodes];
+          button.replaceChildren(undoFace);
+        } else if (!chosen && authoredSubmit) {
+          button.replaceChildren(...authoredSubmit);
+          authoredSubmit = null;
+        }
+      };
+
+      const restoreSubmit = () => {
+        if (!wiredSubmit) return;
+        setSubmitFace(wiredSubmit, false);
+        keeps(wiredSubmit, "form", null);
+        keeps(wiredSubmit, "data-lf-room", null);
+        keeps(wiredSubmit, ACTION, null);
+      };
+
+      const syncButtons = (next             ) => {
+        const { submit, reset } = pageButtons(host);
+        if (!next.interactive) {
+          if (submit) submit.hidden = true;
+          if (reset) reset.hidden = true;
+          return;
+        }
+        if (submit !== wiredSubmit) {
+          restoreSubmit();
+          wiredSubmit = submit;
+          if (submit) {
+            if (submit.disabled) submit.disabled = false;
+            keeps(submit, ACTION, "submit");
+          }
+        }
+        if (reset !== wiredReset) {
+          if (wiredReset) keeps(wiredReset, ACTION, null);
+          wiredReset = reset;
+          if (reset) keeps(reset, ACTION, "reset");
+        }
+        if (submit) {
+          // Empty `form=""` detaches the button from both `ownForm` and any ancestor
+          // `<form>`, so Enter in neither playground fields nor outer page forms
+          // implicitly clicks it.
+          keeps(submit, "form", "");
+          keeps(submit, "aria-disabled", next.choosable ? null : "true");
+          keeps(submit, "data-lf-room", next.submitRoom);
+          setSubmitFace(submit, next.chosen);
+        }
+      };
+
+      const syncDom = (next             ) => {
+        syncButtons(next);
+        const controls = fieldControls(host);
+        for (const field of next.fields) {
+          const value = next.values[field.name] ?? null;
+          const held = controls.get(field.name) ?? [];
+          for (const control of held) {
+            if (formId) keeps(control, "form", formId);
+            // The playground keeps this field's words, so a redraw or a reload needn't
+            // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
+            if (!control.id && held.length === 1)
+              keeps(control, "data-lf-carry", field.name);
+            if (!next.interactive) control.toggleAttribute("disabled", true);
+          }
+          if (next.blank.includes(field.name) || same(read(field, held), value))
+            continue;
+          write(field, held, value);
+        }
+        for (const { node: slot, name } of slotsOf(host)) {
+          keeps(slot, "data-lf-gen", "1");
+          slot.toggleAttribute("data-lf-said", true);
+          keepsText(slot, words(next.values[name] ?? null, ", "));
+        }
+        if (next.instruction === null) {
+          const output = outputElementOf(host);
+          if (output) {
+            const text = says(readAtom, output, { format: "lines" }).trim();
+            if (text !== next.authoredInstruction)
+              Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
+          }
+        }
+      };
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const controller = new AbortController();
+          const { signal } = controller;
+
+          const ownForm = ownFormOf(host);
+          if (ownForm) {
+            formId = ownForm.id || `lf-playground-form-${++nextFormId}`;
+            keeps(ownForm, "id", formId);
+          }
+
+          // Delegated click for page-authored submit/reset buttons (survives lazy child
+          // swaps).
+          host.addEventListener(
+            "click",
+            (event) => {
+              if (!latest.interactive || event.defaultPrevented || event.button !== 0)
+                return;
+              const target = event.target;
+              if (!(target instanceof Element)) return;
+              const button = target.closest                   (
+                'button[type="submit"], button[type="reset"]',
+              );
+              if (!button || !memberOf(host)(button)) return;
+              const { submit, reset } = pageButtons(host);
+              if (button === submit) {
+                event.preventDefault();
+                if (
+                  latest.choosable &&
+                  !submit.disabled &&
+                  submit.getAttribute("aria-disabled") !== "true"
+                )
+                  Queue.offerUnsafe(queue, Message.Chose());
+              } else if (button === reset) {
+                event.preventDefault();
+                if (!reset.disabled && reset.getAttribute("aria-disabled") !== "true")
+                  Queue.offerUnsafe(queue, Message.Reset());
+              }
+            },
+            { signal },
+          );
+
+          // Sync fields, outputs, and page buttons when a lazy child widget commits.
+          host.addEventListener(
+            "lf-layout",
+            (event) => {
+              if (event.target !== host) syncDom(latest);
+            },
+            { signal },
+          );
+
+          return () => {
+            controller.abort();
+            restoreSubmit();
+            if (wiredReset) keeps(wiredReset, ACTION, null);
+            wiredSubmit = null;
+            wiredReset = null;
+          };
+        }),
+        (release) => Effect.sync(release),
+      );
+      const settled = Promise.withResolvers      ();
+      let alive = true;
+      if (args.interactive) {
+        void afterPresentation(() => {
+          if (!alive) return;
+          Queue.offerUnsafe(queue, Message.SettledSetup());
+          return settled.promise;
+        });
+      }
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          alive = false;
+          settled.resolve();
+        }),
+      );
+
+      let said                = null;
+      yield* Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          if (next.settled) settled.resolve();
+          latest = next;
+          syncDom(next);
+          const key = configurationJSON(next.values);
+          if (key === said) return;
+          said = key;
+          layoutChanged(host);
+        }),
+      );
+    }),
+  );
+
+/** The Mount on `<lf-playground>`: it shows the model in the authored form, and hears
+ *  the user's edits and presses while the playground takes input. */
 const Show = Mount.makeStream(
   "PlaygroundShow",
-  {
-    args: {
-      interactive: Schema.Boolean,
-      choosable: Schema.Boolean,
-      chosen: Schema.Boolean,
-      fields: Schema.Array(Field),
-      // What the fields are drawn from, so a revision that draws one anew writes its value.
-      children: SourceNodes,
-      submitRoom: Schema.NullOr(Schema.String),
-      values: Configuration,
-      blank: Schema.Array(Schema.String),
-      instruction: Schema.NullOr(Schema.String),
-      authoredInstruction: Schema.String,
-      settled: Schema.Boolean,
-    },
-  },
-  (node             , args, changes) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        const host = playgroundOf(node);
-        let latest = args;
-        let formId                = null;
-        let wiredSubmit                           = null;
-        let wiredReset                           = null;
-        let authoredSubmit                = null;
-        const undoFace = document.createElement("span");
-        undoFace.setAttribute("data-lf-gen", "1");
-        undoFace.textContent = UNDO_WORDS;
-
-        const setSubmitFace = (button                   , chosen         ) => {
-          if (chosen && !authoredSubmit) {
-            authoredSubmit = [...button.childNodes];
-            button.replaceChildren(undoFace);
-          } else if (!chosen && authoredSubmit) {
-            button.replaceChildren(...authoredSubmit);
-            authoredSubmit = null;
-          }
-        };
-
-        const restoreSubmit = () => {
-          if (!wiredSubmit) return;
-          setSubmitFace(wiredSubmit, false);
-          keeps(wiredSubmit, "form", null);
-          keeps(wiredSubmit, "data-lf-room", null);
-          keeps(wiredSubmit, ACTION, null);
-        };
-
-        const syncButtons = (next             ) => {
-          const { submit, reset } = pageButtons(host);
-          if (!next.interactive) {
-            if (submit) submit.hidden = true;
-            if (reset) reset.hidden = true;
-            return;
-          }
-          if (submit !== wiredSubmit) {
-            restoreSubmit();
-            wiredSubmit = submit;
-            if (submit) {
-              if (submit.disabled) submit.disabled = false;
-              keeps(submit, ACTION, "submit");
-            }
-          }
-          if (reset !== wiredReset) {
-            if (wiredReset) keeps(wiredReset, ACTION, null);
-            wiredReset = reset;
-            if (reset) keeps(reset, ACTION, "reset");
-          }
-          if (submit) {
-            // Empty `form=""` detaches the button from both `ownForm` and any ancestor
-            // `<form>`, so Enter in neither playground fields nor outer page forms
-            // implicitly clicks it.
-            keeps(submit, "form", "");
-            keeps(submit, "aria-disabled", next.choosable ? null : "true");
-            keeps(submit, "data-lf-room", next.submitRoom);
-            setSubmitFace(submit, next.chosen);
-          }
-        };
-
-        const syncDom = (next             ) => {
-          syncButtons(next);
-          const controls = fieldControls(host);
-          for (const field of next.fields) {
-            const value = next.values[field.name] ?? null;
-            const held = controls.get(field.name) ?? [];
-            for (const control of held) {
-              if (formId) keeps(control, "form", formId);
-              // The playground keeps this field's words, so a redraw or a reload needn't
-              // (`captureTyped`, /runtime/records/carry.js). An `id` names its own field.
-              if (!control.id && held.length === 1)
-                keeps(control, "data-lf-carry", field.name);
-              if (!next.interactive) control.toggleAttribute("disabled", true);
-            }
-            if (next.blank.includes(field.name) || same(read(field, held), value))
-              continue;
-            write(field, held, value);
-          }
-          for (const { node: slot, name } of slotsOf(host)) {
-            keeps(slot, "data-lf-gen", "1");
-            slot.toggleAttribute("data-lf-said", true);
-            keepsText(slot, words(next.values[name] ?? null, ", "));
-          }
-          if (next.instruction === null) {
-            const output = outputElementOf(host);
-            if (output) {
-              const text = says(readAtom, output, { format: "lines" }).trim();
-              if (text !== next.authoredInstruction)
-                Queue.offerUnsafe(queue, Message.ReadInstruction({ text }));
-            }
-          }
-        };
-
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const controller = new AbortController();
-            const { signal } = controller;
-
-            const ownForm = ownFormOf(host);
-            if (ownForm) {
-              formId = ownForm.id || `lf-playground-form-${++nextFormId}`;
-              keeps(ownForm, "id", formId);
-            }
-
-            // Delegated click for page-authored submit/reset buttons (survives lazy child swaps).
-            host.addEventListener(
-              "click",
-              (event) => {
-                if (!latest.interactive || event.defaultPrevented || event.button !== 0)
-                  return;
-                const target = event.target;
-                if (!(target instanceof Element)) return;
-                const button = target.closest                   (
-                  'button[type="submit"], button[type="reset"]',
-                );
-                if (!button || !memberOf(host)(button)) return;
-                const { submit, reset } = pageButtons(host);
-                if (button === submit) {
-                  event.preventDefault();
-                  if (
-                    latest.choosable &&
-                    !submit.disabled &&
-                    submit.getAttribute("aria-disabled") !== "true"
-                  )
-                    Queue.offerUnsafe(queue, Message.Chose());
-                } else if (button === reset) {
-                  event.preventDefault();
-                  if (!reset.disabled && reset.getAttribute("aria-disabled") !== "true")
-                    Queue.offerUnsafe(queue, Message.Reset());
-                }
-              },
-              { signal },
-            );
-
-            // Sync fields, outputs, and page buttons when a lazy child widget commits.
-            host.addEventListener(
-              "lf-layout",
-              (event) => {
-                if (event.target !== host) syncDom(latest);
-              },
-              { signal },
-            );
-
-            return () => {
-              controller.abort();
-              restoreSubmit();
-              if (wiredReset) keeps(wiredReset, ACTION, null);
-              wiredSubmit = null;
-              wiredReset = null;
-            };
-          }),
-          (release) => Effect.sync(release),
-        );
-        const settled = Promise.withResolvers      ();
-        let alive = true;
-        if (args.interactive) {
-          void afterPresentation(() => {
-            if (!alive) return;
-            Queue.offerUnsafe(queue, Message.SettledSetup());
-            return settled.promise;
-          });
-        }
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            alive = false;
-            settled.resolve();
-          }),
-        );
-
-        let said                = null;
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (next.settled) settled.resolve();
-            latest = next;
-            syncDom(next);
-            const key = configurationJSON(next.values);
-            if (key === said) return;
-            said = key;
-            layoutChanged(host);
-          }),
-        );
-      }),
-    ),
+  { args: ShowArgs },
+  (host             , args, changes) =>
+    args.interactive
+      ? Stream.merge(showing(host, args, changes), hearing(host, args, changes))
+      : showing(host, args, changes),
 );
 
 const Popover = Mount.make(
@@ -1763,342 +1780,343 @@ export const Playground = Html.component({
         message: Message.Reset(),
       },
     ];
-    return withKeys(h, { title: "In a playground", rows, at: "host" }, (keys) => {
-      const attributes                         = {};
-      const properties                         = {};
-      for (const field of fields) {
-        const value = words(model.values[field.name] ?? null);
-        attributes[`data-lf-playground-field-${field.name}`] = value;
-        properties[`--lf-playground-field-${field.name}`] = field.quoted
-          ? JSON.stringify(value)
-          : value;
-      }
-      const appearance = { attributes, properties };
-      const sampleHost = { appearance, restoreSampleFocus: model.restoreSampleFocus };
-      const marks = MarkHost(h, {
-        props: {
-          attrs: { ...attributes, "data-lf-playground-chosen": interactive && chosen },
-          style: properties,
-        },
-      });
-      const show = Show({
-        interactive,
-        choosable,
-        chosen,
-        fields,
-        children: h.props.children ?? [],
-        submitRoom: parsed.submitPlain ? submitRoom : null,
-        values: model.values,
-        blank: model.blank,
-        instruction,
-        authoredInstruction: model.authoredInstruction,
-        settled: model.settled,
-      });
+    const attributes                         = {};
+    const properties                         = {};
+    for (const field of fields) {
+      const value = words(model.values[field.name] ?? null);
+      const property = `--lf-playground-field-${field.name}`;
+      const declared = field.quoted ? JSON.stringify(value) : value;
+      attributes[`data-lf-playground-field-${field.name}`] = value;
+      if (declares(property, declared)) properties[property] = declared;
+    }
+    const sampleHost = {
+      appearance: { attributes, properties },
+      restoreSampleFocus: model.restoreSampleFocus,
+    };
+    const show = Show({
+      interactive,
+      choosable,
+      chosen,
+      fields,
+      children: h.props.children ?? [],
+      submitRoom: parsed.submitPlain ? submitRoom : null,
+      values: model.values,
+      blank: model.blank,
+      instruction,
+      authoredInstruction: model.authoredInstruction,
+      settled: model.settled,
+      editors: Object.values(model.editors).filter((id)               => id !== null),
+      focusedSample: model.focusedSample,
+    });
+    return drawRoot(h, (root) =>
+      root
+        .ref(PlaygroundRoot)
+        .attrs({
+          ...attributes,
+          "data-lf-playground-chosen": interactive && chosen ? "" : undefined,
+        })
+        .style(properties)
+        .onMount(show)
+        .children(
+          withKeys(h, { title: "In a playground", rows, at: "host" }, (keys) => {
+            if (!interactive) {
+              return wrapPlaygroundScope(
+                h,
+                model.values,
+                model.instruction,
+                sampleHost,
+                () =>
+                  h.div
+                    .attr("data-lf-authored", "")
+                    .style({ display: "contents" })
+                    .children(drawSource(h, props.children ?? [])),
+              );
+            }
 
-      if (!interactive) {
-        return wrapPlaygroundScope(h, model.values, model.instruction, sampleHost, () =>
-          h.div.style({ display: "contents" }).children(
-            marks,
-            h.span.ref(QuotedRef).attr("hidden", "").onMount(show),
-            h.div
-              .attr("data-lf-authored", "")
-              .style({ display: "contents" })
-              .children(drawSource(h, props.children ?? [])),
-          ),
-        );
-      }
-
-      const railAsideItems = toolbar ? asides : [...lenses, ...asides];
-      const presetsLabelId = `${id}-presets-label`;
-      // With no asides, the presets scroll the controls' region.
-      const presetsBar = !presets.length
-        ? null
-        : (railAsideItems.length
-            ? h.header
-            : h.div.pipe(asReadingRegion({ name: "controls" }))
-          )
-            .class("lf-playground-presets")
-            .attrs({ role: "group", "aria-labelledby": presetsLabelId })
-            .children(
-              h.p
-                .class("lf-playground-presets-label lf-label")
-                .attr("id", presetsLabelId)
-                .children("Presets"),
-              h.div.class("lf-playground-presets-list").children(
-                h.span
-                  .class("lf-playground-presets-outlet")
-                  .attr("data-lf-authored", "")
+            const railAsideItems = toolbar ? asides : [...lenses, ...asides];
+            const presetsLabelId = `${id}-presets-label`;
+            // With no asides, the presets scroll the controls' region.
+            const presetsBar = !presets.length
+              ? null
+              : (railAsideItems.length
+                  ? h.header
+                  : h.div.pipe(asReadingRegion({ name: "controls" }))
+                )
+                  .class("lf-playground-presets")
+                  .attrs({ role: "group", "aria-labelledby": presetsLabelId })
                   .children(
-                    presets.map((preset, index) =>
-                      drawPreset(
-                        h,
-                        preset,
-                        index,
-                        Object.entries(preset.settings).every(
-                          ([name, value]) =>
-                            Object.hasOwn(model.defaults, name) &&
-                            same(model.values[name], value),
-                        ),
-                      ),
-                    ),
-                  ),
-              ),
-            );
-
-      const controlsRegion = h.div
-        .class("lf-playground-controls-region")
-        .attrs({
-          "data-lf-reading-role": "pane",
-          "data-lf-scroll-host": "controls",
-          "data-lf-generated": "",
-          role: "region",
-          "aria-label": "Controls",
-        })
-        .children(
-          presetsBar,
-          railAsideItems.length
-            ? h.div
-                .class("lf-playground-asides")
-                .attr("data-lf-authored", "")
-                .pipe(asReadingRegion({ name: "controls" }))
-                .children(drawSource(h, railAsideItems))
-            : null,
-        );
-      const controlsPane = toolbar
-        ? controlsRegion
-        : controlsRegion.onMount(Controls());
-
-      const instructionId = `${id}-instruction`;
-      const unavailable =
-        choose?.unavailable ?? (model.settled && !text ? "no instruction text" : null);
-      const instructionPane = h.div
-        .class("lf-playground-instruction-region")
-        .attrs({
-          "data-lf-reading-role": "pane",
-          "data-lf-scroll-host": "instruction",
-          "data-lf-generated": "",
-          role: "region",
-          "aria-label": "Instruction to agent",
-        })
-        .children(
-          h.footer
-            .class("lf-playground-actions")
-            .pipe(asReadingRegion({ name: "instruction" }))
-            .children(
-              actionPress(
-                h,
-                "symbol",
-                "lf-playground-reset",
-                undefined,
-                { key: "reset", action: "reset" },
-                (press) => press.on("click", Message.Reset()),
-              ),
-              actionPress(
-                h,
-                "symbol",
-                "lf-playground-reveal",
-                "Show instruction",
-                { key: "reveal", action: "more" },
-                (press) =>
-                  press.attrs({
-                    popovertarget: instructionId,
-                    "aria-controls": instructionId,
-                    "aria-expanded": "false",
-                  }),
-              ),
-              actionPress(
-                h,
-                "commit",
-                "lf-playground-submit",
-                undefined,
-                { key: "lf-playground-submit" },
-                (press) =>
-                  press
-                    .attr("data-lf-room", submitRoom)
-                    .attr("aria-disabled", choosable ? undefined : "true")
-                    .on("click", () => (choosable ? Message.Chose() : undefined))
-                    .children(
-                      h.span.children(submitWords),
-                      // Its digit, on its corner (playground.css).
-                      keys.badge(h.span, "playground.choose"),
-                    ),
-              ),
-              h.div
-                .class("lf-playground-instruction lf-popover")
-                .attrs({
-                  id: instructionId,
-                  popover: "auto",
-                  role: "dialog",
-                  "aria-labelledby": `${instructionId}-title`,
-                })
-                .onMount(Popover())
-                .children(
-                  h.div.class("lf-playground-instruction-head").children(
                     h.p
-                      .class("lf-playground-instruction-title lf-label")
-                      .attr("id", `${instructionId}-title`)
-                      .children("Instruction to agent"),
+                      .class("lf-playground-presets-label lf-label")
+                      .attr("id", presetsLabelId)
+                      .children("Presets"),
+                    h.div.class("lf-playground-presets-list").children(
+                      h.span
+                        .class("lf-playground-presets-outlet")
+                        .attr("data-lf-authored", "")
+                        .children(
+                          presets.map((preset, index) =>
+                            drawPreset(
+                              h,
+                              preset,
+                              index,
+                              Object.entries(preset.settings).every(
+                                ([name, value]) =>
+                                  Object.hasOwn(model.defaults, name) &&
+                                  same(model.values[name], value),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ),
+                  );
+
+            const controlsRegion = h.div
+              .class("lf-playground-controls-region")
+              .attrs({
+                "data-lf-reading-role": "pane",
+                "data-lf-scroll-host": "controls",
+                "data-lf-generated": "",
+                role: "region",
+                "aria-label": "Controls",
+              })
+              .children(
+                presetsBar,
+                railAsideItems.length
+                  ? h.div
+                      .class("lf-playground-asides")
+                      .attr("data-lf-authored", "")
+                      .pipe(asReadingRegion({ name: "controls" }))
+                      .children(drawSource(h, railAsideItems))
+                  : null,
+              );
+            const controlsPane = toolbar
+              ? controlsRegion
+              : controlsRegion.onMount(Controls());
+
+            const instructionId = `${id}-instruction`;
+            const unavailable =
+              choose?.unavailable ??
+              (model.settled && !text ? "no instruction text" : null);
+            const instructionPane = h.div
+              .class("lf-playground-instruction-region")
+              .attrs({
+                "data-lf-reading-role": "pane",
+                "data-lf-scroll-host": "instruction",
+                "data-lf-generated": "",
+                role: "region",
+                "aria-label": "Instruction to agent",
+              })
+              .children(
+                h.footer
+                  .class("lf-playground-actions")
+                  .pipe(asReadingRegion({ name: "instruction" }))
+                  .children(
                     actionPress(
                       h,
                       "symbol",
+                      "lf-playground-reset",
                       undefined,
-                      "Copy instruction",
-                      { key: "copy", action: "copy" },
-                      (press) =>
-                        press.onMount(
-                          PresentCopy({
-                            value: text,
-                            success: "Instruction copied",
-                            error: "Unable to copy instruction",
-                          }),
-                        ),
+                      { key: "reset", action: "reset" },
+                      (press) => press.on("click", Message.Reset()),
                     ),
-                  ),
-                  output !== null
-                    ? h.div
-                        .class("lf-playground-instruction-body")
-                        .attr("data-lf-authored", "")
-                        .children(drawOutput(h, output, instruction))
-                    : h.div
-                        .class("lf-playground-instruction-body")
-                        .children(
-                          text
-                            ? h
-                                .el("lf-playground-output")
-                                .attr("data-lf-gen", "1")
-                                .attr("data-lf-said", "")
-                                .children(text)
-                            : null,
+                    actionPress(
+                      h,
+                      "symbol",
+                      "lf-playground-reveal",
+                      "Show instruction",
+                      { key: "reveal", action: "more" },
+                      (press) =>
+                        press.attrs({
+                          popovertarget: instructionId,
+                          "aria-controls": instructionId,
+                          "aria-expanded": "false",
+                        }),
+                    ),
+                    actionPress(
+                      h,
+                      "commit",
+                      "lf-playground-submit",
+                      undefined,
+                      { key: "lf-playground-submit" },
+                      (press) =>
+                        press
+                          .attr("data-lf-room", submitRoom)
+                          .attr("aria-disabled", choosable ? undefined : "true")
+                          .on("click", () => (choosable ? Message.Chose() : undefined))
+                          .children(
+                            h.span.children(submitWords),
+                            // Its digit, on its corner (defaults.css).
+                            keys.badge(h.span, "playground.choose"),
+                          ),
+                    ),
+                    h.div
+                      .class("lf-playground-instruction lf-popover")
+                      .attrs({
+                        id: instructionId,
+                        popover: "auto",
+                        role: "dialog",
+                        "aria-labelledby": `${instructionId}-title`,
+                      })
+                      .onMount(Popover())
+                      .children(
+                        h.div.class("lf-playground-instruction-head").children(
+                          h.p
+                            .class("lf-playground-instruction-title lf-label")
+                            .attr("id", `${instructionId}-title`)
+                            .children("Instruction to agent"),
+                          actionPress(
+                            h,
+                            "symbol",
+                            undefined,
+                            "Copy instruction",
+                            { key: "copy", action: "copy" },
+                            (press) =>
+                              press.onMount(
+                                PresentCopy({
+                                  value: text,
+                                  success: "Instruction copied",
+                                  error: "Unable to copy instruction",
+                                }),
+                              ),
+                          ),
                         ),
-                ),
-              unavailable
-                ? h.span
-                    .class("lf-playground-unavailable")
-                    .children(`Submission unavailable: ${unavailable}.`)
-                : null,
-            ),
-        );
+                        output !== null
+                          ? h.div
+                              .class("lf-playground-instruction-body")
+                              .attr("data-lf-authored", "")
+                              .children(drawOutput(h, output, instruction))
+                          : h.div
+                              .class("lf-playground-instruction-body")
+                              .children(
+                                text
+                                  ? h
+                                      .el("lf-playground-output")
+                                      .attr("data-lf-gen", "1")
+                                      .attr("data-lf-said", "")
+                                      .children(text)
+                                  : null,
+                              ),
+                      ),
+                    unavailable
+                      ? h.span
+                          .class("lf-playground-unavailable")
+                          .children(`Submission unavailable: ${unavailable}.`)
+                      : null,
+                  ),
+              );
 
-      const stageContent = drawSource(h, stage);
-      // The stage's own mount shows the preview, and a toolbar's rail's measures the
-      // controls, so each scrolls its reading region from a part's layer beside that
-      // mount.
-      const previewRegion = (regions                   ) =>
-        h.div
-          .class("lf-playground-preview-region")
-          .attrs({
-            "data-lf-reading-role": "pane",
-            "data-lf-scroll-host": "preview",
-            "data-lf-generated": "",
-            role: "region",
-            "aria-label": "Preview",
-          })
-          .onMount(
-            Hear({
-              fields,
-              editors: Object.values(model.editors).filter(
-                (id)               => id !== null,
-              ),
-              focusedSample: model.focusedSample,
-            }),
-          )
-          .children(
-            regions
-              .region(h.div, { name: "preview" })
-              .class("lf-playground-stage")
-              .attr("data-lf-authored", "")
-              .onMount(show)
-              .children(stageContent),
-          );
-
-      const railHasControls =
-        railAsideItems.length > 0 || (toolbar && presets.length > 0);
-      const hasChoiceHead = railHasControls || !pageSubmit;
-      const lensContent = toolbar && lenses.length ? drawSource(h, lenses) : null;
-      const railBase = toolbar
-        ? lenses.length > 0 || hasChoiceHead
-          ? h.div
-              .class("lf-playground-rail")
+            const previewRegion = h.div
+              .class("lf-playground-preview-region")
+              .attrs({
+                "data-lf-reading-role": "pane",
+                "data-lf-scroll-host": "preview",
+                "data-lf-generated": "",
+                role: "region",
+                "aria-label": "Preview",
+              })
               .children(
-                lenses.length
-                  ? h.div
-                      .class("lf-playground-lens")
-                      .children(
-                        h.div
-                          .class("lf-playground-lens-fields")
-                          .attr("data-lf-authored", "")
-                          .children(lensContent),
-                      )
-                  : null,
-                hasChoiceHead
-                  ? h.div
-                      .class(
-                        railHasControls
-                          ? "lf-playground-choice-head"
-                          : "lf-playground-choice-head lf-playground-choice-head-compact",
-                      )
-                      .children(
-                        railHasControls ? controlsPane : null,
-                        pageSubmit ? null : instructionPane,
-                      )
-                  : null,
-              )
-          : null
-        : railHasControls || !pageSubmit
-          ? h.div
-              .class("lf-playground-rail")
-              .children(
-                railHasControls ? controlsPane : null,
-                pageSubmit ? null : instructionPane,
-              )
-          : null;
-      const rail = (regions                   ) => {
-        if (!railBase) return null;
-        const scrolled = regions.region(railBase, { name: "rail" });
-        return toolbar ? scrolled.onMount(Controls()) : scrolled;
-      };
+                h.div
+                  .class("lf-playground-stage")
+                  .attr("data-lf-authored", "")
+                  .pipe(asReadingRegion({ name: "preview" }))
+                  .children(drawSource(h, stage)),
+              );
 
-      return wrapPlaygroundScope(
-        h,
-        model.values,
-        model.instruction,
-        sampleHost,
-        (regions) =>
-          h.div
-            .ref(SplitRef)
-            .class("lf-playground-split")
-            .attr("data-lf-gen", "1")
-            .attr(
-              "style",
-              model.controlsHeight === null
-                ? undefined
-                : `--lf-playground-controls-height: ${model.controlsHeight}px`,
-            )
-            .children(
-              marks,
-              // Empty hidden sibling form scopes owned radios across playgrounds and keeps
-              // Enter's implicit submission inside the playground without nesting authored
-              // `<form method="dialog">` lenses inside an outer `<form>`.
-              h.form
-                .class("lf-playground-form")
-                .attr("hidden", "")
-                .on("submit", () => undefined, { preventDefault: "always" }),
-              toolbar
-                ? rail(regions)
-                : !railAsideItems.length && presets.length
-                  ? controlsPane
-                  : null,
-              previewRegion(regions),
-              toolbar ? null : rail(regions),
-              pageSubmit && output !== null
+            const railHasControls =
+              railAsideItems.length > 0 || (toolbar && presets.length > 0);
+            const hasChoiceHead = railHasControls || !pageSubmit;
+            const lensContent = toolbar && lenses.length ? drawSource(h, lenses) : null;
+            const railBase = toolbar
+              ? lenses.length > 0 || hasChoiceHead
                 ? h.div
-                    .attr("data-lf-authored", "")
-                    .style({ display: "contents" })
-                    .children(drawOutput(h, output, instruction))
-                : null,
-            ),
-      );
-    });
+                    .class("lf-playground-rail")
+                    .children(
+                      lenses.length
+                        ? h.div
+                            .class("lf-playground-lens")
+                            .children(
+                              h.div
+                                .class("lf-playground-lens-fields")
+                                .attr("data-lf-authored", "")
+                                .children(lensContent),
+                            )
+                        : null,
+                      hasChoiceHead
+                        ? h.div
+                            .class(
+                              railHasControls
+                                ? "lf-playground-choice-head"
+                                : "lf-playground-choice-head lf-playground-choice-head-compact",
+                            )
+                            .children(
+                              railHasControls ? controlsPane : null,
+                              pageSubmit ? null : instructionPane,
+                            )
+                        : null,
+                    )
+                : null
+              : railHasControls || !pageSubmit
+                ? h.div
+                    .class("lf-playground-rail")
+                    .children(
+                      railHasControls ? controlsPane : null,
+                      pageSubmit ? null : instructionPane,
+                    )
+                : null;
+            // A toolbar's rail carries the mount that measures the controls, so it scrolls
+            // its reading region from a part's layer beside that mount.
+            const rail = (regions                   ) => {
+              if (!railBase) return null;
+              const scrolled = regions.region(railBase, { name: "rail" });
+              return toolbar ? scrolled.onMount(Controls()) : scrolled;
+            };
+
+            return wrapPlaygroundScope(
+              h,
+              model.values,
+              model.instruction,
+              sampleHost,
+              (regions) =>
+                h.div
+                  .class("lf-playground-split")
+                  .attr("data-lf-gen", "1")
+                  .attr(
+                    "style",
+                    model.controlsHeight === null
+                      ? undefined
+                      : `--lf-playground-controls-height: ${model.controlsHeight}px`,
+                  )
+                  .children(
+                    // Empty hidden sibling form scopes owned radios across playgrounds and
+                    // keeps Enter's implicit submission inside the playground without
+                    // nesting authored `<form method="dialog">` lenses inside an outer
+                    // `<form>`.
+                    h.form
+                      .class("lf-playground-form")
+                      .attr("hidden", "")
+                      .on("submit", () => undefined, { preventDefault: "always" }),
+                    toolbar
+                      ? rail(regions)
+                      : !railAsideItems.length && presets.length
+                        ? controlsPane
+                        : null,
+                    previewRegion,
+                    // The page's own submit wears the digit as Leaf's does, on its corner,
+                    // from here by its anchor (defaults.css), so its button keeps what the
+                    // author wrote in it.
+                    pageSubmit ? keys.badge(h.span, "playground.choose") : null,
+                    toolbar ? null : rail(regions),
+                    pageSubmit && output !== null
+                      ? h.div
+                          .attr("data-lf-authored", "")
+                          .style({ display: "contents" })
+                          .children(drawOutput(h, output, instruction))
+                      : null,
+                  ),
+            );
+          }),
+        ),
+    );
   },
 });
 

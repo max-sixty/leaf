@@ -703,9 +703,7 @@ def test_page_fixture_opens_without_firefox_console_warnings(
     for sample in page.locator("lf-sample:has(template[data-sample])").all():
         open_views_holding(page, sample)
         sample.scroll_into_view_if_needed()
-        expect(sample.locator(":scope > .lf-sample-shell")).to_have_attribute(
-            "data-lf-load-state", "ready"
-        )
+        expect(sample).to_have_attribute("data-lf-load-state", "ready")
 
 
 def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, serve):
@@ -1030,7 +1028,7 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
     add_test_widget(package, "lf-paint", upgrade=True)
     (package / "widgets" / "lf-paint.js").write_text(
         'import { Html, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         "const Paint = Html.component({\n"
         '  name: "lf-paint",\n'
         "  props: Schema.Struct(widgetProps),\n"
@@ -1040,22 +1038,24 @@ def test_the_render_gate_reads_widgets_in_the_page_and_in_replies_alike(
         "  init: () => null,\n"
         "  update: {},\n"
         "  view: (h) =>\n"
-        "    h.svg\n"
-        '      .attr("width", "160")\n'
-        '      .attr("height", "80")\n'
-        '      .attr("viewBox", "0 0 160 80")\n'
-        "      .children(\n"
-        "        h.rect\n"
-        '          .attr("data-id", "missing")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--accent-glow)"),\n'
-        "        h.rect\n"
-        '          .attr("x", "80")\n'
-        '          .attr("width", "70")\n'
-        '          .attr("height", "70")\n'
-        '          .attr("fill", "var(--diagram-safe)"),\n'
-        "      ),\n"
+        "    drawRoot(h, (root) => root.children(\n"
+        "      h.svg\n"
+        '        .attr("width", "160")\n'
+        '        .attr("height", "80")\n'
+        '        .attr("viewBox", "0 0 160 80")\n'
+        "        .children(\n"
+        "          h.rect\n"
+        '            .attr("data-id", "missing")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--accent-glow)"),\n'
+        "          h.rect\n"
+        '            .attr("x", "80")\n'
+        '            .attr("width", "70")\n'
+        '            .attr("height", "70")\n'
+        '            .attr("fill", "var(--diagram-safe)"),\n'
+        "        ),\n"
+        "    )),\n"
         "});\n"
         'export default defineWidget("lf-paint", Paint);\n'
     )
@@ -1919,3 +1919,27 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
         and "thrown in the sample" in failure.values["text"]
         for failure in failures
     ), failures
+
+
+def test_the_readiness_wait_names_the_widget_still_asking_for_a_paint(browser, serve):
+    """A widget whose paint schedules another keeps the page's rendering from settling.
+    The wait fails at its deadline as it does for any stage, and names the element
+    still asking for a paint, so its author knows which widget to look at."""
+    page = browser.new_page()
+    page.goto(serve(LONG_PAGE), wait_until="load")
+    wait_until_ready(page)
+    page.evaluate(
+        """async () => {
+          const { frameFor } = await import("/runtime/widget-api.js");
+          const paint = frameFor(document.getElementById("t"), () => paint());
+          paint();
+        }"""
+    )
+
+    with pytest.raises(render_checks_model.PageNotReady) as unready:
+        wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
+    assert unready.value.stage == "rendering"
+    assert str(unready.value) == (
+        f"the page's rendering never settled: no progress in {EXPECTED_STALL_MS}ms,"
+        " and <h1 id=t> was still asking for a paint"
+    )

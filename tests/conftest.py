@@ -287,9 +287,9 @@ def pytest_runtest_call(item):
     """A test body that returns has its last shifts and lost words judged before its
     fixtures end (`render_harness.judge_watches`), and a test marked `xfail` fails on
     them here, where pytest reads that mark (`reject_browser_problems`). One that fails
-    is marked so its browser fixture keeps a picture of each page
-    (`render_harness.clean_browser`)."""
-    from render_harness import judge_watches, reject_browser_problems
+    has each page it holds pictured here, while its fixtures still serve the pages as
+    the failing check read them (`render_harness.picture_failure`)."""
+    from render_harness import judge_watches, picture_failure, reject_browser_problems
 
     try:
         result = yield
@@ -297,7 +297,7 @@ def pytest_runtest_call(item):
         if item.get_closest_marker("xfail"):
             reject_browser_problems()
     except (Exception, pytest.fail.Exception):
-        item.lf_failed = True
+        picture_failure(item)
         raise
     return result
 

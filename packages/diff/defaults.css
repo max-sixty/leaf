@@ -10,16 +10,14 @@
  * until Pierre's 1.7MB left every page carrying a diff renderer most of them never
  * draw with. The rules for what the diff's view draws are in styles/diff-drawn.css. */
 
-/* The shared source primitive owns pre-upgrade appearance. The rendered diff keeps
- * code typography while its drawing scrolls the evidence. */
+/* A diff is code in each of its views: its source while it loads or fails, and its box
+ * of files once drawn, whose drawing scrolls the evidence (styles/diff-drawn.css). */
 lf-diff,
 lf-call-diff {
   color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
 }
 lf-diff {
   contain: inline-size;
-}
-lf-diff[data-lf-rendered] {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);

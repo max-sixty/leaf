@@ -15,6 +15,7 @@ from render_harness import (
     LONG_PAGE,
     leaf_page,
     panel_settled,
+    picture_flagged,
     rgb_pixel,
 )
 
@@ -494,7 +495,7 @@ DRAWING_CONTROL_LAYER = {
 DRAWING_CONTROL_WIDGETS = {
     "lf-test-drawing-control.js": """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { offerAttributes } from '/runtime/lib/controls.js';
 const DrawingControl = Html.component({
   name: 'DrawingControl',
@@ -505,11 +506,11 @@ const DrawingControl = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.button
+    drawRoot(h, (root) => root.children(h.button
       .attrs(offerAttributes('button', 'drawing-control'))
       .attr('id', `${h.props.id ?? ''}-control`)
       .style({ width: '100%' })
-      .children('Inspect'),
+      .children('Inspect'))),
 });
 export default defineWidget('lf-test-drawing-control', DrawingControl);
 """
@@ -1296,22 +1297,26 @@ def serious_axe_violations(page, skipped_rules=()):
         "iframes": False,
         "rules": {rule: {"enabled": False} for rule in disabled},
     }
-    violations = [
-        {**violation, "document": frame.url}
-        for frame in accessible_documents(page)
-        for violation in axe.run(frame, options=options).response["violations"]
-        if violation["impact"] in {"serious", "critical"}
-    ]
+    violations = []
+    for frame in accessible_documents(page):
+        for violation in axe.run(frame, options=options).response["violations"]:
+            if violation["impact"] not in {"serious", "critical"}:
+                continue
+            violations.append({**violation, "document": frame.url})
+            for node in violation["nodes"]:
+                for selector in node["target"]:
+                    element = frame.evaluate_handle(AXE_TARGET, selector).as_element()
+                    if element is not None:
+                        picture_flagged(
+                            frame.page,
+                            element,
+                            f"{violation['id']}: {axe_selector(selector)}",
+                        )
     report = "\n\n".join(
         f"{violation['document']}: {violation['id']} ({violation['impact']}): {violation['help']}\n"
         + "\n".join(
             "  {}: {}".format(
-                ", ".join(
-                    # A target inside a shadow tree arrives as a selector chain
-                    # (a list), one hop per root.
-                    sel if isinstance(sel, str) else " >>> ".join(sel)
-                    for sel in node["target"]
-                ),
+                ", ".join(axe_selector(sel) for sel in node["target"]),
                 node["failureSummary"],
             )
             for node in violation["nodes"]
@@ -1319,6 +1324,12 @@ def serious_axe_violations(page, skipped_rules=()):
         for violation in violations
     )
     return violations, report
+
+
+def axe_selector(selector):
+    """An axe target's selector as one line: a target inside a shadow tree arrives as a
+    selector chain (a list), one hop per root."""
+    return selector if isinstance(selector, str) else " >>> ".join(selector)
 
 
 def accessible_documents(page):
@@ -1424,10 +1435,13 @@ def overlapped_words(page):
                 ):
                     continue
                 words = node["target"]
-                if frame.evaluate(
-                    UNDER_EMPTY_BOXES, frame.evaluate_handle(AXE_TARGET, words)
-                ):
-                    unread.append(f"{frame.url}: {' >>> '.join(words)}")
+                element = frame.evaluate_handle(AXE_TARGET, words)
+                if frame.evaluate(UNDER_EMPTY_BOXES, element):
+                    said = " >>> ".join(words)
+                    picture_flagged(
+                        frame.page, element.as_element(), f"unread words: {said}"
+                    )
+                    unread.append(f"{frame.url}: {said}")
     return unread
 
 
@@ -1506,10 +1520,10 @@ def shown_frames(page):
 # refuses it at the door — and no shipped widget makes the mistake, the gate being green.
 # It replaces the scaffold's view, drawing a chrome row after the authored words.
 BADGE_CHROME = """  view: (h) =>
-    h.div.style({ display: "contents" }).children(
+    drawRoot(h, (root) => root.children(
       drawAuthored(h, h.props.children ?? []),
       h.div.class("lf-ui").children("Sent by the reviewer"),
-    ),"""
+    )),"""
 # A diagram body the renderer refuses outright: a family it does not implement is
 # refused at the header, which is where the widget fails soft on any page, gated or not.
 UNPARSABLE_DIAGRAM = LONG_PAGE.replace(

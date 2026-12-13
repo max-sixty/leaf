@@ -375,8 +375,7 @@ lf-orders-ask {
 #shards {
   container: shards / inline-size;
 }
-lf-orders-shards,
-.sgrid-body {
+lf-orders-shards {
   display: block;
 }
 .sgrid {
@@ -572,13 +571,13 @@ lf-orders-shards,
   opacity: 0;
   pointer-events: none;
 }
-.sgrid-body.hover .spark .xhair {
+lf-orders-shards.hover .spark .xhair {
   opacity: 0.5;
 }
-.sgrid-body.hover .spark .hdot {
+lf-orders-shards.hover .spark .hdot {
   opacity: 1;
 }
-.sgrid-body.hover .now {
+lf-orders-shards.hover .now {
   color: var(--ink-2);
   font-weight: 400;
 }

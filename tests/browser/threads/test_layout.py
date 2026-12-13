@@ -960,7 +960,7 @@ def test_a_package_restyles_an_idiom_whatever_its_rule_weighs(serve, tmp_path, b
     (look / "registry.json").write_text(json.dumps({"lf-idiom-tree": declaration}))
     (look / "widgets" / "lf-idiom-tree.js").write_text("""
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageIdioms = Mount.make(
@@ -988,7 +988,7 @@ const IdiomTree = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageIdioms({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageIdioms({})))),
 });
 
 export default defineWidget('lf-idiom-tree', IdiomTree);

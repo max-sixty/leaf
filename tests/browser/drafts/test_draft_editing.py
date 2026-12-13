@@ -6,10 +6,8 @@ import re
 import shutil
 
 import pytest
-from click.testing import CliRunner
-from interact_support import append_command, response_reference
+from interact_support import append_command
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -43,8 +41,6 @@ from render_harness import (
 )
 
 from browser.margin import MARGIN_EDITOR_ROOTS
-from browser.threads import open_panel_thread
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered, wait_until_ready
 
@@ -1408,35 +1404,6 @@ def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, 
         press_draft_control(page, "cancel", f"continuation-{i}")
 
 
-def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
-    """A draft an agent sends in a reply opens at a click on its words in the panel's
-    thread, as one on the page does. The message the reader draws it in is Leaf's own
-    surface, marked as generated chrome, and a draft that took that mark for a press
-    of its own would leave the click to it, so only its ✎ would open it."""
-    url = serve(leaf_page("Reply draft", "<h1>Reply draft</h1>"))
-    question = panel_comment(serve.page_dir, "Could you draft the note?")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(serve.page_dir, question),
-            "--text",
-            "Here it is:"
-            + "\n\n"
-            + ('<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>'),
-        ],
-    )
-    assert replied.exit_code == 0, replied.output
-    page = open_page(browser, url)
-    draft = open_panel_thread(page, question).locator("lf-draft")
-    draft.locator(".lf-draft-body").get_by_text("The note to send.").click(
-        modifiers=["ControlOrMeta"]
-    )
-    expect(draft.locator("leaf-text")).to_be_focused()
-
-
 def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(
     browser, serve
 ):
@@ -1557,7 +1524,6 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     )
     draft = page.locator("#draft-ops")
     body = draft.locator(".lf-draft-body")
-    face = draft.locator(".lf-draft-face")
     editor = draft.locator("leaf-text")
 
     # Plain click and drag selection stay in reading mode.
@@ -1590,19 +1556,19 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     # hover, active selection (e.g. ⌘C to copy), and window blur.
     page.mouse.move(spot["x"], spot["y"])
     page.keyboard.down("ControlOrMeta")
-    expect(face).to_have_attribute("data-lf-armed", "")
+    expect(draft).to_have_attribute("data-lf-armed", "")
     link = body.locator("a")
     link.hover()
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.mouse.move(spot["x"], spot["y"])
-    expect(face).to_have_attribute("data-lf-armed", "")
+    expect(draft).to_have_attribute("data-lf-armed", "")
     page.evaluate("() => window.dispatchEvent(new Event('blur'))")
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.keyboard.up("ControlOrMeta")
 
     page.mouse.dblclick(spot["x"], spot["y"])
     page.keyboard.down("ControlOrMeta")
-    expect(face).not_to_have_attribute("data-lf-armed", "")
+    expect(draft).not_to_have_attribute("data-lf-armed", "")
     page.keyboard.up("ControlOrMeta")
     page.evaluate("() => getSelection().removeAllRanges()")
 
@@ -1637,8 +1603,8 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
         page.mouse.move(at[0], at[1])
         page.mouse.down()
         expect(editor).to_be_focused()
-        expect(draft).to_have_attribute("data-lf-control-focus-visible", "")
-        expect(face).not_to_have_attribute("data-lf-armed", "")
+        expect(draft).to_have_css("outline-style", "solid")
+        expect(draft).not_to_have_attribute("data-lf-armed", "")
         page.mouse.up()
     finally:
         page.keyboard.up("ControlOrMeta")

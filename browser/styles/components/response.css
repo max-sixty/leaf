@@ -65,7 +65,7 @@ leaf-composition-field,
    keeps its resting edge, and its key says what puts the caret in. The user
    chose this over the ring every focus destination wears (element-marks.css), which
    made the stop look like typing, so letters typed there ran page commands instead. */
-.lf-compose-field[data-lf-focus-visible] {
+.lf-compose-field:focus-visible {
   outline: none;
 }
 /* One line whatever its key badge's box: the badge paints into the field's padding, so
@@ -289,20 +289,20 @@ leaf-composition-field,
      inside the disc's edge: a ring outside the square, which fills its line, reaches
      into the line above. */
   .lf-compose-field:where(:not(:has(> leaf-text[one-line])))
-    > .lf-compose-submit[data-lf-focus-visible] {
+    > .lf-compose-submit:focus-visible {
     outline: none;
   }
   .lf-compose-field:has(> .lf-compose-submit):where(:not(:has(> leaf-text[one-line])))
-    > .lf-compose-submit[data-lf-focus-visible]::before {
+    > .lf-compose-submit:focus-visible::before {
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
   }
   .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-pointed])
-    > .lf-compose-submit:not([data-lf-focus-visible]) {
+    > .lf-compose-submit:not(:focus-visible) {
     opacity: 0;
   }
   .lf-compose-field:has(> leaf-text:state(corner-taken)):not([data-lf-send-armed])
-    > .lf-compose-submit:not([data-lf-focus-visible]) {
+    > .lf-compose-submit:not(:focus-visible) {
     pointer-events: none;
   }
   /* Over the words, Send stands on the field's paper (the disc's ground, controls.css),
@@ -570,10 +570,7 @@ leaf-composition-field,
   max-height: 50vh;
   overflow-y: auto;
 }
-.lf-comment-box
-  leaf-composition-field
-  > .lf-compose-field
-  > leaf-text[data-lf-focus-visible] {
+.lf-comment-box leaf-composition-field > .lf-compose-field > leaf-text:focus {
   outline: none;
 }
 /* A reply box meets the last message's bottom half-gap padding flush (surfaces.css),
@@ -631,16 +628,14 @@ leaf-composition-field,
   border-width: 0;
   padding: 1px;
 }
-.lf-msg-editor
-  leaf-composition-field
-  > .lf-compose-field:not([data-lf-control-focus-visible]) {
+.lf-msg-editor leaf-composition-field > .lf-compose-field:not(:has(> leaf-text:focus)) {
   box-shadow: inset 0 0 0 1px var(--lf-border);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the field's edge. */
 @media (forced-colors: active) {
   .lf-msg-editor
     leaf-composition-field
-    > .lf-compose-field:not([data-lf-control-focus-visible]) {
+    > .lf-compose-field:not(:has(> leaf-text:focus)) {
     outline: 1px solid;
   }
 }
@@ -853,7 +848,7 @@ leaf-composition-field,
    field (floating-panel.css). */
 :is(.lf-margin-preview, [data-lf-thread-surface])
   .lf-thread-reply
-  .lf-compose-field[data-lf-control-focus-visible] {
+  .lf-compose-field:has(> leaf-text:focus) {
   --lf-ring-at: var(--lf-focus-ring-inset);
   --lf-field-ground: var(--lf-card);
   outline: none;
@@ -863,7 +858,7 @@ leaf-composition-field,
    error (above) and after it, so over it. */
 :is(.lf-margin-preview, [data-lf-thread-surface])
   .lf-thread-reply
-  .lf-compose-field[data-lf-control-focus-visible]::after {
+  .lf-compose-field:has(> leaf-text:focus)::after {
   content: "";
   position: absolute;
   inset: -1px;

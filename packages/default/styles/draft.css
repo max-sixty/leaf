@@ -100,9 +100,8 @@ lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
 }
 /* The shared source primitive owns fallback presentation, which a draft's source
  * does not wear: it reads as prose lines. */
-/* The component's boxes draw nothing of their own: the editor and toolbar inside them
- * stand in the draft's grid and corner (lf-draft.js). */
-.lf-draft-face,
+/* The editor's room draws nothing of its own: the editor stands in the draft's grid
+ * (lf-draft.js). */
 .lf-draft-room {
   display: contents;
 }
@@ -127,7 +126,7 @@ lf-draft > pre {
   max-height: none;
   overflow: hidden;
 }
-.lf-draft-edit.lf-ui[data-lf-focus-visible] {
+.lf-draft-edit.lf-ui:focus {
   outline: none;
   box-shadow: none;
 }
@@ -153,24 +152,25 @@ lf-draft > pre {
   }
   /* Holding ⌘ (Ctrl off a Mac) over a hovered editable draft arms its frame and Edit
      mark to promise direct-to-word entry without changing cursor or layout. */
-  lf-draft:has(.lf-draft-face[data-lf-armed]) {
+  lf-draft[data-lf-armed] {
     border-color: var(--lf-ok);
   }
-  .lf-draft-face[data-lf-armed] .lf-draft-tools {
+  lf-draft[data-lf-armed] > .lf-draft-tools {
     border-color: var(--lf-ok);
   }
-  .lf-draft-face[data-lf-armed] [data-lf-draft-action="edit"] {
+  lf-draft[data-lf-armed] > .lf-draft-tools [data-lf-draft-action="edit"] {
     color: var(--lf-ok);
   }
-  lf-draft:has(.lf-draft-face[aria-busy="true"]) {
+  lf-draft[aria-busy="true"] {
     cursor: progress;
   }
   lf-draft .lf-draft-edit {
     --lf-focus-box: lf-draft;
   }
-  lf-draft[data-lf-control-focus-visible] {
+  lf-draft:has(.lf-draft-edit:focus) {
     outline: var(--lf-focus-ring);
-    --lf-wears-ring: 1;
+    clip-path: none;
+    --lf-band-ink: initial;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;
@@ -233,10 +233,10 @@ lf-draft > pre {
     font: var(--lf-font-ui);
     white-space: nowrap;
   }
-  lf-draft:is(:hover, [data-lf-focus-within], [required], :has(.lf-draft-edit))
+  lf-draft:is(:hover, :focus-within, [required], :has(.lf-draft-edit))
     .lf-draft-tools:not([data-lf-typing]),
   .lf-draft-tools[data-lf-pointed],
-  .lf-draft-tools[data-lf-focus-within],
+  .lf-draft-tools:focus-within,
   .lf-draft-tools:has(> .lf-draft-status:not([hidden])) {
     opacity: 1;
   }

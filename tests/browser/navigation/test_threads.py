@@ -367,7 +367,7 @@ def test_the_thread_walk_starts_at_a_fresh_fragment_reading(browser, serve, shad
         layer_widgets = {
             "lf-shadow-reading.js": """
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, sourceText, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, sourceText, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { shadowStage } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
@@ -393,9 +393,9 @@ const ShadowReading = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.onMount(
+    drawRoot(h, (root) => root.children(h.div.onMount(
       StageReading({ words: (h.props.children ?? []).map(sourceText).join("").trim() }),
-    ),
+    ))),
 });
 
 export default defineWidget("lf-shadow-reading", ShadowReading);

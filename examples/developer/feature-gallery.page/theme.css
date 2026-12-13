@@ -133,21 +133,17 @@
    * their lists and reader scroll on their own, as a mail client's panes do. The live
    * samples that hold them import this sheet. */
   lf-thread-inbox {
-    display: block;
+    display: grid;
     height: 480px;
     container-type: inline-size;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--lf-rule);
+    border-radius: 8px;
   }
 
   @scope (lf-thread-inbox) {
-    .inbox {
-      height: 100%;
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr);
-      gap: 12px;
-      padding: 12px;
-      border: 1px solid var(--lf-rule);
-      border-radius: 8px;
-    }
     .head {
       display: flex;
       flex-wrap: wrap;
@@ -326,21 +322,17 @@
   }
 
   lf-conversation-workspace {
-    display: block;
+    display: grid;
     height: 560px;
     container-type: inline-size;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 12px;
+    border: 1px solid var(--lf-rule);
+    border-radius: 8px;
   }
 
   @scope (lf-conversation-workspace) {
-    .workspace {
-      height: 100%;
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      gap: 12px;
-      padding: 12px;
-      border: 1px solid var(--lf-rule);
-      border-radius: 8px;
-    }
     .toolbar,
     .compose {
       display: flex;

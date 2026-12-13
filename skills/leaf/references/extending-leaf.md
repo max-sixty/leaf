@@ -93,9 +93,9 @@ exports only `default` and any documented Effect UI share keys its children impo
 `Html.customElement` so pages write only the declared `lf-*` tag.
 
 Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `children`,
-`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope` in
+`state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `root` in
 `/runtime/effect-widget.js`), each declared input's reading on `h.props` (under the
-input's `property`, which it needs to reach the component), Model, `h.queries`, and
+input's `property`, which none of those names may be), Model, `h.queries`, and
 Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
 exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
 depends on standing inside a thread message (for example, omitting a secondary
@@ -106,6 +106,7 @@ document-edge sticky headers inside a thread transcript).
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   InputReading,
   Kept,
   WidgetOutput,
@@ -135,30 +136,35 @@ const Demo = Html.component({
     },
   },
   view: (h, model) =>
-    h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+      ),
+    ),
 });
 
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
-`defineWidget`'s options say what the widget's authored Source or data settles, which
-Leaf reads wherever it names the widget, drawn or not, and follows as a revision changes
-the Source: `kept` (the Model fields the tab keeps), `answerWords` and `answered` (what
-a gesture answers), `word` (the word for its kind, from its Source, as a suggestion is
-a rewrite), `says` (the words that name it where its author gave it none, as a
-suggestion says the change it suggests) and `datumLabel` (what it calls the item of
-its data a key names, as a diff names a line it hasn't drawn).
+`defineWidget`'s options say what the widget's Source or data settles, which Leaf
+reads wherever it names the widget, drawn or not: `kept` (the Model fields the tab
+keeps), `answerWords` and `answered` (what a gesture answers), `word` (its kind's word,
+as a suggestion is a rewrite), `says` (the words that name it where its author gave it
+none), `datumLabel` (what it calls the item a key names, as a diff names a line it
+hasn't drawn) and `standIn(key, data)` (for an undrawn key, from its props' id, scope
+and readings: keys Leaf tries in order for a drawn place, `[]` for the widget, or
+`"gone"`).
 
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
-widget rendering `<tag>` and passing `widgetProps` plus each declared input's reading
-whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or `data-lf-failed` (plus any scalar `value`-record
-attributes) on `<tag>` and mounts the widget's view directly inside `<tag>`. To set
-widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom properties on `<tag>`
-without wrapping authored children, place one `MarkHost(h, { props:
-{ attrs, style } })` in `view` (authored inline styles take precedence, and marks outside
-the widget's tag prefix are refused); keep other state on drawn elements. Scope native
+widget placing its component with `widgetProps` and each declared input's reading. The
+view draws its own `<tag>` with `drawRoot(h, (root) => root…)`, which carries Leaf's
+attributes (the author's, recorded values, `data-lf-rendered` or `data-lf-failed`); the
+view adds its attributes, class, style, handlers, Mount and children, and the author's
+inline style wins. While the module loads or where it fails Leaf draws `<tag>`, so the element is new
+once code arrives or a failure shows. A documented event goes out from `<tag>` through
+the widget's own Command. Scope native
 listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
 `Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
@@ -170,17 +176,18 @@ record's words, as the page draws a `"markdown"` body:
 with its author's HTML reads as a file's preview reads it with `markdownFileFragment`
 (`/widgets/markdown-file.js`) in place of `markdownBodyFragment`. To keep the reader's
 focus where it was as the words change, pass the reading the widget last drew in place
-of `key`: each element the new reading keeps takes its key.
+of `key`: each element the new reading keeps takes its key. A Mount that writes code
+dresses it with `dressCode(node)`, which resolves to its release, and releases it as its
+scope closes.
 Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs.
 
 While work a view started is still drawing, place `Busy(h, {})` in the view: Leaf marks
 `<tag>` `aria-busy`, and the page and its bound data wait for it. Where the widget can't draw what it was given, place
-`MarkHost(h, { props: { failure: { reason, source } } })` for as long as that is so, in
-the widget's one `MarkHost` where it sets marks too: Leaf shows `reason`, the error or
-words, in an error box beside what the view draws, with `source`, the text it failed on,
-beneath it, marks the widget failed and tells the agent once. Work that can fail sends
+`ShowFailure(h, { props: { reason, source } })` while that is so: Leaf shows `reason`
+in an error box after the drawing, `source` (the text it failed on) beneath, marks the
+widget failed and tells the agent once. Work that can fail sends
 `update` its error with the value it began on, and the view shows the failure only while
 that is the value it has to draw, so a late failure leaves a newer drawing alone. Use
 `failSoft` (`failure.js`) only in a custom element that draws its own insides, since it
@@ -333,8 +340,8 @@ nearest handler and the tooltip's control has one, so give the press to the cont
 
 ### Focus, step landings, and popovers
 
-`Seat` preserves focus across `state`, bound-input, and output redraws by `data-lf-datum`
-(keyed rows move intact, including across parents via `Component.childMany`). For
+A redraw keeps focus on each node it keeps: a keyed row, or one that moves to another
+parent written as a bound child (`Component.childMany`). For
 explicit focus moves, use `HtmlCommand.focus` or `focusDestination(el, cause)`
 (`"move"`, `"return"`, `"step"`, `"press"`), placing keyboard step focus onto the next
 active tab or question with `"step"`. A walk of the widget's own, such as a diff's step
@@ -368,9 +375,10 @@ close.
 - **Widget width**: set `container-type: inline-size` on the widget and adapt with
   `@container (inline-size < 30rem)` rather than viewport width queries or Layout classes.
 - **Box before drawing**: a widget that needs a box before its drawing arrives holds it
-  from its own stylesheet, on screen and only while its module is yet to draw, so the
-  box comes free once it draws or fails and paper lays it out as it stands:
-  `@media screen { html[data-lf-interactive] lf-tag:not([data-lf-rendered], [data-lf-failed], :has(> .lf-error)) { box-sizing: border-box; block-size: …; overflow: clip; } }`.
+  from its own stylesheet, on screen and only on the loading view, which draws `<tag>`
+  inert and busy, so the box comes free once it draws or fails and paper lays it out as
+  it stands:
+  `@media screen { lf-tag[inert][aria-busy] { box-sizing: border-box; block-size: …; overflow: clip; } }`.
 
 ### Reading regions, sticky headers, motion, and notices
 
@@ -431,13 +439,14 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply; a face's
+ring rule also sets `clip-path: none; --lf-band-ink: initial`, so marks keep its ring.
 `--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
-a `drawAuthored(h, ...)` outlet there. A widget that draws a part beside authored blocks
-in that box trims the block next to the part in its own stylesheet, as
+a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside authored blocks
+trims the block next to it in its own sheet, as
 `lf-tag > .part + * { margin-block-start: 0 }`.
-Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
-on a page whose theme declares both, such as `reading`, in the screens
+Disable hover/active styling under `[data-lf-exhibit]`. Check both schemes
+on a theme declaring both, such as `reading`, in the screens
 `page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome

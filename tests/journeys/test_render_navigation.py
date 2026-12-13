@@ -31,7 +31,6 @@ from render_cases_navigation import (
 from render_harness import (
     FEATURE_GALLERY,
     PANEL,
-    PREVIEW,
     RELEASE_FOCUS,
     TEST_KEYS,
     all_pages_offered,
@@ -266,13 +265,15 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
 
 
 def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
-    """The current page location unwinds before the panel view around it.
+    """Escape leaves one layer per press and never strands the user.
 
-    An Ask stood on while On Me stands lets go first, then On Me. A thread's Ask
-    reached by `m` with Threads open stands in the thread's margin card, since the
-    panel declines a thread about a passage. Escape closes that card beside its
-    target in one press, and only the next press puts Threads away."""
-    # A page obligation stood on while On Me, which the keyboard opened, stands over the page.
+    An Ask stood on while On Me stands beside the page: On Me, a view open beside the
+    place, goes first, and the next press lets go of the Ask, as it does beside any
+    place on the page. A thread's Ask reached by `m` with Threads open stands in the
+    thread's margin card, since the panel declines a thread about a passage. Escape
+    closes that card beside its target in one press, and only the next press puts
+    Threads away."""
+    # A page obligation stood on while On Me, which the keyboard opened, stands beside it.
     page = open_page(browser, serve_obligations(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
@@ -281,10 +282,11 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     item.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(item).to_be_focused()
     page.keyboard.press("Escape")
-    assert page.evaluate("() => document.activeElement === document.body")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
-    page.keyboard.press("Escape")
     panel_settled(page, open=False)
+    expect(item).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(item).not_to_be_focused()
+    assert page.evaluate("() => document.activeElement === document.body")
 
     # `m` from a heading into a thread's obligation, with Threads already open: each Escape
     # leaves one layer, the innermost first, without returning to the heading.
@@ -438,8 +440,8 @@ def test_c_leaves_an_item_its_own_scroller_has_taken_away(browser, serve):
 """,
         )
     )
-    # The board scrolls sideways in a box of its own inside the element.
-    scroller = "#b .lf-board-scroll"
+    # The board scrolls sideways in its own element.
+    scroller = "#b"
     seen = """scroller => {
       const r = document.querySelector('#card0').getBoundingClientRect();
       const b = document.querySelector(scroller).getBoundingClientRect();
@@ -823,7 +825,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve, live_le
     page.locator("#bg-panel-sample").get_by_role(
         "button", name="Reset", exact=True
     ).click()
-    expect(page.locator("#bg-panel-sample > .lf-sample-shell")).to_have_attribute(
+    expect(page.locator("#bg-panel-sample")).to_have_attribute(
         "data-lf-load-state", "ready"
     )
     expect(shown).to_have_attribute(
@@ -935,12 +937,10 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     expect(glyph.locator(".lf-margin-entry-glyph")).to_have_text("🤔")
     count = sample("count badge")
     expect(count.locator(":scope > .lf-badges > .lf-badge-count")).to_have_text("3")
-    label = sample("label + context")
-    label.hover()
-    preview = page.locator(PREVIEW)
-    expect(preview.locator(".lf-preview-word")).to_have_text("Label + context…")
-    expect(preview.locator(".lf-preview-detail")).to_have_text("Patch ready")
-    page.mouse.move(0, 0)
+    # A margin entry's preview is the browser's own tooltip, its label then its context.
+    expect(sample("label + context")).to_have_attribute(
+        "title", "Label + context · Patch ready"
+    )
 
     resting = sample("resting")
     picked_up = sample("delivered")
@@ -1017,7 +1017,9 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     expect(interactive).to_have_css(
         "border-top-color", token_colour(page, "--lf-accent")
     )
-    expect(page.locator(PREVIEW)).to_be_visible()
+    expect(interactive).to_have_attribute(
+        "title", "Hover or focus · Inspect the source"
+    )
     page.mouse.move(0, 0)
     interactive.focus()
     page.keyboard.press("Tab")
@@ -1041,10 +1043,7 @@ def _the_atlas_shows_every_margin_entry_face_in_its_treatment(page):
     ).get_by_role("button", name="Inspect projection", exact=True)
     expect(projection).to_be_visible()
     projection.focus()
-    assert preview_parts(projection) == [
-        "Inspect projection…",
-        "Compact face · full row",
-    ]
+    assert preview_parts(projection) == ["Inspect projection · Compact face · full row"]
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)

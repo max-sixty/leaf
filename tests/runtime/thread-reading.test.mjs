@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow } from "../served.mjs";
+import { drawRoot } from "/runtime/effect-widget.js";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
@@ -1070,23 +1071,27 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
           ),
       },
       view: (h, model) =>
-        h.div
-          .attr("data-shown", model.shown)
-          .attr("data-pending", String(model.pending))
-          .onMount(
-            Hold({ current: h.reads.current, release: model.release }).pipe(
-              Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
-            ),
-          )
-          .children(
-            h.button.attr("data-act", "show").on("click", Message.Release()),
-            h.button
-              .attr("data-act", "parent-reply")
-              .on("click", Message.ReleaseAndReply({ text: "optimistic-1" })),
-            ChildComposer(h, {
-              onEmit: { Acted: () => Message.Release() },
-            }),
+        drawRoot(h, (root) =>
+          root.children(
+            h.div
+              .attr("data-shown", model.shown)
+              .attr("data-pending", String(model.pending))
+              .onMount(
+                Hold({ current: h.reads.current, release: model.release }).pipe(
+                  Mount.map(({ shown, pending }) => Message.Held({ shown, pending })),
+                ),
+              )
+              .children(
+                h.button.attr("data-act", "show").on("click", Message.Release()),
+                h.button
+                  .attr("data-act", "parent-reply")
+                  .on("click", Message.ReleaseAndReply({ text: "optimistic-1" })),
+                ChildComposer(h, {
+                  onEmit: { Acted: () => Message.Release() },
+                }),
+              ),
           ),
+        ),
     }),
   );
   const container = document.body.appendChild(document.createElement("div"));

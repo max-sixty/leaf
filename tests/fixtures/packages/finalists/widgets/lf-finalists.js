@@ -8,6 +8,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   datumMarks,
   defineWidget,
+  drawRoot,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -61,7 +62,7 @@ const Finalists = Html.component({
                 ),
             ),
           );
-    return h.div.style({ display: "contents" }).children(content);
+    return drawRoot(h, (root) => root.children(content));
   },
 });
 

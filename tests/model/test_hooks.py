@@ -854,7 +854,7 @@ def test_a_pointer_is_handed_once_per_turn_until_its_reader_confirms(
 
 
 def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
-    claimed, printing, capsys
+    claimed, printing, capsys, monkeypatch
 ):
     """Escape drops a prompt with its hook's pointer, and Claude Code submits it
     again into the same turn. Whether or not that prompt's own hook hands the input
@@ -883,8 +883,13 @@ def test_a_prompt_that_reopens_the_turn_lets_its_tool_boundary_point_again(
     turn_record = sessions_model.session_record("s1")
     assert turn_record is not None
     turn = turn_record["turn"]
-    time.sleep(0.002)  # `turn_opened` counts milliseconds
-    sessions_model.prompt_turn("s1")
+    # `turn_opened` counts milliseconds, so the reopening is dated a moment later.
+    reopened = (
+        datetime.fromisoformat(turn_record["turn_opened"]) + timedelta(milliseconds=1)
+    ).isoformat(timespec="milliseconds")
+    with monkeypatch.context() as clock:
+        clock.setattr(sessions_model, "now_iso", lambda: reopened)
+        sessions_model.prompt_turn("s1")
     turn_record_2 = sessions_model.session_record("s1")
     assert turn_record_2 is not None
     assert turn_record_2["turn"] == turn
@@ -1093,7 +1098,6 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     watch, outcome, passed = prompt_watch("p1", monkeypatch)
     assert outcome == []
 
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     with transaction_model.PageTransaction(claimed) as page:
         assert [event["id"] for event in delivery_model.deliverable(page)] == updates
@@ -1162,7 +1166,6 @@ def test_the_server_nudges_a_first_claiming_turn_escape_left_unwatched(
     server.refresh()
     assert nudged == []
 
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     lease_path_4 = leases_model.waiter_lease_path(claimed, "s1")
     assert lease_path_4 is not None
@@ -1566,7 +1569,6 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
     assert asked["id"] in boundary["additionalContext"]
 
     assert outcome == []
-    time.sleep(0.01)
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     append_carried_log_record(
         claimed, {"kind": "error", "author": "page", "text": "moves the log"}

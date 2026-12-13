@@ -280,9 +280,8 @@ def test_a_margin_card_is_one_frame_that_rings_for_its_thread(browser, serve):
     drawn = rings_drawn(page)
     worn = [(seen["who"].split(" ")[0], seen["rule"]) for seen in drawn if seen["here"]]
     assert [who for who, _rule in worn] == ["div.lf-margin-preview-card"], drawn
-    # The focused thread names the card as the box that shows its focus
-    # (`--lf-focus-box`), so the card's ring is the one a control's focus marks.
-    assert "[data-lf-control-focus-visible]" in worn[0][1], drawn
+    # The card reads its thread's keyboard focus and wears the ring for it.
+    assert ".lf-margin-preview-card:has(" in worn[0][1], drawn
     assert not (faults := ring_faults(drawn, "on a card the keyboard opened")), (
         "\n".join(faults)
     )
@@ -683,7 +682,7 @@ def test_a_card_send_grows_the_card_down_past_what_the_user_read(browser, serve)
             const face = card.querySelector('.lf-margin-preview-card');
             const replyMsg = card.querySelectorAll('.lf-msg')[1];
             return {
-                fieldMarked: field?.hasAttribute('data-lf-control-focus-visible'),
+                fieldMarked: Boolean(field?.querySelector(':scope > leaf-text:focus')),
                 fieldOutlineHeld: field?.getAnimations().some(
                     a => a.effect?.getKeyframes().some(k => 'outlineColor' in k)
                 ),

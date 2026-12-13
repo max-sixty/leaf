@@ -13,7 +13,7 @@ import {
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { createProjectionPresentation } from "/runtime/records/projection/presentation.js";
-import { widgetProps } from "/runtime/effect-widget.js";
+import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import {
   createAnnotationInventory,
   inventoryReading,
@@ -91,7 +91,7 @@ defineTestWidget(
   }).make({
     init: () => null,
     update: {},
-    view: (h) => h.span.children("Choice"),
+    view: (h) => drawRoot(h, (root) => root.children(h.span.children("Choice"))),
   }),
 );
 applicationState.identify(1);

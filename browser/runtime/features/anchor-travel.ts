@@ -658,9 +658,9 @@ export function createAnchorTravel({
   // resolves whether the travel may still land once the thread pass has placed the
   // thread again. A visual settles on its part, including cancelling a pending
   // replacement of an already visible destination; a lazy datum may load. A thread on
-  // earlier data asks its widget too. The thread stays on the place the widget now
-  // gives that datum (`lfDataDatum`'s `outdated`), and the widget opens what holds it,
-  // as a diff opens the file an earlier line was in.
+  // earlier data asks its widget too. The thread stays on the place the widget's data
+  // says stands in for that datum (`standIn`), and the widget opens what holds it, as a
+  // diff opens the file an earlier line was in.
   async function drawThread(id: string, mayArrive: UserIntent) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     if (!anchor?.visual && !anchor?.datum) return mayArrive();

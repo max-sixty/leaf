@@ -5,7 +5,8 @@ type ControlState =
   | { chosen: string[] }
   | { value: string };
 
-/** Document input vocabulary and intent, from the earliest installed owner. */
+/** Document input vocabulary and the controls the user changed, from the earliest
+ *  installed owner. */
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
@@ -23,11 +24,8 @@ interface DocumentInputs {
   secret(node: EventTarget | null | undefined): boolean;
   /** The words `records` carry, each after its control's label. */
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  readonly count: number;
-  readonly away: number;
   /** Whether the user has changed `node` in this document (base/document-inputs.js). */
   edited(node: Element): boolean;
-  observe(read: (event: Event) => void): () => boolean;
 }
 
 // What Leaf's classic scripts hang on the page's globals for its modules to read.
@@ -126,17 +124,25 @@ interface HTMLElement {
 
 interface Element {
   readonly updateComplete?: Promise<unknown>;
-  /** The authored `SourceElement` this element was drawn from, and whether it is a
-   *  widget's `<tag>`: every element `drawSource` draws (`readings/authored-tree.js`,
-   *  `withSource`). The runtime reads it through `drawnFrom` and `isWidgetHost`, and a
+  /** The authored `SourceElement` this element was drawn from, and for a widget's
+   *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
+   *  atom by which a reader of the page tells the seat of its drawing:
+   *  every element `drawSource` draws (`readings/authored-tree.js`, `withSource`). The
+   *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
    *  package through `drawnFrom` (`base/ui-marks.js`). */
   lfDrawn?: Readonly<{
     source: import("../runtime/state/page-source.js").SourceElement;
-    widget: boolean;
+    widget?:
+      | Readonly<{
+          data: Readonly<Record<string, unknown>>;
+          standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
+          refusal?:
+            | import("effect/reactivity").Atom.Writable<string | null>
+            | undefined;
+        }>
+      | undefined;
   }>;
   cloneNode(deep?: boolean): Element;
-  /** Package-owned address resolution for generated content (readings/anchor-resolution.js). */
-  lfDataDatum?(key: string, options?: { outdated?: boolean }): Element | null;
   /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
   lfCopy?: (() => string) | undefined;
   /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands

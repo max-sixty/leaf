@@ -149,7 +149,7 @@ import { coveredBox, syncInput, takesNoWords } from "./input.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";
-import { holdFocus, markTransferring } from "../../dom/focus-holds.js";
+import { holdFocus } from "../../dom/focus-holds.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { onPress, onPressAway, pressRecords } from "../../dom/press.js";
 import { under, upFrom, closestAcross } from "../../lib/shadow-tree.js";
@@ -439,7 +439,6 @@ export function createResponseSurface({
     // move focus to body before moveFab can observe what was held, and the bar takes
     // focus again only once it is placed.
     const restoreFocus = holdFocus(fabBar);
-    const endTransfer = markTransferring(fabBar);
     stopFabPositioning({ reset: true, repositioning: place });
     fabInlineOutlet.set(placement ? null : responseHome);
     activePlacement = placement;
@@ -449,15 +448,11 @@ export function createResponseSurface({
     moveFab(responseHome);
     if (!placement && place && fabAnchor.peek() && responseHome.isConnected) {
       answerFabPosition(true);
-      endTransfer();
       restoreFocus?.();
     } else if (place && fabAnchor.peek() && standFab()) {
       void fabPositioned().then((positioned) => {
-        endTransfer();
         if (positioned) restoreFocus?.();
       });
-    } else {
-      endTransfer();
     }
     return true;
   }

@@ -494,8 +494,7 @@ test("the owners of queued paints are named until each paint runs or departs", a
 test("departure cancels queued rendering and reconnection accepts fresh work", async () => {
   const owner = document.createElement("section");
   document.body.append(owner);
-  // Only this frame's own job: the runtime queues other work on any mutation, such as
-  // dom/focus-paint.js refreshing its paint.
+  // Only this frame's own job: the runtime queues other work on any mutation.
   const phases = [];
   const own = new Set();
   let scheduling = false;

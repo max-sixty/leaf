@@ -1,8 +1,9 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
+   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
-   `Busy`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
+   `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
+   `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -18,6 +19,8 @@ import {
   Layer,
   MessageLog,
   Mount,
+  Option,
+  Renderer,
   Schema,
   Stream,
   UiAtom,
@@ -31,12 +34,13 @@ import {
   Busy,
   InputReading,
   Kept,
-  MarkHost,
   RecordAction,
+  ShowFailure,
   WidgetOutput,
   WidgetReveal,
   declare,
   drawAuthored,
+  drawRoot,
   drawSource,
   viewsOf,
   widgetProps,
@@ -269,13 +273,17 @@ const Verdict = Html.component({
       ),
   },
   view: (h) =>
-    h.div.children(
-      h.output.children(
-        String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.output.children(
+            String(/** @type {any} */ (h.props.state)?.decide?.value ?? "none"),
+          ),
+          h.span.class("note").children(h.props.note?.value ?? ""),
+          h.button.on("click", Message.ClickedShip()).children("Ship"),
+          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+        ),
       ),
-      h.span.class("note").children(h.props.note?.value ?? ""),
-      h.button.on("click", Message.ClickedShip()).children("Ship"),
-      h.props.children?.length ? drawAuthored(h, h.props.children) : null,
     ),
 });
 
@@ -313,18 +321,11 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
-    let layouts = 0;
-    const countLayout = () => {
-      layouts++;
-    };
-    el.addEventListener("lf-layout", countLayout);
     pushWidgetState({ [id]: "hold" });
     await whenApplicationPresented();
     await settled();
-    el.removeEventListener("lf-layout", countLayout);
     assert.equal(shown(el), "hold");
     assert.deepEqual(parts(), ["output:hold"]);
-    assert.ok(layouts >= 1, "external update dispatches lf-layout on visual widgets");
   } finally {
     mountedTree.close();
   }
@@ -448,10 +449,14 @@ const Held = Html.component({
   },
   view: (h, model) => {
     const state = /** @type {any} */ (h.props.state)?.decide?.value;
-    return h.div.children(
-      (state?.swapped ? h.b : h.span).attr("hidden", ""),
-      h.button.class("bump").on("click", HeldMessage.Bumped()).children("Bump"),
-      h.output.children(`${state?.value ?? "none"}@${model.at}`),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          (state?.swapped ? h.b : h.span).attr("hidden", ""),
+          h.button.class("bump").on("click", HeldMessage.Bumped()).children("Bump"),
+          h.output.children(`${state?.value ?? "none"}@${model.at}`),
+        ),
+      ),
     );
   },
 });
@@ -590,9 +595,13 @@ const Bumped = Html.component({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
   view: (h, model) =>
-    h.div
-      .onMount(Paint({}))
-      .children(h.span.onMount(Bump({})), h.output.children(String(model.n))),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .onMount(Paint({}))
+          .children(h.span.onMount(Bump({})), h.output.children(String(model.n))),
+      ),
+    ),
 });
 
 test("a producer a decision took off the page publishes nothing until the decision is taken back", async () => {
@@ -612,7 +621,10 @@ test("a producer a decision took off the page publishes nothing until the decisi
   }).make({
     init: () => null,
     update: {},
-    view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+      ),
   });
   const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
   const outputs = { decision: { contract: "decision/v1" } };
@@ -713,9 +725,13 @@ const FaultyUpdate = Html.component({
     },
   },
   view: (h) =>
-    h.div.children(
-      h.button.on("click", FaultyMsg.Crash()).children("Crash"),
-      h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.button.on("click", FaultyMsg.Crash()).children("Crash"),
+          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+        ),
+      ),
     ),
 });
 
@@ -771,15 +787,16 @@ test("a widget whose view or update fails keeps its authored children beside .lf
   mountedFaulty.host.addEventListener("error", onUpdateError);
   try {
     await whenApplicationPresented();
-    const el = mountedFaulty.host.querySelector(faultyTag);
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
-    /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
+    // The failure view draws the widget's element anew in the widget's place.
+    const el = () => mountedFaulty.host.querySelector(faultyTag);
+    assert.equal(el().hasAttribute("data-lf-rendered"), true);
+    /** @type {HTMLButtonElement} */ (el().querySelector("button")).click();
     await whenApplicationPresented();
     await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.equal(el.querySelector("p")?.textContent, "kept");
+    assert.equal(el().hasAttribute("data-lf-failed"), true);
+    assert.equal(el().querySelector("p")?.textContent, "kept");
     assert.match(
-      el.querySelector(".lf-error")?.textContent ?? "",
+      el().querySelector(".lf-error")?.textContent ?? "",
       /cannot take a negative/,
     );
     assert.match(String(updateErrors[0]), /cannot take a negative/);
@@ -842,9 +859,13 @@ const BrokenReading = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.div.children(
-      String(h.reads.facts),
-      h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          String(h.reads.facts),
+          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+        ),
+      ),
     ),
 });
 
@@ -893,7 +914,11 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.onMount(Notify()).children(h.span.class("note").children(h.reads.note)),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.onMount(Notify()).children(h.span.class("note").children(h.reads.note)),
+        ),
+      ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, Reentrant);
   const mountedTree = mountMarkup(`<${tag} id="reent-${tags}"></${tag}>`);
@@ -930,15 +955,16 @@ test("a seated widget waiting on initial data shows its authored children inert 
   );
   try {
     await settled();
-    const el = mountedTree.host.querySelector(tag);
+    // The widget draws its element anew in the loading view's place once data arrives.
+    const el = () => mountedTree.host.querySelector(tag);
     // While waiting for initial page data, the widget shows its authored words, stands
     // inert, so nothing in it takes focus or typing that its first draw would replace,
     // and says it is busy.
-    assert.equal(shown(el), undefined);
-    assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(el.hasAttribute("inert"), true);
-    assert.equal(el.getAttribute("aria-busy"), "true");
-    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(shown(el()), undefined);
+    assert.equal(el().querySelector("p")?.textContent, "authored");
+    assert.equal(el().hasAttribute("inert"), true);
+    assert.equal(el().getAttribute("aria-busy"), "true");
+    assert.equal(el().hasAttribute("data-lf-rendered"), false);
 
     // A second widget that starts waiting and receives data in the same task must settle
     // as rendered without a stale waiting acknowledgement reverting status to `loading`.
@@ -952,12 +978,12 @@ test("a seated widget waiting on initial data shows its authored children inert 
       const el2 = sameTask.host.querySelector(tag);
       assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
       assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
-      assert.equal(shown(el), "none");
-      assert.equal(el.querySelector(".note")?.textContent, "arrived");
-      assert.equal(el.querySelector("p")?.textContent, "authored");
-      assert.equal(el.hasAttribute("data-lf-rendered"), true);
-      assert.equal(el.hasAttribute("inert"), false);
-      assert.equal(el.hasAttribute("aria-busy"), false);
+      assert.equal(shown(el()), "none");
+      assert.equal(el().querySelector(".note")?.textContent, "arrived");
+      assert.equal(el().querySelector("p")?.textContent, "authored");
+      assert.equal(el().hasAttribute("data-lf-rendered"), true);
+      assert.equal(el().hasAttribute("inert"), false);
+      assert.equal(el().hasAttribute("aria-busy"), false);
     } finally {
       sameTask.close();
     }
@@ -1157,7 +1183,11 @@ const NoteProducer = Html.component({
   init: () => ({ val: produced.value }),
   update: { Apply: () => ({ val: produced.value }) },
   view: (h) =>
-    h.button.class("set-prod").on("click", Produce.Apply()).children("producer"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button.class("set-prod").on("click", Produce.Apply()).children("producer"),
+      ),
+    ),
 });
 const PRODUCES_NOTE = { decl: { outputs: { note: { contract: "note/v1" } } } };
 const READS_NOTE = {
@@ -1193,13 +1223,17 @@ const Jotting = Html.component({
   init: () => "",
   update: { Jotted: (_$, { words }) => words },
   view: (h, model) =>
-    h.div.children(
-      h.span.class("note").children(h.props.note?.value ?? ""),
-      h.input
-        .class("jot")
-        .prop("value", model)
-        .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
-      h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.span.class("note").children(h.props.note?.value ?? ""),
+          h.input
+            .class("jot")
+            .prop("value", model)
+            .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
+          h.props.children?.length ? drawAuthored(h, h.props.children) : null,
+        ),
+      ),
     ),
 });
 
@@ -1298,9 +1332,13 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.output
-        .onMount(Drop())
-        .children(h.reads.gone ? "none" : (h.props.note?.value ?? "none")),
+      drawRoot(h, (root) =>
+        root.children(
+          h.output
+            .onMount(Drop())
+            .children(h.reads.gone ? "none" : (h.props.note?.value ?? "none")),
+        ),
+      ),
   });
   const recTag = registerWidget(`lf-effect-${++tags}`, Recovering, READS_NOTE);
   const pid2 = `prod2-${tags}`;
@@ -1418,9 +1456,13 @@ const Shelf = Html.component({
   },
   view: (h, { broken }) => {
     if (broken) throw new Error("cannot draw the shelf");
-    return h.div.children(
-      h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
-      h.button.class("break").on("click", TripMsg.Broke()).children("Break"),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
+          h.button.class("break").on("click", TripMsg.Broke()).children("Break"),
+        ),
+      ),
     );
   },
 });
@@ -1514,9 +1556,13 @@ test("a widget whose input fails while it first draws is rendered once its last 
     init: () => null,
     update: {},
     view: (h) =>
-      h.div.children(
-        h.span.class("note").children(h.props.note?.value ?? ""),
-        h.reads.drawing ? Busy(h, {}) : null,
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.span.class("note").children(h.props.note?.value ?? ""),
+            h.reads.drawing ? Busy(h, {}) : null,
+          ),
+        ),
       ),
   });
   const producerTag = registerWidget(
@@ -1610,13 +1656,17 @@ const Failing = Html.component({
   update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
   view: (h, { failed }) => {
     const value = h.props.value?.value ?? "";
-    return h.div.onMount(Drawing({ value })).children(
-      h.output.children(value),
-      h.input.attr("type", "text"),
-      failed?.value === value &&
-        MarkHost(h, {
-          props: { failure: { reason: failed.reason, source: `row: ${value}` } },
-        }),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.onMount(Drawing({ value })).children(
+          h.output.children(value),
+          h.input.attr("type", "text"),
+          failed?.value === value &&
+            ShowFailure(h, {
+              props: { reason: failed.reason, source: `row: ${value}` },
+            }),
+        ),
+      ),
     );
   },
 });
@@ -1727,7 +1777,9 @@ const Picky = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value === "bad") throw CANNOT_DRAW;
-    return h.output.children(h.props.value?.value ?? "");
+    return drawRoot(h, (root) =>
+      root.children(h.output.children(h.props.value?.value ?? "")),
+    );
   },
 });
 
@@ -1751,8 +1803,9 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
   try {
     await whenApplicationPresented();
     await settled();
-    const el = mountedTree.host.querySelector(tag);
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    // Each try and failure view draws the widget's element anew.
+    const el = () => mountedTree.host.querySelector(tag);
+    assert.equal(el().hasAttribute("data-lf-failed"), true);
     assert.equal(errors.length, 1);
 
     // The same value in a new revision is a new reading for the seat, but the box's
@@ -1761,7 +1814,7 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
     // hold the delivery too.
     void pushData({ [src]: "bad" });
     await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el().hasAttribute("data-lf-failed"), true);
     assert.deepEqual(readApplicationPresentation().pending, []);
     assert.equal(errors.length, 1);
 
@@ -1769,11 +1822,11 @@ test("a widget whose draw fails stays failed when its data returns unchanged, an
     await pushData({ [src]: "good" });
     await whenApplicationPresented();
     await settled();
-    assert.equal(el.hasAttribute("data-lf-rendered"), true);
+    assert.equal(el().hasAttribute("data-lf-rendered"), true);
     await pushData({ [src]: "bad" });
     await whenApplicationPresented();
     await settled();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el().hasAttribute("data-lf-failed"), true);
     assert.equal(errors.length, 2);
   } finally {
     mountedTree.close();
@@ -1872,7 +1925,7 @@ const Unstartable = Html.component({
     throw new Error("cannot start");
   },
   update: {},
-  view: (h) => h.output.children("started"),
+  view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
 });
 
 test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
@@ -2003,7 +2056,7 @@ test("a module that fails to load again as it failed before is told once for eac
   }
 });
 
-// A widget that holds the page's presentation and sets a mark Leaf refuses on `<tag>`
+// A widget that holds the page's presentation and shows a failure beside its drawing
 // while its value is "bad".
 const Marked = Html.component({
   name: "Marked",
@@ -2014,17 +2067,17 @@ const Marked = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    contents(h, [
-      Busy(h, { key: "hold" }),
-      MarkHost(h, {
-        key: "host",
-        props: { attrs: h.props.value?.value === "bad" ? { "data-custom": "1" } : {} },
-      }),
-      h.output.children(h.props.value?.value ?? ""),
-    ]),
+    drawRoot(h, (root) =>
+      root.children(
+        Busy(h, { key: "hold" }),
+        h.props.value?.value === "bad" &&
+          ShowFailure(h, { key: "failure", props: { reason: "cannot show bad" } }),
+        h.output.children(h.props.value?.value ?? ""),
+      ),
+    ),
 });
 
-test("a refused mark that a widget withdraws and sets again is told again", async () => {
+test("a failure a widget withdraws and shows again is told again", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Marked, {
     decl: {
       inputs: { data: { source: "source", property: "value", contract: "json/v1" } },
@@ -2049,11 +2102,17 @@ test("a refused mark that a widget withdraws and sets again is told again", asyn
   try {
     await settled();
     assert.equal(errors.length, 1);
-    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    assert.match(
+      el()?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot show bad/,
+    );
     await deliver("good");
     assert.equal(el()?.querySelector(".lf-error"), null);
     await deliver("bad");
-    assert.match(el()?.querySelector(".lf-error")?.textContent ?? "", /data-custom/);
+    assert.match(
+      el()?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot show bad/,
+    );
     assert.equal(errors.length, 2);
   } finally {
     mountedTree.close();
@@ -2096,7 +2155,9 @@ const Sayer = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value?.startsWith("bad")) throw new Error("cannot draw bad");
-    return h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }));
+    return drawRoot(h, (root) =>
+      root.children(h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }))),
+    );
   },
 });
 
@@ -2172,7 +2233,24 @@ test("a widget whose view throws while the user types in it shows their draft in
 // A widget that sends `lf-pinged` when its button is pressed, and whose view throws on
 // the value "bad".
 const PingMessage = UiSchema.TaggedEnum({ Pressed: {} });
-const PingEvent = UiSchema.TaggedEnum({ "lf-pinged": { times: Schema.Number } });
+// The widget's own element, which its events go out from.
+const PingerRoot = Renderer.ref("Pinger.root");
+// Tells page scripts of a press with an `lf-pinged` event from the widget's element, as a
+// package documents an event for them.
+const Ping = Command.make("Ping", { args: { times: Schema.Number } }, ({ times }) =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const root = Option.getOrNull(yield* refs.lookup(PingerRoot));
+    root?.dispatchEvent(
+      new CustomEvent("lf-pinged", {
+        bubbles: true,
+        composed: true,
+        detail: { times },
+      }),
+    );
+    return Component.noop;
+  }),
+);
 const Pinger = Html.component({
   name: "Pinger",
   props: Schema.Struct({
@@ -2181,16 +2259,18 @@ const Pinger = Html.component({
   }),
   model: Schema.Number,
   message: PingMessage,
-  events: PingEvent,
 }).make({
   init: () => 0,
   update: {
-    Pressed: ($) =>
-      $.set($.model + 1).emit(PingEvent["lf-pinged"]({ times: $.model + 1 })),
+    Pressed: ($) => $.set($.model + 1).run(Ping.make({ times: $.model + 1 })),
   },
   view: (h) => {
     if (h.props.value?.value === "bad") throw new Error("cannot ping bad");
-    return h.button.on("click", PingMessage.Pressed()).children("Ping");
+    return drawRoot(h, (root) =>
+      root
+        .ref(PingerRoot)
+        .children(h.button.on("click", PingMessage.Pressed()).children("Ping")),
+    );
   },
 });
 
@@ -2258,6 +2338,91 @@ test("a widget's events and its failure reach the page as events on its element,
   }
 });
 
+test("a nested widget's event and failure belong to the nested widget's element, and the widget around it hears each once", async () => {
+  const inner = registerWidget(`lf-effect-${++tags}`, Pinger, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const outer = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const id = `pinger-${tags}`;
+  await pushData({ [id]: "good" });
+  /** @type {Event[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${outer} id="around-${tags}"><p>Words.</p><${inner} id="${id}" source="${id}"></${inner}></${outer}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(event);
+        event.stopPropagation();
+      },
+    },
+  );
+  /** @type {{ target: EventTarget | null; at: EventTarget | null }[]} */
+  const pings = [];
+  const around = () => mountedTree.host.querySelector(outer);
+  const nested = () => mountedTree.host.querySelector(inner);
+  const heard = (/** @type {Event} */ event) =>
+    pings.push({ target: event.target, at: event.currentTarget });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    around()?.addEventListener("lf-pinged", heard);
+    nested()?.querySelector("button")?.click();
+    await settled();
+    assert.deepEqual(pings, [{ target: nested(), at: around() }]);
+
+    await pushData({ [id]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].target, nested());
+    assert.equal(around()?.hasAttribute("data-lf-failed"), false);
+  } finally {
+    around()?.removeEventListener("lf-pinged", heard);
+    mountedTree.close();
+  }
+});
+
+test("the author's children stand directly in the widget's element, so a child selector the page writes matches them", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const Plain = Html.component({
+    name: "Plain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(
+          h.span.attr("data-lf-gen", "1").children("Drawn."),
+          drawSource(h, h.props.children ?? []),
+        ),
+      ),
+  });
+  const plain = registerWidget(`lf-effect-${++tags}`, Plain);
+  const mountedTree = mountMarkup(
+    `<${plain} id="plain-${tags}"><p class="said">Said.</p><${tag} id="v-${tags}"></${tag}></${plain}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const said = mountedTree.host.querySelector("p.said");
+    assert.equal(said?.matches(`${plain} > p.said`), true);
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.matches(`${plain} > ${tag}`),
+      true,
+    );
+    assert.equal(shown(mountedTree.host.querySelector(tag)), "none");
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const mountedTree = mountMarkup(
@@ -2304,11 +2469,13 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     init: () => null,
     update: {},
     view: (h) =>
-      contents(h, [
-        "Draft",
-        h.span.children("mid"),
-        ...drawSource(h, h.props.children ?? []),
-      ]),
+      drawRoot(h, (root) =>
+        root.children(
+          "Draft",
+          h.span.children("mid"),
+          drawSource(h, h.props.children ?? []),
+        ),
+      ),
   });
   const Adjacent = Html.component({
     name: "AdjacentBareText",
@@ -2318,7 +2485,10 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
   }).make({
     init: () => null,
     update: {},
-    view: (h) => contents(h, ["Note: ", ...drawSource(h, h.props.children ?? [])]),
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children("Note: ", drawSource(h, h.props.children ?? [])),
+      ),
   });
   const repeatedTag = registerWidget(`lf-bare-repeat-${++tags}`, Repeated);
   const adjacentTag = registerWidget(`lf-bare-adj-${++tags}`, Adjacent);
@@ -2386,26 +2556,28 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
     init: () => null,
     update: {},
     view: (h) =>
-      contents(h, [
-        withKeys(
-          h,
-          {
-            title: "Whole widget",
-            at: "host",
-            rows: [{ id: "split.root", title: "Root", keys: ["Alt+r"] }],
-          },
-          () => h.div.class("widget-root").children("root"),
+      drawRoot(h, (root) =>
+        root.children(
+          withKeys(
+            h,
+            {
+              title: "Whole widget",
+              at: "host",
+              rows: [{ id: "split.root", title: "Root", keys: ["Alt+r"] }],
+            },
+            () => h.div.class("widget-root").children("root"),
+          ),
+          withKeys(
+            h,
+            {
+              title: "Control only",
+              rows: [{ id: "split.control", title: "Control", keys: ["Alt+c"] }],
+            },
+            (keys) => keys.scope(h.button).class("offered-control").children("ctrl"),
+          ),
+          drawSource(h, h.props.children ?? []),
         ),
-        withKeys(
-          h,
-          {
-            title: "Control only",
-            rows: [{ id: "split.control", title: "Control", keys: ["Alt+c"] }],
-          },
-          (keys) => keys.scope(h.button).class("offered-control").children("ctrl"),
-        ),
-        ...drawSource(h, h.props.children ?? []),
-      ]),
+      ),
   });
   const tag = registerWidget(`lf-split-keys-${++tags}`, SplitKeys);
   const mountedTree = mountMarkup(`<${tag} id="sk-${tags}"><p>authored</p></${tag}>`);
@@ -2439,31 +2611,35 @@ const Asking = Html.component({
   init: () => ["no"],
   update: { Picked: ($, { id }) => [...$.model, id] },
   view: (h, picked) =>
-    withKeys(
-      h,
-      {
-        title: "In the question",
-        rows: [
-          ...["yes", "no"].map((id, at) => ({
-            id: `ask.${id}`,
-            title: id,
-            decision: true,
-            contextKeys: [String(at + 1)],
-            recommended: id === "yes",
-            chosen: picked.includes(id),
-            message: Answering.Picked({ id }),
-          })),
+    drawRoot(h, (root) =>
+      root.children(
+        withKeys(
+          h,
           {
-            id: "ask.done",
-            title: "Done",
-            decision: true,
-            commits: true,
-            when: picked.includes("yes"),
-            message: Answering.Picked({ id: "done" }),
+            title: "In the question",
+            rows: [
+              ...["yes", "no"].map((id, at) => ({
+                id: `ask.${id}`,
+                title: id,
+                decision: true,
+                contextKeys: [String(at + 1)],
+                recommended: id === "yes",
+                chosen: picked.includes(id),
+                message: Answering.Picked({ id }),
+              })),
+              {
+                id: "ask.done",
+                title: "Done",
+                decision: true,
+                commits: true,
+                when: picked.includes("yes"),
+                message: Answering.Picked({ id: "done" }),
+              },
+            ],
           },
-        ],
-      },
-      () => h.output.children(picked.join(" ")),
+          () => h.output.children(picked.join(" ")),
+        ),
+      ),
     ),
 });
 
@@ -2646,11 +2822,15 @@ const Placed = Html.component({
       (node) => typeof node !== "string",
     );
     const [first, ...rest] = elements;
-    return h.div.children(
-      isShown ? h.p.children("drawn") : null,
-      h.div.class("rest").children(drawSource(h, rest)),
-      h.div.class("first").children(first ? drawSource(h, [first]) : null),
-      h.button.on("click", PlacedMessage.Hid()).children("hide"),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          isShown ? h.p.children("drawn") : null,
+          h.div.class("rest").children(drawSource(h, rest)),
+          h.div.class("first").children(first ? drawSource(h, [first]) : null),
+          h.button.on("click", PlacedMessage.Hid()).children("hide"),
+        ),
+      ),
     );
   },
 });
@@ -2701,21 +2881,25 @@ const Holding = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    h.div.children(
-      h.p.class("before").children("before"),
-      h.div
-        .attr("data-lf-authored", "")
-        .style({ display: "contents" })
-        .children(
-          (h.props.children ?? []).map((child) =>
-            typeof child !== "string" && child.attrs.id === "a"
-              ? drawSource(h, child, { attrs: { "data-marked": "" } })
-              : typeof child !== "string" && child.attrs.id === "code"
-                ? drawSource(h, child, { children: h.code.children("drawn = 2") })
-                : drawSource(h, child),
-          ),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.p.class("before").children("before"),
+          h.div
+            .attr("data-lf-authored", "")
+            .style({ display: "contents" })
+            .children(
+              (h.props.children ?? []).map((child) =>
+                typeof child !== "string" && child.attrs.id === "a"
+                  ? drawSource(h, child, { attrs: { "data-marked": "" } })
+                  : typeof child !== "string" && child.attrs.id === "code"
+                    ? drawSource(h, child, { children: h.code.children("drawn = 2") })
+                    : drawSource(h, child),
+              ),
+            ),
+          h.p.class("after").children("after"),
         ),
-      h.p.class("after").children("after"),
+      ),
     ),
 });
 
@@ -2818,8 +3002,14 @@ const Shelves = Html.component({
       isKept
         ? list.map((name) => h.children.items(name))
         : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
-    return h.div.children(
-      lists.map((list, shelf) => h.section.key(`shelf-${shelf}`).children(items(list))),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          lists.map((list, shelf) =>
+            h.section.key(`shelf-${shelf}`).children(items(list)),
+          ),
+        ),
+      ),
     );
   },
 });
@@ -2867,111 +3057,7 @@ test("an item a new state moves along its shelf keeps its node, the user and the
   }
 });
 
-test("an item a new state moves to another shelf, or removes, leaves the user on the datum carrying its key, else the nearest", async () => {
-  const { item, setState, close } = await shelves({
-    shelves: [["a", "moved", "c"], []],
-  });
-  /** @type {HTMLInputElement} */ (item("moved")).focus();
-  try {
-    await setState({ shelves: [["a", "c"], ["moved"]] });
-    assert.equal(document.activeElement, item("moved"));
-    await setState({ shelves: [["a", "c"], []] });
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    close();
-  }
-});
-
-test("a row a new state moves or removes lands the user on the row, never on a control chosen by its look", async () => {
-  const Acts = Html.component({
-    name: "Acts",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      h.div.children(
-        /** @type {{shelves: string[][]}} */ (
-          h.props.data?.value ?? { shelves: [] }
-        ).shelves.map((items, shelf) =>
-          h.section.key(`shelf-${shelf}`).children(
-            items.map((item) =>
-              h.div
-                .key(item)
-                .attr("data-lf-datum", item)
-                .children(
-                  // A moved row gains a control like the user's before theirs.
-                  shelf ? h.button.class("act").children("Undo") : null,
-                  h.button.class("act").children("Remove"),
-                  h.button.class("act").children("Move"),
-                ),
-            ),
-          ),
-        ),
-      ),
-  });
-  const tag = registerWidget(`lf-effect-${++tags}`, Acts, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `acts-${tags}`;
-  await pushData({ [src]: { shelves: [["a", "b", "c"], []] } });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(tag);
-    const row = (/** @type {string} */ item) =>
-      el.querySelector(`[data-lf-datum="${item}"]`);
-    const remove = /** @type {HTMLButtonElement} */ (
-      el.querySelectorAll('[data-lf-datum="b"] .act')[1]
-    );
-    remove.focus();
-    await pushData({ [src]: { shelves: [["a", "c"], ["b"]] } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, row("b"));
-    await pushData({ [src]: { shelves: [["a", "c"], []] } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, row("c"));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a nested widget's hold that puts the user back ends the hold of the widget around it", async () => {
-  const InnerRows = Html.component({
-    name: "InnerRows",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      const state = /** @type {{shelves?: string[][]}} */ (h.props.data?.value);
-      return h.div.children(
-        (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
-          h.section
-            .key(`shelf-${shelf}`)
-            .children(
-              items.map((item) =>
-                h.button.key(item).class("edit").attr("data-lf-datum", item),
-              ),
-            ),
-        ),
-      );
-    },
-  });
+test("a bound row a nested widget moves keeps the user while the widget around it redraws", async () => {
   const Around = Html.component({
     name: "Around",
     props: Schema.Struct({
@@ -2984,32 +3070,29 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(
-        h.p.children(
-          /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.p.children(
+              /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
+            ),
+            drawSource(h, h.props.children ?? []),
+          ),
         ),
-        drawSource(h, h.props.children ?? []),
       ),
   });
-  const innerTag = registerWidget(`lf-effect-${++tags}`, InnerRows, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
+  const decl = {
+    inputs: {
+      data: { source: "source", property: "data", contract: "json/v1" },
     },
-  });
-  const outerTag = registerWidget(`lf-effect-${++tags}`, Around, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
+  };
+  const innerTag = registerWidget(`lf-effect-${++tags}`, Shelves, { decl });
+  const outerTag = registerWidget(`lf-effect-${++tags}`, Around, { decl });
   const outerSrc = `around-${tags}`;
   const innerSrc = `inner-rows-${tags}`;
   await pushData({
     [outerSrc]: { label: "before" },
-    [innerSrc]: { shelves: [["a", "b"], []] },
+    [innerSrc]: { shelves: [["a", "b"], []], kept: true },
   });
   const mountedTree = mountMarkup(
     `<${outerTag} id="${outerSrc}" source="${outerSrc}">` +
@@ -3019,99 +3102,36 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
-    const edit = () => el.querySelector('[data-lf-datum="b"]');
-    /** @type {HTMLButtonElement} */ (edit()).focus();
+    const row = /** @type {HTMLInputElement} */ (
+      el.querySelector('[data-lf-datum="b"]')
+    );
+    row.focus();
     // In one task, the nested widget moves the row and the widget around it redraws.
     await pushData({
-      [innerSrc]: { shelves: [["a"], ["b"]] },
+      [innerSrc]: { shelves: [["a"], ["b"]], kept: true },
       [outerSrc]: { label: "after" },
     });
     await whenApplicationPresented();
-    assert.equal(document.activeElement, edit());
+    assert.equal(el.querySelector('[data-lf-datum="b"]'), row);
+    assert.equal(document.activeElement, row);
   } finally {
     mountedTree.close();
   }
 });
 
-test("a widget's hold finds the user's item among its own, not a nested widget's of the same key", async () => {
-  const Inner = Html.component({
-    name: "InnerSameKey",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.input.class("inner").attr("data-lf-datum", "same"),
-  });
-  const Outer = Html.component({
-    name: "OuterSameKey",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      const moved = /** @type {{moved?: boolean}} */ (h.props.data?.value)?.moved;
-      const row = h.input.key("same").class("outer").attr("data-lf-datum", "same");
-      return h.div.children(
-        h.section.key("first").children(moved ? null : row),
-        drawSource(h, h.props.children ?? []),
-        h.section.key("second").children(moved ? row : null),
-      );
-    },
-  });
-  const innerTag = registerWidget(`lf-effect-${++tags}`, Inner);
-  const outerTag = registerWidget(`lf-effect-${++tags}`, Outer, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `outer-same-${tags}`;
-  await pushData({ [src]: {} });
-  const mountedTree = mountMarkup(
-    `<${outerTag} id="${src}" source="${src}"><${innerTag} id="inner-same-${tags}"></${innerTag}></${outerTag}>`,
-  );
-  try {
-    await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(outerTag);
-    /** @type {HTMLInputElement} */ (el.querySelector(".outer")).focus();
-    await pushData({ [src]: { moved: true } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, el.querySelector(".outer"));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a new state that empties the list leaves the user on the widget, not the body", async () => {
-  const { el, item, setState, close } = await shelves({ shelves: [["only"]] });
-  /** @type {HTMLInputElement} */ (item("only")).focus();
-  try {
-    await setState({ shelves: [[]] });
-    assert.equal(document.activeElement, el);
-  } finally {
-    close();
-  }
-});
-
-test("a bound item a new state moves to another shelf keeps its node and the words in it", async () => {
+test("a bound item a new state moves to another shelf keeps its node, the user and their words", async () => {
   const { el, item, setState, close } = await shelves({
     shelves: [["moved"], []],
     kept: true,
   });
   const before = /** @type {HTMLInputElement} */ (item("moved"));
+  before.focus();
   before.value = "unsent";
   try {
     await setState({ shelves: [[], ["moved"]], kept: true });
     assert.equal(item("moved"), before);
     assert.equal(before.parentElement, el.querySelectorAll("section")[1]);
+    assert.equal(document.activeElement, before);
     assert.equal(before.value, "unsent");
   } finally {
     close();
@@ -3134,10 +3154,14 @@ const Tally = Html.component({
   init: () => ({ presses: 0 }),
   update: { Pressed: ($) => ({ presses: $.model.presses + 1 }) },
   view: (h, model) =>
-    h.div.children(
-      h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
-      /** @type {{items: string[]}} */ (h.props.data?.value ?? { items: [] }).items.map(
-        (name) => h.input.key(name).attr("data-lf-datum", name),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
+          /** @type {{items: string[]}} */ (
+            h.props.data?.value ?? { items: [] }
+          ).items.map((name) => h.input.key(name).attr("data-lf-datum", name)),
+        ),
       ),
     ),
 });
@@ -3165,14 +3189,13 @@ async function tally(/** @type {string[]} */ items) {
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
 
-test("rapid updates across flushes hold the user's place and settle with every draw in", async () => {
-  const { el, item, drawn, setItems, close } = await tally(["a", "b", "c"]);
-  item("b")?.focus();
+test("rapid updates across flushes settle with every draw in", async () => {
+  const { el, drawn, setItems, close } = await tally(["a", "b", "c"]);
   /** @type {string[]} */
   const before = [];
   try {
     // The press's own draw queues Effect UI's flush. The first update draws in it, and
-    // the second, made once it has run, draws in the next, taking the user's field away.
+    // the second, made once it has run, draws in the next.
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
     queueMicrotask(() => {
       before.push(drawn());
@@ -3184,82 +3207,12 @@ test("rapid updates across flushes hold the user's place and settle with every d
     assert.deepEqual(before, ["a,b,c,d"]);
     assert.equal(el.querySelector("button")?.textContent, "1");
     assert.equal(drawn(), "a,c");
-    assert.equal(document.activeElement, item("c"));
   } finally {
     close();
   }
 });
 
-test("the user's place a pass holds is where they stood at its latest draw that found them in the widget", async () => {
-  const { item, setItems, close } = await tally(["a", "b", "c"]);
-  try {
-    // Focus is outside the widget at the first set, and on `b` at the second, which
-    // takes `b` away.
-    void setItems(["a", "b", "c", "d"]);
-    item("b")?.focus();
-    void setItems(["a", "c"]);
-    await settled();
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    close();
-  }
-});
-
-const OutputRelay = Html.component({
-  name: "OutputRelay",
-  props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-  reads: {
-    output: {
-      provider: WidgetOutput,
-      optional: true,
-      report: (_m, props) => ({ rows: props.data?.value ?? null }),
-    },
-  },
-}).make({ init: () => ({}), update: {}, view: (h) => h.span.children("relay") });
-
-test("a consumer's datum keeps the user when its producer's output moves or removes it", async () => {
-  const relayTag = registerWidget(`lf-effect-${++tags}`, OutputRelay, {
-    decl: {
-      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
-      outputs: { rows: { contract: "rows/v1" } },
-    },
-  });
-  const consumerTag = registerWidget(`lf-effect-${++tags}`, Shelves, {
-    decl: {
-      inputs: { data: { reference: "for", property: "data", contract: "rows/v1" } },
-    },
-  });
-  const src = `relay-${tags}`;
-  await pushData({ [src]: { shelves: [["a", "moved", "c"], []] } });
-  const tree = mountMarkup(
-    `<${relayTag} id="${src}" source="${src}"></${relayTag}><${consumerTag} id="c-${tags}" for="${src}"></${consumerTag}>`,
-  );
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = tree.host.querySelector(consumerTag);
-    const item = (/** @type {string} */ name) =>
-      /** @type {HTMLInputElement | null} */ (
-        el.querySelector(`[data-lf-datum="${name}"]`)
-      );
-    item("moved")?.focus();
-    await pushData({ [src]: { shelves: [["a", "c"], ["moved"]] } });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(document.activeElement, item("moved"));
-    await pushData({ [src]: { shelves: [["a", "c"], []] } });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    tree.close();
-  }
-});
-
-test("a live revision that rebinds a widget's source keeps the user on the datum", async () => {
+test("a live revision that rebinds a widget's source keeps the user on a bound row", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Shelves, {
     decl: {
       inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
@@ -3267,8 +3220,8 @@ test("a live revision that rebinds a widget's source keeps the user on the datum
   });
   const id = `rev-${tags}`;
   await pushData({
-    [`${id}-1`]: { shelves: [["a", "moved", "c"], []] },
-    [`${id}-2`]: { shelves: [["a", "c"], ["moved"]] },
+    [`${id}-1`]: { shelves: [["a", "moved", "c"], []], kept: true },
+    [`${id}-2`]: { shelves: [["a", "c"], ["moved"]], kept: true },
   });
   const tree = mountMarkup(`<${tag} id="${id}" source="${id}-1"></${tag}>`);
   try {
@@ -3304,24 +3257,28 @@ const Noting = Html.component({
   init: () => ({ shown: false }),
   update: { PressedShow: ($) => ({ shown: !$.model.shown }) },
   view: (h, model) =>
-    h.div
-      .onMount(
-        Contribute({
-          margin: {
-            subject: "Note",
-            entries: [
-              {
-                key: "show",
-                icon: "question",
-                label: model.shown ? "Hide" : "Show",
-                behavior: "disclosure",
-                message: Shown.PressedShow(),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div
+          .onMount(
+            Contribute({
+              margin: {
+                subject: "Note",
+                entries: [
+                  {
+                    key: "show",
+                    icon: "question",
+                    label: model.shown ? "Hide" : "Show",
+                    behavior: "disclosure",
+                    message: Shown.PressedShow(),
+                  },
+                ],
               },
-            ],
-          },
-        }),
-      )
-      .children(h.output.children(model.shown ? "shown" : "hidden")),
+            }),
+          )
+          .children(h.output.children(model.shown ? "shown" : "hidden")),
+      ),
+    ),
 });
 
 test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
@@ -3362,15 +3319,21 @@ const Twice = Html.component({
   update: { PressedShow: ($) => ({ shown: true }) },
   view: (h, model) => {
     const entry = { key: "show", icon: "question", label: "Show" };
-    return h.div.children(
-      h.span.onMount(
-        Contribute({
-          margin: {
-            entries: [model.shown ? entry : { ...entry, message: Shown.PressedShow() }],
-          },
-        }),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.span.onMount(
+            Contribute({
+              margin: {
+                entries: [
+                  model.shown ? entry : { ...entry, message: Shown.PressedShow() },
+                ],
+              },
+            }),
+          ),
+          h.span.onMount(Contribute({ margin: {} })),
+        ),
       ),
-      h.span.onMount(Contribute({ margin: {} })),
     );
   },
 });
@@ -3414,21 +3377,25 @@ const Both = Html.component({
   init: () => ({ step: 0 }),
   update: { PressedShow: ($) => ({ step: $.model.step + 1 }) },
   view: (h, model) =>
-    h.div.onMount(
-      Contribute({
-        ...(model.step < 1 && {
-          margin: {
-            entries: [
-              {
-                key: "step",
-                icon: "question",
-                label: "Step",
-                message: Shown.PressedShow(),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.onMount(
+          Contribute({
+            ...(model.step < 1 && {
+              margin: {
+                entries: [
+                  {
+                    key: "step",
+                    icon: "question",
+                    label: "Step",
+                    message: Shown.PressedShow(),
+                  },
+                ],
               },
-            ],
-          },
-        }),
-      }),
+            }),
+          }),
+        ),
+      ),
     ),
 });
 
@@ -3485,25 +3452,31 @@ const Rows = Html.component({
       $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
   },
   view: (h, model) =>
-    h.div.children(
-      h.section.children(
-        model.open.map((name) =>
-          h.button
-            .key(name)
-            .ref(Row.at(name))
-            .on("click", Picked.ClickedDone({ name }))
-            .on("keydown", (/** @type {{key: string}} */ { key }) =>
-              key === "l"
-                ? Picked.ClickedLater({ name })
-                : key === "s"
-                  ? Picked.ClickedShow({ name })
-                  : undefined,
-            )
-            .children(name),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.section.children(
+            model.open.map((name) =>
+              h.button
+                .key(name)
+                .ref(Row.at(name))
+                .on("click", Picked.ClickedDone({ name }))
+                .on("keydown", (/** @type {{key: string}} */ { key }) =>
+                  key === "l"
+                    ? Picked.ClickedLater({ name })
+                    : key === "s"
+                      ? Picked.ClickedShow({ name })
+                      : undefined,
+                )
+                .children(name),
+            ),
+          ),
+          h.section.children(
+            model.later.map((name) =>
+              h.button.key(name).ref(Row.at(name)).children(name),
+            ),
+          ),
         ),
-      ),
-      h.section.children(
-        model.later.map((name) => h.button.key(name).ref(Row.at(name)).children(name)),
       ),
     ),
 });
@@ -3608,8 +3581,12 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(
-        h.button.attr("type", "button").children(h.props.note?.value ?? ""),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.button.attr("type", "button").children(h.props.note?.value ?? ""),
+          ),
+        ),
       ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, OutputWidget, {
@@ -3667,14 +3644,18 @@ const Viewer = Html.component({
   init: () => ({ hid: false }),
   update: { Hid: ($) => $.evolve({ hid: true }) },
   view: (h, model) =>
-    h.div.children(
-      h.output.children(String(h.props.activeView ?? "none")),
-      h.button
-        .attr("type", "button")
-        .attr("inert", model.hid ? "" : undefined)
-        .on("click", ViewerMessage.Hid())
-        .children("Hide"),
-      drawAuthored(h, h.props.children ?? []),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.output.children(String(h.props.activeView ?? "none")),
+          h.button
+            .attr("type", "button")
+            .attr("inert", model.hid ? "" : undefined)
+            .on("click", ViewerMessage.Hid())
+            .children("Hide"),
+          drawAuthored(h, h.props.children ?? []),
+        ),
+      ),
     ),
 });
 
@@ -3737,9 +3718,13 @@ test("Busy holds presentation per key and releases when its key disappears or th
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.children(
-        h.output.children((h.props.keys?.value ?? []).join(",")),
-        (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children((h.props.keys?.value ?? []).join(",")),
+            (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
+          ),
+        ),
       ),
   });
 
@@ -3811,7 +3796,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
             cleanups.push(
               declare(node, {
                 lfCopy: () => nextLabel,
-                lfDataDatum: () => (nextLabel === "first" ? node : null),
+                lfParts: { read: () => [], find: () => null, label: () => nextLabel },
               }),
             );
           }),
@@ -3828,7 +3813,10 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.div.onMount(Install({ label: h.reads.label })),
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(h.div.onMount(Install({ label: h.reads.label }))),
+      ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, View);
   let layouts = 0;
@@ -3842,7 +3830,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     await settled();
     const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
     assert.equal(el.lfCopy?.(), "first");
-    assert.ok(el.lfDataDatum?.("key"));
+    assert.equal(el.lfParts?.label("part"), "first");
 
     // Re-declare with a new label, then run the older cleanup: replacement stays intact.
     label.set("second");
@@ -3852,13 +3840,13 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     const layoutsBefore = layouts;
     cleanups[0]();
     assert.equal(el.lfCopy?.(), "second");
-    assert.equal(el.lfDataDatum?.("key"), null);
+    assert.equal(el.lfParts?.label("part"), "second");
     assert.equal(layouts, layoutsBefore);
 
     // Running the owning cleanup withdraws both keys and fires lf-layout.
     cleanups[1]();
     assert.equal(el.lfCopy, undefined);
-    assert.equal(el.lfDataDatum, undefined);
+    assert.equal(el.lfParts, undefined);
     assert.equal(layouts, layoutsBefore + 1);
   } finally {
     mountedTree.host.removeEventListener("lf-layout", onLayout);
@@ -3930,25 +3918,29 @@ const Keeper = Html.component({
     },
   },
   view: (h, model) =>
-    h.div.children(
-      h.button
-        .class("toggle")
-        .on("click", KeptMessage.Toggled())
-        .children(model.wrap ? "wrapped" : "plain"),
-      h.button
-        .class("clear-rest")
-        .on("click", KeptMessage.ClearedAtRest())
-        .children("Clear"),
-      h.button
-        .class("apply-draft")
-        .on("click", () => {
-          const next = keptDraftInput.peek();
-          if (!next) return undefined;
-          return next.op === "typed"
-            ? KeptMessage.Typed({ file: next.file, text: next.text })
-            : KeptMessage.Closed({ file: next.file });
-        })
-        .children("Apply"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.div.children(
+          h.button
+            .class("toggle")
+            .on("click", KeptMessage.Toggled())
+            .children(model.wrap ? "wrapped" : "plain"),
+          h.button
+            .class("clear-rest")
+            .on("click", KeptMessage.ClearedAtRest())
+            .children("Clear"),
+          h.button
+            .class("apply-draft")
+            .on("click", () => {
+              const next = keptDraftInput.peek();
+              if (!next) return undefined;
+              return next.op === "typed"
+                ? KeptMessage.Typed({ file: next.file, text: next.text })
+                : KeptMessage.Closed({ file: next.file });
+            })
+            .children("Apply"),
+        ),
+      ),
     ),
 });
 const keptNames = ["wrap", "atRest", "drafts"];
@@ -3962,7 +3954,7 @@ async function mountKeeper(/** @type {string} */ id) {
   const written = [];
   const { set } = tabStore;
   tabStore.set = (key, value) => {
-    const [, at, ...names] = JSON.parse(key);
+    const [at, ...names] = JSON.parse(key);
     if (at === id) written.push(names);
     return set.call(tabStore, key, value);
   };
@@ -3991,7 +3983,7 @@ test("Kept writes on update (never on start), restores props.kept on next mount 
     const readKept = (
       /** @type {Element} */ element,
       /** @type {readonly string[]} */ names,
-    ) => readKeptMembers(readAtom, element.localName, element.id, names);
+    ) => readKeptMembers(readAtom, element.id, names);
     assert.deepEqual(written, []);
     assert.deepEqual(readKept(el(), keptNames), {});
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
@@ -4019,21 +4011,15 @@ test("Kept.set with undefined clears that key while leaving other kept keys inta
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(
-      readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]),
-      {
-        wrap: true,
-        atRest: true,
-      },
-    );
+    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
+      wrap: true,
+      atRest: true,
+    });
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(
-      readKeptMembers(readAtom, el().localName, el().id, ["wrap", "atRest"]),
-      {
-        wrap: true,
-      },
-    );
+    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
+      wrap: true,
+    });
   } finally {
     restore();
   }
@@ -4072,7 +4058,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
       ["kept", "drafts", "a.md"],
       ["kept", "drafts"],
     ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["drafts"]), {
+    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
       drafts: { "b.md": "two more" },
     });
 
@@ -4082,7 +4068,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
       ["kept", "drafts", "c.md"],
       ["kept", "drafts"],
     ]);
-    assert.deepEqual(readKeptMembers(readAtom, el().localName, el().id, ["drafts"]), {
+    assert.deepEqual(readKeptMembers(readAtom, el().id, ["drafts"]), {
       drafts: { "b.md": "two more", "c.md": "three" },
     });
   } finally {
@@ -4113,13 +4099,10 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(
-      readKeptMembers(readAtom, element.localName, element.id, keptNames),
-      {
-        wrap: true,
-        atRest: true,
-      },
-    );
+    assert.deepEqual(readKeptMembers(readAtom, element.id, keptNames), {
+      wrap: true,
+      atRest: true,
+    });
   } finally {
     restore();
   }
@@ -4449,7 +4432,12 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
   }).make({
     init: () => ({}),
     update: {},
-    view: (h) => h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(
+          h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+        ),
+      ),
   });
   const tag = registerWidget(`lf-exhibit-prop-${++tags}`, Probe);
 
@@ -4496,9 +4484,13 @@ const heldReader = (/** @type {string} */ name, holding) =>
     init: () => null,
     update: {},
     view: (h) =>
-      h.div.children(
-        h.output.children(h.props.value?.value ?? ""),
-        h.reads.holding ? Busy(h, {}) : null,
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children(h.props.value?.value ?? ""),
+            h.reads.holding ? Busy(h, {}) : null,
+          ),
+        ),
       ),
   });
 
@@ -4622,14 +4614,18 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.span
-        .class("face")
-        .children(
-          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? Busy(h, { key: "still-loading" })
-            : null,
-          h.props.id,
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .class("face")
+            .children(
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+                ? Busy(h, { key: "still-loading" })
+                : null,
+              h.props.id,
+            ),
         ),
+      ),
   });
   const tag = registerWidget(`lf-held-rebuild-${++tags}`, Held);
   const host = document.createElement("div");
@@ -4736,9 +4732,13 @@ test("the render check's replay draws every widget's state again and waits for w
     init: () => ({ drawn: null }),
     update: { Drew: ($, { state }) => $.evolve({ drawn: () => state }) },
     view: (h, { drawn }) =>
-      h.output
-        .onMount(DrawState({ state: h.props.state }))
-        .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
+      drawRoot(h, (root) =>
+        root.children(
+          h.output
+            .onMount(DrawState({ state: h.props.state }))
+            .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
+        ),
+      ),
   });
   const tag = registerWidget(`lf-effect-${++tags}`, Slow, {
     decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
@@ -4774,14 +4774,18 @@ test("removing a held Seat and remounting the same identity without a hold rende
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.span
-        .class("face")
-        .children(
-          Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-            ? Busy(h, { key: "still-loading" })
-            : null,
-          h.props.id,
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .class("face")
+            .children(
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+                ? Busy(h, { key: "still-loading" })
+                : null,
+              h.props.id,
+            ),
         ),
+      ),
   });
   const tag = registerWidget(`lf-held-reuse-${++tags}`, Held);
   const host = document.createElement("div");
@@ -4835,12 +4839,16 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.span
-        .class("face")
-        .children(
-          Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
-          h.props.id,
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .class("face")
+            .children(
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
+              h.props.id,
+            ),
         ),
+      ),
   });
   const Provided = Component.provide(
     Inner,
@@ -4892,13 +4900,17 @@ test("PendingTaskEvent from a descendant holds whenApplicationPresented() withou
     init: () => ({}),
     update: {},
     view: (h) =>
-      h.div.class("child").onMount(
-        Mount.make("DispatchTask", { args: {} }, (el) =>
-          Effect.sync(() => {
-            el.dispatchEvent(new PendingTaskEvent(deferred.promise));
-            return Component.noop;
-          }),
-        )({}),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.class("child").onMount(
+            Mount.make("DispatchTask", { args: {} }, (el) =>
+              Effect.sync(() => {
+                el.dispatchEvent(new PendingTaskEvent(deferred.promise));
+                return Component.noop;
+              }),
+            )({}),
+          ),
+        ),
       ),
   });
   const tag = registerWidget(`lf-pending-task-${++tags}`, TaskWidget);
@@ -4924,7 +4936,7 @@ test("PendingTaskEvent from a descendant holds whenApplicationPresented() withou
   }
 });
 
-test("MarkHost writes widget attrs and --<tag>-* styles onto <tag>, isolates nested seats, and preserves authored style", async () => {
+test("a widget writes its own marks and style on its element, where the author's inline style wins and a nested widget keeps its own", async () => {
   const MarkMsg = UiSchema.TaggedEnum({ Toggle: {} });
   const makeHostMarker = (tag) =>
     Html.component({
@@ -4936,25 +4948,27 @@ test("MarkHost writes widget attrs and --<tag>-* styles onto <tag>, isolates nes
       init: () => ({ active: true }),
       update: { Toggle: ($) => $.evolve({ active: !$.model.active }) },
       view: (h, model) =>
-        contents(h, [
-          model.active &&
-            MarkHost(h, {
-              key: "host",
-              props: {
-                attrs: {
-                  [`data-${tag}-kind`]: h.props.attrs?.kind ?? "outer",
-                  [`data-${tag}-flag`]: true,
-                  [`data-${tag}-off`]: false,
-                },
-                style: {
-                  [`--${tag}-gap`]: "12px",
-                  [`--${tag}-override`]: "4px",
-                },
-              },
-            }),
-          h.button.class("toggle").on("click", MarkMsg.Toggle()).children("Toggle"),
-          ...drawSource(h, h.props.children ?? []),
-        ]),
+        drawRoot(h, (root) =>
+          root
+            .attr(
+              `data-${tag}-kind`,
+              model.active ? (h.props.attrs?.kind ?? "outer") : undefined,
+            )
+            .attr(`data-${tag}-flag`, model.active ? "" : undefined)
+            .style(
+              model.active
+                ? {
+                    [`--${tag}-gap`]: "12px",
+                    [`--${tag}-override`]: "4px",
+                    color: "red",
+                  }
+                : {},
+            )
+            .children(
+              h.button.class("toggle").on("click", MarkMsg.Toggle()).children("Toggle"),
+              drawSource(h, h.props.children ?? []),
+            ),
+        ),
     });
 
   const outerTag = `lf-mark-outer-${++tags}`;
@@ -4963,7 +4977,7 @@ test("MarkHost writes widget attrs and --<tag>-* styles onto <tag>, isolates nes
   registerWidget(innerTag, makeHostMarker(innerTag));
 
   const mounted = mountMarkup(
-    `<${outerTag} id="m-outer" kind="outer" style="margin-block: 8px; --${outerTag}-override: 20px"><${innerTag} id="m-inner" kind="inner"><p id="authored-child">Hello</p></${innerTag}></${outerTag}>`,
+    `<${outerTag} id="m-outer" kind="outer" style="margin-block: 8px; color: blue; --${outerTag}-override: 20px"><${innerTag} id="m-inner" kind="inner"><p id="authored-child">Hello</p></${innerTag}></${outerTag}>`,
   );
   try {
     await settled();
@@ -4974,61 +4988,30 @@ test("MarkHost writes widget attrs and --<tag>-* styles onto <tag>, isolates nes
     assert.equal(child.parentElement, inner);
     assert.equal(inner.parentElement, outer);
 
-    // Outer gets its own marks and styles; authored inline style stays and overrides collisions.
+    // The outer widget's marks and style stand on its element; where the author's inline
+    // style names the same property, the author's declaration wins.
     assert.equal(outer.getAttribute(`data-${outerTag}-kind`), "outer");
     assert.equal(outer.getAttribute(`data-${outerTag}-flag`), "");
-    assert.equal(outer.hasAttribute(`data-${outerTag}-off`), false);
     assert.equal(outer.style.getPropertyValue(`--${outerTag}-gap`), "12px");
     assert.equal(outer.style.getPropertyValue(`--${outerTag}-override`).trim(), "20px");
+    assert.equal(outer.style.getPropertyValue("color").trim(), "blue");
     assert.equal(outer.style.getPropertyValue("margin-block").trim(), "8px");
 
-    // Inner seat isolates its own MarkHost reports from the outer seat.
+    // The nested widget's marks stand on its own element.
     assert.equal(inner.getAttribute(`data-${innerTag}-kind`), "inner");
     assert.equal(inner.style.getPropertyValue(`--${innerTag}-gap`), "12px");
+    assert.equal(outer.hasAttribute(`data-${innerTag}-kind`), false);
 
-    // Unmounting MarkHost removes reported attrs and styles while keeping authored style intact.
+    // Marks the widget stops drawing leave its element, and the author's style stays.
     outer.querySelector(":scope > button.toggle").click();
     await settled();
     assert.equal(outer.hasAttribute(`data-${outerTag}-kind`), false);
     assert.equal(outer.hasAttribute(`data-${outerTag}-flag`), false);
     assert.equal(outer.style.getPropertyValue(`--${outerTag}-gap`), "");
     assert.equal(outer.style.getPropertyValue("margin-block").trim(), "8px");
+    assert.equal(outer.style.getPropertyValue("color").trim(), "blue");
     assert.equal(inner.getAttribute(`data-${innerTag}-kind`), "inner");
   } finally {
     mounted.close();
-  }
-});
-
-test("MarkHost refuses attrs and styles outside the widget's tag prefix inside the Seat error boundary", async () => {
-  const cases = [
-    { name: "unprefixed attr", props: { attrs: { "data-custom": "1" } } },
-    { name: "foreign lf attr", props: { attrs: { "data-lf-rendered": "" } } },
-    { name: "non-tag style", props: { style: { "--lf-other": "1px" } } },
-    { name: "plain CSS style", props: { style: { color: "red" } } },
-  ];
-  for (const entry of cases) {
-    const BadWidget = Html.component({
-      name: `BadMarkHost_${tags}`,
-      props: Schema.Struct({ ...widgetProps }),
-      model: Schema.Null,
-      message: Schema.Never,
-    }).make({
-      init: () => null,
-      update: {},
-      view: (h) => contents(h, [MarkHost(h, { key: "host", props: entry.props })]),
-    });
-    const badTag = registerWidget(`lf-bad-mark-${++tags}`, BadWidget);
-    const mounted = mountMarkup(`<${badTag} id="bad-${tags}"></${badTag}>`, {
-      onError: (e) => e.preventDefault(),
-    });
-    try {
-      await settled();
-      const el = mounted.host.querySelector(badTag);
-      assert.ok(el, entry.name);
-      assert.equal(el.hasAttribute("data-lf-failed"), true, entry.name);
-      assert.equal(el.hasAttribute("data-custom"), false, entry.name);
-    } finally {
-      mounted.close();
-    }
   }
 });

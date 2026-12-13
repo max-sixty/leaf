@@ -264,7 +264,7 @@ def _shadow_tree_widget(tag):
     }
     module = f"""
 import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
-import {{ defineWidget, widgetProps }} from '/runtime/effect-widget.js';
+import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
 import {{ shadowStage }} from '/runtime/widget-api.js';
 
 const StageWord = Mount.make(
@@ -289,7 +289,7 @@ const ShadowTreeWidget = Html.component({{
 }}).make({{
   init: () => null,
   update: {{}},
-  view: (h) => h.div.onMount(StageWord({{}})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageWord({{}})))),
 }});
 
 export default defineWidget('{tag}', ShadowTreeWidget);
@@ -674,7 +674,7 @@ def capture_page(browser, serve, *, touch=False):
     declaration, _ = _shadow_tree_widget("lf-capture-art")
     module = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageArt = Mount.make(
@@ -705,7 +705,7 @@ const CaptureArt = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageArt({})),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
 });
 
 export default defineWidget('lf-capture-art', CaptureArt);

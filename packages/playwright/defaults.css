@@ -24,7 +24,6 @@ lf-trace {
   overflow-wrap: anywhere;
 }
 
-.lf-trace-frame,
 .lf-trace-body {
   min-inline-size: 0;
 }
@@ -929,7 +928,7 @@ lf-trace-compare .lf-trace-heading {
     --lf-trace-chooser-padding: var(--lf-sp-1);
   }
   lf-trace-compare > [data-lf-view],
-  html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
+  html[data-lf-interactive] lf-trace-compare[inert]::before {
     --lf-trace-chooser-padding: var(--lf-sp-1);
     --lf-trace-compare-head-default: calc(
       var(--lf-chooser) + 2 * var(--lf-trace-chooser-padding) + 1px
@@ -940,8 +939,9 @@ lf-trace-compare > :not([data-lf-gen]),
 lf-trace-compare lf-trace {
   margin-block: 0;
 }
-/* Reserve the chooser's row before its module draws so first paint does not shift. */
-html[data-lf-interactive] lf-trace-compare:not([data-lf-rendered])::before {
+/* Reserve the chooser's row while the comparison's code loads, so nothing below it
+ * moves as the chooser draws. */
+html[data-lf-interactive] lf-trace-compare[inert]::before {
   content: "";
   display: block;
   block-size: var(--lf-trace-compare-head-h, var(--lf-trace-compare-head-default));

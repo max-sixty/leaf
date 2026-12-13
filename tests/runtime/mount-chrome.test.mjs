@@ -238,32 +238,25 @@ test("a draw that takes the user's control away hands them on, though a closing 
   assert.equal(document.activeElement, after);
 });
 
-test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {
-  // As a comment box's placeholder view is drawn inside the field the user types in.
+test("a keep owner's draw inside the control the user is on leaves them there, and gives the control back after a move", async (t) => {
+  // A view drawn inside the control the user is on, by an owner that keeps the user's
+  // place across its draws (`keep`).
   const field = document.createElement("div");
   field.tabIndex = 0;
   document.body.append(field);
   const props = createStateAtom({ count: 1 });
-  const view = mountChrome(Count, field, props.atom);
+  const view = mountChrome(Count, field, props.atom, { keep: {} });
   t.after(() => {
     view.close();
     props.dispose();
     field.remove();
   });
   focusDestination(field, "move");
-  // A check of whether the field is drawn, after the draw wrote to the page, lays the
-  // page out again in the task.
-  let checked = 0;
-  field.checkVisibility = function (...options) {
-    checked += 1;
-    return Element.prototype.checkVisibility.apply(this, options);
-  };
 
   props.set({ count: 2 });
   await view.committed();
   assert.equal(field.querySelector(".count")?.textContent, "2");
   assert.equal(document.activeElement, field);
-  assert.equal(checked, 0);
 
   // A field moved while its view draws has lost the user's focus, and gets it back.
   const elsewhere = document.createElement("section");

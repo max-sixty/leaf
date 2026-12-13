@@ -48,7 +48,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
       story.resolve(turn, { _tag: "Turned", depth });
       assert.equal(story.model.depth, depth);
       const keepDepth = Kept.set(
-        { tag: "lf-dial", id: "dial", name: "depth", scope: undefined },
+        { id: "dial", name: "depth", scope: undefined },
         depth,
       );
       story.expectExact(keepDepth).resolve(keepDepth, Component.noop);
@@ -65,10 +65,7 @@ test("a new depth turns the page and is kept in the tab, while refolding only tu
     assert.equal(refold.command.name, "PrepareDialTurn");
     assert.equal(refold.command.args.depth, "skim");
     story.resolve(refold.command, { _tag: "Turned", depth: "skim" });
-    const keepSkim = Kept.set(
-      { tag: "lf-dial", id: "dial", name: "depth", scope: undefined },
-      "skim",
-    );
+    const keepSkim = Kept.set({ id: "dial", name: "depth", scope: undefined }, "skim");
     story.expectExact(keepSkim).resolve(keepSkim, Component.noop);
     assert.deepEqual(story.model.openGaps, []);
     story.expectNone();
@@ -264,7 +261,7 @@ test("a dial restored at Skim keeps asking questions while waiting, refolds answ
     $modules: { "lf-dial": true },
   });
   documentRuntime.registry.set(
-    Kept.family({ tag: "lf-dial", id: "restored-dial", name: "depth" }),
+    Kept.family({ id: "restored-dial", name: "depth" }),
     "skim",
   );
 

@@ -48,7 +48,7 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
             layer_widgets={
                 "lf-shadow-focus.js": """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 import { offerAction } from '/runtime/lib/controls.js';
 if (!customElements.get('ring-select')) {
@@ -65,6 +65,10 @@ if (!customElements.get('ring-select')) {
       style.textContent = `
         [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-border); }
         [part~="combobox"] :is(input, button) { outline: none; }
+        [part~="combobox"]:has(:focus-visible) {
+          outline: var(--lf-focus-ring);
+          outline-offset: var(--lf-focus-ring-inset);
+        }
         [part~="listbox"] { display: flex; flex-direction: column; margin-top: 4px; }
         [part~="listbox"][hidden] { display: none; }
       `;
@@ -127,10 +131,6 @@ const StageShadow = Mount.make('StageShadow', {}, (node) =>
   Effect.sync(() => {
     const style = document.createElement('style');
     style.textContent = `
-      ring-select::part(combobox lf-focus-visible-within) {
-        outline: var(--lf-focus-ring);
-        outline-offset: var(--lf-focus-ring-inset);
-      }
       ring-select [role="option"] {
         padding: 4px 8px;
         --lf-ring-at: var(--lf-focus-ring-inset);
@@ -158,7 +158,7 @@ const ShadowFocus = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.div.onMount(StageShadow()),
+  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageShadow()))),
 });
 export default defineWidget('lf-shadow-focus', ShadowFocus);
 """
@@ -270,6 +270,9 @@ export default defineWidget('lf-shadow-focus', ShadowFocus);
     expect(shadow_button).to_be_focused()
     rendered(page)
     assert not rings_drawn(page)
-    assert not select.locator('[part~="combobox"]').evaluate(
-        "el => el.part.contains('lf-focus-within')"
-    ), "the field retained its public focus part after focus left"
+    assert (
+        select.locator('[part~="combobox"]').evaluate(
+            "el => getComputedStyle(el).outlineStyle"
+        )
+        == "none"
+    ), "the field kept its ring after focus left"

@@ -33,7 +33,7 @@ type RecordActionFn = (args: {
 }) => Effect.Effect<"admitted" | "refused" | "unrecorded">;
 
 class OptionAddition {
-  host: HTMLElement;
+  group: string;
   args: AdditionArgs;
   record: RecordActionFn;
   draft: ReturnType<typeof draft>;
@@ -42,15 +42,15 @@ class OptionAddition {
   readonly close: () => void;
 
   constructor(
-    host: HTMLElement,
+    group: string,
     form: HTMLFormElement,
     args: AdditionArgs,
     record: RecordActionFn,
   ) {
-    this.host = host;
+    this.group = group;
     this.args = args;
     this.record = record;
-    this.draft = draft(host.id, "add");
+    this.draft = draft(group, "add");
     const input = (this.input = offer("leaf-text"));
     input.name = "option";
     input.setAttribute("aria-label", ANOTHER);
@@ -130,7 +130,7 @@ class OptionAddition {
     const generation = this.draft.read();
     if (!generation || !this.args.canAdd || !this.args.canChoose) return;
     const { attempt, payload } = generation;
-    const option = `${this.host.id}-option-${attempt}`;
+    const option = `${this.group}-option-${attempt}`;
     const picked = new Set(this.args.multiple ? this.#draftChoice(payload) : []);
     picked.add(option);
     const add = Effect.runPromise(
@@ -163,6 +163,8 @@ export const AddField = Mount.make(
   "AddField",
   {
     args: {
+      // The group's id, which names its draft and the options the user adds.
+      group: Schema.String,
       picked: Schema.Array(Schema.String),
       chose: Schema.NullOr(Schema.Array(Schema.String)),
       added: Schema.Array(Schema.String),
@@ -172,11 +174,10 @@ export const AddField = Mount.make(
       canAdd: Schema.Boolean,
     },
   },
-  (form: HTMLFormElement, args, changes) =>
+  (form: HTMLFormElement, { group, ...args }, changes) =>
     Effect.gen(function* () {
       const record = (yield* RecordAction) as RecordActionFn;
-      const host = form.closest("lf-options") as HTMLElement;
-      const addition = new OptionAddition(host, form, args, record);
+      const addition = new OptionAddition(group, form, args, record);
       yield* Effect.addFinalizer(() => Effect.sync(() => addition.close()));
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => addition.show(next)),

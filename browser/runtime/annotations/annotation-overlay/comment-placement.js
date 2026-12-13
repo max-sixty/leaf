@@ -202,7 +202,7 @@ import {
   scrollStarts,
   whereGlidesLand,
 } from "../../dom/scrolling.js";
-import { inputs } from "../../base/inputs.js";
+import { inputCount } from "../../dom/user-inputs.js";
 
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { pointBand } from "../../readings/pointed-place.js";
@@ -1432,7 +1432,7 @@ export function commentPlacement() {
       const fresh = side === null;
       if (
         opened &&
-        opened.input === inputs.count &&
+        opened.input === inputCount() &&
         startsUnder(context ?? element, scroller) > opened.starts
       ) {
         opened = null;
@@ -1455,7 +1455,7 @@ export function commentPlacement() {
           });
       if (fresh && !unanchored)
         opened = {
-          input: inputs.count,
+          input: inputCount(),
           starts: startsUnder(context ?? element, scroller),
         };
       if (clear) {

@@ -138,11 +138,17 @@ def starter_element_declaration(tag: str) -> dict:
 
 
 def starter_widget_module(tag: str) -> bytes:
-    """The starter's module: the component's view draws a button for each value from
-    `state`, and a press records the value with `RecordAction`."""
+    """The starter's module: the component's view draws the widget's own element with a
+    button for each value from `state`, and a press records the value with
+    `RecordAction`."""
     return f"""\
 import {{ Command, Html, Schema, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, RecordAction, widgetProps }} from "/runtime/effect-widget.js";
+import {{
+  defineWidget,
+  drawRoot,
+  RecordAction,
+  widgetProps,
+}} from "/runtime/effect-widget.js";
 import {{ pressAttributes }} from "/runtime/lib/controls.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
@@ -170,9 +176,9 @@ const Choice = Html.component({{
         .attr("aria-disabled", String(!choose?.available))
         .on("click", Message.Pressed({{ value }}))
         .children(label);
-    return h.div
-      .class("choices")
-      .children(button("yes", "Yes"), button("no", "No"));
+    return drawRoot(h, (root) =>
+      root.children(button("yes", "Yes"), button("no", "No")),
+    );
   }},
 }});
 
@@ -181,13 +187,9 @@ export default defineWidget("{tag}", Choice);
 
 
 def starter_widget_styles(tag: str) -> bytes:
-    """The starter's styles: block display and the room between the buttons."""
+    """The starter's styles: the buttons in a row, with room between them."""
     return f"""\
 {tag} {{
-  display: block;
-}}
-
-{tag} .choices {{
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);

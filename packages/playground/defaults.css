@@ -884,8 +884,8 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
   :where(:scope button[aria-pressed])::before {
     inset: -1px;
   }
-  :where(:scope fieldset > label[data-lf-control-focus-visible]),
-  :where(:scope button[aria-pressed][data-lf-focus-visible]) {
+  :where(:scope fieldset > label:has(> input:focus-visible)),
+  :where(:scope button[aria-pressed]:focus-visible) {
     z-index: 2;
   }
   :where(:scope fieldset > label:has(> input[type="radio"])) > input[type="radio"] {
@@ -1069,5 +1069,20 @@ lf-playground-output output {
 .lf-playground-submit > .lf-key-badge {
   top: 0;
   left: 0;
+  translate: -50% -50%;
+}
+/* The page's own submit wears it there too. The digit stands after the stage, beside
+   the author's button rather than in it, and takes the button's corner by its anchor;
+   each playground scopes the name to its own submit. */
+lf-playground {
+  anchor-scope: --lf-playground-submit;
+}
+lf-playground [data-lf-playground-action="submit"] {
+  anchor-name: --lf-playground-submit;
+}
+.lf-playground-split > .lf-key-badge {
+  position-anchor: --lf-playground-submit;
+  top: anchor(top);
+  left: anchor(left);
   translate: -50% -50%;
 }

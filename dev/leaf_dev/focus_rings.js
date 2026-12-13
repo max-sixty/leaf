@@ -22,8 +22,8 @@
 
   // The box a node is laid out and painted inside: its slot where it is slotted, else its
   // parent, else the host of the shadow tree it is the top of. A control slotted into a
-  // field stands inside the field's own shadow tree, whose frame draws the ring for it
-  // (`::part(base lf-focus-within)`); the DOM parent skips that frame for the host.
+  // field stands inside the field's own shadow tree, whose frame draws the ring for it;
+  // the DOM parent skips that frame for the host.
   const flatParent = (n) =>
     n.assignedSlot ?? n.parentElement ?? n.getRootNode().host ?? null;
 
@@ -238,8 +238,8 @@
       return false;
     };
     const focused = deepFocus();
-    // The box the runtime rings in the focused control's place (`ringBox`, dom/focus-paint.js), as
-    // a choice's label rings its checkbox: it wears the focused control's ring.
+    // The face the focused control names (`ringBox`, dom/focus-box.js), as a choice's
+    // label is its checkbox's: it wears the focused control's ring.
     const wearer = focused && ringBox(focused);
     const { ringInk } = ringSwatch();
     // A colour as the screenshot holds it, whatever space it was written in: a canvas

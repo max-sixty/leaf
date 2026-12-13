@@ -474,9 +474,10 @@ def send_comment(page):
 
 @pytest.mark.shifts_unsurveyed  # The shift watch's cameras are restyles of their own.
 def test_a_focus_move_near_a_long_pages_end_restyles_what_focus_marks(browser, serve):
-    """Shift+Tab from the last section's link to the one before it. Focus marks each
-    ancestor of the link it leaves and lands on, the column's `main` among them, and
-    each `:has()` that reads a focus mark is asked again of the elements on that path.
+    """Shift+Tab from the last section's link to the one before it. `:focus-within`
+    changes on each ancestor of the link it leaves and lands on, the column's `main`
+    among them, and each `:has()` that reads focus is asked again of the elements on
+    that path.
     Two shapes make each move restyle every section before the link: a
     `:has(~ …)` asked of every child of `main`, which sends Chromium back through
     every earlier sibling (the static guard beside it in test_interact_layer.py), and
@@ -548,13 +549,13 @@ def test_entering_the_column_or_go_to_restyles_no_cell_or_link_it_passes(
                 )
             ),
         )
-        body, main = page.locator("body"), page.locator("main")
+        body = page.locator("body")
         entering = restyle_counts(
             page, lambda: (page.locator("#first").focus(), rendered(page))
         )
-        expect(main).to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(1)
         page.evaluate("() => document.activeElement.blur()")
-        expect(main).not_to_have_attribute("data-lf-focus-within", "")
+        expect(page.locator("main:focus-within")).to_have_count(0)
         # The blur's own restyles land before the Go-to count starts.
         rendered(page)
         arming = restyle_counts(
@@ -1415,6 +1416,44 @@ def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
 
     toggle_surface(page, surface, open=False)
     assert page.evaluate(shape) == pytest.approx(before, abs=0.5)
+
+
+def test_a_dialog_a_script_closes_stays_closed(browser, serve):
+    """A modal dialog Leaf draws closes for good when something other than its own
+    controls closes it, here an author's script, and leaves the page usable behind it.
+    About's own case is in `test_page_inspection.py`."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Scripted close",
+                "<h2>A</h2><p>Body words.</p><h2>B</h2>"
+                '<a id="image" href="/media/051bee487bfb5d13.png">'
+                '<img src="/media/051bee487bfb5d13.png" alt="Image"></a>',
+            )
+        ),
+    )
+    resized(page, 390, 760)
+
+    def closes(dialog, selector):
+        expect(dialog).to_be_visible()
+        page.evaluate(f"() => document.querySelector('{selector}').close()")
+        expect(dialog).to_have_count(0)
+
+    page.locator("body").focus()
+    page.keyboard.press("?")
+    closes(
+        page.get_by_role("dialog", name="Command reference"), "#lf-command-reference"
+    )
+
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    closes(
+        page.get_by_role("dialog", name="Page Map", exact=True), ".lf-page-map-dialog"
+    )
+
+    page.locator("#image").click()
+    closes(page.get_by_role("dialog", name="Image preview"), "#lf-media-viewer")
 
 
 def test_the_page_paints_beneath_leaf_and_rises_only_through_the_top_layer(

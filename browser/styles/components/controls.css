@@ -97,11 +97,8 @@
   border-color: transparent;
   background: transparent;
 }
-:where(.lf-reaction):is(
-    .lf-reaction,
-    .lf-response-face[aria-pressed]
-  )[data-lf-focus-visible],
-.lf-response-face[aria-pressed][data-lf-focus-visible] {
+:where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):focus-visible,
+.lf-response-face[aria-pressed]:focus-visible {
   color: var(--lf-ink-2);
   border-color: var(--lf-border);
   background: var(--lf-chip);
@@ -123,10 +120,7 @@
   border-color: var(--lf-ok);
   background: var(--lf-ok-wash);
 }
-:is(
-    .lf-reaction,
-    .lf-response-face[aria-pressed]
-  )[aria-pressed="true"][data-lf-focus-visible] {
+:is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:focus-visible {
   background: var(--lf-ok-tint);
 }
 @media (hover: hover) {
@@ -287,13 +281,16 @@ svg[data-lf-icon] {
   block-size: 16px;
 }
 /* A message offers its controls while the pointer is over it, the keyboard's cue is
-   inside it or one of its pickers is open, and not for a press's focus alone: a pressed
-   Copy keeps focus, and its message's controls stayed lit while the pointer read the
-   next message. Whatever else stands with them reads the same switch. */
+   on it or inside it, a rewrite's field included, or one of its pickers is open, and
+   not for a press's focus alone: a pressed Copy keeps focus, and its message's controls
+   stayed lit while the pointer read the next message. Whatever else stands with them
+   reads the same switch. A field shows its focus as its host's `:focus`, since a
+   shadow host never matches `:focus-visible`. */
 @media (hover: hover) {
   .lf-msg:is(
     :hover,
-    [data-lf-focus-visible-within],
+    :focus-visible,
+    :has(:focus-visible, leaf-text:focus),
     :has(.lf-msg-control[aria-expanded="true"])
   ) {
     --lf-msg-offered: 1;
@@ -688,12 +685,10 @@ input[data-lf-voice="leaf"]::placeholder {
     );
     mask-composite: intersect;
   }
-  :is(
-    [data-lf-more-before],
-    [data-lf-more-after],
-    [data-lf-more-above],
-    [data-lf-more-below]
-  )[data-lf-focus-within] {
+  [data-lf-more-before]:focus-within,
+  [data-lf-more-after]:focus-within,
+  [data-lf-more-above]:focus-within,
+  [data-lf-more-below]:focus-within {
     --lf-more-mask: none;
   }
 }
@@ -864,8 +859,9 @@ input[data-lf-voice="leaf"]::placeholder {
  * padded by it, so a choice at a clipped toolbar edge keeps all four sides, and so
  * does every mark on it. A list that sets its marks on a heading's edge hangs each
  * face out by that padding, `--lf-choice-pad`. A page's own label around a radio or
- * checkbox takes this face too (above), so the label is the box its mark names for
- * its focus ring (`--lf-focus-box`).
+ * checkbox takes this face too (above), so the label is the face its mark names
+ * (`--lf-focus-box`), and it rings while its mark shows focus: a click focuses the
+ * mark too, and rings nothing.
  *
  * The words after the mark form one paragraph, including any inline markup
  * ("Use <code>--fast</code> here"). The mark floats beside the first line and
@@ -927,19 +923,21 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-choice input:where([type="checkbox"], [type="radio"]) {
   --lf-focus-box: label;
 }
-.lf-choice input:where([type="checkbox"], [type="radio"])[data-lf-focus-visible] {
+.lf-choice input:where([type="checkbox"], [type="radio"]):focus-visible {
   outline: none;
 }
-.lf-choice[data-lf-control-focus-visible] {
+.lf-choice:has(input:where([type="checkbox"], [type="radio"]):focus-visible) {
   outline: var(--lf-focus-ring);
-  --lf-wears-ring: 1;
+  clip-path: none;
+  --lf-band-ink: initial;
 }
 /* #endregion */
 
 /* A label whose words change holds one room for all of them, so a count or a result
  * changing moves nothing beside it. Leaf and its packages write `data-lf-room`, which
  * lists representative strings that set its width, one per line, on an element whose
- * one child holds the words. Its ::before lays the room out as an invisible block of no
+ * first child holds the words; a later child, such as a key badge, stands out of flow
+ * and keeps its own box. Its ::before lays the room out as an invisible block of no
  * height in the one grid cell it shares with the words, so the element is as wide as
  * the widest line in its own face, with no script. The words take no part in that
  * width: they fill the room and are cut past it with an ellipsis, so the control never
@@ -963,7 +961,7 @@ input[data-lf-voice="leaf"]::placeholder {
   max-inline-size: 100%;
 }
 [data-lf-room]::before,
-[data-lf-room] > * {
+[data-lf-room] > :first-child {
   grid-area: 1 / 1;
 }
 [data-lf-room]::before {
@@ -974,7 +972,7 @@ input[data-lf-voice="leaf"]::placeholder {
   visibility: hidden;
   white-space: pre-line;
 }
-[data-lf-room] > * {
+[data-lf-room] > :first-child {
   display: block;
   align-self: baseline;
   inline-size: 0;
@@ -1102,7 +1100,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: linear-gradient(to left, var(--lf-disc-ground), transparent);
 }
 .lf-icon-action[data-lf-disc]:is(
-    [data-lf-focus-visible],
+    :focus-visible,
     [aria-expanded="true"],
     [aria-pressed="true"],
     [aria-checked="true"]
@@ -1129,7 +1127,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-icon-action[data-lf-disc]:not(
     :disabled,
     [aria-disabled="true"]
-  )[data-lf-focus-visible]::before,
+  ):focus-visible::before,
 .lf-icon-action[data-lf-disc]:is(
     [aria-pressed="true"],
     [aria-expanded="true"]
@@ -1150,7 +1148,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-icon-action[data-lf-disc][data-lf-tone="ink"]:not(
     :disabled,
     [aria-disabled="true"]
-  )[data-lf-focus-visible]::before {
+  ):focus-visible::before {
   background: var(--lf-chip);
 }
 @media (hover: hover) {
@@ -1171,7 +1169,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-icon-action[data-lf-disc][data-lf-tone="positive"]:not(
     :disabled,
     [aria-disabled="true"]
-  )[data-lf-focus-visible]::before {
+  ):focus-visible::before {
   background: color-mix(in srgb, var(--lf-ink) 18%, var(--lf-chip));
 }
 @media (hover: hover) {
@@ -1185,7 +1183,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-icon-action[data-lf-disc][data-lf-tone="negative"] {
   color: var(--lf-danger-ink);
 }
-.lf-icon-action[data-lf-disc][data-lf-tone="negative"][data-lf-focus-visible]::before {
+.lf-icon-action[data-lf-disc][data-lf-tone="negative"]:focus-visible::before {
   background: var(--lf-danger-tint);
 }
 @media (hover: hover) {
@@ -1282,7 +1280,7 @@ input[data-lf-voice="leaf"]::placeholder {
   text-align: center;
   opacity: 0;
 }
-.lf-gutter[data-lf-focus]::before {
+.lf-gutter:focus::before {
   opacity: 1;
 }
 /* The picture face: a picture that opens larger in the media viewer, a message's or a
@@ -1487,7 +1485,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 /* A disclosure says on its own contour and ink that it is about to open, or is open.
-   The keyboard says it too: the Page Map walk lands with [data-lf-focus], and a
+   The keyboard says it too: the Page Map walk lands with :focus, and a
    disclosure the walk has reached is as much about to open as a hovered one. Status
    never reaches this rule, because inert status takes an interactive accent from
    neither pointer nor keyboard.
@@ -1498,7 +1496,7 @@ input[data-lf-voice="leaf"]::placeholder {
    exactly as many, so it loses on this sheet being adopted. One home for the state,
    and both say the same thing. */
 .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):is(
-    [data-lf-focus],
+    :focus,
     [aria-expanded="true"]
   ):not([aria-disabled="true"]) {
   border-color: var(--lf-accent);
@@ -1652,7 +1650,7 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
     button,
     [role="button"]
-  ):is([data-lf-focus], [aria-expanded="true"], [data-lf-target-selected]) {
+  ):is(:focus, [aria-expanded="true"], [data-lf-target-selected]) {
   border-color: var(--lf-border);
 }
 @media (hover: hover) {
@@ -1683,7 +1681,10 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Comment boxes, the response bar's field (`.lf-response-control`, response.css) and its
    choices share their frame and focus paint. Other uses of the editor plumbing, such
    as option entry, supply their own face. Containers place comment boxes; they do not
-   supply a second frame. A field shows its words' focus, and not its buttons'. */
+   supply a second frame. A field shows its words' focus, and not its buttons': it
+   rings while its `leaf-text` holds focus, which a field's words always show, so the
+   field reads the host's own `:focus`, which a shadow host matches, not its
+   `:focus-visible`, which a host never does. */
 .lf-compose-field > leaf-text {
   --lf-focus-box: .lf-compose-field;
 }
@@ -1694,15 +1695,12 @@ input[data-lf-voice="leaf"]::placeholder {
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
-.lf-comment-box
-  leaf-composition-field
-  > .lf-compose-field[data-lf-control-focus-visible],
-.lf-response-control[data-lf-focus-visible],
-.lf-response-face[data-lf-focus-visible] {
+.lf-comment-box leaf-composition-field > .lf-compose-field:has(> leaf-text:focus),
+.lf-response-control:is(:focus-visible, leaf-text:focus),
+.lf-response-face:focus-visible {
   outline: var(--lf-focus-ring);
   --lf-ring-at: 0px;
   border-color: transparent;
-  --lf-wears-ring: 1;
 }
 /* Floating comment surfaces have one elevation. The page card reserves the ring's
    room inside its scrollport; a filter lets its shadow extend beyond that clip. */
@@ -1953,7 +1951,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   width: auto;
   --lf-ring-at: 0px;
-  &[data-lf-focus-visible] {
+  &:focus-visible {
     border-color: transparent;
   }
 }
@@ -1992,7 +1990,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-fab-input)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-fab-input)) {
   --lf-ring-at: 0px;
-  &[data-lf-focus-visible] {
+  &:is(:focus-visible, leaf-text:focus) {
     border-color: transparent;
   }
 }
@@ -2018,10 +2016,9 @@ input[data-lf-voice="leaf"]::placeholder {
   font: var(--lf-font-ui);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-.lf-search-field[data-lf-control-focus-visible] {
+.lf-search-field:has(> :is(.lf-search-input, button):focus-visible) {
   outline: var(--lf-focus-ring);
   outline-offset: var(--lf-focus-ring-inset);
-  --lf-wears-ring: 1;
 }
 .lf-search-field > .lf-search-input {
   flex: 1 1 auto;
@@ -2043,8 +2040,8 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-search-field > button {
   --lf-focus-box: .lf-search-field;
 }
-.lf-search-field > .lf-search-input[data-lf-focus-visible],
-.lf-search-field > .lf-search-clear[data-lf-focus-visible] {
+.lf-search-field > .lf-search-input:focus-visible,
+.lf-search-field > .lf-search-clear:focus-visible {
   outline: none;
 }
 .lf-search-clear {
@@ -2081,7 +2078,7 @@ input[data-lf-voice="leaf"]::placeholder {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.lf-radio-group > [role="radio"][data-lf-focus-visible] {
+.lf-radio-group > [role="radio"]:focus-visible {
   z-index: 2;
 }
 /* Only the selected radio has a fill, even when the pointer is on another one. */
@@ -2200,7 +2197,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: none;
 }
 .lf-row:where(:not(:disabled, [aria-disabled="true"])):is(
-    [data-lf-focus-visible],
+    :focus-visible,
     [role="option"][aria-selected="true"]
   ) {
   background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));

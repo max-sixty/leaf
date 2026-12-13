@@ -15,9 +15,12 @@
    shadow tree included: the ring, the line, and a box's focus hint all answer it. A
    chrome placement that puts the user back where they were publishes nothing: the margin
    moves a row between lanes when its target's scroller changes, and answering that as a
-   move would paint the fixed chrome, whose layout pass asks for the next placement. */
+   move would paint the fixed chrome, whose layout pass asks for the next placement.
+   A key after a press can show focus the press placed without moving it, as the browser
+   starts matching `:focus-visible` on the control the user pressed, so the latest input
+   turning between a press and a key asks for the frame too (focus.js, `onPressTurn`). */
 
-import { onCurrentLocation, onFocusVisibility } from "./focus.js";
+import { onCurrentLocation, onPressTurn } from "./focus.js";
 import { onDocumentKeyboardFocus } from "./focus-targets.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
@@ -36,8 +39,8 @@ export function mountRepaint(list                    ) {
   if (!listening) {
     listening = true;
     onCurrentLocation(requestFrame);
-    onFocusVisibility(requestFrame);
     onDocumentKeyboardFocus(requestFrame);
+    onPressTurn(requestFrame);
   }
   requestFrame();
 }

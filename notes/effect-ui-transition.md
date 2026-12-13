@@ -60,9 +60,10 @@ form it would have to take apart.
 - **App-wide state** lives in providers hosted on the root. Components read it with
   `reads`, change it with `$.send`, and report to it with `collects`, such as the key
   rows in force and which surfaces are open.
-- **Threads**: one owner binds every thread with `Component.childMany` and places each in
-  the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
-  Model.
+- **Threads**: each surface that seats threads binds its own cards with
+  `Component.childMany`, keyed by thread, since Effect UI places a bound child only in
+  its binder's own view. What a move between surfaces keeps lives in atoms keyed by
+  thread in the document's registry.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and
@@ -217,8 +218,9 @@ custom-element promise:
 Each item moves the interactions named and retires the census entries in the modules
 named. The watch session builds each item through subagents, each in a worktree and
 draft PR of its own and briefed with its item. A fresh reviewer in another harness
-reviews each head before the watch clears it, since the watch also briefs the builder;
-the watch passes findings back and merges. Items marked
+reviews each head that moves a contract between owners before the watch clears it,
+since the watch also briefs the builder; the watch reads a smaller head itself, and Tend
+reviews every head. The watch passes findings back and merges. Items marked
 _parallel_ depend on nothing before them, and an item marked _after_ waits for the items
 it names; the others run in order where each sets patterns the next copies. Two items run
 at once where neither changes what the other's change relies on, such as how keys and the
@@ -231,8 +233,9 @@ maintainer, 12 Dec).
 2. **The keyboard, whole.** The `?` reference is done: the document root draws one keyed
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
-   it, after item 3's previews, whose modules it shares, and the chrome's move into
-   `<body>` (item 1). The form below held on one journey through the real page in
+   it, after item 3's previews, whose modules it shares, the chrome's move into
+   `<body>` (item 1), and item 8, whose thread cards report the thread's commands from
+   their own state. The form below held on one journey through the real page in
    Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
    thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
 
@@ -303,8 +306,7 @@ maintainer, 12 Dec).
    it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
    `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
-   they move here, after the cutover and after item 7, since they follow where focus
-   goes.
+   they move here, after the cutover.
 
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -336,57 +338,53 @@ maintainer, 12 Dec).
 
 5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
    contract.
-6. **Editing session.** The comment box moves as one box (the maintainer's pick): the
-   owner that binds threads (item 8) draws it as one keyed child, so a move between its
-   floating place and a widget's outlet keeps its node. Where the browser has
-   `moveBefore`, words, caret, undo, the next keystroke and an input-method conversion
-   survive with no focus events; the field already re-places its selection on
-   `connectedMoveCallback` and restores its caret in `focus()`, which Effect UI's
-   `insertBefore` fallback calls (a probe of Leaf's editor in Chromium and Firefox). On
-   Chrome 132, which lacks `moveBefore`, a conversion under way during a move comes out
-   doubled. Retires `annotations/composing/input.ts`, `selection.ts`'s import-time
-   composer, `surface.ts`'s hand moves (`composition.seat` and `restore`, the
-   seat-unmount rescue), `markTransferring`, `drafts.ts`' listener tables and
-   `message-edit.ts`'s copies of editor state. The same-element and zero-blur tests stay.
-   _Test first:_ a move during an input-method conversion leaves the composed text in the
-   field exactly once where `moveBefore` exists; a failed save that outlives its editor
-   keeps retrying and keeps the unload prompt and the `pagehide` resend; a refused Send
-   returns its words without displacing the next draft; Tab into an empty reply is told
-   from Tab within it.
-7. **Held news and focus handoff.** The thread items land one at a time: this one, then
-   the card (item 8), then editing (item 6), whose box moves with the card's binder.
-   A completion moves the user only if they made no
-   newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires the focus holds around every
-   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
-   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
-   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
-   empty as items 8 to 11 and 13 move their readers into components, its suppression
-   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
-   with the last owner's `holdFocus`.
-   A completion compares an input count the root's input Layer keeps ("Kept outside
-   Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
-   (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
-   (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
-   which a Subscription's payload doesn't carry, listens natively from its own Mount,
-   such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
-   that stops when the reader scrolls its box (`dom/scrolling.ts`).
-   Showing held news stays a release its imperative callers await until item 8.
-   _Test first:_ held news survives an incidental focus return; `handoff`,
-   `restrictUserIntent` and history's per-entry input counts.
-8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
-   moves one child within the root. Retires `inline.ts`' splices and rescue,
-   `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
-   the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
-   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
-   its Model, and the card that draws a shown message focuses it itself
-   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
-   resolvers and the release race go. A reply box that a revision no longer redraws
-   needs no restore from the box before it (`LeafText.restore`), which retires once
-   nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
-   thread. _Guides:_ `02_composition/50_bound-children.ts`.
+6. **Editing session.** _Waits on the maintainer (Open maintainer decisions)._ The
+   comment box can change surface while the user types, between its floating place and a
+   widget's outlet. The one-box form the maintainer picked rested on one owner binding
+   every card, which item 8 found Effect UI can't do: it places a node only in the view
+   that draws it, and a widget draws its own outlet. The form recommended in its place
+   draws a fresh box on each surface; the comment's editor state and undo history live
+   in an atom keyed by the comment, which the new box adopts as item 8's replies do, and
+   text an input method is composing during a move is lost. That form retires
+   `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
+   `surface.ts`'s hand moves (`composition.seat` and `restore`, the seat-unmount
+   rescue), `markTransferring`, `drafts.ts`' listener tables and `message-edit.ts`'s
+   copies of editor state. With one box, `surface.ts`'s hand moves (or a successor doing
+   their job) stay, since they are the code that carries the box between seats. The
+   same-element and zero-blur tests stay. _Test first:_ with one box, a move during an
+   input-method conversion leaves the composed text in the field exactly once where
+   `moveBefore` exists; a failed save that outlives its editor keeps retrying and keeps
+   the unload prompt and the `pagehide` resend; a refused Send returns its words without
+   displacing the next draft; Tab into an empty reply is told from Tab within it.
+7. **Held news and focus handoff.** Done: the user stays on every node a draw keeps, as
+   Effect UI keeps them (`readings/effect-root.ts`'s header), and a completion compares
+   the input count the root's input Layer keeps (`dom/user-inputs.ts`). A widget whose
+   draw removes the focused row hands the user on from its own code where it needs to,
+   as `lf-diff` does. What remains goes with the items that move its owners: an
+   imperative owner's `keep` and `holdFocus` with that owner, and `dom/focus.ts`'s
+   state with its last user. Its reader sets empty as items 8 to 11 and 13 move their
+   readers into components, its suppression counters go with item 2's rest
+   (`dom/focus-layers.ts`), and its placement generation with the last owner's
+   `holdFocus`. Showing held news stays a release its imperative callers await until
+   item 8.
+8. **Thread cards.** Each surface that seats threads (a widget's outlet, a page seat,
+   the margin card and the panel) draws its cards, keyed by thread. What must survive a
+   move between surfaces lives in atoms keyed by thread in the document's registry,
+   which every root reads: the reply's draft, caret and history, the news the card holds
+   back, and its folds. A move unmounts one card and mounts another, whichever root each
+   surface draws in. One binder can't place every card, since Effect UI places a bound
+   child only in its binder's own view (`02_composition/50_bound-children.ts`) and a
+   widget draws its own outlet. Retires `inline.ts`' splices and rescue, `ThreadView`,
+   `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles, the rescue
+   across roots, and the thread's document-pass stage. A thread Leaf forced into the
+   panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
+   last-resort list and its retry loop (`records/thread/destination.ts`). The card that
+   draws a shown message focuses it itself (`HtmlCommand.focus`), so no caller awaits
+   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box
+   that a revision no longer redraws needs no restore from the box before it
+   (`LeafText.restore`), which retires once nothing calls it. _Test first:_ a seat's
+   Resolved disclosure opens for a resolved thread. _Guides:_
+   `02_composition/50_bound-children.ts`.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
@@ -471,7 +469,7 @@ maintainer, 12 Dec).
     Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
     launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
-13. **History, views and the thread address** (`records/history.ts`,
+13. _After item 8:_ **History, views and the thread address** (`records/history.ts`,
     `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`), and the
     version comparison whole: its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes
@@ -484,8 +482,9 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. Once the return notice is in components and held news in the
-    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    and passes none. Once the return notice is in components and held news in an atom
+    keyed by thread (item 8), reading continuity's subscription
+    (`watchReadingContinuity`)
     goes, with whichever of the two items lands second, and its atom is shared with the
     components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
@@ -542,8 +541,7 @@ maintainer, 12 Dec).
     dependency builds. Markup a page script writes gets no sticky-header slots or
     continuation paint, since Leaf serves what its views draw (the maintainer's 12 Dec
     choice).
-    `makeSeatLayer`'s `let bound` and the `frameFor` callers in `packages/` are
-    item 15's. _Test first:_ words drawn from data name the snapshot
+    _Test first:_ words drawn from data name the snapshot
     they show across a keyed revision. _Guides:_ `07_browser/10_mounts.ts`.
 15. _Parallel:_ **Bundled widgets and `lf-suggestion`**: imperative DOM, read-back of
     drawn DOM, impure `init` and `view`, module tables and stateful Mounts in
@@ -560,12 +558,10 @@ maintainer, 12 Dec).
     `.on` for ordinary events and a Mount on that root for `command`, capture-phase
     cancelling and the raw event. Effect UI replaces a lazy child's fallback when its
     code arrives, so until then the fallback shows the authored words inert, `<tag>`
-    included, and nothing in the widget takes focus or typing. `MarkHost`'s marks
-    and the widgets' `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
+    included, and nothing in the widget takes focus or typing. The widgets'
+    `.closest("lf-…")` climbs to their own `<tag>` retire, and widgets
     without a generated sibling (`lf-options`, `lf-board`, `lf-suggestion`) flatten.
-    `frameFor`'s callers (`lf-diagram`,
-    `shot-component`) go as those widgets measure from their views' Mounts. A
-    widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
+    A widget lives exactly as long as Leaf's view draws it (#9244; `extending-leaf.md`,
     "Connection and Effect lifetimes"). The seat holds readiness in its own lifecycle and places the module's own component as
     the lazy child. Where the module fails to load or the widget's code throws, a
     failure view stands in the child's place and reports the failure to the seat;
@@ -582,15 +578,11 @@ maintainer, 12 Dec).
     delivery for jobs that are leaving the seat anyway. A Leaf part goes only where its
     Mount works on the box it decorates, as the kit's `ScrollArea` root part does: the
     reading region (`ReadingRegions`) on a box that scrolls or is bounded, applied by
-    whoever draws that box, and the walk stop in step B. So steps A to C move each job
-    Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
-    events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. C's rest waits on item 7,
-    and D waits on B and C, though not on B's missing row.
+    whoever draws that box, and the walk stop in step B.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
-      element, so step D can move the tags under it. A failure the widget's drawing
-      stands beside is a `failure` its view states (`MarkHost`), not a service: only the
+      element. A failure the widget's drawing stands beside is a `failure` its view
+      states (`HostMarks`), not a service: only the
       view knows which value failed, so a late failure can't land on a newer one. Rows no
       comment can name one of fail the widget from its seat's Model, which the reader of
       the drawn rows still reaches by the widget's element (`refuseData`) until item 4's
@@ -605,60 +597,46 @@ maintainer, 12 Dec).
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets**: done but a missing row.
-      `records/projection/data.ts` holds what a datum's marks say and when a
-      comment on it is outdated, by the digest of what its row shows, which the widget
-      takes as the value arrives; `readings/references.ts` how a service finds its
-      caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
-      travel asks a widget to draw a place: a trip in the widget's member of a document
-      atom family, keyed by its identity and drawing, which its seat's `WidgetReveal`
-      shares. Readers find the rows a widget drew through the walk (`widgetData`), which
-      keeps them as it keeps the rest of what the page draws: Effect UI hands nothing
-      outside a view the nodes it draws, and a Mount on every row would start late on a
-      large draw. Open: a comment on a row the widget has removed and one on a key it has
-      never drawn both resolve to `fallback` on the widget (`resolveAnchor`). The widget
-      tells them apart from its data, in a `defineWidget` option that reads the key and
-      the widget's data and says what stands in for a key the data holds but the widget
-      hasn't drawn, such as a folded file's header for one of its lines, or that the data
-      no longer holds the key. It replaces the function a widget sets on an element it
-      draws (`lfDataDatum`). A cache of the rows the page once drew is ruled out, as a
+    - **B. Drawn data and physical targets**: done. `records/projection/data.ts`
+      holds what a datum's marks say and when a comment on it is outdated, by the digest
+      of what its row shows, which the widget takes as the value arrives;
+      `readings/references.ts` how a service finds its caller's own drawing from the
+      seat's identity; `readings/widget-reveals.ts` how travel asks a widget to draw a
+      place: a trip in the widget's member of a document atom family, keyed by its
+      identity and drawing, which its seat's `WidgetReveal` shares. Readers find the
+      rows a widget drew through the walk (`widgetData`), which keeps them as it keeps
+      the rest of what the page draws: Effect UI hands nothing outside a view the nodes
+      it draws, and a Mount on every row would start late on a large draw. What stands
+      in for a key the widget hasn't drawn is its data's to say, in its `standIn` option
+      (state/widget-output.ts, `StandIn`), which the seat hands Leaf with the data on
+      `<tag>`. A cache of the rows the page once drew is ruled out, as a
       second copy of the widget's state that goes stale with the next value. What a
       widget calls a datum is its `datumLabel` option. A walking widget says each step's
       place by applying the walk-stop part to its stop (`records/walk-position.ts`).
-    - **C. Authored occurrences, regions and focus.** Each drawn element, a widget's
-      `<tag>` included, names the Source it was drawn from in one property written in
-      the same commit (`withSource`), which after step D the widget writes on its root
-      with the rest of Leaf's attributes. Whoever draws a box that scrolls or is bounded applies
-      the reading-region part to it, as a widget does for its inner scroller or its own
-      bound; where a widget's own root is a pane's body, the layout registers that root
-      from its own Mount on the pane. A visual widget's view calls `layoutChanged`
-      itself when it rearranges without resizing, in place of the seat's call after
-      each new reading. Keeping focus across a replacement is item 7's, which retires
-      `SeatFlush`. Cases: the file-editor's panes navigated by keyboard; a widget with
-      its own bound. Retires the seat's region and source registrations, and its highlight cleanup
-      once the Mount that paints highlights releases them. Each diff's parse moves into
-      its Model, which retires `lf-diff`'s module cache of parses (`MAX_PARSES`): past
-      64 diffs on a page it parses each source again on every draw.
-    - **D. The tags.** In one change, each widget, its loading view and its failure
-      view draw their own `<tag>` with what the authored renderer computes for it once:
-      the attributes (the authored ones, recorded values and Leaf's marks, with the
-      authored inline style taking precedence over the widget's own) and the spoken
-      provenance prefix on settled content. They dispatch the `error` event and each
-      event a package documents for page scripts, such as `lf-diagram`'s
-      `lf-node-click`, from their own `<tag>` through a Command, so those events keep
-      `<tag>` as their target, while the seat still decides that a failed try is told
-      once. The seat's reflector of typed events goes. The change moves Deck's and Trace
-      Compare's marks into their views; the package stylesheets and the passage reader
-      that read the readiness stamps (`data-lf-rendered`, `data-lf-failed`) onto the
-      content the widget draws; and the widget-local Mounts, `leaf package init`'s
-      starter widget, examples and fixtures. It deletes `SeatHostMount`, `makeSeatLayer`'s
-      `let bound` and `MarkHost`'s attributes and style, which leaves `MarkHost` the
-      widget's `failure` alone, under a name that says so. `state/tab-store.ts`'s maps
-      go with it: `keptAtoms` to an `Atom.family` keyed as it is, and `tagByWidgetKey`
-      to the tag the seat passes in `Kept`'s argument, and `lf-deck` reads the tab store
-      from the root's store rather than `window.lfStorage` ("Kept outside Effect UI").
-      Cases: CSS precedence, direct-child selectors, an
-      event's target, and which widget a nested widget's event belongs to.
+    - **C. Authored occurrences, regions and focus**: done. Each drawn element, a
+      widget's `<tag>` included, names the Source it was drawn from in one property
+      written in the same commit (`withSource`), which the widget writes on its root
+      with the rest of Leaf's attributes. A box gets its reading region from whoever
+      draws it, read from the attributes Leaf computes for it, as a widget does for its
+      root and its inner scroller. A visual widget says `layoutChanged` itself after
+      each draw that moves its parts, through `declare` or a call of its own.
+      Each diff's parse is derived from its data, kept under the readings it was parsed
+      from for as long as they stand (`parsed`), which the view and the `standIn`
+      option share: a copy in the Model would be a second source beside the props, and
+      `standIn`, which reads only the data, would parse again.
+    - **D. The tags**: done; `host/widget-seat.ts`'s header holds the contract. Each
+      widget, its loading view and its failure view draw their own `<tag>` through
+      `drawRoot`, with what the seat computes for it once, and a widget's Mount takes
+      off the code dressing it applied through the release `dressCode` resolves to.
+      Kept values are one `Atom.family` keyed by id, name and scope
+      (`state/tab-store.ts`).
+    - **E. The deck's opening**: `lf-deck`'s copy of the opening resolution
+      (`views.ts`'s fragment, reload and saved selection) goes once the seat's
+      `activeView` names a member only where the URL, the tab's saved view or the
+      user's last switch names one, and each views widget opens its first member
+      otherwise; the deck then reads no store. No item yet moves a reader of the tab
+      store, so it stays on `window.lfStorage` until one does ("Kept outside Effect
+      UI").
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
     comment on a datum whose key a revision reuses or makes ambiguous stays detached.
@@ -698,27 +676,21 @@ maintainer, 12 Dec).
     draws once when a reading holding it arrives before the POST's answer; words typed
     into an option's "Another option" field come back after a refusal, and a `pagehide`
     still delivers them.
-19. _Parallel, after item 7:_ **Focus rings from the browser.** Each control rings by
-    `:focus-visible`, which in all three engines rings the controls the painter rings,
-    through a held label press and a pressed tab panel too (ran, 12 Dec). A box that
-    shows focus anywhere in it uses `:focus-within`. A box that rings only for its own
-    control's keyboard focus, as a choice does for its radio and a fold for its
-    summary, takes the ring from a positioned pseudo-element of that control covering
-    the box, since no engine has a keyboard-only `:focus-within` and `css-no-has-focus`
-    refuses a `:has()` that reads focus. Leaf's composer (`leaf-text`) and embedded
-    frames ring from their own focus, since no document rule matches a focused shadow
-    host's `:focus-visible`. Retires the focus painter (`dom/focus-paint.ts` and its
-    wiring in `dom/focus.ts`) and the marks it writes (`data-lf-focus*`,
-    `data-lf-control-focus*`, `--lf-focus-box`, `--lf-wears-ring`), every stylesheet
-    rewritten in the same PR; `focusBox` and `ringBox` stay for geometry, and the
-    painter's readers (`anchor-paint`'s `visibleFocus`, `repaint`'s
-    `onFocusVisibility`, lf-deck) read `:focus-visible` or focus events. A reveal that
-    `:focus-within` shows moves, for the length of a label press, to the box the press
-    focuses. _Test first:_ a choice rings for its radio's keyboard focus and not for a
-    click; the composer rings when tabbed into.
+19. **Focus rings from the browser**: done. A control rings by `:focus-visible`, a
+    shadow host such as `leaf-text` by its own `:focus`, and a box that rings or
+    reveals for focus inside it, such as a choice, a ring frame or a message's
+    controls, reads that focus with a `:has()` in its own compound (what that costs:
+    `css-no-has-focus` in `src/leaf/source/css_lint.py`). A face's ring rule also
+    states the ring's precedence over a mark on the face, and a frame's ring is
+    `visibleFocus`'s, which `lf-sample` reads. A face's geometry is
+    `dom/focus-box.ts`'s.
 
 ## Open maintainer decisions
 
+- **How the comment box changes surface (item 6):** a fresh box on each surface, as
+  item 8 draws replies, which retires `surface.ts`'s hand moves (recommended); or one
+  box that those hand moves keep carrying into a widget's outlet, which keeps an
+  input-method conversion under way through a move.
 - **Deferred:** whether the published site emits pre-JS static HTML for `docs/` and
   `leaf.page` (`dev/leaf_dev/commands/site/_build.py`).
 

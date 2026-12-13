@@ -34,6 +34,10 @@ import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js"
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { scrollBehavior } from "./dom/motion.js";
+import { keyCaretsLayer } from "./dom/focus-targets.js";
+import { userInputsLayer } from "./dom/user-inputs.js";
+import { scrollAimLayer } from "./readings/scroll-containers.js";
+import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -45,11 +49,7 @@ import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import {
-  drawNodes,
-  flushSubscription,
-  seatFocusSubscription,
-} from "./readings/authored-tree.js";
+import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
@@ -293,12 +293,7 @@ const LeafDocument = Html.component({
   update: {},
   subscriptions: () => [
     hearDocumentLayers,
-    seatFocusSubscription(pageSourceAtom),
-    flushSubscription(
-      "leaf/TypedWords",
-      Effect.sync(createTypedWordsHook),
-      pageSourceAtom,
-    ),
+    flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
   ],
   view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
@@ -422,8 +417,18 @@ export async function acquireEnvironment                        (
   return Context.empty()                        ;
 }
 
+/** The readers of the user's inputs that hear every input for the page's life, which the
+ *  root provides as the page shows: the count, the scroll an input aims, the walk's
+ *  cursor and the carets a key goes down at. */
+export const pageInputsLayer = Layer.mergeAll(
+  userInputsLayer,
+  scrollAimLayer,
+  currentTargetInputsLayer,
+  keyCaretsLayer,
+);
+
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once, then removes what the body held as parsed (the source
+ *  complete context once with the root's own Layers (`pageInputsLayer`), then removes what the body held as parsed (the source
  *  template, and where an early fault revealed it, the locked copy of the authored
  *  content and the notice of the fault), and reloads if the root fails. */
 export async function mountDocument   (
@@ -436,9 +441,11 @@ export async function mountDocument   (
   try {
     const docContext = openDocumentLayer(
       document,
-      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
-        Layer.provideMerge(rootLayer),
-      ),
+      Layer.mergeAll(
+        reportAboutErrorLayer,
+        commandReferenceLayer,
+        pageInputsLayer,
+      ).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );

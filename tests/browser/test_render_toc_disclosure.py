@@ -433,8 +433,11 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
         """trackEnd => {
           window.stopHolding();
           for (const fade of window.heldFades) fade.currentTime = 100;
+          // A long route can leave the first section off the map, its label hidden.
+          const shown = [...document.querySelectorAll('#contents li .lf-toc-link')]
+            .find(node => node.checkVisibility({visibilityProperty: true}));
           const range = document.createRange();
-          range.selectNodeContents(document.querySelector('#contents li .lf-toc-link'));
+          range.selectNodeContents(shown);
           const text = range.getClientRects()[0];
           const start = Math.max(text.left, trackEnd + 2);
           return {x: start, y: text.top, width: text.right - start, height: text.height};
@@ -563,7 +566,7 @@ def test_a_resting_contents_spine_yields_to_an_available_breakout_and_lifts_over
 
     # Tabbing back from the focused breakout button into the map lifts it over the breakout.
     page.keyboard.press("Shift+Tab")
-    expect(page.locator("#contents")).to_have_attribute("data-lf-focus-within", "")
+    expect(page.locator("#contents:focus-within")).to_have_count(1)
     expect(page.locator("#contents .lf-toc-labels")).to_have_css("opacity", "1")
     assert point_owner() == {"hitButton": False, "hitToc": True}
     page.keyboard.press("Escape")

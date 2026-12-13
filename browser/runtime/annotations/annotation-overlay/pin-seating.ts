@@ -15,7 +15,7 @@
 
 import { DIRECT_PRESSES, TAB_STOP } from "../../dom/control-selectors.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
-import { focusBox } from "../../dom/focus-paint.js";
+import { focusBox } from "../../dom/focus-box.js";
 import { blockControlBoxes } from "../../records/block-controls.js";
 import { DRAWING, contentsRects, eachShownPart } from "../../lib/shown-box.js";
 import {

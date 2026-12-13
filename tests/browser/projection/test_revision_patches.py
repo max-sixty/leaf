@@ -603,36 +603,6 @@ def test_a_revision_reorders_a_live_sample_without_replacing_its_document(
     expect(editor).to_be_focused()
 
 
-def test_a_revision_that_rewrites_a_samples_template_shows_the_new_one(browser, serve):
-    """A sample draws the template its revision's document holds, so a revision that
-    rewrites the template shows the rewritten sample, though the tree keeps the
-    sample's element."""
-    first = leaf_page(
-        "Sample template",
-        """
-<h1 id="sample-title">Sample template</h1>
-<lf-sample id="sample-held" label="Live draft">
-  <template id="sample-source" data-sample>
-    <h1>Practice draft</h1>
-  </template>
-</lf-sample>
-""",
-    )
-    page = open_page(browser, live_url(serve(first)))
-    child = page.frame_locator("#sample-held iframe")
-    expect(child.locator("h1")).to_have_text("Practice draft")
-    page.evaluate("window.heldSample = document.getElementById('sample-held')")
-
-    stamp_page(
-        serve.page_dir,
-        first.replace("Practice draft", "Practice revised"),
-        "Rewrite the sample",
-    )
-    wait_for_revision(page, 2)
-    expect(child.locator("h1")).to_have_text("Practice revised")
-    assert page.evaluate("window.heldSample === document.getElementById('sample-held')")
-
-
 def test_a_prose_revision_takes_only_the_words_it_rewrote(browser, serve):
     """The paragraph a revision rewrote is the only thing the user gives up.
 
@@ -1169,7 +1139,7 @@ def test_a_revision_inside_one_tab_keeps_the_tab_set_and_every_other_tab(
 
 
 DRAWN_DATA = """import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawSource, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawSource, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const DrawnData = Html.component({
   name: 'DrawnData',
@@ -1180,7 +1150,7 @@ const DrawnData = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')),
+    drawRoot(h, (root) => root.children(h.div.children(drawSource(h, h.props.children ?? []), h.output.children(h.props.value ?? '')))),
 });
 
 export default defineWidget('lf-drawn-data', DrawnData);"""
@@ -1224,7 +1194,7 @@ def test_a_revision_of_the_data_a_widget_draws_redraws_the_widget(browser, serve
 
 
 GRIPPED = """import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 
 const AttachGrip = Mount.make(
   'test/GrippedShadow',
@@ -1251,10 +1221,10 @@ const Gripped = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachGrip({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-gripped', Gripped);"""

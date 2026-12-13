@@ -433,9 +433,10 @@ Where a feature nearly fits, change what the runtime asks of it, such as where a
 lives in the DOM. A module that answers one of these questions in script, or patches a
 built-in prototype or a dependency's internals, names in its header the requirement the
 feature can't meet and the case that shows it; without that reason the change doesn't
-land. The script answers that exist are `dom/focus-paint.js` (focus marks; rings read
-`data-lf-focus-visible` and `data-lf-focus-visible-within`), `dom/geometry.js`
-(`seenRect`) and `readings/user-place.js`.
+land. The script answers that exist are `dom/geometry.js` (`seenRect`) and
+`readings/user-place.js`. Focus rings take the browser's answer: a control rings by
+`:focus-visible`, and a box that shows focus inside it reads that focus with a `:has()`
+in its own compound (`css-no-has-focus`).
 
 Feature-detect only what a current stable engine lacks, and name that engine beside the
 check (`// Firefox lacks ScrollTimeline.`), so the check goes when the engine ships it.
@@ -554,10 +555,13 @@ Effect UI component exported as `default` from `defineWidget(tag, component, opt
 sets its declared marks on the element. Leaf draws the document from one Effect UI root
 on `<body>` (`runtime/document-root.js`), drawing the page and, last, `.lf-chrome`.
 `runtime/records/leaf-root.js` and `runtime/readings/authored-tree.js` supply the page's
-source, and each widget's `Seat` (`runtime/host/widget-seat.js`) draws the outer `<tag>` (with
-authored attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`), and
-places the module's component inside it as a `Component.lazy` child (inert, showing its
-authored children, while the module or initial page data loads). Every
+source, and each widget's `Seat` (`runtime/host/widget-seat.js`) places the module's
+component as a `Component.lazy` child, which draws the widget's own `<tag>` from what the
+seat computes for it (`drawRoot`, `runtime/readings/widget-primitives.js`: authored
+attributes, declared marks, and `data-lf-rendered` or `data-lf-failed`). While the module
+or initial page data loads, the seat's loading view draws `<tag>` inert, showing its
+authored children, and where the module or the widget's code fails, its failure view
+draws `<tag>` with the failure beside them. Every
 widget draws in the page's document beside what the author wrote, so a reader that takes
 the author's blocks, headings or words from the document asks `authorWrote`
 (`runtime/base/ui-marks.js`). Leaf's chrome is moving into the document's Effect UI tree
@@ -593,15 +597,16 @@ the maintainer:
   `AGENTS.md`, "Responsiveness", says: its `leaf-dev bench` run, base beside head, reads
   a page full of its widget and, where the view's input work grows with what one widget
   holds, a page that grows one widget's content, and drives the input whose work grows.
-- **A widget draws its own view directly inside `<tag>`** (no wrapper element from
-  `Seat`; mark generated chrome `data-lf-gen="1"` where CSS reads it) and places authored
-  `Source` children as "Authored markup stays intact" describes. `Seat` writes
-  `data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record attributes, and
-  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties reported
-  through `MarkHost` (`runtime/effect-widget.js`) onto `<tag>`; widgets keep all other
-  state on their drawn elements (and style host selectors with `:has()` when needed). A
-  shadow root stays only where a third-party library draws into one of its own inside a
-  `Mount` (`shadowStage`).
+- **A widget draws its own `<tag>`** with `drawRoot` and its view directly inside it
+  (mark generated chrome `data-lf-gen="1"` where CSS reads it), and places authored
+  `Source` children as "Authored markup stays intact" describes. Leaf's attributes on
+  `<tag>` (`data-lf-rendered` or `data-lf-failed`, declared scalar `value`-record
+  attributes, the key scopes Leaf names there) come with the root `drawRoot` hands the
+  view; the widget writes its own attributes, class, style, handlers and Mount on it, and
+  keeps other state on its drawn elements. An event a package documents for page
+  scripts goes out from `<tag>` through a Command of the widget's own. A shadow root
+  stays only where a third-party library draws into one of its own inside a `Mount`
+  (`shadowStage`).
 
 A component's effects are values its `init`, `update`, `subscriptions` and view return,
 so a Story or Scene sees each one. `init`, `update` and `view` read no DOM node, renderer
@@ -633,7 +638,7 @@ reactive query, a Subscription and a Mount. In Leaf:
   target behaves (Effect UI's "Who owns the state",
   `node_modules/effect/ai-docs/src/90_ui/05_state/LLMS.md`).
 - The view draws what its nodes say from props and Model, and leaves Leaf's marks, such
-  as `data-lf-focus`, to Leaf and a native disclosure's fold to the browser. A
+  as `data-lf-mark`, to Leaf and a native disclosure's fold to the browser. A
   registration Leaf needs on a node the view drew runs from a Mount on that node
   (`beforeCommit` where it must precede the draw's focus), as Page Map's `PresentRow`
   does.

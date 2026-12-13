@@ -489,6 +489,63 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
     visit_missing()
 
 
+def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
+    browser, serve
+):
+    """A line of a folded file stands on its file's head, and stays there, outdated, once
+    a revision changes the file and no longer holds the line; a comment on the head does
+    too; a key no file of the data holds is gone from the diff."""
+    url = serve(
+        leaf_page(
+            "undrawn lines",
+            '<h1 id="title">Patch</h1>'
+            '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
+        ),
+        packages=("diff",),
+    )
+    patch = (
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        "@@ -5,4 +8,4 @@\n shifted()\n-removed()\n+added()\n next()\n last()\n"
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
+    page = open_page(browser, url)
+    head = '["app.py","file"]'
+    drawn_head = page.locator(f"#patch [data-lf-datum='{head}']")
+    expect(drawn_head).to_be_visible()
+    # Comments as the user makes them, held to the source and value the head shows,
+    # which a new-side line of the file shows too.
+    seen = drawn_head.evaluate(
+        "head => ({ source: head.dataset.lfSource, value: head.dataset.lfValue })"
+    )
+
+    def placed(key):
+        return page.locator("#patch").evaluate(
+            """(diff, anchor) => window.__lfCheckApi().then(({ resolveAnchor }) => {
+              const at = resolveAnchor({ section: diff.id, ...anchor });
+              return at && { status: at.status, on: at.element === diff
+                ? "diff" : at.element.dataset.lfDatum };
+            })""",
+            {"datum": key, **seen},
+        )
+
+    line = '["app.py","new",9]'
+    expect(page.locator(f"#patch [data-lf-datum='{line}']")).to_have_count(0)
+    assert placed(line) == {"status": "fallback", "on": head}
+    assert placed(head) == {"status": "exact", "on": head}
+    # A line of a file the data doesn't hold is gone from it.
+    assert placed('["other.py","new",1]') == {"status": "outdated", "on": "diff"}
+    # A revision whose patch changes the file and no longer holds the line leaves both
+    # comments on the file's head, outdated.
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "patch-data",
+        patch.replace("@@ -5,4 +8,4 @@", "@@ -50,4 +50,4 @@"),
+    )
+    told(page)
+    assert placed(line) == {"status": "outdated", "on": head}
+    assert placed(head) == {"status": "outdated", "on": head}
+
+
 def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser, serve):
     """An analyzer's old-source fallback must never retarget a durable new address."""
     url = serve(
@@ -520,15 +577,22 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     page = open_page(browser, url)
     diff = page.locator("#patch")
 
+    # The datum a comment on `key` stands on, as Leaf resolves it: the row drawn for it,
+    # or the one the diff's data says stands in for it, the line's own row under another
+    # key and else its file's head, or none where no file of the data holds the key
+    # (lf-diff.js, `standIn`).
     def resolved(key):
         return diff.evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key))?.dataset.lfDatum ?? null",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                ?.element?.dataset.lfDatum ?? null)""",
             key,
         )
 
-    assert resolved(["app.py", "new", 5]) is None
-    assert resolved(["app.py", "new", 6]) is None
-    assert resolved(["app.py", "both", 5, 99]) is None
+    head = '["app.py","file"]'
+    assert resolved(["app.py", "new", 5]) == head
+    assert resolved(["app.py", "new", 6]) == head
+    assert resolved(["app.py", "both", 5, 99]) == head
     assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
     assert resolved(["app.py", "old", 8]) == '["app.py","both",8,11]'
     assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'
@@ -609,8 +673,10 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     expect(page.locator(".lf-live")).to_have_text(
         "app.py:5 is not present in the exact patch"
     )
-    assert resolved(["app.py", "source", "old", 5]) is None
-    assert resolved(["app.py", "old", 5]) is None
+    # Either old-side key names both rows, so a comment on it stands on the file's head
+    # rather than on either row.
+    assert resolved(["app.py", "source", "old", 5]) == head
+    assert resolved(["app.py", "old", 5]) == head
     assert resolved(["app.py", "both", 5, 8]) == '["app.py","both",5,8]'
     assert resolved(["app.py", "both", 5, 20]) == '["app.py","both",5,20]'
     assert resolved(["app.py", "new", 8]) == '["app.py","both",5,8]'
@@ -741,7 +807,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     # Source navigation never replaces the projection's destination identity.
     assert (
         page.locator("#patch").evaluate(
-            'diff => diff.lfDataDatum(\'["b.py","old",2]\').textContent.trim()'
+            """diff => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: '["b.py","old",2]' })
+                .element.textContent.trim())"""
         )
         == "removed_a()"
     )
@@ -789,12 +857,16 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
         "a.py:2 is not present in the exact patch"
     )
     assert page.locator("#patch").evaluate(
-        "(diff, key) => diff.lfDataDatum(JSON.stringify(key)) === null",
+        """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+            .element === diff)""",
         ["a.py", "source", "old", 2],
     )
     assert (
         page.locator("#patch").evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                .element.textContent.trim())""",
             ["c.py", "old", 2],
         )
         == "removed_b()"
@@ -826,12 +898,16 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
             "a.py:2 is not present in the exact patch"
         )
         assert page.locator("#patch").evaluate(
-            "(diff, key) => diff.lfDataDatum(JSON.stringify(key)) === null",
+            """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+          resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+            .element === diff)""",
             ["a.py", "source", "old", 2],
         )
         assert (
             page.locator("#patch").evaluate(
-                "(diff, key) => diff.lfDataDatum(JSON.stringify(key)).textContent.trim()",
+                """(diff, key) => window.__lfCheckApi().then(({ resolveAnchor }) =>
+              resolveAnchor({ section: diff.id, datum: JSON.stringify(key) })
+                .element.textContent.trim())""",
                 ["b.py", "old", 2],
             )
             == "removed_a()"
@@ -927,9 +1003,10 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
 def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     browser, serve
 ):
-    """A root the reader closed comes back closed with a later capture, unless the row
-    they are on moves into it: the user's place outweighs the fold they made before the
-    row arrived, so the root opens and they stay on the row."""
+    """A root the reader closed stays closed through a later capture that keeps it, with
+    their focus still on its summary, and comes back closed with a capture that brings it
+    back, unless the row they are on moves into it: the user's place outweighs the fold
+    they made before the row arrived, so the root opens and they stay on the row."""
     url = serve(
         leaf_page(
             "call diff returns",
@@ -962,6 +1039,12 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     }""")
     groups.nth(1).locator(":scope > summary").click()
     page.evaluate("() => window.folded")
+    # A capture that keeps it leaves it closed, the reader still on its summary.
+    capture(dict(first, children=[helper]), dict(second, children=[other, helper]))
+    told(page)
+    expect(groups.nth(1).locator(".lf-call-group-body .lf-call-line")).to_have_count(2)
+    expect(groups.nth(1).locator(":scope > summary")).to_be_focused()
+    expect(groups.nth(1)).not_to_have_attribute("open", "")
     # A capture takes it away, and the next brings it back closed as they left it.
     capture(dict(first, children=[helper]))
     told(page)
@@ -981,14 +1064,14 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     expect(groups).to_have_count(2)
     expect(groups.nth(1)).to_have_attribute("open", "")
     expect(location).to_be_visible()
-    expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
+    expect(location).to_be_focused()
 
 
 def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     """A capture that reorders the roots moves the group the user is located in, and one
     that reorders a root's calls moves the row, each way keeping them on its location.
-    One that moves a call under another root, folded or open, draws the row anew there,
-    and the user lands on that row, the datum the call diff declares."""
+    One that moves a call under another root, folded or open, moves the row there, and
+    the user on its location with it."""
     url = serve(
         leaf_page(
             "call diff order",
@@ -1080,8 +1163,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
                 ".lf-call-location"
             )
         ).to_have_text(destination)
-        expect(location).to_be_visible()
-        expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
+        expect(location).to_be_focused()
         expect(groups.last).not_to_have_attribute("open", "")
 
     # Native callee keys do not identify persistent invocation instances. A source

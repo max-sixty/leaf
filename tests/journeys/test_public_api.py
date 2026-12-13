@@ -121,26 +121,26 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
             f"{tag} section {{ --lf-top: calc(var(--top-outer) + 2.5rem); }}\n"
         )
     (package / "widgets" / f"{tag}.js").write_text(
-        'import { Command, Component, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, drawSource, viewsOf, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { Command, Component, Effect, Html, Mount, Option, Queue, Renderer, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";\n'
+        'import { defineWidget, drawRoot, drawSource, viewsOf, widgetProps } from "/runtime/effect-widget.js";\n'
         "const Message = UiSchema.TaggedEnum({\n"
         "  Selected: { id: Schema.String },\n"
         "  Revealed: { id: Schema.String },\n"
         "});\n"
+        'const ChaptersRoot = Renderer.ref("Chapters.root");\n'
         'const ShowChapter = Command.make("ShowChapter", { args: { id: Schema.String } }, ({ id }) =>\n'
-        "  Effect.sync(() => {\n"
-        f'    const host = document.querySelector("{tag}");\n'
+        "  Effect.gen(function* () {\n"
+        "    const refs = yield* Renderer.Refs;\n"
+        "    const host = Option.getOrNull(yield* refs.lookup(ChaptersRoot));\n"
         "    const views = host && viewsOf(host);\n"
         "    const member = views?.members.find((m) => m.id === id) ?? null;\n"
         "    if (member) views.show(member);\n"
         "    return Component.noop;\n"
         "  }),\n"
         ");\n"
-        'const TrackChapters = Mount.makeStream("TrackChapters", { args: {} }, (node) =>\n'
+        'const TrackChapters = Mount.makeStream("TrackChapters", { args: {} }, (host) =>\n'
         "  Stream.callback((queue) =>\n"
         "    Effect.gen(function* () {\n"
-        f'      const host = node.closest("{tag}");\n'
-        "      if (!host) return;\n"
         "      const views = viewsOf(host);\n"
         "      window.__revealedChapters = [];\n"
         "      const opening = views.opening();\n"
@@ -169,9 +169,9 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         "    const children = h.props.children ?? [];\n"
         '    const sections = children.filter((child) => typeof child !== "string" && child.tag === "section");\n'
         "    const activeId = model.open ?? h.props.activeView ?? sections[0]?.attrs.id ?? null;\n"
-        "    return h.div\n"
+        "    return drawRoot(h, (root) => root\n"
+        "      .ref(ChaptersRoot)\n"
         '      .attr("data-lf-page-views", "")\n'
-        '      .style({ display: "contents" })\n'
         "      .onMount(TrackChapters({}))\n"
         "      .children(\n"
         '        h.nav.attr("data-lf-gen", "1").children(\n'
@@ -198,7 +198,7 @@ def test_a_package_s_own_views_get_the_address_back_and_their_places(
         "              });\n"
         "            }),\n"
         "          ),\n"
-        "      );\n"
+        "      ));\n"
         "  },\n"
         "});\n"
         f'export default defineWidget("{tag}", Chapters);\n'

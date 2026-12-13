@@ -131,7 +131,7 @@ lf-toc a {
     color: var(--lf-ink);
   }
 }
-lf-toc a[data-lf-focus] {
+lf-toc a:focus {
   color: var(--lf-accent);
 }
 @media (hover: hover) {
@@ -275,7 +275,7 @@ lf-toc .lf-toc-start-says {
         z-index: 0;
         transition: z-index var(--lf-motion-fold) step-end;
       }
-      lf-toc:is(:hover, [data-lf-focus-within]) {
+      lf-toc:is(:hover, :focus-within) {
         z-index: 5;
         transition: none;
       }
@@ -421,11 +421,11 @@ lf-toc .lf-toc-start-says {
         position: absolute;
         inset: 0;
       }
-      lf-toc:is(:hover, [data-lf-focus-within]) .lf-toc-labels {
+      lf-toc:is(:hover, :focus-within) .lf-toc-labels {
         opacity: 1;
       }
-      lf-toc:is(:hover, [data-lf-focus-within]) .lf-toc-labels::before,
-      lf-toc:is(:hover, [data-lf-focus-within]) .lf-toc-labels [data-lf-toc-on] {
+      lf-toc:is(:hover, :focus-within) .lf-toc-labels::before,
+      lf-toc:is(:hover, :focus-within) .lf-toc-labels [data-lf-toc-on] {
         pointer-events: auto;
       }
       @scope (body[data-lf-go-to-active] lf-toc) {
@@ -520,14 +520,10 @@ lf-toc .lf-toc-start-says {
       lf-toc .lf-toc-marker[data-lf-toc-match="active"]::after {
         background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
       }
-      lf-toc
-        :is(.lf-toc-start a, li a[aria-current="location"]):not(
-          :hover,
-          [data-lf-focus]
-        ) {
+      lf-toc :is(.lf-toc-start a, li a[aria-current="location"]):not(:hover, :focus) {
         color: var(--lf-ink-2);
       }
-      lf-toc [data-lf-toc-match="active"] > .lf-toc-link:not(:hover, [data-lf-focus]) {
+      lf-toc [data-lf-toc-match="active"] > .lf-toc-link:not(:hover, :focus) {
         color: var(--lf-ink);
       }
       lf-toc a {

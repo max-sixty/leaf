@@ -48,7 +48,7 @@ def test_motion_views_seek_together_and_play_only_while_requested(browser, serve
                 "registry.json": json.dumps({"lf-travel-sketch": travel_decl}),
                 "widgets/lf-travel-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -85,10 +85,10 @@ const TravelSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-travel-sketch', TravelSketch);
@@ -205,7 +205,7 @@ def test_a_motion_failure_shows_beside_the_study_and_reaches_the_agent(browser, 
                 "registry.json": json.dumps({"lf-breaking-sketch": breaking_decl}),
                 "widgets/lf-breaking-sketch.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { MotionClock, MotionClockMessage } from '/widgets/lf-motion.js';
 
 const Msg = UiSchema.TaggedEnum({
@@ -246,7 +246,7 @@ const BreakingSketch = Html.component({
       return next;
     },
   },
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget('lf-breaking-sketch', BreakingSketch);
@@ -471,7 +471,7 @@ def test_scrolling_over_motion_previews_keeps_playback_running(browser, serve):
                 "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
                 "widgets/lf-dot-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -505,10 +505,10 @@ const DotSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-dot-sketch', DotSketch);
@@ -590,7 +590,7 @@ def test_motion_infers_video_duration_and_drives_declared_sketch(browser, serve)
             "registry.json": json.dumps({"lf-dot-sketch": dot_decl}),
             "widgets/lf-dot-sketch.js": """
 import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keeps } from '/runtime/lib/keeps.js';
 import { MotionClock } from '/widgets/lf-motion.js';
 
@@ -624,10 +624,10 @@ const DotSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(SyncDot({ time: h.reads.motion?.time ?? 0 }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-dot-sketch', DotSketch);

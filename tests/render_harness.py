@@ -40,7 +40,7 @@ import subprocess
 import time
 import weakref
 from collections.abc import Iterable
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import cache, wraps
 from pathlib import Path
@@ -92,6 +92,7 @@ from leaf.source import structure as structure_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_checks import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
+from leaf_dev import gallery
 from leaf_dev.browser import (
     PANEL,
     PANEL_SAYS,
@@ -1718,7 +1719,8 @@ def clean_browser(test=None):
     by `WatchedBrowser`, render helpers, and tests that navigate a page
     themselves. The fixture hands over its `test` node to select shift coverage
     (`watches_shifts`); every problem a watch reports reaches this collector. A test
-    that failed or left problems leaves a picture of each page (`_picture_pages`).
+    that left problems leaves a picture of each page (`_picture_pages`), unless its
+    failure already pictured them (`picture_failure`).
     """
     global _BROWSER_PROBLEM_LISTS, _TEST
     assert _BROWSER_PROBLEM_LISTS is None, "browser problem collector already active"
@@ -1731,8 +1733,8 @@ def clean_browser(test=None):
         _BROWSER_PROBLEM_LISTS = None
         _TEST = None
     problems = _named_problems(captured)
-    if test is not None and (problems or getattr(test, "lf_failed", False)):
-        _picture_pages(test, [page for page, _ in captured])
+    if test is not None and problems and not getattr(test, "lf_pictured", False):
+        _picture_pages(test, [page for page, _ in captured], "teardown")
     assert not problems, "\n".join(problems)
 
 
@@ -1763,24 +1765,120 @@ def reject_browser_problems():
     assert not problems, "\n".join(problems)
 
 
-def _picture_pages(test, pages):
+# A flagged element's picture is a band as wide as the window, reaching this many CSS
+# pixels above and below the element, so it shows where the element stands.
+PICTURE_ROOM = 120
+
+
+def picture_flagged(page, element, said):
+    """Note `element`, which a check has just flagged on `page`, with the window's size
+    and colour scheme, for a picture if the test fails (`_picture_pages`). Taking the
+    picture now would move the window to an element below it and disturb what the test
+    reads next; noting the state lets the picture show the width and scheme the sweep
+    flagged it in, where a sweep across several would otherwise be pictured in the last
+    of them, which may have passed."""
+    test = _TEST
+    if test is None:
+        return
+    width, dark = page.evaluate(
+        "() => [innerWidth, matchMedia('(prefers-color-scheme: dark)').matches]"
+    )
+    said = f"{said} ({width}px, {'dark' if dark else 'light'})"
+    test.lf_flagged = [
+        *getattr(test, "lf_flagged", ()),
+        (page, element, page.viewport_size, dark, said),
+    ]
+
+
+def picture_failure(test):
+    """Picture each page a failing test holds (`_picture_pages`) as its body fails,
+    while the fixtures behind them still answer: by teardown a page's server may have
+    stopped, and the page then draws its closed state instead of what the test read.
+    A picture that can't be written gives way to the test's own failure."""
+    test.lf_pictured = True
+    with suppress(OSError, PlaywrightError):
+        _picture_pages(test, [page for page, _ in _BROWSER_PROBLEM_LISTS or ()], "call")
+
+
+def _picture_pages(test, pages, when):
     """Save what each page of a failing test shows under `.tmp/test-results/screens/`,
-    which CI uploads with the junit results: an assertion names only what it read, and
-    the picture shows the rest, such as a widget drawn without its styles. A page that
-    can't answer leaves no picture, since the test's own failure is the one to report.
-    The node id is cut to fit a file name, and its hash keeps cut names apart."""
+    which CI uploads with the junit results, then a picture of each element its checks
+    flagged (`picture_flagged`), outlined, in the window size and colour scheme it was
+    flagged in: an assertion names only what it read, and the picture shows the rest,
+    such as a widget drawn without its styles. The files are listed in the test's
+    report for the phase `when`, as pytest's "Captured pictures" section, each beside
+    its page's address or its element's name. A page that can't answer leaves no
+    picture, since the test's own failure is the one to report. The node id is cut to
+    fit a file name, and its hash keeps cut names apart."""
     stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
     name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
+    screens = ROOT / ".tmp/test-results/screens"
+    screens.mkdir(parents=True, exist_ok=True)
+    saved, answered = [], set()
     for n, page in enumerate(pages):
         if page.is_closed():
             continue
         try:
             page.screenshot(
-                path=ROOT / f".tmp/test-results/screens/{name}-{n}.png",
+                path=screens / f"{name}-{n}.png",
                 timeout=render_checks_model.SERVED_TIMEOUT_MS,
             )
         except PlaywrightError:
             continue
+        answered.add(page)
+        saved.append((screens / f"{name}-{n}.png", page.url))
+    for m, (page, element, view, dark, said) in enumerate(
+        getattr(test, "lf_flagged", ()), 1
+    ):
+        if page not in answered:
+            continue
+        path = screens / f"{name}-flagged-{m}.png"
+        try:
+            if view is not None:
+                page.set_viewport_size(view)
+            page.emulate_media(color_scheme="dark" if dark else "light")
+            # The scheme's colours land through transitions, as the sweep's did.
+            render_checks_model.evaluate_probe(page, "finishMoving")
+            if _picture_element(page, element, path):
+                saved.append((path, said))
+        except PlaywrightError:
+            continue
+    if saved:
+        test.add_report_section(
+            when,
+            "pictures",
+            "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
+        )
+
+
+def _picture_element(page, element, path):
+    """Picture the band of the window `element` stands in (`PICTURE_ROOM`), the element
+    outlined as `leaf-dev stills` outlines its crops, and say whether it was drawn: one
+    that isn't, or is no longer in its document, shows nothing to picture."""
+    if not element.is_visible():
+        return False
+    element.scroll_into_view_if_needed(timeout=render_checks_model.SERVED_TIMEOUT_MS)
+    box = element.bounding_box()
+    if box is None:
+        return False
+    width, height, scale = page.evaluate(
+        "() => [innerWidth, innerHeight, devicePixelRatio]"
+    )
+    top = max(0, box["y"] - PICTURE_ROOM)
+    bottom = min(height, box["y"] + box["height"] + PICTURE_ROOM)
+    if bottom <= top:
+        return False
+    capture = page.screenshot(
+        clip={"x": 0, "y": top, "width": width, "height": bottom - top},
+        timeout=render_checks_model.SERVED_TIMEOUT_MS,
+    )
+    gallery.marked(
+        Image.open(io.BytesIO(capture)),
+        (229, 72, 77),
+        outlined=[gallery.edges({**box, "y": box["y"] - top})],
+        scale=scale,
+    ).save(path)
+    return True
 
 
 def judge_watches():

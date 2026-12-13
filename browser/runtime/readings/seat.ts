@@ -1,6 +1,6 @@
-/* Seat feature contract (`SeatFeature`) and tree flush hook (`SeatFlush`) shared
-   between `authored-tree` / `effect-root` (`readings/`) and `Seat` (`host/widget-seat.ts`). */
-import { Context, Feature, Schema } from "/vendor/effect-ui.js";
+/* Seat feature contract (`SeatFeature`) shared between `authored-tree` (`readings/`)
+   and `Seat` (`host/widget-seat.ts`). */
+import { Feature, Schema } from "/vendor/effect-ui.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";
 
@@ -23,14 +23,3 @@ const OverridesRef = strictRef<DrawOverrides | undefined>(
 export class SeatFeature extends Feature.Service<SeatFeature>()("leaf/Seat", {
   props: Schema.Struct({ node: SourceElementRef, overrides: OverridesRef }),
 }) {}
-
-export type SeatFlushHook = Readonly<{
-  before: (revising: boolean) => void;
-  after: () => void;
-  dispose?: () => void;
-}>;
-
-export const SeatFlush = Context.Reference<(() => SeatFlushHook) | null>(
-  "leaf/SeatFlush",
-  { defaultValue: () => null },
-);

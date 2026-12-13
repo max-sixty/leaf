@@ -89,7 +89,7 @@
  * anchoring or a clamp before the keeper restores that layout change.
  *
  * A destination the user is on is measured by the box that wears its focus ring
- * (dom/focus-paint.js, `ringBox`), with its own margins, the ring's room: a playground's choice
+ * (dom/focus-box.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
  * face's ring cut at its pane's foot. Where that box is longer than its room, the
  * destination is its own box again, so the user still sees the control. Every other
@@ -109,9 +109,10 @@
  */
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
-import { deepFocus, onUserInput } from "../dom/focus-targets.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { onCurrentLocation } from "../dom/focus.js";
-import { ringBox } from "../dom/focus-paint.js";
+import { ringBox } from "../dom/focus-box.js";
 import {
   carried,
   clippedPlace,
@@ -148,7 +149,6 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
-import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setScroll } from "../dom/arrivals.js";
 import type { Box } from "../base/box.js";
 
@@ -388,8 +388,7 @@ function seesWhole(
 // Whether the user is on `where` or inside it, so it wears its ring and is measured out
 // to the ring's room (see the header).
 const ringed = (where: Destination) =>
-  where instanceof Element &&
-  where.matches(`:focus-within, [${RUNTIME_PAINT_ATTRIBUTE.focusWithin}]`);
+  where instanceof Element && where.matches(":focus-within");
 
 // `ringed` measures it out to its ring's room before the user is on it, for a choice of
 // where focus will land made before it arrives (margin-roving.js, `seenRows`).
@@ -841,20 +840,29 @@ export const keepInBand = (where: Destination) =>
 // under the floating panel, which this landing brings above it, is where the user is
 // (user-place.js, `focusPlace`), so Enter pressed before the frame follows it rather
 // than letting go of it.
-let arrival: { node: Element; render: number } | null = null;
+// The arrival hears the user's inputs only while it waits. A pointer press aims where
+// things are drawn, so only a key lands it early.
+let arrival: { node: Element; render: number; stop: () => void } | null = null;
 function landArrival(node: Element) {
-  arrival = null;
+  if (arrival?.node === node) {
+    cancelRender(arrival.render);
+    arrival.stop();
+    arrival = null;
+  }
   if (deepFocus() !== node) return;
   scrollIntoView(node, { block: "nearest" });
 }
 onCurrentLocation((node: Element | null, cause: string | null) => {
   if (cause !== "step" || !node) return;
-  cancelRender(arrival?.render);
-  arrival = { node, render: nextRender(() => landArrival(node)) };
-});
-// A pointer press aims where things are drawn, so only a key lands the arrival early.
-onUserInput((event) => {
-  if (event.type !== "keydown" || !arrival) return;
-  cancelRender(arrival.render);
-  landArrival(arrival.node);
+  if (arrival) {
+    cancelRender(arrival.render);
+    arrival.stop();
+  }
+  arrival = {
+    node,
+    render: nextRender(() => landArrival(node)),
+    stop: onUserInput((event) => {
+      if (event.type === "keydown") landArrival(node);
+    }),
+  };
 });

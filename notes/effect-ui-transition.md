@@ -502,9 +502,10 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. With the return notice and held news (item 7) in components,
-    reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
-    shared with the components that read it. Once the presentation coordinator
+    and passes none. Once the return notice is in components and held news in the
+    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    goes, with whichever of the two items lands second, and its atom is shared with the
+    components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
     caller outside a Layer, so the runtime's Layer builds the `Faults` queue itself
     (`base/effect-runtime.ts`) in place of `documentRuntimeFor`'s `Effect.runSync`. The

@@ -233,8 +233,8 @@ maintainer, 12 Dec).
    reference per opening, listing only what works where it was pressed (the maintainer's
    pick). The rest of the keyboard moves in one cutover of its state and every reader of
    it, after item 3's previews, whose modules it shares, the chrome's move into
-   `<body>` (item 1), and item 8, whose thread component reports the thread's commands
-   from its own state. The form below held on one journey through the real page in
+   `<body>` (item 1), and item 8, whose thread cards report the thread's commands from
+   their own state. The form below held on one journey through the real page in
    Chromium, Firefox and WebKit (branch `effect-ui-keyboard-proof`): a reply box, its
    thread, `?`, Escape or a platform close, and a tab strip outside Effect UI.
 
@@ -365,15 +365,20 @@ maintainer, 12 Dec).
    (`dom/focus-layers.ts`), and its placement generation with the last owner's
    `holdFocus`. Showing held news stays a release its imperative callers await until
    item 8.
-8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
-   moves one child within the root. Retires `inline.ts`' splices and rescue,
-   `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
-   the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
-   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
-   its Model, and the card that draws a shown message focuses it itself
-   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
-   resolvers and the release race go. A reply box that a revision no longer redraws
+8. **Thread cards.** Each surface that seats threads (a widget's outlet, a page seat,
+   the margin card and the panel) draws its cards, keyed by thread. What must survive a
+   move between surfaces lives in atoms keyed by thread in the document's registry,
+   which every root reads: the reply's draft, caret and history, the news the card holds
+   back, and its folds. A move unmounts one card and mounts another, whichever root each
+   surface draws in. One binder can't place every card, since Effect UI places a bound
+   child only in its binder's own view (`02_composition/50_bound-children.ts`) and a
+   widget draws its own outlet. Retires `inline.ts`' splices and rescue, `ThreadView`,
+   `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles, the rescue
+   across roots, and the thread's document-pass stage. A thread Leaf forced into the
+   panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
+   last-resort list and its retry loop (`records/thread/destination.ts`). The card that
+   draws a shown message focuses it itself (`HtmlCommand.focus`), so no caller awaits
+   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box that a revision no longer redraws
    needs no restore from the box before it (`LeafText.restore`), which retires once
    nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
    thread. _Guides:_ `02_composition/50_bound-children.ts`.
@@ -474,8 +479,8 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. Once the return notice is in components and held news in the
-    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    and passes none. Once the return notice is in components and held news in an
+    atom keyed by thread (item 8), reading continuity's subscription (`watchReadingContinuity`)
     goes, with whichever of the two items lands second, and its atom is shared with the
     components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no

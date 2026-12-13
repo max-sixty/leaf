@@ -237,10 +237,8 @@ class ThreadSeat {
       nodes.push(fold.node);
     }
     setChildren(this.node, foot ? [...nodes, foot] : nodes);
-    // What the seat drew is the baseline its held news reads the next reading against,
-    // and a release it drew is shown once its views' draws commit (thread-card.js,
-    // `committed`).
-    candidate?.commit(Promise.all(drawn.map(({ view }) => view.committed())));
+    // What the seat drew is the baseline its held news reads the next reading against.
+    candidate?.commit();
     this.#connected ||= this.node.isConnected;
     // The seat's own box gives way to the thread its message started, and the user is
     // on that thread, where any send leaves them (`landSent`). A disclosure the user was

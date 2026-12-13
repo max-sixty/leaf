@@ -46,6 +46,7 @@ const runtimePrimitives = [
   "dom/focus-paint.js",
   "dom/focus-targets.js",
   "dom/press.js",
+  "dom/user-inputs.js",
   "dom/control-selectors.js",
   "base/inputs.js",
   "base/document-inputs.js",

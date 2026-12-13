@@ -60,12 +60,12 @@ import {
   deepFocus,
   drawn,
   focusLost,
-  inputCount,
   landedOn,
   likeSelector,
   placeable,
   readCaret,
 } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import {
   focusDestination,
   focused,

@@ -71,6 +71,7 @@ atom-read	browser/runtime/dom/focus.ts	painter	1
 atom-read	browser/runtime/dom/keyboard/bindings.ts	bindingEnabled	1
 atom-read	browser/runtime/dom/keyboard/outside-keys.ts	declareKeys	1
 atom-read	browser/runtime/dom/layer-stack.ts	nativeLayers	1
+atom-read	browser/runtime/dom/user-inputs.ts	counted	1
 atom-read	browser/runtime/dom/user-intent.ts	retainUserIntent	3
 atom-read	browser/runtime/features/anchor-travel.ts	createAnchorTravel	6
 atom-read	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	4
@@ -86,7 +87,6 @@ atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
 atom-read	browser/runtime/host/state-application.ts	buildStateApplication	1
-atom-read	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 atom-read	browser/runtime/panel/change-walk.ts	changeQualifier	1
 atom-read	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 atom-read	browser/runtime/panel/change-walk.ts	position	1
@@ -473,7 +473,7 @@ draw-wait	browser/leaf.ts	boot	2
 draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
-draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	6
+draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	5
 draw-wait	browser/runtime/annotations/composing/input.ts	wireInput	1
 draw-wait	browser/runtime/annotations/composing/surface.ts	createResponseSurface	2
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
@@ -490,7 +490,6 @@ draw-wait	browser/runtime/host/pending-tasks.ts	hearTasks	1
 draw-wait	browser/runtime/host/presentation-claims.ts	presentationClaims	1
 draw-wait	browser/runtime/host/since-seen.ts	sinceSeenLayer	1
 draw-wait	browser/runtime/host/state-application.ts	buildStateApplication	2
-draw-wait	browser/runtime/host/widget-seat.ts	createSeatFocusHook	1
 draw-wait	browser/runtime/host/widget-seat.ts	makeSeatLayer	1
 draw-wait	browser/runtime/host/widget-seat.ts	replayWidgets	1
 draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
@@ -501,7 +500,7 @@ draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPre
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
 draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
-draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	4
+draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	3
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
 draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
@@ -548,7 +547,6 @@ impure-component	packages/playwright/widgets/lf-trace.ts	Trace	75
 impure-component	packages/timeline/widgets/lf-timeline.ts	Timeline	5
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
-listener-set	browser/runtime/base/document-inputs.ts	inputReaders	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
 listener-set	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
 listener-set	browser/runtime/base/rendering.ts	preparationObservers	1
@@ -568,7 +566,6 @@ listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
 listener-set	browser/runtime/dom/press.ts	pressReaders	1
 listener-set	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 listener-set	browser/runtime/host/sample-child.ts	observers	1
-listener-set	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1
 listener-set	browser/runtime/lib/frame-pass.ts	observers	1
 listener-set	browser/runtime/lib/queued-work.ts	jobObservers	1
 listener-set	browser/runtime/readings/presentation.ts	askingAllNear	1
@@ -647,7 +644,6 @@ module-state	browser/runtime/base/contribution-model.ts	entryRecords	1
 module-state	browser/runtime/base/document-context.ts	documentEntries	1
 module-state	browser/runtime/base/document-inputs.ts	changed	1
 module-state	browser/runtime/base/document-inputs.ts	changedGroups	1
-module-state	browser/runtime/base/document-inputs.ts	inputReaders	1
 module-state	browser/runtime/base/document-inputs.ts	secrets	1
 module-state	browser/runtime/base/effect-runtime.ts	runtimes	1
 module-state	browser/runtime/base/field-keys.ts	readers	1
@@ -866,7 +862,6 @@ module-state	browser/runtime/host/sample-child.ts	child	1
 module-state	browser/runtime/host/sample-child.ts	commands	1
 module-state	browser/runtime/host/sample-child.ts	observers	1
 module-state	browser/runtime/host/sample.ts	mounted	1
-module-state	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1
 module-state	browser/runtime/host/widget-seat.ts	liveSeats	1
 module-state	browser/runtime/host/widget-seat.ts	seatElements	1
 module-state	browser/runtime/host/widget-seat.ts	seatRegions	1
@@ -1021,7 +1016,7 @@ module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
-module-state	browser/runtime/records/thread/held-news.ts	HeldNews	7
+module-state	browser/runtime/records/thread/held-news.ts	HeldNews	6
 module-state	browser/runtime/records/thread/held-news.ts	HeldReading	2
 module-state	browser/runtime/records/thread/held-news.ts	currentLocation	1
 module-state	browser/runtime/records/thread/held-news.ts	holders	1
@@ -1253,7 +1248,6 @@ named	browser/runtime/readings/presentation.ts	firstAnswer	1
 named	browser/runtime/readings/presentation.ts	presented	1
 named	browser/runtime/readings/presentation.ts	startNearWork	1
 named	browser/runtime/readings/presentation.ts	whenArrived	1
-named	browser/runtime/readings/seat.ts	SeatFlush	1
 named	browser/runtime/readings/widget-primitives.ts	DispatchWidgetEvent	1
 named	browser/runtime/records/draft-editors.ts	editorsByContext	1
 named	browser/runtime/records/draft-editors.ts	editorsByField	1

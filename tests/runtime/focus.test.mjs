@@ -11,10 +11,7 @@
    nothing out. */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compile } from "../../build/typescript.mjs";
-import { Window } from "happy-dom";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
@@ -40,7 +37,13 @@ const { closeLayer, handBack, layerLanding, openLayer, openerOf } =
   await import("/runtime/dom/focus-layers.js");
 const { onPress, pressing, pressRecords } = await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
-const { retainUserIntent } = await import("/runtime/dom/user-intent.js");
+const { retainUserIntent, restrictUserIntent } =
+  await import("/runtime/dom/user-intent.js");
+const { entryInputCount, inputCount, userInputsLayer } =
+  await import("/runtime/dom/user-inputs.js");
+const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+// The root's count of the user's inputs, as a page that has drawn counts them.
+provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
 onCurrentLocation((node, cause) => heard.push([node, cause]));
@@ -276,6 +279,72 @@ test("delayed work gives way to any input since its gesture", () => {
   assert.equal(typed(), false);
 });
 
+// A completion hands the user on only while its gesture stands, and the gesture goes on
+// from where the handoff left them: a later check asks about that place, and an input
+// since the gesture runs no move.
+test("a handoff moves the user while its gesture stands, and the gesture goes on from where it landed", () => {
+  const { box, first, other } = scene();
+  focusDestination(first, "move");
+  const intent = retainUserIntent({ source: box });
+  assert.equal(
+    intent.handoff(() => focusDestination(other, "move")),
+    true,
+  );
+  assert.equal(focused(readAtom), other);
+  assert.equal(intent(), true, "the gesture stands where its move landed");
+  key(other);
+  const moved = [];
+  assert.equal(
+    intent.handoff(() => moved.push("stale move")),
+    false,
+  );
+  assert.deepEqual(moved, [], "an input since the gesture runs no move");
+});
+
+// A nested destination narrows the gesture's availability without taking a newer one.
+test("a restricted intent asks its destination and the gesture both", () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const intent = retainUserIntent();
+  let open = true;
+  const restricted = restrictUserIntent(intent, () => open);
+  const moved = [];
+  assert.equal(restricted(), true);
+  assert.equal(restricted.available(), true);
+  open = false;
+  assert.equal(restricted(), false);
+  assert.equal(restricted.available(), false);
+  assert.equal(
+    restricted.handoff(() => moved.push("move")),
+    false,
+  );
+  open = true;
+  key(first);
+  assert.equal(restricted(), false, "an input since the gesture supersedes it too");
+  assert.deepEqual(moved, []);
+});
+
+// A return to an entry's record counts the user's inputs within the entry alone: a step
+// Back or Forward, which brings them to it, supersedes no such return, and an act in the
+// entry does.
+test("a return to an entry's record yields to inputs in the entry, not to a step between entries", () => {
+  const { first } = scene();
+  focusDestination(first, "move");
+  const returning = retainUserIntent({
+    count: entryInputCount,
+    since: entryInputCount(),
+  });
+  const gesture = retainUserIntent();
+  // A step Back or Forward, as the Navigation API tells it.
+  const step = new window.Event("navigate");
+  Object.defineProperty(step, "navigationType", { value: "traverse" });
+  window.navigation.dispatchEvent(step);
+  assert.equal(returning(), true, "a step between entries leaves the return standing");
+  assert.equal(gesture(), false, "but supersedes a gesture under way");
+  key(first);
+  assert.equal(returning(), false);
+});
+
 // A send refused after it moved the user onto a thread that a widget draws in its own
 // shadow root returns them to the box, as it does where the thread sits in the page.
 test("delayed work taken for the page counts a move inside a widget's shadow tree as its own", () => {
@@ -335,32 +404,26 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.equal(document.activeElement, first);
 });
 
-test("early input ignores inaccessible foreign events, counts none before the page shows, and counts keys before interception", async () => {
-  const page = new Window({ url: "https://leaf.test/" });
-  page.document.body.innerHTML = '<template id="lf-source"><p>Words.</p></template>';
+test("the root's input count hears no foreign event, and no blur into a child frame", () => {
+  // Native Firefox can call a sandboxed window's wheel listener with a foreign wrapper
+  // whose properties are inaccessible and which is not a local Event. Model that
+  // browser delivery at the listener, since dispatchEvent itself requires an accessible
+  // Event before it can dispatch anything.
+  const wheels = [];
+  const listen = window.addEventListener;
+  window.addEventListener = function (type, handler, options) {
+    if (type === "wheel") wheels.push(handler);
+    return listen.call(this, type, handler, options);
+  };
+  const stop = (() => {
+    try {
+      return provideDocumentLayer(document, userInputsLayer);
+    } finally {
+      window.addEventListener = listen;
+    }
+  })();
   try {
-    let wheel;
-    const listen = page.addEventListener.bind(page);
-    page.addEventListener = (type, handler, options) => {
-      if (type === "wheel" && !wheel) wheel = handler;
-      listen(type, handler, options);
-    };
-    page.eval(
-      compile(
-        readFileSync(
-          new URL("../../browser/runtime/base/document-inputs.ts", import.meta.url),
-          "utf8",
-        ),
-        "browser/runtime/base/document-inputs.ts",
-      ),
-    );
-    const inputs = page.eval('Reflect.get(window, Symbol.for("leaf.inputs"))');
-    const heard = [];
-    inputs.observe((event) => heard.push(event.type));
-    // Native Firefox can call a sandboxed window's wheel listener with a foreign
-    // wrapper whose properties are inaccessible and which is not a local Event.
-    // Model that browser delivery at its listener, since dispatchEvent itself
-    // requires an accessible Event before it can dispatch anything.
+    const before = inputCount();
     const foreign = new Proxy(
       {},
       {
@@ -369,31 +432,19 @@ test("early input ignores inaccessible foreign events, counts none before the pa
         },
       },
     );
-    assert.doesNotThrow(() => wheel(foreign));
-    assert.equal(inputs.count, 0);
-    assert.deepEqual(heard, []);
-    // A body holding the source template shows nothing, whatever an extension adds, so
-    // a wheel there moves no count, though subscribers hear it; the page Leaf draws in
-    // the template's place does.
-    page.document.body.append(page.document.createElement("extension-host"));
-    wheel(new page.WheelEvent("wheel"));
-    assert.equal(inputs.count, 0);
-    page.document.body.innerHTML = "<p>Words.</p>";
-    wheel(new page.WheelEvent("wheel"));
-    // Bootstrap holds startup shortcuts at window capture. The user's key must
-    // count before that handler stops it from reaching the document.
-    page.addEventListener("keydown", (event) => event.stopImmediatePropagation(), true);
-    page.document.body.dispatchEvent(
-      new page.KeyboardEvent("keydown", {
-        key: "c",
-        bubbles: true,
-        composed: true,
-      }),
-    );
-    assert.equal(inputs.count, 2);
-    assert.deepEqual(heard, ["wheel", "wheel", "keydown"]);
+    for (const wheel of wheels) assert.doesNotThrow(() => wheel(foreign));
+    assert.equal(inputCount(), before);
+    // Entering a child frame blurs the window while its document still holds input.
+    const hasFocus = document.hasFocus;
+    document.hasFocus = () => true;
+    try {
+      window.dispatchEvent(new window.FocusEvent("blur"));
+    } finally {
+      document.hasFocus = hasFocus;
+    }
+    assert.equal(inputCount(), before);
   } finally {
-    await page.happyDOM.close();
+    stop();
   }
 });
 

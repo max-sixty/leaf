@@ -34,6 +34,7 @@ import { focusDestination, recentPlaceInput, steppedOnto } from "./dom/focus.js"
 import { keyboardProviders, Keys } from "./dom/keyboard/keyboard.js";
 import { hearDocumentLayers } from "./dom/layer-stack.js";
 import { scrollBehavior } from "./dom/motion.js";
+import { userInputsLayer } from "./dom/user-inputs.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
@@ -45,11 +46,7 @@ import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
 import { describeFailure } from "./lib/exception.js";
-import {
-  drawNodes,
-  flushSubscription,
-  seatFocusSubscription,
-} from "./readings/authored-tree.js";
+import { drawNodes, flushSubscription } from "./readings/authored-tree.js";
 import { Adopt, mountRoot } from "./readings/effect-root.js";
 import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
@@ -293,7 +290,6 @@ const LeafDocument = Html.component({
   update: {},
   subscriptions: () => [
     hearDocumentLayers,
-    seatFocusSubscription(pageSourceAtom),
     flushSubscription(
       "leaf/TypedWords",
       Effect.sync(createTypedWordsHook),
@@ -423,7 +419,8 @@ export async function acquireEnvironment                        (
 }
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once, then removes what the body held as parsed (the source
+ *  complete context once with the root's own Layers (the user's inputs, counted as the
+ *  page shows: dom/user-inputs.js), then removes what the body held as parsed (the source
  *  template, and where an early fault revealed it, the locked copy of the authored
  *  content and the notice of the fault), and reloads if the root fails. */
 export async function mountDocument   (
@@ -436,9 +433,11 @@ export async function mountDocument   (
   try {
     const docContext = openDocumentLayer(
       document,
-      Layer.mergeAll(reportAboutErrorLayer, commandReferenceLayer).pipe(
-        Layer.provideMerge(rootLayer),
-      ),
+      Layer.mergeAll(
+        reportAboutErrorLayer,
+        commandReferenceLayer,
+        userInputsLayer,
+      ).pipe(Layer.provideMerge(rootLayer)),
       scope,
       memoMap,
     );

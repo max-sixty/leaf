@@ -109,7 +109,8 @@
  */
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
-import { deepFocus, onUserInput } from "../dom/focus-targets.js";
+import { deepFocus } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import { ringBox } from "../dom/focus-paint.js";
 import {

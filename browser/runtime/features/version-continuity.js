@@ -56,7 +56,7 @@ import {
 
 import { frameFor, watchScrollEnds } from "../dom/arrivals.js";
 import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
-import { inputCount, onUserInput } from "../dom/focus-targets.js";
+import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   SCROLL_SLACK,
   chosenSince,

@@ -174,7 +174,8 @@ import { THREAD_CARD } from "./margin-layout.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
 import { holdFocus } from "../../dom/focus-holds.js";
-import { inputCount, tabStops, typesText } from "../../dom/focus-targets.js";
+import { tabStops, typesText } from "../../dom/focus-targets.js";
+import { inputCount } from "../../dom/user-inputs.js";
 import { focusPlace, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
@@ -987,7 +988,7 @@ export function createThreadPreview({
     });
     Atom.batch(() => {
       view.present(drawn);
-      candidate.commit(cardView ? cardView.committed() : Promise.resolve());
+      candidate.commit();
       activeViewAtom.set(view);
     });
   }

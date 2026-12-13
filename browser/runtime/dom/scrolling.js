@@ -46,7 +46,7 @@ import {
   wheelAxis,
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
-import { inputs } from "../base/inputs.js";
+import { onUserInput } from "./user-inputs.js";
 import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
 
@@ -79,7 +79,7 @@ const SCROLL_KEYS = new Set([
   "End",
 ]);
 let scrollKeyLast = false;
-inputs.observe((event) => {
+onUserInput((event) => {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
   } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;

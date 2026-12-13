@@ -63,7 +63,7 @@ import { el } from "../lib/elements.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
-import { onUserInput } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import type { Words } from "../base/voice.js";

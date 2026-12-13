@@ -69,7 +69,7 @@ import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { onUserInput } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
 import { beginWalk, walkPositionLabel } from "./walk-position.js";

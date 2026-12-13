@@ -26,7 +26,7 @@
    are Threads' own: "All done" would speak for On Me and the agent's list too, which
    may still hold something, and Done is what an On list and a to-do call what left them
    (glossary.md, "Reader-facing words"). */
-import { inputCount } from "../../dom/focus-targets.js";
+import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications, type NoticePress } from "../../transport/notifications.js";

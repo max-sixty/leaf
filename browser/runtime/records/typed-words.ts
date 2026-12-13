@@ -12,14 +12,14 @@
 import { inputs } from "../base/inputs.js";
 import { typesText } from "../dom/focus-targets.js";
 import { elementById, pageDocument } from "../readings/passages.js";
-import type { SeatFlushHook } from "../readings/seat.js";
+import type { FlushHook } from "../readings/authored-tree.js";
 import { captureTyped, keepTyped, putControlState } from "./carry.js";
 import { keepOnPage } from "./draft-resume.js";
 
 /** Keeps the words across each draw of the page (`flushSubscription`). Only a revision
  *  rewrites a box the draw keeps: any other change in a box's words is a widget in it
  *  drawing itself. */
-export function createTypedWordsHook(): SeatFlushHook {
+export function createTypedWordsHook(): FlushHook {
   let typed: ReturnType<typeof captureTyped> = [];
   let revises = false;
   return {

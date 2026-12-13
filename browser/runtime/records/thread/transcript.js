@@ -85,7 +85,7 @@ import {
 import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
-import { drawNodes, seatFocusSubscription } from "../../readings/authored-tree.js";
+import { drawNodes } from "../../readings/authored-tree.js";
 import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
@@ -1042,11 +1042,6 @@ export const ThreadMessage = Html.component({
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
   },
-  // Standalone authored message roots mount widgets via `Seat` and need one tree-level
-  // focus hook; inside `ThreadMessages`, the transcript owns that single hook instead.
-  subscriptions: ($) => [
-    $.props.standalone && $.props.message.body.authored && seatFocusSubscription(),
-  ],
   view: (h, model) => {
     const { message, place, folded, arrived, news, commands, keys } = h.props;
     const editing = message.editable && h.reads.rewrite?.owner === model.surface;
@@ -1429,11 +1424,6 @@ export const ThreadMessages = Html.component({
     OpenedCoveredRewrite: ($, { summary }) =>
       $.evolve({ folds: (folds) => ({ ...folds, [summary]: true }) }),
   },
-  // One tree-level focus hook covers every authored message's widgets in this transcript.
-  subscriptions: ($) => [
-    $.props.messages.some((message) => message.body.authored) &&
-      seatFocusSubscription(),
-  ],
   view: (h, model) => {
     const {
       messages,

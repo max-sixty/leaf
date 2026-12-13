@@ -64,12 +64,7 @@ import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import {
-  SeatFeature,
-  SeatFlush,
-  type DrawOverrides,
-  type SeatFlushHook,
-} from "./seat.js";
+import { SeatFeature, type DrawOverrides } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -451,7 +446,14 @@ const showsWords = (node: SourceNode): boolean =>
         ? node.children.some(showsWords)
         : /\S/.test(sourceText(node)));
 
-// ---------- Seat delegation & flush focus hook ----------
+// ---------- Flush hooks ----------
+
+/** What runs before and after each draw of a tree (`flushSubscription`). */
+export type FlushHook = Readonly<{
+  before: (revising: boolean) => void;
+  after: () => void;
+  dispose?: () => void;
+}>;
 
 /** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
  *  after each draw. When given `sourceAtom`, `before` hears whether the atom changed
@@ -459,7 +461,7 @@ const showsWords = (node: SourceNode): boolean =>
  *  live revision, or what a surface draws, such as Page Map's entries. */
 export const flushSubscription = (
   name: string,
-  making: Effect.Effect<SeatFlushHook | undefined>,
+  making: Effect.Effect<FlushHook | undefined>,
   sourceAtom?: Atom.Atom<unknown>,
 ): Subscription.Subscription<never, AtomRegistry.AtomRegistry> =>
   Subscription.make(name, [], () =>
@@ -485,15 +487,6 @@ export const flushSubscription = (
         return yield* Effect.never;
       }),
     ).pipe(Stream.fromEffect, Stream.drain),
-  );
-
-/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
- *  changes. */
-export const seatFocusSubscription = (sourceAtom?: Atom.Atom<readonly SourceNode[]>) =>
-  flushSubscription(
-    "leaf/SeatFocus",
-    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
-    sourceAtom,
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------

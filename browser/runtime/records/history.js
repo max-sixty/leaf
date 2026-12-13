@@ -144,7 +144,8 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
-import { deepFocus, drawn, entryInputCount, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
+import { entryInputCount } from "../dom/user-inputs.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
@@ -679,7 +680,7 @@ export function replaceEntry(url                                  , state       
  *  lands there anyway asks (features/version-continuity.js, `landFragment`). An
  *  address with no fragment would load the document again. A document the browser
  *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
- *  `popstate`, which counts as the user's step (base/document-inputs.js), so it keeps
+ *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
  *  no target. */
 export function retarget() {
   if (!window.navigation.currentEntry) return;
@@ -812,7 +813,7 @@ let readControls                                                              = 
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
 // and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/focus-targets.js, `entryInputCount`), and the intent it runs
+// as for one that does (`stands`; dom/user-inputs.js, `entryInputCount`), and the intent it runs
 // under counts that input alone. A step Back or Forward is no such input: every
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to

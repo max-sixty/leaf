@@ -189,7 +189,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import { loadFieldEditor } from "./field-editor.js";
 import { differing } from "./field-editor-reading.js";
-import { inputs } from "../../base/inputs.js";
+import { onUserInput } from "../../dom/user-inputs.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { keeps } from "../../lib/keeps.js";
@@ -454,7 +454,7 @@ class Draft {
 // (`#typeAtRest`). Seen from the window as it goes down, a key typed in a field is the
 // field's host's; once dispatched, an event from a shadow tree names no target.
 let lastReturn: { field: EventTarget | null; shifted: boolean } | null = null;
-inputs.observe((event) => {
+onUserInput((event) => {
   if (event instanceof KeyboardEvent && event.key === "Enter")
     lastReturn = { field: event.target, shifted: event.shiftKey };
 });

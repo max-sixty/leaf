@@ -68,12 +68,20 @@
   // (`data-lf-live`, bootstrap.js).
   root.toggleAttribute("data-lf-interactive", true);
 
-  // The early input owner is delivered before this script. Page lifetime subscribes
-  // to that same stream rather than making a second input listener.
   const inputs = Reflect.get(window, Symbol.for("leaf.inputs")) as DocumentInputs;
-  inputs.observe((event) => {
-    if (event.type !== "blur" && event.type !== "wheel") stayed();
-  });
+  // The user's press, key, edit or touch shows the document stayed. Any of those, or a
+  // wheel turn, on a page a startup fault has shown is them acting here (`handingOn`):
+  // a page that starts shows nothing before its root draws it, and counts from there
+  // (dom/user-inputs.js). Firefox can send an arriving sandboxed window an inaccessible
+  // foreign wheel object, which is not this realm's Event.
+  let acted = false;
+  const heard = (event: Event) => {
+    if (!(event instanceof Event)) return;
+    if (event.type !== "wheel") stayed();
+    if (root.hasAttribute("data-lf-startup-error")) acted = true;
+  };
+  for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
+    window.addEventListener(type, heard, { capture: true, passive: true });
 
   // Whether the runtime could not start, named on the root (`data-lf-startup-error`)
   // for whatever reports it. A fault is `incomplete` where something the page needs
@@ -337,7 +345,7 @@
   // it hands on (`handOnWith`), and shows the words in it where the user can copy them
   // (`keepWords`); a page that starts puts them back.
   let handingOn: () => object | null = () =>
-    handoff && { ...handoff, ...(inputs.count !== inputs.away && { entry: null }) };
+    handoff && { ...handoff, ...(acted && { entry: null }) };
   // The words a reload carried into a page that couldn't start, after the notice that
   // says so, in a box the user can copy them from.
   function keepWords(words: string) {

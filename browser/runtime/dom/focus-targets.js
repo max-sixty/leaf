@@ -24,7 +24,7 @@
    it. Its question is whether that gesture is still their latest word, and any input
    is a newer one, wherever focus is; a move that only counted placements would pull
    the user back to its destination after they had gone on typing elsewhere. */
-import { inputs } from "../base/inputs.js";
+import { onUserInput } from "./user-inputs.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {
 
@@ -229,22 +229,6 @@ window.addEventListener("blur", (event) => {
   setTimeout(syncKeyboardFocus);
 });
 document.addEventListener("visibilitychange", syncKeyboardFocus);
-
-// The user's inputs, counted: a key, a press, a wheel, a touch, text entered, the
-// window losing focus, as find-in-page takes it, or a step Back or Forward. Delayed work
-// compares the count it began at (user-intent.js), as a hand-back waiting a frame for
-// its target does. A scroll is none of these: the runtime's own landings fire it, and
-// each of the user's ways of scrolling begins with one that is.
-export const inputCount = () => inputs.count;
-// The user's inputs within the entry they are on: all of them but those that take
-// them away from it, their steps Back and Forward and their leaving the window
-// (base/document-inputs.js, `away`). A return to an entry's record (records/history.js) yields to
-// these alone, counted from where it began, or for the document's arrival from the
-// document's start.
-export const entryInputCount = () => inputs.count - inputs.away;
-// Mechanical owners may stop motion at the input edge, before a command or drawing
-// handler consumes it. Observation adds no binding and never claims the event.
-export const onUserInput                        = (read) => inputs.observe(read);
 
 // A field's words and caret are the browser's, so a reading asks the field each time,
 // and a reading through `get` follows that field's moves (`fieldCaret`), so typing in

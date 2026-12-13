@@ -40,9 +40,10 @@
      the trips Leaf makes to the widget's places for as long as its scope does
      (readings/widget-reveals.js, `seatTripsLayer`), which its `WidgetReveal` shares with the
      widget; gives the events the widget emits the element
-     they are dispatched on from the post-commit `SeatHostMount`; notifies
-     `decl.visual` widgets with `lf-layout` after commit; and preserves `[data-lf-datum]`
-     focus deepest-first through one tree-level `Renderer.onFlush` hook (`SeatFlush`).
+     they are dispatched on from the post-commit `SeatHostMount`; and notifies
+     `decl.visual` widgets with `lf-layout` after commit. Focus stays on every node a
+     draw keeps; a row whose identity outlives a change of parent is a bound child,
+     which Effect UI moves with its nodes.
 
    Loaded only by Leaf's browser entry (`browser/leaf.ts`). */
 import {
@@ -71,12 +72,6 @@ import {
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
-import { readAtom } from "../base/state-atom.js";
-import { isWidgetHost } from "../base/ui-marks.js";
-import { drawingWidget } from "../base/widget-roots.js";
-import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
-import { holdFocus } from "../dom/focus-holds.js";
-import { deepFocus } from "../dom/focus-targets.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
 import { failureMessage, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
@@ -91,7 +86,7 @@ import {
 } from "../readings/authored-tree.js";
 import { FinishDrawing } from "../readings/code-dressing.js";
 import { afterDraw } from "../readings/effect-root.js";
-import { SeatFeature, SeatFlush,                    } from "../readings/seat.js";
+import { SeatFeature } from "../readings/seat.js";
 import { clearHighlights } from "../readings/syntax.js";
 import { ReadingRegions, regionArgs } from "../readings/reading-regions.js";
 import { seatTripsLayer, WidgetReveal } from "../readings/widget-reveals.js";
@@ -172,10 +167,8 @@ import {
 
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
 
-// What a reader of the page asks or tells a seat, by its widget's element: the focus hook
-// (`createSeatFocusHook`), and the reader of the rows it drew (`refuseData`).
-
-
+// What the reader of the rows a seat drew tells it, by its widget's element
+// (`refuseData`).
 
 
 
@@ -363,7 +356,7 @@ const seatExternalAtom = Atom.family(
           : dataBody;
 
     // Structural equality keeps the reference `Seat` holds as its current snapshot when a
-    // recomputation changes nothing, so `externalChanged()` reports only a real change.
+    // recomputation changes nothing.
     return Atom.make((get)                  => {
       const boundInputs = boundInputsFor(node, outputScope, get(widgetMetaAtom(tag)));
       const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
@@ -448,69 +441,6 @@ const SeatKeptFamily = UiAtom.family(
   { name: "leaf/SeatKept" },
 );
 
-// ---------- Tree-level flush focus hook ----------
-
-
-
-
-
-
-
-const activeOutputCaptures = new Set            ();
-
-function createSeatFocusHook()                {
-  let held                  = [];
-  const captured = new Set         ();
-  const capture = (revising         ) => {
-    const raw = heldByLabel() ?? deepFocus();
-    const at = raw && raw !== document.body ? raw : getLastLocation();
-    if (!at) return;
-    for (let w = isWidgetHost(at) ? at : drawingWidget(at); w; w = drawingWidget(w)) {
-      if (captured.has(w)) continue;
-      const seat = liveSeats.get(w);
-      if (!w.isConnected || !seat || !seat.isRendered()) continue;
-      if (!revising && !seat.externalChanged()) continue;
-      const restore = holdFocus(w, {
-        key: "data-lf-datum",
-        alike: false,
-        owns: (item) => drawingWidget(item) === w,
-      });
-      if (!restore) continue;
-      captured.add(w);
-      held.push({
-        host: w,
-        restore,
-        stays: focused(readAtom) === w ? deepFocus() : null,
-      });
-    }
-  };
-  const captureOutputs = () => capture(false);
-  return {
-    before(revising) {
-      activeOutputCaptures.add(captureOutputs);
-      capture(revising);
-    },
-    after() {
-      activeOutputCaptures.delete(captureOutputs);
-      if (held.length) {
-        const pending = held;
-        held = [];
-        captured.clear();
-        // `capture` walked upward from the active element, so `pending` is already
-        // deepest-Seat-first: an inner widget restores its datum before an outer fallback.
-        for (const { host, restore, stays } of pending) {
-          if (!stays || deepFocus() !== stays) restore(host);
-        }
-      }
-    },
-    dispose() {
-      activeOutputCaptures.delete(captureOutputs);
-      held = [];
-      captured.clear();
-    },
-  };
-}
-
 // ---------- Per-seat service, host mount, and components ----------
 
 
@@ -583,7 +513,6 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
         return ({ reports }                                          ) =>
           Effect.suspend(() => {
             if (!publish(Object.assign({}, ...reports))) return Effect.void;
-            for (const capture of activeOutputCaptures) capture();
             return claims.during(
               { region: true },
               Effect.promise(() => afterDraw(() => {})),
@@ -755,11 +684,6 @@ const SeatHostMount = Mount.makeStream(
           Effect.sync(() => {
             standDrawn(initial);
             liveSeats.set(host, {
-              externalChanged: () => {
-                const next = documentRuntime.registry.get(seen.externalAtom);
-                return next !== seen.ext && !next.waitingData && !next.inputFailed;
-              },
-              isRendered: () => seen.status === "rendered",
               refuseData: (refused) =>
                 void Queue.offerUnsafe(queue, SeatMsg.ReadData({ refused })),
             });
@@ -1328,13 +1252,12 @@ const Seat = Html.component({
   },
 });
 
-/** Document layer providing `SeatFeature` and `SeatFlush` to page and chrome roots.
+/** Document layer providing `SeatFeature` to page and chrome roots.
  *  A seat's Subscriptions run on the Scheduler of the context this layer is built in,
  *  not of the root that draws the seat, so the layer brings Effect UI's sync Scheduler
  *  rather than the document's async one: a seat that owes the page a draw claims its
  *  region in the task that drew it, before data delivery or presentation reads the
  *  region (`makeSeatLayer`). */
-export const seatLayer = Layer.merge(
-  SeatFeature.toLayer(Seat),
-  Layer.succeed(SeatFlush, createSeatFocusHook),
-).pipe(Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)));
+export const seatLayer = SeatFeature.toLayer(Seat).pipe(
+  Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
+);

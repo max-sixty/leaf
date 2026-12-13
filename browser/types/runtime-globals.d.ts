@@ -5,7 +5,8 @@ type ControlState =
   | { chosen: string[] }
   | { value: string };
 
-/** Document input vocabulary and intent, from the earliest installed owner. */
+/** Document input vocabulary and the controls the user changed, from the earliest
+ *  installed owner. */
 interface DocumentInputs {
   readonly textField: "leaf-text";
   readonly textBox: string;
@@ -23,11 +24,8 @@ interface DocumentInputs {
   secret(node: EventTarget | null | undefined): boolean;
   /** The words `records` carry, each after its control's label. */
   wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  readonly count: number;
-  readonly away: number;
   /** Whether the user has changed `node` in this document (base/document-inputs.js). */
   edited(node: Element): boolean;
-  observe(read: (event: Event) => void): () => boolean;
 }
 
 // What Leaf's classic scripts hang on the page's globals for its modules to read.

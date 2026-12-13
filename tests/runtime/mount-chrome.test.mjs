@@ -239,12 +239,13 @@ test("a draw that takes the user's control away hands them on, though a closing 
 });
 
 test("a draw inside the control the user is on keeps them there without asking whether it is drawn", async (t) => {
-  // As a comment box's placeholder view is drawn inside the field the user types in.
+  // A view drawn inside the control the user is on, by an owner that keeps the user's
+  // place across its draws (`keep`).
   const field = document.createElement("div");
   field.tabIndex = 0;
   document.body.append(field);
   const props = createStateAtom({ count: 1 });
-  const view = mountChrome(Count, field, props.atom);
+  const view = mountChrome(Count, field, props.atom, { keep: {} });
   t.after(() => {
     view.close();
     props.dispose();

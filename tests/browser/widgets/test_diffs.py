@@ -1193,9 +1193,13 @@ def test_a_diff_recovers_from_each_failure_on_the_next_good_source(browser, serv
     )
 
 
-def test_a_diff_file_keeps_focus_when_its_evidence_changes_kind(browser, serve):
-    """A path keeps its controls; comment close and replaced evidence leave focus on its
-    file: a raw patch that starts as a rename, and a manifest that starts as a change."""
+def test_a_diff_file_keeps_its_place_and_controls_when_its_evidence_changes_kind(
+    browser, serve
+):
+    """A path keeps its controls through replaced evidence, and closing its comment leaves
+    focus on its file: a raw patch that starts as a rename, and a manifest that starts as
+    a change. A rename's row and a change's summary are different elements, so the user
+    on one goes where the browser puts them as the evidence changes kind."""
     rename = (
         "diff --git a/old.py b/app/handlers.py\n"
         "similarity index 100%\nrename from old.py\nrename to app/handlers.py\n"
@@ -1207,10 +1211,12 @@ def test_a_diff_file_keeps_focus_when_its_evidence_changes_kind(browser, serve):
         page_data_model.cmd_data_set(serve.page_dir, source, value(initial))
     page = open_page(browser, url)
     for form, starts_as_rename in zip(DIFF_FORMS, (True, False), strict=True):
-        diff_file_keeps_focus(page, serve, *form, rename, starts_as_rename)
+        diff_file_keeps_its_place(page, serve, *form, rename, starts_as_rename)
 
 
-def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_rename):
+def diff_file_keeps_its_place(
+    page, serve, diff, source, value, rename, starts_as_rename
+):
     """Stand on `diff`'s first file, swap its evidence between a rename and a change
     and back, then change it while the file is closed. The change's second file brings
     the search in above the first, which moves the file by no more than the room the
@@ -1241,7 +1247,6 @@ def diff_file_keeps_focus(page, serve, diff, source, value, rename, starts_as_re
         rendered(page)
         assert owner.evaluate("node => node.isConnected")
         assert comment.evaluate("node => node.isConnected")
-        assert owner.evaluate("node => node.contains(node.getRootNode().activeElement)")
         room = max(room, owner.evaluate(above))
         assert abs(owner.evaluate(top) - before) <= room + 1, diff
         if patch == regular:

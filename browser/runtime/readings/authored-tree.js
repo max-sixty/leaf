@@ -64,12 +64,7 @@ import {
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import {
-  SeatFeature,
-  SeatFlush,
-
-
-} from "./seat.js";
+import { SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -451,7 +446,14 @@ const showsWords = (node            )          =>
         ? node.children.some(showsWords)
         : /\S/.test(sourceText(node)));
 
-// ---------- Seat delegation & flush focus hook ----------
+// ---------- Flush hooks ----------
+
+/** What runs before and after each draw of a tree (`flushSubscription`). */
+
+
+
+
+
 
 /** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
  *  after each draw. When given `sourceAtom`, `before` hears whether the atom changed
@@ -459,7 +461,7 @@ const showsWords = (node            )          =>
  *  live revision, or what a surface draws, such as Page Map's entries. */
 export const flushSubscription = (
   name        ,
-  making                                          ,
+  making                                      ,
   sourceAtom                     ,
 )                                                              =>
   Subscription.make(name, [], () =>
@@ -485,15 +487,6 @@ export const flushSubscription = (
         return yield* Effect.never;
       }),
     ).pipe(Stream.fromEffect, Stream.drain),
-  );
-
-/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
- *  changes. */
-export const seatFocusSubscription = (sourceAtom                                   ) =>
-  flushSubscription(
-    "leaf/SeatFocus",
-    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
-    sourceAtom,
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------

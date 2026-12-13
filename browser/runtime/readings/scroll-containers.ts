@@ -18,7 +18,7 @@
    place, which Firefox can't read. That rests on both engines laying a box's content
    out as a scroll write lands, and costs a write and a write back for each box a glide
    moves, whose events fold into those the glide sends every frame. */
-import { inputs } from "../base/inputs.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { isElement, renderedParent } from "../lib/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
@@ -168,7 +168,7 @@ export const inputScroller = (element: Element | null | undefined, event: Event)
 // `scrollsFor`, `aimScroll`), a frame or more before that box's first scroll event. The
 // input lands on an element: the one under the pointer, or the one holding focus, the
 // body where nothing does.
-inputs.observe((event) => {
+onUserInput((event) => {
   if (!scrollsFor(event)) return;
   const [at] = event.composedPath();
   if (at instanceof Element) aimScroll(inputScroller(at, event), event);

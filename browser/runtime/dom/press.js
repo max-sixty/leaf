@@ -12,7 +12,7 @@
 
    Depends only on input observation, pointer activation classification, and composed
    ancestry. */
-import { inputs } from "../base/inputs.js";
+import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { renderedParent } from "../lib/shadow-tree.js";
 
@@ -177,7 +177,7 @@ let started = false;
 export function startPressTracking(hooks                     ) {
   if (started) return;
   started = true;
-  inputs.observe((event) => {
+  onUserInput((event) => {
     if (event.type !== "blur") return;
     hooks.onCancel();
     endPress(event, false);
@@ -203,7 +203,7 @@ export function startPressTracking(hooks                     ) {
       },
       { capture: true, passive: true },
     );
-  inputs.observe((event) => {
+  onUserInput((event) => {
     if (press?.released && event.type !== "pointerdown") overSoon(press);
   });
   addEventListener(

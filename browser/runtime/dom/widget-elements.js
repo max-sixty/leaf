@@ -38,7 +38,7 @@ import { bodyIsData, registry, tagsDeclaring } from "../state/registry.js";
 import { HOLD } from "../lib/widget-events.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { inputCount } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import { isWidgetHost } from "../base/ui-marks.js";
 import { revealView } from "../base/view-reveals.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";

@@ -117,14 +117,8 @@ import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import {
-  Atom,
-  AtomRegistry,
-  Effect,
-  Renderer,
-  Stream,
-  Subscription,
-} from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { flushSubscription } from "./authored-tree.js";
 import { applicationState } from "../state/semantic-state.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { typesText } from "../dom/focus-targets.js";
@@ -551,45 +545,38 @@ export function holdUserPlace() {
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
  *  draws in. A revision, which changes the page's source, takes none. */
-export const ReadingPlace = Subscription.make("leaf/ReadingPlace", [], () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const read = () => ({
-        reading: registry.get(applicationState.atom).authoritative,
-        source: registry.get(pageSourceAtom),
-      });
-      let last = read();
-      let frame: number | null = null;
-      let keep: (() => void) | null = null;
-      const close = () => {
-        cancelRender(frame);
-        frame = null;
-      };
+export const ReadingPlace = flushSubscription(
+  "leaf/ReadingPlace",
+  (registry) => {
+    const reading = () => registry.get(applicationState.atom).authoritative;
+    let last = reading();
+    let frame: number | null = null;
+    let keep: (() => void) | null = null;
+    const close = () => {
+      cancelRender(frame);
+      frame = null;
+    };
+    return {
+      before: (revising) => {
+        const next = reading();
+        if (revising) close();
+        else if (next !== last && frame === null)
+          frame = nextRender(() => {
+            frame = null;
+          });
+        last = next;
+        keep = frame === null ? null : holdUserPlace();
+      },
+      after: () => {
+        keep?.();
+        keep = null;
+      },
       // Ending mid-draw runs the pending keep only to let go of the hold.
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          close();
-          keep?.();
-        }),
-      );
-      yield* Renderer.onFlush({
-        before: () => {
-          const next = read();
-          if (next.source !== last.source) close();
-          else if (next.reading !== last.reading && frame === null)
-            frame = nextRender(() => {
-              frame = null;
-            });
-          last = next;
-          keep = frame === null ? null : holdUserPlace();
-        },
-        after: () => {
-          keep?.();
-          keep = null;
-        },
-      });
-      return yield* Effect.never;
-    }),
-  ).pipe(Stream.fromEffect, Stream.drain),
+      dispose: () => {
+        close();
+        keep?.();
+      },
+    };
+  },
+  pageSourceAtom,
 );

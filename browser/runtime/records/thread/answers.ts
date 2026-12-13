@@ -17,8 +17,9 @@
      the send emptied shrinks with it, or at once where the turn doesn't unfold.
 
    The owner calls `drawing` with each reading it draws, before its draw commits, or
-   after it where it called `measure` as the draw began, and `redraw` gives it back the
-   draw that shows New reply or takes it away. */
+   after it where it called `measure` as the draw began. `redraw` asks it to draw New
+   reply as `awaited` says, and it calls `awaitedDrawn` once its committed draw shows
+   that. */
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -58,8 +59,8 @@ const lastTurn = (model: ThreadViewModel) =>
     ?.key;
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
- *  `box()`, drawn again by `redraw`, which resolves once that draw has committed;
- *  `reply()` is its reply row, which shrinks with an unfolding turn. */
+ *  `box()`, drawn again by `redraw`; `reply()` is its reply row, which shrinks with an
+ *  unfolding turn. */
 export function threadAnswers({
   node,
   transcript,
@@ -70,7 +71,7 @@ export function threadAnswers({
   node: () => HTMLElement;
   transcript: () => HTMLElement;
   box: () => HTMLElement | null;
-  redraw: () => Promise<void>;
+  redraw: () => void;
   reply: () => Shrinking | null;
 }) {
   let drawn: ThreadViewModel | null = null;
@@ -92,6 +93,9 @@ export function threadAnswers({
   let waiting: { message: string; label: string; scroller: HTMLElement } | null = null;
   // How the box and the transcript stood as the latest draw began (`measure`).
   let measured: (Extent & { height: number }) | null = null;
+  // The glide that brings the user's turn into sight above New reply, once the draw
+  // showing New reply has committed (`awaitedDrawn`).
+  let glide: (() => void) | null = null;
 
   const answerNode = (key: string) =>
     key.startsWith(FACE)
@@ -121,7 +125,7 @@ export function threadAnswers({
     const foot = press.parentElement ?? press;
     if (start.getBoundingClientRect().top >= foot.getBoundingClientRect().top) return;
     stopWaiting();
-    void redraw();
+    redraw();
   }
 
   // Read where the box stands at its size, after layout and before the frame is shown.
@@ -200,24 +204,27 @@ export function threadAnswers({
         scrollGoal(scroller) === goal;
       // New reply stands in the transcript once that draw has committed (transcript.js),
       // and the glide reads its ground.
-      void redraw().then(() => {
-        if (!glides || waiting !== next || !turn.isConnected) return;
-        // The user's turn stands wholly in sight, between the box's top edge and New
-        // reply's ground, its head first where it is taller than that, read where the
-        // box is headed, New reply stuck at its foot, through the box's transforms. The
-        // box glides there, as it glides to the end, and reads the turn again at each
-        // frame (dom/scrolling.js, `glideBy`), so a transcript that changes above the
-        // turn meanwhile still leaves it in sight.
-        glideBy(scroller, () => {
-          if (!turn.isConnected) return null;
-          const scale = scrollAxes(scroller).y.y;
-          const foot = node().querySelector(".lf-awaited")?.getBoundingClientRect();
-          const below = foot ? turn.getBoundingClientRect().bottom - foot.top : 0;
-          return scale
-            ? carried(turn, scroller, Math.min(Math.max(below, 0), from()) / scale)
-            : 0;
-        });
-      });
+      glide = glides
+        ? () => {
+            if (waiting !== next || !turn.isConnected) return;
+            // The user's turn stands wholly in sight, between the box's top edge and
+            // New reply's ground, its head first where it is taller than that, read
+            // where the box is headed, New reply stuck at its foot, through the box's
+            // transforms. The box glides there, as it glides to the end, and reads the
+            // turn again at each frame (dom/scrolling.js, `glideBy`), so a transcript
+            // that changes above the turn meanwhile still leaves it in sight.
+            glideBy(scroller, () => {
+              if (!turn.isConnected) return null;
+              const scale = scrollAxes(scroller).y.y;
+              const foot = node().querySelector(".lf-awaited")?.getBoundingClientRect();
+              const below = foot ? turn.getBoundingClientRect().bottom - foot.top : 0;
+              return scale
+                ? carried(turn, scroller, Math.min(Math.max(below, 0), from()) / scale)
+                : 0;
+            });
+          }
+        : null;
+      redraw();
     });
   }
 
@@ -282,6 +289,13 @@ export function threadAnswers({
   return {
     /** New reply's words while it waits at the box's foot, else null. */
     awaited: () => (waiting ? { label: waiting.label } : null),
+    /** The owner's committed draw shows New reply as `awaited` says: the user's turn
+     *  glides into sight above it, where its placement asked. */
+    awaitedDrawn() {
+      const start = glide;
+      glide = null;
+      start?.();
+    },
     /** Whether an answer to the user's turn is the thread's to place: one not yet
      *  fitted, or one New reply stands for. */
     answering: () => Boolean(unfitted || waiting),
@@ -356,7 +370,7 @@ export function threadAnswers({
       if (!stood) return;
       focusDestination(wholeThread(node()), "move");
       stopWaiting();
-      void redraw();
+      redraw();
       const answer = answerNode(stood.message);
       if (answer) scrollIntoView(answer, { block: "start" });
     },
@@ -374,18 +388,14 @@ export function threadAnswers({
       stopWaiting();
       return stood;
     },
-    /** Stops the arriving turn's unfold. */
-    retire() {
-      pendingUnfold = null;
-      unfold?.cancel();
-      unfold = null;
-    },
+    /** Lets New reply go and stops the arriving turn's unfold, as the thread's view
+     *  ends. */
     stop() {
       stopWaiting();
+      glide = null;
       pendingUnfold = null;
       unfold?.cancel();
       unfold = null;
     },
   };
 }
-export type ThreadAnswers = ReturnType<typeof threadAnswers>;

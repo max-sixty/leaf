@@ -131,7 +131,8 @@
    past, or where they had read back. An opening that leaves a reply unread offers Next
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
-   card here tells it it stands each time a placement lands (`placed`), and the card
+   card here tells it it stands each time a placement lands (`FloatingThread`,
+   `onStood`), and the card
    asks this one, as it decides whether news waits, whether growth at the thread's end
    moves what the user is on (`FloatingThread`, `endNewsMoves`). Landing, Send and stepping may move the reading;
    keepThreadLanding retains their destination through fitting until a newer reading
@@ -305,8 +306,6 @@ const MarginCardProps = Schema.Struct({
   // Whether the entry the card hangs from stands to be returned to (`cardKeys`).
   opener: Schema.Boolean,
   bounds: strictRef(isFunction),
-  // How many placements of the open card have landed, which its thread fits to.
-  placed: Schema.Number,
 });
 
 
@@ -657,7 +656,6 @@ const MarginCard = Html.component({
                             line: active.line,
                             region: "margin-thread",
                             focus: model.focus,
-                            placed: h.props.placed,
                           },
                           onEmit: (event                  ) => {
                             switch (event._tag) {
@@ -757,9 +755,9 @@ export function createThreadPreview({
   let session                          = null;
   let dismiss = () => {};
   let carryPlaced                      = null;
-  // How many placements of the open card have landed, which its thread fits to
-  // (card.ts, `placed`); none yet for a card just opened.
-  const placedAtom = createStateAtom(0);
+  // What the open card's thread does as a placement of the card lands (card.ts,
+  // `FloatingThread`, `onStood`).
+  let stood                      = null;
   // The open card's transcript, which its thread draws (card.ts).
   const transcriptOf = () =>
     previewList?.querySelector             (
@@ -894,7 +892,6 @@ export function createThreadPreview({
       sameFields(a.line.title, b.line.title));
   const cardPropsAtom                             = Atom.make((get) => {
     const shown = get(shownCardAtom);
-    const placed = get(placedAtom.atom);
     return {
       shown: shown && {
         threadKey: shown.threadKey,
@@ -909,12 +906,10 @@ export function createThreadPreview({
       },
       opener: shown !== null && openerControl(get) !== null,
       bounds: gripBounds,
-      placed,
     };
   }).pipe(
     Atom.withEquality                 (
-      (a, b) =>
-        a.opener === b.opener && a.placed === b.placed && sameShown(a.shown, b.shown),
+      (a, b) => a.opener === b.opener && sameShown(a.shown, b.shown),
     ),
   );
 
@@ -1399,8 +1394,6 @@ export function createThreadPreview({
         if (!position || !stillCurrent()) return;
         active.arriving = false;
         active.reading = null;
-        // The card's thread fits its answer to where it now stands (card.ts, `placed`).
-        placedAtom.set(placedAtom.peek() + 1);
         const { scale } = active.side.landed(position);
         const anew = !active.followed;
         if (anew) active.followed = true;
@@ -1427,6 +1420,8 @@ export function createThreadPreview({
         cardAway.set(card.bottom <= boundary.top || card.top >= boundary.bottom);
         active.positionResult?.resolve(true);
         active.positionResult = null;
+        // The card's thread fits its answer to where it now stands.
+        stood?.();
       })
       .catch((error) => {
         if (stillCurrent()) close();
@@ -1448,7 +1443,6 @@ export function createThreadPreview({
   function startSession(key        , origin                   )                   {
     cardMotion.cancel();
     retireSession();
-    placedAtom.set(0);
     const created                   = {
       threadKey: key,
       preparing: false,
@@ -1591,6 +1585,12 @@ export function createThreadPreview({
     MarginCard,
     Layer.succeed(FloatingThread, {
       endNewsMoves: () => (session ? endNewsMoves(session) : false),
+      onStood: (listener) => {
+        stood = listener;
+        return () => {
+          if (stood === listener) stood = null;
+        };
+      },
     }),
   );
 

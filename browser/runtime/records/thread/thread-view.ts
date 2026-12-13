@@ -1,11 +1,11 @@
-/* The view of a whole thread, which its owner (thread-card.js, `ThreadView`) mounts into
-   the node its container places, `.lf-page-thread`, and the parts of it a container
-   stands apart.
+/* The view of a whole thread, which a thread card draws in its node (card.ts) and the
+   floating panel's view mounts into the node its container places (thread-card.js,
+   `ThreadView`), `.lf-page-thread`, and the parts of it a container stands apart.
 
    `ThreadCardView` draws the thread view's own box, `.lf-thread-view`, which lays out as
    what it holds (`display: contents`, surfaces.css), so the thread's grid places each
-   part as before: the container's head line where it stands in the thread (`line`,
-   thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
+   part as before: the margin card's head line where it stands in the thread (`line`),
+   the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
    notice of held news and the settlement after them; then the reply box. The head line
@@ -57,7 +57,7 @@ const isObject = (value: unknown): value is object =>
 // The thread's view
 // ---------------------------------------------------------------------------
 
-/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the title words
+/** The margin card's head line (card.ts, `line`): the title words
  *  (messages.js, `threadHeadingWords`) and the thread's position in its row (`index` of
  *  `count`). */
 export type HeadLine = {

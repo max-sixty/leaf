@@ -25,6 +25,7 @@
    what it holds; a press into it decides again, as for a user in the thread. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Context,
@@ -159,8 +160,13 @@ export class ThreadSurfaces extends Context.Service
 
 /** What a card that floats over the page, as a margin card does, asks of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
- *  which the edge the surface keeps still says (thread-preview.ts, `endNewsMoves`). */
+ *  which the edge the surface keeps still says (thread-preview.ts, `endNewsMoves`), and
+ *  to hear each time the surface has stood the card at its size (`onStood`), until the
+ *  function it gives back ends that. */
 export class FloatingThread extends Context.Service
+
+
+
 
 
  ()("leaf/FloatingThread") {}
@@ -381,9 +387,10 @@ function decide(
      sees, the reading the hold protects ends, or the user arrives at the card;
    - where its transcript scrolls itself (`region`), it keeps the reader at the
      transcript's end as it grows and places the answer to the user's turn
-     (answers.ts), once the surface has stood the card at its size (`placed`), and asks
-     once, as the first placement stands, whether this opening offers Next unread. A
-     floating card reads the surface's growth rule as it decides (`FloatingThread`).
+     (answers.ts), each time the surface that floats it has stood it at its size
+     (`FloatingThread`, `onStood`), and asks once, as the first placement stands,
+     whether this opening offers Next unread. A floating card reads the surface's growth
+     rule as it decides.
    One Mount does all four, since an element takes one Mount. */
 const CardWork = Mount.makeStream(
   "ThreadCard",
@@ -399,7 +406,7 @@ const CardWork = Mount.makeStream(
       surface: Schema.String,
       lined: Schema.Boolean,
       region: Schema.NullOr(Schema.String),
-      placed: Schema.Number,
+      arrived: Schema.Boolean,
       awaited: Schema.NullOr(Schema.String),
       asked: Schema.NullOr(Asked),
     },
@@ -409,6 +416,7 @@ const CardWork = Mount.makeStream(
       Effect.gen(function* () {
         const { commands } = yield* ThreadSurfaces;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
+        const registry = yield* AtomRegistry.AtomRegistry;
         return Stream.callback     ((queue) =>
           Effect.gen(function* () {
             let current = args;
@@ -416,8 +424,14 @@ const CardWork = Mount.makeStream(
             const offer = (message     ) => Queue.offerUnsafe(queue, message);
             nameDrawing(node, args.scope);
             invalidate(cardsDrawnAtom);
+            // A thread gone from the page takes what its cards showed with it, the node
+            // its notice's press lands on included (`decide`), as its last card ends.
             yield* Effect.addFinalizer(() =>
-              Effect.sync(() => invalidate(cardsDrawnAtom)),
+              Effect.sync(() => {
+                invalidate(cardsDrawnAtom);
+                if (!threadNamed(key, registry.get(threadStateAtom)))
+                  registry.set(shownAtom(key), null);
+              }),
             );
             const helpers = yield* Effect.acquireRelease(
               Effect.sync(()          => {
@@ -480,19 +494,17 @@ const CardWork = Mount.makeStream(
                 ":scope > .lf-thread-view .lf-thread-transcript",
               ));
             const box = () => (current.region === null ? null : transcript());
-            // Resolves once a draw shows New reply as `answers` last said.
-            let shownAwaited                                               = [];
+            // New reply's words as `answers` says them now: the Model's target, which
+            // the view draws, and which the card acts on once it has drawn (`run`).
+            const awaited = () => answers.awaited()?.label ?? null;
             const answers = threadAnswers({
               node: () => node,
               transcript: () => transcript() ?? node,
               box,
-              redraw: () =>
-                new Promise      ((done) => {
-                  const label = answers.awaited()?.label ?? null;
-                  if (label === current.awaited) return done();
-                  shownAwaited.push({ label, done });
-                  offer(ThreadCardMessage.Awaited({ label }));
-                }),
+              redraw: () => {
+                if (awaited() === current.awaited) answers.awaitedDrawn();
+                else offer(ThreadCardMessage.Awaited({ label: awaited() }));
+              },
               reply: () => helpers.reply,
             });
             yield* Effect.addFinalizer(() => Effect.sync(() => answers.stop()));
@@ -506,14 +518,15 @@ const CardWork = Mount.makeStream(
                     standsAtEnd: () => Boolean(end?.standsAtEnd()),
                   }
                 : null;
-            // The box follows its end; until the surface first places the card, the
+            // The box follows its end; until the surface first stands the card, the
             // thread places it.
+            let stood = false;
             const follow = () => {
               const scroller = box();
               if (end || !scroller) return;
               end = followEnd(
                 scroller,
-                (before) => current.placed === 0 || answers.placesEnd(before),
+                (before) => !stood || answers.placesEnd(before),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.
@@ -575,8 +588,7 @@ const CardWork = Mount.makeStream(
                 release,
                 floating,
               );
-              if (shown !== next.shown)
-                offer(ThreadCardMessage.Decided({ shown, seen: seen() }));
+              offer(ThreadCardMessage.Decided({ shown, seen: seen() }));
             };
             const run = (next             ) => {
               const was = current;
@@ -601,9 +613,8 @@ const CardWork = Mount.makeStream(
                 drawnHeld = model.held;
               }
               follow();
-              shownAwaited = shownAwaited.filter(({ label, done }) =>
-                label === next.awaited ? (done(), false) : true,
-              );
+              if (next.awaited !== was.awaited && next.awaited === awaited())
+                answers.awaitedDrawn();
               const asked = next.asked;
               if (asked && asked.n !== was.asked?.n) {
                 if (asked.act === "answer") answers.showAnswer();
@@ -611,15 +622,17 @@ const CardWork = Mount.makeStream(
                 else if (asked.act === "news") release();
                 else answers.jump(asked.act);
               }
-              if (next.placed !== was.placed) placed(was.placed === 0);
               decideFor(next, was.shown);
             };
-            // The surface stood the card at its size: the thread fits its answer and
-            // unfolds what arrived, keeps a landing standing unless an answer is its to
-            // place, and, the first time, reads whether the opening offers Next unread.
-            const placed = (first         ) => {
+            // The surface stood the card at its size, in the task its draw ran in and
+            // before the frame: the thread fits its answer and unfolds what arrived,
+            // keeps a landing standing unless an answer is its to place, and, the first
+            // time, reads whether the opening offers Next unread.
+            const settle = () => {
               answers.settled();
               if (!answers.answering()) keepThreadLanding(node);
+              const first = !stood;
+              stood = true;
               if (!first || !current.lined) return;
               commands.read.afterPass(() =>
                 offer(
@@ -659,6 +672,11 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
+            if (floating && surface)
+              yield* Effect.acquireRelease(
+                Effect.sync(() => surface.onStood(settle)),
+                (stop) => Effect.sync(stop),
+              );
             // A new card starts from a hold another card of the thread left, else from the
             // thread as it stands.
             if (args.shown?.held) decideFor(args, null);
@@ -747,23 +765,18 @@ const settleLayer = SettleThread.toLayer(
   }),
 );
 
-// The settlement's press runs through the card's event (`RequestedSettlement`).
-const NO_SETTLE = { resolve: () => {}, reopen: () => {} };
-
 // ---------------------------------------------------------------------------
 // The card
 // ---------------------------------------------------------------------------
 
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, line?, region?, focus?, placed? } })`, `thread` naming it by key,
- *  `surface` the surface drawing it, to its transcript's read tracking, where `margin`
- *  floats over the page and places itself (`FloatingThread`), and `folded` whether it
- *  stands in a closed disclosure, where nothing it changes moves what the reader sees.
- *  A floating card draws the surface's head line (`line`), and its transcript scrolls
- *  itself as the reading region `region`. `focus` and `placed` are targets the surface
- *  counts up: a `focus` naming the card's thread puts the user on the card as it is
- *  drawn or asked anew, and a newer `placed` says the surface stood the card at its
- *  size. */
+ *  surface, folded, line?, region?, focus? } })`, `thread` naming it by key, `surface`
+ *  the surface drawing it, to its transcript's read tracking, where `margin` floats over
+ *  the page and places itself (`FloatingThread`), and `folded` whether it stands in a
+ *  closed disclosure, where nothing it changes moves what the reader sees. A floating
+ *  card draws the surface's head line (`line`), and its transcript scrolls itself as the
+ *  reading region `region`. `focus` is a target the surface counts up: a `focus` naming
+ *  the card's thread puts the user on the card as it is drawn or asked anew. */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
   props: Schema.Struct({
@@ -777,7 +790,6 @@ const ThreadCardNoDeps = Html.component({
     focus: Schema.optional(
       Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
     ),
-    placed: Schema.optional(Schema.Number),
   }),
   model: Schema.Struct({
     helpers: Schema.NullOr(HelpersSchema),
@@ -899,7 +911,7 @@ const ThreadCardNoDeps = Html.component({
     const helpers = model.helpers;
     const quote = source.quote;
     const settlement = drawn.settlement
-      ? settlementProps(drawn, drawn.settlement, NO_SETTLE)
+      ? settlementProps(drawn, drawn.settlement)
       : null;
     const line = h.props.line ?? null;
     const region = h.props.region ?? null;
@@ -939,7 +951,7 @@ const ThreadCardNoDeps = Html.component({
             surface: h.props.surface,
             lined: Boolean(line),
             region,
-            placed: h.props.placed ?? 0,
+            arrived: model.arrived,
             awaited: model.awaited,
             asked: model.asked,
           }),

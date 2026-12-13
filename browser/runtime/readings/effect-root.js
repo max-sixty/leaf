@@ -41,8 +41,11 @@
    in the flush that update queues. An `HtmlCommand` that acts on an `Html.ref`, such as
    `focus` or `scrollIntoView`, runs once that draw has committed, so the component
    focuses or reveals a node it drew with one. Its other Commands start as soon as
-   that update is applied, before the draw commits and starts its Mounts, and a Command
-   and those Mounts never count on each other having run. A draw starts its
+   that update is applied, before the draw commits and starts its Mounts, where the
+   update answers a message or an owner's `setProps`; an update a child's
+   `onPropsChange` asks for applies inside its parent's flush, and its Commands start
+   once that flush has committed. A Command and those Mounts never count on each other
+   having run. A draw starts its
    `beforeCommit` Mounts before it commits, whether or not the Layers its component
    provides stand, and its other Mounts as it commits, once those Layers stand, so no
    Mount counts on another having started. A message a Mount sends as it starts can

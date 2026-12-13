@@ -35,11 +35,12 @@
    (host/state-application.js), which takes the hold around that pass, and partly in
    Effect UI's flushes, which go on after it: a thread's card draws the reading,
    decides what to show of it and draws again (records/thread/card.js). So the
-   document root also holds the user's place around each Effect UI flush from a
-   reading's adoption to the frame it draws in (`ReadingPlace`, which the frame pass's
-   `nextRender` closes): the flush reads the place before it writes and keeps it once it
-   has committed. The frame ends the
-   reading's drawing, since everything a change causes draws before it (root
+   document root also holds the user's place around each of its own Effect UI flushes
+   from a reading's adoption until the frame pass's `nextRender` callback closes the
+   window (`ReadingPlace`): the flush reads the place before it writes and keeps it
+   once it has committed. A callback registered after that one in the same frame pass,
+   and a renderer of its own, such as the margin card's chrome root, draws outside the
+   hold. The frame ends the reading's drawing, since everything a change causes draws before it (root
    AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
    arriving, takes no hold, and nor does a revision's. A scroll or focus that a
    change chooses inside the window stands, as a card landing the user on a message

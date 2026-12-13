@@ -192,8 +192,9 @@ function createApplication({
   let writingResume: ReturnType<typeof createWritingResume>;
 
   let queuedInvalidation = false;
+  const stateApplication = () => getService(StateApplication);
   const stateApplying = (get: AtomRead = readAtom) =>
-    getService(StateApplication).isApplying(get);
+    stateApplication().isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -206,12 +207,13 @@ function createApplication({
   // a caller that changes what the page shows only has to say so — it names no renderer
   // and cannot leave one out. What comes back is the whole pass.
   //
-  // A state application holds the pass: the reading it is presenting owns the retained
-  // surfaces, and a second pass arriving mid-recovery would supersede the one restoring
-  // them and leave the fault unaccounted. `flushQueuedInvalidation` runs the one it
-  // collected once that reading is on the page.
+  // A state application holds the pass until its reading's own pass is on the page:
+  // that reading owns the retained surfaces, and a second pass arriving mid-recovery
+  // would supersede the one restoring them and leave the fault unaccounted.
+  // `flushQueuedInvalidation` runs the one it collected once the application ends.
+  const holdsPasses = () => stateApplication().holdsPasses();
   const invalidateDom = () => {
-    if (stateApplying()) {
+    if (holdsPasses()) {
       queuedInvalidation = true;
       return Promise.resolve();
     }
@@ -659,7 +661,7 @@ function createApplication({
   });
 
   const flushQueuedInvalidation = () => {
-    if (!queuedInvalidation || stateApplying()) return Promise.resolve();
+    if (!queuedInvalidation || holdsPasses()) return Promise.resolve();
     queuedInvalidation = false;
     return invalidateDom();
   };

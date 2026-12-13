@@ -2,11 +2,13 @@
    (key-scopes.ts), and the one child that hears a key.
 
    `Keyboard` folds the scopes reported and where the user is into one reading
-   (`readKeys`), which every reader of the keys takes from it. `KeyListener` subscribes to
-   the keys that reading says run something, and `CloseRequests` to the platform's request
-   to close something; each tells `KeyPresses` which command was asked for, and its owner,
-   and no other, takes it from there. A click on a control that runs a command of its own
-   scope says that command ran, as a press does (`clickedCommands`).
+   (`readKeys`), which every reader of the keys takes from it, and `Keys` folds the same
+   reads as it draws the listeners, so a key reaches the reading as it stands when the key
+   is heard. `KeyListener` subscribes to the keys that reading says run something, and
+   `CloseRequests` to the platform's request to close something; each tells `KeyPresses`
+   which command was asked for, and its owner, and no other, takes it from there. A click
+   on a control that runs a command of its own scope says that command ran, as a press
+   does (`clickedCommands`).
 
    So a press decides nothing. What it does was settled when the owner last drew or the
    user last moved, and the owner that hears it acts as it would for its button. */
@@ -36,6 +38,7 @@ import {
   KeyScope,
   KeyBinding,
   readKeys,
+  type KeyLocation,
 } from "./key-reading.js";
 import {
   KeyPress,
@@ -67,31 +70,44 @@ const ReportedKeys = Component.define({
   },
 }).make({ init: () => null, update: {} });
 
+/** What the reading is folded from: the scopes reported, where the user is, and whether
+ *  the printed keys are on. */
+const readFrom = {
+  scopes: KeyReports,
+  outside: OutsideScopes,
+  location: KeyLocationShare,
+  quick: QuickShortcuts,
+};
+const readingOf = ({
+  scopes,
+  outside,
+  location,
+  quick,
+}: {
+  scopes: readonly KeyScope[];
+  outside: readonly KeyScope[];
+  location: KeyLocation;
+  quick: boolean;
+}) => {
+  const reported = [...scopes, ...outside];
+  // An exported page keeps the keys of what it shows, a widget's or an element's, and
+  // none of the page's or the chrome's, whose commands need the live page.
+  const input = {
+    location,
+    scopes: offlineInteractive
+      ? reported.filter(({ stands }) => stands === "around")
+      : reported,
+  };
+  return { input, reading: readKeys(input, quick) };
+};
+
 /** What each key does now, with what it was read from. It keeps no state. */
 export const Keyboard = Component.define({
   name: "Keyboard",
   model: Schema.Null,
   message: Schema.Never,
-  reads: {
-    scopes: KeyReports,
-    outside: OutsideScopes,
-    location: KeyLocationShare,
-    quick: QuickShortcuts,
-  },
-  shares: {
-    value: ({ reads: { scopes, outside, location, quick } }) => {
-      const reported = [...scopes, ...outside];
-      // An exported page keeps the keys of what it shows, a widget's or an element's, and
-      // none of the page's or the chrome's, whose commands need the live page.
-      const input = {
-        location,
-        scopes: offlineInteractive
-          ? reported.filter(({ stands }) => stands === "around")
-          : reported,
-      };
-      return { input, reading: readKeys(input, quick) };
-    },
-  },
+  reads: readFrom,
+  shares: { value: ({ reads }) => readingOf(reads) },
 }).make({ init: () => null, update: {} });
 
 /** The last command asked for. */
@@ -363,16 +379,21 @@ const clickedCommands: Subscription.Subscription<never, AtomRegistry.AtomRegistr
 const KeysMessage = UiSchema.TaggedEnum({
   ReadKeys: { input: KeyInput, reading: KeyReading },
 });
-/** Hears the page's keys from the reading the keyboard shares. A component's
- *  `subscriptions` see its props and not what it reads, so the reading reaches the
- *  listener as a prop. */
+/** Hears the page's keys, from a reading it folds as it draws from what `Keyboard` reads.
+ *  A component's `subscriptions` see its props and not what it reads, so the reading
+ *  reaches the listener as a prop. Effect UI draws the components above a listener
+ *  before it hands the listener a key, and a provider the root hosts is not among them,
+ *  so the listener reads the scopes and the user's place as they stand when the key is
+ *  heard: a key that closes Go-to or reactions as they leave it unanswered reads on
+ *  without them in the same press (panel/page-keys/controller.ts). Every other reader
+ *  takes `Keyboard`'s, through the mirror or `reads`. */
 export const Keys = Html.component({
   name: "Keys",
   model: Schema.Null,
   message: KeysMessage,
   reads: {
+    ...readFrom,
     keyboard: { provider: Keyboard, onChange: (value) => KeysMessage.ReadKeys(value) },
-    quick: QuickShortcuts,
   },
 }).make({
   init: () => null,
@@ -381,7 +402,7 @@ export const Keys = Html.component({
   },
   subscriptions: () => [clickedCommands],
   view: (h) => {
-    const { input, reading } = h.reads.keyboard;
+    const { input, reading } = readingOf(h.reads);
     const { bindings, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [

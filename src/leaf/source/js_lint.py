@@ -241,6 +241,21 @@ def _is_capture_option(node) -> bool:
     return False
 
 
+def _page_listener(fn_ident, obj_name, args, declared_locals) -> str | None:
+    """The page-wide target a call listens on, or None: the document or the window it
+    names as its receiver or an argument, as `document.addEventListener(type, …)` and
+    `Stream.fromEventListener(document, type)` do, or the window a bare
+    `addEventListener` stands for."""
+    if obj_name in _PAGE_TARGETS:
+        return _PAGE_TARGETS[obj_name]
+    if fn_ident == "addEventListener" and "addEventListener" not in declared_locals:
+        return "window"
+    for arg in args:
+        if arg.type == "identifier" and _text(arg) in _PAGE_TARGETS:
+            return _PAGE_TARGETS[_text(arg)]
+    return None
+
+
 def _bindings(root) -> tuple[set[str], set[str]]:
     # Resolve shadowed globals and aliases before checking calls or references.
     vendor_reveal_names: set[str] = set()
@@ -548,51 +563,37 @@ def lint_js(
                     ):
                         add("js-scroll-write", line, kind="bound-end", name=called)
 
-            # --- js-focus-listener ---
-            # Where the user is on the page, and what moved them there, is `dom/focus.js`'s
-            # reading (`focused`, `onCurrentLocation`). A listener on the document or the
-            # window hears no move between two nodes of one shadow tree, and a reader of its
-            # own would tell the runtime's returns from the keyboard's arrivals by a guess of
-            # its own. So the rule refuses a listener there that hears an element's focus:
-            # `focusin` and `focusout` in either phase, `focus` and `blur` in capture. A
-            # component hears focus on its own elements with its view's handlers
-            # (`.on("focusin", …)`), and a move inside a shadow tree among those elements
-            # leaves focus among them, so the component misses nothing it asks about. The
-            # window's own `focus` and `blur`, in the bubble phase, say whether the window
-            # has focus.
-            if (
-                want("js-focus-listener")
-                and args
-                and (
-                    (prop_name == "addEventListener" and obj_name in _PAGE_TARGETS)
-                    or (
-                        fn_ident == "addEventListener"
-                        and "addEventListener" not in declared_locals
-                    )
+            # --- js-focus-listener, js-widget-keyboard ---
+            # A listener on the whole page that hears an element's focus (`focusin` and
+            # `focusout` in either phase, `focus` and `blur` in capture) reads where the
+            # user is, which `dom/focus.js` owns; its header says why. The window's own
+            # `focus` and `blur`, in the bubble phase, say whether the window has focus.
+            # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
+            target = (
+                _page_listener(fn_ident, obj_name, args, declared_locals)
+                if args
+                else None
+            )
+            if target:
+                events = [v for a in args if (v := _string_value(a)) is not None]
+                capturing = any(_is_capture_option(a) for a in args)
+                focus = next(
+                    (
+                        ev
+                        for ev in events
+                        if ev in _BUBBLING_FOCUS_EVENTS
+                        or (ev in _FOCUS_EVENTS and capturing)
+                    ),
+                    None,
                 )
-            ):
-                ev = _string_value(args[0])
-                capturing = len(args) >= 3 and _is_capture_option(args[2])
-                if ev in _BUBBLING_FOCUS_EVENTS or (ev in _FOCUS_EVENTS and capturing):
-                    target = _PAGE_TARGETS.get(obj_name or "window", "window")
-                    add("js-focus-listener", line, event=ev, target=target)
+                if focus and want("js-focus-listener"):
+                    add("js-focus-listener", line, event=focus, target=target)
+                key = next((ev for ev in events if ev in _KEY_EVENTS), None)
+                if key and opts.is_package and want("js-widget-keyboard"):
+                    add("js-widget-keyboard", line, event=key)
 
             # Package-specific high-precision JS convention rules
             if opts.is_package:
-                # Global keyboard listeners on `window` / `document` (element-local
-                # handlers such as a combobox input stay allowed).
-                if want("js-widget-keyboard") and args:
-                    is_global_listener = (
-                        fn_ident == "addEventListener"
-                        and "addEventListener" not in declared_locals
-                    ) or (
-                        prop_name == "addEventListener"
-                        and obj_name in ("window", "document", "globalThis")
-                    )
-                    if is_global_listener:
-                        ev = _string_value(args[0])
-                        if ev in _KEY_EVENTS:
-                            add("js-widget-keyboard", line, event=ev)
                 # Direct `attachShadow`
                 if prop_name == "attachShadow" and want("js-widget-component"):
                     add(

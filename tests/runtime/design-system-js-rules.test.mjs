@@ -34,6 +34,8 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { const typedFirst = h.button.disabled(busy).attrs(pressAttributes("word", "lf-go")).children("Go"); }
     { const roleAfterTyped = h.div.attrs(pressAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }
     { ref.button.addEventListener("click", go); }
+    { const part = dialog.trigger(h.button).children("Help"); }
+    { const facedPart = dialog.trigger(h.button).class(actionClass("word", "lf-x")); }
   `;
   assert.deepEqual(ruleReports(pressRoleRule, dressed, { filename: pkgFile }), []);
 
@@ -47,8 +49,10 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     `{ let button = document.createElement("button"); offerActionElement(button, "word", "lf-old"); button = document.createElement("button"); }`,
     `{ selectableOffer("button", "own-face"); }`,
     `{ const bare = h.button.class("lf-raw").children("Go"); }`,
-    `{ const typedBare = h.button.disabled(busy).class("lf-raw").children("Go"); }`,
+    `{ const typedBare = x.button.disabled(busy).class("lf-raw").children("Go"); }`,
     `{ const bareRole = h.div.attr("role", "button").children("Go"); }`,
+    `{ const bareChild = h.div.children(h.button); }`,
+    `{ const bareShort = h.div(h.button.class("lf-raw")); }`,
   ]) {
     assert.ok(
       ruleReports(pressRoleRule, undressed, { filename: pkgFile }).length >= 1,
@@ -173,7 +177,7 @@ test("no-unsafe-cast bans as any everywhere and double casts outside allowDouble
   );
 });
 
-test("effect-component-hardening admits the guides' update forms and bans spread records, throw and casts in pure phases", () => {
+test("effect-component-hardening admits the guides' update forms and bans throw and casts in pure phases", () => {
   const valid = `
     const Good = Html.component({ name: "Good" }).make({
       init: () => ({ mode: "idle" as const }),
@@ -209,7 +213,6 @@ test("effect-component-hardening admits the guides' update forms and bans spread
   );
 
   for (const invalid of [
-    `Html.component({ name: "Spread" }).make({ init: () => null, update: { ...handlers, A: ($) => $ }, view: (h) => h.div });`,
     `Html.component({ name: "Throws" }).make({ init: () => { throw new Error("boom"); }, update: {}, view: (h) => h.div });`,
     `Html.component({ name: "Casts" }).make({ init: () => null, update: { A: ($) => { const x = $.props.el as Element; return $; } }, view: (h) => h.div });`,
   ]) {

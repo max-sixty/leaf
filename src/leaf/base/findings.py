@@ -1307,8 +1307,9 @@ _TEXT = {
         " Leaf's settled reading tracks rendering work"
     ),
     "js-random-uuid": lambda at, v: (
-        f"{v['file']}:{v['line']}: mint ids with a counter rather than"
-        " `crypto.randomUUID`, which is absent over plain HTTP"
+        f"{v['file']}:{v['line']}: mint ids with the runtime's `randomId()`"
+        " (`base/ids.js`), or a package's own counter or `crypto.getRandomValues`,"
+        " rather than `crypto.randomUUID`, which a page served over plain HTTP lacks"
     ),
     "js-top-level-await": lambda at, v: (
         f"{v['file']}:{v['line']}: avoid top-level `await` in browser modules; await"

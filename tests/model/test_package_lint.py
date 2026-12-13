@@ -341,6 +341,8 @@ def test_js_migrated_runtime_and_package_rules():
         'addEventListener("focusin", fn);',
         'document.addEventListener("focus", fn, true);',
         'globalThis.addEventListener("blur", fn, { capture: true });',
+        'Stream.fromEventListener(document, "focusin");',
+        'eventInvalidation(window, "focus", { capture: true });',
     ):
         assert [f.code for f in _js(page_wide)] == ["js-focus-listener"], page_wide
     for own in (
@@ -350,6 +352,8 @@ def test_js_migrated_runtime_and_package_rules():
         'window.addEventListener("focus", fn);',
         'addEventListener("blur", fn);',
         'const events = ["focusin", "focusout"];',
+        'Stream.fromEventListener(el, "focusin");',
+        'eventInvalidation(window, "blur");',
     ):
         assert _js(own) == [], own
 

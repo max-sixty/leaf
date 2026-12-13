@@ -94,6 +94,7 @@ const browserGlobals = Object.fromEntries(
     "ErrorEvent",
     "Event",
     "EventSource",
+    "File",
     "FileReader",
     "FocusEvent",
     "HTMLAnchorElement",
@@ -1588,9 +1589,9 @@ export default [
   },
   {
     // Elm-level hardening for browser and package TypeScript modules: no `@ts-*`
-    // suppressions, no `as any` or undocumented `as unknown as` double assertions,
-    // exhaustive tag-map `update` handlers, and pure Effect UI callbacks with I/O only
-    // at explicit effect boundaries (Commands, Subscriptions, Mounts, Queries, Layers).
+    // suppressions, no `as any` or undocumented `as unknown as` double assertions, and
+    // pure Effect UI callbacks with I/O only at explicit effect boundaries (Commands,
+    // Subscriptions, Mounts, Queries, Layers).
     files: ["browser/**/*.ts", "packages/*/**/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {

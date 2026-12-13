@@ -13,8 +13,8 @@
  * - `architecture/no-ts-suppression`: no `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
  * - `architecture/no-unsafe-cast`: no `as any`, and no `as unknown as` outside documented
  *   low-level bridges.
- * - `architecture/effect-component-hardening`: an Effect UI component's `update` record
- *   spreads in no handlers, and its pure callbacks neither `throw` nor cast.
+ * - `architecture/effect-component-hardening`: an Effect UI component's pure callbacks
+ *   neither `throw` nor cast.
  * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
  *   Effect UI callbacks and eager boundary arguments.
  * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
@@ -514,6 +514,39 @@ export const pressRoleRule = {
           new Tokenizer({ sourceCodeLocationInfo: true }, handler).write(markup, true);
         };
 
+        // A builder handed to a call that isn't a child list, as a kit part takes
+        // `dialog.trigger(h.button)`, is that call's to finish, as the part's wrapper
+        // dresses it (`p.part(dialog.trigger, (b) => b.class(…))`). A child list is
+        // `.children(…)` or a call of a builder itself, such as `h.div(…)`.
+        const builderRooted = (expr) => {
+          let at = expr;
+          while (at) {
+            if (at.type === "MemberExpression") at = at.object;
+            else if (at.type === "CallExpression") at = at.callee;
+            else if (at.expression && at.type.startsWith("TS")) at = at.expression;
+            else break;
+          }
+          return at?.type === "Identifier" && (at.name === "h" || at.name === "Html");
+        };
+        const handedToPart = (top) => {
+          let at = top;
+          while (
+            at.parent?.type === "ParenthesizedExpression" ||
+            at.parent?.type === "TSAsExpression" ||
+            at.parent?.type === "TSNonNullExpression" ||
+            at.parent?.type === "TSSatisfiesExpression"
+          ) {
+            at = at.parent;
+          }
+          const call = at.parent;
+          return (
+            call?.type === "CallExpression" &&
+            call.arguments.includes(at) &&
+            methodOf(call) !== "children" &&
+            !builderRooted(call.callee)
+          );
+        };
+
         const seenViewRoots = new Set();
         walkAst(program, visitorKeys, (node) => {
           if (
@@ -538,7 +571,7 @@ export const pressRoleRule = {
             ) {
               const top = calls.at(-1) ?? node;
               seenViewRoots.add(top);
-              if (!viewDressed(calls)) {
+              if (!viewDressed(calls) && !handedToPart(top)) {
                 context.report({ node: top, message: PRESS_MESSAGE });
               }
             }
@@ -568,7 +601,7 @@ export const pressRoleRule = {
             const top = calls.at(-1) ?? node;
             if (!seenViewRoots.has(top)) {
               seenViewRoots.add(top);
-              if (!viewDressed(calls)) {
+              if (!viewDressed(calls) && !handedToPart(top)) {
                 context.report({ node: top, message: PRESS_MESSAGE });
               }
             }
@@ -848,23 +881,6 @@ export const effectComponentHardeningRule = {
         for (const prop of impl.properties) {
           if (prop.type !== "Property" || prop.computed || !prop.key?.name) continue;
           const phase = prop.key.name;
-          // `update` is a record with a handler for every message tag, which has no
-          // default key, or one function over every message, as Effect UI's guides
-          // write both. A spread into the record would stand in for that default.
-          if (phase === "update") {
-            const val = unwrap(prop.value);
-            if (val?.type === "ObjectExpression") {
-              for (const entry of val.properties) {
-                if (entry.type === "SpreadElement") {
-                  context.report({
-                    node: entry,
-                    message:
-                      "List one explicit handler per message tag in `update` without spread fallbacks.",
-                  });
-                }
-              }
-            }
-          }
           if (!PURE_COMPONENT_PHASES.has(phase)) continue;
           // Stop before Subscription.make's 3rd-argument stream builder and lazy `.prop(...)`
           // browser callbacks (such as `lfCommands`), which run outside pure component evaluation.

@@ -17,12 +17,13 @@
    focus enters (`watchCurrentLocationIn`), and the lint (`js-focus-listener`) refuses a
    listener elsewhere on the document or the window that hears an element's focus.
 
-   A component asks only about its own elements. Its view's `focusin` and `focusout`
-   handlers hear focus arrive among them, move between them and leave, the payload's
-   `within` tells a move inside from an arrival or a departure, and the component knows
-   the moves it made itself from the focus Commands it ran. A move inside a shadow tree
-   among its elements leaves focus among them, so the component misses no event it
-   needs. Rejected: keeping a listener for each page-wide reader and having stages
+   A component asks only about its own elements, with its view's `focusin` and
+   `focusout` handlers. Effect UI hands a bubbling event to the innermost element with a
+   handler, so a handler on an inner element keeps the event from an outer one. When a
+   handler receives the event, the payload's `within` tells a move inside from an
+   arrival or a departure. The component knows the moves it made itself from the focus
+   Commands it ran, and a move inside a shadow tree among its elements leaves focus
+   among them. Rejected: keeping a listener for each page-wide reader and having stages
    re-dispatch their moves to the document, which leaves every reader's own reading of
    the cause.
 

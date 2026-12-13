@@ -43,9 +43,9 @@ export type Face = typeof Face.Type;
 export const markOf = (option: Element): HTMLElement | null =>
   option.querySelector<HTMLElement>(":scope > .lf-pick[role=checkbox]");
 
-// The options the group's view draws.
+// The options the group's view draws that are not hidden by a filter or collapsed state.
 const optionsOf = (group: Element): HTMLElement[] => [
-  ...group.querySelectorAll<HTMLElement>(":scope > lf-option"),
+  ...group.querySelectorAll<HTMLElement>(":scope > lf-option:not([hidden])"),
 ];
 
 /** The arrows' walk over `group`'s marks, in its options' order. */
@@ -262,6 +262,7 @@ export const OptionItem = <Msg>(
     offered,
     face,
     collapsed,
+    filteredOut = false,
   }: {
     keys: WidgetKeys;
     pick: (id: string) => Msg;
@@ -271,12 +272,14 @@ export const OptionItem = <Msg>(
     offered: boolean;
     face: Face;
     collapsed: boolean;
+    filteredOut?: boolean;
   },
 ) =>
   drawSource(h, node, {
     attrs: {
       selected: face.checked ? "" : null,
-      hidden: collapsed ? "until-found" : null,
+      hidden: collapsed || filteredOut ? "until-found" : null,
+      "data-lf-filter-hidden": filteredOut ? node.key : null,
       "data-lf-form": face.form,
       "data-lf-settled": face.settled ? "" : null,
     },
@@ -305,6 +308,7 @@ export const AddedOptionItem = <Msg>(
     offered,
     face,
     collapsed,
+    filteredOut = false,
   }: {
     keys: WidgetKeys;
     pick: (id: string) => Msg;
@@ -315,6 +319,7 @@ export const AddedOptionItem = <Msg>(
     offered: boolean;
     face: Face;
     collapsed: boolean;
+    filteredOut?: boolean;
   },
 ) =>
   h
@@ -325,7 +330,8 @@ export const AddedOptionItem = <Msg>(
     .attr("data-lf-form", face.form)
     .attr("data-lf-settled", face.settled ? "" : undefined)
     .attr("selected", face.checked ? "" : undefined)
-    .attr("hidden", collapsed ? "until-found" : undefined)
+    .attr("hidden", collapsed || filteredOut ? "until-found" : undefined)
+    .attr("data-lf-filter-hidden", filteredOut ? `added:${id}` : undefined)
     .children(
       optionChrome(h, {
         keys,

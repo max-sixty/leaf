@@ -284,7 +284,9 @@ widget's own. A Discard control calls `draft(id, verb).discard()`, which ⌘Z ta
 ### Coordination and server commands
 
 Share state within a subtree through Effect UI `shares` / `reads` / `$.send` / `collects`
-(page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`).
+(page-local widgets may import an ancestor widget's share key from `/widgets/<tag>.js`;
+custom filter hosts and filterable children coordinate via `FilterShare` in
+`/widgets/lf-filter.js` — see its module header for the report shape).
 Publish derived state to sibling widgets referenced by `id` via `outputs` in
 `registry.json` and `reads: { output: { provider: WidgetOutput, optional: true, report: (model) => ({ [name]: value }) } }`,
 read through the consumer's declared input's reading on `h.props`. Trigger sibling

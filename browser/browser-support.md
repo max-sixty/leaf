@@ -39,6 +39,23 @@ same way in every engine, use the second.
 
 ## Known gaps
 
+### Select width under Antigravity
+
+On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a
+user-origin `!important` stylesheet (`NON_ELEVATED_POPUP_SUPPRESSION_CSS`) setting
+`appearance: base-select !important` on single-line `<select>` and `::picker(select)`
+while the webview is not elevated. Author CSS cannot restore `appearance: none`, so a
+single-line `<select>` resizes to its picked option's width instead of holding its widest
+option's width, shifting neighboring controls in a row. `browser/styles/components/controls.css`
+centers the button label, hides `::picker-icon`, and styles `::picker(select)` and
+`option` so the control stays aligned and legible; the width change remains an accepted
+difference for native `<select>` inside Antigravity.
+
+Recheck in Antigravity Desktop by opening a page containing a single-line `<select>`
+with options of different widths and checking `getComputedStyle(select).appearance` and
+its `getBoundingClientRect().width` before and after picking a shorter option. The gap
+closes once Antigravity stops injecting user-origin `appearance: base-select !important`.
+
 ### Native select keyboard input in the test engine
 
 On 2026-11-01, Playwright 1.64.1's Chromium headless shell 156.0.8078.4,

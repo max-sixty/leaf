@@ -1,12 +1,10 @@
 /* Immutable contribution grammar. This module normalizes contributor data and owns
-   ordering and labels without browser dependencies. The browser registry keeps
-   command-scope capabilities outside the normalized records. */
+   ordering and labels without browser dependencies. */
 
 import { actionIcon } from "../lib/icon-paths.js";
 import { excerptWords } from "../lib/words.js";
 import type { Voice, Words } from "./voice.js";
 import type { Workflow } from "../../types/domain.js";
-import type { ScopeCapability, ScopeDeclaration } from "./command-declaration.js";
 import type { CompleteUnion } from "../../types/contract.js";
 
 const TONES = Object.freeze({ neutral: true, positive: true, negative: true });
@@ -50,7 +48,13 @@ export type EntryInput = {
   relation?: EntryRelationInput | null;
   activation?: string | null;
   title?: string | null;
-  scope?: ScopeDeclaration | ScopeCapability | null | undefined;
+  /** The command of its source's question it answers, and the keys that run that
+   *  command where the user is now, which it names, and wears where `showsKeys` says
+   *  the page shows keys; Leaf's own contributors give them from the reading their view
+   *  draws (`withKeys`' `keys`, dom/keyboard/shown-keys.ts `AdvertisesKeys`). */
+  command?: string | null;
+  keys?: readonly string[];
+  showsKeys?: boolean;
 };
 export type ContributionEntry = ReturnType<typeof contributionEntry>;
 type BrandedEntry = ContributionEntry & { owner?: string };
@@ -103,7 +107,9 @@ const ENTRY_OPTION_NAMES = Object.freeze([
   "relation",
   "activation",
   "title",
-  "scope",
+  "command",
+  "keys",
+  "showsKeys",
 ]);
 const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 
@@ -279,7 +285,9 @@ export function contributionEntry(offered: EntryInput) {
     relation = null,
     activation = key,
     title = null,
-    scope = null,
+    command = null,
+    keys = [],
+    showsKeys = false,
   } = offered;
   if (!text(key)) throw new TypeError("A contribution entry needs a key");
   // An entry that does something shows its action's symbol (icon-paths.js, `ACTIONS`);
@@ -300,8 +308,6 @@ export function contributionEntry(offered: EntryInput) {
     throw new TypeError("A contribution entry count must be a non-negative integer");
   if (behavior !== "status" && !text(activation))
     throw new TypeError("An actionable contribution entry needs an activation");
-  if (behavior === "status" && scope != null)
-    throw new TypeError("A status contribution entry cannot have a command scope");
   const fields = {
     key: text(key),
     glyph: glyph == null ? null : String(glyph),
@@ -325,6 +331,9 @@ export function contributionEntry(offered: EntryInput) {
     workflowReceipt,
     relation: freezeRelation(relation),
     title: text(title) || null,
+    command: text(command) || null,
+    keys: Object.freeze([...keys]),
+    showsKeys: Boolean(showsKeys),
   };
   const record =
     behavior === "status"

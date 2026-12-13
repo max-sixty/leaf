@@ -3,12 +3,15 @@
    wiring hands back. A thread's reply box and a message's rewrite wire their own fields
    from below the composer, so the contract is named here. */
 
-import type { Cell } from "../base/command-declaration.js";
 import type { AtomRead } from "../base/state-atom.js";
-import type { Command } from "../dom/keyboard/bindings.js";
+import type { KeyRow } from "../dom/keyboard/key-reading.js";
 import type { Atom, Html } from "/vendor/effect-ui.js";
 import type { DraftDrawing } from "../../types/domain.js";
 import type { View } from "effect/ui";
+
+/** A field that may follow the page: a value, or a function of the page read through the
+ *  `get` it is given, so whatever reads the field reads it again as what it read moves. */
+export type Cell<T> = T | ((get: AtomRead) => T);
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
 export type InputField = HTMLElement & {
@@ -65,7 +68,12 @@ export type InputOptions = {
     undoStroke: () => unknown;
     remove: () => unknown;
   } | null;
-  rows?: readonly Command[];
+  /** Keys the box answers on its words beyond sending (key-reading.js, `KeyRow`), as they
+   *  stand now in `box`, read through `get`, and what a press of one does. */
+  keys?: {
+    rows: (get: AtomRead, box: InputSync) => readonly KeyRow[];
+    press: (command: string) => unknown;
+  } | null;
   /** Additional submit bindings beyond Enter / Mod+Enter (such as Mod+s in editors). */
   extraSubmitKeys?: readonly string[];
   submitIn?: HTMLElement | null;

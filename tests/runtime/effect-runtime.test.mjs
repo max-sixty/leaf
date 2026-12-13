@@ -339,7 +339,6 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
       firstUnread: () => Promise.resolve(false),
       observeFeedback: () => () => {},
     },
-    obligations: { choicesOf: () => [] },
     onMe: {
       arrivesAtWith: () => false,
       lists: () => [],

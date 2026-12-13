@@ -19,7 +19,12 @@
    widgets the group holds, since it is a fact about the markup, not about which
    obligation is open.
 
-   The target is the one a comment takes (`captured`), as a press's is. */
+   The target is the one a comment takes (`captured`), as a press's is, read from the
+   page at each reading, as state/visual-parts.ts reads a visual's parts: `c`'s and `e`'s
+   presses read it as they run. A reading that keeps it, such as the title and badge each
+   shows, follows focus and what a widget says on the focused element of the parts it
+   holds: each draw (`LAYOUT`) and each step of its own walk (`WALK`,
+   records/walk-position.ts), as a chart's keys move its point. */
 import { focused } from "../../dom/focus.js";
 import {
   aimTargetAt,
@@ -28,7 +33,9 @@ import {
 } from "../../readings/anchor-resolution.js";
 import { obligationsAround, placeOf } from "../../records/current-target.js";
 import { heldThread } from "../../records/thread/focus.js";
-import type { AtomRead } from "../../base/state-atom.js";
+import { eventInvalidation, type AtomRead } from "../../base/state-atom.js";
+import { LAYOUT, WALK } from "../../lib/widget-events.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { obligationPlace, readObligations } from "../../records/obligations/place.js";
 import { OBLIGATION_CONTROL } from "../../records/obligations/view-elements.js";
@@ -61,9 +68,22 @@ export function createCurrentTarget({
 }: {
   currentLocationIn: (get: AtomRead) => Element | null;
 }) {
+  // Each move of its parts a widget says on or inside the node, a draw or a step of its
+  // walk, for a part only the widget names.
+  const moves = new WeakMap<Element, Atom.Atom<number>>();
+  const partsMovedOn = (node: Element) => {
+    let said = moves.get(node);
+    if (!said) {
+      const drawn = eventInvalidation(node, LAYOUT);
+      const walked = eventInvalidation(node, WALK);
+      moves.set(node, (said = Atom.make((get) => get(drawn) + get(walked))));
+    }
+    return said;
+  };
   function heldTarget(get: AtomRead) {
     const held = focused(get);
     if (!held || held === document.body) return null;
+    get(partsMovedOn(held));
     if (inChrome(held) && heldThread(get)) return null;
     const place = placeOf(get, held);
     if (!place || inChrome(place)) return null;

@@ -449,32 +449,38 @@ def test_opaque_contribution_identity_holds_in_the_margin_and_the_page_map(
     assert page.evaluate("() => window.lfIdentityActivations") == ["c", "b:c"]
 
 
-def test_enter_in_the_page_map_s_search_says_the_row_it_ran_then_the_action(
+def test_enter_in_the_page_map_s_search_says_its_row_then_runs_the_action(
     browser, serve
 ):
     """Enter in the Page Map's search presses the first row it found. The interaction
-    log says the key ran the search's row, under Enter, and then the action the row's
-    press ran, once, as its own row: the map closes and lands the user once its draw
-    has committed, and runs the action after, in the same task."""
+    log says the key ran the search's row, under Enter. The row's action runs once,
+    after the map has closed and handed the user back, in the same task as the key."""
     page = open_page(
         browser, serve(leaf_page("Map action", '<p id="target">Target</p>'))
     )
     page.evaluate(
         """async () => {
           const {registerContribution} = await window.__lfCheckApi();
-          window.applied = 0;
-          const scope = {title: 'On the probe', rows: [{
-            id: 'probe.apply', keys: ['x'], title: 'Apply the probe',
-            run: () => window.applied += 1,
-          }]};
+          window.applied = [];
           registerContribution({
             key: 'probe', target: document.querySelector('#target'),
             read: () => ({entries: [{
-              key: 'apply', icon: 'dot', label: 'Apply probe', scope,
-              activation: 'probe.apply',
+              key: 'apply', icon: 'dot', label: 'Apply probe', activation: 'probe.apply',
             }]}),
-            activate: () => {},
+            activate: (activation) => window.applied.push([
+              activation,
+              document.querySelector('dialog[aria-label="Page Map"]')?.open ?? false,
+              window.keyTaskEnded === window.keyTask ? 'later task' : 'same task',
+            ]),
           });
+          // A message posted as the key goes down is heard once the key's task ends.
+          addEventListener('keydown', ({key}) => {
+            if (key !== 'Enter') return;
+            const task = window.keyTask = (window.keyTask ?? 0) + 1;
+            const channel = new MessageChannel();
+            channel.port1.onmessage = () => { window.keyTaskEnded = task; };
+            channel.port2.postMessage(null);
+          }, {capture: true});
         }"""
     )
     page.keyboard.press("g")
@@ -493,17 +499,16 @@ def test_enter_in_the_page_map_s_search_says_the_row_it_ran_then_the_action(
         }"""
     )
     page.keyboard.press("Enter")
-    page.wait_for_function("() => window.applied === 1")
+    page.wait_for_function("() => window.applied.length > 0")
     rendered(page)
-    assert page.evaluate("window.said") == [
-        ["map.search.open", "Enter"],
-        ["probe.apply", None],
-    ]
+    assert page.evaluate("window.said") == [["map.search.open", "Enter"]]
+    assert page.evaluate("window.applied") == [["probe.apply", False, "same task"]]
 
 
 def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, serve):
     """An immediate inventory reorder shows by the next frame, and retains its control,
-    query, scroll, and scope."""
+    query and scroll, and the user's place among the rows, from which the map's walk
+    steps in the new order."""
     fixture = leaf_page(
         "Keyed Page Map",
         "".join(f'<p id="keyed-{index}">Target {index}</p>' for index in range(15)),
@@ -513,12 +518,6 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
         """async () => {
           const {registerContribution} = await window.__lfCheckApi();
           let swapped = false;
-          window.lfKeyedCommandRuns = 0;
-          const scope = {title: 'On the retained Page Map action', rows: [{
-            id: 'fixture.retained', keys: ['x'],
-            title: 'Run the retained action', line: 'run retained',
-            run: () => window.lfKeyedCommandRuns += 1,
-          }]};
           const ordinary = index => registerContribution({
             key: `keyed-${index}`,
             target: document.querySelector(`#keyed-${index}`),
@@ -535,7 +534,7 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
             key: 'keyed-12', target: document.querySelector('#keyed-12'),
             read: () => ({entries: [
               {key: 'keep', icon: 'dot', label: 'Action 12',
-                rank: swapped ? 'secondary' : 'primary', scope},
+                rank: swapped ? 'secondary' : 'primary'},
               {key: 'peer', icon: 'dot', label: 'Action 12 peer',
                 rank: swapped ? 'primary' : 'secondary'},
             ]}), activate: () => {},
@@ -606,8 +605,10 @@ def test_page_map_keyed_reconciliation_preserves_user_current_location(browser, 
         "expectedScroll": result["expectedScroll"],
     }
     assert result["expectedScroll"] > 0
-    page.keyboard.press("x")
-    assert page.evaluate("() => window.lfKeyedCommandRuns") == 1
+    page.keyboard.press("ArrowUp")
+    expect(
+        dialog.get_by_role("button", name="Action 12 peer", exact=True)
+    ).to_be_focused()
 
 
 def test_g_hints_address_the_visible_window_and_g_shift_m_opens_the_complete_page_map(
@@ -1103,18 +1104,22 @@ def test_the_page_map_walk_stops_at_both_visible_edges(browser, serve):
     assert page.locator(":focus").get_attribute("aria-label") == first
 
 
-def test_a_marker_scrolled_near_and_focused_at_once_names_the_walk_keys(browser, serve):
-    """The walk's keys stand on a marker while a visible marker is there to walk to,
-    and the Page Map names them to a screen reader. A marker the user reaches from more
-    than a window away, scrolled to and focused in one task as a press after a jump
-    does, counts as near only once the margin's IntersectionObserver reports it, after
-    the focus move read the keys; that report reads them again."""
+def test_a_marker_scrolled_near_and_focused_at_once_answers_the_walk_keys(
+    browser, serve
+):
+    """The walk's keys answer on a marker, and walk the markers in view as the key goes
+    down, so a marker the user reaches from more than a window away, scrolled to and
+    focused in one task as a press after a jump does, answers them at once, whether or
+    not the margin's IntersectionObserver has reported it near yet."""
     page = open_page(browser, serve(named_source("review-a-plan")))
     resized(page, 1440, 300)
     page.evaluate("() => scrollTo(0, document.documentElement.scrollHeight)")
     page_at_rest(page)
     away = page.evaluate(
         """() => {
+          window.ran = [];
+          document.addEventListener('lf-command-invoked', ({detail}) =>
+            window.ran.push(detail.id));
           const [top] = [...document.querySelectorAll('.lf-margin-marker')]
             .filter(marker => marker.checkVisibility({visibilityProperty: true}))
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
@@ -1125,12 +1130,9 @@ def test_a_marker_scrolled_near_and_focused_at_once_names_the_walk_keys(browser,
         }"""
     )
     assert away > 2, f"the first marker stood only {away:.1f} windows above"
-    page_at_rest(page)
+    page.keyboard.press("End")
     expect(page.locator(".lf-margin-marker:focus")).to_have_count(1)
-    assert (
-        page.locator("nav.lf-margin-projection").get_attribute("aria-keyshortcuts")
-        == "ArrowUp ArrowDown Home End"
-    )
+    assert page.evaluate("() => window.ran") == ["margin.last"]
 
 
 def test_page_map_only_origins_do_not_count_as_margin_entries(browser, serve):
@@ -1550,6 +1552,35 @@ def _open_page_map(page):
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
     expect(dialog).to_be_visible()
     return dialog
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_page_map_s_keys_stand_at_its_own_scope(request, serve, engine):
+    """The map's own keys answer inside it: Down leaves the search for the first row,
+    a page letter reaches nothing behind the modal, `/` returns to the search, the first
+    Escape clears its words and the next closes the map."""
+    page = open_page(
+        request.getfixturevalue(engine), serve(PAGE_MAP_PAGE, events=PAGE_MAP_EVENTS)
+    )
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    search = dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    )
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    expect(search).to_be_focused()
+    search.fill("Map note 12")
+    page.keyboard.press("ArrowDown")
+    expect(dialog.locator("button.lf-page-map-action:visible").first).to_be_focused()
+    page.keyboard.press("w")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    page.keyboard.press("/")
+    expect(search).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_visible()
+    expect(search).to_have_value("")
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

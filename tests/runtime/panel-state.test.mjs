@@ -611,6 +611,7 @@ test("FloatingPanelView stamps data-lf-nomination on .lf-fp-view matching panelN
         nomination: stamp,
         route: "thread",
         threadId: "id-A",
+        question: null,
         rises: true,
         body: { kind: "thread", threadKey: "tA" },
       },

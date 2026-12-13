@@ -1,57 +1,13 @@
-/* Compiled from key-sequence.ts by build/typescript.mjs; edit that file. */ /* This module owns how a binding is drawn: the steps a row's sequence or label breaks
- * into, which leading steps match presses the active interaction has accepted, and the
- * immutable key-sequence reading every keyboard surface draws its keys from — with
- * `KeySequence` in Effect UI views and `paintKeySequence` / `keySequenceElement` in
- * plain DOM. */
-import {
-  bindingEnabledFor,
-  declaredBindings,
-  quickShortcutsAtom,
-  spell,
-  word,
-} from "./bindings.js";
+/* Compiled from key-sequence.ts by build/typescript.mjs; edit that file. */ /* This module owns how a binding is drawn: which leading steps of a sequence match
+ * presses the active interaction has accepted, and the immutable key-sequence reading
+ * every keyboard surface draws its keys from — with `KeySequence` in Effect UI views and
+ * `paintKeySequence` / `keySequenceElement` in plain DOM. */
 import { keeps, keepsText } from "../../lib/keeps.js";
 
 
-import { readAtom } from "../../base/state-atom.js";
-
-// A sequence row may name several presses, while an ordinary row still carries one compact
-// label. Keep that distinction structured until the DOM is built: spaces in a label are
-// words inside one step, never guessed back into a sequence. Each step holds the keys
-// that take it, several where a row's bindings are alternatives, as `z` and `⌘z` both
-// undo a stroke; its text joins them as `labelOf` does (bindings.js).
-const rowKeySteps = (
-  row         ,
-  route                      = null,
-  quick          = readAtom(quickShortcutsAtom),
-) => {
-  if (route?.binding !== undefined) return [[spell(route.binding)]];
-  const steps = word(readAtom, row.sequenceSteps);
-  if (steps) return steps.map((step) => [step]);
-  const label = word(readAtom, row.label);
-  if (label !== undefined && label !== null) return label ? [[label]] : [];
-  const keys = declaredBindings(readAtom, row)
-    .filter((binding) => bindingEnabledFor(binding, quick))
-    .map(spell);
-  return keys.length ? [keys] : [];
-};
-
-export const completeRowKeySteps = (
-  row         ,
-  route                      = null,
-  quick          = readAtom(quickShortcutsAtom),
-) => {
-  const steps = route ? null : word(readAtom, row.completeSequenceSteps);
-  return steps ? steps.map((step) => [step]) : rowKeySteps(row, route, quick);
-};
-
+// A step holds the keys that take it, several where a row's bindings are alternatives,
+// as `z` and `⌘z` both undo a stroke, and its text joins them.
 export const stepText = (keys                   ) => keys.join(" / ");
-
-export const completeRowSteps = (
-  row         ,
-  route                      = null,
-  quick          = readAtom(quickShortcutsAtom),
-) => completeRowKeySteps(row, route, quick).map(stepText);
 
 /** One complete step, kept together through every presentation. */
 

@@ -58,20 +58,28 @@ const indexKeys = new WeakMap<
   ReadonlyMap<string, unknown>,
   ReadonlyMap<string, SourceElement>
 >();
+const indexLabels = new WeakMap<
+  ReadonlyMap<string, unknown>,
+  ReadonlyMap<string, SourceElement>
+>();
 
 /** Index every authored element carrying an `id` in `nodes` (skipping `<template>` and
- *  opaque custom-element interiors) and record each element's parent `SourceElement`
- *  and stable Seat key (`node.key`) for O(1) lookups without extra tree scans. */
+ *  opaque custom-element interiors) and record each element's parent `SourceElement`,
+ *  its stable Seat key (`node.key`) and, for each id a `<label for>` names, the first
+ *  such label, for O(1) lookups without extra tree scans. */
 export function indexSourceById(
   nodes: readonly SourceNode[],
 ): Map<string, SourceElement> {
   const map = new Map<string, SourceElement>();
   const parents = new Map<SourceElement, SourceElement>();
   const byKey = new Map<string, SourceElement>();
+  const labels = new Map<string, SourceElement>();
   const visit = (node: SourceElement, parent: SourceElement | null) => {
     if (parent) parents.set(node, parent);
     if (node.attrs.id) map.set(node.attrs.id, node);
     byKey.set(node.key, node);
+    const named = node.tag === "label" ? node.attrs.for : undefined;
+    if (named && !labels.has(named)) labels.set(named, node);
     if (node.tag === "template" || node.opaque) return;
     for (const child of node.children)
       if (typeof child !== "string") visit(child, node);
@@ -79,6 +87,7 @@ export function indexSourceById(
   for (const node of nodes) if (typeof node !== "string") visit(node, null);
   indexParents.set(map, parents);
   indexKeys.set(map, byKey);
+  indexLabels.set(map, labels);
   return map;
 }
 
@@ -92,6 +101,11 @@ export const sourceParentsOf = (
 export const sourceKeysOf = (
   index: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<string, SourceElement> => indexKeys.get(index) ?? NO_KEYS;
+
+/** The first `<label>` whose `for` names each id. */
+export const sourceLabelsOf = (
+  index: ReadonlyMap<string, unknown>,
+): ReadonlyMap<string, SourceElement> => indexLabels.get(index) ?? NO_KEYS;
 
 /** The live page's `SourceNode[]` tree, kept alive for the document's life. */
 export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pipe(

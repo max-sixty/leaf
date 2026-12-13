@@ -58,14 +58,12 @@ class OptionAddition {
     input.setAttribute("data-lf-voice", "leaf");
     // An option's title is one line, so Return adds it from a phone's keyboard too.
     input.toggleAttribute("one-line", true);
-    const bindingBadge = offer("span", "lf-key-badge");
-    bindingBadge.setAttribute("aria-hidden", "true");
     input.value = this.draft.read()?.text ?? "";
     // Wire `input` while detached so `wireInput` places its seat in `box` and leaves
     // `input` out of the tree until `CompositionFrame` adopts it into `.lf-compose-field`,
     // avoiding a connected move per group on load.
     const box = document.createDocumentFragment();
-    box.append(bindingBadge, input);
+    box.append(input);
     const sync = (this.sync = wireInput(input, {
       hint: "Add another option…",
       sendClass: "lf-option-add",

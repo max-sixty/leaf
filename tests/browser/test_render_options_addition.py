@@ -487,13 +487,17 @@ def test_on_a_phone_options_draw_no_keys_and_return_adds_a_written_one(browser, 
     page.locator("#br-steel").tap()
     round_trip(page)
     expect(page.locator("#br-steel")).to_have_attribute("selected", "")
-    faces = page.locator(
-        ".lf-key-badge[data-lf-binding-badge], .lf-command-binding-badge"
-    )
+    faces = page.locator(".lf-key-badge:not(:empty), .lf-command-binding-badge")
     expect(faces).to_have_count(0)
-    expect(page.locator("#br-cedar .lf-pick")).to_have_attribute(
-        "aria-keyshortcuts", re.compile(".")
-    )
+    # A tap on a mark takes the user into the group, where a keyboard would show its
+    # digits. The mark names its keys, its digit among them, so a keyboard someone
+    # attaches hears them; the same reading draws no face. The name is read first, so
+    # the count is read once the reading has reached the group.
+    mark = page.locator("#br-cedar .lf-pick")
+    mark.tap()
+    expect(mark).to_be_focused()
+    expect(mark).to_have_attribute("aria-keyshortcuts", re.compile(r"(^| )2( |$)"))
+    expect(faces).to_have_count(0)
 
     field = text_field(
         page.locator("#bracket .lf-another"), name="Another option", exact=True

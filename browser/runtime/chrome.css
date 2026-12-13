@@ -647,6 +647,14 @@ html[data-lf-draw-mode] {
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  /* A row's description beside it, in a preview's face: the box the browser gives a
+     popover is the tooltip's to place, and the face draws itself inside. */
+  .lf-command-reference-tip {
+    overflow: visible;
+    padding: 4px;
+    border: 0;
+    background: none;
+  }
   /* The results are a list of groups (controls.css, `.lf-rows-group`) that run the
      dialog's width, so its sections' bands do, and a scroller starts the sticky-header
      slot and its landing band again at its own top. They keep 10px of the dialog's
@@ -703,9 +711,6 @@ html[data-lf-draw-mode] {
   .lf-command-reference-row > * {
     min-width: 0;
     padding-block: 4px;
-  }
-  .lf-command-reference-row.lf-sequence-command > * {
-    padding-top: 10px;
   }
   .lf-command-reference-action {
     grid-area: action;

@@ -1,39 +1,43 @@
 /* The panel's field offers a notice's press by the keys that would make its command now,
-   which the command's `when` reads, from the page as well as anywhere else: a `when`
-   that reads the page reads its presentation through `get`, so the field's reading
-   follows the page as it is presented. */
+   read from the keyboard's reading, so the field's reading follows the command as its
+   owner says it can run. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { pageCommand } from "/runtime/dom/keyboard/register.js";
+import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createFieldController } from "/runtime/panel/field-controller.js";
-import {
-  applicationState,
-  documentChangesAtom,
-  presentDocument,
-} from "/runtime/state/semantic-state.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 applicationState.setPhase("ready");
 
-// A command whose `when` reads an attribute the page sets, as a widget's own does.
-const gate = document.createElement("div");
-pageCommand({
-  id: "reaction.open",
-  keys: ["e"],
-  touch: false,
-  title: "react",
-  description: "React to what you stand on",
-  when: (get) => (get(documentChangesAtom), gate.hasAttribute("data-open")),
-  run: () => {},
-});
-
-test("the field offers a notice's press once the page it reads lets the command run", async () => {
-  document.body.append(gate);
+test("the field offers a notice's press once its owner says the command runs", async (t) => {
+  await hostKeyboard(t);
+  // A page command that can't run until `open` says it can.
+  const open = createStateAtom(false);
+  const withdraw = declareKeys(
+    Atom.make((get) => [
+      {
+        scope: "page",
+        stands: "page",
+        title: null,
+        rows: [
+          {
+            command: "reaction.open",
+            title: "react",
+            keys: ["e"],
+            does: get(open.atom) ? "runs" : "unavailable",
+          },
+        ],
+      },
+    ]),
+    () => {},
+  );
   const host = document.createElement("div");
   const field = document.createElement("div");
   host.append(field);
@@ -70,13 +74,15 @@ test("the field offers a notice's press once the page it reads lets the command 
     immediate: true,
   });
   try {
+    await settled();
     assert.notEqual(latest, "notice");
-    gate.setAttribute("data-open", "");
-    await presentDocument();
+    open.set(true);
+    await settled();
     assert.equal(latest, "notice");
   } finally {
     stop();
-    gate.remove();
+    withdraw();
+    open.dispose();
     host.remove();
   }
 });

@@ -1316,6 +1316,24 @@ SEATED_OBLIGATION_MODULE = (
     + "\nexport default defineSeatedObligation();\n"
 )
 SEATED_OBLIGATION_LAYER = {SEATED_OBLIGATION_TAG: SEATED_OBLIGATION_ENTRY}
+
+# The declaration of `lf-keyboard-probe`, a widget each keyboard test gives a module of
+# its own, which asks its question as the seated obligation does.
+KEYBOARD_HINT_REGISTRY = {
+    "lf-keyboard-probe": {
+        "description": "Exercises declared keyboard commands and their controls.",
+        "attributes": {
+            "properties": {
+                "asks": {"type": "boolean"},
+            },
+            "required": ["id"],
+        },
+        "content": "empty",
+        "verbs": SEATED_OBLIGATION_LAYER["lf-verdict"]["verbs"],
+        "awaits": SEATED_OBLIGATION_LAYER["lf-verdict"]["awaits"],
+    }
+}
+
 SEATED_OBLIGATION_WIDGETS = {f"{SEATED_OBLIGATION_TAG}.js": SEATED_OBLIGATION_MODULE}
 
 

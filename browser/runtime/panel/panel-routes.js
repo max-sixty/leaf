@@ -4,7 +4,6 @@
    `queue-controller.ts`, `field-controller.ts`, `panel-thread-controller.ts`,
    `panel-keyboard-controller.ts`). */
 
-
 import { threadName } from "../records/thread/messages.js";
 
 
@@ -52,11 +51,21 @@ export const LEAF_PRESSES = Object.freeze({
 export const FOLD = "panel.floating.fold";
 // The leaf's press by key (`pressLeaf`), which the leaf itself is the finger's route to.
 export const LEAF = "panel.floating.leaf";
+// Versions' own `l` and `v`: the live latest version, and the comparison with the
+// version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
+export const VERSIONS_COMPARE_COMMAND = "panel.floating.versions.compare";
 export const HELD_ELSEWHERE                    = Object.freeze([
   "keyboard",
   `command:${FOLD}`,
 ]);
+
+
+
+// What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
+
+
+
 
 
 
@@ -105,8 +114,6 @@ export function pathToRoute(route            )                        {
   const [over] = panelRouteOver(route) ?? [];
   return over ? [{ view: over }, route] : [route];
 }
-
-
 
 
 

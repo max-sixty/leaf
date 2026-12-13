@@ -7,7 +7,7 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ThreadView } from "/runtime/records/thread/thread-card.js";
-import { commandDeclarationsWithin } from "/runtime/dom/keyboard/scopes.js";
+import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 
 // The card's view draws a microtask after it is presented (thread-view.js), so a task
@@ -38,7 +38,13 @@ const cardModel = (name = "A thread") => ({
   working: null,
   news: null,
   settlement: { kind: "resolve", label: "Resolve", word: "Resolve" },
-  source: { id: "card-presentation", anchor: null, root: {} },
+  source: {
+    id: "card-presentation",
+    anchor: null,
+    root: {},
+    msgs: [],
+    obligations: [],
+  },
 });
 
 test("a thread card's output updates its commands without invalidating its presenter", async () => {
@@ -49,6 +55,8 @@ test("a thread card's output updates its commands without invalidating its prese
       id: "card-presentation",
       anchor: { section: "card-data", datum: "row" },
       root: {},
+      msgs: [],
+      obligations: [],
     },
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
@@ -67,14 +75,6 @@ test("a thread card's output updates its commands without invalidating its prese
     assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
-    // The press declares what it now does; the card's notice, hidden while no news
-    // waits, declares its own.
-    assert.deepEqual(
-      commandDeclarationsWithin(button).flatMap(({ scope }) =>
-        scope.rows.map(({ id }) => id),
-      ),
-      ["thread.reopen"],
-    );
   } finally {
     view.dispose();
     view.node.remove();
@@ -118,6 +118,8 @@ test("a thread card's quote follows a renamed heading once the document is prese
       id: "card-presentation",
       anchor: { section: "quoted-part" },
       root: {},
+      msgs: [],
+      obligations: [],
     },
   };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
@@ -176,7 +178,7 @@ test("a thread card's quote follows placement once a later presentation anchors 
     actionAnchor: null,
     saved: [],
   });
-  const source = { id: "card-placement", anchor, root: {} };
+  const source = { id: "card-placement", anchor, root: {}, msgs: [], obligations: [] };
   const unanchored = { ...cardModel(), source: { ...source, anchor: null } };
   const view = new ThreadView({ reply: { wireInput }, reaction: {} }, unanchored);
   const status = () => view.node.querySelector(".lf-anchor-status")?.textContent ?? "";
@@ -257,7 +259,7 @@ const previewThread = (id, attempt = id) => ({
   workflows: [],
 });
 
-test("a thread preview registers its keyboard routes before any conversation is selected", async (t) => {
+test("a thread preview mounts with no thread's commands before any conversation is selected", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
   const { chromeForeground, chromeRoot } = await import("/runtime/base/chrome.js");
@@ -289,10 +291,13 @@ test("a thread preview registers its keyboard routes before any conversation is 
     chromeForeground.remove();
     chromeRoot.replaceChildren();
   });
+  // With no thread selected, no thread's command stands.
+  t.after(documentRuntime.registry.mount(OutsideScopes.atom));
   assert.deepEqual(
-    commandDeclarationsWithin(preview.element).flatMap(({ scope }) =>
-      scope.rows.map(({ id }) => id),
-    ),
+    documentRuntime.registry
+      .get(OutsideScopes.atom)
+      .flatMap(({ rows }) => rows.map(({ command }) => command))
+      .filter((command) => command.startsWith("thread.")),
     [],
   );
 });
@@ -422,9 +427,9 @@ test("what the card shows follows it as it opens, hangs from another control and
   assert.deepEqual(controls, [null, first, second, null]);
 });
 
-// The entry's Tab into the card asks the card's own stops (`openerKeys`), so the card
-// publishes what it shows once it is built: a card opened on the entry the user is on,
-// focus staying there, offers the step into it at once.
+// The entry's Tab into the card follows the card shown and the entry it hangs from
+// (`openerRows`): a card opened on the entry the user is on, focus staying there, offers
+// the step into it at once.
 test("the entry under an opening card offers the step into it", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
@@ -463,10 +468,9 @@ test("the entry under an opening card offers the step into it", async (t) => {
   preview.mount(() => {});
   // The margin holds the card beside its entries.
   document.body.append(preview.element);
-  const [enter] = preview.openerKeys;
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => enter.when(get)),
+    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
     (offers) => offered.push(offers),
     { immediate: true },
   );
@@ -487,9 +491,8 @@ test("the entry under an opening card offers the step into it", async (t) => {
   assert.equal(offered.at(-1), false);
 });
 
-// A card opened again while the last one fades out stands inert until it is shown, so
-// the step into it is offered once it is shown and built (`cardDrawn`), not while the
-// fade holds it.
+// A card opened again while the last one fades out stands inert until it is shown, and
+// the step into it is offered from the entry it now hangs from.
 test("a card opened again as the last one fades offers the step into it once shown", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
@@ -528,10 +531,9 @@ test("a card opened again as the last one fades offers the step into it once sho
   chromeRoot.append(chromeForeground);
   preview.mount(() => {});
   document.body.append(preview.element);
-  const [enter] = preview.openerKeys;
   const offered = [];
   const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => enter.when(get)),
+    Atom.make((get) => preview.openerRows(get)[0].does === "runs"),
     (offers) => offered.push(offers),
     { immediate: true },
   );

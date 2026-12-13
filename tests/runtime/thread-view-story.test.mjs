@@ -24,12 +24,14 @@ const props = {
     arrived: false,
     awaited: null,
     region: null,
+    keys: null,
     commands: { read: { observeMessage: () => () => {} }, reaction: {} },
   },
   news: null,
   settlement: null,
   unread: null,
   reply: null,
+  keys: { scope: "thread.story", of: "t1", replies: false },
   gap: () => {},
 };
 

@@ -325,32 +325,14 @@ maintainer, 12 Dec).
    the same face at a part of its drawing (`lib/tooltip.ts`). A button still built by
    hand says its words in a `title`; items 5 to 11 replace each with the tooltip as its
    surface moves into a view.
-4. **Readings the thread surfaces need**: `state/kept.ts` and its callers' caches,
-   `readings/passages.ts`, `anchor-placement.ts`'s settle-on-read, the `invalidation()`
-   counters and `documentChangesAtom`. A redraw costs work in proportion to what
-   changed. A reading derived from the server's state is a fold of the reading's value,
-   which item 18's query readers call unchanged, never a new atom over
-   `applicationState`. The page's words split by who answers them:
-   - What the authored page and the widgets' data settle, such as names, which region
-     holds an obligation or a thread, headings and version facts, is a fold of
-     `pageSourceAtom`, the server's reading and the tab's gestures. Nothing reads it
-     back from the page.
-   - The composed text is one walk, which a scoped Layer of the document's core
-     services owns (`PageWalk`) and which selection, search, quote resolution and
-     geometry share. Readers still outside Effect UI, such as commands and key dispatch,
-     need it synchronously through the document's context, which `Component.provide`
-     doesn't publish, building its Layers in the background. It holds
-     the words widgets and page scripts draw, which Source doesn't, and the nodes a
-     selection, a highlight or a box needs. It tells the components that draw a
-     passage what changed, such as its place, status or label, so placement follows
-     its inputs and no reader catches the walk up. Only the walk may take the page
-     watcher's pending records, for a caller in the same task as a change.
-   - Item 15 C's association of each drawn occurrence with its source joins the two,
-     so this item builds it first.
-
-   No piece of the page becomes an atom. `kept.ts` and its versions, the catch-ups,
-   settle-on-read, the counters and the frame, stretch and part caches go; quote search
-   keeps an index only where `leaf-dev bench` growth needs one.
+4. **Readings the thread surfaces need.** Done but for item 15 C's association, which
+   this item builds before item 15 since it joins the walk to the page's source:
+   `readings/passages.ts`'s header and `PageWalk` hold the contract. What the authored
+   page and the widgets' data settle is a fold of the page's source, and the walk tells
+   each reader what changed at what it read. A reading follows what it read by key
+   through the document's `Reactivity` (`base/state-atom.ts`, `followKeys` and
+   `invalidateKeys`). Each `invalidation()` counter left goes with the item that moves
+   its owner, onto those keys or into a component's own state.
 
 5. **Where a thread is drawn.** Done: `records/thread/outlets.ts`'s header holds the
    contract.
@@ -733,6 +715,24 @@ maintainer, 12 Dec).
     draws once when a reading holding it arrives before the POST's answer; words typed
     into an option's "Another option" field come back after a refusal, and a `pagehide`
     still delivers them.
+19. _Parallel, after item 7:_ **Focus rings from the browser.** Each control rings by
+    `:focus-visible`, which in all three engines rings the controls the painter rings,
+    through a held label press and a pressed tab panel too (ran, 12 Dec). A box that
+    shows focus anywhere in it uses `:focus-within`. A box that rings only for its own
+    control's keyboard focus, as a choice does for its radio and a fold for its
+    summary, takes the ring from a positioned pseudo-element of that control covering
+    the box, since no engine has a keyboard-only `:focus-within` and `css-no-has-focus`
+    refuses a `:has()` that reads focus. Leaf's composer (`leaf-text`) and embedded
+    frames ring from their own focus, since no document rule matches a focused shadow
+    host's `:focus-visible`. Retires the focus painter (`dom/focus-paint.ts` and its
+    wiring in `dom/focus.ts`) and the marks it writes (`data-lf-focus*`,
+    `data-lf-control-focus*`, `--lf-focus-box`, `--lf-wears-ring`), every stylesheet
+    rewritten in the same PR; `focusBox` and `ringBox` stay for geometry, and the
+    painter's readers (`anchor-paint`'s `visibleFocus`, `repaint`'s
+    `onFocusVisibility`, lf-deck) read `:focus-visible` or focus events. A reveal that
+    `:focus-within` shows moves, for the length of a label press, to the box the press
+    focuses. _Test first:_ a choice rings for its radio's keyboard focus and not for a
+    click; the composer rings when tabbed into.
 
 ## Open maintainer decisions
 

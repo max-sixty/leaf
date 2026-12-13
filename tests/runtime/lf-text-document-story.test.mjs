@@ -47,6 +47,7 @@ const rest = {
   previewBlock: null,
   activeTab: "preview",
   focusedTab: null,
+  walked: null,
 };
 
 /** @param {(s: any) => void} steps */

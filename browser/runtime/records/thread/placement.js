@@ -10,10 +10,10 @@
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
-  ownNamingWith,
   titlingHeading,
+  kindWord,
+  ownNamingWith,
 } from "../../readings/addressable-names.js";
-import { addressableWord } from "../../lib/element-word.js";
 import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
@@ -560,8 +560,7 @@ function parentHeading(
   return at;
 }
 
-const subjectLabel = (target         ) =>
-  addressableLabel(target) || addressableWord(target);
+const subjectLabel = (target         ) => addressableLabel(target) || kindWord(target);
 
 // A repeated outline subject needs the nearest named reading region to remain
 // distinguishable after a route leaves the page: the name of that region, its context.

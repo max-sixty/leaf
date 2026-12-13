@@ -54,11 +54,12 @@ import { clockTime } from "/runtime/lib/clock-time.js";
 
 const NAME = 60;
 
-// Where something happened, as the chrome names it, else its word: by the element the
-// page draws, else by the one its Source holds, which a revision brings.
+// Where something happened, as the chrome names it, else its word: by the element its
+// Source holds, which a revision replaces and the reading follows, else by one only the
+// page draws, as it stands.
 function nameById(get                 , id                           ) {
   const named = id
-    ? (elementById(get, id) ?? (sourceById(get, id)                             ))
+    ? ((sourceById(get, id)                             ) ?? elementById(get, id))
     : null;
   if (!named) return id || "the page";
   return excerptWords(nameOf(get, named), NAME) || `the ${addressableWord(named)}`;

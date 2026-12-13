@@ -308,8 +308,10 @@ export const settlementsWith = (get: AtomRead): Settlements => get(settled.atom)
 /** Follows through `get` what the words the page draws are read from besides its nodes,
  * which the walk reads untracked: the page as it is presented (`presentDocument`) and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`saysWith`, `named`, `elementReading`); a reader of a Source
- * element's words follows the Source it holds and the settlements alone (`named`). */
+ * that takes `get` reads it (`saysWith`, `named`, `elementReading`), so it follows them as
+ * a widget or a script redraws them. A reader of a Source element's words follows the
+ * Source it holds and the settlements alone (`named`): what the author's markup settles
+ * is read from the Source, and only what a widget or a script draws is read here. */
 export function followWords(get: AtomRead) {
   get(documentChangesAtom);
   settlementsWith(get);

@@ -15,10 +15,10 @@
      each fallback is words the user reads, so a fallback here would change them.
 
    The name is read through `get`. The page's is its authored title, which the reader
-   follows (`authoredTitleAtom`). An element's is read from the page, so the reader
-   follows the page as it is presented (`presentDocument`), or from its authored Source
-   where a widget hands that, and from its words, so it follows the settlements that
-   take words off the page too; an obligation's also
+   follows (`authoredTitleAtom`). An element's is read from its authored Source where a
+   widget hands that or its id, which the reader follows with the settlements that take
+   words off the page and the widget modules' options, or from a drawn element as the
+   page stands (readings/addressable-names.js); an obligation's also
    follows the threads and obligations its title reads (`queueTitleWith`). A thread's is
    read off the record the caller hands it. */
 import { addressableLabelWith } from "../readings/addressable-names.js";

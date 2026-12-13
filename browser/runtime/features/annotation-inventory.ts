@@ -39,8 +39,7 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { addressableLabel } from "../readings/addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
+import { addressableLabel, kindWord } from "../readings/addressable-names.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -393,7 +392,7 @@ export function createAnnotationInventory({
     const slot = pointed ? `point:${key}` : target;
     let group = groups.get(slot);
     if (!group) {
-      const word = addressableWord(target);
+      const word = kindWord(target);
       group = {
         key,
         target,
@@ -782,7 +781,7 @@ export function createAnnotationInventory({
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
       const account = [
-        addressableWord(target),
+        kindWord(target),
         humanized(entry.e.action),
         addressableLabel(target),
       ]
@@ -829,14 +828,14 @@ export function createAnnotationInventory({
         // it remains explicit without changing the page's action density or geometry.
         marker: false,
         text: labelWords(
-          [face.label, addressableWord(target), addressableLabel(target)]
+          [face.label, kindWord(target), addressableLabel(target)]
             .filter(Boolean)
             .join(" · "),
         ),
         activate: () =>
           revealTarget(
             target,
-            `${face.label}: ${addressableLabel(target) || addressableWord(target)}`,
+            `${face.label}: ${addressableLabel(target) || kindWord(target)}`,
           ),
       });
     }

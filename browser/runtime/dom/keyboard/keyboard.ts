@@ -26,7 +26,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { offlineInteractive } from "../../state/context.js";
-import { QuickShortcuts, parsed } from "./bindings.js";
+import { QuickShortcuts, bindingEnabledFor, parsed } from "./bindings.js";
 import { keyEvents, nativeKeyEvents } from "./key-events.js";
 import { KEY_SCOPE, KeyLocationShare } from "./key-location.js";
 import {
@@ -190,6 +190,9 @@ const KeyListener = Html.component({
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
     misses: Schema.NullOr(KeyAddress),
+    // A miss stands in for a printed key no row binds, so the quick shortcuts preference
+    // that turns off printed bindings turns off their misses too.
+    quick: Schema.Boolean,
   }),
   model: Schema.Null,
   message: ListenerMessage,
@@ -200,7 +203,7 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, misses } }) => {
+  subscriptions: ({ props: { bindings, misses, quick } }) => {
     const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
     return [
       HtmlSubscription.onDocument(
@@ -210,7 +213,7 @@ const KeyListener = Html.component({
           if (bound || !misses || press.defaultPrevented || press.composing)
             return bound;
           const binding = printed(press);
-          if (!binding) return undefined;
+          if (!binding || !bindingEnabledFor(binding, quick)) return undefined;
           return press.repeat
             ? ListenerMessage.HeldKey()
             : ListenerMessage.PressedKey({ binding, to: misses });
@@ -369,6 +372,7 @@ export const Keys = Html.component({
   message: KeysMessage,
   reads: {
     keyboard: { provider: Keyboard, onChange: (value) => KeysMessage.ReadKeys(value) },
+    quick: QuickShortcuts,
   },
 }).make({
   init: () => null,
@@ -383,11 +387,19 @@ export const Keys = Html.component({
     return contents(h, [
       TakingListener(h, {
         key: "keys",
-        props: { bindings: bindings.filter(({ native }) => !native), misses },
+        props: {
+          bindings: bindings.filter(({ native }) => !native),
+          misses,
+          quick: h.reads.quick,
+        },
       }),
       NativeListener(h, {
         key: "native",
-        props: { bindings: bindings.filter(({ native }) => native), misses: null },
+        props: {
+          bindings: bindings.filter(({ native }) => native),
+          misses: null,
+          quick: h.reads.quick,
+        },
       }),
       closes && CloseRequests(h, { key: "closes", props: { closes, layers } }),
     ]);

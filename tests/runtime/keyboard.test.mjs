@@ -24,6 +24,7 @@ import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
+import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
@@ -167,4 +168,25 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
     ({ command }) => command === "page.fold" || command === "page.copy",
   );
   assert.equal(said, ". page.fold");
+});
+
+// Last, since the scope it draws claims every key for the tests after it.
+test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
+  await drawn(() => [], {
+    scope: "go to",
+    title: "Go to",
+    stands: "over",
+    claims: "all",
+    rows: [row("go.miss", [], { misses: true })],
+  });
+  const taken = pressed("x");
+  assert.equal(hearKey(taken), true);
+  assert.equal(taken.defaultPrevented, true);
+  // With quick shortcuts off, a letter is the page's, as every printed binding is.
+  setQuickShortcuts(false);
+  after(() => setQuickShortcuts(true));
+  await settled();
+  const left = pressed("x");
+  hearKey(left);
+  assert.equal(left.defaultPrevented, false);
 });

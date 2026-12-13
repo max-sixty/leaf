@@ -88,10 +88,17 @@ items from `index.html` once the reader no longer needs them rather than letting
 retired widgets accumulate there; the event log and earlier revisions preserve their
 history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
-members. Keep deferred work in the list with enough context to resume it. When the
-page tracks a multi-part effort, state the whole scope in the opening status (what is
-done, under way, and not started) without repeating the panel's step-by-step plan, so
-trimming finished items out of the body does not hide how much remains.
+members. Keep deferred work in the list with enough context to resume it.
+
+The opening, the title and the lede under it, stays the same length however far the
+work goes: a sentence or two saying what the work is, where it stands and whether
+anything waits on the user. Each item's state belongs where the item is, such as its
+card, row or section, so an update changes it in one place. The opening counts the
+items rather than naming them (9 of 14 done, 3 being built), which keeps unstarted work
+in view after finished items leave the body. What changed since the user last looked
+goes beside the change, marked as "Make changes easy to find" says, and in your reply
+or a stamped version's note; Leaf tells a returning user how much changed since the
+version they last saw.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

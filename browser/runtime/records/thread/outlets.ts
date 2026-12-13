@@ -65,9 +65,9 @@ export const PartOffer = Schema.Struct({
   message: Schema.NullOr(Schema.String),
 });
 export type PartOffer = typeof PartOffer.Type;
-/** What an outlet offers: threads about a widget's target, or a part of one thread. */
-export const ThreadOutlet = Schema.Union([SeatOffer, PartOffer]);
-export type ThreadOutlet = typeof ThreadOutlet.Type;
+// What an outlet offers: threads about a widget's target, or a part of one thread.
+const ThreadOutlet = Schema.Union([SeatOffer, PartOffer]);
+type ThreadOutlet = typeof ThreadOutlet.Type;
 type Offers = readonly ThreadOutlet[];
 const isPart = (offer: ThreadOutlet): offer is PartOffer => "part" in offer;
 const isSeat = (offer: ThreadOutlet): offer is SeatOffer => !isPart(offer);

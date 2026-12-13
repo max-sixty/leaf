@@ -55,9 +55,9 @@ import { drawnWidget } from "../../readings/references.js";
 
 
 
-/** The mark an outlet's element wears (`ThreadCards`), which the stylesheets dress as a
- *  surface of threads. */
-export const OUTLET = "[data-lf-thread-surface]";
+// The mark an outlet's element wears (`ThreadCards`), which the stylesheets dress as a
+// surface of threads.
+const OUTLET = "[data-lf-thread-surface]";
 
 /** The element of the outlet `offer` names, where it stands in the page. */
 export const outletNode = (offer                              ) =>

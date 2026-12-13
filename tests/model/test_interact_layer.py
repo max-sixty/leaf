@@ -544,8 +544,7 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     Every write prints what it wrote, as JSON: an appended event exactly as `page
     events` reads it back, `seq` included, and a status as its declaration stands in
     the status file. A `thread edit` that also renames its thread prints both
-    records, in `records`. `test_receipt_settles_one_known_request_once` holds the
-    receipt's, since it needs a page with a request seat.
+    records, in `records`.
 
     The default layer declares no instructions audiences, which is why the page is
     built here rather than taken from the packaged fixture.
@@ -1877,9 +1876,9 @@ def test_no_face_is_stated_for_one_selector_in_both_layer_sheets():
     )
 
 
-# The page-side order `composed_sheets` reads a composed example's layer in, one list
-# for each of the document's two halves: the theme's tiers below the page's `base`
-# layer and Leaf's above it, each root's own sheets root by root in layer order.
+# The page-side order `composed_sheets` reads a composed example's layer in, for Leaf's
+# sheets above the page's `base` layer: each root's own sheets root by root in layer
+# order.
 def _layer_sheet_order(kernel_names, package_names):
     return [
         sheet
@@ -1892,9 +1891,6 @@ def _layer_sheet_order(kernel_names, package_names):
     ]
 
 
-_THEME_SHEET_ORDER = _layer_sheet_order(
-    ("styles/markup.css", "base.css"), ("theme.css",)
-)
 _PARTS_SHEET_ORDER = _layer_sheet_order(
     ("styles/control-face.css", "styles/parts.css", "elements.css"),
     ("widget-shadow.css", "defaults.css", "overrides.css"),

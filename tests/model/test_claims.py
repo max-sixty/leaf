@@ -158,8 +158,7 @@ def test_a_codex_session_id_with_no_codex_above_it_is_refused(page_dir, monkeypa
 def test_a_claim_records_where_the_session_is_working(page_dir, tmp_path, monkeypatch):
     """What tells one leaf from another in All pages is the work behind it, which
     neither the title somebody wrote nor the state directory nobody chose says — so
-    the claim records the directory the claiming command ran in, the same reading
-    `layer_dirs` already takes cwd to be. Every seat gets it through `presence`, and a
+    the claim records the directory the claiming command ran in. Every seat gets it through `presence`, and a
     page nothing ever claimed says so rather than borrowing a path from somewhere."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))

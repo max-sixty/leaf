@@ -239,8 +239,9 @@ export const OutletReport = Html.component({
 }).make({ init: () => null, update: {}, view: (h) => contents(h, []) });
 
 // Whether placement finds `anchor`'s target exactly, on its widget or a datum the widget
-// projects, the targets a widget's outlet is offered (the header). `about` names a thread
-// the comment box is about, which no widget seats.
+// projects, the targets a widget's outlet is offered (the header). `seat` is the widget
+// whose seat the message stands in (`seatOf`, `seatRoot`), null for a comment about a
+// thread, which no widget seats.
 function seatable(
   anchor: Anchor,
   placement:

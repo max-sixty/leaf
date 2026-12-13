@@ -62,15 +62,6 @@
   inherits: true;
   initial-value: 0px;
 }
-/* The edge a joined group's picks wear, which the group takes away while it holds the
- * keyboard's cue. It does not inherit, and each pick and any authored box between it
- * and its group asks its parent for it, so the group's change restyles those alone
- * rather than everything the options hold. */
-@property --lf-option-pick-edge {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 1.5px;
-}
 lf-options {
   display: block;
   margin: 14px 0;
@@ -570,14 +561,13 @@ lf-option > [part~="mark"]:focus-visible {
        * the group, the ring belongs only to what takes the next key, so the group
        * takes its picks' edge away while it holds the keyboard's cue, its "Another
        * option" field's caret included. */
+      & {
+        --lf-option-pick-edge: 1.5px;
+      }
       &:where(lf-options):has(:focus-visible, leaf-text:focus) {
         --lf-option-pick-edge: 0px;
       }
-      & :where([data-lf-authored]) {
-        --lf-option-pick-edge: inherit;
-      }
       :is(&, & :where([data-lf-authored])) > lf-option[selected] {
-        --lf-option-pick-edge: inherit;
         --lf-fill: var(--lf-ok-wash);
         box-shadow: inset 0 0 0 var(--lf-option-pick-edge) var(--lf-ok);
       }

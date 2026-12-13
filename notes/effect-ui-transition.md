@@ -523,9 +523,9 @@ lines is no bar (the maintainer).
       The platform's parser on a detached `<template>` and step C's memos keyed by props
       move apart too.
     - **G. The dial's turn**: done (#9509); `packages/detail/widgets/dial.ts`'s header
-      holds the contract. The dial draws its sizes and ghost marks from Source, and its
-      turn is a Model target that one Mount follows; its reading times count the
-      authored words only.
+      holds the contract. The dial reads its page from Source, its turn is a Model
+      target that one Mount follows, and the reader's place is held on the turn's own
+      draw; its reading times count the authored words only.
     - **H. The open member by id**: the deck and the trace comparison hold the member
       they show by its id rather than its position, so a revision that keeps them drawn
       and reorders or removes members leaves the reader on their member, or on the next
@@ -537,10 +537,12 @@ lines is no bar (the maintainer).
       - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none;
-      - the text document's listing, once a standalone reproduction settles whether
-        Effect UI's text update, which replaces a text node's whole content and so moves
-        a selection inside it to the node's start, is Effect UI's to fix ("Upstream
-        Effect defects");
+      - the text document's listing, whose rows become keyed children, one element per
+        line, keyed by the line ids the Mount's diff already computes. Every line a
+        revision leaves alone keeps its node, so a selection on any other line survives.
+        A selection inside a line the revision rewrites moves to that line's start (a
+        call the maintainer may reverse): keeping it would take a span-only text write
+        Effect doesn't offer, or keeping that one write outside the view;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);
@@ -658,7 +660,6 @@ lines is no bar (the maintainer).
 
 Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
-Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x);
-`HtmlSubscription.keySequences` giving two nested components' key to the inner one
-whichever had focus; and Effect UI's `setText` replacing a text node's whole `data`,
-which moves a selection inside it to the node's start (item 15's text document listing).
+Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x),
+and `HtmlSubscription.keySequences` giving two nested components' key to the inner one
+whichever had focus.

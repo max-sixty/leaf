@@ -829,7 +829,9 @@ def test_a_tally_counts_its_regions_obligations_and_walks_them(browser, serve):
     panel_comment(serve.page_dir, "Why Alpha?", {"section": "first-decision"})
     expect(count).to_have_text("1 on Claude")
     expect(count).to_have_css("color", agent_color)
-    expect(page.locator("#queue .lf-tab-answer").first).to_have_text("On Claude")
+    expect(page.get_by_role("tab", name="First")).to_have_accessible_description(
+        "On Claude"
+    )
     expect(button).to_have_count(0)
 
 

@@ -426,19 +426,13 @@ maintainer, 12 Dec).
     maintainer with a before and after. Static export keeps waiting on the drawing a producer
     announces with `pending-task` (the maintainer's 12 Dec choice), through the Layer
     the root provides (`host/pending-tasks.ts`), whose hold on the page moves off the
-    stages this item retires, and off `holdRendering` with item 17. Today `mountSample` (`widget-api.ts`) dispatches
-    `pending-task` as a sample's frame comes near, which holds the page's presentation for
-    a frame in view and credits the frame's fit to the jump that brought it near; a busy
-    report from lf-sample's Mount starts a flush too late for that credit. So
-    lf-sample's Mount mounts the sample through an Effect form of `mountSample` in place
-    of the Effect `widget-api.ts` runs by hand, and dispatches the frame's `pending-task`
-    in the stack that brings the frame near; page scripts keep the Promise form. That
-    `pending-task` goes with startup's wait.
-    The dressing pass after head scripts goes
-    (`records/widget-loader.ts`), since a page script that writes code calls `dressCode`
-    itself. Leaf publishes new bound data at once and sets the page's data-version mark
-    only once every widget whose tag declares inputs has finished its outstanding work,
-    tasks included. Withdrawing that wait is the maintainer's call.
+    stages this item retires, and off `holdRendering` with item 17. lf-sample's Mount
+    mounts its sample through `mountSampleEffect`, which announces a frame in view with
+    `pending-task` in the stack that brings it near (`widget-api.ts`, `acquireSample`);
+    that `pending-task` goes with startup's wait. Leaf publishes new bound data at once
+    and sets the page's data-version mark only once every widget whose tag declares
+    inputs has finished its outstanding work, tasks included. Withdrawing that wait is
+    the maintainer's call.
     Boot's hand-run Effects (`browser/leaf.ts`) go once its steps are Layers the entry
     launches (`01_basics/10_entry-module.ts:36-42`).
     _Test first:_ startup's landing waits for late geometry.
@@ -673,12 +667,13 @@ maintainer, 12 Dec).
       restores the value an attribute had before it first wrote it, so taking over an
       attribute bootstrap set leaves a window drawn as a block, its scrollbar hidden.
       This is the first writer through the document root's head, so it turns the head
-      on, with authored `lang` and `dir` in it (step D). Bootstrap keeps the handshake ("Before the entry module can run"), and its send
-      queue, listener set, appearance installer and mutable bridge go, since a
-      transferred port holds incoming messages until it starts (all three engines). The
-      sample hides until its first styled draw or its failure, and a failed sample shows
-      its failure in default styling. `host/sample-child.ts`'s `commands` ride this
-      Subscription once item 8 opens a thread from state (item 10).
+      on, with authored `lang` and `dir` in it (step D). Bootstrap keeps the handshake
+      ("Before the entry module can run"), and its send queue, listener set, appearance
+      installer and mutable bridge go, since a transferred port holds incoming messages
+      until it starts (all three engines). The sample hides until its first styled draw
+      or its failure, and a failed sample shows its failure in default styling.
+      `host/sample-child.ts`'s `commands` ride this Subscription once item 8 opens a
+      thread from state (item 10).
     - **C. Storage.** Each store `state/storage.ts` names becomes a `KeyValueStore` the
       root provides, prefixed by its scope (`effect/persistence`'s `layerStorage` and
       `prefix`, `layerMemory` in a sample), and moves with all its readers at once: the

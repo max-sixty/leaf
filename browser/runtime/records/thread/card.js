@@ -64,13 +64,13 @@ import { agentAtom } from "../../state/semantic-state.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { threadNamed, threadStateAtom } from "./state.js";
+import { ThreadActions } from "./actions.js";
 
 import { LISTED_NAME } from "./messages.js";
 import {
   quoteReading,
   settlementProps,
   threadReading,
-
 
 } from "./thread-card.js";
 import { ThreadCardView,                                     } from "./thread-view.js";
@@ -149,14 +149,6 @@ const CardShown = UiAtom.family(shownAtom, { name: "ThreadCardShown" });
  *  (surfaces.js, `surfaceFocusTarget`; thread-preview.ts, `accompanied`) follows the
  *  draws. */
 export const cardsDrawnAtom = invalidation();
-
-/** What the surfaces that seat threads act by, which the application provides: the
- *  page's thread acts a card takes (`commands`), and what sends the comment box home
- *  from an outlet row that leaves (surfaces.ts, `releaseOutlet`). */
-export class ThreadSurfaces extends Context.Service
-
-
- ()("leaf/ThreadSurfaces") {}
 
 /** What a card that floats over the page, as a margin card does, reads of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
@@ -377,7 +369,7 @@ function decide(
    - it names the key scopes its node stands for, which the thread's keys and its
      messages' report under (thread-keys.ts);
    - it holds its reply box and its rewrites of the user's own messages, with the page's
-     thread acts (`ThreadSurfaces`). The reply's words, caret and history go back to the
+     thread acts (`ThreadActions`). The reply's words, caret and history go back to the
      thread's reply record as the card ends (replies.ts), and its thread, leaving this
      surface, goes on being written where it stands next. The box's empty words say the
      thread as the card draws it, held news included;
@@ -414,7 +406,7 @@ const CardWork = Mount.makeStream(
   (node             , args, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const { commands } = yield* ThreadSurfaces;
+        const { commands } = yield* ThreadActions;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
         const registry = yield* AtomRegistry.AtomRegistry;
         return Stream.callback     ((queue) =>
@@ -731,7 +723,7 @@ class SettleThread extends Command.Service              ()("ThreadCard.settle", 
 }) {}
 const settleLayer = SettleThread.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadSurfaces;
+    const { commands } = yield* ThreadActions;
     return ({ key, id, reopen, floats }) =>
       Effect.gen(function* () {
         const node = yield* cardNode;
@@ -993,7 +985,7 @@ const ThreadCardNoDeps = Html.component({
     );
   },
 });
-// The card settles its thread with the page's thread acts (`ThreadSurfaces`), and its
+// The card settles its thread with the page's thread acts (`ThreadActions`), and its
 // tooltips stand under it (dom/tooltip-keys.ts, `TooltipDismissal`), so a tooltip of one
 // card opening or closing asks no other card's tooltips whether they stand.
 export const ThreadCard = Component.provide(ThreadCardNoDeps, [

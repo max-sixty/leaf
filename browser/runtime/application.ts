@@ -4,8 +4,9 @@
    Importing this module is inert. leaf.js supplies the initial document snapshot and
    optional dynamically imported annotation overlay once, mounts the application before
    widget upgrade, and runs DOM attachment, owner mounts, and startup. Runtime owners
-   and the public widget facade reach the mounted application through Effect services in
-   host/app-services.js.
+   and the public widget facade reach the mounted application through Effect services:
+   host/app-services.js's, and the page's thread acts (records/thread/actions.js,
+   `ThreadActions`).
 
    TODO(2026-12-06): Consolidate `mountChrome` roots and chrome custom elements
    (`LeafText`) into one chrome root, and retire
@@ -28,15 +29,7 @@ import {
 } from "./records/obligations/view.js";
 import { Traffic } from "./transport/traffic.js";
 import { createCommandDispatch } from "./records/pending/dispatch.js";
-import {
-  CommandDispatch,
-  MarginLayout,
-  PageNavigation,
-  ThreadActions,
-  type ActiveComposition,
-  type PageThreadsReading,
-  type RegionThreadsReading,
-} from "./host/app-services.js";
+import { CommandDispatch, MarginLayout, PageNavigation } from "./host/app-services.js";
 import { getService } from "./base/document-context.js";
 import { Delivery } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
@@ -51,8 +44,13 @@ import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
 import { createThreadDestinations } from "./records/thread/destination.js";
-import { createThreadActions } from "./records/thread/actions.js";
-import { ThreadSurfaces } from "./records/thread/card.js";
+import {
+  createThreadActions,
+  ThreadActions,
+  type ActiveComposition,
+  type PageThreadsReading,
+  type RegionThreadsReading,
+} from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
 import {
@@ -1037,8 +1035,6 @@ function createApplication({
       registerThreadPresentation: threadPresenter.registerThreadPresentation,
       startThread,
       threadActions,
-    }),
-    Layer.succeed(ThreadSurfaces, {
       commands: inlineView,
       releaseOutlet: releaseThreadOutlet,
     }),

@@ -50,7 +50,8 @@ import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import { repliesTo, replySessionsAtom } from "./replies.js";
 import { seatedThreadsAtom } from "./outlets.js";
-import { ThreadCard, ThreadSurfaces } from "./card.js";
+import { ThreadCard } from "./card.js";
+import { ThreadActions } from "./actions.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 /** What a surface draws its threads by besides their records: what the page calls its
@@ -270,7 +271,7 @@ const HandOn = Command.make(
 // (surfaces.js, `releaseOutlet`).
 const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (row: Element) =>
   Effect.gen(function* () {
-    const threads = yield* Effect.serviceOption(ThreadSurfaces);
+    const threads = yield* Effect.serviceOption(ThreadActions);
     if (Option.isSome(threads))
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => threads.value.releaseOutlet(row)),

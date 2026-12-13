@@ -48,7 +48,7 @@ import {
   ThreadActions,
 
 
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";

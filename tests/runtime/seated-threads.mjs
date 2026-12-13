@@ -4,8 +4,8 @@
 import { Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
-import { ThreadSurfaces } from "/runtime/records/thread/card.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -22,7 +22,7 @@ let count = 0;
 const modules = {};
 
 /** Mount the page widget `id`, whose view draws an outlet for the threads about it,
- *  with `commands` as the page's thread acts (`ThreadSurfaces`). Gives
+ *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives
  *  the widget's element and what takes it down. */
 export function mountSeat(id, commands) {
   const tag = `lf-seat-test-${++count}`;
@@ -47,7 +47,8 @@ export function mountSeat(id, commands) {
   );
   const restore = provideDocumentLayer(
     document,
-    Layer.succeed(ThreadSurfaces, {
+    Layer.succeed(ThreadActions, {
+      ...getService(ThreadActions),
       commands,
       releaseOutlet: (row) => releaseOutlet(row, commands.composition),
     }),

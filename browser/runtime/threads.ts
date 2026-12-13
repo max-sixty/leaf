@@ -48,7 +48,7 @@ import {
   ThreadActions,
   type PageThreadsReading,
   type RegionThreadsReading,
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
@@ -63,7 +63,7 @@ export type {
   ActiveComposition,
   PageThreadsReading,
   RegionThreadsReading,
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.

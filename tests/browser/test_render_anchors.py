@@ -1197,7 +1197,10 @@ def test_opening_the_target_picker_over_a_panel_thread_paints_its_row_once(
     stands the picker's stance in one drawing of the row. When the row still shows
     Go-to's stance, as on a host whose frame after Escape has not run before the next
     key, a paint without either stance would write the mode chip's `hidden` and the
-    leaf's label for the picker's paint to put back, which the write watch reports."""
+    leaf's label for the picker's paint to put back, which the write watch reports.
+    The browser hears each key in a task of its own, and Leaf answers a key in the
+    microtasks that end its task, so `s` comes in the next task, before a frame can
+    repaint the row."""
     url = serve(ADDRESSED_PAGE)
     for event in THREAD_OBLIGATIONS:
         append_carried_log_record(serve.page_dir, event)
@@ -1206,15 +1209,20 @@ def test_opening_the_target_picker_over_a_panel_thread_paints_its_row_once(
     page.locator(f"{PANEL_THREAD} #tq-one .lf-pick").first.focus()
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
-    # Escape and `s` in one task, so no frame repaints the row between them.
+    # Escape and `s` in back-to-back tasks, as the browser delivers two keys.
     page.evaluate(
-        """() => {
+        """async () => {
           for (const [key, code] of [["Escape", "Escape"], ["s", "KeyS"]]) {
             let at = document.activeElement ?? document.body;
             while (at.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
             at.dispatchEvent(new KeyboardEvent("keydown", {
               key, code, bubbles: true, composed: true, cancelable: true,
             }));
+            const { port1, port2 } = new MessageChannel();
+            await new Promise((next) => {
+              port1.onmessage = next;
+              port2.postMessage(null);
+            });
           }
         }"""
     )

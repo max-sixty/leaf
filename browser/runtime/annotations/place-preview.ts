@@ -67,8 +67,7 @@ import { elementNamed } from "../readings/anchor-resolution.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import type { Html } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { leadingTitle, ownNaming } from "../readings/addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
+import { kindWord, leadingTitle, ownNaming } from "../readings/addressable-names.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { obligationEnding } from "../records/obligations/answer.js";
 import { readObligations } from "../records/obligations/place.js";
@@ -218,7 +217,7 @@ function placeName(place: Element) {
   return (
     namedBy(ownNaming(place)) ||
     partName(partOver(readAtom, place)) ||
-    (registry[place.localName] ? capitalized(addressableWord(place)) : "")
+    (registry[place.localName] ? capitalized(kindWord(place)) : "")
   );
 }
 const partName = (part: Element | null) =>

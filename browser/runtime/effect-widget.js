@@ -136,15 +136,7 @@ export function drawAuthored     (
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = [
-  "lfParts",
-  "lfCopy",
-  "lfBar",
-  "lfWord",
-  "lfSays",
-  "lfDataDatum",
-  "lfDatumLabel",
-]         ;
+const DECLARED = ["lfParts", "lfCopy", "lfBar", "lfDataDatum"]         ;
 
 
 
@@ -722,7 +714,8 @@ export function HoldReading                                         (
 
 
 /** Define a Leaf widget component for `tag`: registers `options` (`answerWords`,
- *  `answered`, `kept`) in Leaf's descriptor table, checks that `tag` is declared in the
+ *  `answered`, `kept`, `select`, `word`, `says`, `datumLabel`; state/widget-output.js,
+ *  `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
  *  composed registry, and returns `component` (export the return value as `default`). */
 export function defineWidget
 

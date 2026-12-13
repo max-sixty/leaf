@@ -141,6 +141,14 @@ const Demo = Html.component({
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
 ```
 
+`defineWidget`'s options say what the widget's authored Source or data settles, which
+Leaf reads wherever it names the widget, drawn or not, and follows as a revision changes
+the Source: `kept` (the Model fields the tab keeps), `answerWords` and `answered` (what
+a gesture answers), `word` (the word for its kind, from its Source, as a suggestion is
+a rewrite), `says` (the words that name it where its author gave it none, as a
+suggestion says the change it suggests) and `datumLabel` (what it calls the item of
+its data a key names, as a diff names a line it hasn't drawn).
+
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared

@@ -163,8 +163,7 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 import { savedReadingSettled, spell } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
-import { addressableLabel } from "../readings/addressable-names.js";
-import { addressableWord } from "../lib/element-word.js";
+import { addressableLabel, kindWord } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById } from "../readings/passages.js";
 import { placeBox, placeHolder } from "../dom/geometry.js";
@@ -275,7 +274,7 @@ function widgetNamed(id: string | null | undefined) {
   const element = elementById(id);
   if (!element) return "a widget";
   const label = addressableLabel(element);
-  return label ? quoted(label) : `the ${addressableWord(element)}`;
+  return label ? quoted(label) : `the ${kindWord(element)}`;
 }
 
 // What an action did, from the server's reading of it in its own document. The verbs

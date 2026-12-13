@@ -21,12 +21,28 @@
    follows only what the reading read. Code that reads once, outside a reactive query (as
    a `Command`, `Mount`, or preview does), passes `readAtom` in `get`'s place. Its owner's
    form without `get` is the runtime's own. */
-import { Cause, Context, Effect, Exit, Fiber, Option } from "/vendor/effect-ui.js";
+import {
+  Cause,
+  Context,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  type Scope,
+} from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { MarginLayout } from "./host/app-services.js";
-import { captureDocumentEntry, documentContextFor } from "./base/document-context.js";
-import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
+import {
+  captureDocumentEntry,
+  documentContextFor,
+  type DocumentEntry,
+} from "./base/document-context.js";
+import type {
+  SampleFrameOptions,
+  SampleHost,
+  SampleMountOptions,
+} from "./base/sample-protocol.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
@@ -119,51 +135,68 @@ export { aimedAt } from "./dom/widget-elements.js";
 // the page has presented.
 export { leafEditorView } from "./annotations/editor-view.js";
 
+// The one way a sample mounts, which both forms below share. A block's frame the reader
+// sees as it mounts is drawing under way (lib/pending-task.js), announced in the
+// caller's stack before the first wait: the page's presentation waits for it, or the
+// gesture whose rendering showed the frame owns its fit. The host says when that drawing
+// is in (host/sample.js, `landed`); a mount that fails or is interrupted ends it first.
+const acquireSample = (
+  frame: HTMLIFrameElement,
+  options: SampleMountOptions,
+  entry: DocumentEntry,
+): Effect.Effect<SampleHost> =>
+  Effect.suspend(() => {
+    const landing =
+      !options.window && growthIsSeen(frame) ? Promise.withResolvers<void>() : null;
+    if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
+    return Effect.gen(function* () {
+      // The page counts the sample's arrival from here; the host counts it once it starts.
+      const { ensureSampleRuntime } = yield* Effect.promise(() =>
+        deferredArrival(import("./host/sample.js")),
+      );
+      options.signal.throwIfAborted();
+      const runtime = yield* ensureSampleRuntime(entry);
+      options.signal.throwIfAborted();
+      return runtime.mountSample(frame, options, landing && landing.resolve);
+    }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
+  });
+
+const CLOSED = "Cannot mount sample on a closed document";
+
 // Render a declared template or a generated document as an isolated live Leaf page.
 // The returned host owns readiness, the frame's height, Reset and disposal
-// (live-samples.md). A block's frame the reader sees as it mounts is drawing under way
-// (lib/pending-task.js), read here in the caller's stack: the page's presentation
-// waits for it, or the gesture whose rendering showed the frame owns its fit. The host
-// says when that drawing is in (host/sample.js, `landed`).
+// (live-samples.md), until `options.signal` aborts.
 export async function mountSample(
   frame: HTMLIFrameElement,
   options: SampleMountOptions,
 ): Promise<SampleHost> {
   options.signal.throwIfAborted();
   const entry = captureDocumentEntry(frame.ownerDocument ?? document);
-  if (!entry) throw new Error("Cannot mount sample on a closed document");
-  const landing: PromiseWithResolvers<void> | null =
-    !options.window && growthIsSeen(frame) ? Promise.withResolvers() : null;
-  if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-  try {
-    // The page counts the sample's arrival from here; the host counts it once it starts.
-    const exit = await Effect.runPromise(
-      Effect.forkIn(
-        Effect.gen(function* () {
-          const { ensureSampleRuntime } = yield* Effect.promise(() =>
-            deferredArrival(import("./host/sample.js")),
-          );
-          options.signal.throwIfAborted();
-          const runtime = yield* ensureSampleRuntime(entry);
-          options.signal.throwIfAborted();
-          return runtime.mountSample(frame, options, landing && landing.resolve);
-        }),
-        entry.scope,
-        { startImmediately: true },
-      ).pipe(Effect.flatMap(Fiber.await)),
-    );
-    options.signal.throwIfAborted();
-    if (Exit.isFailure(exit)) {
-      throw Cause.hasInterruptsOnly(exit.cause)
-        ? new Error("Cannot mount sample on a closed document")
-        : Cause.squash(exit.cause);
-    }
-    return exit.value;
-  } catch (error) {
-    landing?.resolve();
-    throw error;
-  }
+  if (!entry) throw new Error(CLOSED);
+  const exit = await Effect.runPromise(
+    Effect.forkIn(acquireSample(frame, options, entry), entry.scope, {
+      startImmediately: true,
+    }).pipe(Effect.flatMap(Fiber.await)),
+  );
+  options.signal.throwIfAborted();
+  if (Exit.isFailure(exit))
+    throw Cause.hasInterruptsOnly(exit.cause)
+      ? new Error(CLOSED)
+      : Cause.squash(exit.cause);
+  return exit.value;
 }
+
+/** `mountSample` for a widget's Mount: the host lives until the Mount's scope closes. */
+export const mountSampleEffect = (
+  frame: HTMLIFrameElement,
+  options: SampleFrameOptions,
+): Effect.Effect<SampleHost, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const entry = captureDocumentEntry(frame.ownerDocument ?? document);
+    if (!entry) return yield* Effect.die(new Error(CLOSED));
+    const signal = yield* Effect.abortSignal;
+    return yield* acquireSample(frame, { ...options, signal }, entry);
+  });
 // What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a

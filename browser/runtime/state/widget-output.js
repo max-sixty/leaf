@@ -1,5 +1,6 @@
 /* Compiled from widget-output.ts by build/typescript.mjs; edit that file. */ /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`answerWords`, `answered`, `kept`), and canonical `Source` index by id.
+   (`answerWords`, `answered`, `kept`, `word`, `says`, `datumLabel`), and canonical
+   `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
    consumers see live outputs and a producer that goes leaves none behind. A producer a
@@ -153,9 +154,18 @@ export function readWidgetOutput(
 }
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf's
- *  obligation wording and completion checks over `(source, state)`, kept names, and
- *  the place in each input's value an element reads (`select`, by input name, from the
- *  element's authored attributes; the whole value where it names none). */
+ *  obligation wording and completion checks over `(source, state)`, kept names, the
+ *  place in each input's value an element reads (`select`, by input name, from the
+ *  element's authored attributes; the whole value where it names none), and the words
+ *  the widget's authored Source or its data settle, which Leaf reads wherever it names
+ *  the widget or an item of its data, drawn or not: the word for its kind (`word`), as
+ *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
+ *  its author gave it no name (`says`), as a suggestion says the change it suggests,
+ *  read through the caller's `get`; and what it calls the item of its data a key names
+ *  (`datumLabel`), or null. */
+
+
+
 
 
 

@@ -2103,3 +2103,26 @@ def test_thread_url_reveals_a_tab_despite_its_generated_display_fragment(
     wait_until_ready(heading_tab)
     expect(heading_tab.locator("#start")).to_be_in_viewport()
     expect(linked_thread(heading_tab, "anchor01")).to_have_count(0)
+
+
+def test_g_b_goes_back_to_a_thread_since_resolved(browser, serve):
+    """A thread resolved after the user left it is still one `g b` goes back to: its
+    card has left the margin, so it opens in the panel, and a second press comes back."""
+    page = open_page(browser, serve(INLINE_PAGE, anchored=TWO_THREADS))
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    first = card.get_attribute("data-lf-thread") or ""
+    page.keyboard.press("t")
+    expect(card).not_to_have_attribute("data-lf-thread", first)
+    second = card.get_attribute("data-lf-thread") or ""
+    with sending(page, "the resolve"):
+        page.keyboard.press("r")
+    expect(page.locator(f'.lf-page-thread[data-lf-thread="{second}"]')).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(page.locator(PANEL_THREAD)).to_have_attribute("data-lf-thread", second)
+    page.keyboard.press("g")
+    page.keyboard.press("b")
+    expect(card).to_have_attribute("data-lf-thread", first)
+    expect(card).to_be_focused()

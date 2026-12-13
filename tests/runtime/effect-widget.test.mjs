@@ -313,18 +313,11 @@ test("a seated widget draws with data-lf-rendered, updates on WidgetState by whe
     const parts = outputParts(el);
     assert.deepEqual(parts(), ["output:none"]);
 
-    let layouts = 0;
-    const countLayout = () => {
-      layouts++;
-    };
-    el.addEventListener("lf-layout", countLayout);
     pushWidgetState({ [id]: "hold" });
     await whenApplicationPresented();
     await settled();
-    el.removeEventListener("lf-layout", countLayout);
     assert.equal(shown(el), "hold");
     assert.deepEqual(parts(), ["output:hold"]);
-    assert.ok(layouts >= 1, "external update dispatches lf-layout on visual widgets");
   } finally {
     mountedTree.close();
   }

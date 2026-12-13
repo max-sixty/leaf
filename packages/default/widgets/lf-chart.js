@@ -237,7 +237,6 @@ const ChartSurface = Mount.makeStream(
         let width = 0;
         let height = 0;
         let legendHeight = 0;
-        let asked = false;
         let frame = 0;
         let settled = false;
         const settle = () => {
@@ -279,7 +278,7 @@ const ChartSurface = Mount.makeStream(
             cancelRender(frame);
             drawing = undefined;
             keeps(host, "tabindex", null);
-            if (asked && host.isConnected) layoutChanged(host);
+            if (host.isConnected) layoutChanged(host);
           }),
         );
 
@@ -327,12 +326,8 @@ const ChartSurface = Mount.makeStream(
 
         declare(node, {
           lfParts: {
-            read: () => {
-              asked = true;
-              return drawing?.parts() ?? [];
-            },
+            read: () => drawing?.parts() ?? [],
             find: (id) => {
-              asked = true;
               const plot = drawing;
               if (!id.startsWith(POINT)) return plot?.named(id);
               return plot?.part(id, () => {
@@ -472,12 +467,12 @@ const ChartSurface = Mount.makeStream(
             legend.disconnect();
             const hasLegend = next.nodes.built !== next.nodes.svg;
             if (!hasLegend) settle();
-            if (hasLegend || asked)
-              nextRender(() => {
-                if (signal.aborted || drawing !== next) return;
-                if (hasLegend) legend.observe(next.nodes.built);
-                if (asked) layoutChanged(host);
-              });
+            // Its parts stand where this drawing put them once it renders.
+            nextRender(() => {
+              if (signal.aborted || drawing !== next) return;
+              if (hasLegend) legend.observe(next.nodes.built);
+              layoutChanged(host);
+            });
             send(
               Message.Drawn({
                 info: { axis, lengths: series.map((run) => run.length), height },

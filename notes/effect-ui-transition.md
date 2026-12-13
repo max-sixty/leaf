@@ -60,9 +60,10 @@ form it would have to take apart.
 - **App-wide state** lives in providers hosted on the root. Components read it with
   `reads`, change it with `$.send`, and report to it with `collects`, such as the key
   rows in force and which surfaces are open.
-- **Threads**: one owner binds every thread with `Component.childMany` and places each in
-  the margin, the panel or a widget's outlet slot, so a move keeps the card's node and
-  Model.
+- **Threads**: each surface that seats threads binds its own cards with
+  `Component.childMany`, keyed by thread, since Effect UI places a bound child only in
+  its binder's own view. What a move between surfaces keeps lives in atoms keyed by
+  thread in the document's registry.
 - **Keys, focus and layers**: each place reports the commands it offers to a provider on
   the root, one fold of the reports picks the command each key runs, and a child of the
   provider subscribes to those keys with `keySequences`. Components take `focusin` and

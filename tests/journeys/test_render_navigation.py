@@ -265,13 +265,15 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
 
 
 def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
-    """The current page location unwinds before the panel view around it.
+    """Escape leaves one layer per press and never strands the user.
 
-    An Ask stood on while On Me stands lets go first, then On Me. A thread's Ask
-    reached by `m` with Threads open stands in the thread's margin card, since the
-    panel declines a thread about a passage. Escape closes that card beside its
-    target in one press, and only the next press puts Threads away."""
-    # A page obligation stood on while On Me, which the keyboard opened, stands over the page.
+    An Ask stood on while On Me stands beside the page: On Me, a view open beside the
+    place, goes first, and the next press lets go of the Ask, as it does beside any
+    place on the page. A thread's Ask reached by `m` with Threads open stands in the
+    thread's margin card, since the panel declines a thread about a passage. Escape
+    closes that card beside its target in one press, and only the next press puts
+    Threads away."""
+    # A page obligation stood on while On Me, which the keyboard opened, stands beside it.
     page = open_page(browser, serve_obligations(serve))
     page.keyboard.press("g")
     page.keyboard.press("Shift+m")
@@ -280,10 +282,11 @@ def test_inner_state_is_left_before_the_surface_around_it(browser, serve):
     item.evaluate("el => { el.tabIndex = -1; el.focus(); }")
     expect(item).to_be_focused()
     page.keyboard.press("Escape")
-    assert page.evaluate("() => document.activeElement === document.body")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "queue")
-    page.keyboard.press("Escape")
     panel_settled(page, open=False)
+    expect(item).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(item).not_to_be_focused()
+    assert page.evaluate("() => document.activeElement === document.body")
 
     # `m` from a heading into a thread's obligation, with Threads already open: each Escape
     # leaves one layer, the innermost first, without returning to the heading.

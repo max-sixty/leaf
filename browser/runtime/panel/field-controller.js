@@ -63,7 +63,7 @@ import { parkPageDraft,                          } from "../records/draft-resume
 import { threadStateAtom } from "../records/thread/state.js";
 
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import { walkWords } from "../records/walk-position.js";
+import { walkStops, walkWords } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
@@ -136,7 +136,8 @@ const NO_STANDING                      = new Set();
 // What may pass in the panel's one seat, as a surface hears it: a notice while one
 // shows, the Go-to filter's word while its sequence waits for a key, and a walk's
 // position for a notice's moment after each step (transport/notifications.js,
-// `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`).
+// `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`),
+// or, for a walk with pips, after them for as long as the walk stands (`walkStops`).
 // `says` is what the surface's own words say of where the user stands: the page field's
 // say each fact `standing` does (`STANDING`), so a notice about one of them is left to
 // those words, unless the field's end shows its press, which those words don't say. The
@@ -147,11 +148,13 @@ function passingFacts(says                     , get          ) {
   const notice = get(noticeReadingAtom);
   const { goTo, walk } = get(statusContextAtom);
   const offers = notice.press !== null && pressKeys(notice.press, get).length > 0;
+  const stops = walk && walkStops(walk);
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
     goTo,
-    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
+    step: walk && (stops || get(answeringStepAtom)) ? walkWords(walk, says) : null,
+    stops,
   };
 }
 
@@ -474,7 +477,10 @@ export function createFieldController({
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
-    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
+    const { notice, goTo, step, stops } = passingFacts(
+      page ? STANDING : NO_STANDING,
+      get,
+    );
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -494,6 +500,7 @@ export function createFieldController({
       },
       goTo,
       step,
+      stops,
       still: stanceStands(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
@@ -506,8 +513,9 @@ export function createFieldController({
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/input.js, `hintLead`): the thread's word, as Threads says
-  // it, then a walk's position. The thread walk standing on this thread says only its
+  // (annotations/composing/input.js, `hintLead`): a walk's pips where it has them
+  // (records/walk-position.js, `walkStops`), the thread's word, as Threads says it,
+  // then the walk's position. The thread walk standing on this thread says only its
   // place, "11 of 11", since the view names the thread; any other walk says what the
   // screen lacks with no words standing before it (records/walk-position.js,
   // `walkWords`), so a comparison's changes are named here, "Change 1 of 5 since v2".
@@ -541,9 +549,14 @@ export function createFieldController({
       : drawn.resolved
         ? settled
         : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
+    const stops = (position && walk && walkStops(walk)) || null;
     const lead = !word
-      ? position && leafSays(position)
-      : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
+      ? position && [...(stops ? [stops] : []), leafSays(position)]
+      : [
+          ...(stops ? [stops] : []),
+          ...runOf(word),
+          ...(position ? [leafSays(` · ${position}`)] : []),
+        ];
     return lead ? hint(leadNodes, lead) : null;
   }
 

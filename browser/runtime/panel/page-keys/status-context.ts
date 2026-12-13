@@ -14,7 +14,8 @@
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
-import { walkPosition, type StopMark } from "../../records/walk-position.js";
+import type { StopMark } from "../../base/voice.js";
+import { walkPosition } from "../../records/walk-position.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 type Walk = NonNullable<ReturnType<typeof walkPosition>>;

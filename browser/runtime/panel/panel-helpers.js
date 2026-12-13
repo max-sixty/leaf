@@ -70,7 +70,24 @@ const KeyPart = Schema.Struct({
 });
 // An age a seat draws ticking (`voice.AgePart`), such as the one an On it carries.
 const AgePart = Schema.Struct({ since: Schema.String });
-export const VoiceWord = Schema.Union([Schema.String, SaidPart, KeyPart, AgePart]);
+// A walk's stops as pips (`voice.StopsPart`).
+const StopsPart = Schema.Struct({
+  stops: Schema.Array(
+    Schema.Struct({
+      mark: Schema.Literals(["user", "thread", "draft", "settled"]),
+      unread: Schema.Boolean,
+      working: Schema.Boolean,
+    }),
+  ),
+  at: Schema.Number,
+});
+export const VoiceWord = Schema.Union([
+  Schema.String,
+  SaidPart,
+  KeyPart,
+  AgePart,
+  StopsPart,
+]);
 
 
 const StatusSource = Schema.Struct({
@@ -88,6 +105,7 @@ export const StatusWord = Schema.Union([
   StatusSaidPart,
   KeyPart,
   AgePart,
+  StopsPart,
 ]);
 
 
@@ -157,7 +175,12 @@ export const statusNodes =      (
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
       nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
-    } else if (typeof part === "string" || "since" in part || !part.source) {
+    } else if (
+      typeof part === "string" ||
+      "since" in part ||
+      "stops" in part ||
+      !part.source
+    ) {
       nodes.push(...voicedNodes(h, part));
     } else {
       nodes.push(

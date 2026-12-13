@@ -79,11 +79,8 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import {
-  listWalkPosition,
+import { listWalkPosition,                   } from "../records/walk-position.js";
 
-
-} from "../records/walk-position.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -117,7 +114,7 @@ const DRAFT_MARK           = Object.freeze({
 // opens the thread, a resolved one included. A comment whose subject this version no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
-// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
+// through the same list. Each stop's mark (base/voice.js, `StopMark`) comes
 // from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
 // comment's draft, else whether the thread waits on the user (`threadAttention`), is
 // settled, or is open with the move the agent's or no one's, as a thread's margin

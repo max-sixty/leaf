@@ -14,7 +14,8 @@
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
-import { walkPosition,               } from "../../records/walk-position.js";
+
+import { walkPosition } from "../../records/walk-position.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 

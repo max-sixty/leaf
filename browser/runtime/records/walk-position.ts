@@ -6,8 +6,8 @@
    where the walk stands, the stops that bound a list on screen (`list`), for a list of
    Leaf's own the fact where the user stands whose list it walks (`about`), as a
    comparison's changes are the comparison's, and, where its stops have a standing, as
-   the thread walk's threads and drafts do, each stop's mark (`marks`, `StopMark`),
-   which the panel draws as a pip per stop. Leaf's panel then says only what the
+   the thread walk's threads and drafts do, each stop's mark (`marks`,
+   base/voice.js `StopMark`), which the panel draws as a pip per stop. Leaf's panel then says only what the
    screen doesn't, each surface by the words it already shows (`walkWords`), and a
    listener hears the whole position, which the owner announces, since a listener sees
    no list. The user asked for this over each owner choosing what the panel shows, which
@@ -20,6 +20,18 @@
    authoritative as its list changes, and a different current target retires it. So
    the walk stands where it landed after its step's moment, as On Me's ring and the
    place before an open thread's Reply show.
+
+   A walk whose stops have marks draws them as pips before its position's words,
+   wherever those stand (`walkStops`), and on the page's field its position stands as
+   long as the walk does rather than for its step's moment (panel/field-controller.ts,
+   `passingFacts`), so the pips lead the field, still, while the user steps, and give
+   the field back to the status once the user leaves the stop. The user chose this for
+   the thread walk, in a playground of where the pips stand, how long, and whether `t`
+   enters a mode, over pips after the list's name, which move with the words before
+   them; pips beside the walk's press, which keep the status in view; standing for the
+   step's moment, which swaps the pips for the status four seconds after each step; and
+   a Threads mode, which would stop writing in the field and end at each reply
+   (dom/page-modes.js).
 
    A package widget's walk says each step's place by applying the walk-stop part
    (`WalkStop`) to the stop the step landed on, with the place as its args, so a widget
@@ -55,6 +67,7 @@ import {
   type FieldPress,
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
+import type { StopMark, StopsPart } from "../base/voice.js";
 import { repaint } from "../dom/repaint.js";
 import {
   currentLocationIn,
@@ -64,17 +77,6 @@ import {
 } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-
-/** One stop of a walk as its pips mark it, in Leaf's marks (tokens.css, "Leaf's own
- *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
- *  the agent's or no one's, a draft the user hasn't sent, or a settled thread a draft
- *  keeps on the walk; whether it holds news the user hasn't read; and whether the agent
- *  works on it now. */
-export type StopMark = {
-  readonly mark: "user" | "thread" | "draft" | "settled";
-  readonly unread: boolean;
-  readonly working: boolean;
-};
 
 export type WalkPosition = {
   target: unknown;
@@ -131,6 +133,17 @@ export function listWalkPosition<T>(
   if (index < 0) return null;
   return { target, position: index + 1, total: items.length, qualifier };
 }
+
+/** The walk's stops as pips, for its position's words to follow, where they have marks
+ *  and are more than one (header). */
+export const walkStops = (walk: {
+  readonly marks: readonly StopMark[] | null;
+  readonly position: number;
+  readonly total: number;
+}): StopsPart | null =>
+  walk.marks && walk.total > 1
+    ? Object.freeze({ stops: walk.marks, at: walk.position - 1 })
+    : null;
 
 export function walkPosition() {
   if (!walking) return null;

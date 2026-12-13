@@ -756,6 +756,64 @@
   .lf-fp-field leaf-text[data-lf-says="status"] .lf-fp-standing {
     color: var(--lf-quiet);
   }
+  /* A walk's stops as pips before its position's words (base/voice.js, `StopsPart`), in
+     Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
+     user, blue for an open thread whose move isn't theirs, hollow for a draft in the
+     draft's grey and for a settled thread in the muted ink, news's dot on a stop with
+     unread news, and the sheen of work under way on one the agent works on now. The
+     stop the user is at is wider and wears the location's ring.
+     The pips sit centred on the words' line, the ring clear of its neighbours and of the
+     field's edge, and on a long walk they narrow to share a fixed strip rather than push
+     the words out; a step redraws them at once (browser/AGENTS.md, "Motion is
+     brief"). */
+  .lf-fp-field .lf-stops {
+    /* Each stop's share of the strip: 18px, less where more stops than fit in 180px
+       share it (`--lf-stops`, their count). */
+    --lf-stop-pitch: min(18px, calc(180px / var(--lf-stops)));
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--lf-stop-pitch) * 0.45);
+    padding-inline: var(--lf-focus-ring-room);
+    margin-inline-end: 0.25em;
+    vertical-align: middle;
+  }
+  .lf-fp-field .lf-stop {
+    position: relative;
+    flex: none;
+    inline-size: max(2px, calc(var(--lf-stop-pitch) * 0.55));
+    block-size: 10px;
+    border-radius: var(--lf-r-s);
+    background: var(--lf-accent);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="user"] {
+    background: var(--lf-ok);
+  }
+  .lf-fp-field .lf-stop:is([data-lf-stop="draft"], [data-lf-stop="settled"]) {
+    background: none;
+    box-shadow: inset 0 0 0 1.5px var(--lf-draft);
+  }
+  .lf-fp-field .lf-stop[data-lf-stop="settled"] {
+    box-shadow: inset 0 0 0 1.5px var(--lf-muted);
+  }
+  .lf-fp-field .lf-stop[data-lf-current] {
+    inline-size: 22px;
+    outline: var(--lf-focus-ring);
+    outline-offset: var(--lf-focus-ring-gap);
+  }
+  /* News's dot shrinks with the stop's share, so on a long walk it marks its stop
+     rather than covering its neighbours. */
+  .lf-fp-field .lf-stop > .lf-unread-dot {
+    position: absolute;
+    inset-block-start: -3px;
+    inset-inline-end: -3px;
+    inline-size: min(6px, calc(var(--lf-stop-pitch) * 0.4));
+    block-size: min(6px, calc(var(--lf-stop-pitch) * 0.4));
+    box-shadow: 0 0 0 1.5px var(--lf-fp-surface);
+  }
+  .lf-fp-field .lf-stop[data-lf-working] {
+    --lf-sheen-ink: var(--lf-accent);
+    animation: lf-sheen var(--lf-motion-sheen) ease-in-out infinite alternate;
+  }
   .lf-floating-panel[data-lf-asks] {
     --lf-fp-asks: var(--lf-ink);
   }

@@ -86,6 +86,47 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
   assert.equal(voiceOf([agentSays("On it"), ageSince(since)]), "agent");
 });
 
+test("a walk's pips draw a mark per stop and stay out of the words' one line", async (t) => {
+  const stops = {
+    stops: [
+      { mark: "user", unread: true, working: false },
+      { mark: "thread", unread: false, working: true },
+      { mark: "draft", unread: false, working: false },
+    ],
+    at: 1,
+  };
+  const run = [stops, leafSays("2 of 3 threads and drafts")];
+  const Seat = Html.component({
+    name: "PipSeat",
+    props: Schema.Struct({}),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => h.div.children(voicedNodes(h, run)),
+  });
+  const host = document.createElement("div");
+  const root = mountChrome(Seat, host, Atom.make({}));
+  t.after(() => root.close());
+  const pips = [...host.querySelectorAll(".lf-stops > .lf-stop")];
+  assert.deepEqual(
+    pips.map((pip) => pip.dataset.lfStop),
+    ["user", "thread", "draft"],
+  );
+  assert.deepEqual(
+    pips.map((pip) => pip.hasAttribute("data-lf-current")),
+    [false, true, false],
+  );
+  // News's one dot, green on a stop that waits on the user; the sheen's mark on work.
+  assert.equal(pips[0].querySelector(".lf-unread-dot")?.dataset.lfTurn, "user");
+  assert.equal(pips[1].hasAttribute("data-lf-working"), true);
+  // A reader who can't see the pips hears the position's words after them.
+  assert.equal(host.querySelector(".lf-stops")?.getAttribute("aria-hidden"), "true");
+  assert.equal(wordsText(run), "2 of 3 threads and drafts");
+  assert.equal(voiceOf(run), "leaf");
+});
+
 test("inline key sequences draw as standard keycaps in panel status seats without breaking voice or plain text", async (t) => {
   const run = [leafSays("No "), keyWords(["g", "z"]), leafSays(" shortcut")];
   const Seat = Html.component({

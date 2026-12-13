@@ -2235,6 +2235,89 @@ test("a widget's events and its failure reach the page as events on its element,
   }
 });
 
+test("a nested widget's event and failure belong to the nested widget's element, and the widget around it hears each once", async () => {
+  const inner = registerWidget(`lf-effect-${++tags}`, Pinger, {
+    decl: {
+      inputs: {
+        data: { source: "source", property: "value", contract: "json/v1" },
+      },
+    },
+  });
+  const outer = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const id = `pinger-${tags}`;
+  await pushData({ [id]: "good" });
+  /** @type {Event[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${outer} id="around-${tags}"><p>Words.</p><${inner} id="${id}" source="${id}"></${inner}></${outer}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(event);
+        event.stopPropagation();
+      },
+    },
+  );
+  /** @type {{ target: EventTarget | null; at: EventTarget | null }[]} */
+  const pings = [];
+  const around = () => mountedTree.host.querySelector(outer);
+  const nested = () => mountedTree.host.querySelector(inner);
+  const heard = (/** @type {Event} */ event) =>
+    pings.push({ target: event.target, at: event.currentTarget });
+  try {
+    await whenApplicationPresented();
+    await settled();
+    around()?.addEventListener("lf-pinged", heard);
+    /** @type {HTMLButtonElement} */ (nested()?.querySelector("button")).click();
+    await settled();
+    assert.deepEqual(pings, [{ target: nested(), at: around() }]);
+
+    await pushData({ [id]: "bad" });
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].target, nested());
+    assert.equal(around()?.hasAttribute("data-lf-failed"), false);
+  } finally {
+    around()?.removeEventListener("lf-pinged", heard);
+    mountedTree.close();
+  }
+});
+
+test("the author's children stand directly in the widget's element, so a child selector the page writes matches them", async () => {
+  const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
+  const Plain = Html.component({
+    name: "Plain",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        h.span.attr("data-lf-gen", "1").children("Drawn."),
+        ...drawSource(h, h.props.children ?? []),
+      ]),
+  });
+  const plain = registerWidget(`lf-effect-${++tags}`, Plain);
+  const mountedTree = mountMarkup(
+    `<${plain} id="plain-${tags}"><p class="said">Said.</p><${tag} id="v-${tags}"></${tag}></${plain}>`,
+  );
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const said = mountedTree.host.querySelector("p.said");
+    assert.equal(said?.matches(`${plain} > p.said`), true);
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.matches(`${plain} > ${tag}`),
+      true,
+    );
+    assert.equal(shown(mountedTree.host.querySelector(tag)), "none");
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("authored(el) treats widget-drawn nodes inside a mounted host as generated and drawAuthored nodes as authored", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const mountedTree = mountMarkup(

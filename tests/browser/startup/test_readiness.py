@@ -372,6 +372,38 @@ def test_an_unavailable_first_poll_releases_a_useful_page(browser, serve):
     assert page.evaluate("() => window.__lfPresentation.releases") == 1
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        "<h1>Plain words</h1><p>No widget stands on this page.</p>",
+        '<h1>A tally</h1><section id="queue"><p>Words.</p></section>'
+        '<lf-tally id="tally" for="queue"></lf-tally>',
+    ],
+    ids=["no-widget", "widget"],
+)
+def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
+    browser, serve, body
+):
+    """A page script binds to what Leaf drew when `lf-page-interface` fires at startup,
+    on a page with no widget as on one whose widgets draw: by then each widget stands
+    drawn in its own element."""
+    script = """<script>
+      window.heardInterface = [];
+      document.addEventListener('lf-page-interface', () => {
+        const tally = document.querySelector('lf-tally');
+        window.heardInterface.push({
+          upgraded: document.body.dataset.lfUpgraded === '1',
+          tally: tally ? Boolean(tally.querySelector('.lf-tally-face')) : null,
+        });
+      });
+    </script>"""
+    page = open_page(browser, live_url(serve(leaf_page("Interface", script + body))))
+    page.wait_for_function("() => window.heardInterface.length > 0")
+    heard = page.evaluate("() => window.heardInterface")
+    widget = "lf-tally" in body
+    assert heard == [{"upgraded": False, "tally": True if widget else None}]
+
+
 def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
     """A startup fault leaves useful HTML plus an error, not a blocking sheet."""
     url = serve(SHORT_SUGGESTION)

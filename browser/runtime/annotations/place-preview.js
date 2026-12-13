@@ -61,7 +61,6 @@
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */
-import { GENERATED } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { tooltipFace } from "../lib/tooltip.js";
@@ -120,8 +119,11 @@ const LINES = 4;
 const READ = 2 * WORDS;
 const CODE = LINES * 1000;
 
-// What Leaf draws in a place, which is no part of what its author put there.
-const LEAF_DRAWN = `${GENERATED}, ${LEAF_SURFACE}`;
+// What Leaf draws in a place, which is no part of what its author put there: its
+// chrome and every node a widget or the runtime marks as its own. A datum projected
+// from bound data is no author's either, but its words are the page's (`says`,
+// records/projection/data.js), and a link to the part a widget's key names lands on one.
+const LEAF_DRAWN = `.lf-ui, [data-lf-gen], ${LEAF_SURFACE}`;
 const LIST = "ul, ol, menu, dl";
 // How the preview being read reads, set as it starts, and read by nothing after it
 // ends: `whole` where the page draws none of what the place holds, which then reads

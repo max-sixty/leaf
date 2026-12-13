@@ -378,10 +378,11 @@ maintainer, 12 Dec).
    panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
    last-resort list and its retry loop (`records/thread/destination.ts`). The card that
    draws a shown message focuses it itself (`HtmlCommand.focus`), so no caller awaits
-   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box that a revision no longer redraws
-   needs no restore from the box before it (`LeafText.restore`), which retires once
-   nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
-   thread. _Guides:_ `02_composition/50_bound-children.ts`.
+   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box
+   that a revision no longer redraws needs no restore from the box before it
+   (`LeafText.restore`), which retires once nothing calls it. _Test first:_ a seat's
+   Resolved disclosure opens for a resolved thread. _Guides:_
+   `02_composition/50_bound-children.ts`.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
@@ -479,8 +480,9 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. Once the return notice is in components and held news in an
-    atom keyed by thread (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    and passes none. Once the return notice is in components and held news in an atom
+    keyed by thread (item 8), reading continuity's subscription
+    (`watchReadingContinuity`)
     goes, with whichever of the two items lands second, and its atom is shared with the
     components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no

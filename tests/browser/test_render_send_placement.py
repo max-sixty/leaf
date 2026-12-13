@@ -1709,6 +1709,11 @@ def test_a_card_on_a_log_row_stands_beside_the_log_and_leaves_with_its_row(
     page.locator('[data-lf-margin-for="row-1"] .lf-margin-marker').click()
     card = page.locator(".lf-margin-preview")
     expect(card.locator(".lf-msg")).to_have_count(2)
+    # The card opens under the pointer, and a pointer left resting on it opens a
+    # tooltip that the kit re-places by script as the scrolls below carry the card.
+    # Take the pointer off, so the card is the only thing the scrolls carry.
+    page.mouse.move(0, 0)
+    expect(page.locator(".lf-preview")).to_have_count(0)
     rendered(page)
     opened = card.bounding_box()
     log.evaluate(

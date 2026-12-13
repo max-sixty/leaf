@@ -166,6 +166,7 @@ atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
 atom-read	browser/runtime/records/thread/card.ts	newsMoves	1
+atom-read	browser/runtime/records/thread/card.ts	settleLayer	2
 atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	21
 atom-read	browser/runtime/records/thread/focus.ts	heldThreadId	1
 atom-read	browser/runtime/records/thread/focus.ts	holdThreadPlace	1
@@ -176,12 +177,10 @@ atom-read	browser/runtime/records/thread/focus.ts	standsOpen	1
 atom-read	browser/runtime/records/thread/focus.ts	threadDestination	2
 atom-read	browser/runtime/records/thread/folding.ts	nextStep	1
 atom-read	browser/runtime/records/thread/folding.ts	settleThread	3
-atom-read	browser/runtime/records/thread/held-news.ts	<module>	1
 atom-read	browser/runtime/records/thread/held-news.ts	HeldNews	1
 atom-read	browser/runtime/records/thread/held-news.ts	keptOpenSummaries	1
 atom-read	browser/runtime/records/thread/held-news.ts	pressNews	1
 atom-read	browser/runtime/records/thread/held-news.ts	showHeld	1
-atom-read	browser/runtime/records/thread/held-news.ts	wakeCards	2
 atom-read	browser/runtime/records/thread/landing.ts	leaveBox	1
 atom-read	browser/runtime/records/thread/landing.ts	sayAlreadyResolved	1
 atom-read	browser/runtime/records/thread/message-edit.ts	claimReleasedRewrite	1
@@ -253,7 +252,7 @@ atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
-atom-write	browser/runtime/records/thread/held-news.ts	wakeCards	1
+atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
 atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
@@ -1327,7 +1326,6 @@ service-bridge	browser/runtime/records/pending/dispatch.ts	createCommandDispatch
 service-bridge	browser/runtime/records/thread/actions.ts	sendReaction	1
 service-bridge	browser/runtime/records/thread/address.ts	createThreadAddress	2
 service-bridge	browser/runtime/records/thread/anchor-placement.ts	placement	1
-service-bridge	browser/runtime/records/thread/card.ts	commandsOf	1
 service-bridge	browser/runtime/records/thread/destination.ts	createThreadDestinations	1
 service-bridge	browser/runtime/records/thread/folding.ts	settleThread	1
 service-bridge	browser/runtime/records/thread/landing.ts	sayAlreadyResolved	1

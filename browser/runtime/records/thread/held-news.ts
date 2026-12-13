@@ -576,40 +576,37 @@ function pressNews(node: HTMLElement, open: () => Element | null) {
 // Every live HeldNews, so an arrival can show what any of them holds of its thread.
 const holders = new Set<HeldNews>();
 
-/** What a route or an arrival last asked of the cards of a thread (card.ts), each a
- *  count that moves as it asks: show what they hold (`show`), or decide again as for a
- *  user now in the thread (`redraw`). */
-type Wake = Readonly<{ show: number; redraw: number }>;
-export const NO_WAKE: Wake = Object.freeze({ show: 0, redraw: 0 });
-export const wakes = Atom.make<ReadonlyMap<string, Wake>>(new Map()).pipe(
+// What the cards of each thread show (card.ts), by its key: the reading they last drew,
+// held news and all. A card drawn next starts from it, so a hold survives a move; a
+// release clears it, and every card of the thread then draws it as it stands. A thread
+// leaving the page takes its member with it.
+const shownMap = Atom.make<ReadonlyMap<string, HeldThread>>(new Map()).pipe(
   Atom.keepAlive,
 );
-
-/** `held` with only the members of threads `state` holds, so what the registry holds
- *  for a thread goes as the thread leaves the page. */
-export const standing = <T>(held: ReadonlyMap<string, T>, state: ThreadState) =>
+const standing = <T>(held: ReadonlyMap<string, T>, state: ThreadState) =>
   new Map([...held].filter(([key]) => threadNamed(key, state) !== null));
-
-/** Ask every card of the thread `key` to show what it holds (`show`), or to decide
- *  again as for a user now in it (`redraw`). A card does in the flush this starts. */
-export function wakeCards(key: string, kind: keyof Wake) {
-  const { registry } = documentRuntime;
-  const held = registry.get(wakes);
-  const was = held.get(key) ?? NO_WAKE;
-  const next = standing(held, readAtom(threadStateAtom));
-  next.set(key, { ...was, [kind]: was[kind] + 1 });
-  registry.set(wakes, next);
-}
+export const shownAtom = Atom.family((key: string) =>
+  Atom.writable(
+    (get): HeldThread | null =>
+      threadNamed(key, get(threadStateAtom)) ? (get(shownMap).get(key) ?? null) : null,
+    (ctx, shown: HeldThread | null) => {
+      const next = standing(ctx.get(shownMap), ctx.get(threadStateAtom));
+      if (shown) next.set(key, shown);
+      else next.delete(key);
+      ctx.set(shownMap, next);
+    },
+  ),
+);
 
 /** Shows what every surface holds of the thread `id` names, a message's id naming its
- *  thread: an arrival at it, or a route whose destination it holds. A card shows it in
- *  the flush this starts; a HeldNews draws it as the presenter that drew its surface
- *  draws it again. Gives those draws (`HeldNews.show`), or null where none held
+ *  thread: an arrival at it, or a route whose destination it holds. Its cards show it in
+ *  the flush this starts (`shownAtom`); a HeldNews draws it as the presenter that drew
+ *  its surface draws it again. Gives those draws (`HeldNews.show`), or null where none held
  *  anything of it. */
 export function showHeld(id: string) {
   const state = readAtom(threadStateAtom);
   const record = threadNamed(id, state);
-  if (record) wakeCards(threadKey(record), "show");
+  if (record) documentRuntime.registry.set(shownAtom(threadKey(record)), null);
   const thread = threadIdNamed(id, state);
   const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
   return draws.length ? Promise.all(draws) : null;
@@ -634,8 +631,6 @@ onCurrentLocation((node: Node | null, cause: string) => {
   currentLocation = id;
   if (!arrived || cause === "return") return;
   const keep = node === thread ? () => {} : holdUserPlace();
-  const record = threadNamed(id, readAtom(threadStateAtom));
-  if (record) wakeCards(threadKey(record), cause === "press" ? "redraw" : "show");
   // The keep follows the draws this arrival starts.
   const draws = [...holders].map((held) =>
     cause === "press" ? held.redraw(id) : held.show(id),

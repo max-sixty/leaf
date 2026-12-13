@@ -1743,3 +1743,34 @@ def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_us
     assert [draft["text"] for draft in stored_drafts(page).values()] == [
         "Half tr a thought"
     ]
+
+
+def test_a_comment_sent_from_a_diff_line_lands_the_user_on_the_thread_it_started(
+    browser, serve
+):
+    """A comment sent from the box a diff seats on a line leaves the user on the thread
+    their send started, which the line's outlet draws where the box stood."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    page = open_page(browser, url)
+    line = page.locator(
+        'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+    )
+    line.scroll_into_view_if_needed()
+    line.hover()
+    page.get_by_role(
+        "button", name="Comment on app.py · new line 1", exact=True
+    ).click()
+    box = page.locator("lf-diff .lf-diff-thread-outlet .lf-fab-input")
+    expect(box).to_be_focused()
+    write(box, "Rename this before it ships.")
+    box.press("Enter")
+    thread = page.locator("lf-diff .lf-diff-thread-outlet .lf-page-thread")
+    expect(thread).to_have_count(1)
+    expect(thread).to_be_focused()

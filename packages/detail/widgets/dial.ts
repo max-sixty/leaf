@@ -1,19 +1,26 @@
 /* lf-dial: how much of the page to show, from the author's gists to every detail.
  *
- * Single-tree Effect UI (W2):
+ * Single-tree Effect UI:
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
  * - The view draws `<lf-dial>` itself (`drawRoot`): the sticky control bar
  *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
  *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
- * - At Skim, `planSkim` computes folded runs and gap markers (`⋯`) purely over `Source`
- *   and the snapshotted open awaiting obligations; folded blocks receive
- *   `data-lf-dial-folded` and `hidden="until-found"`, a `beforematch` on any of them
- *   opens its whole gap, and `.lf-dial-more` buttons render inline after each gap's
- *   last block in its box.
- * - At Everything (`all`), authored-closed `<details>` receive `open=""` and
- *   `data-lf-dial-opened` via `drawSource`.
- * - Depth persists via `Kept` (`kept: ["depth"]`), and reading-place preservation
- *   (`holdPlace`) + FLIP `glide` bracket turns and gap opens cleanly. */
+ * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting obligations:
+ *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
+ *   `DialReading` derives the plan for the obligations as they stand, with each depth's
+ *   time from the words and pictures its blocks show; at Skim the view plans again over
+ *   the awaiting obligations it snapshotted, so a question answered at Skim stays in
+ *   view until the reader turns the dial.
+ * - At Skim, folded blocks receive `data-lf-dial-folded` and `hidden="until-found"`, a
+ *   `beforematch` on any of them opens its whole gap, and `.lf-dial-more` buttons render
+ *   inline after each gap's last block in its box. At Everything (`all`),
+ *   authored-closed `<details>` receive `open=""` and `data-lf-dial-opened`. While the
+ *   reader points at another depth, the view marks what turning to it would hide
+ *   (`data-lf-dial-ghost="goes"`) and where it would open more (`"comes"`).
+ * - Depth persists via `Kept` (`kept: ["depth"]`). A turn or a gap's press is a target
+ *   in the Model (`turn`) that `DialPage` follows: it reads the place being read and
+ *   where each drawn block stands, tells `update` to turn, and once that draw commits
+ *   (`Renderer.onFlush`) puts the place back (`holdPlace`) and glides the blocks. */
 import {
   Atom,
   Command,
@@ -41,6 +48,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import {
+  drawnFrom,
   focusDestination,
   holdPlace,
   motion,
@@ -51,7 +59,7 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { keepsOnEach } from "/runtime/lib/keeps.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -65,46 +73,19 @@ const PREVIEWS = {
   all: "With every closed detail open",
 };
 
-const RANKED = "h1, h2, h3, h4, h5, h6";
-const HEADING = `${RANKED}, hgroup`;
-const SUMMARY = ".lf-lede, .gist";
-const WHOLE = "table, figure, details";
-const STANDS = "script, style, template, [data-lf-gen]";
 const FOLDED = "data-lf-dial-folded";
 const OPENED = "data-lf-dial-opened";
 const PARTIAL = "data-lf-partial";
-const MORE = ".lf-dial-more";
 const MOVING = 120;
 const EMPTY_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 const SOURCE_RANKED = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const SOURCE_WHOLE = new Set(["table", "figure", "details"]);
-
-const isLeafTag = (node: Element) => node.localName.startsWith("lf-");
-const rank = (heading: Element) =>
-  Number(
-    (heading.matches(RANKED) ? heading : heading.querySelector(RANKED))?.localName[1] ??
-      7,
-  );
-const isLine = (element: Element) => {
-  if (
-    [...element.childNodes].some(
-      (node) => node.nodeType === Node.TEXT_NODE && /\S/.test(node.textContent ?? ""),
-    )
-  )
-    return true;
-  const children = [...element.children].filter((child) => !child.matches(STANDS));
-  return children.length > 0 && children.every(phrasing);
-};
-const shown = (node: Element) => node.isConnected && !node.closest(`[${FOLDED}]`);
+const SOURCE_PICTURES = new Set(["img", "svg", "video", "canvas"]);
 
 // A depth's time is its words at a silent reading rate of 238 a minute, Brysbaert's
 // (2019) mean for non-fiction, and 12 seconds for each picture.
 const WORDS_PER_SECOND = 238 / 60;
 const PICTURE_SECONDS = 12;
-const UNREAD = `${STANDS}, svg, [data-lf-content="data"]`;
-const PICTURE = 'img, svg, video, canvas, [data-lf-content="data"]';
-const DECORATIVE =
-  '[aria-hidden="true"], img[alt=""], [role="presentation"], [role="none"]';
 const GHOST = "data-lf-dial-ghost";
 const TALL = 112;
 const ROW = 3;
@@ -136,27 +117,6 @@ const barsAt = (blocks: Sized[], depth: Depth, scale: number) => {
 };
 const rowsOf = (bars: readonly Bar[]) => bars.reduce((sum, bar) => sum + bar.rows, 0);
 
-const nearWindow = <T extends Element>(nodes: readonly T[]) => {
-  const window = shownWindow();
-  const reach = window.bottom - window.top;
-  let low = 0;
-  let high = nodes.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    const node = nodes[middle];
-    if (!node) break;
-    if (node.getBoundingClientRect().bottom < window.top - reach) low = middle + 1;
-    else high = middle;
-  }
-  const near = [];
-  for (let i = low; i < nodes.length; i++) {
-    const node = nodes[i];
-    if (!node || node.getBoundingClientRect().top > window.bottom + reach) break;
-    near.push(node);
-  }
-  return near;
-};
-
 const BlockKind = Schema.Literals(["heading", "picture", "text"]);
 type Sized = {
   kind: typeof BlockKind.Type;
@@ -167,7 +127,6 @@ type Sized = {
 const Bar = Schema.Struct({ kind: BlockKind, rows: Schema.Number });
 type Bar = typeof Bar.Type;
 
-type FoldRun = { after: Element | null; blocks: Element[] };
 const Bars = Schema.Array(Bar);
 const SizesRead = Schema.Struct({
   skim: Schema.Number,
@@ -237,46 +196,62 @@ function collectAskingKeys(
   return found;
 }
 
-export const DialObligations = UiAtom.family(
-  (key: DialObligationsKey) =>
-    Atom.make((get): DialObligationsValue => {
-      const page = readObligations(get);
-      const selfSource = key.id
-        ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
-        : undefined;
-      const regional = selfSource ? readObligations(get, selfSource) : null;
-      const phase = regional?.phase ?? page.phase;
-      if (phase === "ready") {
-        const unanswered = regional ? regional.unanswered : [];
-        const openAwaitingIds = unanswered
-          .map((item) => {
-            const src = item.source;
-            if (src.kind === "widget") return src.id;
-            if ("subject" in src && "id" in src.subject) return src.subject.id;
-            return "";
-          })
-          .filter(Boolean);
-        return {
-          phase,
-          signature: unanswered.map((item) => item.id).join("\0"),
-          openAwaitingIds,
-          openAwaitingKeys: openAwaitingIds,
-        };
-      }
-      const asks = regional ? regional.asks : false;
-      const openAwaitingKeys = asks ? collectAskingKeys(get, key.children) : [];
+const obligationsOf = Atom.family((key: DialObligationsKey) =>
+  Atom.make((get): DialObligationsValue => {
+    const page = readObligations(get);
+    const selfSource = key.id
+      ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
+      : undefined;
+    const regional = selfSource ? readObligations(get, selfSource) : null;
+    const phase = regional?.phase ?? page.phase;
+    if (phase === "ready") {
+      const unanswered = regional ? regional.unanswered : [];
+      const openAwaitingIds = unanswered
+        .map((item) => {
+          const src = item.source;
+          if (src.kind === "widget") return src.id;
+          if ("subject" in src && "id" in src.subject) return src.subject.id;
+          return "";
+        })
+        .filter(Boolean);
       return {
         phase,
-        signature: phase,
-        openAwaitingIds: [],
-        openAwaitingKeys,
+        signature: unanswered.map((item) => item.id).join("\0"),
+        openAwaitingIds,
+        openAwaitingKeys: openAwaitingIds,
       };
+    }
+    const asks = regional ? regional.asks : false;
+    const openAwaitingKeys = asks ? collectAskingKeys(get, key.children) : [];
+    return {
+      phase,
+      signature: phase,
+      openAwaitingIds: [],
+      openAwaitingKeys,
+    };
+  }),
+);
+
+export const DialObligations = UiAtom.family(obligationsOf, {
+  name: "Dial.obligations",
+});
+
+type DialReadingValue = Readonly<{ plan: SkimPlan; sizes: Sizes }>;
+
+// Skim's plan for the obligations as they stand, and each depth's time.
+export const DialReading = UiAtom.family(
+  Atom.family((key: DialObligationsKey) =>
+    Atom.make((get): DialReadingValue => {
+      const awaiting = new Set(get(obligationsOf(key)).openAwaitingKeys);
+      const plan = planSkim(key.children, awaiting, key.id);
+      return { plan, sizes: sizesOf(plan) };
     }),
-  { name: "Dial.obligations" },
+  ),
+  { name: "Dial.reading" },
 );
 
 // ---------------------------------------------------------------------------
-// Pure Source Skim Planner (mirrors `Reading` exactly without DOM mutation)
+// Skim's plan, purely over `Source`
 // ---------------------------------------------------------------------------
 
 const sourceHasClass = (node: SourceElement, name: string): boolean => {
@@ -363,12 +338,30 @@ type SourceFoldRun = Readonly<{
 
 const gapPrefixOf = (dialId: string) => `${encodeURIComponent(dialId)}:`;
 
-function planSkim(
+/** Skim's plan of the governed children: the blocks they break into, in order, which of
+ *  them Skim keeps (`kept`), the boxes laid out in place to reach them (`entered`), the
+ *  runs it folds, and the authored-closed disclosures Everything opens. */
+export type SkimPlan = Readonly<{
+  blocks: readonly SourceElement[];
+  kept: ReadonlySet<SourceElement>;
+  entered: ReadonlySet<SourceElement>;
+  runs: readonly SourceFoldRun[];
+  closedDetails: readonly SourceElement[];
+  parentOf: ReadonlyMap<SourceElement, SourceElement | null>;
+}>;
+
+const SkimPlanRef = strictRef<SkimPlan>(
+  (value): value is SkimPlan =>
+    typeof value === "object" && value !== null && "blocks" in value,
+);
+
+export function planSkim(
   children: readonly SourceNode[],
   awaitingKeys: ReadonlySet<string>,
   dialId: string,
-): { blocks: readonly SourceElement[]; runs: readonly SourceFoldRun[] } {
+): SkimPlan {
   const parentOf = new Map<SourceElement, SourceElement | null>();
+  const closedDetails: SourceElement[] = [];
   const openSummary = new Set<SourceElement>();
   const summarizes = new Set<SourceElement>();
   const preorderOpen: SourceElement[] = [];
@@ -396,6 +389,7 @@ function planSkim(
       if (typeof child === "string") continue;
       parentOf.set(child, parent);
       if (isSourceStands(child)) continue;
+      if (isSourceClosedDetails(child) && !child.opaque) closedDetails.push(child);
       if (!insideClosed) {
         preorderOpen.push(child);
         if (isSummaryOwn(child)) {
@@ -445,12 +439,14 @@ function planSkim(
     (!sourceEnters(node) && summarizes.has(node));
 
   const blocks: SourceElement[] = [];
+  const entered = new Set<SourceElement>();
   const collectBlocks = (nodes: readonly SourceNode[]) => {
     for (const child of nodes) {
       if (typeof child === "string") continue;
       if (isSourceStands(child)) continue;
       if (Object.hasOwn(child.attrs, "hidden")) continue;
       if (!kept(child) && sourceEnters(child) && holds.has(child)) {
+        entered.add(child);
         collectBlocks(child.children);
       } else {
         blocks.push(child);
@@ -490,229 +486,112 @@ function planSkim(
   }
   flush();
 
-  return { blocks, runs };
-}
-
-function collectClosedDetails(
-  nodes: readonly SourceNode[],
-  out: Set<SourceElement>,
-  ancestors: Set<SourceElement>,
-  stack: SourceElement[],
-) {
-  for (const child of nodes) {
-    if (typeof child === "string") continue;
-    if (isSourceStands(child) || child.opaque) continue;
-    if (isSourceClosedDetails(child)) {
-      out.add(child);
-      for (const and of stack) ancestors.add(and);
-    }
-    stack.push(child);
-    collectClosedDetails(child.children, out, ancestors, stack);
-    stack.pop();
-  }
+  return {
+    blocks,
+    kept: new Set(blocks.filter(kept)),
+    entered,
+    runs,
+    closedDetails,
+    parentOf,
+  };
 }
 
 // ---------------------------------------------------------------------------
-// DOM Reading (measure reading times & preview targets inside `<lf-dial>`)
+// Each depth's time, from the words and pictures the author wrote
 // ---------------------------------------------------------------------------
 
-function openAwaitingDom(host: HTMLElement): ReadonlySet<Element> {
-  const obligations = readObligations(readAtom, host);
-  if (obligations.phase === "ready") {
-    const open = new Set<Element>();
-    for (const item of obligations.unanswered) {
-      const place = obligations.places.get(item.id);
-      if (place) open.add(place);
+// What a node's declaration says its content is (`content` in its registry entry).
+const contentOf = (node: SourceElement) => node.marks?.["data-lf-content"];
+
+// Content no reader reads as words: Leaf's own and the page's scripts and styles, a
+// drawing, and a body of data a widget draws from.
+const isUnread = (node: SourceElement) =>
+  isSourceStands(node) || node.tag === "svg" || contentOf(node) === "data";
+
+const isPicture = (node: SourceElement) =>
+  SOURCE_PICTURES.has(node.tag) || contentOf(node) === "data";
+
+const isDecorative = (node: SourceElement) =>
+  node.attrs["aria-hidden"] === "true" ||
+  (node.tag === "img" && node.attrs.alt === "") ||
+  node.attrs.role === "presentation" ||
+  node.attrs.role === "none";
+
+const wordCount = (text: string) => text.match(/\S+/g)?.length ?? 0;
+
+// The words `block` shows, with a closed disclosure's summary and, at `all`, its body.
+function wordsIn(block: SourceElement, all: boolean): number {
+  let words = 0;
+  const visit = (node: SourceElement) => {
+    if (isUnread(node) || node.tag === "template" || node.opaque) return;
+    if (node.markup !== undefined) {
+      words += wordCount(sourceText(node));
+      return;
     }
-    return open;
-  }
-  if (!obligations.asks) return new Set();
-  const asking = [...host.querySelectorAll("*")].filter(
-    (node) => isLeafTag(node) && readObligations(readAtom, node).asks,
-  );
-  return new Set(
-    asking.filter(
-      (node) => !asking.some((other) => other !== node && node.contains(other)),
-    ),
-  );
+    const closed = !all && isSourceClosedDetails(node);
+    for (const child of node.children) {
+      if (typeof child === "string") words += closed ? 0 : wordCount(child);
+      else if (!closed || child.tag === "summary") visit(child);
+    }
+  };
+  visit(block);
+  return words;
 }
 
-class Reading {
-  readonly host: HTMLElement;
-  readonly #openAwaiting: ReadonlySet<Element>;
-  readonly #awaitingHolders: ReadonlySet<Element>;
-
-  constructor(host: HTMLElement) {
-    this.host = host;
-    this.#openAwaiting = openAwaitingDom(host);
-    const holders = new Set<Element>();
-    for (const node of this.#openAwaiting) {
-      for (let at = node.parentElement; at && at !== host; at = at.parentElement) {
-        if (this.#closed(at)) break;
-        holders.add(at);
-      }
+// The pictures `block` shows: each picture outside another, none a widget draws inside
+// itself without declaring its content, and at `all` those in closed disclosures too.
+function picturesIn(block: SourceElement, all: boolean): number {
+  let pictures = 0;
+  const visit = (node: SourceElement) => {
+    if (isDecorative(node)) return;
+    if (isPicture(node)) {
+      pictures++;
+      return;
     }
-    this.#awaitingHolders = holders;
-  }
+    if (isSourceStands(node) || node.tag === "template" || node.opaque) return;
+    if (isSourceLeaf(node) && contentOf(node) === undefined) return;
+    if (!all && isSourceClosedDetails(node)) return;
+    for (const child of node.children) if (typeof child !== "string") visit(child);
+  };
+  visit(block);
+  return pictures;
+}
 
-  #wordsIn(block: Element, all: boolean) {
-    let words = 0;
-    if (!block.matches(UNREAD)) {
-      const walker = block.ownerDocument.createTreeWalker(
-        block,
-        NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-        (node) =>
-          node instanceof Element &&
-          (node.matches(UNREAD) ||
-            (!all &&
-              node.parentElement !== null &&
-              this.#closed(node.parentElement) &&
-              node.localName !== "summary"))
-            ? NodeFilter.FILTER_REJECT
-            : NodeFilter.FILTER_ACCEPT,
-      );
-      for (let node = walker.nextNode(); node; node = walker.nextNode())
-        if (node.nodeType === Node.TEXT_NODE)
-          words += node.textContent?.match(/\S+/g)?.length ?? 0;
-    }
-    return words;
-  }
-
-  measure() {
-    const sized: Sized[] = [];
-    for (const block of this.blocks(this.host)) {
-      const skim = this.#kept(block);
-      const pictures = this.#picturesIn(block, false);
-      sized.push({
-        kind: block.matches(HEADING) ? "heading" : pictures ? "picture" : "text",
-        skim,
-        read:
-          this.#wordsIn(block, false) / WORDS_PER_SECOND + pictures * PICTURE_SECONDS,
-        all:
-          this.#wordsIn(block, true) / WORDS_PER_SECOND +
-          this.#picturesIn(block, true) * PICTURE_SECONDS,
-      });
-    }
-    const total = (depth: Depth) =>
-      sized.reduce((sum, block) => sum + secondsAt(block, depth), 0);
-    const all = total("all");
-    const scale = TALL / Math.max(all, 1);
+function sizesOf({ blocks, kept }: SkimPlan): Sizes {
+  const sized: Sized[] = blocks.map((block) => {
+    const pictures = picturesIn(block, false);
     return {
-      skim: total("skim"),
-      read: total("read"),
-      all,
-      bars: {
-        skim: barsAt(sized, "skim", scale),
-        read: barsAt(sized, "read", scale),
-        all: barsAt(sized, "all", scale),
-      },
+      kind: isSourceHeading(block) ? "heading" : pictures ? "picture" : "text",
+      skim: kept.has(block),
+      read: wordsIn(block, false) / WORDS_PER_SECOND + pictures * PICTURE_SECONDS,
+      all:
+        wordsIn(block, true) / WORDS_PER_SECOND +
+        picturesIn(block, true) * PICTURE_SECONDS,
     };
-  }
-
-  #closed(node: Element) {
-    return (
-      node instanceof HTMLDetailsElement && (!node.open || node.hasAttribute(OPENED))
-    );
-  }
-  #picturesIn(block: Element, all: boolean) {
-    return [block, ...block.querySelectorAll(PICTURE)].filter((node) => {
-      if (!node.matches(PICTURE) || node.matches(DECORATIVE)) return false;
-      for (let at = node.parentElement; at && at !== this.host; at = at.parentElement)
-        if (
-          at.matches(`${PICTURE}, ${STANDS}, ${DECORATIVE}`) ||
-          (isLeafTag(at) && !at.hasAttribute("data-lf-content")) ||
-          (!all && this.#closed(at))
-        )
-          return false;
-      return true;
-    }).length;
-  }
-  #isSummary(node: Element) {
-    return node.matches(SUMMARY) || this.#openAwaiting.has(node);
-  }
-  #kept(child: Element) {
-    return (
-      this.#isSummary(child) ||
-      (child.matches(HEADING) && this.#heads(child)) ||
-      (!this.#enters(child) && this.#summarizes(child))
-    );
-  }
-  #enters(child: Element) {
-    return (
-      !isLeafTag(child) &&
-      !child.matches(WHOLE) &&
-      child.getAttribute("data-lf-reading-role") !== "group" &&
-      !isLine(child)
-    );
-  }
-  #open(node: Element, child: Element) {
-    if (this.#closed(child)) return false;
-    for (let at = node.parentElement; at && at !== child; at = at.parentElement)
-      if (this.#closed(at)) return false;
-    return true;
-  }
-  #summarizes(child: Element) {
-    return (
-      this.#awaitingHolders.has(child) ||
-      [...child.querySelectorAll(SUMMARY)].some((node) => this.#open(node, child))
-    );
-  }
-  #holds(child: Element) {
-    return (
-      this.#summarizes(child) ||
-      [...child.querySelectorAll(HEADING)].some(
-        (heading) => this.#open(heading, child) && this.#heads(heading),
-      )
-    );
-  }
-  #heads(heading: Element) {
-    const own = rank(heading);
-    const walker = heading.ownerDocument.createTreeWalker(
-      this.host,
-      NodeFilter.SHOW_ELEMENT,
-      (node) =>
-        node instanceof Element && (node.matches(STANDS) || this.#closed(node))
-          ? NodeFilter.FILTER_REJECT
-          : NodeFilter.FILTER_ACCEPT,
-    );
-    walker.currentNode = heading;
-    while (!walker.nextSibling()) if (!walker.parentNode()) return false;
-    let node: Node | null = walker.currentNode;
-    for (; node; node = walker.nextNode()) {
-      if (!(node instanceof Element)) continue;
-      if (this.#isSummary(node)) return true;
-      if (node.matches(RANKED) && rank(node) <= own) return false;
-    }
-    return false;
-  }
-
-  *blocks(container: Element): Generator<Element> {
-    for (const child of [...container.children]) {
-      if (child.matches(STANDS)) continue;
-      if (child.hasAttribute("hidden") && !child.hasAttribute(FOLDED)) continue;
-      if (!this.#kept(child) && this.#enters(child) && this.#holds(child))
-        yield* this.blocks(child);
-      else yield child;
-    }
-  }
-
-  runs(blocks: readonly Element[]) {
-    const runs: FoldRun[] = [];
-    let run: FoldRun = { after: null, blocks: [] };
-    for (const block of blocks) {
-      if (this.#kept(block)) {
-        if (run.blocks.length) runs.push(run);
-        run = { after: block, blocks: [] };
-      } else run.blocks.push(block);
-    }
-    if (run.blocks.length) runs.push(run);
-    return runs;
-  }
+  });
+  const total = (depth: Depth) =>
+    sized.reduce((sum, block) => sum + secondsAt(block, depth), 0);
+  const all = total("all");
+  const scale = TALL / Math.max(all, 1);
+  return {
+    skim: total("skim"),
+    read: total("read"),
+    all,
+    bars: {
+      skim: barsAt(sized, "skim", scale),
+      read: barsAt(sized, "read", scale),
+      all: barsAt(sized, "all", scale),
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Reading-place hold & FLIP glide across declarative depth / gap transitions
 // ---------------------------------------------------------------------------
+
+// A block a fold hides takes no part in a glide; the blocks Skim folds are its runs'
+// own blocks, never a box around a kept one.
+const shown = (block: Element) => block.isConnected && !block.hasAttribute(FOLDED);
 
 function positions(blocks: readonly Element[]) {
   const { top, bottom } = shownWindow();
@@ -747,62 +626,54 @@ function glide(blocks: readonly Element[], before: Map<Element, number>) {
   }
 }
 
-type PendingTransition = {
-  readonly hold?: () => void;
-  readonly blocks: readonly Element[];
-  readonly before: Map<Element, number>;
-  readonly focusFirst?: Element | undefined;
-};
-const pendingTransitions = new WeakMap<HTMLElement, PendingTransition>();
+// The drawn element of each of `plan`'s blocks, by the Source it was drawn from, found
+// through the boxes the plan enters.
+function drawnBlocks(host: Element, plan: SkimPlan): Map<SourceElement, Element> {
+  const drawn = new Map<SourceElement, Element>();
+  const blocks = new Set(plan.blocks);
+  const visit = (box: Element) => {
+    for (const child of box.children) {
+      const source = drawnFrom(child);
+      if (!source) continue;
+      if (blocks.has(source)) drawn.set(source, child);
+      else if (plan.entered.has(source)) visit(child);
+    }
+  };
+  visit(host);
+  return drawn;
+}
 
-const BarRef = Html.ref("Dial.bar", "div");
-const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
-// The dial's own element, `<lf-dial>`.
-const DialRoot = Renderer.ref<HTMLElement>("Dial.root");
-
-const findDial = Effect.gen(function* () {
-  const refs = yield* Renderer.Refs;
-  const host = Option.getOrNull(yield* refs.lookup(DialRoot));
-  return host && { host };
-});
-
-const gapMarkers = (host: HTMLElement) => [
-  ...host.querySelectorAll(`${MORE}[${FOLDED}^="${CSS.escape(gapPrefixOf(host.id))}"]`),
-];
-
-function previewTargets(host: HTMLElement, runs: readonly FoldRun[]) {
-  return {
-    folds: runs.flatMap(({ blocks }) => blocks),
-    details: [...host.querySelectorAll("details")].filter(
-      (node) => !node.closest(STANDS),
-    ),
-    gaps: gapMarkers(host),
+// Reads what a turn moves while the page still stands as it was, and returns what puts
+// it back once the turn has drawn: the place being read, held with each folded block's
+// run standing for it (the kept block before the run, else the dial), and each block
+// gliding from where it stood. A gap's press moves focus to the gap's first block.
+function prepareTurn(host: HTMLElement, plan: SkimPlan, turn: Turn): () => void {
+  const drawn = drawnBlocks(host, plan);
+  const blocks = [...drawn.values()];
+  const before = positions(blocks);
+  if (turn._tag === "Gap") {
+    const run = plan.runs.find(({ token }) => token === turn.gap);
+    const first = run && drawn.get(run.blocks[0]!);
+    return () => {
+      if (first instanceof HTMLElement) focusDestination(first, "return");
+      glide(blocks, before);
+    };
+  }
+  const standIns = new Map<string, Element>();
+  for (const run of plan.runs)
+    standIns.set(run.token, (run.after && drawn.get(run.after)) || host);
+  const hold = holdPlace(host, (node) => {
+    const token = node.closest(`[${FOLDED}]`)?.getAttribute(FOLDED);
+    return token ? standIns.get(token) : null;
+  });
+  return () => {
+    hold();
+    glide(blocks, before);
   };
 }
 
-function previewMarks(
-  host: HTMLElement,
-  { folds, details, gaps }: ReturnType<typeof previewTargets>,
-  depth: Depth,
-  pointed: Depth | null,
-  partial: boolean,
-) {
-  const marks = new Map<Element, string>();
-  if (!pointed || (pointed === depth && !partial)) return marks;
-  if (pointed === "skim")
-    for (const block of nearWindow(folds)) if (shown(block)) marks.set(block, "goes");
-  if (depth === "all")
-    for (const detail of nearWindow(details))
-      if (detail.getAttribute(OPENED) === host.id && shown(detail))
-        for (const child of detail.children)
-          if (child.localName !== "summary") marks.set(child, "goes");
-  if (depth === "skim" && pointed !== "skim")
-    for (const gap of nearWindow(gaps)) marks.set(gap, "comes");
-  if (pointed === "all")
-    for (const detail of nearWindow(details))
-      if (!detail.open && shown(detail)) marks.set(detail, "comes");
-  return marks;
-}
+const BarRef = Html.ref("Dial.bar", "div");
+const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
 
 // ---------------------------------------------------------------------------
 // Messages & Commands
@@ -811,11 +682,17 @@ function previewMarks(
 const Column = Schema.Struct({ left: Schema.Number, width: Schema.Number });
 const emptyColumn = { left: 0, width: 0 };
 const Preview = Schema.Struct({ depth: Depth, columns: Schema.Array(Column) });
+// A turn `DialPage` makes once it has read the page: to a depth, or opening a gap. Each
+// new `seq` is a new turn; one the Mount hasn't reached gives way to a newer one.
+const Turn = Schema.Union([
+  Schema.TaggedStruct("Depth", { seq: Schema.Number, depth: Depth }),
+  Schema.TaggedStruct("Gap", { seq: Schema.Number, gap: Schema.String }),
+]);
+type Turn = typeof Turn.Type;
 
 const DialMessage = UiSchema.TaggedEnum({
   Revised: {},
   ObligationsChanged: {},
-  Measured: { sizes: SizesRead },
   Chosen: { depth: Depth },
   Turned: { depth: Depth },
   GapPressed: { gap: Schema.String },
@@ -829,14 +706,6 @@ const DialMessage = UiSchema.TaggedEnum({
 });
 const Message = DialMessage;
 type Msg = typeof Message.Type;
-
-const ReadPage = Command.make("MeasureDialPage", {}, () =>
-  Effect.gen(function* () {
-    const dial = yield* findDial;
-    if (!dial) return Component.noop;
-    return Message.Measured({ sizes: new Reading(dial.host).measure() });
-  }),
-);
 
 // How long a pointer holds still on a depth before its sheets hang, so one crossing the
 // depths hangs none.
@@ -863,144 +732,63 @@ const Hang = Command.make(
     }),
 );
 
-// Captures pre-turn block positions and reading place before Effect UI commits the
-// declarative depth change; `DialPage` finishes `hold()` + `glide()` right after commit.
-const PrepareTurn = Command.make(
-  "PrepareDialTurn",
-  { args: { depth: Depth } },
-  ({ depth }) =>
-    Effect.gen(function* () {
-      const dial = yield* findDial;
-      if (!dial) return Message.Turned({ depth });
-      const { host } = dial;
-      const read = new Reading(host);
-      const blocks = [...read.blocks(host)];
-      const before = positions(blocks);
-      const runs = read.runs(blocks);
-      const standIns = new Map<Element, Element>();
-      for (const run of runs)
-        for (const block of run.blocks) standIns.set(block, run.after ?? host);
-      for (const marker of gapMarkers(host)) {
-        const block = marker.previousElementSibling;
-        const substitute = block && standIns.get(block);
-        if (substitute) standIns.set(marker, substitute);
-      }
-      const hold = holdPlace(host, (node) => {
-        const folded = node.closest(`[${FOLDED}]`);
-        return folded && standIns.get(folded);
-      });
-      pendingTransitions.set(host, { hold, blocks, before });
-      return Message.Turned({ depth });
-    }),
-);
-
-// Captures pre-open block positions and the gap's first block before Effect UI reveals it.
-const PrepareGapOpen = Command.make(
-  "PrepareDialGapOpen",
-  { args: { gap: Schema.String } },
-  ({ gap }) =>
-    Effect.gen(function* () {
-      const dial = yield* findDial;
-      if (!dial) return Message.GapOpened({ gap });
-      const { host } = dial;
-      const blocks = [...new Reading(host).blocks(host)];
-      const before = positions(blocks);
-      const first = [...host.querySelectorAll(`[${FOLDED}="${CSS.escape(gap)}"]`)].find(
-        (node) => !node.matches(MORE),
-      );
-      pendingTransitions.set(host, { blocks, before, focusFirst: first });
-      return Message.GapOpened({ gap });
-    }),
-);
-
 const isDepth = Schema.is(Depth);
 
 // ---------------------------------------------------------------------------
-// Mount: post-commit FLIP glide, preview geometry, ghost marks
+// Mount: a turn's held place and glide, and a found fold opening its gap
 // ---------------------------------------------------------------------------
 
 const DialPage = Mount.makeStream(
   "PresentDialPage",
-  {
-    args: {
-      depth: Depth,
-      pointed: Schema.NullOr(Depth),
-      partial: Schema.Boolean,
-      turnSeq: Schema.Number,
-      revision: Schema.Number,
-      obligations: Schema.String,
-    },
-  },
+  { args: { turn: Turn, plan: SkimPlanRef } },
   (host: HTMLElement, _first, changes) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+    Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
-        const controller = new AbortController();
-        const { signal } = controller;
-        const listen = (at: EventTarget, event: string, callback: EventListener) =>
-          at.addEventListener(event, callback, { signal });
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         // Find-in-page, a fragment or travel to a comment opening one folded block
         // opens the whole gap holding it.
-        listen(host, "beforematch", (event) => {
+        const found = (event: Event) => {
           const fold =
             event.target instanceof Element
               ? event.target.closest(`[${FOLDED}]`)
               : null;
           const gap = fold?.getAttribute(FOLDED);
           if (gap) send(Message.GapFound({ gap }));
-        });
-        const writeGhosts = keepsOnEach(GHOST);
-        let previous: typeof _first | undefined;
-        let targets: ReturnType<typeof previewTargets> | undefined;
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            controller.abort();
-            writeGhosts(new Map());
-            pendingTransitions.delete(host);
-          }),
+        };
+        yield* Effect.acquireRelease(
+          Effect.sync(() => host.addEventListener("beforematch", found)),
+          () => Effect.sync(() => host.removeEventListener("beforematch", found)),
         );
-        yield* Effect.forkScoped(
-          Stream.runForEach(changes, (args) =>
-            Effect.sync(() => {
-              const { depth, pointed, partial, turnSeq, revision, obligations } = args;
-
-              // Complete any pending reading-place hold & FLIP glide now that Effect UI
-              // has committed the new depth or gap visibility to DOM.
-              if (turnSeq !== previous?.turnSeq) {
-                const pending = pendingTransitions.get(host);
-                if (pending) {
-                  pendingTransitions.delete(host);
-                  pending.hold?.();
-                  if (pending.focusFirst instanceof HTMLElement) {
-                    focusDestination(pending.focusFirst, "return");
-                  }
-                  glide(pending.blocks, pending.before);
-                }
-              }
-
-              const needsRebuild =
-                previous === undefined ||
-                revision !== previous.revision ||
-                obligations !== previous.obligations;
-              if (needsRebuild) {
-                const read = new Reading(host);
-                const runs = read.runs([...read.blocks(host)]);
-                targets = previewTargets(host, runs);
-              } else if (
-                targets &&
-                (depth !== previous?.depth ||
-                  partial !== previous?.partial ||
-                  turnSeq !== previous?.turnSeq)
-              ) {
-                targets.gaps = gapMarkers(host);
-              }
-
-              if (targets) {
-                writeGhosts(previewMarks(host, targets, depth, pointed, partial));
-              }
-              previous = args;
-            }),
+        // What puts the page back after a turn: `told` from when the Mount tells `update`
+        // to turn, which may be during a draw, and `drawing` from the start of the next
+        // draw, the turn's, until that draw commits.
+        let told: (() => void) | null = null;
+        let drawing: (() => void) | null = null;
+        yield* Renderer.onFlush({
+          before: () => {
+            drawing = told;
+            told = null;
+          },
+          after: () => {
+            const turned = drawing;
+            drawing = null;
+            turned?.();
+          },
+        });
+        yield* Stream.runForEach(
+          changes.pipe(
+            Stream.changesWith((a, b) => a.turn.seq === b.turn.seq),
+            Stream.drop(1),
           ),
+          ({ turn, plan }) =>
+            Effect.sync(() => {
+              told = prepareTurn(host, plan, turn);
+              send(
+                turn._tag === "Gap"
+                  ? Message.GapOpened({ gap: turn.gap })
+                  : Message.Turned({ depth: turn.depth }),
+              );
+            }),
         );
       }),
     ),
@@ -1060,13 +848,18 @@ const sizeHang = (
 
 // The headings and blocks a gap's tooltip lists before it counts the rest.
 const LISTED = 6;
-const drawGapMarker = (h: Html.H<Msg>, run: SourceFoldRun) => {
+const drawGapMarker = (
+  h: Html.H<Msg>,
+  run: SourceFoldRun,
+  ghost: Ghost | undefined,
+) => {
   const listed = run.previewItems.slice(0, LISTED);
   const rest = run.previewItems.length - listed.length;
   return h.div
     .key(`gap:${run.token}`)
     .attrs(offerAttributes("div", "lf-dial-more"))
     .attr(FOLDED, run.token)
+    .attr(GHOST, ghost)
     .children(
       actionPress(
         h,
@@ -1083,6 +876,73 @@ const drawGapMarker = (h: Html.H<Msg>, run: SourceFoldRun) => {
     );
 };
 
+const Ghost = Schema.Literals(["goes", "comes"]);
+type Ghost = typeof Ghost.Type;
+
+// What the view draws over the governed children: Skim's folds and the ⋯ after each
+// folded run's last block in its first box, Everything's opened disclosures, and, while
+// the reader points at another depth, what turning there would hide (`goes`) and where
+// it would open more (`comes`). `dirty` holds every box around a node drawn otherwise,
+// which the view draws anew to reach it.
+function governed(
+  plan: SkimPlan,
+  depth: Depth,
+  openGaps: readonly string[],
+  pointed: Depth | null,
+  dialId: string,
+) {
+  const attrs = new Map<SourceElement, Record<string, string>>();
+  const markers = new Map<SourceElement, SourceFoldRun>();
+  const mark = (node: SourceElement, name: string, value: string) =>
+    attrs.set(node, { ...attrs.get(node), [name]: value });
+  const open = new Set(openGaps);
+  const folded = new Set<SourceElement>();
+  if (depth === "skim")
+    for (const run of plan.runs) {
+      if (open.has(run.token)) continue;
+      for (const block of run.blocks) {
+        folded.add(block);
+        mark(block, FOLDED, run.token);
+        mark(block, "hidden", "until-found");
+      }
+      markers.set(run.lastInFirstBox, run);
+    }
+  if (depth === "all")
+    for (const details of plan.closedDetails) {
+      mark(details, "open", "");
+      mark(details, OPENED, dialId);
+    }
+  const ghosts = pointed !== null && (pointed !== depth || open.size > 0);
+  const inFold = (node: SourceElement) => {
+    for (let at: SourceElement | null = node; at; at = plan.parentOf.get(at) ?? null)
+      if (folded.has(at)) return true;
+    return false;
+  };
+  if (ghosts && pointed === "skim")
+    for (const run of plan.runs)
+      for (const block of run.blocks)
+        if (!folded.has(block)) mark(block, GHOST, "goes");
+  if (ghosts && depth === "all")
+    for (const details of plan.closedDetails)
+      for (const child of details.children)
+        if (typeof child !== "string" && child.tag !== "summary")
+          mark(child, GHOST, "goes");
+  if (ghosts && pointed === "all" && depth !== "all")
+    for (const details of plan.closedDetails)
+      if (!inFold(details)) mark(details, GHOST, "comes");
+  const dirty = new Set<SourceElement>();
+  for (const node of [...attrs.keys(), ...markers.keys()])
+    for (
+      let at = plan.parentOf.get(node) ?? null;
+      at;
+      at = plan.parentOf.get(at) ?? null
+    )
+      dirty.add(at);
+  const gapGhost: Ghost | undefined =
+    ghosts && depth === "skim" && pointed !== "skim" ? "comes" : undefined;
+  return { attrs, markers, dirty, gapGhost };
+}
+
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
@@ -1096,14 +956,12 @@ const Dial = Html.component({
   props: Props,
   model: Schema.Struct({
     depth: Depth,
-    sizes: Schema.NullOr(SizesRead),
     openGaps: Schema.Array(Schema.String),
     // Snapshotted open-awaiting widget ids when Skim was settled, so answering a
     // question while already at Skim keeps it visible until the reader turns the dial.
     skimAwaiting: Schema.NullOr(Schema.Array(Schema.String)),
     settledReady: Schema.Boolean,
-    turnSeq: Schema.Number,
-    revision: Schema.Number,
+    turn: Turn,
     preview: Schema.NullOr(Preview),
   }),
   message: Message,
@@ -1113,21 +971,27 @@ const Dial = Html.component({
       select: (_model, props) => dialObligationsKeyFor(props),
       onChange: () => Message.ObligationsChanged(),
     },
+    reading: {
+      provider: DialReading,
+      select: (_model, props) => dialObligationsKeyFor(props),
+    },
   },
 }).make({
-  init: ($) =>
-    $.set({
-      depth: isDepth($.props.kept?.depth) ? $.props.kept.depth : "read",
-      sizes: null,
+  init: ($) => {
+    const depth = isDepth($.props.kept?.depth) ? $.props.kept.depth : "read";
+    return {
+      depth,
       openGaps: [],
       skimAwaiting: null,
       settledReady: false,
-      turnSeq: 0,
-      revision: 0,
+      turn: { _tag: "Depth", seq: 0, depth },
       preview: null,
-    }).run(ReadPage.make()),
+    };
+  },
+  // A revision may renumber the gaps, so it closes the ones the reader opened.
+  onPropsChange: (props, previous) =>
+    props.children === previous.children ? undefined : Message.Revised(),
   subscriptions: ({ model }) => [
-    HtmlSubscription.onCustomEvent("lf-page-interface", () => Message.Revised()),
     model.preview &&
       HtmlSubscription.shortcuts([
         { key: "Escape", message: Message.PointedAway(), whileTyping: true },
@@ -1139,73 +1003,52 @@ const Dial = Html.component({
         openGaps: [],
         skimAwaiting: null,
         settledReady: $.reads.obligations.phase === "ready",
-        revision: $.model.revision + 1,
-      }).run(ReadPage.make()),
+      }),
     ObligationsChanged: ($) => {
       const obs = $.reads.obligations;
-      const nowReady = obs.phase === "ready";
       // When the first server reading arrives on a page restored at Skim, settle folds
       // against the now-known open obligations; later answers while at Skim keep their
       // snapshotted awaiting set until the reader turns the dial again.
-      if (!$.model.settledReady && nowReady) {
-        return $.evolve({
-          settledReady: true,
-          skimAwaiting: $.model.depth === "skim" ? [...obs.openAwaitingKeys] : null,
-          openGaps: [],
-        }).run(ReadPage.make());
-      }
-      return $.run(ReadPage.make());
+      if ($.model.settledReady || obs.phase !== "ready") return $;
+      return $.evolve({
+        settledReady: true,
+        skimAwaiting: $.model.depth === "skim" ? [...obs.openAwaitingKeys] : null,
+        openGaps: [],
+      });
     },
-    Measured: ($, { sizes }) => {
-      const obs = $.reads.obligations;
-      const nowReady = obs.phase === "ready";
-      if (!$.model.settledReady && nowReady) {
-        return $.evolve({
-          sizes,
-          settledReady: true,
-          ...($.model.depth === "skim" && $.model.skimAwaiting === null
-            ? { skimAwaiting: [...obs.openAwaitingKeys] }
-            : {}),
-        });
-      }
-      return $.evolve({ sizes });
-    },
-    Chosen: ($, { depth }) => {
-      if (depth === $.model.depth && $.model.openGaps.length === 0) return $;
-      return $.run(PrepareTurn.make({ depth }));
-    },
+    Chosen: ($, { depth }) =>
+      depth === $.model.depth && $.model.openGaps.length === 0
+        ? $
+        : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
     Turned: ($, { depth }) => {
       const obs = $.reads.obligations;
       const id = $.props.id ?? $.props.attrs?.id ?? "";
+      const { preview } = $.model;
+      // The sheets follow the choice while they hang, as an arrow key moves it, and
+      // Hang measures the depths again under it.
       const next = $.evolve({
         depth,
         openGaps: [],
         skimAwaiting: depth === "skim" ? [...obs.openAwaitingKeys] : null,
         settledReady: obs.phase === "ready",
-        turnSeq: $.model.turnSeq + 1,
+        preview: preview && { ...preview, depth },
       });
       const commands = [
         ...(id ? [Kept.set({ id, name: "depth", scope: $.props.scope }, depth)] : []),
-        // The sheets follow the choice while they hang, as an arrow key moves it.
-        ...($.model.preview ? [Hang.make({ depth, wait: 0 })] : []),
+        ...(preview ? [Hang.make({ depth, wait: 0 })] : []),
       ];
       return commands.length ? next.run(...commands) : next;
     },
-    GapPressed: ($, { gap }) => $.run(PrepareGapOpen.make({ gap })),
+    GapPressed: ($, { gap }) =>
+      $.evolve({ turn: { _tag: "Gap", seq: $.model.turn.seq + 1, gap } }),
     GapFound: ($, { gap }) =>
       $.model.openGaps.includes(gap)
         ? $
-        : $.evolve({
-            openGaps: [...$.model.openGaps, gap],
-            turnSeq: $.model.turnSeq + 1,
-          }),
+        : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
     GapOpened: ($, { gap }) =>
       $.model.openGaps.includes(gap)
         ? $
-        : $.evolve({
-            openGaps: [...$.model.openGaps, gap],
-            turnSeq: $.model.turnSeq + 1,
-          }),
+        : $.evolve({ openGaps: [...$.model.openGaps, gap] }),
     // Once the sheets hang, the next depth's hang at once.
     Pointed: ($, { depth }) =>
       depth === $.model.preview?.depth
@@ -1218,53 +1061,20 @@ const Dial = Html.component({
     Pressed: ($) => $.run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
-    const { depth, sizes, openGaps, skimAwaiting, turnSeq, revision, preview } = model;
+    const { depth, openGaps, skimAwaiting, turn, preview } = model;
     const dialId = h.props.id ?? h.props.attrs?.id ?? "";
     const children = h.props.children ?? EMPTY_CHILDREN;
-    const obs = h.reads.obligations;
+    const { plan: standing, sizes } = h.reads.reading;
+    const plan =
+      depth === "skim"
+        ? planSkim(
+            children,
+            new Set(skimAwaiting ?? h.reads.obligations.openAwaitingKeys),
+            dialId,
+          )
+        : standing;
     const partial = openGaps.length > 0;
-
-    // Build declarative overrides for governed authored children.
-    const foldedTokenByNode = new Map<SourceElement, string>();
-    const markerAfterNode = new Map<SourceElement, SourceFoldRun>();
-    const openDetailsNodes = new Set<SourceElement>();
-    const dirtyAncestors = new Set<SourceElement>();
-
-    if (depth === "skim" && children.length) {
-      const awaitingKeys = new Set(skimAwaiting ?? obs.openAwaitingKeys);
-      const { runs } = planSkim(children, awaitingKeys, dialId);
-      const openSet = new Set(openGaps);
-
-      // Track parent map for dirtyAncestors propagation.
-      const parentOf = new Map<SourceElement, SourceElement | null>();
-      const indexParents = (
-        nodes: readonly SourceNode[],
-        parent: SourceElement | null,
-      ) => {
-        for (const n of nodes) {
-          if (typeof n === "string") continue;
-          parentOf.set(n, parent);
-          if (n.tag !== "template" && !n.opaque) indexParents(n.children, n);
-        }
-      };
-      indexParents(children, null);
-      const markDirty = (node: SourceElement) => {
-        for (let at = parentOf.get(node) ?? null; at; at = parentOf.get(at) ?? null)
-          dirtyAncestors.add(at);
-      };
-
-      for (const run of runs) {
-        if (openSet.has(run.token)) continue;
-        for (const block of run.blocks) {
-          foldedTokenByNode.set(block, run.token);
-          markDirty(block);
-        }
-        markerAfterNode.set(run.lastInFirstBox, run);
-        markDirty(run.lastInFirstBox);
-      }
-    } else if (depth === "all" && children.length) {
-      collectClosedDetails(children, openDetailsNodes, dirtyAncestors, []);
-    }
+    const drawing = governed(plan, depth, openGaps, preview?.depth ?? null, dialId);
 
     type GovernedChild = string | ReturnType<typeof drawGapMarker>;
     const drawGoverned = (nodes: readonly SourceNode[]): GovernedChild[] => {
@@ -1274,30 +1084,18 @@ const Dial = Html.component({
           out.push(child);
           continue;
         }
-        const token = foldedTokenByNode.get(child);
-        const openDetail = openDetailsNodes.has(child);
-        const hasNested = dirtyAncestors.has(child);
-        if (token === undefined && !openDetail && !hasNested) {
-          out.push(drawSource(h, child));
-        } else {
-          const attrs: Record<string, string | undefined> = {};
-          if (token !== undefined) {
-            attrs[FOLDED] = token;
-            attrs.hidden = "until-found";
-          }
-          if (openDetail) {
-            attrs.open = "";
-            attrs[OPENED] = dialId;
-          }
-          out.push(
-            drawSource(h, child, {
-              ...(Object.keys(attrs).length > 0 && { attrs }),
-              ...(hasNested && { children: drawGoverned(child.children) }),
-            }),
-          );
-        }
-        const markerRun = markerAfterNode.get(child);
-        if (markerRun) out.push(drawGapMarker(h, markerRun));
+        const attrs = drawing.attrs.get(child);
+        const nested = drawing.dirty.has(child);
+        out.push(
+          attrs || nested
+            ? drawSource(h, child, {
+                ...(attrs && { attrs }),
+                ...(nested && { children: drawGoverned(child.children) }),
+              })
+            : drawSource(h, child),
+        );
+        const run = drawing.markers.get(child);
+        if (run) out.push(drawGapMarker(h, run, drawing.gapGhost));
       }
       return out;
     };
@@ -1340,9 +1138,7 @@ const Dial = Html.component({
               )
               .children(
                 LABELS[name],
-                h.span
-                  .class("lf-dial-time")
-                  .children(sizes ? ` ${minutes(sizes[name])}` : ""),
+                h.span.class("lf-dial-time").children(` ${minutes(sizes[name])}`),
               ),
         }),
         h.div
@@ -1350,25 +1146,13 @@ const Dial = Html.component({
           .attr("aria-hidden", "true")
           .attr("data-lf-open", preview ? "" : undefined)
           .on("mousedown", () => undefined, { preventDefault: "always" })
-          .children(preview && sizes ? sizeHang(h, sizes, depth, preview) : null),
+          .children(preview ? sizeHang(h, sizes, depth, preview) : null),
       );
 
     return drawRoot(h, (root) =>
-      root
-        .ref(DialRoot)
-        .onMount(
-          DialPage({
-            depth,
-            pointed: preview?.depth ?? null,
-            partial,
-            turnSeq,
-            revision,
-            obligations: obs.signature,
-          }),
-        )
-        .children(bar, drawGoverned(children)),
+      root.onMount(DialPage({ turn, plan })).children(bar, drawGoverned(children)),
     );
   },
 });
 
-export { Dial, Reading };
+export { Dial };

@@ -388,7 +388,16 @@ maintainer, 12 Dec).
    `ViewOutlets.scroller`, the `CardOutlets` fields nothing reads (`line`,
    `endNewsMoves`, `standsAtEnd`, `onStep`, `onOpenInPanel`, `onDismiss`, `region`), and
    the attributes answers.ts writes on nodes `ThreadMessages` draws (`data-lf-awaits`,
-   `data-lf-append-tail`), which the transcript draws instead. After it, a thread Leaf
+   `data-lf-append-tail`), which the transcript draws instead. That step also moves
+   two decisions still local to a card: the card's Mount decides what the card shows
+   (`decide()` builds the whole next reading, held news and notice, and captures a
+   live node in the notice's `open`; `Decided` publishes it and a route's `showHeld`
+   clears it), where the idiomatic form has the Mount report only what it measures,
+   whether the change would move what the user sees and the geometry it read, and
+   `update` decide the held reading and its release; and the explicit fold choices
+   (`ThreadMessages`, `model.folds`) and New reply's wait (`threadAnswers`) live in
+   the card, where they belong in the per-thread atoms, since a move into the panel is
+   where a user meets them lost. After it, a thread Leaf
    forced into the panel goes back to the page as the page can draw it again, retiring
    `returnToPage`'s last-resort list and its retry loop
    (`records/thread/destination.ts`), and the thread's document-pass stage goes with

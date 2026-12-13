@@ -12,6 +12,7 @@ from render_harness import (
 )
 
 from browser.margin import _comment_on
+from leaf.records import page_data as page_data_model
 
 DOCUMENT = """
 <h1>Review</h1>
@@ -171,10 +172,10 @@ def test_a_flow_written_the_other_way_grows_toward_the_room(browser, serve, dire
 
 
 def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
-    """A workspace caps prose and stacked options at the reading measure while ignoring
-    `data-width` so wide blocks and across options fill their region; text in its header
-    keeps no measure, and `lf-toc` stays inline rather than taking a column gutter
-    spine."""
+    """A workspace caps prose, a prose diff's frame and stacked options at the reading
+    measure while ignoring `data-width` so wide blocks and across options fill their
+    region; text in its header keeps no measure, and `lf-toc` stays inline rather than
+    taking a column gutter spine."""
     source = leaf_page(
         "Question in a workspace",
         """<header><h1>Question in a workspace</h1>
@@ -185,6 +186,7 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
           <lf-group id="asked" label="Ship it?"><h2 id="asked-h">Ship it?</h2>
           <p id="prose">Prose inside a wide workspace region stays within the reading measure.</p>
           <div id="wide-evidence" data-width="wide">Evidence.</div>
+          <lf-prose-diff id="prose-diff" before="draft-before" after="draft-after"></lf-prose-diff>
           <lf-options id="choice"><lf-option id="yes">Yes</lf-option></lf-options>
           <lf-options id="choice-across" across>
             <lf-option id="a">Option A</lf-option>
@@ -193,7 +195,15 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
         </lf-group></div>""",
         layout="workspace",
     )
-    page = open_page(browser, serve(source))
+    url = serve(source)
+    for name, text in [
+        ("draft-before", "Ship it.\n"),
+        ("draft-after", "Ship it now.\n"),
+    ]:
+        page_data_model.cmd_data_set(
+            serve.page_dir, name, {"name": "notes.md", "text": text}
+        )
+    page = open_page(browser, url)
     resized(page, 1728, 900)
     readings = page.evaluate(
         """() => ({
@@ -207,7 +217,7 @@ def test_a_block_in_a_workspace_question_fills_its_region(browser, serve):
     for block in ("asked", "wide-evidence", "choice-across"):
         box = page.locator(f"#{block}").bounding_box()
         assert box["width"] == pytest.approx(width, abs=1), block
-    for capped in ("prose", "choice"):
+    for capped in ("prose", "prose-diff", "choice"):
         box = page.locator(f"#{capped}").bounding_box()
         assert box["width"] == pytest.approx(measure, abs=1), capped
     assert page.locator("#head-bar").bounding_box()["width"] > measure

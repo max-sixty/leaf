@@ -38,7 +38,11 @@ import {
   SUMMARY,
   TEXT_BLOCK_TAGS,
 } from "./passages.js";
-import { PAGE_OUTPUT_SCOPE, sourceParentsOf } from "../state/page-source.js";
+import {
+  PAGE_OUTPUT_SCOPE,
+  sourceLabelsOf,
+  sourceParentsOf,
+} from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { addressableWord } from "../lib/element-word.js";
 import { upFrom } from "../lib/shadow-tree.js";
@@ -246,10 +250,44 @@ function accessibleNaming(get: AtomRead, node: Nameable): Naming<Nameable> | nul
   const label = attributeOf(node, "aria-label");
   if (label) return { words: label };
   const alt = PICTURED.has(tagOf(node)) ? attributeOf(node, "alt") : "";
-  return (
-    namedBy(get, (node as Partial<HTMLInputElement>).labels?.[0]) ??
-    (alt ? { words: alt } : null)
-  );
+  return namedBy(get, labelOf(get, node)) ?? (alt ? { words: alt } : null);
+}
+// The <label> that names a control: the first the page lists for a drawn one, and for
+// one in the Source, the label whose `for` names its id, else the label around it
+// whose first control it is, as HTML associates them.
+function labelOf(get: AtomRead, node: Nameable): Nameable | null {
+  if (drawn(node)) return (node as Partial<HTMLInputElement>).labels?.[0] ?? null;
+  if (!labelable(node)) return null;
+  const index = readSourceIndex(get, node.scope ?? PAGE_OUTPUT_SCOPE);
+  const forIt = node.attrs.id ? sourceLabelsOf(index).get(node.attrs.id) : undefined;
+  if (forIt) return forIt;
+  const parents = sourceParentsOf(index);
+  for (let at = parents.get(node); at; at = parents.get(at))
+    if (at.tag === "label")
+      return !Object.hasOwn(at.attrs, "for") && firstControlIn(at) === node ? at : null;
+  return null;
+}
+// The elements a <label> can name (HTML's labelable elements).
+const LABELABLE = new Set([
+  "button",
+  "input",
+  "meter",
+  "output",
+  "progress",
+  "select",
+  "textarea",
+]);
+const labelable = (node: SourceElement) =>
+  LABELABLE.has(node.tag) && node.attrs.type?.toLowerCase() !== "hidden";
+// The first element under `node` a <label> can name, in the Source's order.
+function firstControlIn(node: SourceElement): SourceElement | null {
+  for (const child of node.children) {
+    if (typeof child === "string" || child.tag === "template") continue;
+    if (labelable(child)) return child;
+    const inner = firstControlIn(child);
+    if (inner) return inner;
+  }
+  return null;
 }
 export const accessibleName = (element: Element) =>
   namingWords(readAtom, accessibleNaming(readAtom, element));

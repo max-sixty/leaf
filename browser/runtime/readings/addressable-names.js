@@ -8,9 +8,11 @@
  * (lib/element-word.js, `addressableWord`).
  *
  * A name and a label are read by one rule from either form of an element (`Nameable`):
- * the element the page draws, or the authored Source a widget reads while it draws. The
- * Source holds only what the author wrote, so the words and holders a widget draws, and
- * the <label> the page matches to a form control, name an element only as drawn.
+ * the element the page draws, or the authored Source a widget reads while it draws. A
+ * control in the Source is named by the <label> HTML associates with it there, the one
+ * whose `for` names its id, else the label around it. The Source holds only what the
+ * author wrote, so the words and holders a widget draws are all that name an element
+ * only as drawn.
  *
  * What a widget's authored Source settles about it, its module says from that Source
  * through options it registers with `defineWidget` (state/widget-output.js,

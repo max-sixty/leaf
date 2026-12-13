@@ -1226,9 +1226,9 @@ _TEXT = {
         " needs a keyed or custom subject or a filtered ancestor"
     ),
     "css-no-has-focus": lambda at, v: (
-        f"{v['sheet']}:{v['line']}: `:has()` must not read focus state"
-        f" (`{v['selector']}`); name the box with `--lf-focus-box` and read its"
-        " `data-lf-control-focus` marks"
+        f"{v['sheet']}:{v['line']}: `:has()` reads focus state only in the rule's"
+        f" subject compound, with nothing after it (`.box:has(> .x:focus-visible)`):"
+        f" `{v['selector']}`"
     ),
     "css-has-sibling-subject": lambda at, v: (
         f"{v['sheet']}:{v['line']}: name the element `:has(~ …)` is asked of by a"

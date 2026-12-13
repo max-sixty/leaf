@@ -1041,14 +1041,10 @@ def test_answering_never_flickers_focus_onto_the_outer_deck(browser, serve):
       window.__deckFocused = [];
       const deck = document.querySelector("lf-deck");
       const record = () => {
-        if (document.activeElement === deck || deck.hasAttribute("data-lf-focus-visible"))
+        if (document.activeElement === deck)
           window.__deckFocused.push(performance.now());
       };
       document.addEventListener("focusin", record, true);
-      new MutationObserver(record).observe(deck, {
-        attributes: true,
-        attributeFilter: ["data-lf-focus", "data-lf-focus-visible"],
-      });
     }""")
     # Clicking an option from a fresh page (focus on body) hands focus to the next card.
     page.locator("#store-yes").click()

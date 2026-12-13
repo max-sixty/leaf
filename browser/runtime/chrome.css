@@ -729,7 +729,7 @@ html[data-lf-draw-mode] {
     text-overflow: ellipsis;
     opacity: 0;
   }
-  .lf-command-reference-row:is(:hover, [aria-selected="true"], [data-lf-focus])
+  .lf-command-reference-row:is(:hover, [aria-selected="true"], :focus)
     .lf-command-reference-description {
     opacity: 1;
   }
@@ -915,10 +915,9 @@ html[data-lf-draw-mode] {
     background: var(--lf-field);
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-inspection-field[data-lf-control-focus-visible] {
+  .lf-inspection-field:has(> pre:focus-visible) {
     outline: var(--lf-focus-ring);
     outline-offset: var(--lf-focus-ring-inset);
-    --lf-wears-ring: 1;
   }
   .lf-inspection-field > pre {
     flex: 1;
@@ -933,7 +932,7 @@ html[data-lf-draw-mode] {
     font: var(--lf-font-code);
     --lf-focus-box: .lf-inspection-field;
   }
-  .lf-inspection-field > pre[data-lf-focus-visible] {
+  .lf-inspection-field > pre:focus-visible {
     outline: none;
   }
   .lf-inspection-field > pre::after,

@@ -21,6 +21,7 @@ import {
   shownParts,
 } from "../dom/geometry.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
+import { visibleFocus } from "../dom/focus.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { paintStand, placement, standAt, standBox } from "./target-paint-geometry.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -181,11 +182,8 @@ export function paintLocation(element: Element | null) {
 // declaring that its focus carries the location, which leaves two bands round every
 // widget that doesn't say so.
 function locationStandsDown(element: Element) {
-  if (
-    element.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.focusVisibleWithin) &&
-    !element.hasAttribute(RUNTIME_PAINT_ATTRIBUTE.focusVisible)
-  )
-    return true;
+  const at = visibleFocus();
+  if (at && at !== element && renderedUnder(at, element)) return true;
   const proxied = proxyMark.marks();
   return proxied !== null && proxied !== element && renderedUnder(proxied, element);
 }

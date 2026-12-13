@@ -723,11 +723,10 @@ def test_a_key_after_a_press_on_a_shot_divider_rings_it(browser, serve):
     page.mouse.up()
     expect(handle).to_be_focused()
     assert not handle.evaluate("node => node.matches(':focus-visible')")
-    expect(handle_face).not_to_have_attribute("data-lf-control-focus-visible", "")
+    expect(handle_face).to_have_css("outline-style", "none")
     page.keyboard.press("ArrowLeft")
     expect(handle).to_be_focused()
     assert handle.evaluate("node => node.matches(':focus-visible')")
-    expect(handle_face).to_have_attribute("data-lf-control-focus-visible", "")
     expect(handle_face).to_have_css("outline-style", "solid")
 
 

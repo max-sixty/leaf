@@ -22,6 +22,8 @@
  * child to restore that control.
  */
 import {
+  Atom,
+  AtomRegistry,
   Cause,
   Command,
   Component,
@@ -48,6 +50,8 @@ import {
   focusDestination,
   growthIsSeen,
   mountSampleEffect,
+  onCurrentLocation,
+  shownFocus,
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -57,6 +61,8 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 
 // The sample's own element, which its events go out from and its user returns to.
 const SampleRoot = Renderer.ref             ("Sample.root");
+// The element that shows the user's keyboard focus, or none.
+const FocusShown = Atom.make(shownFocus);
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 
 
@@ -109,6 +115,8 @@ const Message = UiSchema.TaggedEnum({
   FailedLoad: { failure: Schema.String },
   DepartedDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
+  ChangedHolder: { holds: Schema.Boolean },
+  ShowedFocus: { showsFocus: Schema.Boolean },
   ClickedReset: {},
   ClickedFullView: {},
   CancelledView: {},
@@ -245,6 +253,23 @@ const LivePage = Mount.makeStream(
           () => send(Message.ReturnedFromFrame()),
           { signal },
         );
+        // Whether the user is on the frame, so their keys go to the sample's page, and
+        // whether the frame shows their keyboard focus (`shownFocus`), so it rings as a
+        // control the keyboard reached does.
+        const stopHolding = onCurrentLocation((node) =>
+          send(Message.ChangedHolder({ holds: node === frame })),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(stopHolding));
+        // Heard as it changes, in the task that changed it, as where the user is is.
+        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
+        if (Option.isSome(registry)) {
+          const stopShown = registry.value.subscribe(
+            FocusShown,
+            (at) => send(Message.ShowedFocus({ showsFocus: at === frame })),
+            { immediate: true },
+          );
+          yield* Effect.addFinalizer(() => Effect.sync(stopShown));
+        }
         const failed = (error         ) => {
           if (signal.aborted || cancelled(error)) return;
           send(Message.FailedLoad({ failure: describeFailure(error) }));
@@ -389,6 +414,8 @@ export const SampleComponent = Html.component({
     failure: Schema.NullOr(Schema.String),
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
+    holdsKeys: Schema.Boolean,
+    showsFocus: Schema.Boolean,
     frame: Schema.Number,
     commandTarget: Schema.NullOr(Schema.String),
     hasCommandTarget: Schema.Boolean,
@@ -408,6 +435,8 @@ export const SampleComponent = Html.component({
     failure: null,
     expanded: false,
     focusedContent: false,
+    holdsKeys: false,
+    showsFocus: false,
     frame: 0,
     commandTarget: null,
     hasCommandTarget: false,
@@ -425,6 +454,8 @@ export const SampleComponent = Html.component({
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
+    ChangedHolder: ($, { holds }) => $.evolve({ holdsKeys: holds }),
+    ShowedFocus: ($, { showsFocus }) => $.evolve({ showsFocus }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"
         ? $
@@ -462,6 +493,8 @@ export const SampleComponent = Html.component({
       failure,
       expanded,
       frame,
+      holdsKeys,
+      showsFocus,
       commandTarget,
       hasCommandTarget,
       threadTargetSeq,
@@ -527,22 +560,26 @@ export const SampleComponent = Html.component({
                     ),
                 ),
               ),
-              h.div.class("lf-sample-exhibit").children(
-                h.iframe
-                  .key(`${template}:${frame}:${markup ?? ""}`)
-                  .class("lf-sample-frame")
-                  .attr("title", label)
-                  .onMount(
-                    LivePage({
-                      template,
-                      asWindow: asWindow || expanded,
-                      threadTarget: effectiveTarget,
-                      threadTargetSeq,
-                      appearance: h.reads.sampleHost?.appearance,
-                      restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
-                    }),
-                  ),
-              ),
+              h.div
+                .class("lf-sample-exhibit")
+                .attr("data-lf-holds-keys", holdsKeys ? "" : undefined)
+                .children(
+                  h.iframe
+                    .key(`${template}:${frame}:${markup ?? ""}`)
+                    .class("lf-sample-frame")
+                    .attr("data-lf-shows-focus", showsFocus ? "" : undefined)
+                    .attr("title", label)
+                    .onMount(
+                      LivePage({
+                        template,
+                        asWindow: asWindow || expanded,
+                        threadTarget: effectiveTarget,
+                        threadTargetSeq,
+                        appearance: h.reads.sampleHost?.appearance,
+                        restoreSampleFocus: h.reads.sampleHost?.restoreSampleFocus ?? 0,
+                      }),
+                    ),
+                ),
             ),
           templateNode ? drawSource(h, templateNode) : null,
         ),

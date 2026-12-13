@@ -2322,9 +2322,7 @@ def test_the_row_the_keyboard_is_on_wears_its_ring_on_every_side(
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")
     expect(page.locator("#wh-day .lf-pick")).to_be_focused()
-    expect(page.locator("#wh-day")).to_have_attribute(
-        "data-lf-control-focus-visible", ""
-    )
+    expect(page.locator("#wh-day")).to_have_css("outline-style", "solid")
     rendered(page)
     ring_ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
     edges = mark_edges(page, "wh-day", ring_ink)

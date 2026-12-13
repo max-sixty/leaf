@@ -15,21 +15,13 @@ import test from "node:test";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 
 // Focus the page took before the runtime loaded: a frame the user pressed into while
-// the modules loaded. A choice's ring is drawn from these marks alone (controls.css),
-// and a frame's ring from the input that put the user there.
+// the modules loaded.
 const before = document.createElement("iframe");
-// A browser never matches `:focus-visible` on a frame's host; happy-dom does.
-before.matches = (selector) =>
-  selector !== ":focus-visible" && Element.prototype.matches.call(before, selector);
 document.body.append(before);
 before.focus();
-const {
-  focusDestination,
-  focused,
-  inputInFrame,
-  onCurrentLocation,
-  onFocusVisibility,
-} = await import("/runtime/dom/focus.js");
+const { focusDestination, focused, inputInFrame, onCurrentLocation, shownFocus } =
+  await import("/runtime/dom/focus.js");
+const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
   await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
@@ -102,12 +94,10 @@ const unheard = (move) => {
   }
 };
 
-test("focus held before the runtime loaded wears its marks, and a pressed frame no ring", async () => {
+test("focus held before the runtime loaded is where the user stands", async () => {
   await settled();
   assert.equal(document.activeElement, before);
-  assert.equal(before.hasAttribute("data-lf-focus"), true);
-  assert.equal(before.hasAttribute("data-lf-focus-visible"), false);
-  assert.equal(document.body.hasAttribute("data-lf-focus-within"), false);
+  assert.equal(focused(readAtom), before);
 });
 
 test("a departing package releases its current location reader", () => {
@@ -161,72 +151,30 @@ test("a placement reaches every reader with the cause it names", () => {
   assert.throws(() => focusDestination(first), TypeError);
 });
 
-test("focus paint follows the settled destination without painting same-script round trips", async () => {
-  const { box, first, second } = scene();
-  focusDestination(first, "move");
-  await settled();
-  const writes = [];
-  const observer = new MutationObserver((records) => writes.push(...records));
-  observer.observe(box, { attributes: true, subtree: true });
-  focusDestination(second, "move");
-  focusDestination(first, "return");
-  await settled();
-  assert.deepEqual(
-    writes.map(({ attributeName }) => attributeName),
-    [],
-  );
-  assert.equal(first.hasAttribute("data-lf-focus"), true);
-  assert.equal(second.hasAttribute("data-lf-focus"), false);
-  focusDestination(second, "move");
-  await settled();
-  observer.disconnect();
-  assert.equal(first.hasAttribute("data-lf-focus"), false);
-  assert.equal(second.hasAttribute("data-lf-focus"), true);
-  assert.equal(box.hasAttribute("data-lf-focus-within"), true);
-});
-
-test("the box a control names shows its focus while the control holds it", async () => {
+test("a control's face is the box it names, and a ring stands on it while it holds focus", () => {
   const { box, first, second } = scene();
   first.style.setProperty("--lf-focus-box", "section");
+  assert.equal(focusBox(first), box);
+  assert.equal(ringBox(first), first);
   focusDestination(first, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), true);
-  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), true);
+  assert.equal(ringBox(first), box);
+  assert.equal(focusBox(second), null);
   focusDestination(second, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  assert.equal(box.hasAttribute("data-lf-control-focus-visible"), false);
+  assert.equal(ringBox(second), second);
 });
 
-test("a control that stops naming its box while it holds focus takes the box's marks off", async () => {
-  const { box, first } = scene();
-  const style = document.createElement("style");
-  style.textContent = "section > input:not([data-off]) { --lf-focus-box: section; }";
-  document.head.append(style);
-  focusDestination(first, "move");
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), true);
-  first.toggleAttribute("data-off", true);
-  await settled();
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  style.remove();
-});
-
-test("a box named by something that isn't a selector is reported, and the paint goes on", async () => {
-  const { box, first } = scene();
+test("a face named by something that isn't a selector is reported, and names no box", () => {
+  const { first } = scene();
   const reported = [];
   const report = globalThis.reportError;
   globalThis.reportError = (error) => reported.push(error);
-  const visibility = [];
-  const stop = onFocusVisibility(() => visibility.push(focused(readAtom)));
   first.style.setProperty("--lf-focus-box", '"section"');
-  focusDestination(first, "move");
-  await settled();
-  stop();
-  globalThis.reportError = report;
+  try {
+    assert.equal(focusBox(first), null);
+  } finally {
+    globalThis.reportError = report;
+  }
   assert.equal(reported.length, 1);
-  assert.equal(box.hasAttribute("data-lf-control-focus"), false);
-  assert.deepEqual(visibility, [first]);
 });
 
 test("a hold gives way to a placement, not to typing where it holds", () => {
@@ -777,6 +725,23 @@ test("a widget's hold leaves the user on the frame they stand in, over the field
   assert.equal(focused(readAtom), frame);
 });
 
+test("a frame shows its focus while a key, not a press, is the user's latest input in it", async () => {
+  const { box } = scene();
+  const frame = document.createElement("iframe");
+  // A browser never matches `:focus-visible` on a frame's host; happy-dom does.
+  frame.matches = (selector) =>
+    selector !== ":focus-visible" && Element.prototype.matches.call(frame, selector);
+  box.append(frame);
+  key(document.body);
+  frame.focus();
+  await settled();
+  assert.equal(shownFocus(readAtom), frame);
+  inputInFrame(frame, "pointerdown");
+  assert.equal(shownFocus(readAtom), null);
+  inputInFrame(frame, "keydown");
+  assert.equal(shownFocus(readAtom), frame);
+});
+
 test("a user going back into a frame a change hid stands in the frame again", async () => {
   const { box } = scene();
   const frame = document.createElement("iframe");
@@ -927,10 +892,6 @@ test("a keyed hold reads its rows in the shadow tree they stand in, and lands on
   assert.equal(restore(), true);
   const at = focused(readAtom);
   assert.equal(at.classList.contains("remove"), true);
-  await settled();
-  assert.equal(at.hasAttribute("data-lf-focus"), true);
-  assert.equal(host.hasAttribute("data-lf-focus"), false);
-  assert.equal(host.hasAttribute("data-lf-focus-within"), true);
   assert.equal(at.parentElement.dataset.row, "c");
 });
 

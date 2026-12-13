@@ -676,24 +676,14 @@ maintainer, 12 Dec).
     draws once when a reading holding it arrives before the POST's answer; words typed
     into an option's "Another option" field come back after a refusal, and a `pagehide`
     still delivers them.
-19. _Parallel, after item 7:_ **Focus rings from the browser.** Each control rings by
-    `:focus-visible`, which in all three engines rings the controls the painter rings,
-    through a held label press and a pressed tab panel too (ran, 12 Dec). A box that
-    shows focus anywhere in it uses `:focus-within`. A box that rings only for its own
-    control's keyboard focus, as a choice does for its radio and a fold for its
-    summary, takes the ring from a positioned pseudo-element of that control covering
-    the box, since no engine has a keyboard-only `:focus-within` and `css-no-has-focus`
-    refuses a `:has()` that reads focus. Leaf's composer (`leaf-text`) and embedded
-    frames ring from their own focus, since no document rule matches a focused shadow
-    host's `:focus-visible`. Retires the focus painter (`dom/focus-paint.ts` and its
-    wiring in `dom/focus.ts`) and the marks it writes (`data-lf-focus*`,
-    `data-lf-control-focus*`, `--lf-focus-box`, `--lf-wears-ring`), every stylesheet
-    rewritten in the same PR; `focusBox` and `ringBox` stay for geometry, and the
-    painter's readers (`anchor-paint`'s `visibleFocus`, `repaint`'s
-    `onFocusVisibility`, lf-deck) read `:focus-visible` or focus events. A reveal that
-    `:focus-within` shows moves, for the length of a label press, to the box the press
-    focuses. _Test first:_ a choice rings for its radio's keyboard focus and not for a
-    click; the composer rings when tabbed into.
+19. **Focus rings from the browser**: done. A control rings by `:focus-visible`, a
+    shadow host such as `leaf-text` by its own `:focus`, and a box that rings or
+    reveals for focus inside it, such as a choice, a ring frame or a message's
+    controls, reads that focus with a `:has()` in its own compound (what that costs:
+    `css-no-has-focus` in `src/leaf/source/css_lint.py`). A face's ring rule also
+    states the ring's precedence over a mark on the face, and a frame's ring is
+    `visibleFocus`'s, which `lf-sample` reads. A face's geometry is
+    `dom/focus-box.ts`'s.
 
 ## Open maintainer decisions
 

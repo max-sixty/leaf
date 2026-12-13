@@ -439,13 +439,14 @@ Read public tokens from `browser/styles/tokens.css` and `$public-styling`: set
 `--lf-border`; a theme also colours `body` with the first two, as `reading` does), keep
 `--lf-ground` on solid surfaces, use `--lf-font-ui`, `--lf-font-small`,
 `--lf-sp-1`..`--lf-sp-5`, `--lf-r`, `--lf-measure`, and declare box contracts
-(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply.
+(`--lf-block-frame`, `--lf-holds-edge`, `--lf-focus-box`) where they apply; a face's
+ring rule also sets `clip-path: none; --lf-band-ink: initial`, so marks keep its ring.
 `--lf-block-frame` trims the box's first and last children and follows a bare wrapper or
-a `drawAuthored(h, ...)` outlet there. A widget that draws a part beside authored blocks
-in that box trims the block next to the part in its own stylesheet, as
+a `drawAuthored(h, ...)` outlet there. A widget drawing a part beside authored blocks
+trims the block next to it in its own sheet, as
 `lf-tag > .part + * { margin-block-start: 0 }`.
-Disable interactive hover/active styling under `[data-lf-exhibit]`. Check both schemes
-on a page whose theme declares both, such as `reading`, in the screens
+Disable hover/active styling under `[data-lf-exhibit]`. Check both schemes
+on a theme declaring both, such as `reading`, in the screens
 `page check --render` saves ([page-checkpoints.md](page-checkpoints.md#pre-handover-review)).
 
 ### Leaf's chrome

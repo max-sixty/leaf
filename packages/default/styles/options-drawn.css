@@ -156,7 +156,7 @@
     @container style(--lf-joined: 1) {
       :scope > lf-options-done > .lf-done {
         --lf-focus-box: lf-options-done;
-        &[data-lf-focus-visible] {
+        &:focus-visible {
           outline: none;
         }
       }
@@ -239,7 +239,7 @@
       inset-block-end: var(--lf-option-add-seat-end);
     }
     /* Keep an empty Add press visible while it owns focus after submission. */
-    :scope > .lf-another .lf-option-add[data-lf-empty]:not([data-lf-focus]) {
+    :scope > .lf-another .lf-option-add[data-lf-empty]:not(:focus) {
       visibility: hidden;
     }
     /* On a card, the field holds the state band's height, so the row keeps its height

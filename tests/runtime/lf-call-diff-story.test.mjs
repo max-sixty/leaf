@@ -294,6 +294,76 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
         "unchanged call link() at app.py:5",
       ],
     );
+    assert.equal(
+      mounted.element().querySelector(".lf-call-group-count")?.textContent,
+      "+1 −1",
+    );
+    assert.equal(
+      mounted
+        .element()
+        .querySelector("[data-lf-meta] .lf-call-body")
+        ?.getAttribute("title"),
+      null,
+    );
+  } finally {
+    mounted.tree.close();
+    mounted.host.remove();
+  }
+});
+
+test("full commit SHAs shorten in meta display while keeping full SHAs in title and datum label, and synthetic/empty states omit empty wrappers", async () => {
+  adoptCallDiff();
+  const fromSha = "d4de46b111111111111111111111111111111111";
+  const toSha = "9ca8f78222222222222222222222222222222222";
+  await setCallData("sha-source", {
+    mode: "diff",
+    from: fromSha,
+    to: toSha,
+    trees: [
+      {
+        entry: "synthetic()",
+        tree: {
+          key: "synthetic",
+          label: "synthetic()",
+          status: "same",
+          file: null,
+          line: null,
+          children: [],
+        },
+      },
+    ],
+  });
+  const mounted = mountCallDiff("sha-calls", "sha-source");
+  await settle();
+  try {
+    const meta = mounted.element().querySelector("[data-lf-meta]");
+    const metaBody = meta?.querySelector(".lf-call-body");
+    assert.equal(metaBody?.textContent, "Call diff: d4de46b → 9ca8f78");
+    assert.equal(metaBody?.getAttribute("title"), `${fromSha} → ${toSha}`);
+    assert.equal(
+      meta?.getAttribute("data-lf-datum-label"),
+      `Call diff: ${fromSha} → ${toSha}`,
+    );
+    assert.equal(meta?.querySelector(".lf-call-marker"), null);
+    assert.equal(mounted.element().querySelector(".lf-call-root-location"), null);
+    assert.equal(
+      mounted.element().querySelector(".lf-call-group-count")?.textContent,
+      "1 unchanged",
+    );
+
+    await setCallData("sha-source", {
+      mode: "diff",
+      from: fromSha,
+      to: toSha,
+      trees: [],
+      message: "No call changes.",
+    });
+    await settle();
+    assert.equal(mounted.element().querySelector(".lf-call-toggle"), null);
+    assert.equal(
+      mounted.element().querySelector("[data-lf-meta] .lf-call-body")?.textContent,
+      "No call changes.",
+    );
   } finally {
     mounted.tree.close();
     mounted.host.remove();

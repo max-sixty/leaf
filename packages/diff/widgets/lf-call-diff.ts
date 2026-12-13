@@ -70,8 +70,9 @@ import { diffLocationKey } from "./diff-coordinates.js";
 
 type Status = "unchanged" | "added" | "removed";
 type CallRecord = {
-  body: string;
+  rail: string;
   label: string;
+  title: string | null;
   key: string;
   location: { text: string; path: string; line: number } | null;
   root: boolean;
@@ -87,19 +88,24 @@ type Capture = {
   readonly groups: readonly { root: CallRecord; children: CallRecord[] }[];
 };
 
+const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
+const shortRef = (ref: string) => (FULL_SHA.test(ref) ? ref.slice(0, 7) : ref);
+
 function captureOf(document: DataCalldiff): Capture {
-  const body =
-    (!document.trees.length && document.message) ||
-    `Call diff: ${document.from} → ${document.to}`;
+  const message = !document.trees.length ? document.message : null;
+  const fullBody = message || `Call diff: ${document.from} → ${document.to}`;
+  const label =
+    message || `Call diff: ${shortRef(document.from)} → ${shortRef(document.to)}`;
   const meta: CallRecord = {
-    body,
-    label: "",
+    rail: "",
+    label,
+    title: label === fullBody ? null : `${document.from} → ${document.to}`,
     key: "meta",
     location: null,
     root: false,
     meta: true,
     status: "unchanged",
-    value: valueDigest(body),
+    value: valueDigest(fullBody),
   };
   const occurrences = new Map<string, number>();
   const groups = document.trees.map(({ entry, tree }) => {
@@ -125,8 +131,9 @@ function captureOf(document: DataCalldiff): Capture {
       const occurrence = occurrences.get(occurrenceKey) ?? 0;
       occurrences.set(occurrenceKey, occurrence + 1);
       const record: CallRecord = {
-        body: `${indent}${root ? "" : last ? "└─ " : "├─ "}${node.label}`,
+        rail: root ? "" : `${indent}${last ? "└─ " : "├─ "}`,
         label: node.label,
+        title: null,
         value,
         key: JSON.stringify([...keyParts, occurrence]),
         location,
@@ -152,21 +159,26 @@ function captureOf(document: DataCalldiff): Capture {
 const countByStatus = (records: CallRecord[], status: Status) =>
   records.filter((record) => record.status === status).length;
 
-function groupLabel(records: CallRecord[]) {
+function groupStat<Msg>(h: Html.H<Msg>, records: CallRecord[]) {
   const added = countByStatus(records, "added");
   const removed = countByStatus(records, "removed");
-  const context = records.length - added - removed;
-  return [
-    added ? `${added} added` : "",
-    removed ? `${removed} removed` : "",
-    context ? `${context} context` : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const unchanged = records.length - added - removed;
+  return h.span
+    .class("lf-call-group-count")
+    .attr("data-lf-gen", "1")
+    .children(
+      added || removed
+        ? [
+            added ? h.span.class("lf-diff-additions").children(`+${added}`) : null,
+            added && removed ? " " : null,
+            removed ? h.span.class("lf-diff-deletions").children(`−${removed}`) : null,
+          ]
+        : `${unchanged} unchanged`,
+    );
 }
 
 function labelOf(record: CallRecord) {
-  if (record.meta) return record.body;
+  if (record.meta) return record.title ? `Call diff: ${record.title}` : record.label;
   const location = record.location ? ` at ${record.location.text}` : "";
   return `${record.status} call ${record.label}${location}`;
 }
@@ -212,28 +224,13 @@ function locationLink<Msg>(
     .children(location.text);
 }
 
-// A row's words: its status, its call and, but for a root, whose location stands beside
-// its group, the link to its place.
-function words<Msg>(
-  h: Html.H<Msg>,
-  href: string,
-  record: CallRecord,
-  clicked: (location: { key: string; text: string }) => Msg,
-  count: string | null = null,
-) {
-  return [
-    h.span
-      .class("lf-call-marker")
-      .attr("aria-hidden", "true")
-      .children(
-        record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
-      ),
-    h.span.class("lf-call-body").children(record.body),
-    record.root ? null : locationLink(h, href, record, clicked),
-    count === null
-      ? null
-      : h.span.class("lf-call-group-count").attr("data-lf-gen", "1").children(count),
-  ];
+function statusMarker<Msg>(h: Html.H<Msg>, record: CallRecord) {
+  return h.span
+    .class("lf-call-marker")
+    .attr("aria-hidden", "true")
+    .children(
+      record.status === "added" ? "+" : record.status === "removed" ? "−" : " ",
+    );
 }
 
 const RecordRef = strictRef(
@@ -265,8 +262,22 @@ const CallRow = Html.component({
     const { record, href, source } = h.props;
     return h.div
       .class("lf-call-line")
+      .style({ "--lf-call-rail": `${record.rail.length}ch` })
       .attrs(marks(record, source))
-      .children(words(h, href, record, CallRowMessage.ClickedLocation));
+      .children(
+        statusMarker(h, record),
+        h.span
+          .class("lf-call-content")
+          .children(
+            h.span
+              .class("lf-call-body")
+              .children([
+                h.span.class("lf-call-rail").children(record.rail),
+                record.label,
+              ]),
+            locationLink(h, href, record, CallRowMessage.ClickedLocation),
+          ),
+      );
   },
 });
 
@@ -469,32 +480,44 @@ export const CallDiff = Html.component({
               .children(
                 `${counted(roots, "changed root")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
               ),
-            actionPress(
-              h,
-              "symbol",
-              "lf-call-toggle",
-              roots === 1
-                ? `${model.expand ? "Expand" : "Collapse"} call tree`
-                : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
-              { key: "fold-all", action: model.expand ? "expand-all" : "collapse-all" },
-              (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
-            ),
+            roots > 0
+              ? actionPress(
+                  h,
+                  "symbol",
+                  "lf-call-toggle",
+                  roots === 1
+                    ? `${model.expand ? "Expand" : "Collapse"} call tree`
+                    : `${model.expand ? "Expand" : "Collapse"} all ${roots} call trees`,
+                  {
+                    key: "fold-all",
+                    action: model.expand ? "expand-all" : "collapse-all",
+                  },
+                  (press) => press.on("click", CallDiffMessage.ClickedToggleAll()),
+                )
+              : null,
           ),
         h.div
           .key("meta")
           .class("lf-call-line")
           .attrs(marks(meta, source))
-          .children(words(h, href, meta, CallDiffMessage.ClickedLocation)),
+          .children(
+            h.span
+              .class("lf-call-body")
+              .attr("title", meta.title ?? undefined)
+              .children(meta.label),
+          ),
         groups.flatMap(({ root, children }) => [
           // Source navigation and disclosure are separate controls: a link nested in
           // summary disappears from some accessibility readings. The summary stays the
           // tight root datum, and its source control stands beside it rather than
           // around the whole call tree.
-          h.div
-            .key(`location:${root.key}`)
-            .class("lf-call-root-location")
-            .attr("data-lf-status", root.status)
-            .children(locationLink(h, href, root, CallDiffMessage.ClickedLocation)),
+          root.location
+            ? h.div
+                .key(`location:${root.key}`)
+                .class("lf-call-root-location")
+                .attr("data-lf-status", root.status)
+                .children(locationLink(h, href, root, CallDiffMessage.ClickedLocation))
+            : null,
           h.details
             .key(`group:${root.key}`)
             .ref(GroupRef.at(root.key))
@@ -509,13 +532,9 @@ export const CallDiff = Html.component({
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
                 .attrs(marks(root, source))
                 .children(
-                  words(
-                    h,
-                    href,
-                    root,
-                    CallDiffMessage.ClickedLocation,
-                    groupLabel([root, ...children]),
-                  ),
+                  statusMarker(h, root),
+                  h.span.class("lf-call-body").children(root.label),
+                  groupStat(h, [root, ...children]),
                 ),
               h.div
                 .class("lf-call-group-body lf-text-scroller")

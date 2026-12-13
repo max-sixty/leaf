@@ -375,25 +375,33 @@ maintainer, 12 Dec).
    the card (item 8), then editing (item 6), whose box moves with the card's binder.
    A completion moves the user only if they made no
    newer input and still stand where it started; held news isn't released by a focus
-   Leaf merely restores. Retires `held-news.ts`'s release race, the focus holds around every
-   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and
-   `dom/focus.ts`'s reader sets and suppression counters; an imperative owner's own
-   `holdFocus` goes with the item that moves the owner.
+   Leaf merely restores. Retires the focus holds around every
+   draw (`keepAcross` around each chrome draw, `SeatFlush`'s `holdFocus`) and the
+   document-input fan-out. An imperative owner's own `holdFocus` goes with the item that
+   moves the owner, and `dom/focus.ts`'s state with its last user: its reader sets
+   empty as items 8 to 11 and 13 move their readers into components, its suppression
+   counters go with item 2's rest (`dom/focus-layers.ts`), and its placement generation
+   with the last owner's `holdFocus`.
    A completion compares an input count the root's input Layer keeps ("Kept outside
    Effect UI"), in place of the closure `retainUserIntent` returns
-   (`dom/user-intent.ts:55`), and the news a card holds back lives in its Model
-   (`HeldNews#shown` goes). The runtime's readers of the document-input fan-out
+   (`dom/user-intent.ts:55`). The runtime's readers of the document-input fan-out
    (`base/document-inputs.ts`'s `observe`) take those events in Subscriptions
    (`07_browser/20_document-events.ts`). A reader that needs an event's composed path,
    which a Subscription's payload doesn't carry, listens natively from its own Mount,
    such as the press record (`dom/press.ts`, which `dom/focus.ts` starts) and the glide
    that stops when the reader scrolls its box (`dom/scrolling.ts`).
+   Showing held news stays a release its imperative callers await until item 8.
    _Test first:_ held news survives an incidental focus return; `handoff`,
    `restrictUserIntent` and history's per-entry input counts.
 8. **Thread cards.** Moving a thread between a widget's outlet, the margin and the panel
    moves one child within the root. Retires `inline.ts`' splices and rescue,
    `ThreadView`, `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles,
-   and the thread's document-pass stage. A reply box that a revision no longer redraws
+   and the thread's document-pass stage. A thread Leaf forced into the panel goes back to
+   the page as the page can draw it again, retiring `returnToPage`'s last-resort list and
+   its retry loop (`records/thread/destination.ts`). The news a card holds back moves into
+   its Model, and the card that draws a shown message focuses it itself
+   (`HtmlCommand.focus`), so no caller awaits the release: `HeldNews#shown`, its
+   resolvers and the release race go. A reply box that a revision no longer redraws
    needs no restore from the box before it (`LeafText.restore`), which retires once
    nothing calls it. _Test first:_ a seat's Resolved disclosure opens for a resolved
    thread. _Guides:_ `02_composition/50_bound-children.ts`.
@@ -494,9 +502,10 @@ maintainer, 12 Dec).
     `pageSourceAtom` from that owner (`features/version.ts`), and passes the matcher's
     `drawnAnew` (`records/source-revision.ts`) the widget metadata that function reads
     with `readAtom`; a Markdown reading (`records/page-markdown.ts`) holds no widgets
-    and passes none. With the return notice and held news (item 7) in components,
-    reading continuity's subscription (`watchReadingContinuity`) goes, and its atom is
-    shared with the components that read it. Once the presentation coordinator
+    and passes none. Once the return notice is in components and held news in the
+    card's Model (item 8), reading continuity's subscription (`watchReadingContinuity`)
+    goes, with whichever of the two items lands second, and its atom is shared with the
+    components that read it. Once the presentation coordinator
     (item 12) and the comparison offer their faults from Effect, `reportFault` has no
     caller outside a Layer, so the runtime's Layer builds the `Faults` queue itself
     (`base/effect-runtime.ts`) in place of `documentRuntimeFor`'s `Effect.runSync`. The
@@ -643,9 +652,15 @@ maintainer, 12 Dec).
       second step that lands on the same place.
     - **C. Authored occurrences, regions and focus.** The authored rendering boundary
       (`drawElement`) keeps one association of each drawn occurrence with its source,
-      for a widget and an ordinary element alike, in place of the seat's
-      `lfSourceNode` and `lfWidgetHost`; a selection, revision retention and
-      `drawingWidget` read it. Whoever draws a box that scrolls or is bounded applies
+      for a widget and an ordinary element alike: one property, which one helper writes
+      in the same commit as the element, applied by whoever draws it (the seat, and
+      after step D the widget with the rest of Leaf's attributes for its root), in place
+      of the seat's `lfSourceNode` and `lfWidgetHost`; a widget host is an occurrence
+      whose source's tag upgrades. Effect UI gives a parent no hook on a node a child
+      draws (`Renderer.ts`, refs resolve only in the issuing instance), and a Mount per
+      element would land late on a large draw. A selection, revision retention,
+      `drawingWidget` and the table of contents read it, the last through an accessor
+      beside `says` and `named`. Whoever draws a box that scrolls or is bounded applies
       the reading-region part to it, as a widget does for its inner scroller or its own
       bound; where a widget's own root is a pane's body, the layout registers that root
       from its own Mount on the pane. A visual widget's view calls `layoutChanged`

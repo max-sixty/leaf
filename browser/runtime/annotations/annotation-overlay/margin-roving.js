@@ -511,8 +511,6 @@ export function createMarginRoving({
     }
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
-    // Repeating live geometry in the scope's `when` forced a layout per location when
-    // paintKeys reflected it.
     marginKeysAvailable.set(hasEntries);
   }
 

@@ -34,7 +34,7 @@
 import { capitalized } from "../../lib/words.js";
 import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -55,7 +55,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -592,13 +592,7 @@ export function createObligationView({
   function mount() {
     if (mounted) return;
     mounted = true;
-    // The ring stands where the user is, so it is painted again as the obligations or
-    // the element that stands for the current location change, as when a revision
-    // replaces it (`currentLocationIn`).
-    documentRuntime.registry.subscribe(
-      Atom.make((get) => [get(obligationsAtom), currentLocationIn(get)] as const),
-      () => repaint(),
-    );
+    documentRuntime.registry.subscribe(obligationsAtom, () => repaint());
     repaint();
     document.addEventListener(PRESENTATION, () => repaint());
   }
@@ -614,3 +608,19 @@ export function createObligationView({
     arriveAtRecord,
   };
 }
+
+/** Asks for the repaint frame (dom/repaint.js) as the walk hears the page change
+ *  (readings/passages.js, `PageWalk`): its painters, the current location's ring, the
+ *  key chips and the entry hints among them, read the page where they paint, and a
+ *  change can take away or replace an element one of them marks. A Layer of the
+ *  document's, for as long as it stands: the bridge the document scheduler's retirement
+ *  takes away once each painter follows what it reads (notes/effect-ui-transition.md,
+ *  item 12). */
+export const repaintAsPageChanges = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const walk = yield* PageWalk;
+    yield* Stream.runForEach(walk.changes, () => Effect.sync(repaint)).pipe(
+      Effect.forkScoped({ startImmediately: true }),
+    );
+  }),
+);

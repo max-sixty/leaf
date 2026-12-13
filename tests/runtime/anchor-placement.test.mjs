@@ -407,10 +407,9 @@ test("a reading of a thread's placement hears a thread placement read after it",
     const first = latest;
     assert.equal(String(first?.ranges[0]), "one file per tenant");
     // A script writes words ahead of the quote, which places the thread again.
-    /** @type {Text} */ (document.getElementById("a")?.firstChild).insertData(
-      0,
-      "Now ",
-    );
+    /** @type {Text} */ (
+      /** @type {Element} */ (document.getElementById("a")).firstChild
+    ).insertData(0, "Now ");
     await new Promise((done) => setTimeout(done, 0));
     assert.notEqual(latest, first);
     assert.equal(latest?.segments[0]?.start, first.segments[0].start + 4);

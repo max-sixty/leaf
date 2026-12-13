@@ -2,10 +2,25 @@
 
 import pytest
 from browser.controls import LIVE_SAMPLES_PAGE
-from browser.controls.test_live_samples import RING_INK
+from browser.controls.test_live_samples import REPLY_SAMPLE, RING_INK
+from browser.threads import open_panel_thread
+from click.testing import CliRunner
+from interact_support import response_reference
 from playwright.sync_api import expect
-from render_harness import leaf_page, open_page, put_preview_away, rendered, resized
+from render_cases_interaction import panel_comment
+from render_harness import (
+    Traffic,
+    leaf_page,
+    open_page,
+    put_preview_away,
+    rendered,
+    resized,
+    sending,
+    take_browser_errors,
+)
 
+from leaf.commands import cli as cli_model
+from leaf.log import event_log as events_model
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -160,3 +175,42 @@ def test_reading_keys_page_on_from_a_sample_to_its_page(browser, serve):
     rendered(inside)
     rendered(page)
     assert page.evaluate("scrollY") == at
+
+
+def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
+    """A live sample an agent posts in a reply is a page the user operates in the
+    thread: its template is the message's, and its gestures reach only its own log."""
+    url = serve(leaf_page("Reply host", '<h1 id="host">Session store</h1>'))
+    question = panel_comment(serve.page_dir, "What would the alternative look like?")
+    replied = CliRunner().invoke(
+        cli_model.cli,
+        [
+            "thread",
+            "reply",
+            "--done",
+            response_reference(serve.page_dir, question),
+            "--text",
+            "Try it here:" + "\n\n" + (REPLY_SAMPLE),
+        ],
+    )
+    assert replied.exit_code == 0, replied.output
+    page = open_page(browser, url)
+    sample = open_panel_thread(page, question).locator("#reply-practice")
+    expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(
+        "data-lf-presented", "1"
+    )
+    expect(sample.locator(".lf-sample-status")).to_have_text("")
+    child = sample.locator("iframe").element_handle().content_frame()
+    child.lf_traffic = Traffic(child)
+    expect(child.locator("#reply-child-heading")).to_have_text("Practice from a reply")
+    with sending(child, "the sample choice"):
+        child.locator("#reply-child-b .lf-pick").click()
+    expect(child.locator("#reply-child-b .lf-pick")).to_have_attribute(
+        "aria-checked", "true"
+    )
+    assert not [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+    assert take_browser_errors(page) == []

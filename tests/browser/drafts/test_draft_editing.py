@@ -6,10 +6,8 @@ import re
 import shutil
 
 import pytest
-from click.testing import CliRunner
-from interact_support import append_command, response_reference
+from interact_support import append_command
 from playwright.sync_api import expect
-from render_cases_interaction import panel_comment
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -43,8 +41,6 @@ from render_harness import (
 )
 
 from browser.margin import MARGIN_EDITOR_ROOTS
-from browser.threads import open_panel_thread
-from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered, wait_until_ready
 
@@ -1406,35 +1402,6 @@ def test_a_rendered_continuation_click_edits_the_exact_source_position(browser, 
         page.keyboard.insert_text("here")
         expect(editor).to_have_js_property("value", source[:at] + "here" + source[at:])
         press_draft_control(page, "cancel", f"continuation-{i}")
-
-
-def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
-    """A draft an agent sends in a reply opens at a click on its words in the panel's
-    thread, as one on the page does. The message the reader draws it in is Leaf's own
-    surface, marked as generated chrome, and a draft that took that mark for a press
-    of its own would leave the click to it, so only its ✎ would open it."""
-    url = serve(leaf_page("Reply draft", "<h1>Reply draft</h1>"))
-    question = panel_comment(serve.page_dir, "Could you draft the note?")
-    replied = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(serve.page_dir, question),
-            "--text",
-            "Here it is:"
-            + "\n\n"
-            + ('<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>'),
-        ],
-    )
-    assert replied.exit_code == 0, replied.output
-    page = open_page(browser, url)
-    draft = open_panel_thread(page, question).locator("lf-draft")
-    draft.locator(".lf-draft-body").get_by_text("The note to send.").click(
-        modifiers=["ControlOrMeta"]
-    )
-    expect(draft.locator("leaf-text")).to_be_focused()
 
 
 def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(

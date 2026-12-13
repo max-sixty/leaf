@@ -81,30 +81,76 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
     margin-right: 0;
   }
 }
-/* Where a widget upgrade fails, it fails soft into this box, in the document or in an
- * `shadow` widget's stage (runtime/lib/failure.js). Its face is the sans the
- * theme gives other labels (.lf-tag, figcaption), with figures of one width. */
+/* A widget or element failure shown in place, in the document or a `shadow` widget's
+ * stage (`runtime/lib/failure.ts`). Leaf's boxes wear `lf-callout` with
+ * `data-lf-tone="danger"` for the callout wash (`idioms.css`), keep only the tag/status
+ * head in `--lf-danger-ink`, and set the reason and preserved drafts in body ink. */
 .lf-error {
-  border: 1px solid var(--lf-danger);
-  background: var(--lf-danger-tint);
+  margin: 0;
+  max-inline-size: none;
+  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-border));
   color: var(--lf-danger-ink);
   border-radius: var(--lf-r);
-  padding: 8px 12px;
+  padding: var(--lf-sp-3) 14px;
   font: var(--lf-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: normal;
+  overflow-wrap: anywhere;
   --lf-block-frame: 1;
 }
-.lf-error pre {
-  margin: 8px 0 0;
+.lf-error:not(:first-child) {
+  margin-block-start: var(--lf-sp-3);
 }
-/* A failed widget's unsent words, beneath its failure (`SeatDrafts`,
- * runtime/host/widget-seat.js): the user's prose in the box's own face, its line breaks
- * kept and its long lines wrapped inside the box. */
-.lf-unsent {
-  font: inherit;
+.lf-error-head {
+  font: var(--lf-font-error);
+}
+.lf-error-tag {
+  font: var(--lf-font-code);
+  background: color-mix(in srgb, var(--lf-danger) 12%, transparent);
+  border-radius: var(--lf-r-s);
+  padding: 1px 5px;
+}
+.lf-error-reason {
+  margin: var(--lf-sp-1) 0 0;
+  color: var(--lf-ink);
+}
+.lf-error > .lf-error-source {
+  margin: var(--lf-sp-2) 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r-s);
+  background: var(--lf-card);
+  color: var(--lf-ink-2);
+  font: var(--lf-font-code);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+/* Preserved unsent drafts inside a failed widget (`SeatDrafts`,
+ * `runtime/host/widget-seat.ts`), separated onto `--lf-card` with a copy button so the
+ * user's prose stays selectable and distinct from error text. */
+.lf-error-draft {
+  margin-block-start: var(--lf-sp-3);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r-in);
+  --lf-ground: var(--lf-card);
+  background: var(--lf-ground);
+  color: var(--lf-ink);
+}
+.lf-error-draft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lf-sp-2);
+  padding: 4px 6px 0 12px;
+}
+.lf-error-draft-label {
+  color: var(--lf-muted);
+  font: var(--lf-font-status);
+}
+.lf-error > .lf-error-draft > .lf-unsent {
+  margin: 0;
+  padding: 4px 12px 10px;
+  font: var(--lf-font-ui);
+  white-space: pre-wrap;
 }
 /* A key badge has one face in the document, in the chrome, and in declared shadow
    trees: a binding's steps, a transient hint code, and a control's binding seat all

@@ -74,9 +74,11 @@ import {
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { reportFailure } from "../lib/failure.js";
+import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
 import {
@@ -93,7 +95,6 @@ import {
   DrawingScope,
   drawRoot,
   type FailureBeside,
-  failureBox,
   failureIn,
   FailureRef,
   HostMarks,
@@ -703,7 +704,7 @@ const SeatDraftsFamily = UiAtom.family(
 );
 
 // The user's drafts in a widget whose failure view stands in its place, where its own
-// boxes no longer show them, each kept as written and selectable.
+// boxes no longer show them, each selectable and copyable.
 const SeatDrafts = Html.component({
   name: "leaf/SeatDrafts",
   props: Schema.Struct({ tag: Schema.String, id: Schema.String }),
@@ -721,10 +722,32 @@ const SeatDrafts = Html.component({
   view: (h) =>
     contents(
       h,
-      h.reads.drafts.flatMap((words, i) => [
-        h.div.key(`says:${i}`).children("Your draft:"),
-        h.pre.key(`words:${i}`).class("lf-unsent").children(words),
-      ]),
+      h.reads.drafts.map((words, i) =>
+        h.div
+          .key(`draft:${i}`)
+          .class("lf-error-draft")
+          .children(
+            h.div.class("lf-error-draft-head").children(
+              h.span.class("lf-error-draft-label").children("Your draft"),
+              actionPress(
+                h,
+                "symbol",
+                "lf-error-draft-copy",
+                "Copy draft",
+                { key: `copy:${i}`, action: "copy" },
+                (press) =>
+                  press.onMount(
+                    PresentCopy({
+                      value: words,
+                      success: "Draft copied",
+                      error: "Draft not copied",
+                    }),
+                  ),
+              ),
+            ),
+            h.pre.class("lf-unsent").children(words),
+          ),
+      ),
     ),
 });
 
@@ -784,14 +807,11 @@ const SeatFailure = Html.component({
         .onMount(TellTried({ reason, tell }))
         .children(
           drawSource(h, fixedSource(h.props.children)),
-          failureBox(
-            h,
-            root.source.tag,
-            { reason },
-            SeatDrafts(h, {
+          failureView(h, root.source.tag, reason, {
+            below: SeatDrafts(h, {
               props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
             }),
-          ),
+          }),
         ),
     );
   },

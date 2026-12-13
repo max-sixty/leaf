@@ -38,9 +38,8 @@ const options = {
 const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty.ts" });
 
 // Leaf's event names heard or sent outside the runtime: the package interface's
-// (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
-// DOM CustomEvents `notes/effect-ui-transition.md` keeps). A bus is an event under any
-// other `lf-` name; the platform's own events carry no such prefix.
+// (`lib/widget-events.ts`, and those bundled packages hear) and the page's. A bus is an
+// event under any other `lf-` name; the platform's own events carry no such prefix.
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
@@ -1039,6 +1038,13 @@ for (const file of modules) {
   // The calls of a function bound to a name, or of the class a constructor builds,
   // under its own name too, or null where anything else reads a name, as an export
   // does: then a caller may be out of sight.
+  // The call or construction whose callee `identifier` is, or null.
+  const calledBy = (identifier) => {
+    const { parent } = identifier;
+    return /^(Call|New)Expression$/.test(parent.type) && parent.callee === identifier
+      ? parent
+      : null;
+  };
   const callsOf = (fn) => {
     if (fn.parent.type === "MethodDefinition" && fn.parent.kind === "constructor")
       return callsOf(fn.parent.parent.parent);
@@ -1057,11 +1063,10 @@ for (const file of modules) {
     )) {
       if (variable.defs[0].type === "Parameter") continue;
       for (const { identifier, init } of variable.references) {
-        const { parent } = identifier;
         if (init || inType(identifier)) continue;
-        if (!/^(Call|New)Expression$/.test(parent.type) || parent.callee !== identifier)
-          return null;
-        calls.push(parent);
+        const call = calledBy(identifier);
+        if (!call) return null;
+        calls.push(call);
       }
     }
     return calls;

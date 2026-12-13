@@ -3,8 +3,6 @@ page constants and helpers their modules share."""
 
 from render_harness import leaf_page, regions_side_by_side
 
-from leaf.source.render_checks import rendered
-
 READING_REGIONS_PAGE = leaf_page(
     "reading region navigation",
     """
@@ -77,22 +75,3 @@ def expect_walk_position(page, text):
     page.wait_for_function(
         "text => (window.__lfWalkPosition()?.text ?? null) === text", arg=text
     )
-
-
-# Each route the dispatcher would run from the current location, by the route's own id
-# (a parameterized command's route rather than its row, `page.down` rather than
-# `page.move`), with the keys that reach it: the reading the bottom key line painted.
-OFFERED_ROUTES = """async () => {
-  const {availableCommandRoutes, readAtom} = await window.__lfCheckApi();
-  const offered = {};
-  for (const bindings of availableCommandRoutes(readAtom).values())
-    for (const entries of bindings.values())
-      for (const entry of entries) (offered[entry.id] ??= []).push(entry.binding);
-  return offered;
-}"""
-
-
-def offered_routes(page):
-    """`{route id: [keys]}` the dispatcher would run from the current location now."""
-    rendered(page)
-    return page.evaluate(OFFERED_ROUTES)

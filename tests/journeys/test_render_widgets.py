@@ -23,7 +23,6 @@ from render_cases_layout import (
 )
 from render_cases_navigation import actions
 from render_harness import (
-    AVAILABLE_COMMANDS,
     BOARD_PAGE,
     RELEASE_FOCUS,
     CutOff,
@@ -39,6 +38,7 @@ from render_harness import (
     stamp_page,
     told,
     undo,
+    undo_offered,
     wait_for_revision,
     write,
 )
@@ -203,10 +203,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
 
-    page.evaluate(AVAILABLE_COMMANDS)
-    page.wait_for_function(
-        "() => window.__lfAvailableCommands()['history.undo']?.includes('Mod+z') ?? false"
-    )
+    undo_offered(page)
     held = []
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")

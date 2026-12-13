@@ -19,11 +19,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Contribute,
   defineWidget,
   drawSource,
   InputReading,
   widgetProps,
+  withKeys,
 
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -144,8 +144,6 @@ const CardMessage = UiSchema.TaggedEnum({
 });
 
 
-const arrowMessage = (binding        ) => CardMessage.PressedArrow({ binding });
-
 const ResolveArrow = Command.make(
   "CardResolveArrow",
   { args: { binding: Schema.String } },
@@ -168,7 +166,7 @@ const gripRows = (face          )                               => {
   const columnTitle = (binding        ) =>
     `Move it to the ${binding === back ? "previous" : "next"} column`;
   // A card showing a choice only changes column, so it has no up or down.
-  const routes = [
+  const moves = [
     { id: "board.move-up", binding: "ArrowUp", title: "Move it up" },
     { id: "board.move-down", binding: "ArrowDown", title: "Move it down" },
     { id: "board.move-left", binding: "ArrowLeft", title: columnTitle("ArrowLeft") },
@@ -182,18 +180,16 @@ const gripRows = (face          )                               => {
       when: face.open.grab,
       message: CardMessage.PressedGrab(),
     },
-    {
-      id: "board.move",
-      keys: routes.map((route) => route.binding),
-      routes,
-      label: "arrows",
-      title: "move",
+    ...moves.map(({ id, binding, title }) => ({
+      id,
+      keys: [binding],
+      title,
       when: face.open.held,
       repeat: true,
       // The card goes where it is moved, and the view and the user with it.
       travels: true,
-      message: arrowMessage,
-    },
+      message: CardMessage.PressedArrow({ binding }),
+    })),
     {
       id: "board.drop",
       keys: PRESS,
@@ -255,40 +251,37 @@ export const Card = Html.component({
   view: (h) => {
     const face = h.reads.face ?? null;
     return contents(h, [
-      // The grip wears the symbol role's face and names its card where it stands.
+      // The grip wears the symbol role's face and names its card where it stands. Its
+      // keys work on the grip.
       face
-        ? actionPress(
-            h,
-            "symbol",
-            "lf-grip",
-            `Move: ${face.title} — ${face.column}`,
-            {
-              action: "move",
-              key: "grip",
-              // Held, the card is moving, so the grip says nothing over it until it drops.
-              name: face.held ? "" : undefined,
-              detail: [!face.held && GRAB],
-            },
-            (press) =>
-              press
-                .ref(GripRef)
-                // A page styles it as `lf-card [part~="grip"]`.
-                .attr("part", "grip")
-                // A revision that rewrites any card replaces the board, and a user on
-                // this grip is on the same card's grip in the replacement
-                // (records/carry.js).
-                .attr("data-lf-carry", "grip")
-                .attr("aria-description", GRAB)
-                .attr("aria-disabled", face.movable ? "false" : "true")
-                .attr("tabindex", face.movable ? "0" : "-1")
-                .onMount(
-                  Contribute         ({
-                    keys: {
-                      title: "On a card grip",
-                      rows: gripRows(face),
-                    },
-                  }),
-                ),
+        ? withKeys(h, { title: "On a card grip", rows: gripRows(face) }, (keys) =>
+            actionPress(
+              h,
+              "symbol",
+              "lf-grip",
+              `Move: ${face.title} — ${face.column}`,
+              {
+                action: "move",
+                key: "grip",
+                // Held, the card is moving, so the grip says nothing over it until it
+                // drops.
+                name: face.held ? "" : undefined,
+                detail: [!face.held && GRAB],
+              },
+              (press) =>
+                keys
+                  .control(keys.scope(press))
+                  .ref(GripRef)
+                  // A page styles it as `lf-card [part~="grip"]`.
+                  .attr("part", "grip")
+                  // A revision that rewrites any card replaces the board, and a user on
+                  // this grip is on the same card's grip in the replacement
+                  // (records/carry.js).
+                  .attr("data-lf-carry", "grip")
+                  .attr("aria-description", GRAB)
+                  .attr("aria-disabled", face.movable ? "false" : "true")
+                  .attr("tabindex", face.movable ? "0" : "-1"),
+            ),
           )
         : null,
       ...drawSource(h, h.props.children ?? []),

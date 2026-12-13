@@ -38,7 +38,7 @@ import {
 import {
   declare,
   defineWidget,
-  Contribute,
+  withKeys,
   Announce,
   Busy,
   widgetProps,
@@ -601,9 +601,9 @@ export const Chart = Html.component({
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,
     Presented: ($, { said }) => $.evolve({ said }),
     // Escape lets go of the point the ring stands on, with its tooltip, and so does a
-    // press elsewhere on the page, which puts a standing tooltip away with an Escape
-    // (annotations/previews.js, `declarePreviewDismissal`). The keys step on from it, and
-    // the pointer reads it again once it has been to another.
+    // press, which puts a standing tooltip away as Escape does (dom/tooltip-keys.js).
+    // The keys step on from it, and the pointer reads it again once it has been to
+    // another.
     Dismissed: ($) => {
       const { at, by, over, place } = $.model;
       return choose($, null, "pointer", {
@@ -635,13 +635,10 @@ export const Chart = Html.component({
         dismissed: Message.Dismissed(),
         ...said,
       });
-    const commands = rows(info);
-    return commands.length
-      ? h.div
-          .attr("data-lf-gen", "1")
-          .onMount(Contribute({ keys: { title: "On a chart", rows: commands } }))
-          .children(hold, drawing, tip)
-      : h.div.attr("data-lf-gen", "1").children(hold, drawing, tip);
+    // The keys stand on the chart's own element, so they work wherever in it the user is.
+    return withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () =>
+      h.div.attr("data-lf-gen", "1").children(hold, drawing, tip),
+    );
   },
 });
 

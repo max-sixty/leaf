@@ -168,32 +168,29 @@ READ = f"""() => {{
 
 
 def routes_at_rest(page: Page) -> list[tuple[str, str]]:
-    """Each page command's route id with a key that reaches it now."""
+    """Each command a key runs now, with that key (check-api.js, `keyReading`)."""
     return page.evaluate("""async () => {
       const {api} = window.__lfWords;
-      const found = [];
-      for (const [row, bindings] of api.availableCommandRoutes(api.readAtom))
-        for (const entry of api.commandEntries(api.readAtom, row, [...bindings]))
-          if (entry.binding) found.push([entry.id, entry.binding]);
-      return found;
+      return (api.keyReading(api.readAtom)?.reading.bindings ?? [])
+        .map(({binding, to}) => [to.command, binding]);
     }""")
 
 
 def walks_here(page: Page, page_routes: set[str]) -> list[tuple[str, str]]:
-    """Each route a key reaches from where focus stands that travels, as a walk does,
+    """Each command a key runs from where focus stands that travels, as a walk does,
     and that the page offers nowhere else: the walks of the widget focus is in."""
     return page.evaluate(
         """async (pageRoutes) => {
           const {api} = window.__lfWords;
-          const found = [];
-          for (const [row, bindings] of api.availableCommandRoutes(api.readAtom)) {
-            const travels = typeof row.travels === 'function' ? row.travels() : row.travels;
-            if (!travels) continue;
-            for (const entry of api.commandEntries(api.readAtom, row, [...bindings]))
-              if (entry.binding && !pageRoutes.includes(entry.id))
-                found.push([entry.id, entry.binding]);
-          }
-          return found;
+          const read = api.keyReading(api.readAtom);
+          if (!read) return [];
+          const rowOf = (to) => read.input.scopes
+            .filter(({scope, of}) => scope === to.scope && of === to.of)
+            .flatMap(({rows}) => rows)
+            .find(({command}) => command === to.command);
+          return read.reading.bindings
+            .filter(({to}) => rowOf(to)?.travels && !pageRoutes.includes(to.command))
+            .map(({binding, to}) => [to.command, binding]);
         }""",
         sorted(page_routes),
     )

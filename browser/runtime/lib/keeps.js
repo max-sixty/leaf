@@ -46,6 +46,18 @@ export const keeps = (
   else node.setAttribute(name, next);
 };
 
+// Give `node` the attributes a record names, as it moves from `last` to `next`: each
+// that `next` names as `next` has it, and none that only `last` named, writing only what
+// changes. A missing node writes nothing.
+export function keepsAttributes(
+  node                            ,
+  last                                  ,
+  next                                  ,
+) {
+  for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
+    keeps(node, name, next[name]);
+}
+
 // Set `node.hidden`, writing only where it changes; `"until-found"` is a value too.
 export function keepsHidden(
   node                                ,

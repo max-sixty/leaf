@@ -120,7 +120,9 @@ const VersionShow = {
 export const MenuViewEvents = UiSchema.TaggedEnum({
   PressedErrors: {},
   PressedGroup: { name: Schema.String },
-  PressedControl: { key: Schema.String },
+  // A press of a row of the page's controls, by a click or by the key that pressed it
+  // from the menu's search (`binding`).
+  PressedControl: { key: Schema.String, binding: Schema.NullOr(Schema.String) },
   Copied: {},
   CopyRefused: {},
   PressedThread: { key: Schema.String },
@@ -292,7 +294,10 @@ const renderRow = <Msg>(
           .attr("data-lf-urgent", item.urgent ? "" : undefined)
           .attr("data-lf-opens", item.opens ? "" : undefined)
           .disabled(item.disabled)
-          .on("click", onEvent(MenuViewEvents.PressedControl({ key: item.row }))),
+          .on(
+            "click",
+            onEvent(MenuViewEvents.PressedControl({ key: item.row, binding: null })),
+          ),
         { key: item.key, side: "inline-end" },
       );
     case "thread":

@@ -16,7 +16,9 @@
  * a chart's points are not, names `focus(id)` and takes that focus itself: Leaf calls
  * `focus(id)` as it places focus on the visual and at no other time (dom/focus-targets.js,
  * `FocusDestination`), and the visual settles on the part, as a chart moves its
- * reading to the point even where it holds focus already.
+ * reading to the point even where it holds focus already. Its keys' steps between parts
+ * are a walk, which it says as records/walk-position.ts has a package widget's walk say
+ * it, and Leaf's readings of the part focus names follow those steps.
  *
  * A visual whose parts are too many to list, such as a chart's points, answers both
  * directions itself, so neither takes longer as the visual holds more. `find(id)`

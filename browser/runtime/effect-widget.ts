@@ -1,6 +1,6 @@
 /* Public widget runtime API (`defineWidget`, `WidgetOutput`, `MarkHost`, `widgetProps`,
-   `InputReading`, `datumMarks`, `WidgetReveal`, `Contribute`, `declare`, `HoldReading`,
-   `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
+   `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`, `declare`,
+   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) mounts each widget component on a Leaf page. */
 import {
@@ -16,27 +16,9 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import {
-  bindDrawnScope,
-  drawnControls,
-  isElementRef,
-  sameDrawn,
-  sameDrawnKeys,
-  type DrawnBadgeTarget,
-  type DrawnControlTarget,
-  type DrawnWhen,
-  type ScopeOptions,
-  type WidgetCommandFields,
-} from "./base/command-declaration.js";
-import { readAtom, type AtomRead } from "./base/state-atom.js";
-import { isWidgetHost } from "./base/ui-marks.js";
 import { subscribeViewReveal } from "./base/view-reveals.js";
 import { drawingWidget } from "./base/widget-roots.js";
-import type { EntryInput, ReadingOptions } from "./features/contribution-controls.js";
-import {
-  refreshContributedCommands,
-  setContributedCommands,
-} from "./dom/keyboard/scopes.js";
+import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
 import { registerContribution } from "./features/contributions.js";
 import type { LeafServices } from "./host/leaf-services.js";
 import {
@@ -44,7 +26,7 @@ import {
   HostReport,
   WidgetPresentation,
 } from "./readings/widget-primitives.js";
-import { listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
@@ -57,6 +39,13 @@ import {
   SourceNodes,
   sourceText,
 } from "./readings/authored-tree.js";
+import { ariaKeys } from "./dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "./dom/keyboard/key-location.js";
+import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
+import { KeyScopeHere } from "./dom/keyboard/key-scopes.js";
+import { OfferAnswers } from "./records/obligations/offered.js";
+import { questionScope } from "./state/obligations/source.js";
+import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import type { SourceNode } from "./state/page-source.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
@@ -77,6 +66,7 @@ export {
 export { WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
+export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch, type PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/presence.js";
 export { Kept } from "./state/tab-store.js";
@@ -189,106 +179,73 @@ export function declare(node: Node, declarations: Declarations): () => void {
   };
 }
 
-/** One route of a multi-key widget row (`DrawnRow.routes`). */
-export type DrawnRoute<Msg = never> = Omit<
-  WidgetCommandFields,
-  "control" | "bindingBadge" | "when"
-> & {
-  binding?: string;
-  message?: Msg;
-  control?: DrawnControlTarget;
-  bindingBadge?: DrawnBadgeTarget;
-  when?: DrawnWhen;
+/** One command of a widget's keys, as the view knows it now (`withKeys`). */
+export type DrawnRow<Msg> = {
+  /** Its stable dotted id, which `?` and every press name it by. */
+  readonly id: string;
+  readonly title: string;
+  /** A line under the title in `?`, and under an answer on On Me, for what the title
+   *  and the section's heading leave out. */
+  readonly description?: string | undefined;
+  readonly keys?: readonly string[] | undefined;
+  /** What `?` writes for the keys in their place (dom/keyboard/key-reading.ts, `label`). */
+  readonly label?: string | undefined;
+  /** What a press sends: the message the command's control sends on a click. A row
+   *  with none names keys the browser or the focused control answers itself, which `?`
+   *  lists for their keys alone. */
+  readonly message?: Msg | undefined;
+  /** False while the command can't run, read from the same Model that disables its
+   *  control. Its keys stay the widget's, so they never reach a command around it. */
+  readonly when?: boolean | undefined;
+  /** A held key runs it again. */
+  readonly repeat?: boolean | undefined;
+  /** The browser answers the press too, as Tab moves on from a list the command leaves. */
+  readonly native?: boolean | undefined;
+  /** It takes the user somewhere, so its result may move what they pressed it on. */
+  readonly travels?: boolean | undefined;
+  /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
+   *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
+   *  in the question, the widget's thread and On Me's card included
+   *  (state/obligations/source.ts, `questionScope`). An answer with no `contextKeys`
+   *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
+   *  stands in the question's scope alone. */
+  readonly decision?: boolean | undefined;
+  readonly contextKeys?: readonly string[] | undefined;
+  /** For an answer: the page advises it, the user has given it, and it commits the
+   *  answer the user has composed, as a group's Done does. */
+  readonly recommended?: boolean | undefined;
+  readonly chosen?: boolean | undefined;
+  readonly commits?: boolean | undefined;
 };
 
-export type DrawnRow<Msg> = Omit<
-  WidgetCommandFields,
-  "control" | "bindingBadge" | "when"
-> & {
-  control?: DrawnControlTarget;
-  bindingBadge?: DrawnBadgeTarget;
-  when?: DrawnWhen;
-  routes?: readonly DrawnRoute<Msg>[];
-} & (
-    | { message: Msg | ((binding: string) => Msg); run?: never; runKey?: never }
-    | { message?: never; run: () => unknown; runKey?: never }
-    | { message?: never; run?: never; runKey: (binding: string) => unknown }
-    | { message?: never; run?: never; runKey?: never }
-  );
-
-export type DrawnKeys<Msg> = Omit<ScopeOptions, "when"> & {
-  title: string | null;
-  when?: DrawnWhen;
-  rows: readonly DrawnRow<Msg>[];
-  /** Scope these keys to the widget host (`<tag>`) even when `Contribute` sits on an
-   *  offered control (`data-lf-offer`) or a nested element inside `<tag>`. */
-  at?: "host";
-  /** A selector for an element the widget draws inside the `Contribute` node, such as
-   *  an editor it opens, on which the same keys stand while it does. There they come
-   *  before the keys a text field claims, as the keys of the element itself. */
-  also?: string;
+/** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
+ *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
+ *  authored children included, wherever the view draws `withKeys`. */
+export type DrawnKeys<Msg> = {
+  readonly title: string | null;
+  readonly rows: readonly DrawnRow<Msg>[];
+  readonly at?: "host" | undefined;
 };
 
-const FnSchema = Schema.declare(
-  (value): value is (...args: any[]) => unknown => typeof value === "function",
-);
-const cellSchema = <S extends Schema.Top>(value: S) => Schema.Union([value, FnSchema]);
-const ElementTargetSchema = Schema.Union([
-  Schema.String,
-  Schema.Null,
-  Schema.declare((value): value is Element => value instanceof Element),
-  Schema.declare(isElementRef),
-  FnSchema,
-]);
-const WhenSchema = Schema.Union([Schema.Boolean, FnSchema]);
-const widgetRowFields = {
-  id: Schema.String,
-  title: cellSchema(Schema.String),
-  keys: Schema.optional(cellSchema(Schema.Array(Schema.String))),
-  contextKeys: Schema.optional(cellSchema(Schema.Array(Schema.String))),
-  description: Schema.optional(cellSchema(Schema.NullOr(Schema.String))),
-  reach: Schema.optional(cellSchema(Schema.String)),
-  label: Schema.optional(cellSchema(Schema.NullOr(Schema.String))),
-  control: Schema.optional(ElementTargetSchema),
-  bindingBadge: Schema.optional(ElementTargetSchema),
-  ready: Schema.optional(FnSchema),
-  when: Schema.optional(WhenSchema),
-  decision: Schema.optional(Schema.Boolean),
-  commits: Schema.optional(Schema.Boolean),
-  recommended: Schema.optional(Schema.Boolean),
-  travels: Schema.optional(Schema.Boolean),
-  native: Schema.optional(Schema.Boolean),
-  repeat: Schema.optional(Schema.Boolean),
-  runFromCommandReference: Schema.optional(Schema.Boolean),
+/** The parts a view draws its keys with (`withKeys`): `scope` marks the element where
+ *  they work, `control` puts the keys that run its commands on a control as
+ *  `aria-keyshortcuts`, `keys` gives a command's keys, and `badge` draws the key that
+ *  runs a command now in Leaf's key face, or nothing where none does or the page shows
+ *  no keys, naming the command (`data-lf-key-for`). `field` is the attributes of an
+ *  element the keys work in that the view doesn't draw, such as an editor or a library's
+ *  tree its mount creates: the scope's name, so the keys stand on it, and the keys that
+ *  run there now. */
+export type WidgetKeys = ScopeKeysParts & {
+  readonly field: Readonly<Record<string, string>>;
 };
-const DrawnRouteSchema = Schema.Struct({
-  ...widgetRowFields,
-  binding: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.Any),
-});
-const DrawnRowSchema = Schema.Struct({
-  ...widgetRowFields,
-  routes: Schema.optional(Schema.Array(DrawnRouteSchema)),
-  message: Schema.optional(Schema.Any),
-  run: Schema.optional(FnSchema),
-  runKey: Schema.optional(FnSchema),
-});
-const DrawnKeysSchema = Schema.Struct({
-  title: Schema.NullOr(Schema.String),
-  rows: Schema.Array(DrawnRowSchema),
-  when: Schema.optional(WhenSchema),
-  ready: Schema.optional(FnSchema),
-  escape: Schema.optional(Schema.Literal("inner")),
-  claims: Schema.optional(FnSchema),
-  at: Schema.optional(Schema.Literal("host")),
-  also: Schema.optional(Schema.String),
-});
-const validateDrawnKeys = Schema.decodeUnknownSync(DrawnKeysSchema, {
-  onExcessProperty: "error",
-});
 
 export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<EntryInput, "scope" | "activation"> & { message?: Msg })[];
+  entries?: readonly (Omit<
+    EntryInput,
+    "activation" | "command" | "keys" | "showsKeys"
+  > & {
+    message?: Msg;
+  })[];
   readings?: readonly (Omit<
     NonNullable<ReadingOptions["readings"]>[number],
     "activate"
@@ -297,20 +254,190 @@ export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"
   })[];
 };
 
+/** Puts the name of a key scope on the widget's host, which no mark of the widget's may
+ *  set (`HostMarks`). */
+const HostKeyScope = Component.define({
+  name: "HostKeyScope",
+  props: Schema.Struct({ keyScope: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    host: { provider: HostMarks, optional: true, report: (_, props) => props },
+  },
+}).logic({ init: () => null, update: {} });
+
+const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
+  command: row.id,
+  title: row.title,
+  ...(row.description && { description: row.description }),
+  keys,
+  ...(row.label && { label: row.label }),
+  does:
+    row.when === false ? "unavailable" : row.message === undefined ? "browser" : "runs",
+  ...(row.repeat && { repeat: true }),
+  ...(row.native && { native: true }),
+  ...(row.travels && { travels: true }),
+});
+
+// The attributes of a field a view's mount creates: the scope's name, so the keys stand
+// on the field ahead of the keys typing claims, and the keys that run there now.
+const fieldMarks = (scope: string, bindings: readonly string[]) => {
+  const shortcuts = ariaKeys(bindings);
+  return {
+    [KEY_SCOPE]: scope,
+    ...(shortcuts && { "aria-keyshortcuts": shortcuts }),
+  };
+};
+
+/** What `view` draws, with the keys that work in it (dom/keyboard/key-scopes.ts): `view`
+ *  gets the parts that mark the element they stand on and the controls they run
+ *  (`WidgetKeys`). The rows are what the view knows now, so a row says `when: false`
+ *  from the same Model that disables its button, and each press sends its row's
+ *  message, as a click on the control does.
+ *
+ *  The keys report while the user is where the view's `scope` stands. A widget that asks
+ *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
+ *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  (records/obligations/offered.ts), and their `contextKeys` report while the user is in
+ *  the question's own scope, whose name Leaf puts on the widget's host and on each place
+ *  that stands for the question (state/obligations/source.ts, `questionScope`). */
+export function withKeys<Msg>(
+  h: Html.H<Msg>,
+  { title, rows, at }: DrawnKeys<Msg>,
+  view: (keys: WidgetKeys) => unknown,
+) {
+  // A view that draws two scopes gives each its own title, which tells them apart.
+  const name = `widget:${h.id("keys", title ?? "")}`;
+  const pressed = (scoped: readonly DrawnRow<Msg>[]) => ({
+    Pressed: ({ command }: { command: string }) =>
+      scoped.find(({ id }) => id === command)?.message as Msg,
+  });
+  // An answer whose keys answer the question wherever the user is in it stands only in
+  // the question's scope; any other row stands where the view's scope does.
+  const local = rows.filter(({ decision, contextKeys }) => !decision || !contextKeys);
+  const scope: KeyScope = {
+    scope: name,
+    title,
+    stands: "around",
+    rows: local.map((row) => keyRow(row, row.keys ?? [])),
+  };
+  const answers = rows.filter(({ decision }) => decision);
+  const { id: asking, exhibit } = (h.props ?? {}) as {
+    readonly id?: string;
+    readonly exhibit?: boolean;
+  };
+  const question =
+    answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
+  const keyed = answers.filter(({ contextKeys }) => contextKeys?.length);
+  return ScopeKeys(h, {
+    key: `keys:${title ?? ""}`,
+    // The keys of the question's answers too, for a badge or a tooltip to show.
+    props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
+    view: (keys) =>
+      contents(h, [
+        KeyScopeHere(h, { key: "keys", props: { scope }, onEmit: pressed(local) }),
+        at === "host" && HostKeyScope(h, { key: "host", props: { keyScope: name } }),
+        question &&
+          keyed.length > 0 &&
+          KeyScopeHere(h, {
+            key: "answers",
+            props: {
+              scope: {
+                scope: question,
+                of: name,
+                title,
+                stands: "around",
+                rows: keyed.map((row) => keyRow(row, row.contextKeys ?? [])),
+              },
+            },
+            onEmit: pressed(keyed),
+          }),
+        question &&
+          OfferAnswers(h, {
+            key: "offer",
+            props: {
+              offer: {
+                question,
+                of: name,
+                // An answer with no message is one the browser gives itself.
+                answers: answers
+                  .filter(({ message }) => message !== undefined)
+                  .map((row) => ({
+                    command: row.id,
+                    title: row.title,
+                    ...(row.description && { description: row.description }),
+                    keys: row.contextKeys ?? [],
+                    available: row.when !== false,
+                    recommended: Boolean(row.recommended),
+                    chosen: Boolean(row.chosen),
+                    commits: Boolean(row.commits),
+                  })),
+              },
+            },
+            onEmit: pressed(answers),
+          }),
+        question && HostKeyScope(h, { key: "question", props: { keyScope: question } }),
+        view({
+          ...keys,
+          field: fieldMarks(
+            name,
+            rows.flatMap(({ id }) => keys.keys(id)),
+          ),
+        }),
+      ]),
+  });
+}
+
 let unnamed = 0;
 const margined = new WeakSet<Element>();
 
-type Contributed = {
-  keys?: DrawnKeys<unknown> | undefined;
-  margin?: DrawnContribution<unknown> | undefined;
+/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
+type ElementRef = Renderer.Ref<any>;
+
+/** Whether `value` is an Effect UI element `Renderer.Ref`. */
+const isElementRef = Schema.is(Renderer.Ref) as (value: unknown) => value is ElementRef;
+
+const isPlainObject = (value: object) => {
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 };
+
+/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
+ *  Whether two drawn contribution values are equal: data by value, `Renderer.Ref`
+ *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
+ *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
+ *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
+ *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
+function sameDrawn(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameDrawn(item, b[index]))
+    );
+  }
+  if (!isPlainObject(a) || !isPlainObject(b)) return false;
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const keys = Object.keys(x);
+  return (
+    keys.length === Object.keys(y).length &&
+    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
+  );
+}
+
 const ContributeArgsSchema = Schema.Struct({
-  keys: Schema.optional(Schema.Any),
   margin: Schema.optional(Schema.Any),
 }).annotate({
   toEquivalence: () => (a: Contributed, b: Contributed) =>
-    sameDrawnKeys(a.keys, b.keys) && sameDrawn(a.margin, b.margin),
+    sameDrawn(a.margin, b.margin),
 });
+type Contributed = { margin?: DrawnContribution<unknown> | undefined };
 
 const ContributeMount = Mount.makeStream(
   "Contribute",
@@ -322,86 +449,8 @@ const ContributeMount = Mount.makeStream(
   ): Stream.Stream<any, never, Scope.Scope | Renderer.Refs> =>
     Stream.callback((queue: any) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        // A top-level widget root container scopes its contributed keys to the widget
-        // host so focus on `<tag>` or authored siblings sees them. An offered control
-        // (`data-lf-offer`, such as `.lf-grip` or `.lf-tabstrip`) scopes its keys to
-        // that control itself unless the keys declare `at: "host"`.
-        const parent = node.parentElement;
-        const defaultAt =
-          parent && isWidgetHost(parent) && !node.hasAttribute("data-lf-offer")
-            ? parent
-            : node;
         const element = drawerOf(node);
-        let installedAt: Element = defaultAt;
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        type ContributedCommand = Parameters<typeof setContributedCommands>[1];
-        let installed: ContributedCommand = null;
-        // The element inside `node` that `keys.also` names, which holds the same
-        // declaration as `installedAt` while it stands (`placeAlso`).
-        let alsoAt: ((get: AtomRead) => Element | null) | null = null;
-        let also: { el: Element; held: ContributedCommand } | null = null;
-        const placeAlso = () => {
-          const el = installed && alsoAt ? alsoAt(readAtom) : null;
-          if (also && also.el === el && also.held === installed) return;
-          if (also) setContributedCommands(also.el, null, also.held);
-          also = el ? { el, held: installed } : null;
-          if (also) setContributedCommands(also.el, installed);
-        };
-        const say = () => {
-          refreshContributedCommands(installedAt);
-          placeAlso();
-        };
-        let watched: ReturnType<typeof drawnControls> | null = null;
-        const controls = () => (watched ??= drawnControls(node, refs, say));
-        const stopControls = () => {
-          watched?.stop();
-          watched = null;
-        };
-        const withdrawKeys = () => {
-          stopControls();
-          alsoAt = null;
-          if (!installed) return placeAlso();
-          const owned = installed;
-          installed = null;
-          placeAlso();
-          setContributedCommands(installedAt, null, owned);
-        };
-        const stateKeys = (scope: DrawnKeys<unknown> | undefined) => {
-          if (!scope) return withdrawKeys();
-          const prev = watched;
-          const prevAt = installedAt;
-          const prevInstalled = installed;
-          watched = null;
-          let nextAt: Element = defaultAt;
-          try {
-            validateDrawnKeys(scope);
-            const { also: selector, at: target, ...keys } = scope;
-            nextAt = target === "host" && element ? element : defaultAt;
-            // The widget's own object stays the scope's identity, so a scope it gives to
-            // both its host and a control inside it counts its commands once.
-            installed = {
-              ...bindDrawnScope(keys, node, controls, send),
-              identity: scope,
-            } as never;
-            if (selector !== undefined) node.matches(selector);
-            alsoAt = selector === undefined ? null : controls().at(selector);
-          } catch (error) {
-            stopControls();
-            watched = prev;
-            installed = prevInstalled;
-            reportFailure(nextAt, error);
-            return;
-          }
-          prev?.stop();
-          if (prevInstalled && prevAt !== nextAt) {
-            setContributedCommands(prevAt, null, prevInstalled);
-          }
-          installedAt = nextAt;
-          setContributedCommands(installedAt, installed ?? null);
-          placeAlso();
-        };
-
         const margins = !!element && !element.matches("[data-lf-exhibit] *");
         let drawn: DrawnContribution<unknown> = {};
         let registration: ReturnType<typeof registerContribution> | null = null;
@@ -462,29 +511,20 @@ const ContributeMount = Mount.makeStream(
         };
 
         let stated: Contributed = {};
-        const state = (next: Contributed) => {
-          if (!sameDrawn(stated.keys, next.keys)) stateKeys(next.keys);
-          else watched?.refreshRefs();
-          if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
-          stated = next;
-        };
-
-        yield* Effect.addFinalizer(() =>
+        yield* Effect.addFinalizer(() => Effect.sync(withdrawMargin));
+        yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            withdrawKeys();
-            withdrawMargin();
-            watched?.stop();
+            if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
+            stated = next;
           }),
         );
-        yield* Stream.runForEach(changes, (next) => Effect.sync(() => state(next)));
       }),
     ),
 );
 
-// A view issues `Contribute` with its message type, which checks the keys and margin
-// it declares; a Mount that runs it with `Mount.run` needs its definition too.
+// A view issues `Contribute` with its message type, which checks the margin it declares;
+// a Mount that runs it with `Mount.run` needs its definition too.
 export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
-  readonly keys?: DrawnKeys<Msg> | undefined;
   readonly margin?: DrawnContribution<Msg> | undefined;
 }) => Mount.Issued<Msg, never, Element>) &
   Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;

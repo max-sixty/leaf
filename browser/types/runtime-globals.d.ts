@@ -181,14 +181,10 @@ interface WindowEventMap {
     page?: boolean;
   } | null>;
   /** A widget's words for a listener, which Leaf says in its live region
-   * (`lib/widget-events.js`, `ANNOUNCE`): the words, or the words and the command rows
-   * whose keys Leaf names after them (`transport/notifications.js`). */
+   * (`lib/widget-events.js`, `ANNOUNCE`): the words, or the words and the element whose
+   * keys Leaf names after them (`transport/notifications.js`). */
   "lf-announce": CustomEvent<
     | import("../runtime/base/voice.js").Words
-    | {
-        words: string;
-        rows: readonly import("../runtime/dom/keyboard/bindings.js").Command[];
-      }
     | {
         words: string;
         element: Element | null;
@@ -208,7 +204,7 @@ interface WindowEventMap {
 }
 
 interface DocumentEventMap {
-  /** A command ran, with the words it was invoked under (`dom/keyboard/dispatch.js`). */
+  /** A command ran, with the words it was invoked under (`dom/keyboard/key-scopes.ts`, `sayRan`). */
   "lf-command-invoked": CustomEvent<{
     id: string;
     binding: unknown;
@@ -233,7 +229,8 @@ interface DocumentEventMap {
 }
 
 // TypeScript's DOM library lacks the platform's close watcher (HTML, "Close requests
-// and close watchers"), which `dom/keyboard/close-requests.js` holds; only what it uses.
+// and close watchers"), which `dom/keyboard/keyboard.ts` holds (`CloseRequests`); only
+// what it uses.
 interface CloseWatcher extends EventTarget {
   destroy(): void;
 }

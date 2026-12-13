@@ -7,13 +7,14 @@
  * a count, the `command` its press runs, whose Go-to key the row wears
  * (panel/page-keys/go-to-sequence.js, `data-lf-command`), the `shortcut` that reaches it
  * from the keyboard as its steps, each spelled as a key chip spells it, where it isn't
- * that command's own (dom/keyboard/control-keys.js, `commandSteps`), the `group` of
+ * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
  * it copies where it copies one (`copies`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
- * presentation held when the user opened it (records/history.js, `readPlace`). A row that is a
+ * presentation held when the user opened it (records/history.js, `readPlace`) and the key
+ * that pressed the row, as Enter in the menu's search does, or null. A row that is a
  * view of the panel's own, such as Threads, has no press: the panel opens the view.
  *
  * An `exit` row is the way out of the stance the user is in, such as page search or
@@ -25,6 +26,7 @@
  * read, so an Effect atom reading them follows their state atoms.
  * A row whose answer moves outside the page's readings, such as a stance's way out, says
  * so with `pageControlsChanged`, which moves the rows' invalidation (state-atom.js). */
+import { Schema } from "/vendor/effect-ui.js";
 import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
 import { afterScript } from "./rendering.js";
 import type { WorkingPlace } from "./held-place.js";
@@ -52,7 +54,14 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   exit: 120,
 });
 
-export type PageControlGroup = "page" | "navigate" | "annotate" | "keys" | "about";
+export const PageControlGroup = Schema.Literals([
+  "page",
+  "navigate",
+  "annotate",
+  "keys",
+  "about",
+]);
+export type PageControlGroup = typeof PageControlGroup.Type;
 
 // What a row is about, which decides where a menu built from rows puts it: on the menu
 // itself (`page`), behind its Navigate or Annotations entry, or, for a keyboard's
@@ -88,7 +97,7 @@ type PageControl = {
   disabled?: PageControlField<boolean>;
   exit?: boolean;
   action?: PageControlField<string>;
-  press?: (held: WorkingPlace | null) => unknown;
+  press?: (held: WorkingPlace | null, binding?: string | null) => unknown;
 };
 
 /** Register one row of the page's controls. */

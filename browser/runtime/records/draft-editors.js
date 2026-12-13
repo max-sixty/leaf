@@ -170,10 +170,16 @@ export function hasEditorsForContext(ctx        )          {
   return editorsByContext.has(ctx);
 }
 
-export function editorForField(node                    )                     {
+function editorForField(node                    )                     {
   if (!(node instanceof Element)) return null;
   return editorsByField.get(node)?.values().next().value ?? null;
 }
+/** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
+ *  and closing. */
+export const readEditorsForContext = (get          , ctx        ) => {
+  get(boxesMoved);
+  return [...editorsForContext(ctx)];
+};
 
 // The box on screen that shows `ctx`'s words, or null where none does.
 export function shownIn(ctx        ) {

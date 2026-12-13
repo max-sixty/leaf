@@ -43,7 +43,7 @@
    `sawLast`). `v` there presses the Compare of the version the user stands on, so
    `g V v` marks what Show changes does, and the same keys take the marks off again,
    since Versions opens on the version compared with. Show changes names Versions'
-   Compare key, so its keys read `g V v` (dom/keyboard/control-keys.js, `pressNow`). The
+   Compare key, so its keys read `g V v` (panel/page-keys/touch-controls.ts, `pressesOf`). The
    user chose to keep this comparison in Versions, where every other base is, at the
    cost of three presses rather than one. Rejected:
    a page key of its own, a bare `v` toggling it on every page, which set the

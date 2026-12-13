@@ -204,47 +204,6 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     assert all(f.refuses for f in findings), findings
 
 
-def keyed(tag: str, badge: str) -> str:
-    """A widget module that declares a command with a context key on its element, and
-    `badge` as the command's `bindingBadge` field, verbatim."""
-    return f"""\
-import {{ Html, Schema }} from "/vendor/effect-ui.js";
-import {{ Contribute, defineWidget, widgetProps }} from "/runtime/effect-widget.js";
-
-const Keyed = Html.component({{
-  name: "Keyed:{tag}",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-}}).make({{
-  init: () => null,
-  update: {{}},
-  view: (h) =>
-    h.div
-      .style({{ display: "contents" }})
-      .onMount(
-        Contribute({{
-          keys: {{
-            title: "Keyed",
-            rows: [
-              {{
-                id: "{tag[3:]}.go",
-                keys: [],
-                contextKeys: ["1"],
-                control: () => document.getElementById(h.props.id ?? ""),
-                title: "Go",
-                run: () => {{}}{badge},
-              }},
-            ],
-          }},
-        }}),
-      ),
-}});
-
-export default defineWidget("{tag}", Keyed);
-"""
-
-
 # A tab that isn't shown is hidden, so visibility says which panel is readable.
 SHOWN_PANELS = """() => [...document.querySelectorAll('lf-tab')]
   .filter((panel) => panel.querySelector('p').checkVisibility())

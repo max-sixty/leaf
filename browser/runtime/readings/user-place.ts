@@ -100,7 +100,9 @@ import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tre
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { onUserInput, typesText } from "../dom/focus-targets.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
@@ -176,12 +178,37 @@ export function focusPlace() {
     : null;
 }
 declareFocusPlace(focusPlace);
-// A scroll can take the control out of sight or bring it back, which changes where `c`
-// goes and whether the comment box waits beside the control (annotations/composing/surface.js,
-// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the page is
-// painted again in the frame where that changes, while the scroll still moves, as a
-// trackpad's momentum carries the control back in.
-whenChanges(focusPlace, () => repaint());
+// The focused node while `focusPlace` judges it out of the user's sight. A scroll can
+// take the control out of sight or bring it back, which changes where `c` goes and
+// whether the comment box waits beside the control (annotations/composing/surface.js,
+// `focusedPlace`, `restingTarget`), with no focus move to paint it. So the node focus
+// stands on is watched while it stands there (`whenChanges`): judged first in the frame
+// after focus reaches it, which a script's scroll bringing it into view precedes, then
+// in each frame that takes it out of sight or brings it back, while the scroll still
+// moves, as a trackpad's momentum carries the control back in, and the page painted.
+// The watch and its judgement go as focus leaves the node, a node the page removes from
+// under focus included. It stays mounted, so the watch runs while no reading follows it.
+const outOfSight: Atom.Atom<Element | null> = Atom.make((get) => {
+  const node = focused(get);
+  if (node && node !== document.body)
+    get.addFinalizer(
+      whenChanges(
+        () => focusPlace() === node,
+        (seen) => {
+          Atom.batch(() => get.setSelf(seen ? null : node));
+          repaint();
+        },
+        [node],
+      ),
+    );
+  return null;
+});
+documentRuntime.registry.mount(outOfSight);
+/** Whether `node`, focused, is out of the user's sight (`focusPlace`), read through
+ *  `get`, which reads the judgement and no geometry. A node focus reached since the
+ *  last judgement counts as in sight, as focus placed where the user is does. */
+export const focusOutOfSight = (get: AtomRead, node: Element) =>
+  get(outOfSight) === node;
 // Whether a finite animation moves a box holding `node`, as the slide a moved card makes
 // from where it stood to where layout put it. The sheen's endless one, a fade, a cut,
 // one held paused and one on a box's pseudo-element bring the user nowhere.

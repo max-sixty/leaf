@@ -1395,7 +1395,8 @@ def test_built_code_reader_design_comment_keeps_its_identity_after_revision(
 
 def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     """The press draws its result at once and leaves the button as it was, neither
-    busy nor disabled, so the next press acts on what the button now says."""
+    busy nor disabled, so the next press acts on what the button now says. The button
+    says it by name, since it also wears its digit while the user is in the playground."""
     page = open_page(browser, serve(PLAYGROUND_PAGE))
     playground = page.locator("#card-playground")
     choose = playground.locator(".lf-playground-submit")
@@ -1405,19 +1406,19 @@ def test_a_press_in_flight_does_what_the_playground_button_says(browser, serve):
     with page.expect_request("**/api/event"):
         choose.press("Enter")
     holding(page, held, 1, "the playground choice")
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     expect(choose).to_be_enabled()
     expect(choose).not_to_have_attribute("aria-busy", "true")
     expect(choose).to_be_focused()
     choose.press("Space")
-    expect(choose).to_have_text("Use these settings")
+    expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_enabled()
 
     page.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(page)
-    expect(choose).to_have_text("Use these settings")
+    expect(choose).to_have_accessible_name("Use these settings")
     expect(choose).to_be_focused()
     chosen = actions(serve.page_dir)
     assert len(chosen) == 1
@@ -2141,9 +2142,9 @@ def test_a_choice_made_while_the_settings_hold_a_retired_field_reads_as_chosen(
     # The folded panel's leaf may stand over the submit's inline end in a workspace;
     # a pointer press at the button's visible middle reaches it all the same.
     choose.click()
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     round_trip(page)
-    expect(choose).to_have_text("Undo choice")
+    expect(choose).to_have_accessible_name("Undo choice")
     assert actions(serve.page_dir)[-1]["detail"]["values"] == values
 
 

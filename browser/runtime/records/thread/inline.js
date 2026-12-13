@@ -18,11 +18,13 @@
    Where a thread stands follows what its card shows of it (`Shown`), so a settling the
    card holds back behind its notice moves nothing until it shows. Each card is a bound
    child, so moving between the open threads and the disclosure keeps its node, Model
-   and reply box (`Component.childMany`). A thread the user was in that settling folds
-   into the closed disclosure leaves them on its summary, whether the move kept them on
-   the hidden thread or dropped them to the body, and the seat brings the summary into
-   view where they saw the thread as it folded (`FoldOnto`). The disclosure's fold is the browser's, which the seat follows by its
-   toggle, so a route that opens it to reach a thread (destination.ts) leaves it open. */
+   and reply box (`Component.childMany`). A thread the user was in that folds into the
+   closed disclosure, as it settles or as they stop writing in it, leaves them on its
+   summary, whether the move kept them on the hidden thread or dropped them to the body,
+   and the seat brings the summary into view where they saw the thread as it folded; a
+   user on the summary as its only thread reopens goes on to that thread (`HandOn`).
+   The disclosure's fold is the browser's, which the seat follows by its toggle, so a
+   route that opens it to reach a thread (destination.ts) leaves it open. */
 import {
   Atom,
   Command,
@@ -38,7 +40,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { readAtom } from "../../base/state-atom.js";
 import { COMPOSER_ROW } from "./selectors.js";
-import { focusDestination, focused } from "../../dom/focus.js";
+import { focusDestination, focused, getLastLocation } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -146,9 +148,15 @@ const SeatMessage = UiSchema.TaggedEnum({
   Shown: { thread: Schema.String, resolved: Schema.Boolean, seen: Schema.Boolean },
   // The disclosure opened or closed.
   Toggled: { open: Schema.Boolean },
+  // The seat's threads or the replies being written in them changed.
+  Placed: {},
+  // Put the user on the card of the thread `thread` (`HandOn`).
+  Reach: { thread: Schema.String },
 });
 
 const SummaryRef = Html.ref("SeatThreads.summary", "summary");
+const SeatRef = Html.ref("SeatThreads.seat", "div");
+
 
 
 
@@ -167,32 +175,76 @@ const folds = (model           , props           , thread              ) =>
   (!props.editing.includes(thread.key) || model.folded.includes(thread.key));
 const foldedIn = (model           , props           ) =>
   props.threads.filter((thread) => folds(model, props, thread)).map(({ key }) => key);
+// The ids of the threads `keys` names.
+const idsOf = (props           , keys                   ) =>
+  props.threads.filter(({ key }) => keys.includes(key)).map(({ id }) => id);
+// `model` with what the disclosure holds read again, and the handoff a change from
+// what it held in `was` asks for (`HandOn`), else null.
+const placing = (
+  was           ,
+  model           ,
+  props           ,
+  reveal         ,
+) => {
+  const folded = foldedIn(model, props);
+  const into = idsOf(
+    props,
+    folded.filter((key) => !was.folded.includes(key)),
+  );
+  // The thread the disclosure's going leaves standing outside it.
+  const reopened = folded.length
+    ? null
+    : (was.folded.find((key) => props.threads.some((thread) => thread.key === key)) ??
+      null);
+  return {
+    model: { ...model, folded },
+    hand:
+      into.length || reopened ? HandOn.make({ folded: into, reopened, reveal }) : null,
+  };
+};
 
-// The user was in the thread `id` as its card folded into the closed disclosure, so
-// they go on from its summary, wherever the move left them. Where they saw the thread
-// as it folded (`reveal`), the summary comes into view, since a long thread's stands
-// where its head stood, which may be above the window; a reader who scrolled away from
-// the thread stays where they read.
-const FoldOnto = Command.make(
-  "SeatThreads.foldOnto",
-  { args: { id: Schema.String, reveal: Schema.Boolean } },
-  ({ id, reveal }) =>
+// What the seat's Resolved disclosure holds changed, by a settlement, by the user ending
+// a reply or from another tab. A user in a card that folded into the closed disclosure
+// goes on from its summary, wherever the move left them; where they saw the thread as
+// it folded (`reveal`), the summary comes into view, since a long thread's stands where
+// its head stood, which may be above the window, and a reader who scrolled away from the
+// thread stays where they read. A user on the summary as the disclosure goes, as its
+// only thread reopens, goes on to that thread's card (`Reach`), which takes them once it
+// stands outside. Where the user stood is read as Leaf last knew it: a place the draw
+// moved or took away still names it (dom/focus.ts, `getLastLocation`), since this runs
+// after the draw where the change came with the seat's props.
+const HandOn = Command.make(
+  "SeatThreads.handOn",
+  {
+    args: {
+      folded: Schema.Array(Schema.String),
+      reopened: Schema.NullOr(Schema.String),
+      reveal: Schema.Boolean,
+    },
+  },
+  ({ folded, reopened, reveal }) =>
     Effect.gen(function* () {
-      const before = focused(readAtom);
-      const card = before?.closest(".lf-page-thread");
-      if (!card || card.getAttribute("data-lf-thread") !== id) return Component.noop;
+      const at = focused(readAtom);
+      const before = at && at !== document.body ? at : getLastLocation();
+      if (!before) return Component.noop;
       const refs = yield* Renderer.Refs;
       const summary = Option.getOrNull(yield* refs.lookup(SummaryRef));
+      const onSummary =
+        before === summary ||
+        (!before.isConnected && before.matches(".lf-resolved-summary"));
+      if (reopened && onSummary) return SeatMessage.Reach({ thread: reopened });
+      const card = before.closest(".lf-page-thread");
+      const id = card?.getAttribute("data-lf-thread");
       const fold = summary?.parentElement;
-      if (!summary || !(fold instanceof HTMLDetailsElement) || fold.open)
+      if (!card || !id || !folded.includes(id) || !summary) return Component.noop;
+      if (!(fold instanceof HTMLDetailsElement) || fold.open || !fold.contains(card))
         return Component.noop;
       const now = focused(readAtom);
       if (
-        !fold.contains(card) ||
-        (now &&
-          now !== document.body &&
-          !card.contains(now) &&
-          (!fold.contains(now) || now === summary))
+        now &&
+        now !== document.body &&
+        !card.contains(now) &&
+        (!fold.contains(now) || now === summary)
       )
         return Component.noop;
       focusDestination(summary, "return");
@@ -231,6 +283,8 @@ export const SeatThreads = Html.component({
     shown: Schema.Record(Schema.String, Schema.Boolean),
     folded: Schema.Array(Schema.String),
     open: Schema.Boolean,
+    // The card to put the user on, counted up each time (`HandOn`).
+    focus: Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
   }),
   message: SeatMessage,
   children: ($) => ({
@@ -241,6 +295,7 @@ export const SeatThreads = Html.component({
         return {
           thread: key,
           surface: "outlet",
+          focus: $.model.focus,
           folded: Boolean(thread && folds($.model, $.props, thread) && !$.model.open),
         };
       },
@@ -255,17 +310,20 @@ export const SeatThreads = Html.component({
     }),
   }),
 }).make({
-  init: () => ({ shown: {}, folded: [], open: false }),
+  init: () => ({ shown: {}, folded: [], open: false, focus: null }),
+  onPropsChange: () => SeatMessage.Placed(),
   update: {
     Shown: ($, { thread, resolved, seen }) => {
-      const same = $.model.shown[thread] === resolved;
-      const model = { ...$.model, shown: { ...$.model.shown, [thread]: resolved } };
-      const folded = foldedIn(model, $.props);
-      const next = $.set({ ...model, folded });
-      if (same || !resolved || !folded.includes(thread)) return next;
-      const id = $.props.threads.find(({ key }) => key === thread)?.id;
-      return id ? next.run(FoldOnto.make({ id, reveal: seen })) : next;
+      const shown = { ...$.model.shown, [thread]: resolved };
+      const { model, hand } = placing($.model, { ...$.model, shown }, $.props, seen);
+      return hand ? $.set(model).run(hand) : $.set(model);
     },
+    Placed: ($) => {
+      const { model, hand } = placing($.model, $.model, $.props, true);
+      return hand ? $.set(model).run(hand) : $.set(model);
+    },
+    Reach: ($, { thread }) =>
+      $.set({ ...$.model, focus: { thread, n: ($.model.focus?.n ?? 0) + 1 } }),
     Toggled: ($, { open }) =>
       open === $.model.open
         ? $.model
@@ -279,6 +337,7 @@ export const SeatThreads = Html.component({
     // of names would read as two marks in a row.
     const names = settled.map(({ name }) => name.replace(/\.$/, "")).join(", ");
     return h.div
+      .ref(SeatRef)
       .attr("id", props.outlet)
       .attr("class", props.class)
       .attr("data-lf-thread-surface", "")

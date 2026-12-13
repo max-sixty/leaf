@@ -29,7 +29,7 @@ The move is finished when:
 - One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
   with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
-- What stays outside the app is what "Kept outside Effect UI" lists.
+- What stays outside the app is what "Before the entry module can run" lists.
 - Each decision a user sees has one owner, and each edge adapter and vendor patch left
   names its consumer and reason. The census is the inventory, not this test: its DOM
   classes read only widget modules, and run over the runtime they find 1,292 DOM reads
@@ -79,8 +79,15 @@ form it would have to take apart.
   the Router's `restore`.
 - **Props, Models and messages are Schema data**, never callbacks or elements, so the
   message log replays, `Story.fromLog` works and history restores Models.
-- **At the edges** stay the failed-load fallback, which runs before any module, and the
-  vendor patches.
+- **Leaf serves what its views draw, and keeps the custom-element promise** (the
+  maintainer, 12 Dec): each view draws its own extras, a page script that writes code
+  calls `dressCode` itself, and a producer keeps the `part` tokens it accepts. Two
+  browser adapters stay, each in a Mount or Layer of its own: one Mount per root Leaf
+  enrolls hears the page's own layers, since their events stay in their own tree, and a
+  root Layer waits on the drawing a producer outside the tree announces with
+  `pending-task`, before any Mount could run.
+- **At the edges** stay the code that runs before the entry module ("Before the entry
+  module can run") and the vendor patches.
 
 ## How the work proceeds
 
@@ -142,76 +149,42 @@ form it would have to take apart.
   `browser/runtime/`, `browser/widgets/`, `packages/` and `build/vendor.mjs` and the
   `Works around Effect:` ledger, given only the Goal and Destination.
 
-## Kept outside Effect UI
+## Before the entry module can run
 
-Only the failed-load fallback stays outside the app (`prepaint.ts`, `bootstrap.ts`),
-since a module graph that fails to load can't report its own failure. When the entry
-module fails, delivery shows the authored content and a failure notice. Readers can
-follow links, open disclosures and select text, and fields stay disabled until a
-reload starts the page. Recovery reloads because WebKit keeps an entry whose
-dependency failed to load failed for the document's life. The failed page shows the words the reload before it
-carried, for the reader to copy, and passes them on to the next. The marks first paint
-reads (`data-lf-interactive`, `data-lf-live` and a sample's
-`data-lf-sample-connecting`) stay with the fallback. _Ends:_ delivering readable HTML
-directly retires the reveal, though not the failure report or recovery. The census's
-`KEPT` list exempts the state that code running before any module uses.
+Only code that must work when the entry module fails to load stays outside the app
+(`prepaint.ts`, `bootstrap.ts`), since a module graph that fails to load can't report its
+own failure. Each piece names what a reader would lose without it:
 
-The running app's half of these scripts, and the input tracking that
-`base/document-inputs.ts` starts before them, moves inside with the items that move
-its readers:
+- **Readable failed content.** Delivery reveals the authored content, locked, with a
+  failure notice and Reload; without it the reader of a failed page meets an empty body.
+  Readers can follow links, open disclosures and select text. Fields stay disabled until
+  a reload starts the page, since words typed there would vanish on recovery.
+- **Recovery.** Once a server that can start the page answers, the page reloads itself,
+  marked, since WebKit keeps an entry whose dependency failed to load failed for the
+  document's life. Prepaint's own listener for whether the reader acted on the failed
+  page keeps a reading place they have since left from winning on that reload.
+- **Words carried across a failed reload.** The failed page shows the words the reload
+  before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
+  That takes one checkpoint the reload reads, not a general store: the Navigation API's
+  entry state carried the words through two failed loads in Chromium, Firefox and WebKit
+  with `sessionStorage` blocked. Prepaint's storage factory and a sample's memory
+  emulation go once the checkpoint replaces them, after checking the Router's renames,
+  since Effect's Router writes `history.state`.
+- **A sample's handshake.** A sample's host can't see into its frame, so bootstrap
+  connects the port and sends a startup failure, which the host would otherwise wait on
+  forever. That failure includes an entry module that fails to load, which prepaint
+  reports as `lf-startup-fault`.
+- **First-paint marks.** `data-lf-interactive` keeps startup styling and holds back
+  transitions until the root draws, and `data-lf-sample-connecting` hides a sample until
+  its settings apply. `data-lf-live`, which reserves the chrome's space, moves from
+  bootstrap to delivery, which knows whether the page is live (item 20 A).
+- **Which faults are the page's.** `window.lfDocumentLifetime` holds back a fault that a
+  navigation away caused until the document is known to have stayed, for the failed
+  page's reports and the running app's (`transport/layer-client.ts`) alike, so it is the
+  one adapter both halves read.
 
-- **Storage** (`window.lfStorage`): each store `state/storage.ts` names becomes a
-  `KeyValueStore` the root provides, prefixed by its scope (`effect/persistence`'s
-  `layerStorage` and `prefix`, `layerMemory` in a sample): the tab's in
-  `sessionStorage`, and the page's writing position and the user's preferences in
-  `localStorage`. The first item that moves a reader of a store provides that store,
-  over the backing `window.lfStorage` also reads until the store's last reader moves.
-  A preference still follows another tab's writes, which the browser announces with
-  `storage`. Prepaint keeps the tab store for the words a failed page passes on.
-- **Root attributes and styles** (`window.lfRootState`, `state/root-state.ts`) are
-  drawn through the root's `HtmlHead`, which writes classes and
-  `data-` attributes on `<html>` and `<body>`, and `lang` and `dir` on `<html>`
-  (`effect/src/ui/html/HtmlHead.ts:380-396,466-528`), or through a `beforeCommit` Mount
-  for any other attribute or style. `readings/effect-root.ts` mounts every root with
-  `head: false`, which leaves the document alone, so the first item to move a writer
-  mounts the document root with the head on. Each writer moves with its item:
-  `host/sample-child.ts` with item 10, `readings/presentation.ts` and
-  `host/data.ts` with item 12, `dom/root-headers.ts` and `readings/content-layout.ts`
-  with item 14, and `transport/traffic.ts` with item 18. The registry that revision
-  activation (item 13) reads to tell the runtime's attributes from the author's goes
-  with its last writer.
-- **Input tracking** (`base/document-inputs.ts`, which modules read through
-  `base/inputs.ts`) becomes a scoped input Layer the root provides, its window
-  listeners released with its scope. Item 7 moves the input count, the readers of its
-  fan-out and the listeners that bring focus into a framed document on a trusted press
-  or key (`bootstrap.ts`). Item 13 moves what only the carry of typed words, revision
-  admission, history and the interaction log read: the controls the user changed
-  (`changed`, `changedGroups`), the fields that held a password (`secrets`) and the
-  count at the last step Back or Forward (`entered`). Prepaint keeps a listener of its
-  own for whether the user acted on a page that can't start.
-- **A sample's port** (`bootstrap.ts`'s sample bridge): bootstrap keeps connecting the
-  port, holding messages sent before the connection, applying the appearance that
-  arrives with it and sending a startup failure, since the page holding the sample
-  needs those before any module runs. The app starts once the port connects
-  (`browser/leaf.ts`). With item 10, a Layer the root provides takes over what follows
-  from `host/sample-child.ts` and `base/frame-visibility.ts`: later sends, the
-  listeners `receive` adds, and later appearances.
-
-The maintainer chose (12 Dec) that Leaf serves what its views draw, and keeps the
-custom-element promise:
-
-- Each view draws its own Copy controls and spoken prefixes, so the page-wide
-  discovery of them goes (items 11, 14 and 15).
-- Leaf hears native keys and layers in the document and in the shadow roots it
-  enrolls. Its own layers are native modal dialogs and the kit's `Popover`, one Mount
-  per root hears the page's layers, and the `showModal` and `showPopover` wrappers go
-  (item 2).
-- A page script that writes code calls `dressCode` itself, so the dressing pass after
-  head scripts goes (item 12).
-- A producer keeps the `part` tokens it accepts, so `::part` repair goes (item 11).
-- Leaf keeps waiting on the drawing a producer announces with `pending-task`, through the
-  Layer the root provides (`host/pending-tasks.ts`), and lf-sample's Mount mounts its
-  sample through an Effect form of `mountSample`, with no Effect run by hand (item 12).
+_Ends:_ delivering readable HTML directly retires the reveal, though not the failure
+report or recovery. The census's `KEPT` list exempts only the state this code reads.
 
 ## Order
 
@@ -509,11 +482,9 @@ maintainer, 12 Dec).
     that would overwrite active writing waits, through `records/leaf-root.ts`'s
     `retains` check; other revisions apply at once. Leaf names no field by `name` across
     documents, replays no rich markup and keeps no caret encoding of its own. The
-    controls the user changed and the fields that held a password
-    (`base/document-inputs.ts`'s `changed`, `changedGroups` and `secrets`) move into the
-    root's input Layer with their readers: the carry of typed words, revision admission
-    (`annotations/composing/engagement.ts`) and the interaction log. `entered` goes with
-    history's traversal restore. The rest
+    carry of typed words, revision admission (`annotations/composing/engagement.ts`)
+    and the interaction log read the controls the user changed and the fields that held
+    a password from the root's input Layer (item 20). The rest
     of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), with
     what only it keeps: an inner scroller's or bounded region's place, an open popover,
@@ -634,9 +605,8 @@ maintainer, 12 Dec).
       (`views.ts`'s fragment, reload and saved selection) goes once the seat's
       `activeView` names a member only where the URL, the tab's saved view or the
       user's last switch names one, and each views widget opens its first member
-      otherwise; the deck then reads no store. No item yet moves a reader of the tab
-      store, so it stays on `window.lfStorage` until one does ("Kept outside Effect
-      UI").
+      otherwise; the deck then reads no store. The tab store's other readers move with
+      item 20.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
     comment on a datum whose key a revision reuses or makes ambiguous stays detached.
@@ -684,6 +654,55 @@ maintainer, 12 Dec).
     states the ring's precedence over a mark on the face, and a frame's ring is
     `visibleFocus`'s, which `lf-sample` reads. A face's geometry is
     `dom/focus-box.ts`'s.
+
+20. **The running app's half of the startup scripts**, _parallel_. Steps A and B
+    depend on nothing; C and D move each piece with its readers.
+    - **A. Input tracking.** The controls the user changed, the exclusive groups and
+      the fields that held a password (`base/document-inputs.ts`'s `changed`,
+      `changedGroups` and `secrets`) join the input Layer the root already acquires
+      before it draws (`dom/user-inputs.ts`), as scoped native listeners, since Effect
+      UI's subscriptions carry no `beforeinput` or raw event path. Prepaint keeps only
+      the pure formatting it uses (`wordsOf`), and the inline tracker delivery writes
+      and `Symbol.for("leaf.inputs")` go. Delivery writes `data-lf-live`, which
+      bootstrap sets today.
+    - **B. A sample's traffic and appearance.** A Layer the root provides holds the
+      port and its incoming stream; a root Subscription consumes the messages and
+      Commands send replies (`effect/src/ui/Subscription.ts`). The offer's settings
+      arrive as the root's initial data, which `HtmlHead` and a `beforeCommit` Mount
+      apply from the first draw, so one owner holds a sample's appearance: `HtmlHead`
+      restores the value an attribute had before it first wrote it, so taking over an
+      attribute bootstrap set leaves a window drawn as a block, its scrollbar hidden.
+      This is the first writer through the document root's head, so it turns the head
+      on, with authored `lang` and `dir` in it (step D). Bootstrap keeps the handshake ("Before the entry module can run"), and its send
+      queue, listener set, appearance installer and mutable bridge go, since a
+      transferred port holds incoming messages until it starts (all three engines). The
+      sample hides until its first styled draw or its failure, and a failed sample shows
+      its failure in default styling. `host/sample-child.ts`'s `commands` ride this
+      Subscription once item 8 opens a thread from state (item 10).
+    - **C. Storage.** Each store `state/storage.ts` names becomes a `KeyValueStore` the
+      root provides, prefixed by its scope (`effect/persistence`'s `layerStorage` and
+      `prefix`, `layerMemory` in a sample), and moves with all its readers at once: the
+      preferences whenever a builder is free, the tab store with its synchronous readers,
+      `lf-deck`'s included. The backing is chosen as the Layer is acquired, so storage
+      the browser refuses falls back to memory and the page still starts, and a
+      preference still follows another tab's writes, which the browser announces with
+      `storage`.
+    - **D. Root attributes.** The change that turns the document root's head on (step
+      B) moves authored `lang` and `dir` into the root's head data with it: `HtmlHead`
+      captures both at startup and restores them on its next update, which would undo a
+      revision that changed them. `HtmlHead.dir` takes only `ltr` and `rtl`, so an
+      authored `dir="auto"` keeps a small adapter. Then each runtime writer of root
+      attributes moves with its item (`host/sample-child.ts` with step B,
+      `readings/presentation.ts` and `host/data.ts` with item 12,
+      `dom/root-headers.ts` and `readings/content-layout.ts` with item 14,
+      `transport/traffic.ts` with item 18), and the registry revision activation reads to
+      tell the runtime's attributes from the author's goes with the last, with its census
+      exemption.
+
+    _Test first:_ a sample whose entry module fails to load reports its failure to its
+    host; a window sample switched from block keeps its scrollbar; a revision that
+    changes `lang` or `dir` keeps it through the next draw; with storage refused the page
+    starts.
 
 ## Open maintainer decisions
 

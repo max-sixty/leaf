@@ -17,7 +17,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -429,18 +428,6 @@ export const EMPTY_TOC_SEARCH                 = EMPTY_SEARCH_COUNTS;
 
 
 
-
-const tocSearchScopeCache = new Map                        ();
-
-function tocSearchScopeFor(tocId        , maxLevel        )                 {
-  const key = `${tocId}\0${maxLevel}`;
-  let scope = tocSearchScopeCache.get(key);
-  if (!scope) {
-    scope = Equal.byReferenceUnsafe({ tocId, maxLevel });
-    tocSearchScopeCache.set(key, scope);
-  }
-  return scope;
-}
 
 const tocDomRevision = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -1205,8 +1192,10 @@ export const Toc = Html.component({
     },
     search: {
       provider: TocSearch,
-      select: (_model, props) =>
-        tocSearchScopeFor(props.id ?? props.attrs?.id ?? "", maxLevelOf(props.attrs)),
+      select: (_model, props)                 => ({
+        tocId: props.id ?? props.attrs?.id ?? "",
+        maxLevel: maxLevelOf(props.attrs),
+      }),
     },
   },
 }).make({

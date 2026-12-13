@@ -1037,7 +1037,6 @@ module-state	browser/widgets/lf-suggestion.ts	flushing	1
 module-state	browser/widgets/lf-suggestion.ts	leaving	1
 module-state	browser/widgets/lf-suggestion.ts	painted	1
 module-state	packages/deck/widgets/lf-deck.ts	lastStep	1
-module-state	packages/deck/widgets/lf-deck.ts	readingKeyCache	1
 module-state	packages/default/widgets/chart-drawing.ts	ChartDrawing	2
 module-state	packages/default/widgets/lf-board.ts	BoardLight	11
 module-state	packages/default/widgets/lf-board.ts	cardMotion	1
@@ -1047,17 +1046,14 @@ module-state	packages/default/widgets/lf-code.ts	hands	1
 module-state	packages/default/widgets/lf-draft.ts	DraftEditing	11
 module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 module-state	packages/default/widgets/lf-options.ts	GroupLight	1
-module-state	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
 module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1
 module-state	packages/default/widgets/lf-tabs.ts	revealFlash	1
-module-state	packages/default/widgets/lf-tabs.ts	searchScopeCache	1
 module-state	packages/default/widgets/lf-text-document.ts	Readings	22
 module-state	packages/default/widgets/lf-text-document.ts	RunColours	8
 module-state	packages/default/widgets/lf-text-document.ts	drawingAfterPresentation	1
 module-state	packages/default/widgets/lf-text-document.ts	drawingLater	1
 module-state	packages/default/widgets/lf-toc.ts	MapFit	12
 module-state	packages/default/widgets/lf-toc.ts	Reading	7
-module-state	packages/default/widgets/lf-toc.ts	tocSearchScopeCache	1
 module-state	packages/default/widgets/shot-component.ts	comparing	1
 module-state	packages/default/widgets/shot-component.ts	nextOptionsId	1
 module-state	packages/default/widgets/shot-component.ts	turns	1

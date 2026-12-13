@@ -25,7 +25,6 @@ import {
   Command,
   Component,
   Effect,
-  Equal,
   Html,
   Mount,
   Option,
@@ -246,39 +245,20 @@ type TabFactsKey = Readonly<{
   children: readonly SourceNode[];
 }>;
 
-const factsKeyCache = new WeakMap<readonly SourceNode[], Map<string, TabFactsKey>>();
-
 function factsKeyFor(props: TabsProps): TabFactsKey {
-  const children = props.children ?? EMPTY_CHILDREN;
   const attrs = props.attrs ?? {};
-  const id = props.id ?? attrs.id ?? "";
-  const side = attrs.list === "side";
-  const flowPage = attrs.flow === "page";
-  const ariaLabel = attrs["aria-label"] ?? "";
-  const labelAttr = attrs.label ?? "";
-  const signature = `${id}\0${side ? 1 : 0}\0${flowPage ? 1 : 0}\0${ariaLabel}\0${labelAttr}`;
-  let bySig = factsKeyCache.get(children);
-  if (!bySig) {
-    bySig = new Map();
-    factsKeyCache.set(children, bySig);
-  }
-  let key = bySig.get(signature);
-  if (!key) {
-    key = Equal.byReferenceUnsafe({
-      id,
-      side,
-      flowPage,
-      ariaLabel,
-      labelAttr,
-      children,
-    });
-    bySig.set(signature, key);
-  }
-  return key;
+  return {
+    id: props.id ?? attrs.id ?? "",
+    side: attrs.list === "side",
+    flowPage: attrs.flow === "page",
+    ariaLabel: attrs["aria-label"] ?? "",
+    labelAttr: attrs.label ?? "",
+    children: props.children ?? EMPTY_CHILDREN,
+  };
 }
 
 export const TabFacts = UiAtom.family(
-  (key: TabFactsKey) =>
+  Atom.family((key: TabFactsKey) =>
     Atom.make((get): TabFactsValue => {
       const pageNodes = readPageSource(get);
       const main = pageNodes.find(
@@ -328,6 +308,7 @@ export const TabFacts = UiAtom.family(
         agent: agentName(get),
       };
     }),
+  ),
   { name: "TabSet.facts" },
 );
 
@@ -863,33 +844,10 @@ type TabSearchScope = Readonly<{
   panelIds: readonly string[];
 }>;
 
-const EMPTY_SEARCH_SCOPE: TabSearchScope = Equal.byReferenceUnsafe({
-  holderId: "",
-  panelIds: Object.freeze([]),
+const searchScopeFor = (props: TabsProps): TabSearchScope => ({
+  holderId: props.id ?? props.attrs?.id ?? "",
+  panelIds: memberNodesOf(props.children).map((node) => node.attrs.id ?? ""),
 });
-
-const searchScopeCache = new WeakMap<
-  readonly SourceNode[],
-  Map<string, TabSearchScope>
->();
-
-function searchScopeFor(props: TabsProps): TabSearchScope {
-  const children = props.children;
-  if (!children?.length) return EMPTY_SEARCH_SCOPE;
-  const holderId = props.id ?? props.attrs?.id ?? "";
-  let byKey = searchScopeCache.get(children);
-  if (!byKey) {
-    byKey = new Map();
-    searchScopeCache.set(children, byKey);
-  }
-  let scope = byKey.get(holderId);
-  if (!scope) {
-    const panelIds = memberNodesOf(children).map((node) => node.attrs.id ?? "");
-    scope = Equal.byReferenceUnsafe({ holderId, panelIds });
-    byKey.set(holderId, scope);
-  }
-  return scope;
-}
 
 function createPanelSearchIndex(scope: TabSearchScope) {
   if (typeof document === "undefined") return makeSearchIndex(0, () => -1);

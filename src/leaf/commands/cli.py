@@ -2034,6 +2034,11 @@ def task_status(
                               (optional --text "<detail>")
     failed|dropped            end an open to-do (optional --text "<detail>")
 
+    --follow saves the directory and task id without checking either. The directory
+    may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
+    checks the address. Use a directory from `leaf page list`. A browser URL can
+    contain an access key that would end up in the log and deliveries.
+
     A question you asked in a thread is the user's to answer, not a to-do: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer
     applies, resolve its thread with `leaf thread resolve`.

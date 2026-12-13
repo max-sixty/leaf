@@ -733,6 +733,8 @@ module-state	browser/runtime/dom/focus.ts	read	1
 module-state	browser/runtime/dom/focus.ts	readers	1
 module-state	browser/runtime/dom/focus.ts	readings	1
 module-state	browser/runtime/dom/focus.ts	restoring	1
+module-state	browser/runtime/dom/focus.ts	shown	1
+module-state	browser/runtime/dom/focus.ts	shownReaders	1
 module-state	browser/runtime/dom/focus.ts	standing	1
 module-state	browser/runtime/dom/focus.ts	stepping	1
 module-state	browser/runtime/dom/focus.ts	takenOver	1

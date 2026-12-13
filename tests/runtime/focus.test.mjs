@@ -19,7 +19,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 const before = document.createElement("iframe");
 document.body.append(before);
 before.focus();
-const { focusDestination, focused, inputInFrame, onCurrentLocation, visibleFocus } =
+const { focusDestination, focused, inputInFrame, onCurrentLocation, shownFocus } =
   await import("/runtime/dom/focus.js");
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { documentHoldsKeys, onDocumentKeyboardFocus, takesLetters, typesText } =
@@ -735,11 +735,11 @@ test("a frame shows its focus while a key, not a press, is the user's latest inp
   key(document.body);
   frame.focus();
   await settled();
-  assert.equal(visibleFocus(frame), frame);
+  assert.equal(shownFocus(readAtom), frame);
   inputInFrame(frame, "pointerdown");
-  assert.equal(visibleFocus(frame), null);
+  assert.equal(shownFocus(readAtom), null);
   inputInFrame(frame, "keydown");
-  assert.equal(visibleFocus(frame), frame);
+  assert.equal(shownFocus(readAtom), frame);
 });
 
 test("a user going back into a frame a change hid stands in the frame again", async () => {

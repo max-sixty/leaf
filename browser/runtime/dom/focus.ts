@@ -3,7 +3,8 @@
    `onCurrentLocation`, `focused`, `currentLocationIn`), lending temporary tab stops
    (`claimReachStop`, `releaseReachStop`) and a press's scroll box (`pressedScroller`),
    holding label presses,
-   deferring tab-panel presses, tracking press-led modality (`pressLed`, `inputInFrame`),
+   deferring tab-panel presses, tracking press-led modality (`pressLed`, `inputInFrame`)
+   and where focus shows (`shownFocus`),
    and tracking recent place input (`declareFocusPlace`, `recentPlaceInput`).
 
    This module is the one reader of where the user is. Every other reader asks it: a
@@ -363,7 +364,10 @@ function landLabelPress() {
 // so a read in the script that took the node out still finds it.
 const standing = createStateAtom<Element | null>(deepFocus());
 function locationMoved() {
-  tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
+  tell(() => {
+    standing.set(heldByLabel() ?? standingFor(deepFocus()));
+    showFocus();
+  });
 }
 export const focused = (get: AtomRead, tree: Node | null = null) => {
   const at = get(standing.atom);
@@ -507,6 +511,13 @@ const pressedOn = (node: Element | null) =>
 // route a press began: what the platform's `:focus-visible` guesses from, read here
 // from the inputs themselves. No input yet reads as no press.
 export const pressLed = () => pressedPath !== null;
+// The user's latest input turning from a press to a key or back can change where their
+// focus shows with focus staying put (`shownFocus`).
+function setPressedPath(path: PressedPath | null) {
+  const turned = (path !== null) !== pressLed();
+  pressedPath = path;
+  if (turned) tell(showFocus);
+}
 // The Tab the user is pressing, from its keydown until the task that moves them ends.
 let stepping: KeyboardEvent | null = null;
 
@@ -659,23 +670,41 @@ function watchCurrentLocationAround(node: Element | null) {
   }
 }
 
-// Where the user is, where it shows its focus: the element they are on while the browser
-// shows it as `:focus-visible`, or a text field, which shows its focus however the user
-// arrived, as the platform's own fields do. A closed field's root exposes only its
-// host, which never matches `:focus-visible` (annotations/composing/text-field.js). A
-// frame's host never matches it either, so a frame shows its focus unless a press put
-// the user there or is their latest input in it (`inputInFrame`), as a live sample
-// rings its frame.
-export function visibleFocus(node: Element | null = focused(readAtom)) {
-  return node &&
-    node !== document.body &&
-    node !== document.documentElement &&
-    (node.matches(":focus-visible") ||
-      node.matches(TEXT_BOX) ||
-      (isHTML(node, "iframe") && !pressLed()))
-    ? node
-    : null;
+// Where the user is, where it shows their keyboard focus, or none: the element they are
+// on while the browser shows it as `:focus-visible`, or a text field, which shows its
+// focus however the user arrived, as the platform's own fields do. A closed field's
+// root exposes only its host, which never matches `:focus-visible`
+// (annotations/composing/text-field.js). A frame's host never matches it either, so a
+// frame shows its focus unless a press put the user there or is their latest input in
+// it (`inputInFrame`), as a live sample rings its frame. It is state, as where the user
+// is (`standing`) is, written as that moves and as their latest input turns between a
+// press and a key (`setPressedPath`), so a widget follows it through `get` as it would
+// any reading, and a frame's owner asks it what no focus pseudo-class says of a frame.
+// A painter of the page's focus reads it once (`visibleFocus`) in the frame its change
+// asks for (`onShownFocus`).
+const shown = createStateAtom<Element | null>(null);
+const shownReaders = new Set<() => unknown>();
+export const onShownFocus = (read: () => unknown) => {
+  shownReaders.add(read);
+  return () => shownReaders.delete(read);
+};
+function showFocus() {
+  const node = standing.peek();
+  const changed = shown.set(
+    node &&
+      node !== document.body &&
+      node !== document.documentElement &&
+      (node.matches(":focus-visible") ||
+        node.matches(TEXT_BOX) ||
+        (isHTML(node, "iframe") && !pressLed()))
+      ? node
+      : null,
+  );
+  if (changed) for (const read of shownReaders) tell(read);
 }
+showFocus();
+export const shownFocus = (get: AtomRead) => get(shown.atom);
+export const visibleFocus = () => shownFocus(readAtom);
 
 // Run `notify`, which tells readers what moved: the subscribers of an atom written here,
 // such as `standing`, or a reader `onCurrentLocation` names. What a reader places is
@@ -908,6 +937,9 @@ function reconcile(step: KeyboardEvent | null, pressed: PressedPath | null) {
   } finally {
     stepping = input.stepping;
     pressedPath = input.pressedPath;
+    // The reading is told against the input that began it, and where focus shows
+    // follows the latest input, which may have come since.
+    tell(showFocus);
   }
 }
 
@@ -919,9 +951,9 @@ function reconcile(step: KeyboardEvent | null, pressed: PressedPath | null) {
 // without an event here, puts them on the frame as a Tab into it would have.
 export function inputInFrame(frame: HTMLIFrameElement, type: string) {
   if (deepFocus() !== frame) return;
-  if (type === "keydown") pressedPath = null;
+  if (type === "keydown") setPressedPath(null);
   else if (type === "pointerdown" || type === "touchstart")
-    pressedPath = [new WeakRef(frame)];
+    setPressedPath([new WeakRef(frame)]);
   if (!stillPublished(frame)) reconcile(null, pressedPath);
 }
 
@@ -1030,8 +1062,8 @@ for (const type of ["keydown", "pointerdown", "wheel", "touchstart"])
     type,
     (event) => {
       if (type === "pointerdown")
-        pressedPath = event.composedPath().map((node) => new WeakRef(node));
-      else if (type === "keydown") pressedPath = null;
+        setPressedPath(event.composedPath().map((node) => new WeakRef(node)));
+      else if (type === "keydown") setPressedPath(null);
       stepping = null;
       if (type === "keydown" || type === "pointerdown") {
         const step = event instanceof KeyboardEvent && sequential(event) ? event : null;

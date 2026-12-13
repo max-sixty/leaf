@@ -697,9 +697,10 @@ maintainer, 12 Dec).
 19. **Focus rings from the browser**: done. A control rings by `:focus-visible`, a
     shadow host such as `leaf-text` by its own `:focus`, and a box that rings or
     reveals for focus inside it, such as a choice, a ring frame or a message's
-    controls, reads that focus with a `:has()` in its own compound, which costs what
-    the painter's mark on the box did (`css-no-has-focus` in
-    `src/leaf/source/css_lint.py` holds the counts). A face's geometry is
+    controls, reads that focus with a `:has()` in its own compound (what that costs:
+    `css-no-has-focus` in `src/leaf/source/css_lint.py`). A face's ring rule also
+    states the ring's precedence over a mark on the face, and a frame's ring is
+    `visibleFocus`'s, which `lf-sample` reads. A face's geometry is
     `dom/focus-box.ts`'s.
 
 ## Open maintainer decisions

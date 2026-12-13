@@ -45,11 +45,13 @@ lf-diagram {
   --lf-more-fade: 32px;
   --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
-/* The drawing takes focus for the diagram, and while it shows focus the host, which
- * holds the section's marks, draws them whole: a gesture's brackets would clip the
- * drawing's ring, which stands on the host's perimeter. */
+/* The drawing takes focus for the diagram, and its ring stands on the perimeter of the
+ * host, which holds the section's marks. While the drawing shows focus, the ring
+ * outranks a mark on the host, as on a face (base.css, `--lf-focus-box`). */
 lf-diagram:has(.lf-diagram-drawing:focus-visible) {
   clip-path: none;
+  --lf-band-ink: var(--lf-ok);
+  --lf-band-w: var(--lf-focus-ring-w);
 }
 .lf-diagram-drawing > svg {
   flex: none;

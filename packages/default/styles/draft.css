@@ -170,6 +170,9 @@ lf-draft > pre {
   }
   lf-draft:has(.lf-draft-edit:focus) {
     outline: var(--lf-focus-ring);
+    clip-path: none;
+    --lf-band-ink: var(--lf-ok);
+    --lf-band-w: var(--lf-focus-ring-w);
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
     display: none;

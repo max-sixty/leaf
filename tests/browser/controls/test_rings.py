@@ -500,6 +500,68 @@ def test_a_choice_rings_for_its_radios_keyboard_focus_and_not_for_a_click(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_face_keeps_its_keyboard_ring_under_a_gesture_s_mark(request, serve, engine):
+    """A choice whose radio holds keyboard focus wears its ring whole while the Alt aim
+    stands on it: the aim draws as the ring rather than cutting it to brackets."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Choices",
+                """
+<h1>Choices</h1>
+<p><button id="before">Before</button></p>
+<label id="first"><input type="radio" name="view">Outline changes</label>
+""",
+            )
+        ),
+    )
+    ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-ok")))
+    page.locator("#before").focus()
+    page.keyboard.press("Tab")
+    expect(page.locator("#first input")).to_be_focused()
+    box = page.locator("#first").bounding_box()
+    page.mouse.move(box["x"] + box["width"] - 4, box["y"] + box["height"] / 2)
+    page.keyboard.down("Alt")
+    expect(page.locator("#first")).to_have_attribute("data-lf-aimed", "")
+    rendered(page)
+    edges = mark_edges(page, "first", ink)
+    page.keyboard.up("Alt")
+    assert all(min(widths) >= 1 for widths in edges.values()), edges
+
+
+def test_a_key_after_a_press_shows_the_press_s_focus_at_once(browser, serve):
+    """A press on an option of a choice still open stands the user in its decision,
+    whose location ring says so while the option shows no focus. The first key after
+    it, Shift alone, makes Chromium show the option's focus, and the decision's ring
+    stands down for it then, with no move of focus. Firefox doesn't start matching
+    `:focus-visible` for a modifier key alone, so the test runs in Chromium."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Decision",
+                """
+<h1>Decision</h1>
+<lf-group id="decision" label="Which way">
+  <lf-options id="ways" multiple>
+    <lf-option id="left">Left</lf-option>
+    <lf-option id="right">Right</lf-option>
+  </lf-options>
+</lf-group>
+""",
+            )
+        ),
+    )
+    page.locator("#left .lf-pick").click()
+    ring = page.locator("[data-lf-projected-location]")
+    expect(ring.first).to_be_attached()
+    rendered(page)
+    page.keyboard.press("Shift")
+    expect(ring).to_have_count(0)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_the_composer_rings_when_tabbed_into(request, serve, engine):
     """Tab onto a card's reply field rings the field's box, whose words the caret is
     in. Read off the screen, so the test holds whichever box draws the ring."""

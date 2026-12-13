@@ -310,6 +310,9 @@
 
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer])):has(input:where([type="checkbox"], [type="radio"]):focus-visible)) {
   outline: var(--lf-focus-ring);
+  clip-path: none;
+  --lf-band-ink: var(--lf-ok);
+  --lf-band-w: var(--lf-focus-ring-w);
 }
 
 /* Region "Face: Toggle" */

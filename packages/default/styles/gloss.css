@@ -48,6 +48,9 @@ lf-gloss .lf-gloss-mark {
 }
 lf-gloss:has(.lf-gloss-mark:focus-visible) {
   outline: var(--lf-focus-ring);
+  clip-path: none;
+  --lf-band-ink: var(--lf-ok);
+  --lf-band-w: var(--lf-focus-ring-w);
 }
 .lf-gloss-popover {
   --lf-gloss-gap: 8px;

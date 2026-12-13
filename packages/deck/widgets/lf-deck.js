@@ -56,7 +56,6 @@ import {
   focusDestination,
   motion,
   nameOf,
-  onUserInput,
   placeOf,
   readAtom,
   readObligations,
@@ -777,6 +776,11 @@ const WatchDeck = Mount.makeStream(
             });
             sizes.observe(host);
             signal.addEventListener("abort", () => sizes.disconnect());
+            // A key the user presses while on the deck, which goes down through its host.
+            host.addEventListener("keydown", () => send(Msg.Aimed()), {
+              signal,
+              capture: true,
+            });
             host.addEventListener(
               "pointerdown",
               (event) => {
@@ -830,17 +834,6 @@ const WatchDeck = Mount.makeStream(
           }),
           (controller) => Effect.sync(() => controller.abort()),
         );
-        // A key the user presses while on the deck, which goes down through its host.
-        if (!exhibit)
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              onUserInput((event) => {
-                if (event.type === "keydown" && event.composedPath().includes(host))
-                  send(Msg.Aimed());
-              }),
-            ),
-            (stop) => Effect.sync(stop),
-          );
         let intent                                                 ;
         yield* changes.pipe(
           Stream.zipWithPrevious,

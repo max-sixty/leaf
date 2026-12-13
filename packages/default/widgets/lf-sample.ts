@@ -22,6 +22,8 @@
  * child to restore that control.
  */
 import {
+  Atom,
+  AtomRegistry,
   Cause,
   Command,
   Component,
@@ -49,6 +51,7 @@ import {
   growthIsSeen,
   mountSampleEffect,
   onCurrentLocation,
+  shownFocus,
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -56,6 +59,8 @@ import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 
+// The element that shows the user's keyboard focus, or none.
+const FocusShown = Atom.make(shownFocus);
 // The sample whose view drew `node`.
 const sampleOf = (node: Element) => node.closest<HTMLElement>("lf-sample")!;
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
@@ -110,8 +115,8 @@ const Message = UiSchema.TaggedEnum({
   FailedLoad: { failure: Schema.String },
   DepartedDocument: {},
   ChangedCurrentLocation: { focused: Schema.Boolean },
-  ChangedHolder: { holds: Schema.Boolean, keyed: Schema.Boolean },
-  InputInFrame: { keyed: Schema.Boolean },
+  ChangedHolder: { holds: Schema.Boolean },
+  ShowedFocus: { showsFocus: Schema.Boolean },
   ClickedReset: {},
   ClickedFullView: {},
   CancelledView: {},
@@ -218,17 +223,22 @@ const LivePage = Mount.makeStream(
           { signal },
         );
         // Whether the user is on the frame, so their keys go to the sample's page, and
-        // whether a key put them there or is their latest input in it, so the frame
-        // rings as a control the keyboard reached does. A frame matches no focus
-        // pseudo-class on its host once its own document holds focus, so the sample
-        // reads where the user is (dom/focus.js), which a press inside the frame moves
-        // too (`inputInFrame`), and the inputs its page reports.
-        const stopHolding = onCurrentLocation((node, cause) =>
-          send(
-            Message.ChangedHolder({ holds: node === frame, keyed: cause !== "press" }),
-          ),
+        // whether the frame shows their keyboard focus (`shownFocus`), so it rings as a
+        // control the keyboard reached does.
+        const stopHolding = onCurrentLocation((node) =>
+          send(Message.ChangedHolder({ holds: node === frame })),
         );
         yield* Effect.addFinalizer(() => Effect.sync(stopHolding));
+        // Heard as it changes, in the task that changed it, as where the user is is.
+        const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
+        if (Option.isSome(registry)) {
+          const stopShown = registry.value.subscribe(
+            FocusShown,
+            (at) => send(Message.ShowedFocus({ showsFocus: at === frame })),
+            { immediate: true },
+          );
+          yield* Effect.addFinalizer(() => Effect.sync(stopShown));
+        }
         const emit = (name: string, detail: object) =>
           host.dispatchEvent(
             new CustomEvent(name, { bubbles: true, composed: true, detail }),
@@ -334,10 +344,6 @@ const LivePage = Mount.makeStream(
           child.on("current-location", ({ focused }) =>
             send(Message.ChangedCurrentLocation({ focused })),
           ),
-          child.on("input", ({ type }) => {
-            if (type === "keydown" || type === "pointerdown" || type === "touchstart")
-              send(Message.InputInFrame({ keyed: type === "keydown" }));
-          }),
         ])
           yield* Effect.addFinalizer(() => Effect.sync(stop));
         follow();
@@ -397,7 +403,7 @@ export const SampleComponent = Html.component({
     expanded: Schema.Boolean,
     focusedContent: Schema.Boolean,
     holdsKeys: Schema.Boolean,
-    keyed: Schema.Boolean,
+    showsFocus: Schema.Boolean,
     frame: Schema.Number,
     commandTarget: Schema.NullOr(Schema.String),
     hasCommandTarget: Schema.Boolean,
@@ -418,7 +424,7 @@ export const SampleComponent = Html.component({
     expanded: false,
     focusedContent: false,
     holdsKeys: false,
-    keyed: false,
+    showsFocus: false,
     frame: 0,
     commandTarget: null,
     hasCommandTarget: false,
@@ -432,8 +438,8 @@ export const SampleComponent = Html.component({
     DepartedDocument: ($) =>
       $.evolve({ loadState: "idle", failure: null, focusedContent: false }),
     ChangedCurrentLocation: ($, { focused }) => $.evolve({ focusedContent: focused }),
-    ChangedHolder: ($, { holds, keyed }) => $.evolve({ holdsKeys: holds, keyed }),
-    InputInFrame: ($, { keyed }) => $.evolve({ keyed }),
+    ChangedHolder: ($, { holds }) => $.evolve({ holdsKeys: holds }),
+    ShowedFocus: ($, { showsFocus }) => $.evolve({ showsFocus }),
     ClickedReset: ($) =>
       $.model.loadState === "loading"
         ? $
@@ -471,7 +477,7 @@ export const SampleComponent = Html.component({
       failure,
       expanded,
       holdsKeys,
-      keyed,
+      showsFocus,
       frame,
       commandTarget,
       hasCommandTarget,
@@ -544,7 +550,7 @@ export const SampleComponent = Html.component({
                 h.iframe
                   .key(`${template}:${frame}:${markup ?? ""}`)
                   .class("lf-sample-frame")
-                  .attr("data-lf-keyed", holdsKeys && keyed ? "" : undefined)
+                  .attr("data-lf-shows-focus", showsFocus ? "" : undefined)
                   .attr("title", label)
                   .onMount(
                     LivePage({

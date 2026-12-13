@@ -838,12 +838,16 @@ lf-option > [part~="mark"]:focus-visible {
     }
   }
   /* A joined group's row shows its mark's focus: its ring, and the aim wash above. The
-   * mark names its option as its focus box (styles/options-drawn.css). */
+   * mark names its option as its focus box (styles/options-drawn.css), and the ring
+   * outranks a mark on the row (base.css, `--lf-focus-box`). */
   @scope (lf-options) to (:scope > :not([data-lf-gen]) [data-lf-authored], :scope [data-lf-authored] [data-lf-authored]) {
     :scope:not([settled]):not(:where([data-lf-exhibit]) *) {
       :is(&, & :where([data-lf-authored]))
         > lf-option:has(> .lf-pick[role="checkbox"]:focus-visible) {
         outline: var(--lf-focus-ring);
+        clip-path: none;
+        --lf-band-ink: var(--lf-ok);
+        --lf-band-w: var(--lf-focus-ring-w);
       }
     }
   }

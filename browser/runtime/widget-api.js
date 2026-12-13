@@ -90,6 +90,10 @@ export function holdPlace(
 // (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
 export { onCurrentLocation } from "./dom/focus.js";
+// `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
+// widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
+// once its document holds focus.
+export { shownFocus } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `readObligations(get, region?)`: the page's obligations, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's

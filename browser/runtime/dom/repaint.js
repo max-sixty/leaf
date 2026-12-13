@@ -16,13 +16,12 @@
    chrome placement that puts the user back where they were publishes nothing: the margin
    moves a row between lanes when its target's scroller changes, and answering that as a
    move would paint the fixed chrome, whose layout pass asks for the next placement.
-   A key can also show focus a press placed without moving it, as the browser starts
-   matching `:focus-visible` on the control the user pressed once they press a key, so a
-   key on focus that showed none asks for the frame too (focus.js, `visibleFocus`). */
+   A key after a press can show focus the press placed without moving it, as the browser
+   starts matching `:focus-visible` on the control the user pressed, so a change in
+   where focus shows asks for the frame too (focus.js, `shownFocus`). */
 
-import { onCurrentLocation, visibleFocus } from "./focus.js";
-import { deepFocus, onDocumentKeyboardFocus } from "./focus-targets.js";
-import { onUserInput } from "./user-inputs.js";
+import { onCurrentLocation, onShownFocus } from "./focus.js";
+import { onDocumentKeyboardFocus } from "./focus-targets.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 
@@ -41,11 +40,7 @@ export function mountRepaint(list                    ) {
     listening = true;
     onCurrentLocation(requestFrame);
     onDocumentKeyboardFocus(requestFrame);
-    onUserInput((event) => {
-      if (event.type !== "keydown") return;
-      const at = deepFocus();
-      if (at && at !== document.body && !visibleFocus(at)) requestFrame();
-    });
+    onShownFocus(requestFrame);
   }
   requestFrame();
 }

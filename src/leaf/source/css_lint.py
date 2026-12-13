@@ -46,6 +46,7 @@ _SHADOW_PSEUDO_RE = re.compile(
     r"::(?:details-content|placeholder|file-selector-button)\b"
 )
 _READS_FOCUS_RE = re.compile(r":focus")
+_ATTRIBUTE_OR_STRING_RE = re.compile(r"\[[^\]]*\]|\"[^\"]*\"|'[^']*'")
 _FROM_END_PSEUDO_RE = re.compile(
     r":(?:nth-last-child|nth-last-of-type)\(|:last-of-type\b"
 )
@@ -395,24 +396,23 @@ def _has_on_root(selector: str) -> bool:
     return False
 
 
+def _reads_focus(selector: str) -> bool:
+    """Whether `selector` asks where focus is, outside an attribute's value."""
+    return bool(_READS_FOCUS_RE.search(_ATTRIBUTE_OR_STRING_RE.sub("", selector)))
+
+
 def _has_reads_focus_before_subject(selector: str) -> bool:
     """Whether a `:has()` that reads focus stands in a compound before the rule's
     subject, as `.a:has(:focus-visible) .b` does, rather than in the subject's own,
-    including inside a selector an `:is()`, `:where()` or `:not()` takes, as
-    `.x:is(.a:has(:focus-visible) .b)` does."""
+    including inside a selector list the subject takes, as
+    `.x:is(.a:has(:focus-visible) .b)` does (`_has_anchors`)."""
     compounds = _split_top(selector, " >+~")
-    if any(
-        _READS_FOCUS_RE.search(arg)
-        for compound in compounds[:-1]
-        for arg in _has_arguments(compound)
-    ):
-        return True
     return any(
-        _has_reads_focus_before_subject(inner)
-        for compound in compounds
-        for part in _simple_selectors(compound.split("::", 1)[0])
-        if part.startswith((":is(", ":where(", ":not("))
-        for inner in _split_top(part[part.index("(") + 1 : -1], ",")
+        not subject and any(_reads_focus(arg) for arg in args)
+        for i, compound in enumerate(compounds)
+        for _, _, args, subject in _has_anchors(
+            compound, subject=i == len(compounds) - 1
+        )
     )
 
 
@@ -480,7 +480,7 @@ def _focus_ancestor_type_subject(selector: str) -> bool:
     compounds = _split_top(selector, " >+~")
     return (
         len(compounds) >= 2
-        and any(_READS_FOCUS_RE.search(c) for c in _ancestor_compounds(selector))
+        and any(_reads_focus(c) for c in _ancestor_compounds(selector))
         and not _is_rare_compound(compounds[-1].split("::", 1)[0])
     )
 
@@ -551,6 +551,18 @@ def _is_filtered_ancestor(compound: str) -> bool:
     return any(p not in ("html", "body", "main") for p in _compound_keys(compound))
 
 
+def _selector_list_argument(part: str) -> str | None:
+    """The selector list a pseudo-class takes and matches its element against: an
+    `:is()`, `:where()` or `:not()`'s argument, or what follows `of` in an
+    `:nth-child()` or `:nth-last-child()`."""
+    if re.match(r"^:(?:is|where|not)\(", part):
+        return part[part.index("(") + 1 : -1]
+    if re.match(r"^:nth-(?:last-)?child\(", part):
+        of = re.search(r"\sof\s", part)
+        return part[of.end() : -1] if of else None
+    return None
+
+
 def _has_anchors(
     compound: str, *, before: str = "", subject: bool, shown: str | None = None
 ) -> list[tuple[str, str, list[str], bool]]:
@@ -561,8 +573,7 @@ def _has_anchors(
         head = before + "".join(parts[:i])
         if part.startswith(":has("):
             found.append((shown, head, _split_top(part[5:-1], ","), subject))
-        elif re.match(r"^:(?:is|where|not)\(", part):
-            inner = part[part.index("(") + 1 : -1]
+        elif inner := _selector_list_argument(part):
             for each in _split_top(inner, ","):
                 inner_compounds = _split_top(each, " >+~")
                 if not inner_compounds:
@@ -1232,10 +1243,7 @@ def lint_css(
                                 )
                     if want("css-no-has-focus"):
                         for sel in _scope_start_selectors(prelude):
-                            if any(
-                                _READS_FOCUS_RE.search(arg)
-                                for arg in _has_arguments(sel)
-                            ):
+                            if any(_reads_focus(arg) for arg in _has_arguments(sel)):
                                 add(
                                     "css-no-has-focus",
                                     node.source_line,

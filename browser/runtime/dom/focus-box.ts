@@ -3,9 +3,9 @@
 
    A control whose face is a box around it, as a choice's words and radio are one face,
    names that box with a selector in `--lf-focus-box` (base.css). The browser draws the
-   ring: the control's own positioned pseudo-element covers the box while the control
-   shows focus (`:focus-visible`, or `:focus` for a closed text field), so no script
-   marks focus anywhere. The declaration is what the geometry readers ask of a control
+   ring: the face's own rule rings it while the control shows focus
+   (`.face:has(> .control:focus-visible)`, or `:focus` for a closed text field), so no
+   script marks focus anywhere. The declaration is what the geometry readers ask of a control
    that may not be focused: pins keep off a tile's whole face (pin-seating.js), Go-to
    hints a transparent select by the icon it lies over (go-to-sequence.js), a card
    stands past a decision's ring (mark-room.js), and a landing shows the whole ring

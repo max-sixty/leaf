@@ -305,8 +305,7 @@ maintainer, 12 Dec).
    it deletes; the menu rows it fills (`base/page-controls.ts`) move with item 10.
    `page-keys/page.ts`, `panel/navigation.ts`,
    `panel/queue-walk.ts`, `records/undo.ts` and the image opener have no later item, so
-   they move here, after the cutover and after item 7, since they follow where focus
-   goes.
+   they move here, after the cutover.
 
    _Stop and return to the maintainer_ if the cutover needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -576,8 +575,8 @@ maintainer, 12 Dec).
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. C's rest waits on item 7,
-    and D waits on B and C, though not on B's missing row.
+    names and deletes the code whose last consumer it moves. D waits on B and C, though
+    not on B's missing row.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing

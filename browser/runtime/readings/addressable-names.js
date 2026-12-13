@@ -25,15 +25,17 @@
  * element follows the page's Source, the settlements that take words off the page and
  * the modules' options, whatever the page draws: what the author's markup settles is a
  * fold of the Source. One that hands a drawn element reads what the page draws, as a
- * widget or a script may draw an element no Source holds, and follows the page as it is
- * presented (`followWords`). A form without `get` reads once (`readAtom`), for a caller
- * such as a paint or a press. */
+ * widget or a script may draw an element no Source holds, and follows what the walk
+ * tells of the words drawn there (`followWords`) and of what names a part
+ * (`followFiling`), as each naming it reads does. A form without `get` reads once
+ * (`readAtom`), for a caller such as a paint or a press. */
 import { isElementName } from "../state/registry-contract.js";
 import { registry } from "../state/registry.js";
 import {
   authoredScope,
   CAPTIONS,
   elementReading,
+  followFiling,
   followWords,
   HEADING,
   named,
@@ -312,10 +314,14 @@ const saysItself = (node          ) =>
     : node.children.some((child) => typeof child === "string" && child.trim()));
 // The label is read from the authored Source handed it, which a reader that takes `get`
 // follows with the settlements and the modules' options, or from a drawn element, which
-// it follows as the page is presented (`followWords`).
+// it follows as the walk tells of a change to its words (`followWords`) or to what
+// names it, such as a <label> for it or a caption over it (`followFiling`).
 export function addressableLabelWith(get          , node                             ) {
   if (!node) return "";
-  if (drawn(node)) followWords(get);
+  if (drawn(node)) {
+    followWords(get, node);
+    followFiling(get);
+  }
   const own = namingWords(get, ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);

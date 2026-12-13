@@ -36,8 +36,9 @@
    the thread pass places until placement hears the application's state itself and the
    pass stops handing it in (notes/effect-ui-transition.md, items 5 and 9); until then
    the thread pass's views and `changes` together draw every move. A reading that
-   follows placement through `get` reads it again as `moved` or `pendingMoved` moves,
-   which the readers still outside Effect UI follow (`followPlacements`, `placedAt`).
+   follows one thread, saved draft or the comment box's anchor through `get` reads it
+   again as that one is placed again (`placedAt`, `savedAt`, `pendingAt`), and a reading
+   of all of them as any is (`followPlacements`).
 
    What a quote's resolution reads, and how a change to each reaches placement:
    - the page's reading, its words, the edges and fences between them, the order its
@@ -89,6 +90,7 @@ import { getService } from "../../base/document-context.js";
 import { placePoints } from "../../readings/pointed-place.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, type AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -206,11 +208,18 @@ function createAnchorPlacement(
   publish: (placed: Placed) => void,
 ) {
   const placed = new Map<string, Placement>();
-  // Moved as a thread or a saved draft is placed again, and as the pending composer's
-  // anchor is, once placement tells it (`tell`), so a reading that follows either
-  // through `get` reads placement again (base/state-atom.js, "Invalidations").
-  const moved = invalidation();
-  const pendingMoved = invalidation();
+  // Moved as the thread, the saved draft or the comment box's anchor (`DRAFT`) it is
+  // kept for is placed again, once placement tells it (`tell`), so a reading that
+  // follows one through `get` reads it again and a reading of another doesn't
+  // (base/state-atom.js, "Invalidations").
+  const placedAgain = Atom.family((_key: string) => invalidation());
+  // Where every thread and saved draft stands, a new map once one of them is placed
+  // again (`followPlacements`).
+  let standing: ReadonlyMap<string, Placement> = new Map();
+  const moved = (keys: ReadonlySet<string>) => {
+    if ([...keys].some((key) => key !== DRAFT)) standing = new Map(placed);
+    for (const key of keys) invalidate(placedAgain(key));
+  };
   let pendingPlaced: ReturnType<typeof resolveAnchor> = null;
   let pendingAnchor: Anchor | null = null;
   let names = new Map<string, Thread>();
@@ -279,6 +288,8 @@ function createAnchorPlacement(
     saved: readonly { context: string; anchor: Anchor }[];
   }): PlacementReading | null {
     if (!anchoringIsReady()) return null;
+    // What the walk holds unheard is heard first, so `hear` places nothing this reading
+    // goes on to place from the page as it stands.
     walk.drain();
     const pass = readingPass();
     const before = new Map(placed);
@@ -341,14 +352,12 @@ function createAnchorPlacement(
     // This reading placed every anchor, those a change placed again before it included,
     // and the thread pass paints from it: what placement had yet to tell, those reading
     // through `get` hear with the rest.
-    const untold = new Set(unheard);
+    const again = new Set(unheard);
     unheard.clear();
-    const placedChanged =
-      [...untold].some((id) => id !== DRAFT) ||
-      before.size !== placed.size ||
-      [...placed].some(([id, placement]) => !samePlacement(before.get(id), placement));
-    if (placedChanged) invalidate(moved);
-    if (pendingChanged || untold.has(DRAFT)) invalidate(pendingMoved);
+    for (const id of new Set([...before.keys(), ...placed.keys()]))
+      if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
+    if (pendingChanged) again.add(DRAFT);
+    moved(again);
     return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
@@ -396,40 +405,41 @@ function createAnchorPlacement(
   // the threads and the box's anchor, with where each now stands.
   function tell() {
     if (!unheard.size) return;
-    const pending = unheard.delete(DRAFT) ? { placement: pendingPlaced } : null;
-    const placedChanged = unheard.size > 0;
-    const told = new Map<string, Placement | undefined>();
-    for (const id of unheard) if (!id.startsWith(SAVED)) told.set(id, placed.get(id));
+    const again = new Set(unheard);
     unheard.clear();
-    if (placedChanged) invalidate(moved);
-    if (pending) invalidate(pendingMoved);
+    const pending = again.has(DRAFT) ? { placement: pendingPlaced } : null;
+    const told = new Map<string, Placement | undefined>();
+    for (const id of again)
+      if (id !== DRAFT && !id.startsWith(SAVED)) told.set(id, placed.get(id));
+    moved(again);
     if (told.size || pending) publish({ threads: told, pending });
   }
   return Object.freeze({
     read,
     hear,
-    // Which placement of every thread and saved draft stands, as a reading of all of
-    // them follows it, as the margin's does: a count that moves whenever one of them is
+    // Where every thread and saved draft stands, read through `get` as a reading of all
+    // of them reads it, as the margin's does: a map that is another once any of them is
     // placed again.
-    followPlacements: (get: AtomRead) => get(moved),
-    // Where a thread stands, read through `get`, or once with `readAtom`, after the
-    // changes the walk holds unreported, which it tells placement before the drain
-    // returns.
+    followPlacements: (get: AtomRead) => {
+      for (const { id } of threads) get(placedAgain(id));
+      for (const id of savedAnchors.keys()) get(placedAgain(id));
+      return standing;
+    },
+    // Where a thread stands, read through `get`, or once with `readAtom`.
     placedAt(get: AtomRead, id: string | null | undefined) {
-      walk.drain();
-      get(moved);
-      return id == null ? undefined : placed.get(names.get(id)?.id ?? id);
+      if (id == null) return undefined;
+      const key = names.get(id)?.id ?? id;
+      get(placedAgain(key));
+      return placed.get(key);
     },
     // Where the saved comment draft with this context stands, placed as a thread is.
     savedAt(get: AtomRead, context: string) {
-      walk.drain();
-      get(moved);
+      get(placedAgain(SAVED + context));
       return placed.get(SAVED + context);
     },
     // Where the comment box's anchor stands.
     pendingAt(get: AtomRead) {
-      walk.drain();
-      get(pendingMoved);
+      get(placedAgain(DRAFT));
       return pendingPlaced;
     },
     tracks: (id: string) => names.has(id),
@@ -505,7 +515,8 @@ export const savedDraftPlace = (get: AtomRead, context: string) =>
   placement().savedAt(get, context);
 /** Where the comment box's anchor stands, read through `get`. */
 export const pendingPlacement = (get: AtomRead) => placement().pendingAt(get);
-/** A count a reading of every placement follows (`followPlacements`). */
+/** Where every thread and saved draft stands, read through `get`
+ *  (`followPlacements`). */
 export const followPlacements = (get: AtomRead) => placement().followPlacements(get);
 /** Whether the last placement placed the thread with this id or name. */
 export const placesThread = (id: string) => placement().tracks(id);

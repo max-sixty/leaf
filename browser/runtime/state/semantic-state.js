@@ -19,11 +19,10 @@ const presentation = createPresentationCoordinator({
 });
 presentation.seal(presentation.begin());
 
-// The order of the document-wide stages that depend on one another: document readers
-// hear DOM changes (`presentDocument`), threads resolve passages and commit seats, and
-// annotations measure those targets. Any stage no other stage reads stays off this list
+// The order of the document-wide stages that depend on one another: threads resolve
+// passages and commit seats, and annotations measure those targets. Any stage no other stage reads stays off this list
 // and paints after these (`createDocumentPass`).
-const DOCUMENT_STAGES = ["document:readers", "thread", "annotations"]         ;
+const DOCUMENT_STAGES = ["thread", "annotations"]         ;
 
 const documentPass = createDocumentPass({
   stages: DOCUMENT_STAGES,
@@ -169,22 +168,10 @@ export const documentStage =                   ({
   return Object.freeze({ present, disconnect, committed: scheduled.committed });
 };
 
-// Moved by each pass that presents a change to the document (`presentDocument` or
-// `presentDocumentReaders`) so readers of page DOM nodes recompute once per pass.
-export const documentChangesAtom = invalidation();
-const documentReaders = documentPass.stage({
-  stage: "document:readers",
-  attach: () => presentation.attach("document:readers"),
-  paint: () => invalidate(documentChangesAtom),
-});
-
-/** Claim the document's readers alone so each reads the page once in the pass. */
-export const presentDocumentReaders = () => documentReaders.claim(true);
-
 /** Claim every document-wide stage so waiters observe the full pass. */
 export const presentDocument = () => {
   for (const stage of registeredStages) void stage.present();
-  return documentReaders.claim(true);
+  return documentPass.passed();
 };
 
 // The page has caught up with the root it is reading: every stage the current

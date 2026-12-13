@@ -34,7 +34,7 @@
 import { capitalized } from "../../lib/words.js";
 import { landingRoom } from "../../readings/landing-scroll.js";
 import { offFlow } from "../../readings/off-flow.js";
-import { elementById } from "../../readings/passages.js";
+import { elementById, PageWalk } from "../../readings/passages.js";
 import { landingBand, shownBox } from "../../dom/geometry.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
@@ -55,7 +55,7 @@ import { retainUserIntent } from "../../dom/user-intent.js";
 import { repaint } from "../../dom/repaint.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
-import { documentChangesAtom } from "../../state/semantic-state.js";
+import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../../lib/shadow-tree.js";
 import { prepareNavigationStep } from "../history.js";
 import { showHeld } from "../thread/held-news.js";
@@ -587,7 +587,6 @@ export function createObligationView({
     if (mounted) return;
     mounted = true;
     documentRuntime.registry.subscribe(obligationsAtom, () => repaint());
-    documentRuntime.registry.subscribe(documentChangesAtom, () => repaint());
     repaint();
     document.addEventListener(PRESENTATION, () => repaint());
   }
@@ -603,3 +602,15 @@ export function createObligationView({
     arriveAtRecord,
   };
 }
+
+/** Repaints where the user is (dom/repaint.js) as the walk hears the page change
+ *  (readings/passages.js, `PageWalk`), since a change can take away or replace the
+ *  element the location marks. A Layer of the document's, for as long as it stands. */
+export const repaintAsPageChanges = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const walk = yield* PageWalk;
+    yield* Stream.runForEach(walk.changes, () => Effect.sync(repaint)).pipe(
+      Effect.forkScoped({ startImmediately: true }),
+    );
+  }),
+);

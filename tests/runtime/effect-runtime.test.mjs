@@ -57,7 +57,6 @@ import {
   documentStage,
   applicationRegionsPresented,
   applicationState,
-  documentChangesAtom,
   presentDocument,
 } from "/runtime/state/semantic-state.js";
 
@@ -271,8 +270,8 @@ test("createStateAtom.dispose releases its nodes", async (t) => {
 });
 
 // A script that presents the document several times, as the mounts of a page of widgets
-// do, has each region owed at once and the readers of the document hear it once.
-test("presentDocument claims every presenter at once and tells documentChangesAtom subscribers once the script ends", async (t) => {
+// do, has each region owed at once, and each region paints once the script ends.
+test("presentDocument claims every presenter at once and each paints once the script ends", async (t) => {
   const order = [];
   let active = true;
   const region = "test:present-document-order";
@@ -283,30 +282,30 @@ test("presentDocument claims every presenter at once and tells documentChangesAt
       order.push("presenter-reading");
       return {};
     },
-    paint: () => {},
-  });
-  const stopEffect = documentRuntime.registry.subscribe(documentChangesAtom, () => {
-    order.push("effect-subscriber");
+    paint: () => {
+      order.push("paint");
+    },
   });
   t.after(() => {
     active = false;
-    stopEffect();
     presenter.disconnect();
   });
 
   order.length = 0;
-  const before = documentRuntime.registry.get(documentChangesAtom);
   const passes = [presentDocument(), presentDocument(), presentDocument()];
   assert.equal(applicationRegionsPresented([region]), false);
-  assert.equal(documentRuntime.registry.get(documentChangesAtom), before);
-  await Promise.all(passes);
-
-  assert.equal(documentRuntime.registry.get(documentChangesAtom), before + 1);
   assert.deepEqual(order, [
     "presenter-reading",
     "presenter-reading",
     "presenter-reading",
-    "effect-subscriber",
+  ]);
+  await Promise.all(passes);
+
+  assert.deepEqual(order, [
+    "presenter-reading",
+    "presenter-reading",
+    "presenter-reading",
+    "paint",
   ]);
 });
 

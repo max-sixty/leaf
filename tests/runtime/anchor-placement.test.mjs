@@ -32,7 +32,7 @@ import {
   resolveAnchor,
   setAnchoringReady,
 } from "/runtime/readings/anchor-resolution.js";
-import { pageText, spanIn } from "/runtime/readings/passages.js";
+import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { registry } from "/runtime/state/registry.js";
 import { shadowStage } from "/runtime/dom/shadow-stage.js";
@@ -247,8 +247,10 @@ test("placement stands where a fresh resolution does, after every change", async
     for (let step = 0; step < 400; step++) {
       const kind = /** @type {keyof typeof changes} */ (pick(kinds));
       changes[kind]();
-      // Read in the task that made the change, or after the walk told it.
+      // Read after the walk told the change, or in the task that made it, which takes
+      // the walk's unheard changes first, as code there does (`drainReading`).
       if (next() < 0.5) await new Promise((done) => setTimeout(done, 0));
+      else drainReading();
       for (const [at, thread] of threads.entries())
         assert.deepEqual(
           where(placement.placedAt(readAtom, thread.id)),
@@ -320,6 +322,7 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
   // Words taken out of the passage itself leave the draft on what held them.
   const words = /** @type {Text} */ (document.getElementById("b")?.firstChild);
   words.data = "Both exports run.";
+  drainReading();
   assert.equal(placement.pendingAt(readAtom)?.status, "fallback");
   assert.equal(placement.pendingAt(readAtom)?.place, document.getElementById("b"));
   unheard();
@@ -393,6 +396,7 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     read([{ context: "kept", anchor: { section: "a", quote: "one file per tenant" } }]);
     const words = /** @type {Text} */ (document.getElementById("a")?.firstChild);
     words.data = "The nightly export keeps nothing.";
+    drainReading();
     assert.equal(placement.savedAt(readAtom, "kept")?.status, "fallback");
     read([]);
     await new Promise((done) => setTimeout(done, 0));
@@ -528,11 +532,16 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   });
   const placed = () => where(placedThread(readAtom, thread.id));
   try {
+    // The walk hears a decision move the settlements once the script that made it ends.
+    const decided = async (/** @type {string | null} */ outcome) => {
+      decide(outcome);
+      await new Promise((done) => setTimeout(done, 0));
+    };
     assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
-    decide("accept");
+    await decided("accept");
     assert.deepEqual(placed(), where(fresh(thread.anchor)));
     assert.equal(placed(), document.getElementById("said"));
-    decide(null);
+    await decided(null);
     assert.deepEqual(placed(), where(fresh(thread.anchor)));
     assert.equal(placed()?.[0]?.[0].data, "old-unique-phrase");
     assert.equal(latest?.id, "said");

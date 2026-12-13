@@ -125,7 +125,7 @@ import {
   obligationPlaceNames,
 
 } from "../state/obligations/source.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
+import { followId } from "../readings/passages.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -257,14 +257,21 @@ export function createQueueWalk({
         ? { kind: "obligation", id: stop.id }
         : { kind: "subject", subject: stop.subject };
 
+  // Where a stop stands, read through `get`, which follows what finds it: placement for
+  // a thread, and the ids a widget's obligation or a subject is found by.
   const placeElement = (get          , key          )                 => {
     if (key.kind === "thread")
       return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
     if (key.kind === "obligation") {
       const obligations = get(obligationsAtom);
       const record = obligations.byId.get(key.id);
+      if (record?.source.kind === "widget") {
+        followId(get, record.source.id);
+        if (record.prompt.target) followId(get, record.prompt.target);
+      }
       return record ? obligationPlace(record, obligations).node : null;
     }
+    if (key.subject.kind !== "page") followId(get, key.subject.id);
     return subjectPlace(key.subject);
   };
 
@@ -272,7 +279,6 @@ export function createQueueWalk({
   // groups and rows and the walk's stops.
   const seatPlaceAtom = Atom.family((key          ) =>
     Atom.make((get) => {
-      get(documentChangesAtom);
       const at = placeElement(get, key);
       const place = at?.isConnected && !inChrome(at) ? at : null;
       return { place, heading: place ? partOver(get, place) : null };

@@ -18,7 +18,7 @@ import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
 import {
   authoredScope,
   documentOutline,
-  followWords,
+  followFiling,
   headed,
   HEADING,
   headingRank,
@@ -420,11 +420,12 @@ export function headingAfter(heading         ) {
 // costs the node's depth: On Me asks it of every item it lists. A node the reading never
 // reached, as one the page does not draw, stands as the nearest element it reached does.
 //
-// The parts are read from the page's reading and the words that name them, which the
-// settlements change as well as the page's nodes, so a reader that takes `get` follows
-// both (readings/passages.js, `followWords`).
+// The parts are read from the page's outline, which a reader that takes `get` follows
+// (readings/passages.js, `followFiling`), and the words that name them, which each
+// naming it reads follows. Where the node stands follows what found it, as placement
+// or the id it is found by.
 export function partOver(get          , node         ) {
-  followWords(get);
+  followFiling(get);
   const { over } = outlineOf(node);
   let state = over.get(node);
   for (let at = upFrom(node); state === undefined && at; at = upFrom(at)) {
@@ -461,7 +462,6 @@ const namesWhatItHolds = (container         , scope         ) =>
 // `partOver` does, so a trail costs its length times that. It is read through `get`, as
 // `partOver` reads each part.
 export function partTrail(get          , node         )            {
-  followWords(get);
   const over = (at         )                 => {
     const { above } = outlineOf(at);
     if (!above.has(at)) return partOver(get, at);

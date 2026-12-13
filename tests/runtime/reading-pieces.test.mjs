@@ -1277,18 +1277,25 @@ test("unread text assigned over a slot's fallback moves the page's reading", () 
   assert.doesNotMatch(pageText().raw, /Fallback words/);
 });
 
-// Each shadow stage that fills once the page has presented presents it again
-// (`watchPassageRoot`), which every reader of the document hears (`documentChangesAtom`).
-// Stages filling in one script present it once, so those readers read the page once.
-test("shadow stages filled in one script after the page presents tell the document's readers once", async () => {
+// Each shadow stage that fills once the page has presented tells the readers of the
+// page's filings (`followFiling`), whose words the walk watches only from then. Stages
+// filling in one script tell them once, so those readers read the page once.
+test("shadow stages filled in one script after the page presents tell the page's readers once", async () => {
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { followFiling } = await import("/runtime/readings/passages.js");
   const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
   freshVocabulary();
   document.body.innerHTML = "<main></main>";
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
   let heard = 0;
-  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => {
+      followFiling(get);
+      return ++heard;
+    }),
+    () => {},
+  );
   // Fills `count` stages in one script and answers how often the readers heard it.
   const filling = async (count) => {
     const hosts = Array.from({ length: count }, () =>
@@ -1317,13 +1324,15 @@ test("shadow stages filled in one script after the page presents tell the docume
   }
 });
 
-// The page's watcher presents the document's readers once the page changes what its
-// filings read (`refiles`): an element with an id, a heading or a container's name,
-// come or gone, or an id changed. What Leaf generates in the page, what a widget that
-// draws its content draws, and an element of neither kind present nothing.
-test("only a change to what the page's filings read presents the document's readers", async () => {
+// The page's watcher tells the readers of the page's filings (`followFiling`) once the
+// page changes what its filings read (`refiles`): an element with an id, a heading or a
+// container's name, come or gone, or an id changed, whether the author's markup, a
+// script or a widget drawing its content put it there. What Leaf generates in the page,
+// and an element of neither kind, tell them nothing.
+test("only a change to what the page's filings read tells the readers of its filings", async () => {
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
+  const { Atom } = await import("/vendor/effect-ui.js");
+  const { followFiling } = await import("/runtime/readings/passages.js");
   const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
   freshVocabulary();
   registry["lf-drawing"] = { content: "empty" };
@@ -1331,7 +1340,13 @@ test("only a change to what the page's filings read presents the document's read
     <lf-drawing id="d"></lf-drawing></section></main>`;
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
   let heard = 0;
-  const stop = documentRuntime.registry.subscribe(documentChangesAtom, () => heard++);
+  const stop = documentRuntime.registry.subscribe(
+    Atom.make((get) => {
+      followFiling(get);
+      return ++heard;
+    }),
+    () => {},
+  );
   const after = async (change) => {
     const before = heard;
     change();
@@ -1350,7 +1365,7 @@ test("only a change to what the page's filings read presents the document's read
     assert.equal(await after(() => quiet.remove()), 0);
     assert.equal(await after(() => section.append(document.createElement("p"))), 0);
     const drawn = Object.assign(document.createElement("div"), { id: "drawn-row" });
-    assert.equal(await after(() => document.getElementById("d").append(drawn)), 0);
+    assert.equal(await after(() => document.getElementById("d").append(drawn)), 1);
     assert.equal(await after(() => section.append(document.createElement("h3"))), 1);
     assert.equal(await after(() => (document.getElementById("p").id = "q")), 1);
     const named = document.createElement("div");

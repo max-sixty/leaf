@@ -204,7 +204,6 @@ NAMED = (
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
     ("base/state-atom.ts", "invalidation"),
-    ("state/semantic-state.ts", "documentChangesAtom"),
     (
         "application.ts",
         "createApplication.pageReadings createApplication.regionReadings "

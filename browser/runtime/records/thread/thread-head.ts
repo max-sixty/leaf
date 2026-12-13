@@ -13,44 +13,33 @@ import { newsNoticeView, type NewsNotice } from "./held-news.js";
 // done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
 // corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
 // word. It is one element whichever it says, so the press that settles the thread keeps
-// the user on it. A card hears its press, by pointer or by the thread's key
-// (thread-keys.ts, `settlementRows`), as an event of its view; the panel, which draws a
-// whole thread's head apart, runs the `press` its head carries.
+// the user on it. Whoever draws it hears its press, by pointer or by the thread's key
+// (thread-keys.ts, `settlementRows`): a card as an event of its view, and the panel,
+// which draws a whole thread's head apart, as its own.
 const SettlementProps = Schema.Struct({
   reopen: Schema.Boolean,
   label: Schema.String,
 });
 export type SettlementProps = (typeof SettlementProps)["Type"];
 
+const NewsNoticeSchema = Schema.Struct({ text: Schema.String, label: Schema.String });
 export const headControls = {
-  news: Schema.NullOr(
-    Schema.declare(
-      (value): value is NewsNotice => typeof value === "object" && value !== null,
-    ),
-  ),
+  news: Schema.NullOr(NewsNoticeSchema),
   settlement: Schema.NullOr(SettlementProps),
   // No button before this opening offers one. Once offered, the seat stays when read.
   unread: Schema.NullOr(Schema.Boolean),
 };
-// Only the runtime's panel can draw a whole thread's head separately.
-export const drawThreadHead = Symbol("drawThreadHead");
+/** A thread's head as a surface that draws it apart from the thread draws it, from what
+ *  the thread's cards show (card.ts): its controls, and whether it stands resolved. */
+export const ThreadHead = Schema.Struct({ ...headControls, resolved: Schema.Boolean });
+export type ThreadHead = typeof ThreadHead.Type;
 
-export const DrawnThreadHead = Schema.Struct({
-  ...headControls,
-  settlement: Schema.NullOr(
-    Schema.Struct({
-      ...SettlementProps.fields,
-      press: Schema.declare(
-        (value): value is () => void => typeof value === "function",
-      ),
-    }),
-  ),
-  resolved: Schema.Boolean,
-});
-export type DrawnThreadHead = typeof DrawnThreadHead.Type;
-
-export const headNewsView = <M>(h: Html.H<M>, news: NewsNotice, key = "news") =>
-  newsNoticeView(h, { news, primary: false, reflows: false, key });
+export const headNewsView = <M>(
+  h: Html.H<M>,
+  news: NewsNotice,
+  pressed: M,
+  { key = "news", lands = true }: { key?: string; lands?: boolean } = {},
+) => newsNoticeView(h, { news, pressed, primary: false, reflows: false, key, lands });
 
 const SettlementEvents = UiSchema.TaggedEnum({ Pressed: {} });
 /** Resolve or Reopen, wherever a thread's drawing places it. Its key is the drawing's to

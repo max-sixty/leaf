@@ -63,11 +63,8 @@ import { readAtom,               } from "../../base/state-atom.js";
 const NO_PARTS                       = Object.freeze([]);
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
- *  (`parts`, outlets.js), read through `get`, what it asks of a whole thread
- *  (`PrimaryParts`), how
- *  it opens a thread (`reveal`), and whether it makes room for the agent's answer itself
- *  (`answersAtOnce`). */
-
+ *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
+ *  (`PrimaryParts`), and how it opens a thread (`reveal`). */
 
 
 
@@ -352,20 +349,18 @@ export function createThreadPresentation({
   // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
   // taking its place the conversation it shows, which runs once the package holds its
   // registration, as that reader may ask it to present.
-  // A presentation that makes room for the agent's answer to the user's last turn
-  // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner         ,
-    { parts, wholeThread, held, reveal, answersAtOnce = false }                  ,
+    { parts, held, reveal }                  ,
     onFailure                           = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(
       owner,
-      { ...(wholeThread && { wholeThread }), ...(held && { held }) },
+      { ...(held && { held }) },
       surfaceView,
       () => present(),
-      { answersAtOnce, ...(onFailure ? { onFailure } : {}) },
+      { ...(onFailure ? { onFailure } : {}) },
     );
     const registration = { owner, open: reveal, reader, parts };
     primary = registration;

@@ -466,10 +466,6 @@ summary {
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same
    Thread view may be seated inside a widget's shadow tree, so this whole vocabulary
    is in this file. */
-/* A thread's reply box lays its editor directly into the container's field. */
-.lf-thread-reply-outlet {
-  display: contents;
-}
 /* The thread's view, which its node holds (thread-view.js), and the boxes it keeps a
    container's head line, that line's own controls and the composer's reply row in, lay
    out as what they hold, so the thread's grid and the line's row place each part. */
@@ -1118,8 +1114,8 @@ summary {
 .lf-next-unread[data-lf-unoffered] {
   visibility: hidden;
 }
-/* An answer waiting past the foot of the box that scrolls the thread (thread-card.js,
-   `#fitAnswer`): a press at that foot, where the answer begins, standing on the box's
+/* An answer waiting past the foot of the box that scrolls the thread (answers.js,
+   `fit`): a press at that foot, where the answer begins, standing on the box's
    ground, paper unless its surface names another, which fades in above it so what
    passes under reads as under a layer. New reply announces news waiting, an inline
    press in the accent ink (controls.css, `data-lf-news`), centred on

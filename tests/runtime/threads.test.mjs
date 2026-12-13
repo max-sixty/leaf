@@ -1,5 +1,6 @@
 /* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), the
-   `ThreadCards` outlet, and declarative `PrimaryReader` + `ThreadPart` outlets. */
+   `ThreadCards` outlet, and declarative `PrimaryReader` + `ThreadPart` outlets for a
+   thread's messages and reply. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -302,7 +303,7 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
   );
 });
 
-test("PrimaryReader declines page reveals synchronously, waits for the widget's commit, and its view's ThreadParts offer their outlets", async () => {
+test("PrimaryReader declines page reveals synchronously, waits for the widget's commit, and its view's message parts offer their outlets", async () => {
   const tag = nextTag();
   let registeredSpec = null;
   const updates = [];
@@ -317,7 +318,8 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
       ready: Schema.Number,
       release: Schema.Number,
       selected: Schema.NullOr(Schema.String),
-      threads: Schema.Array(Schema.String),
+      // Each thread the reader holds, by its key, and its opening turn's.
+      threads: Schema.Array(Schema.Struct({ key: Schema.String, turn: Schema.String })),
     }),
     message: Msg,
   }).make({
@@ -330,7 +332,7 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
               ready: Math.max($.model.ready, event.token),
             })
           : $.evolve({
-              threads: event.threads.map((t) => t.key),
+              threads: event.threads.map((t) => ({ key: t.key, turn: t.turns[0].key })),
               selected: $.model.selected ?? event.threads[0]?.key ?? null,
               ready: Math.max($.model.ready, event.token),
             }),
@@ -347,10 +349,15 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
             )
             .children(
               h.button.attr("data-bump", "").on("click", Msg.BumpRelease()),
+              // The opening turn of the thread it shows: a whole thread's part draws
+              // its card, and offers the reader no outlet.
               model.threads
-                .filter((key) => key === model.selected)
-                .map((key) =>
-                  ThreadPart(h, { key, props: { kind: "thread", thread: key } }),
+                .filter(({ key }) => key === model.selected)
+                .map(({ key, turn }) =>
+                  ThreadPart(h, {
+                    key,
+                    props: { kind: "message", thread: key, message: turn },
+                  }),
                 ),
             ),
         ),
@@ -406,7 +413,7 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
           ],
         });
         await settled();
-        assert.deepEqual(offered(), [["thread", "t1", true]]);
+        assert.deepEqual(offered(), [["message", "t1", true]]);
 
         // Reveal switches selection and returns once the widget has drawn its part.
         await registeredSpec.reveal("t2", {
@@ -415,7 +422,7 @@ test("PrimaryReader declines page reveals synchronously, waits for the widget's 
           page: false,
           signal: new AbortController().signal,
         });
-        assert.deepEqual(offered(), [["thread", "t2", true]]);
+        assert.deepEqual(offered(), [["message", "t2", true]]);
 
         // Advancing release explicitly asks presentation to release held thread news.
         updates.length = 0;
@@ -590,14 +597,12 @@ test("PrimaryReader waits for ready token and emits edited threads", async () =>
         };
         registeredSpec.held({ phase: "live", threads: [tAB1, tA] });
         await settled();
+        // The whole thread's part draws its card, so only the message offers an outlet.
         assert.deepEqual(
           registeredSpec
             .parts(readAtom)
             .map(({ part, thread, message }) => [part, thread, message]),
-          [
-            ["message", "a:b", "m1"],
-            ["thread", "a", null],
-          ],
+          [["message", "a:b", "m1"]],
         );
 
         // Editing message text under the SAME message key emits a fresh Threads event.

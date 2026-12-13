@@ -5,7 +5,7 @@
 // After presentation, a decided `lf-suggestion` slot folds away through `foldBlock`.
 //
 // Code that measures layout once a change has drawn—such as `holdUserPlace`
-// (readings/user-place.js), `#fitAnswer` (records/thread/thread-card.js), and
+// (readings/user-place.js), `fit` (records/thread/answers.js), and
 // `sendLanding` (records/thread/reply-landing.js)—reads a new node in the frame that
 // inserts it. If an arrival animation starts `block-size` or `height` from zero before
 // those readers run, they measure the collapsed height, and the place they hold or the

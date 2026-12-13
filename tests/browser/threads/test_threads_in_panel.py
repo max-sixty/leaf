@@ -681,7 +681,7 @@ def test_a_summary_the_user_opened_stays_open_across_moves(browser, serve):
     expect(view.locator(".lf-summary-expand")).to_have_attribute(
         "aria-expanded", "true"
     )
-    page.locator(PANEL).get_by_role("button", name="Show on page").click()
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(card.locator(".lf-summary-expand")).to_have_attribute(
         "aria-expanded", "true"
     )
@@ -704,7 +704,7 @@ def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve)
     for _ in range(5):
         page.keyboard.press("Shift+ArrowLeft")
 
-    page.locator(PANEL).get_by_role("button", name="Show on page").click()
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     reply = card.locator(".lf-thread-reply leaf-text")
     expect(reply).to_have_js_property("value", "Written in the panel")
     assert reply.evaluate("f => [f.selectionStart, f.selectionEnd]") == [15, 20]

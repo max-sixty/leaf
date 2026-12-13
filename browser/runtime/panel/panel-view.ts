@@ -16,13 +16,13 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { OutletReport } from "../records/thread/outlets.js";
+import { ThreadCard } from "../records/thread/card.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
   nextUnreadView,
   headNewsView,
-  DrawnThreadHead,
+  ThreadHead,
 } from "../records/thread/thread-head.js";
 import {
   AtomRegistry,
@@ -58,7 +58,7 @@ import {
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, noop, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -120,14 +120,9 @@ const SearchRef = Html.ref("FloatingPanel.search", "input");
 const LeafRef = Html.ref("FloatingPanel.leaf", "button");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
-const OpenNewsSchema = strictRef<() => Element | null>(
-  (value): value is () => Element | null => typeof value === "function",
-);
-
 const JoinedNoticeProps = Schema.Struct({
   text: Schema.String,
   label: Schema.String,
-  open: OpenNewsSchema,
 });
 type JoinedNoticeProps = typeof JoinedNoticeProps.Type;
 
@@ -144,7 +139,7 @@ const OnPageControl = Schema.Struct({
 });
 
 const PanelHeadProps = Schema.Struct({
-  threadHead: Schema.NullOr(DrawnThreadHead),
+  threadHead: Schema.NullOr(ThreadHead),
   threadId: Schema.NullOr(Schema.String),
   // The question the user in the thread is in (records/thread/thread-keys.ts,
   // `threadQuestion`).
@@ -333,6 +328,17 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedClose: {},
   PressedShowOnPage: {},
   PressedNextUnread: { thread: Schema.String },
+  // The open thread's notice of the news its cards hold back, by its press or key.
+  PressedNews: { thread: Schema.String },
+  // The open thread's Resolve or Reopen, by its press or key: `reopen` where it drew
+  // Reopen. `thread` is its id and `key` its key.
+  PressedSettlement: {
+    thread: Schema.String,
+    key: Schema.String,
+    reopen: Schema.Boolean,
+  },
+  // The notice of the threads Threads holds back.
+  PressedJoined: {},
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -402,6 +408,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   LeftField: {},
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
+  // A press on the notice of the threads Threads holds back.
+  PressedJoined: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -631,15 +639,6 @@ const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
     return Component.noop;
   }),
 );
-const PressSettlement = Command.make(
-  "FloatingPanel.pressSettlement",
-  { args: { press: callbackRef<() => void>() } },
-  ({ press }) =>
-    Effect.sync(() => {
-      press();
-      return Component.noop;
-    }),
-);
 const SayResolved = Command.make(
   "FloatingPanel.sayResolved",
   { args: { thread: Schema.String } },
@@ -649,16 +648,6 @@ const SayResolved = Command.make(
       return Component.noop;
     }),
 );
-const ShowNews = Command.make(
-  "FloatingPanel.showNews",
-  { args: { open: callbackRef<() => unknown>() } },
-  ({ open }) =>
-    Effect.sync(() => {
-      open();
-      return Component.noop;
-    }),
-);
-
 // The list walk's rows, as every list walk names them (records/walk-position.ts).
 const WALK_ROWS: readonly KeyRow[] = walkKeys({
   id: "panel.floating.rows",
@@ -1152,7 +1141,12 @@ const headView = (h: H, head: PanelHeadProps, expanded: boolean) => {
               .class("lf-fp-facts")
               .children(
                 head.threadHead?.news
-                  ? headNewsView(h, head.threadHead.news, `news:${head.threadKey}`)
+                  ? headNewsView(
+                      h,
+                      head.threadHead.news,
+                      FloatingPanelMessage.AskedOfThread({ command: "thread.news" }),
+                      { key: `news:${head.threadKey}` },
+                    )
                   : null,
               )
           : null,
@@ -1283,19 +1277,19 @@ const stageView = (
     );
   if (body.kind === "queue")
     return base.children(queueView(h, body.props, onQueueEvent));
-  // The outlet Leaf's reader draws the thread in, which its report offers
-  // (records/thread/outlets.js, `OutletReport`).
-  const outlet = h.id("thread", body.threadKey);
+  // The thread's card, as every surface draws one, which this view scrolls and whose
+  // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
     h.div
       .key(`thread:${body.threadKey}`)
-      .attr("id", outlet)
-      .class("lf-fp-messages lf-fp-outlet")
-      .attr("data-lf-reflow", "append"),
-    OutletReport(h, {
-      key: `report:${body.threadKey}`,
-      props: { outlet, part: "thread", thread: body.threadKey, message: null },
-    }),
+      .class("lf-fp-messages")
+      .attr("data-lf-reflow", "append")
+      .children(
+        ThreadCard(h, {
+          key: body.threadKey,
+          props: { thread: body.threadKey, surface: "panel", folded: false },
+        }),
+      ),
   );
 };
 
@@ -1565,8 +1559,13 @@ export const FloatingPanelView = Html.component({
           )
         : $.run(OpenMatch.make({ key: active }));
     },
+    PressedJoined: ($) => $.emit(FloatingPanelEvents.PressedJoined()),
     AskedOfThread: ($, { command }) => {
-      const { threadHead } = $.props.head ?? {};
+      const {
+        threadHead = null,
+        threadId = null,
+        threadKey = null,
+      } = $.props.head ?? {};
       const settlement = threadHead?.settlement;
       switch (command) {
         case "thread.primary":
@@ -1578,12 +1577,18 @@ export const FloatingPanelView = Html.component({
         case "thread.move":
           return $.emit(FloatingPanelEvents.PressedShowOnPage());
         case "thread.news":
-          return threadHead?.news
-            ? $.run(ShowNews.make({ open: threadHead.news.open }))
+          return threadHead?.news && threadId !== null
+            ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
         default:
-          return settlement
-            ? $.run(PressSettlement.make({ press: settlement.press }))
+          return settlement && threadId !== null && threadKey !== null
+            ? $.emit(
+                FloatingPanelEvents.PressedSettlement({
+                  thread: threadId,
+                  key: threadKey,
+                  reopen: settlement.reopen,
+                }),
+              )
             : $.model;
       }
     },
@@ -1824,7 +1829,14 @@ export const FloatingPanelView = Html.component({
                         ? h.span
                             .key("joined")
                             .class("lf-fp-joined")
-                            .children(headNewsView(h, props.joinedNotice, "joined"))
+                            .children(
+                              headNewsView(
+                                h,
+                                props.joinedNotice,
+                                FloatingPanelMessage.PressedJoined(),
+                                { key: "joined", lands: false },
+                              ),
+                            )
                         : null,
                     ),
                   stageEl,

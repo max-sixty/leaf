@@ -52,6 +52,7 @@ import {
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { ThreadCard } from "./records/thread/card.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
@@ -144,10 +145,12 @@ export const ThreadCards = Component.provide(
 
 /** An outlet in a primary reader's view where Leaf draws one part of a thread:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
- *  message?, class? } })`. Drawing it offers the outlet (records/thread/outlets.js), so a
+ *  message?, class? } })`. A whole thread (`"thread"`) is the thread's card, drawn here as
+ *  every surface draws one (records/thread/card.js); a message or a reply is drawn by
+ *  the reader, which drawing the outlet offers it (records/thread/outlets.js), so a
  *  reader draws one where it shows the part now. `message` names the turn's `key` where
  *  `kind` is `"message"`. */
-export const ThreadPart = Html.component({
+const ThreadPartNoDeps = Html.component({
   name: "leaf/ThreadPart",
   props: Schema.Struct({
     kind: Schema.Literals(["thread", "message", "reply"]),
@@ -163,6 +166,16 @@ export const ThreadPart = Html.component({
   view: (h) => {
     const { kind, thread, message } = h.props;
     const outlet = h.id("outlet");
+    if (kind === "thread")
+      return h.div
+        .key("outlet")
+        .attr("class", h.props.class)
+        .children(
+          ThreadCard(h, {
+            key: thread,
+            props: { thread, surface: "reader", folded: false },
+          }),
+        );
     return contents(h, [
       h.div.key("outlet").attr("id", outlet).attr("class", h.props.class),
       OutletReport(h, {
@@ -172,6 +185,10 @@ export const ThreadPart = Html.component({
     ]);
   },
 });
+export const ThreadPart = Component.provide(
+  ThreadPartNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+);
 
 
 

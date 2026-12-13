@@ -70,15 +70,22 @@
 
   const inputs = Reflect.get(window, Symbol.for("leaf.inputs")) as DocumentInputs;
   // The user's press, key, edit or touch shows the document stayed. Any of those, or a
-  // wheel turn, on a page a startup fault has shown is them acting here (`handingOn`):
-  // a page that starts shows nothing before its root draws it, and counts from there
-  // (dom/user-inputs.js). Firefox can send an arriving sandboxed window an inaccessible
-  // foreign wheel object, which is not this realm's Event.
+  // wheel turn, on a page that shows is them acting here (`handingOn`). Delivery sends
+  // the body inside the source template (`#lf-source`), which shows nothing. The page
+  // shows once it has parsed and either Leaf's root has drawn it, removing the
+  // template (document-root.js, `mountDocument`), or a startup fault, which names
+  // itself on the root, has shown a copy of the source (`revealSource`). Firefox can
+  // send an arriving sandboxed window an inaccessible foreign wheel object, which is
+  // not this realm's Event.
   let acted = false;
+  const shows = () =>
+    document.readyState !== "loading" &&
+    (!document.getElementById("lf-source") ||
+      root.hasAttribute("data-lf-startup-error"));
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
     if (event.type !== "wheel") stayed();
-    if (root.hasAttribute("data-lf-startup-error")) acted = true;
+    if (shows()) acted = true;
   };
   for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, heard, { capture: true, passive: true });

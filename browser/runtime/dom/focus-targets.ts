@@ -1,5 +1,5 @@
-/* DOM focus target queries, sequential tab stops, caret reading, input predicates,
-   input counters, and document keyboard-focus state.
+/* DOM focus target queries, sequential tab stops, caret reading, input predicates, and
+   document keyboard-focus state.
 
    This module owns the low-level readings of what can take focus, where native focus
    currently stands across open shadow roots (`deepFocus`, `activeIn`), whether a
@@ -12,18 +12,11 @@
    input may place focus: one the user has not entered would take them from the page
    around it. A top-level document always may, since placing focus in a background tab
    takes it from nobody. A trusted pointer or keyboard entry gives the frame that
-   ownership before Leaf handles the gesture (bootstrap.js); arrival, the embedding
-   page's navigation, remote commands and delayed work cannot borrow it from the
-   parent. This is a rule for Leaf placements, not a restriction on authored browser
-   scripts.
-
-   And it exposes the document's input count and text-entry predicates, begun by
-   prepaint.js before any module can load, so startup and runtime share their reading.
-   Delayed work (`retainUserIntent`, user-intent.js) reads `inputCount`: has the user
-   pressed, typed, scrolled, touched or left the window since the gesture that started
-   it. Its question is whether that gesture is still their latest word, and any input
-   is a newer one, wherever focus is; a move that only counted placements would pull
-   the user back to its destination after they had gone on typing elsewhere. */
+   ownership before Leaf handles the gesture (dom/user-inputs.js); arrival, the
+   embedding page's navigation, remote commands and delayed work cannot borrow it from
+   the parent. This is a rule for Leaf placements, not a restriction on authored
+   browser scripts. The user's input count, which delayed work reads, is
+   dom/user-inputs.js's too. */
 import { userInputLayer } from "./user-inputs.js";
 import { Atom } from "/vendor/effect-ui.js";
 import {

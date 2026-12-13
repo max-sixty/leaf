@@ -67,7 +67,6 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { immutable } from "../base/snapshot.js";
@@ -77,9 +76,11 @@ import { drawingWidget } from "../base/widget-roots.js";
 import { focused, getLastLocation, heldByLabel } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { deepFocus } from "../dom/focus-targets.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
-import { failureMessage, reportFailure } from "../lib/failure.js";
+import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { layoutChanged } from "../lib/widget-events.js";
@@ -778,26 +779,6 @@ const claiming = (claim       ) =>
     Effect.flatMap(SeatHost, ({ claims }) => claims.issued(claim)),
   );
 
-// Leaf's declarative `.lf-error` view, for a failure of `<tag>` the seat or its failure
-// view shows, with the text it failed on and what else the failure view shows beneath the
-// failure (`below`). It takes no typing where the page around it is editable.
-const renderFailureBox =                 (
-  h             ,
-  tag        ,
-  { reason, source }               ,
-  below                     = null,
-) =>
-  h.div
-    .class("lf-error")
-    .attr("data-lf-gen", "1")
-    .attr("role", "alert")
-    .attr("contenteditable", "false")
-    .children(
-      failureMessage(tag, reason),
-      source ? h.pre.children(source) : null,
-      below,
-    );
-
 // The controls HTML gives a value the user enters, which `disabled` takes out of use.
 const FIELDS = new Set(["input", "textarea", "select"]);
 // The elements that draw another document inside them.
@@ -848,7 +829,7 @@ const SeatDraftsFamily = UiAtom.family(
 );
 
 // The user's drafts in a widget whose failure view stands in its place, where its own
-// boxes no longer show them, each kept as written and selectable.
+// boxes no longer show them, each selectable and copyable.
 const SeatDrafts = Html.component({
   name: "leaf/SeatDrafts",
   props: Schema.Struct({ tag: Schema.String, id: Schema.String }),
@@ -866,10 +847,32 @@ const SeatDrafts = Html.component({
   view: (h) =>
     contents(
       h,
-      h.reads.drafts.flatMap((words, i) => [
-        h.div.key(`says:${i}`).children("Your draft:"),
-        h.pre.key(`words:${i}`).class("lf-unsent").children(words),
-      ]),
+      h.reads.drafts.map((words, i) =>
+        h.div
+          .key(`draft:${i}`)
+          .class("lf-error-draft")
+          .children(
+            h.div.class("lf-error-draft-head").children(
+              h.span.class("lf-error-draft-label").children("Your draft"),
+              actionPress(
+                h,
+                "symbol",
+                "lf-error-draft-copy",
+                "Copy draft",
+                { key: `copy:${i}`, action: "copy" },
+                (press) =>
+                  press.onMount(
+                    PresentCopy({
+                      value: words,
+                      success: "Draft copied",
+                      error: "Draft not copied",
+                    }),
+                  ),
+              ),
+            ),
+            h.pre.class("lf-unsent").children(words),
+          ),
+      ),
     ),
 });
 
@@ -907,12 +910,9 @@ const SeatFailure = Html.component({
   view: (h) =>
     contents(h, [
       ...drawSource(h, fixedSource(h.props.children)),
-      renderFailureBox(
-        h,
-        h.props.tag,
-        { reason: h.props.reason },
-        SeatDrafts(h, { props: { tag: h.props.tag, id: h.props.id } }),
-      ),
+      failureView(h, h.props.tag, h.props.reason, {
+        below: SeatDrafts(h, { props: { tag: h.props.tag, id: h.props.id } }),
+      }),
     ]),
 });
 
@@ -1170,15 +1170,15 @@ const SeatRoot = Html.component({
     const ext = h.reads.external;
     const reports = h.reads.presentation;
     const host = h.reads.host;
-    const failureView = failureIn(reports) !== undefined;
+    const inFailureView = failureIn(reports) !== undefined;
     const beside = failureBeside(host, model.dataRefused);
     const drawn = widgetDrawn(reports);
-    const box               = failureView
+    const box               = inFailureView
       ? "failed"
       : drawn && !ext.waitingData
         ? "settled"
         : "loading";
-    const status = seatStatus(model, ext, failureView || beside !== null);
+    const status = seatStatus(model, ext, inFailureView || beside !== null);
     // While the loading view stands, nothing in it takes focus or typing, which the
     // draw would replace. A failure view shown in its place stays readable and usable,
     // and takes no typing where the page around it is editable (`SeatFailure`).
@@ -1198,7 +1198,7 @@ const SeatRoot = Html.component({
     const seatMarks                                     = {
       ...(loading ? { inert: "" } : {}),
       ...(loading || holds.length > 0 ? { "aria-busy": "true" } : {}),
-      ...(failureView ? { contenteditable: "false" } : {}),
+      ...(inFailureView ? { contenteditable: "false" } : {}),
       "data-lf-rendered": status === "rendered" ? "" : undefined,
       "data-lf-failed": failed ? "" : undefined,
       [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
@@ -1251,7 +1251,9 @@ const SeatRoot = Html.component({
             .attr("data-lf-gen", "1")
             .children(ext.quietWords)
         : null;
-    const besideBox = beside && renderFailureBox(h, node.tag, beside).key("failure");
+    const besideBox =
+      beside &&
+      failureView(h, node.tag, beside.reason, { source: beside.source }).key("failure");
     // A widget its marks make a reading region's body, as a pane's body or a
     // workspace's part, holds the region from a part's own layer for as long as the
     // marks name it, beside the host's own mount.

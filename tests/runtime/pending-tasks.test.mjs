@@ -301,7 +301,12 @@ test("a custom element's failed drawing shows in the element until its next, and
       await settled();
       const widget = host.querySelector("lf-wraps");
       const element = /** @type {Slow} */ (host.querySelector("x-slow"));
-      const shown = () => [...element.children].map((child) => child.textContent);
+      const shown = () =>
+        [...element.children].map((child) =>
+          child.classList.contains("lf-error")
+            ? `${child.querySelector(".lf-error-head")?.textContent}: ${child.querySelector(".lf-error-reason")?.textContent}`
+            : child.textContent,
+        );
       const failure = "<x-slow> failed: no canvas";
       drawings.at(-1)?.reject(new Error("no canvas"));
       await whenApplicationPresented();
@@ -350,9 +355,15 @@ test("a revision around an authored custom element leaves its one failure standi
       await settled();
       revise(page("after"));
       await settled();
+      assert.equal(host.querySelector("#words")?.textContent, "after");
+      assert.equal(host.querySelector("#authored > b")?.textContent, "Its own");
       assert.equal(
-        host.querySelector("#around")?.textContent,
-        "afterIts own<x-slow> failed: no canvas",
+        host.querySelector("#authored > .lf-error .lf-error-head")?.textContent,
+        "<x-slow> failed",
+      );
+      assert.equal(
+        host.querySelector("#authored > .lf-error .lf-error-reason")?.textContent,
+        "no canvas",
       );
       assert.deepEqual(told, ["x-slow: no canvas"]);
     } finally {

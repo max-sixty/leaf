@@ -2572,7 +2572,8 @@ function fileEntry(h: H, props: FileProps) {
           error !== null
             ? h.div
                 .key("error")
-                .class("lf-error")
+                .class("lf-callout lf-error")
+                .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
                 .children(`That file's diff cannot be shown: ${error}`)
             : rendering

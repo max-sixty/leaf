@@ -853,7 +853,7 @@ module-state	browser/runtime/features/version.ts	revisionDocuments	1
 module-state	browser/runtime/host/data.ts	deliveredData	1
 module-state	browser/runtime/host/data.ts	members	1
 module-state	browser/runtime/host/live-leaves.ts	neighbours	1
-module-state	browser/runtime/host/sample-child.ts	<module>	4
+module-state	browser/runtime/host/sample-child.ts	<module>	5
 module-state	browser/runtime/host/sample-child.ts	child	1
 module-state	browser/runtime/host/sample-child.ts	commands	1
 module-state	browser/runtime/host/sample-child.ts	observers	1

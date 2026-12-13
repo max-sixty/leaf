@@ -447,12 +447,13 @@ const showsWords = (node            )          =>
 // ---------- Seat delegation & flush focus hook ----------
 
 /** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
- *  after each draw. When given `sourceAtom`, treats any change since the last flush
- *  (`current !== lastSeen`) as a live source revision, which `before` hears. */
+ *  after each draw. When given `sourceAtom`, `before` hears whether the atom changed
+ *  since the last flush (`current !== lastSeen`): the page's source, where that is a
+ *  live revision, or what a surface draws, such as Page Map's entries. */
 export const flushSubscription = (
   name        ,
   making                                          ,
-  sourceAtom                                   ,
+  sourceAtom                     ,
 )                                                              =>
   Subscription.make(name, [], () =>
     Effect.scoped(

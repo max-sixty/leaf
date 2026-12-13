@@ -13,8 +13,9 @@
    rows, and the line standing in their place. Its Model is what the user types into
    the search and where the walk over the rows stands. It filters the groups as the user
    types and keys each group and row by its entry, so a refresh keeps the nodes it
-   doesn't change and neither cancels a held pointer nor moves focus, and scroll
-   anchoring keeps the rows the user reads where they stand. A contributed control's
+   doesn't change and neither cancels a held pointer nor moves focus. Scroll anchoring
+   holds the first box the list shows where it stands, and the map holds the row the
+   user is on across each draw of new entries (`HoldPlace`). A contributed control's
    host attributes, command scope and receipts, which the contribution owner's writers
    (features/contribution-controls.js) write as they do on the margin's controls, are
    written from each row's Mount, in an effect that follows what they read. Compact
@@ -120,6 +121,8 @@ import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/words.js";
 import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
+import { flushSubscription } from "../readings/authored-tree.js";
+import { holdUserPlace } from "../readings/user-place.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 
 
@@ -187,6 +190,35 @@ const sheetAtom = Atom.make((get) => {
   return { located, groups, headings };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
+
+// The map's entries can change with no reading from the server behind them, as when a
+// widget adds an entry once its own work finishes. Scroll anchoring holds only the
+// first box the list shows, so an entry that joins between that box and the row the
+// user is on would push the row down. So the map holds the user's place across each
+// draw of a new sheet, as a reading's hold does (readings/user-place.js,
+// `holdUserPlace`): `before` reads the place before the draw writes anything, and
+// `after` puts it back once the draw has committed. The search and the walk leave the
+// sheet as it is, so the hold never runs against them. A disclosure that unfolds in the
+// map changes the sheet, and the hold keeps the row the user pressed where it stood.
+// Where the draw also ends the map, its rows go with it, so `dispose` running the
+// pending keep only lets go of the hold.
+const HoldPlace = flushSubscription(
+  "PageMap.holdPlace",
+  Effect.sync(() => {
+    let keep                      = null;
+    return {
+      before: (changed         ) => {
+        keep = changed ? holdUserPlace() : null;
+      },
+      after: () => {
+        keep?.();
+        keep = null;
+      },
+      dispose: () => keep?.(),
+    };
+  }),
+  sheetAtom,
+);
 
 // The row the user stands on, by its key, which no node outside the map wears.
 const focusedRowAtom = Atom.make((get) => {
@@ -893,6 +925,7 @@ export const PageMap = Html.component({
     row: PageMapFocusedRow,
   },
 }).make({
+  subscriptions: () => [HoldPlace],
   // An opening starts on its words and reads where the user stands before drawing.
   init: ($) =>
     $.set({

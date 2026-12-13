@@ -2914,9 +2914,12 @@ def test_an_answer_that_widens_its_card_is_placed_in_the_card_at_its_new_width(
     assert preview.bounding_box()["width"] > slim + 100
     expect(preview.locator(".lf-new-reply")).to_have_count(0)
     transcript = preview.locator(".lf-thread-transcript")
-    assert transcript.evaluate(
-        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
-    ) <= 2
+    assert (
+        transcript.evaluate(
+            "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+        )
+        <= 2
+    )
 
 
 def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
@@ -2933,7 +2936,9 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
         page.keyboard.press("ControlOrMeta+Enter")
     rendered(page)
     agent_says(
-        page, serve.page_dir, "It would. " + "Someone stays on call through Sunday. " * 60
+        page,
+        serve.page_dir,
+        "It would. " + "Someone stays on call through Sunday. " * 60,
     )
     expect(press).to_have_text("New reply")
     rendered(page)

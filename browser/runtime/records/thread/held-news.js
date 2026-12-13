@@ -146,12 +146,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { focusThread } from "./focus.js";
 import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
-import {
-  threadIdNamed,
-  threadNamed,
-  threadStateAtom,
-
-} from "./state.js";
+import { threadIdNamed, threadNamed, threadStateAtom } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
@@ -578,23 +573,17 @@ const holders = new Set          ();
 
 // What the cards of each thread show (card.ts), by its key: the reading they last drew,
 // held news and all. A card drawn next starts from it, so a hold survives a move; a
-// release clears it, and every card of the thread then draws it as it stands. A thread
-// leaving the page takes its member with it.
-const shownMap = Atom.make                                 (new Map()).pipe(
-  Atom.keepAlive,
+// release or a route sets it anew, and every card of the thread then draws it. Each
+// thread's is an atom of its own, so a card writing its thread's wakes no other
+// thread's cards, and it reads as nothing once its thread has left the page.
+const shownValue = Atom.family((_key        ) =>
+  Atom.make                   (null).pipe(Atom.keepAlive),
 );
-const standing =    (held                        , state             ) =>
-  new Map([...held].filter(([key]) => threadNamed(key, state) !== null));
 export const shownAtom = Atom.family((key        ) =>
   Atom.writable(
     (get)                    =>
-      threadNamed(key, get(threadStateAtom)) ? (get(shownMap).get(key) ?? null) : null,
-    (ctx, shown                   ) => {
-      const next = standing(ctx.get(shownMap), ctx.get(threadStateAtom));
-      if (shown) next.set(key, shown);
-      else next.delete(key);
-      ctx.set(shownMap, next);
-    },
+      threadNamed(key, get(threadStateAtom)) ? get(shownValue(key)) : null,
+    (ctx, shown                   ) => ctx.set(shownValue(key), shown),
   ),
 );
 

@@ -1,21 +1,12 @@
-/** An authored sample command always sends its failure back over the private port. */
+/** An authored sample command's failure is the answer its host gets over the private
+ *  port. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-let receive;
-const sent = [];
-document.documentElement.lfSample = {
-  receive(callback) {
-    receive = callback;
-  },
-  send(value) {
-    sent.push(structuredClone(value));
-  },
-  settings: {},
-  present() {},
-};
-const { registerSampleCommand } =
+// A sample whose host has yet to offer the port.
+window.lfSampleConnection = new Promise(() => {});
+const { hearHost, registerSampleCommand } =
   await import("../../browser/runtime/host/sample-child.js");
 const { describeFailure, exceptionError, exceptionText } =
   await import("../../browser/runtime/lib/exception.js");
@@ -65,11 +56,13 @@ for (const [label, reason, error] of cases) {
     registerSampleCommand("thread", () => {
       throw reason;
     });
-    await receive({ id: label, method: "thread", detail: { id: label } });
-    assert.deepEqual(
-      sent.find((message) => message.id === label),
-      { id: label, error },
-    );
+    const reply = await hearHost({
+      id: label,
+      method: "thread",
+      detail: { id: label },
+    });
+    // The answer crosses the port as a structured clone.
+    assert.deepEqual(structuredClone(reply), { id: label, error });
   });
 }
 

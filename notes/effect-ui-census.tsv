@@ -242,7 +242,7 @@ atom-write	browser/runtime/dom/keyboard/bindings.ts	setQuickShortcuts	1
 atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 atom-write	browser/runtime/features/version.ts	comparing	1
-atom-write	browser/runtime/features/version.ts	createVersionController	1
+atom-write	browser/runtime/features/version.ts	createVersionController	2
 atom-write	browser/runtime/host/widget-seat.ts	refuseData	1
 atom-write	browser/runtime/host/widget-seat.ts	replayWidgets	1
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
@@ -650,7 +650,6 @@ module-state	browser/runtime/base/tab-title.ts	TAB	1
 module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
-module-state	browser/runtime/bootstrap.ts	<module>	3
 module-state	browser/runtime/dom/arrivals.ts	askedPaints	1
 module-state	browser/runtime/dom/arrivals.ts	endListeners	1
 module-state	browser/runtime/dom/arrivals.ts	heardAt	1
@@ -835,7 +834,6 @@ module-state	browser/runtime/host/data.ts	deliveredData	1
 module-state	browser/runtime/host/data.ts	members	1
 module-state	browser/runtime/host/live-leaves.ts	neighbours	1
 module-state	browser/runtime/host/sample-child.ts	<module>	5
-module-state	browser/runtime/host/sample-child.ts	child	1
 module-state	browser/runtime/host/sample-child.ts	commands	1
 module-state	browser/runtime/host/sample-child.ts	observers	1
 module-state	browser/runtime/host/sample.ts	mounted	1

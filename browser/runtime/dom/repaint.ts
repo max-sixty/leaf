@@ -17,10 +17,10 @@
    moves a row between lanes when its target's scroller changes, and answering that as a
    move would paint the fixed chrome, whose layout pass asks for the next placement.
    A key after a press can show focus the press placed without moving it, as the browser
-   starts matching `:focus-visible` on the control the user pressed, so a change in
-   where focus shows asks for the frame too (focus.js, `shownFocus`). */
+   starts matching `:focus-visible` on the control the user pressed, so the latest input
+   turning between a press and a key asks for the frame too (focus.js, `onPressTurn`). */
 
-import { onCurrentLocation, onShownFocus } from "./focus.js";
+import { onCurrentLocation, onPressTurn } from "./focus.js";
 import { onDocumentKeyboardFocus } from "./focus-targets.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
@@ -40,7 +40,7 @@ export function mountRepaint(list: readonly Painter[]) {
     listening = true;
     onCurrentLocation(requestFrame);
     onDocumentKeyboardFocus(requestFrame);
-    onShownFocus(requestFrame);
+    onPressTurn(requestFrame);
   }
   requestFrame();
 }

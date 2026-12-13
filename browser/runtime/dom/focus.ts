@@ -36,6 +36,7 @@
    is them working there: a hold that inputs voided would drop the user from the box
    they are typing in whenever a render replaced it. Rejected: merging the placement
    count and `inputCount` into one, which would void a hold on every keystroke. */
+import { Atom } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
@@ -364,10 +365,7 @@ function landLabelPress() {
 // so a read in the script that took the node out still finds it.
 const standing = createStateAtom<Element | null>(deepFocus());
 function locationMoved() {
-  tell(() => {
-    standing.set(heldByLabel() ?? standingFor(deepFocus()));
-    showFocus();
-  });
+  tell(() => standing.set(heldByLabel() ?? standingFor(deepFocus())));
 }
 export const focused = (get: AtomRead, tree: Node | null = null) => {
   const at = get(standing.atom);
@@ -511,12 +509,19 @@ const pressedOn = (node: Element | null) =>
 // route a press began: what the platform's `:focus-visible` guesses from, read here
 // from the inputs themselves. No input yet reads as no press.
 export const pressLed = () => pressedPath !== null;
-// The user's latest input turning from a press to a key or back can change where their
-// focus shows with focus staying put (`shownFocus`).
+// Whether that latest input was a press, as state a reading follows (`shownFocus`). A
+// reading told against the input that began it, inside `reconcile`, asks `pressLed`
+// instead; this follows the inputs alone. Its turn can change where the user's focus
+// shows with focus staying put, so a painter of focus hears it (`onPressTurn`).
+const pressLedState = createStateAtom(false);
+const pressTurnReaders = new Set<() => unknown>();
+export const onPressTurn = (read: () => unknown) => {
+  pressTurnReaders.add(read);
+  return () => pressTurnReaders.delete(read);
+};
 function setPressedPath(path: PressedPath | null) {
-  const turned = (path !== null) !== pressLed();
   pressedPath = path;
-  if (turned) tell(showFocus);
+  if (pressLedState.set(path !== null)) for (const read of pressTurnReaders) tell(read);
 }
 // The Tab the user is pressing, from its keydown until the task that moves them ends.
 let stepping: KeyboardEvent | null = null;
@@ -676,34 +681,24 @@ function watchCurrentLocationAround(node: Element | null) {
 // root exposes only its host, which never matches `:focus-visible`
 // (annotations/composing/text-field.js). A frame's host never matches it either, so a
 // frame shows its focus unless a press put the user there or is their latest input in
-// it (`inputInFrame`), as a live sample rings its frame. It is state, as where the user
-// is (`standing`) is, written as that moves and as their latest input turns between a
-// press and a key (`setPressedPath`), so a widget follows it through `get` as it would
-// any reading, and a frame's owner asks it what no focus pseudo-class says of a frame.
-// A painter of the page's focus reads it once (`visibleFocus`) in the frame its change
-// asks for (`onShownFocus`).
-const shown = createStateAtom<Element | null>(null);
-const shownReaders = new Set<() => unknown>();
-export const onShownFocus = (read: () => unknown) => {
-  shownReaders.add(read);
-  return () => shownReaders.delete(read);
-};
-function showFocus() {
-  const node = standing.peek();
-  const changed = shown.set(
-    node &&
-      node !== document.body &&
-      node !== document.documentElement &&
-      (node.matches(":focus-visible") ||
-        node.matches(TEXT_BOX) ||
-        (isHTML(node, "iframe") && !pressLed()))
-      ? node
-      : null,
-  );
-  if (changed) for (const read of shownReaders) tell(read);
-}
-showFocus();
-export const shownFocus = (get: AtomRead) => get(shown.atom);
+// it (`inputInFrame`), as a live sample rings its frame. It is a reading of where the
+// user is and of whether their latest input was a press (`pressLedState`), so a widget
+// follows it through `get`, and a frame's owner asks it what no focus pseudo-class says
+// of a frame. A painter of the page's focus reads it once (`visibleFocus`) in the frame
+// a move or a turn of the input asks for (`onCurrentLocation`, `onPressTurn`).
+const shown = Atom.make((get) => {
+  const node = focused(get);
+  const pressed = get(pressLedState.atom);
+  return node &&
+    node !== document.body &&
+    node !== document.documentElement &&
+    (node.matches(":focus-visible") ||
+      node.matches(TEXT_BOX) ||
+      (isHTML(node, "iframe") && !pressed))
+    ? node
+    : null;
+});
+export const shownFocus = (get: AtomRead) => get(shown);
 export const visibleFocus = () => shownFocus(readAtom);
 
 // Run `notify`, which tells readers what moved: the subscribers of an atom written here,
@@ -937,9 +932,6 @@ function reconcile(step: KeyboardEvent | null, pressed: PressedPath | null) {
   } finally {
     stepping = input.stepping;
     pressedPath = input.pressedPath;
-    // The reading is told against the input that began it, and where focus shows
-    // follows the latest input, which may have come since.
-    tell(showFocus);
   }
 }
 

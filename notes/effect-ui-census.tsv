@@ -727,14 +727,14 @@ module-state	browser/runtime/dom/focus.ts	passing	1
 module-state	browser/runtime/dom/focus.ts	placeInput	1
 module-state	browser/runtime/dom/focus.ts	placements	1
 module-state	browser/runtime/dom/focus.ts	placing	1
+module-state	browser/runtime/dom/focus.ts	pressLedState	1
+module-state	browser/runtime/dom/focus.ts	pressTurnReaders	1
 module-state	browser/runtime/dom/focus.ts	pressedPath	1
 module-state	browser/runtime/dom/focus.ts	published	1
 module-state	browser/runtime/dom/focus.ts	read	1
 module-state	browser/runtime/dom/focus.ts	readers	1
 module-state	browser/runtime/dom/focus.ts	readings	1
 module-state	browser/runtime/dom/focus.ts	restoring	1
-module-state	browser/runtime/dom/focus.ts	shown	1
-module-state	browser/runtime/dom/focus.ts	shownReaders	1
 module-state	browser/runtime/dom/focus.ts	standing	1
 module-state	browser/runtime/dom/focus.ts	stepping	1
 module-state	browser/runtime/dom/focus.ts	takenOver	1

@@ -50,8 +50,7 @@ lf-diagram {
  * outranks a mark on the host, as on a face (base.css, `--lf-focus-box`). */
 lf-diagram:has(.lf-diagram-drawing:focus-visible) {
   clip-path: none;
-  --lf-band-ink: var(--lf-ok);
-  --lf-band-w: var(--lf-focus-ring-w);
+  --lf-band-ink: initial;
 }
 .lf-diagram-drawing > svg {
   flex: none;

@@ -56,6 +56,7 @@ import {
   focusDestination,
   motion,
   nameOf,
+  onUserInput,
   placeOf,
   readAtom,
   readObligations,
@@ -776,11 +777,13 @@ const WatchDeck = Mount.makeStream(
             });
             sizes.observe(host);
             signal.addEventListener("abort", () => sizes.disconnect());
-            // A key the user presses while on the deck, which goes down through its host.
-            host.addEventListener("keydown", () => send(Msg.Aimed()), {
-              signal,
-              capture: true,
+            // A key the user presses while on the deck, which goes down through its host,
+            // heard rather than answered (dom/user-inputs.js).
+            const stopKeys = onUserInput((event) => {
+              if (event.type === "keydown" && event.composedPath().includes(host))
+                send(Msg.Aimed());
             });
+            signal.addEventListener("abort", stopKeys);
             host.addEventListener(
               "pointerdown",
               (event) => {

@@ -373,24 +373,26 @@ maintainer, 12 Dec).
    (`dom/focus-layers.ts`), and its placement generation with the last owner's
    `holdFocus`. Showing held news stays a release its imperative callers await until
    item 8.
-8. **Thread cards.** Each surface that seats threads (a widget's outlet, a page seat,
-   the margin card and the panel) draws its cards, keyed by thread. What must survive a
-   move between surfaces lives in atoms keyed by thread in the document's registry,
-   which every root reads: the reply's draft, caret and history, the news the card holds
-   back, and its folds. A move unmounts one card and mounts another, whichever root each
-   surface draws in. One binder can't place every card, since Effect UI places a bound
-   child only in its binder's own view (`02_composition/50_bound-children.ts`) and a
-   widget draws its own outlet. Retires `inline.ts`' splices and rescue, `ThreadView`,
-   `ThreadCardView`'s root, `ResolvedThreads`, the card and reply handles, the rescue
-   across roots, and the thread's document-pass stage. A thread Leaf forced into the
-   panel goes back to the page as the page can draw it again, retiring `returnToPage`'s
-   last-resort list and its retry loop (`records/thread/destination.ts`). The card that
-   draws a shown message focuses it itself (`HtmlCommand.focus`), so no caller awaits
-   the release: `HeldNews#shown`, its resolvers and the release race go. A reply box
-   that a revision no longer redraws needs no restore from the box before it
-   (`LeafText.restore`), which retires once nothing calls it. _Test first:_ a seat's
-   Resolved disclosure opens for a resolved thread. _Guides:_
-   `02_composition/50_bound-children.ts`.
+8. **Thread cards.** Seats and the margin card are done: a widget's outlet binds a
+   `ThreadCard` for each thread it seats (`Component.childMany`), the margin card draws
+   one for its thread, and what a move between surfaces keeps lives in atoms keyed by
+   thread in the document's registry, which every root reads (`records/thread/card.ts`'s
+   header). The panel's whole-thread part (`records/thread/primary-reader.ts`) is the
+   next step, in a PR of its own: it still draws through `ThreadView`
+   (`thread-card.ts`), which shares the answer's fit, New reply and the arrival unfold
+   with the card (`records/thread/answers.ts`). Drawing `ThreadCard` there needs the
+   card to take its head drawn apart (`drawThreadHead`), its reply placed apart
+   (`reply.outlet`), the quote outlet, `landing` and `answersAtOnce`, and a scroller
+   the panel's outlet gives rather than its transcript. It retires `ThreadView` and the
+   root it mounts, `HeldNews` with `#shown`, its resolvers and the release race,
+   `ViewOutlets.scroller`, the `CardOutlets` fields nothing reads (`line`,
+   `endNewsMoves`, `standsAtEnd`, `onStep`, `onOpenInPanel`, `onDismiss`, `region`), and
+   the attributes answers.ts writes on nodes `ThreadMessages` draws (`data-lf-awaits`,
+   `data-lf-append-tail`), which the transcript draws instead. After it, a thread Leaf
+   forced into the panel goes back to the page as the page can draw it again, retiring
+   `returnToPage`'s last-resort list and its retry loop
+   (`records/thread/destination.ts`), and the thread's document-pass stage goes with
+   item 12. _Guides:_ `02_composition/50_bound-children.ts`.
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
@@ -419,7 +421,9 @@ maintainer, 12 Dec).
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`), margin bars,
     floating placement (`annotation-overlay/floating.ts`,
-    `panel/page-geometry.ts`'s injected callbacks, `dom/css-anchors.ts`), and key
+    `panel/page-geometry.ts`'s injected callbacks, `dom/css-anchors.ts`, and the margin
+    card's fit writing its transcript's `max-height` share on a node the card draws,
+    `thread-preview.ts`'s `transcriptOf()`, which becomes a prop the card draws), and key
     badges, Go-to and search (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report

@@ -14,6 +14,11 @@ import type { View } from "effect/ui";
 export type Cell<T> = T | ((get: AtomRead) => T);
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
+/** What a field holds as data another field takes up: its words, with whatever else its
+ *  kind keeps, as `<leaf-text>` keeps its caret and undo history
+ *  (annotations/composing/text-field.js, `FieldHeld`). */
+export type HeldField = { readonly text: string };
+
 export type InputField = HTMLElement & {
   value: string;
   placeholder: string;
@@ -24,7 +29,8 @@ export type InputField = HTMLElement & {
     redo: (host: HTMLElement) => void,
   ) => void;
   restartHistory: () => void;
-  restore?: (from: InputField) => void;
+  readonly held?: HeldField;
+  adopt?(held: HeldField): void;
 };
 export type Sender = (
   text: string,

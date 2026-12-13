@@ -48,7 +48,6 @@ import {
 } from "../drafts.js";
 import {
   captureDraftEditing,
-  carryFieldState,
   draftEditingStands,
   mirrorDraft,
 } from "../draft-editors.js";
@@ -71,6 +70,7 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import type {
   Cell,
   WireInput,
+  HeldField,
   InputField,
   InputOptions,
 } from "../composition-input.js";
@@ -124,6 +124,9 @@ type ReplySurface = {
 
 type ReplyState = {
   owner: ReplySurface | null;
+  // The words, caret and undo history the owner's field held as it left, as data the
+  // next field on the thread takes up.
+  field: HeldField | null;
   readonly surfaces: Set<ReplySurface>;
   editing: NonNullable<ReturnType<typeof captureDraftEditing>> | undefined;
   continuing?: boolean;
@@ -138,6 +141,7 @@ const sendSurfaces = new WeakMap<Element, ReplySurface>();
 const replyStateAtom = Atom.family((_context: string) =>
   Atom.make<ReplyState>(() => ({
     owner: null,
+    field: null,
     surfaces: new Set(),
     editing: undefined,
   })),
@@ -172,9 +176,19 @@ const liveSurface = (context: string) => {
     : ([...state.surfaces].find(available) ?? null);
 };
 
+// What the thread's reply holds now: the owner's field where it stands, else what that
+// field held as it left.
+const heldNow = (state: ReplyState) =>
+  available(state.owner) ? state.owner!.input.held : state.field;
+// A field takes up what the reply held where it shows the same words, as a draft saved
+// meanwhile from another tab would not.
+const carry = (held: HeldField | null | undefined, target: InputField) => {
+  if (held && held.text === target.value) target.adopt?.(held);
+};
+
 function adopt(context: string, surface: ReplySurface) {
   const state = readAtom(replyStateAtom(context));
-  carryFieldState(state.owner?.input, surface.input);
+  if (state.owner !== surface) carry(heldNow(state), surface.input);
   state.owner = surface;
   setSessionOpen(context, true);
   remember(surface);
@@ -373,7 +387,7 @@ export function replyControlDestination(node: Element | null) {
     const target = surfaceOf(thread?.querySelector(SAY_ROW));
     if (!target) return null;
     if (isSessionOpen(target.context)) adopt(target.context, target);
-    else carryFieldState(surface.input, target.input);
+    else if (target !== surface) carry(surface.input.held, target.input);
     return part === "input" ? target.input : target.sync.button();
   };
 }
@@ -568,7 +582,7 @@ export function createReplyView(
   const unmountState = documentRuntime.registry.mount(replyStateAtom(draftCtx));
   const state = readAtom(replyStateAtom(draftCtx));
   state.surfaces.add(made);
-  carryFieldState(state.owner?.input, made.input);
+  carry(heldNow(state), made.input);
   sync();
 
   // Only a press on the editor itself begins a session; slotted field-end presses
@@ -606,6 +620,7 @@ export function createReplyView(
       stopMirror();
       input.removeEventListener("pointerdown", begin);
       input.removeEventListener("input", shrink.cancel);
+      if (state.owner === made) state.field = input.held ?? null;
       state.surfaces.delete(made);
       unmountState();
     },

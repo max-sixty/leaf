@@ -48,7 +48,6 @@ import {
 } from "../drafts.js";
 import {
   captureDraftEditing,
-  carryFieldState,
   draftEditingStands,
   mirrorDraft,
 } from "../draft-editors.js";
@@ -129,6 +128,10 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 
 
 
+
+
+
+
 const rowSurfaces = new WeakMap                       ();
 // Tracks focused Send buttons so `replyControlDestination` and `replyThreadKey` still
 // identify a Send button after `CompositionFrame` detaches it on disconnect.
@@ -138,6 +141,7 @@ const sendSurfaces = new WeakMap                       ();
 const replyStateAtom = Atom.family((_context        ) =>
   Atom.make            (() => ({
     owner: null,
+    field: null,
     surfaces: new Set(),
     editing: undefined,
   })),
@@ -172,9 +176,19 @@ const liveSurface = (context        ) => {
     : ([...state.surfaces].find(available) ?? null);
 };
 
+// What the thread's reply holds now: the owner's field where it stands, else what that
+// field held as it left.
+const heldNow = (state            ) =>
+  available(state.owner) ? state.owner .input.held : state.field;
+// A field takes up what the reply held where it shows the same words, as a draft saved
+// meanwhile from another tab would not.
+const carry = (held                              , target            ) => {
+  if (held && held.text === target.value) target.adopt?.(held);
+};
+
 function adopt(context        , surface              ) {
   const state = readAtom(replyStateAtom(context));
-  carryFieldState(state.owner?.input, surface.input);
+  if (state.owner !== surface) carry(heldNow(state), surface.input);
   state.owner = surface;
   setSessionOpen(context, true);
   remember(surface);
@@ -373,7 +387,7 @@ export function replyControlDestination(node                ) {
     const target = surfaceOf(thread?.querySelector(SAY_ROW));
     if (!target) return null;
     if (isSessionOpen(target.context)) adopt(target.context, target);
-    else carryFieldState(surface.input, target.input);
+    else if (target !== surface) carry(surface.input.held, target.input);
     return part === "input" ? target.input : target.sync.button();
   };
 }
@@ -568,7 +582,7 @@ export function createReplyView(
   const unmountState = documentRuntime.registry.mount(replyStateAtom(draftCtx));
   const state = readAtom(replyStateAtom(draftCtx));
   state.surfaces.add(made);
-  carryFieldState(state.owner?.input, made.input);
+  carry(heldNow(state), made.input);
   sync();
 
   // Only a press on the editor itself begins a session; slotted field-end presses
@@ -606,6 +620,7 @@ export function createReplyView(
       stopMirror();
       input.removeEventListener("pointerdown", begin);
       input.removeEventListener("input", shrink.cancel);
+      if (state.owner === made) state.field = input.held ?? null;
       state.surfaces.delete(made);
       unmountState();
     },

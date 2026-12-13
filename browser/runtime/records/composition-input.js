@@ -14,6 +14,12 @@
 
 /** The text field the wiring takes, a `leaf-text` (annotations/composing/text-field.js),
  * by what the wiring reads of it and does to it. */
+/** What a field holds as data another field takes up: its words, with whatever else its
+ *  kind keeps, as `<leaf-text>` keeps its caret and undo history
+ *  (annotations/composing/text-field.js, `FieldHeld`). */
+
+
+
 
 
 

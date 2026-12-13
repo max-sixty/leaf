@@ -12,7 +12,7 @@
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
      `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
-   - Declared tag with no module: ordinary element with declared marks and `.prop("lfSourceNode", node)`.
+   - Declared tag with no module: ordinary element with declared marks.
      A named group (`reading-role: group`) also carries the key scope of the question it
      stands for, read from the obligations' state (`AskingGroup`).
    - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
@@ -43,6 +43,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
+
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -619,6 +620,18 @@ export const drawNodes =      (
     typeof node === "string" ? node : drawElement(h                 , node),
   )         ;
 
+/** The element a view draws for `node`, associated with it in the commit that draws it:
+ *  the one association of each drawn occurrence with its Source, which `drawnFrom` and
+ *  `isWidgetHost` read (base/ui-marks.js). Each element `drawPlainElement` draws takes
+ *  it, and a widget's `<tag>` takes it from its seat (`widget`). The renderer writes it
+ *  with the element and again on every patch, so the element a revision keeps holds the
+ *  new Source. */
+export const withSource =                                                  (
+  element   ,
+  source               ,
+  widget = false,
+)    => element.prop("lfDrawn", { source, widget }                          );
+
 const drawElement = (
   h               ,
   node               ,
@@ -698,17 +711,21 @@ const drawAttributed = (
 ) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain
-  // code does, is drawn anew rather than patched under the markup a Mount dressed.
+  // code does, is drawn anew rather than patched under the markup a Mount dressed. A
+  // view's children take the markup's place.
   const region = regionArgs(attrs);
-  const element = h
-    .el(node.tag)
-    .key(node.markup === undefined ? node.key : `${node.key}/markup`)
-    .attrs(attrs)
-    .prop("lfSourceNode"         , node         );
+  const markup = overrides?.children === undefined ? node.markup : undefined;
+  const element = withSource(
+    h
+      .el(node.tag)
+      .key(markup === undefined ? node.key : `${node.key}/markup`)
+      .attrs(attrs),
+    node,
+  );
   const drawn = node.opaque
     ? element
-    : node.markup !== undefined
-      ? element.prop("innerHTML"         , node.markup         )
+    : markup !== undefined
+      ? element.prop("innerHTML", markup)
       : element.children(
           overrides?.children !== undefined
             ? (overrides.children         )
@@ -718,8 +735,8 @@ const drawAttributed = (
     ? OpaqueMount({ markup: node.markup ?? "" })
     : node.shadow
       ? DeclaredShadow(node.shadow)
-      : node.markup !== undefined && node.tag !== "template"
-        ? CodeBlock({ markup: node.markup })
+      : markup !== undefined && node.tag !== "template"
+        ? CodeBlock({ markup })
         : undefined;
   // A link to a place on the page opens the card that shows it (annotations/previews.js),
   // whose trigger carries a mount of its own.

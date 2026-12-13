@@ -868,7 +868,6 @@ module-state	browser/runtime/host/sample-child.ts	observers	1
 module-state	browser/runtime/host/sample.ts	mounted	1
 module-state	browser/runtime/host/widget-seat.ts	activeOutputCaptures	1
 module-state	browser/runtime/host/widget-seat.ts	liveSeats	1
-module-state	browser/runtime/host/widget-seat.ts	seatElements	1
 module-state	browser/runtime/host/widget-seat.ts	seatRegions	1
 module-state	browser/runtime/lib/controls.ts	spaceOnRoleButton	1
 module-state	browser/runtime/lib/failure.ts	reported	1

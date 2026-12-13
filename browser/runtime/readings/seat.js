@@ -4,6 +4,9 @@ import { Context, Feature, Schema } from "/vendor/effect-ui.js";
 import { strictRef } from "../lib/effect-helpers.js";
 
 
+/** What a view draws of an authored element in place of what its Source says
+ *  (readings/authored-tree.js, `drawSource`): attributes over the authored ones, and the
+ *  children in place of the authored ones or the markup the element holds. */
 
 
 

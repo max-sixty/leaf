@@ -112,21 +112,17 @@ const MergeSteps = Html.component({
     return h.div
       .attr("data-lf-authored", "")
       .style({ display: "contents" })
+      .onMount(ClickStepRow())
       .children(
         (h.props.children ?? []).map((child) => {
           if (typeof child !== "string" && child.tag === "ol") {
-            return h.ol
-              .key(child.key)
-              .attrs(child.attrs)
-              .prop("lfSourceNode", child)
-              .onMount(ClickStepRow())
-              .children(
-                child.children.map((item) =>
-                  typeof item !== "string" && item.tag === "li"
-                    ? drawStepRow(h, item, frame)
-                    : drawSource(h, item),
-                ),
-              );
+            return drawSource(h, child, {
+              children: child.children.map((item) =>
+                typeof item !== "string" && item.tag === "li"
+                  ? drawStepRow(h, item, frame)
+                  : drawSource(h, item),
+              ),
+            });
           }
           return drawSource(h, child);
         }),

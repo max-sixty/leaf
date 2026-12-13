@@ -331,6 +331,17 @@
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),
+    // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
+    // rewrite's start) drops focus to the body between one rewrite's editor leaving and
+    // the next one's taking it, and the panel's root hears the keyboard's reading one
+    // flush late through `KeyboardMirror` (dom/keyboard/shown-keys.ts), so the panel's
+    // Escape, and the keys it names on itself and its leaf, can come and go within one
+    // task. Effect UI item 6, where the next rewrite takes focus in the task the last one
+    // leaves, or item 10, where the panel draws under the document's root and reads
+    // `Keyboard` itself, removes this, whichever lands first.
+    (what, node) =>
+      what === "aria-keyshortcuts" &&
+      is(node, "leaf-floating-panel, button.lf-fp-leaf"),
   ];
   const reported = new Set();
   // `what` is the attribute written, `text`, or `children`, and `node` the node written.

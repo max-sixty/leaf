@@ -715,13 +715,15 @@ export class HeldNews {
   #view;
   #changed;
   // The reading last drawn, the one each reading is read against; the threads it draws
-  // holding news; the threads whose news the user asked to see, which every reading
-  // draws as they stand until one that drew them is on screen; each thread's key by its
-  // id; and per-thread summaries that arrived over a message the user was on or reading.
+  // holding news; the threads whose news the user asked to see, which the next reading
+  // draws as they stand, each settled once that reading is on screen; the wait `show`
+  // gives for a thread while the draw it asked for runs; each thread's key by its id;
+  // and per-thread summaries that arrived over a message the user was on or reading.
   #shown                        = null;
   #keptOpen                           = new Map();
   #holds              = new Set();
-  #released              = new Set();
+  #released                                          = new Map();
+  #waiting                                = new Map();
   #keys                      = new Map();
   #stopWatching                      = null;
 
@@ -744,15 +746,15 @@ export class HeldNews {
   // reading drawn from the read log is what the seat shows on arrival, so none of it is
   // news; one drawn before the log is read, or while the server is away, is no baseline
   // either. Only the candidate actually drawn becomes the baseline for the next
-  // comparison (`commit`), which its drawer says once it has drawn, and the releases it
-  // drew end with it.
+  // comparison (`commit`), which its drawer says once it has drawn, and gives the draw
+  // that puts it on screen (`drawn`), so a release it takes settles once it shows.
   prepare                     (reading   ) {
     const read = reading.ready;
     if (!read || !readingIsContinuous()) this.#forget();
     const prior = read ? this.#shown : null;
     this.#keys = new Map(reading.threads.map(({ id, key }) => [id, key]));
     const { reading: shown, keptOpen: nextKept } = this.#draw(prior, reading);
-    const released = [...this.#released];
+    const released = new Map(this.#released);
     // Waiting for all of the seat to go keeps news held a little longer than it needs,
     // never shorter. A hidden tab ends the reading the holds protect, so they show
     // then too, whether or not anything else draws the seat again.
@@ -760,11 +762,21 @@ export class HeldNews {
     else this.#stop();
     return {
       reading: shown,
-      // A release asked for while this candidate awaited paint stands for the next.
-      commit: () => {
-        for (const key of released) this.#released.delete(key);
+      commit: (drawn                       = Promise.resolve()) => {
+        // A release issued while this candidate awaited paint belongs to the next
+        // reading. Consume only the intents this candidate actually drew.
+        const taken                               = [];
+        for (const [key, release] of released)
+          if (this.#released.get(key) === release) {
+            this.#released.delete(key);
+            taken.push(release);
+          }
         this.#shown = read ? shown : null;
         this.#keptOpen = read ? nextKept : new Map();
+        const settle = () => {
+          for (const release of taken) release.resolve();
+        };
+        if (taken.length) void Promise.resolve(drawn).then(settle, settle);
       },
     };
   }
@@ -844,14 +856,18 @@ export class HeldNews {
     };
   }
 
-  // Shows what the seat holds of the thread `id`: every reading the seat draws from now
-  // draws the thread as it stands, and this gives the draw it asks for, which draws the
-  // release since the release stands as that draw reads. Null where the seat holds
-  // nothing of the thread.
-  show(id        )                              {
+  // Shows what the seat holds of the thread `id`, and gives the wait for the draw that
+  // shows it, which settles once a reading the seat draws takes the release and is on
+  // screen, or once the draw this asked for ends without drawing it. Callers while that
+  // draw runs share its wait; a call after it asks for another. Null where the seat
+  // holds nothing of the thread.
+  show(id        )                          {
     const key = this.#keys.get(id);
     if (key === undefined || !this.#holds.has(key)) return null;
-    this.#released.add(key);
+    const waiting = this.#waiting.get(key);
+    if (waiting) return waiting;
+    let release = this.#released.get(key);
+    if (!release) this.#released.set(key, (release = Promise.withResolvers()));
     // A thread held while the user acts in it has a newer reading on its way, which
     // draws it as it stands; drawing the one held now would show a state that reading
     // replaces in the same task. That reading's draw is the page's pass under way, if
@@ -859,7 +875,14 @@ export class HeldNews {
     const drawing = gesturedOn(readAtom(threadStateAtom).gestured, id)
       ? whenDocumentPresented()
       : this.#changed();
-    return drawing ?? Promise.resolve();
+    if (!drawing) return Promise.resolve();
+    const settled = () => {};
+    const wait = Promise.race([release.promise, drawing.then(settled, settled)]);
+    this.#waiting.set(key, wait);
+    void wait.then(() => {
+      if (this.#waiting.get(key) === wait) this.#waiting.delete(key);
+    });
+    return wait;
   }
 
   // Draws the seat again where it holds the thread `id`, so the thread's rule for a
@@ -883,7 +906,9 @@ export class HeldNews {
 
   // Every thread the seat holds shows on the next reading.
   #forget() {
-    for (const thread of this.#shown?.threads ?? []) this.#released.add(thread.key);
+    for (const thread of this.#shown?.threads ?? [])
+      if (!this.#released.has(thread.key))
+        this.#released.set(thread.key, Promise.withResolvers());
   }
 
   #watch() {
@@ -905,6 +930,7 @@ export class HeldNews {
   dispose() {
     this.#stop();
     holders.delete(this);
+    for (const release of this.#released.values()) release.resolve();
   }
 }
 

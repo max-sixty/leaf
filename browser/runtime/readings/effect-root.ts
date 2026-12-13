@@ -7,10 +7,8 @@
    layers such as `Seat`), under a scope of its own, and reports a root that
    fails, or an owner's handling of its events that throws.
    The user stays on every node a draw keeps, as Effect UI keeps them. A view whose owner
-   hands the user on where its draw takes their control away (`keep`) holds their place
-   across each of its draws (`keepAcross`), until that owner's surface moves into the
-   tree: the thread card, the floating panel, the composer's frame and the margin's
-   thread preview.
+   names where to hand the user on when its draw takes their control away (`keep`)
+   holds their place across each of its draws (`keepAcross`).
 
    `mountRoot(component, props, container, options)` is the Effect that mounts
    `component` into `container` (an empty chrome container or `<body>` for the

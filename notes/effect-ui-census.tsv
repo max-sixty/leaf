@@ -473,7 +473,7 @@ draw-wait	browser/leaf.ts	boot	2
 draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
-draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	5
+draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	6
 draw-wait	browser/runtime/annotations/composing/input.ts	wireInput	1
 draw-wait	browser/runtime/annotations/composing/surface.ts	createResponseSurface	2
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
@@ -500,7 +500,7 @@ draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPre
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
 draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
-draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	3
+draw-wait	browser/runtime/records/thread/inline.ts	ThreadSeat	4
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
 draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
@@ -1016,7 +1016,7 @@ module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
-module-state	browser/runtime/records/thread/held-news.ts	HeldNews	6
+module-state	browser/runtime/records/thread/held-news.ts	HeldNews	7
 module-state	browser/runtime/records/thread/held-news.ts	HeldReading	2
 module-state	browser/runtime/records/thread/held-news.ts	currentLocation	1
 module-state	browser/runtime/records/thread/held-news.ts	holders	1

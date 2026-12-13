@@ -988,7 +988,7 @@ export function createThreadPreview({
     });
     Atom.batch(() => {
       view.present(drawn);
-      candidate.commit();
+      candidate.commit(cardView ? cardView.committed() : Promise.resolve());
       activeViewAtom.set(view);
     });
   }

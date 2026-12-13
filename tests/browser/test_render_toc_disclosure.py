@@ -433,8 +433,11 @@ def test_a_contents_spine_fades_its_words_as_one_and_frees_the_prose_at_once(
         """trackEnd => {
           window.stopHolding();
           for (const fade of window.heldFades) fade.currentTime = 100;
+          // A long route can leave the first section off the map, its label hidden.
+          const shown = [...document.querySelectorAll('#contents li .lf-toc-link')]
+            .find(node => node.checkVisibility({visibilityProperty: true}));
           const range = document.createRange();
-          range.selectNodeContents(document.querySelector('#contents li .lf-toc-link'));
+          range.selectNodeContents(shown);
           const text = range.getClientRects()[0];
           const start = Math.max(text.left, trackEnd + 2);
           return {x: start, y: text.top, width: text.right - start, height: text.height};

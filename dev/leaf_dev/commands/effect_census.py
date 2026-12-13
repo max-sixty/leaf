@@ -106,7 +106,10 @@ enforces them nor reports their growth:
   type, which the module only reads with `get` or `has`, and fills only where a lookup
   missed: each `set` follows a `get` of the same key bound to a name, inside an
   `if (!name)` or after an `if` on the name that returns the hit or a value bound from
-  it.
+  it. A map of keys for a family is no memo, since `Atom.family` finds its member by an
+  equal key already: one filled in a function whose call a `reads` entry's `select`
+  returns, or a call of `Atom.family`'s or `UiAtom.family`'s result is handed, stays in
+  `module-state`.
 
 A receiver's origin is followed through a function's own bindings, each declared or
 assigned whole, and a parameter of a function or constructor every call in the module

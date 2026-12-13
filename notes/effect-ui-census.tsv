@@ -1026,6 +1026,7 @@ module-state	browser/widgets/lf-suggestion.ts	flushing	1
 module-state	browser/widgets/lf-suggestion.ts	leaving	1
 module-state	browser/widgets/lf-suggestion.ts	painted	1
 module-state	packages/deck/widgets/lf-deck.ts	lastStep	1
+module-state	packages/deck/widgets/lf-deck.ts	readingKeyCache	1
 module-state	packages/default/widgets/chart-drawing.ts	ChartDrawing	2
 module-state	packages/default/widgets/lf-board.ts	BoardLight	11
 module-state	packages/default/widgets/lf-board.ts	cardMotion	1
@@ -1035,8 +1036,10 @@ module-state	packages/default/widgets/lf-code.ts	hands	1
 module-state	packages/default/widgets/lf-draft.ts	DraftEditing	11
 module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
 module-state	packages/default/widgets/lf-options.ts	GroupLight	1
+module-state	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
 module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1
 module-state	packages/default/widgets/lf-tabs.ts	revealFlash	1
+module-state	packages/default/widgets/lf-tabs.ts	searchScopeCache	1
 module-state	packages/default/widgets/lf-text-document.ts	Readings	22
 module-state	packages/default/widgets/lf-text-document.ts	RunColours	8
 module-state	packages/default/widgets/lf-text-document.ts	drawingAfterPresentation	1
@@ -1337,9 +1340,6 @@ detached-parse	packages/diff/widgets/prose-diff.ts	bareMarkup	5
 detached-parse	packages/diff/widgets/prose-diff.ts	isMathPre	2
 detached-parse	packages/diff/widgets/prose-diff.ts	markBlock	3
 detached-parse	packages/diff/widgets/prose-diff.ts	markupOf	2
-memo	packages/deck/widgets/lf-deck.ts	readingKeyCache	1
-memo	packages/default/widgets/lf-tabs.ts	factsKeyCache	1
-memo	packages/default/widgets/lf-tabs.ts	searchScopeCache	1
 memo	packages/diff/widgets/lf-diff.ts	derivations	1
 memo	packages/diff/widgets/lf-diff.ts	heads	1
 memo	packages/diff/widgets/lf-diff.ts	notesCache	1

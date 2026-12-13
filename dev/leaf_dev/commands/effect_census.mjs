@@ -834,7 +834,40 @@ for (const file of modules) {
     init?.type === "CallExpression" && /^UiAtom\./.test(canonical(init.callee));
 
   // `memo`, in a widget module: a top-level `const` WeakMap keyed by data rather than a
-  // node, which the module only reads, and fills where a lookup missed.
+  // node, which the module only reads, and fills where a lookup missed with a value
+  // derived from the key, rather than a key a family takes.
+  //
+  // The functions whose result is a key a family takes: a `reads` entry's `select`
+  // returns a call of one, or a call of a name bound to `Atom.family` or
+  // `UiAtom.family` is handed one.
+  const keyMakers = new Set();
+  const functionOf = (callee) => {
+    const def =
+      callee?.type === "Identifier" ? referenceOf(callee)?.resolved?.defs[0] : null;
+    return def?.type === "FunctionName" ? def.node : def?.node.init;
+  };
+  walk(program, (node) => {
+    const select =
+      node.type === "Property" &&
+      node.key.name === "select" &&
+      FUNCTIONS.has(node.value.type)
+        ? node.value
+        : null;
+    const handed = [];
+    if (select?.body.type === "BlockStatement")
+      walk(select.body, (inner) => {
+        if (inner.type === "ReturnStatement") handed.push(inner.argument);
+      });
+    else if (select) handed.push(select.body);
+    const family =
+      node.type === "CallExpression" &&
+      /^(UiAtom|Atom)\.family$/.test(
+        canonical(functionOf(node.callee)?.callee ?? node.callee),
+      );
+    if (family) handed.push(node.arguments[0]);
+    for (const call of handed)
+      if (call?.type === "CallExpression") keyMakers.add(functionOf(call.callee));
+  });
   const unwrap = (node) => {
     while (
       ["ChainExpression", "TSNonNullExpression", "MemberExpression"].includes(
@@ -851,6 +884,7 @@ for (const file of modules) {
     const key = set.arguments[0] && text(set.arguments[0]);
     let fn = set.parent;
     while (fn && !ANY_FUNCTION.has(fn.type)) fn = fn.parent;
+    if (keyMakers.has(fn)) return false;
     const found = new Set();
     walk(fn ?? program, (node) => {
       const lookup = node.type === "VariableDeclarator" ? unwrap(node.init) : null;

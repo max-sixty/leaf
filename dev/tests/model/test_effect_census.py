@@ -395,6 +395,24 @@ export const hitsOf = (key: object) => {
 export const Count = Html.component({ name: "Count" }).make({
   view: (h, model) => h.span.children(String(countOf(model.labels))),
 });
+const Facts = UiAtom.family((key: object) => Atom.make(key));
+const keys = new WeakMap<object, object>();
+const keyOf = (props: object) => {
+  let key = keys.get(props);
+  if (!key) keys.set(props, (key = { props }));
+  return key;
+};
+export const Keyed = Html.component({
+  name: "Keyed",
+  reads: { facts: { provider: Facts, select: (_model, props) => keyOf(props) } },
+}).make({ view: (h) => h.span });
+const ids = new WeakMap<object, object>();
+const idOf = (props: object) => {
+  let id = ids.get(props);
+  if (!id) ids.set(props, (id = { props }));
+  return id;
+};
+export const factsOf = (props: object) => Facts(idOf(props));
 const lasts = new WeakMap<object, number>();
 export const changed = (key: object, value: number) => {
   const last = lasts.get(key);
@@ -450,8 +468,9 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     # and the reads down from it are detached, but for a read up from it and a node the
     # code moves out of it. A WeakMap that
     # only fills a missed lookup is a memo, whichever way the function returns the hit,
-    # and a view calling it is pure; one that tracks the last value or is keyed by an
-    # element stays module state.
+    # and a view calling it is pure; one that tracks the last value, is keyed by an
+    # element, or holds keys a family takes, through `select` or a call, stays module
+    # state.
     written = run("--write")
     assert written.exit_code == 0
     assert "Check by review" not in written.output
@@ -479,6 +498,8 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("module-state", "lf-rows", "Light", 1),
             ("module-state", "lf-rows", "boxes", 1),
             ("module-state", "lf-rows", "drawn", 1),
+            ("module-state", "lf-rows", "ids", 1),
+            ("module-state", "lf-rows", "keys", 1),
             ("module-state", "lf-rows", "lasts", 1),
             ("module-state", "lf-rows", "made", 1),
             ("module-state", "lf-rows", "rows", 1),

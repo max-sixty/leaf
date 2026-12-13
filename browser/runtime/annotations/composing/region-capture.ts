@@ -1,4 +1,6 @@
-/* Area capture is a bounded targeting mode; the selector and rasterizer load on demand.
+/* Area capture is a bounded targeting mode. It stands, with the panel's stance and its
+ * overlay, in the task of the press that opens it, so the selector loads with the page;
+ * the rasterizer loads on demand (host/page-image.js).
  * Its own pointer/touch listeners claim page input, while the shared page-mode slot
  * (`dom/page-modes.js`) keeps it exclusive with other modes. The passive overlay leaves
  * current target hit tests intact. Captures enter the same anchored draft and media
@@ -14,7 +16,6 @@ import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { offlineInteractive } from "../../state/context.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { repaint } from "../../dom/repaint.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
 import { leafSurface, elementFromPointAcross } from "../../readings/passages.js";
 import { pressIsKeyboardActivation } from "../../base/pointer.js";
 import { onCurrentLocation } from "../../dom/focus.js";
@@ -22,7 +23,7 @@ import { pressHolds, pressRecords } from "../../dom/press.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import type { RegionSelectorOptions, createRegionSelector } from "./region-selector.js";
+import { createRegionSelector, type RegionSelectorOptions } from "./region-selector.js";
 import type { PressRecords } from "../../dom/press.js";
 
 export function createRegionCapture({
@@ -35,7 +36,7 @@ export function createRegionCapture({
   // Whether a capture is under way, from the press that opens it until it ends, which its
   // door and its scope read through `get`, so their keys follow it.
   const opening = createStateAtom(false);
-  // The selector standing, once its module has loaded, whose keys its scope reads.
+  // The selector standing, whose keys its scope reads.
   const standing = createStateAtom<ReturnType<typeof createRegionSelector> | null>(
     null,
   );
@@ -125,21 +126,13 @@ export function createRegionCapture({
   // Capture opens from the page, and while it stands its scope claims every key but `?`:
   // a capture stands over whatever the user is in until it attaches or is put away.
   const open = async () => {
-    let cancelled = false;
-    const cancel = () => {
-      cancelled = true;
-      standing.peek()?.cancel({ restore: false });
-    };
-    // Claim the page-mode slot before retaining intent so closing any open panel view
-    // or standing down a background composer does not supersede this capture's intent.
     // Nest inside Design mode so capture keeps Design mode's target set and design intent.
-    enterPageMode("region-capture", cancel, { nestIn: "design" });
-    const intent = retainUserIntent();
+    enterPageMode("region-capture", () => standing.peek()?.cancel({ restore: false }), {
+      nestIn: "design",
+    });
     opening.set(true);
     repaint();
     try {
-      const { createRegionSelector } = await import("./region-selector.js");
-      if (cancelled || !intent()) return;
       const selector = createRegionSelector({
         visibleTargets,
         openComposerWithMedia,

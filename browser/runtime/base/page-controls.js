@@ -10,7 +10,8 @@
  * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), whether
+ * it copies where it copies one (`copies`), its structured label/value pairs where About
+ * lays them out instead of one flat block (`facts`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key

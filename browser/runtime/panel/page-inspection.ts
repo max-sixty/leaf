@@ -579,23 +579,32 @@ const jsSourcesMeta = (sources: readonly ScriptSource[]) => {
   ].join(" · ");
 };
 
-const CoverageDisclosure = (h: H, notes: readonly string[]) =>
-  notes.length
-    ? h.details
-        .class("lf-inspection-details")
+const Disclosure = <R = never>(
+  h: H,
+  label: string,
+  body: View.Input<PageInspectionMessage, R>,
+  meta?: string,
+) =>
+  h.details
+    .class("lf-inspection-details")
+    .children(
+      h.summary
+        .class("lf-disclosure-marker lf-inspection-summary")
         .children(
-          h.summary
-            .class("lf-disclosure-marker lf-inspection-summary")
-            .children(
-              h.span
-                .class("lf-inspection-summary-label")
-                .children("What these counts cover"),
-            ),
-          h.ul
-            .class("lf-inspection-coverage")
-            .children(notes.map((note) => h.li.children(note))),
-        )
-    : null;
+          h.span.class("lf-inspection-summary-label").children(label),
+          meta ? h.span.class("lf-inspection-summary-meta").children(meta) : null,
+        ),
+      body,
+    );
+
+const CoverageDisclosure = (h: H, notes: readonly string[]) =>
+  Disclosure(
+    h,
+    "What these counts cover",
+    h.ul
+      .class("lf-inspection-coverage")
+      .children(notes.map((note) => h.li.children(note))),
+  );
 
 // A collapsible JSON reading with its Copy symbol on the summary line so a user can
 // copy without expanding, and expanding gives the JSON the dialog's full width.
@@ -609,12 +618,9 @@ const CopyableDisclosure = (
     .key(label)
     .class("lf-inspection-disclosure-row")
     .children(
-      h.details.class("lf-inspection-details").children(
-        h.summary
-          .class("lf-disclosure-marker lf-inspection-summary")
-          .children(
-            h.span.class("lf-inspection-summary-label").children(capitalized(label)),
-          ),
+      Disclosure(
+        h,
+        capitalized(label),
         (ref ? h.pre.ref(ref).attr("id", REPORT) : h.pre)
           .class("lf-inspection-json")
           .attr("tabindex", "0")
@@ -842,30 +848,19 @@ const SourceSections = (
               h.div
                 .class("lf-inspection-disclosures")
                 .children(
-                  h.details
-                    .class("lf-inspection-details")
-                    .children(
-                      h.summary
-                        .class("lf-disclosure-marker lf-inspection-summary")
-                        .children(
-                          h.span
-                            .class("lf-inspection-summary-label")
-                            .children("Selected layer CSS"),
-                          h.span
-                            .class("lf-inspection-summary-meta")
-                            .children(
-                              `${formatBytes(source.css.layer.bytes)} · ${number(layerCssSources.length)} ${plural(layerCssSources.length, "file")}`,
-                            ),
-                        ),
-                      h.div
-                        .class("lf-inspection-disclosure-body")
-                        .children(
-                          CssMetrics(h, source.css.layer),
-                          layerCssSources.length
-                            ? CssSourceList(h, layerCssSources)
-                            : null,
-                        ),
-                    ),
+                  Disclosure(
+                    h,
+                    "Selected layer CSS",
+                    h.div
+                      .class("lf-inspection-disclosure-body")
+                      .children(
+                        CssMetrics(h, source.css.layer),
+                        layerCssSources.length
+                          ? CssSourceList(h, layerCssSources)
+                          : null,
+                      ),
+                    `${formatBytes(source.css.layer.bytes)} · ${number(layerCssSources.length)} ${plural(layerCssSources.length, "file")}`,
+                  ),
                   CoverageDisclosure(h, source.css.coverage),
                 ),
             ]
@@ -893,32 +888,21 @@ const SourceSections = (
               zero: source.javascript.page.files === 0,
             },
           ]),
-          source.javascript.sources.length || source.javascript.coverage.length
-            ? h.div
-                .class("lf-inspection-disclosures")
-                .children(
-                  source.javascript.sources.length
-                    ? h.details
-                        .class("lf-inspection-details")
-                        .children(
-                          h.summary
-                            .class("lf-disclosure-marker lf-inspection-summary")
-                            .children(
-                              h.span
-                                .class("lf-inspection-summary-label")
-                                .children("JavaScript sources"),
-                              h.span
-                                .class("lf-inspection-summary-meta")
-                                .children(jsSourcesMeta(source.javascript.sources)),
-                            ),
-                          h.div
-                            .class("lf-inspection-disclosure-body")
-                            .children(JsSourceList(h, source.javascript.sources)),
-                        )
-                    : null,
-                  CoverageDisclosure(h, source.javascript.coverage),
-                )
-            : null,
+          h.div
+            .class("lf-inspection-disclosures")
+            .children(
+              source.javascript.sources.length
+                ? Disclosure(
+                    h,
+                    "JavaScript sources",
+                    h.div
+                      .class("lf-inspection-disclosure-body")
+                      .children(JsSourceList(h, source.javascript.sources)),
+                    jsSourcesMeta(source.javascript.sources),
+                  )
+                : null,
+              CoverageDisclosure(h, source.javascript.coverage),
+            ),
         ])
       : null,
     source?.page_widgets.length
@@ -930,8 +914,12 @@ const SourceSections = (
                 h.li
                   .class("lf-row-plain")
                   .children(
-                    h.code.class("lf-row-main lf-inspection-path").children(widget.tag),
-                    h.code.class("lf-row-end lf-inspection-path").children(widget.path),
+                    h.div
+                      .class("lf-row-main")
+                      .children(
+                        h.code.class("lf-inspection-path").children(widget.tag),
+                        h.div.class("lf-inspection-source-meta").children(widget.path),
+                      ),
                   ),
               ),
             ),

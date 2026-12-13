@@ -960,7 +960,7 @@ html[data-lf-draw-mode] {
   }
   .lf-inspection-facts dt {
     flex: 0 0 auto;
-    min-width: 6.5rem;
+    min-width: 7.5rem;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }

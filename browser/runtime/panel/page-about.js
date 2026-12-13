@@ -24,8 +24,6 @@ import { retainUserIntent } from "../dom/user-intent.js";
 
 
 
-
-
 let openings = 0;
 
 /** About this page's opening while About stands open, null while it doesn't: each
@@ -52,26 +50,21 @@ registerPageControl({
   },
 });
 
-const field = (key        , label        , value        )             => ({
-  key,
-  label,
-  value,
-});
+const field = (label        , value        )                  => ({ label, value });
 
-const formatDiagnostics = (heading        , fields                       ) =>
-  [heading, ...fields.map(({ key, value }) => `${key}: ${value}`)].join("\n");
+const formatDiagnostics = (heading        , fields                            ) =>
+  [
+    heading,
+    ...fields.map(({ label, value }) => `${label.toLowerCase()}: ${value}`),
+  ].join("\n");
 
 // When a Leaf payload was made, so a user who meets a problem can tell whether it
 // predates the fixes since. A payload read from Git carries its commit's date; a harness's
 // plugin cache, which drops `.git`, carries the time it copied the commit, one update
 // sweep after it landed (`layer.payload_provenance`).
-const payloadDateFields = (provenance                  )               => [
-  ...(provenance.committed
-    ? [field("committed", "Committed", provenance.committed)]
-    : []),
-  ...(provenance.installed
-    ? [field("installed", "Installed", provenance.installed)]
-    : []),
+const payloadDateFields = (provenance                  )                    => [
+  ...(provenance.committed ? [field("Committed", provenance.committed)] : []),
+  ...(provenance.installed ? [field("Installed", provenance.installed)] : []),
 ];
 // A payload's commit as a row names it, `+` marking uncommitted changes.
 const shortCommit = (provenance                  ) =>
@@ -96,13 +89,13 @@ if (SHARE_ROOT) {
 // sessions open can tell which one to turn to (`presence.page_list` lists the same for
 // every page). A session that ended still holds the page until another claims it, so
 // the row says so rather than going.
-function claimantFields(state               )               {
+function claimantFields(state               )                    {
   return [
-    field("agent", "Agent", state.agent),
-    ...(state.session_name ? [field("name", "Name", state.session_name)] : []),
-    field("id", "ID", state.claim_session ?? ""),
-    ...(state.session_cwd ? [field("directory", "Directory", state.session_cwd)] : []),
-    field("running", "Running", String(state.session_alive !== false)),
+    field("Agent", state.agent),
+    ...(state.session_name ? [field("Name", state.session_name)] : []),
+    field("ID", state.claim_session ?? ""),
+    ...(state.session_cwd ? [field("Directory", state.session_cwd)] : []),
+    field("Running", String(state.session_alive !== false)),
   ];
 }
 export function claimantDiagnostics(state               ) {
@@ -112,8 +105,6 @@ const claimed = (get          ) => {
   const state = get(runtimeAtoms.state);
   return state?.claim_session ? state : null;
 };
-const toFacts = (fields                       )                    =>
-  fields.map(({ label, value }) => ({ label, value }));
 
 registerPageControl({
   key: "claimant",
@@ -125,7 +116,7 @@ registerPageControl({
   },
   facts: (get) => {
     const state = claimed(get);
-    return state ? toFacts(claimantFields(state)) : null;
+    return state ? claimantFields(state) : null;
   },
   offered: (get) => !!claimed(get),
   group: "about",
@@ -135,30 +126,30 @@ registerPageControl({
 // claims the page, so every press on it, the agent's own screenshots included, comes
 // back to the session as user input; that is the mode worth marking.
 const preview = (get          ) => get(runtimeAtoms.state)?.preview ?? null;
-function previewFields(reading                                       )               {
+function previewFields(
+  reading                                       ,
+)                    {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
   const { example, checkout, interaction, started } = reading;
   return [
-    field("example", "Example", example),
-    field("checkout", "Checkout", checkout),
-    field("interaction", "Interaction", interaction),
-    ...(producer.commit ? [field("commit", "Commit", producer.commit)] : []),
-    ...(producer.dirty !== undefined
-      ? [field("dirty", "Dirty", String(producer.dirty))]
-      : []),
+    field("Example", example),
+    field("Checkout", checkout),
+    field("Interaction", interaction),
+    ...(producer.commit ? [field("Commit", producer.commit)] : []),
+    ...(producer.dirty !== undefined ? [field("Dirty", String(producer.dirty))] : []),
     ...payloadDateFields(producer),
-    field("started", "Started", started),
+    field("Started", started),
     ...runtimeFields(),
-    field("layer generation", "Layer generation", String(identity.layer?.generation)),
+    field("Layer generation", String(identity.layer?.generation)),
     ...(identity.layer?.fingerprint
-      ? [field("layer fingerprint", "Layer fingerprint", identity.layer.fingerprint)]
+      ? [field("Layer fingerprint", identity.layer.fingerprint)]
       : []),
     ...(runtime.currentRevision
-      ? [field("revision", "Revision", String(runtime.currentRevision))]
+      ? [field("Revision", String(runtime.currentRevision))]
       : []),
-    field("event sequence", "Event sequence", String(runtime.lastEventSeq ?? 0)),
-    field("url", "URL", identity.url),
+    field("Event sequence", String(runtime.lastEventSeq ?? 0)),
+    field("URL", identity.url),
   ];
 }
 function previewDiagnostics(reading                                       ) {
@@ -178,7 +169,7 @@ registerPageControl({
     const reading = preview(get);
     if (!reading) return null;
     get(runtimeAtoms.revision);
-    return toFacts(previewFields(reading));
+    return previewFields(reading);
   },
   offered: (get) => Boolean(preview(get)),
   group: "about",
@@ -186,9 +177,9 @@ registerPageControl({
 
 // The runtime this document runs, which the server serving it supplied
 // (`runtime_selection.py`); a website release names it instead.
-function runtimeFields()               {
+function runtimeFields()                    {
   const { delivery } = pageIdentity();
-  return delivery.runtime ? [field("runtime", "Runtime", delivery.runtime)] : [];
+  return delivery.runtime ? [field("Runtime", delivery.runtime)] : [];
 }
 
 // The layer names the Leaf that composed this page's registry, theme and widgets:
@@ -209,23 +200,21 @@ const layerShown = (get          ) => {
   const identity = pageIdentity();
   return Boolean(identity.layer && !identity.preview && layerIdentity(identity));
 };
-function layerFields()               {
+function layerFields()                    {
   const identity = pageIdentity();
   const producer = identity.layer?.producer ?? {};
   const fingerprint = identity.layer?.fingerprint;
   return [
-    ...(producer.commit ? [field("commit", "Commit", producer.commit)] : []),
-    ...(producer.dirty !== undefined
-      ? [field("dirty", "Dirty", String(producer.dirty))]
-      : []),
+    ...(producer.commit ? [field("Commit", producer.commit)] : []),
+    ...(producer.dirty !== undefined ? [field("Dirty", String(producer.dirty))] : []),
     ...payloadDateFields(producer),
-    ...(fingerprint ? [field("fingerprint", "Fingerprint", fingerprint)] : []),
-    field("generation", "Generation", String(identity.layer?.generation)),
+    ...(fingerprint ? [field("Fingerprint", fingerprint)] : []),
+    field("Generation", String(identity.layer?.generation)),
     ...runtimeFields(),
     ...(runtime.currentRevision
-      ? [field("revision", "Revision", String(runtime.currentRevision))]
+      ? [field("Revision", String(runtime.currentRevision))]
       : []),
-    field("url", "URL", identity.url),
+    field("URL", identity.url),
   ];
 }
 function layerDiagnostics() {
@@ -243,7 +232,7 @@ registerPageControl({
   facts: (get) => {
     if (!layerShown(get)) return null;
     get(runtimeAtoms.revision);
-    return toFacts(layerFields());
+    return layerFields();
   },
   offered: layerShown,
   group: "about",

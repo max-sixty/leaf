@@ -1025,7 +1025,7 @@ def test_a_diff_whose_text_cannot_be_read_shows_no_rows_as_current_and_draws_as_
         layer_widgets={
             "lf-note-source.js": """
 import { Html, Schema, UiSchema } from '/vendor/effect-ui.js';
-import { WidgetOutput, defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { WidgetOutput, defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 const Msg = UiSchema.TaggedEnum({ Broke: {}, Mended: {} });
 const text = (lines, extra) => ({ name: 'notes.md', text: lines, ...extra });
 const NoteSource = Html.component({
@@ -1043,10 +1043,10 @@ const NoteSource = Html.component({
     Mended: () => ({ text: text('one\\ntwo\\n') }),
   },
   view: (h) =>
-    h.div.children(
+    drawRoot(h, (root) => root.children(h.div.children(
       h.button.class('break').on('click', Msg.Broke()).children('Break'),
       h.button.class('mend').on('click', Msg.Mended()).children('Mend'),
-    ),
+    ))),
 });
 export default defineWidget('lf-note-source', NoteSource);
 """

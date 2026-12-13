@@ -1,9 +1,22 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
-import { Command as UiCommand, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import {
+  Component,
+  Effect,
+  Equal,
+  Html,
+  Mount,
+  Schema,
+  Stream,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
+import { type DrawnOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { strictRef } from "../lib/effect-helpers.js";
+import { failureMessage, reportFailure } from "../lib/failure.js";
+import type { SourceElement } from "../state/page-source.js";
+import { withSource } from "./authored-tree.js";
+import { ReadingRegions, regionArgs } from "./reading-regions.js";
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -116,11 +129,6 @@ export const WidgetPresentation = Html.component({
   parts: () => ({}),
 });
 
-const HostAttrValue = Schema.NullOr(Schema.Union([Schema.String, Schema.Boolean]));
-const HostStyleValue = Schema.NullOr(
-  Schema.Union([Schema.String, Schema.Literal(false)]),
-);
-
 /** A failure that stands beside what a widget draws: what went wrong, and the text it
  *  went wrong on, where that helps the reader. */
 const FailureBeside = Schema.Struct({
@@ -129,93 +137,44 @@ const FailureBeside = Schema.Struct({
 });
 export type FailureBeside = typeof FailureBeside.Type;
 
-export const HostReport = Schema.Struct({
-  attrs: Schema.optional(
-    Schema.Record(Schema.String, Schema.UndefinedOr(HostAttrValue)),
-  ),
-  style: Schema.optional(
-    Schema.Record(Schema.String, Schema.UndefinedOr(HostStyleValue)),
-  ),
-  failure: Schema.optional(FailureBeside),
-});
-export type HostReport = typeof HostReport.Type;
-/** What `HostMarks` collects: a widget's `MarkHost`, or the name of a key scope Leaf
- *  puts on the host for the widget's keys (effect-widget.ts, `withKeys`), which no mark
- *  of the widget's may set. */
-const CollectedHostReport = Schema.Union([
+/** What `HostMarks` collects: a failure a widget's view states beside its drawing
+ *  (effect-widget.ts, `ShowFailure`), or the name of a key scope Leaf puts on the
+ *  widget's element for its keys (effect-widget.ts, `withKeys`). */
+const HostReport = Schema.Union([
   Schema.Struct({ keyScope: Schema.String }),
-  HostReport,
+  Schema.Struct({ failure: FailureBeside }),
 ]);
-type CollectedHostReport = typeof CollectedHostReport.Type;
+export type HostReport = typeof HostReport.Type;
 
 const ResolvedHostReport = Schema.Struct({
-  attrs: Schema.Record(Schema.String, Schema.String),
-  style: Schema.String,
-  // The failure the widget states, or a mark of its that Leaf refuses.
+  // The key scopes Leaf names on the widget's element, space-separated.
+  keyScope: Schema.NullOr(Schema.String),
+  // The failure the widget's view states.
   failure: Schema.NullOr(FailureBeside),
 });
-type ResolvedHostReport = typeof ResolvedHostReport.Type;
 
-const mergeHostReports = (
-  tag: string,
-  collected: readonly (CollectedHostReport | null)[],
-): ResolvedHostReport => {
-  const attrPrefix = `data-${tag}-`;
-  const stylePrefix = `--${tag}-`;
-  const attrs: Record<string, string> = {};
+const mergeHostReports = (collected: readonly (HostReport | null)[]) => {
   const keyScopes: string[] = [];
-  let style: CSSStyleDeclaration | undefined;
   let failure: FailureBeside | null = null;
   for (const report of collected) {
     if (!report) continue;
-    if ("keyScope" in report) {
-      keyScopes.push(report.keyScope);
-      continue;
-    }
-    failure ??= report.failure ?? null;
-    if (report.attrs) {
-      for (const [name, value] of Object.entries(report.attrs)) {
-        if (!name.startsWith(attrPrefix)) {
-          failure ??= {
-            reason: `MarkHost: host attribute "${name}" must match ${attrPrefix}*`,
-          };
-          continue;
-        }
-        if (value === false || value === null || value === undefined)
-          delete attrs[name];
-        else attrs[name] = value === true ? "" : value;
-      }
-    }
-    if (report.style) {
-      for (const [prop, value] of Object.entries(report.style)) {
-        if (!prop.startsWith(stylePrefix)) {
-          failure ??= {
-            reason: `MarkHost: host style property "${prop}" must match ${stylePrefix}*`,
-          };
-          continue;
-        }
-        // A field value must stay one property even when it contains a semicolon.
-        style ??= document.createElement("span").style;
-        style.setProperty(prop, value || "");
-      }
-    }
+    if ("keyScope" in report) keyScopes.push(report.keyScope);
+    else failure ??= report.failure;
   }
-  if (keyScopes.length) attrs[KEY_SCOPE] = keyScopes.join(" ");
-  return { attrs, style: style?.cssText ?? "", failure };
+  return { keyScope: keyScopes.length ? keyScopes.join(" ") : null, failure };
 };
 
-/** Share provider mounted by `Seat` collecting what `MarkHost` reports for `<tag>`:
- *  widget-owned `data-<tag>-*` attributes and `--<tag>-*` custom properties, and a
- *  failure of the widget's drawing; and the key scopes Leaf names on `<tag>`. */
+/** Share provider mounted by `Seat` collecting what a widget's subtree says of the widget
+ *  as a whole: a failure its view states beside its drawing, and the key scopes Leaf
+ *  names on its element. */
 export const HostMarks = Html.component({
   name: "leaf/HostMarks",
-  props: Schema.Struct({ tag: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   shares: {
     schema: ResolvedHostReport,
-    value: ({ props, collected }) => mergeHostReports(props.tag, collected),
-    collects: { schema: Schema.NullOr(CollectedHostReport) },
+    value: ({ collected }) => mergeHostReports(collected),
+    collects: { schema: Schema.NullOr(HostReport) },
   },
 }).make({
   init: () => null,
@@ -223,17 +182,111 @@ export const HostMarks = Html.component({
   parts: () => ({}),
 });
 
-/** Strict-reference schema preserving the full object of an emitted widget event. */
-export const EmittedEventRef = strictRef<{ readonly _tag: string }>(
-  (v): v is { readonly _tag: string } =>
-    typeof v === "object" &&
-    v !== null &&
-    typeof (v as { _tag?: unknown })._tag === "string",
+/** What Leaf computes once for a widget's own `<tag>`, which the widget, its loading
+ *  view and its failure view each draw (`drawRoot`): the element's attributes (the
+ *  author's and their inline style, recorded values and Leaf's marks), the Source it
+ *  was drawn from with the data the widget draws from and its `standIn`, the
+ *  provenance a listener hears before the drawing, and a failure that stands beside the
+ *  drawing. */
+export type WidgetRoot = Readonly<{
+  tag: string;
+  attrs: Readonly<Record<string, string>>;
+  source: SourceElement;
+  widget: NonNullable<DrawnOccurrence["widget"]>;
+  quiet: string;
+  failure: FailureBeside | null;
+}>;
+
+export const WidgetRootRef = strictRef<WidgetRoot>(
+  (value): value is WidgetRoot => typeof value === "object" && value !== null,
 );
 
-// An event a widget sent with `$.emit`: a bubbling, composed CustomEvent named for its
-// `_tag` in lower case, with the event as `detail`, as Effect UI's `defineElement` sends.
-export class DispatchWidgetEvent extends UiCommand.Service<DispatchWidgetEvent>()(
-  "leaf/SeatDispatchWidgetEvent",
-  { args: { event: EmittedEventRef } },
-) {}
+/** Leaf's `.lf-error` box for a failure of `<tag>`, with the text it failed on and what
+ *  else the view shows beneath the failure (`below`). It takes no typing where the page
+ *  around it is editable. */
+export const failureBox = <Msg, R = never>(
+  h: Html.H<Msg>,
+  tag: string,
+  { reason, source }: FailureBeside,
+  below: View.Input<Msg, R> = null,
+) =>
+  h.div
+    .class("lf-error")
+    .attr("data-lf-gen", "1")
+    .attr("role", "alert")
+    .attr("contenteditable", "false")
+    .children(
+      failureMessage(tag, reason),
+      source ? h.pre.children(source) : null,
+      below,
+    );
+
+/** Tells the page of the failure a box beside a widget's drawing shows, with an `error`
+ *  event on the widget's element, the box's parent, as the box first stands and again
+ *  as its reason changes: once for each failure while it stands. */
+const TellBeside = Mount.make(
+  "leaf/TellBeside",
+  { args: { reason: Schema.Any } },
+  (node: Element, initial, changes) =>
+    Effect.gen(function* () {
+      let told = initial.reason;
+      const tell = (reason: unknown) => {
+        if (node.parentElement) reportFailure(node.parentElement, reason);
+      };
+      tell(told);
+      yield* Stream.runForEach(changes, ({ reason }) =>
+        Effect.sync(() => {
+          if (Equal.equals(reason, told)) return;
+          told = reason;
+          tell(reason);
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
+/** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
+ *  `root` prop): `view` gets the element with Leaf's attributes and the provenance a
+ *  listener hears first, and adds the widget's own attributes, class, style, handlers,
+ *  Mount and children. The author's inline style stands after the widget's own, so a
+ *  declaration the author wrote wins; a failure the widget states stands in a box after
+ *  what `view` draws; and an element its attributes make a reading region's body or
+ *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
+ *  drawn with no `root`, as a story draws one, draws a `div`. */
+export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
+  h: Html.H<Msg>,
+  view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>) => B,
+) => {
+  const root = (h.props as { readonly root?: WidgetRoot } | undefined)?.root;
+  if (!root) return view(h.div as never);
+  const { style: authoredStyle, ...attrs } = root.attrs;
+  const quiet = root.quiet
+    ? h.span
+        .key("lf-quiet")
+        .class("lf-ui lf-quiet")
+        .attr("data-lf-gen", "1")
+        .children(root.quiet)
+    : null;
+  const element = withSource(
+    new Html.Element<Msg, never, Html.Events, HTMLElement>(root.tag).attrs(attrs),
+    root.source,
+    root.widget,
+  );
+  const region = regionArgs(root.attrs);
+  // The widget's view runs in the widget's own view, so what it throws fails the
+  // widget; only the region's part is applied in `ReadingRegions`'s.
+  let drawn: Html.Element<Msg, any, any, any, any> = view(element.children(quiet));
+  const own = drawn.elementAttrs.style;
+  if (authoredStyle)
+    drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
+  if (root.failure)
+    drawn = drawn.children(
+      failureBox(h, root.tag, root.failure)
+        .key("lf-failure")
+        .onMount(TellBeside({ reason: root.failure.reason })),
+    );
+  return ReadingRegions(h, {
+    view: (regions) =>
+      (region === undefined ? drawn : regions.region(drawn, region)) as never,
+  });
+};

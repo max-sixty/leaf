@@ -19,7 +19,7 @@ from leaf.source.structure import SourceDocument
 # controlled independently, for page and thread-message presentation journeys.
 PAGE_WIDGET = """\
 import { Command, Component, Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction, defineWidget, widgetProps } from "/runtime/effect-widget.js";
+import { RecordAction, defineWidget, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
@@ -102,7 +102,7 @@ const LocalWidget = Html.component({
     const state = h.props.state;
     const choice = state?.choose?.value ?? h.props.attrs?.choice ?? "";
     const available = state?.choose?.available ?? true;
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .onMount(LocalHostSync({ state, delivery: model.delivery }))
       .children(
@@ -112,7 +112,7 @@ const LocalWidget = Html.component({
           .on("click", LocalMessage.Choose())
           .children("Choose"),
         h.output.children(choice),
-      );
+      )));
   },
 });
 

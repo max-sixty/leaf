@@ -17,6 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   RecordAction,
   sourceText,
@@ -44,11 +45,10 @@ function collectCandidates(nodes, out = []) {
 const isPicked = (props, key) =>
   Boolean(props.state?.pick?.units?.[key]?.detail?.picked);
 
-const ListenToggle = Mount.makeStream("ListenShortlistToggle", {}, (node) =>
+// On `<lf-shortlist>` itself, where an invoker command arrives.
+const ListenToggle = Mount.makeStream("ListenShortlistToggle", {}, (host) =>
   Stream.callback((queue) =>
     Effect.gen(function* () {
-      const host = node.closest("lf-shortlist");
-      if (!host) return;
       const controller = new AbortController();
       yield* Effect.addFinalizer(() => Effect.sync(() => controller.abort()));
       host.addEventListener(
@@ -113,13 +113,13 @@ const Shortlist = Html.component({
     },
   },
   view: (h) =>
-    h.div
-      .attr("data-lf-authored", "")
-      .style({ display: "contents" })
-      .onMount(ListenToggle())
-      .children(
-        (h.props.children ?? []).map((child) => drawShortlistNode(h, child, h.props)),
-      ),
+    drawRoot(h, (root) =>
+      root
+        .onMount(ListenToggle())
+        .children(
+          (h.props.children ?? []).map((child) => drawShortlistNode(h, child, h.props)),
+        ),
+    ),
 });
 
 export default defineWidget("lf-shortlist", Shortlist);

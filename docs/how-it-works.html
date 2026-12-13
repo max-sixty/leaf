@@ -7013,7 +7013,12 @@ flowchart LR
                 <lf-code id="verdict-module">
                   <pre><code class="language-js">
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  RecordAction,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
 const CHOICES = [
@@ -7043,15 +7048,17 @@ const Verdict = Html.component({
   },
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
-    return h.div.class("choices").children(
-      CHOICES.map(([value, label]) =&gt;
-        h.button
-          .attrs(pressAttributes("answer"))
-          .attr("data-lf-part", `choice:${value}`)
-          .attr("aria-pressed", String(decide?.value === value))
-          .attr("aria-disabled", String(!decide?.available))
-          .on("click", Message.Chose({ value, label }))
-          .children(label),
+    return drawRoot(h, (root) =&gt;
+      root.children(
+        CHOICES.map(([value, label]) =&gt;
+          h.button
+            .attrs(pressAttributes("answer"))
+            .attr("data-lf-part", `choice:${value}`)
+            .attr("aria-pressed", String(decide?.value === value))
+            .attr("aria-disabled", String(!decide?.available))
+            .on("click", Message.Chose({ value, label }))
+            .children(label),
+        ),
       ),
     );
   },
@@ -7065,45 +7072,46 @@ export default defineWidget("lf-verdict", Verdict);
                     package on the page share.</lf-note
                   >
                   <lf-note at="2"
-                    ><code>defineWidget</code> and <code>widgetProps</code> are Leaf’s,
-                    and so is <code>RecordAction</code>, one of the Commands Leaf’s
-                    services carry out. The header of
-                    <code>effect-widget.js</code> lists them all.</lf-note
+                    ><code>defineWidget</code>, <code>drawRoot</code> and
+                    <code>widgetProps</code> are Leaf’s, and so is
+                    <code>RecordAction</code>, one of the Commands Leaf’s services carry
+                    out. The header of <code>effect-widget.js</code> lists them
+                    all.</lf-note
                   >
-                  <lf-note at="3"
+                  <lf-note at="8"
                     ><code>pressAttributes</code> comes from Leaf’s library of shared
                     web code. It gives a button the attributes of a press in Leaf’s
                     answer role, so the button wears the face Leaf gives the answers a
                     question offers, with a check before the chosen one.</lf-note
                   >
-                  <lf-note at="5"
+                  <lf-note at="10"
                     >A label for each answer the declaration’s <code>enum</code> lists.
                     The server reads only the declaration, so the module names the
                     answers again.</lf-note
                   >
-                  <lf-note at="9"
+                  <lf-note at="14"
                     >The one message the view sends to <code>update</code>: a click on
                     an answer, carrying its value and its label.</lf-note
                   >
-                  <lf-note at="13"
+                  <lf-note at="18"
                     ><code>Html.component</code> declares the component’s props, what it
                     keeps of its own (its Model) and its messages.
                     <code>make</code> then says how the component starts
                     (<code>init</code>), answers a message (<code>update</code>) and
                     draws (<code>view</code>).</lf-note
                   >
-                  <lf-note at="15"
+                  <lf-note at="20"
                     ><code>widgetProps</code> declares the <code>state</code> prop. Leaf
                     passes <code>state</code> as it mounts the component, and again each
                     time the state changes, whether this tab, another tab, Undo or a new
                     version of the page changed it.</lf-note
                   >
-                  <lf-note at="16"
+                  <lf-note at="21"
                     >The Model holds what the user is doing in the widget, such as a
                     drag under way. This widget keeps nothing there, since its answer is
                     Leaf’s state.</lf-note
                   >
-                  <lf-note at="23"
+                  <lf-note at="28"
                     ><code>RecordAction</code> records an action of the verb
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
@@ -7112,7 +7120,7 @@ export default defineWidget("lf-verdict", Verdict);
                     widget’s words. A screen reader says them as Leaf acknowledges the
                     press, and Undo names the press with them in this tab.</lf-note
                   >
-                  <lf-note at="27"
+                  <lf-note at="32"
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
@@ -7120,26 +7128,25 @@ export default defineWidget("lf-verdict", Verdict);
                     a component that draws from <code>state</code> doesn’t need, so
                     <code>Command.asNoop</code> drops it.</lf-note
                   >
-                  <lf-note at="31"
+                  <lf-note at="36"
                     >The view draws from the props each time they change.
                     <code>state</code> holds each declared verb’s state by name, here
                     <code>decide</code>. It can be unset, so the view reads it with
                     <code>?.</code> and draws no answer.</lf-note
                   >
-                  <lf-note at="32"
-                    >Leaf puts what the view draws in a box of its own inside the
-                    element, and a view returns one root, here the <code>div</code>. A
-                    rule on <code>lf-verdict</code> would lay out that <code>div</code>,
-                    not the buttons in it, so the view gives the <code>div</code> a
-                    class of the package’s own for the stylesheet to space
+                  <lf-note at="37"
+                    ><code>drawRoot</code> draws the widget’s own element,
+                    <code>lf-verdict</code>, with the attributes Leaf computes for it,
+                    the author’s among them. The view adds the buttons as its children,
+                    so the stylesheet’s rule on <code>lf-verdict</code> spaces
                     them.</lf-note
                   >
-                  <lf-note at="36"
+                  <lf-note at="42"
                     ><code>data-lf-part</code> marks each button as a part a user can
                     comment on, under an id the declaration’s
                     <code>visual</code> admits.</lf-note
                   >
-                  <lf-note at="38"
+                  <lf-note at="43"
                     ><code>decide.value</code> is the answer, or
                     <code>null</code> before there is one, and
                     <code>aria-pressed</code> marks its button, so the face shows the
@@ -7156,10 +7163,10 @@ export default defineWidget("lf-verdict", Verdict);
                     >
                     lists what else a verb’s state holds.</lf-note
                   >
-                  <lf-note at="46"
+                  <lf-note at="53"
                     ><code>defineWidget</code> hands Leaf the component for
-                    <code>lf-verdict</code>. Leaf mounts it in each
-                    <code>lf-verdict</code> element with Leaf’s services, so its
+                    <code>lf-verdict</code>. Leaf mounts it where each
+                    <code>lf-verdict</code> element stands, with Leaf’s services, so its
                     Commands reach the Leaf that serves the page.</lf-note
                   >
                 </lf-code>
@@ -7173,24 +7180,20 @@ export default defineWidget("lf-verdict", Verdict);
                 <lf-code id="verdict-stylesheet">
                   <pre><code class="language-css">
 lf-verdict {
-  display: block;
-  min-block-size: var(--lf-line);
-}
-
-lf-verdict .choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);
+  min-block-size: var(--lf-line);
 }
 </code></pre>
-                  <lf-note at="3"
+                  <lf-note at="4"
+                    ><code>--lf-sp-2</code> is one of the theme’s spacing steps, so the
+                    gap follows the theme the page selects.</lf-note
+                  >
+                  <lf-note at="5"
                     ><code>--lf-line</code> is the height of a one-line control.
                     Reserving it keeps the page still when the module loads and draws
                     the buttons.</lf-note
-                  >
-                  <lf-note at="9"
-                    ><code>--lf-sp-2</code> is one of the theme’s spacing steps, so the
-                    gap follows the theme the page selects.</lf-note
                   >
                 </lf-code>
               </details>

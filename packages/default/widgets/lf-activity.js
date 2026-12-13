@@ -32,12 +32,13 @@ import {
 
 } from "/runtime/widget-api.js";
 import {
+  asReadingRegion,
   defineWidget,
+  drawRoot,
   HoldReading,
   Kept,
-  asReadingRegion,
-  widgetProps,
 
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -471,6 +472,8 @@ export const Activity = Html.component({
         { key: `target:${row.id}`, detail: [when] },
       );
     };
+    // The feed's own `<lf-activity>` keeps its presentation; the box inside it holds
+    // back the rows that arrive while the reader reads (`HoldRows`).
     const sync = SyncActivity({ presentation });
     const feed =
       ready && (model.shown === null || (model.open && news))
@@ -485,11 +488,8 @@ export const Activity = Html.component({
             ),
           )
         : h.div;
-    return h.div
-      .attr("data-lf-gen", "1")
-      .style({ display: "contents" })
-      .onMount(sync)
-      .children(
+    return drawRoot(h, (root) =>
+      root.onMount(sync).children(
         feed.children(
           actionPress(
             h,
@@ -554,7 +554,8 @@ export const Activity = Html.component({
             .attr("hidden", hidden || rows.length > 0 ? "" : undefined)
             .children("Nothing shown yet."),
         ),
-      );
+      ),
+    );
   },
 });
 

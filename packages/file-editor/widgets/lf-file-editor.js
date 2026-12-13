@@ -100,18 +100,19 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  defineWidget,
-  Busy,
-  Kept,
   Announce,
+  asReadingRegion,
+  Busy,
+  defineWidget,
+
+  drawRoot,
+  Kept,
   ReadFile,
   SaveFile,
   WidgetOutput,
-  WidgetReveal,
-  asReadingRegion,
   widgetProps,
+  WidgetReveal,
   withKeys,
-
 } from "/runtime/effect-widget.js";
 import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -349,7 +350,7 @@ const keepDrafts = (before       , after       , props       ) =>
   props.id && !sameDraftState(before, after)
     ? [
         Kept.set(
-          { id: props.id, name: "drafts", tag: "lf-file-editor", scope: props.scope },
+          { id: props.id, name: "drafts", scope: props.scope },
           draftsOf(after, props),
         ),
       ]
@@ -1340,17 +1341,21 @@ const FileEditorHost = Html.component({
   update: {},
   view: (h) => {
     const bound = h.reads.bound;
-    return FileEditor(h, {
-      key: "editor",
-      props: {
-        ...(h.props.id !== undefined && { id: h.props.id }),
-        ...(h.props.scope !== undefined && { scope: h.props.scope }),
-        ...(h.props.kept !== undefined && { kept: h.props.kept }),
-        bindings: bound.bindings,
-        labels: bound.labels,
-        writable: bound.writable,
-      },
-    });
+    return drawRoot(h, (root) =>
+      root.children(
+        FileEditor(h, {
+          key: "editor",
+          props: {
+            ...(h.props.id !== undefined && { id: h.props.id }),
+            ...(h.props.scope !== undefined && { scope: h.props.scope }),
+            ...(h.props.kept !== undefined && { kept: h.props.kept }),
+            bindings: bound.bindings,
+            labels: bound.labels,
+            writable: bound.writable,
+          },
+        }),
+      ),
+    );
   },
 });
 

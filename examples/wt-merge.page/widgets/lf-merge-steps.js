@@ -6,6 +6,7 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   drawSource,
   InputReading,
   widgetProps,
@@ -16,11 +17,11 @@ import {
 const Frame = Schema.optional(InputReading());
 
 // Clicking anywhere on a step row outside its button activates the row's seek button.
-const ClickStepRow = Mount.make("ClickMergeStepRow", {}, (list) =>
+const ClickStepRow = Mount.make("ClickMergeStepRow", {}, (steps) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const controller = new AbortController();
-      list.addEventListener(
+      steps.addEventListener(
         "click",
         ({ target }) => {
           if (!(target instanceof Element) || target.closest("button")) return;
@@ -109,11 +110,8 @@ const MergeSteps = Html.component({
   update: {},
   view: (h) => {
     const frame = h.props.frame?.value ?? null;
-    return h.div
-      .attr("data-lf-authored", "")
-      .style({ display: "contents" })
-      .onMount(ClickStepRow())
-      .children(
+    return drawRoot(h, (root) =>
+      root.onMount(ClickStepRow()).children(
         (h.props.children ?? []).map((child) => {
           if (typeof child !== "string" && child.tag === "ol") {
             return drawSource(h, child, {
@@ -126,7 +124,8 @@ const MergeSteps = Html.component({
           }
           return drawSource(h, child);
         }),
-      );
+      ),
+    );
   },
 });
 

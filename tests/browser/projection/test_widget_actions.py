@@ -157,7 +157,7 @@ def test_a_user_verb_and_an_agent_verb_stand_side_by_side(
     (tmp_path / ".leaf" / "widgets" / "lf-tally.js").write_text(
         """\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Tally = Html.component({
   name: "Tally",
@@ -167,7 +167,7 @@ const Tally = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-tally", Tally);
@@ -214,7 +214,7 @@ export default defineWidget("lf-tally", Tally);
 
 LEAF_OWNER = """\
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const syncOwner = (state) => {
   const value = state?.move?.value ?? {};
@@ -251,10 +251,10 @@ const Owner = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: "contents" })
-      .onMount(SyncOwner({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .onMount(SyncOwner({ state: h.props.state }))
+        .children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-owner", Owner);
@@ -263,7 +263,7 @@ export default defineWidget("lf-owner", Owner);
 
 LEAF_PIECE = """\
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Piece = Html.component({
   name: "Piece",
@@ -273,7 +273,7 @@ const Piece = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawAuthored(h, h.props.children ?? []),
+  view: (h) => drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-piece", Piece);
@@ -330,12 +330,10 @@ def test_lit_parent_moves_before_controller_members_render_selection(
     (package / "widgets/lf-owner.js").write_text(LEAF_OWNER)
     (package / "widgets/lf-zone.js").write_text("""\
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { keeps } from "/runtime/lib/keeps.js";
 
-const syncZone = (node, state) => {
-  const host = node.closest("lf-zone");
-  if (!host) return;
+const syncZone = (host, state) => {
   const chosen = state?.choose?.value ?? [];
   for (const piece of host.querySelectorAll("lf-piece"))
     keeps(piece, "selected", chosen.includes(piece.id) ? "" : null);
@@ -344,14 +342,13 @@ const syncZone = (node, state) => {
 const SyncZone = Mount.make(
   "test/ZoneSync",
   { args: { state: Schema.Any } },
-  (node, initial, changes) =>
+  (host, initial, changes) =>
     Effect.suspend(() => {
       let latest = initial.state;
-      const sync = () => syncZone(node, latest);
+      const sync = () => syncZone(host, latest);
       sync();
-      const host = node.closest("lf-zone");
       const observer = new MutationObserver(sync);
-      if (host) observer.observe(host, { childList: true });
+      observer.observe(host, { childList: true });
       return Stream.runForEach(Stream.drop(changes, 1), ({ state }) =>
         Effect.sync(() => {
           latest = state;
@@ -373,10 +370,10 @@ const Zone = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
-      .style({ display: "contents" })
-      .onMount(SyncZone({ state: h.props.state }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+    drawRoot(h, (root) =>
+      root
+        .onMount(SyncZone({ state: h.props.state }))
+        .children(drawAuthored(h, h.props.children ?? []))),
 });
 
 export default defineWidget("lf-zone", Zone);

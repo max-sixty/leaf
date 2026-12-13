@@ -144,7 +144,7 @@ def output_package(path, value):
     )
     registry_path.write_text(json.dumps(registry))
     module = f"""import {{ Effect, Html, Mount, Queue, Schema, Stream, UiSchema }} from "/vendor/effect-ui.js";
-import {{ defineWidget, Busy, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
+import {{ defineWidget, Busy, drawRoot, WidgetOutput, widgetProps }} from "/runtime/effect-widget.js";
 
 const STEPS = [{{count: 2}}, {json.dumps(value)}, null];
 const Msg = UiSchema.TaggedEnum({{ Step: {{}} }});
@@ -192,10 +192,10 @@ const OutputProof = Html.component({{
         ? $.evolve({{ step: $.model.step + 1 }})
         : $,
   }},
-  view: (h, model) => h.span.onMount(StepThrough({{}})).children(
+  view: (h, model) => drawRoot(h, (root) => root.children(h.span.onMount(StepThrough({{}})).children(
     model.step + 1 < STEPS.length && Busy(h, {{}}),
     "Output example.",
-  ),
+  ))),
 }});
 
 export default defineWidget("lf-output-proof", OutputProof);
@@ -413,7 +413,7 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
     add_test_widget(package, tag, upgrade=True)
     (package / "widgets" / f"{tag}.js").write_text(
         'import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";\n'
-        'import { defineWidget, widgetProps } from "/runtime/effect-widget.js";\n'
+        'import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";\n'
         'import { PendingTaskEvent } from "/runtime/lib/pending-task.js";\n'
         "const DrawLater = Mount.make(\n"
         '  "test/PendingProof",\n'
@@ -437,7 +437,10 @@ def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(
         "}).make({\n"
         "  init: () => null,\n"
         "  update: {},\n"
-        '  view: (h) => h.span.onMount(DrawLater({})).children("Drawing."),\n'
+        "  view: (h) =>\n"
+        "    drawRoot(h, (root) =>\n"
+        '      root.children(h.span.onMount(DrawLater({})).children("Drawing.")),\n'
+        "    ),\n"
         "});\n"
         f'export default defineWidget("{tag}", PendingProof);\n'
     )
@@ -470,7 +473,7 @@ SHADOW_STAGE = {
 }
 SHADOW_STAGE_MODULE = """
 import { Component, Effect, Html, Mount, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { shadowStage } from '/runtime/widget-api.js';
 
 const StageNow = Mount.make(
@@ -495,10 +498,10 @@ const ShadowStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(StageNow({}))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-shadow-stage', ShadowStage);

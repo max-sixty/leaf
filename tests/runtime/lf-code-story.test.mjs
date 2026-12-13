@@ -194,11 +194,16 @@ test("a block holds the page's wait from mount until its coloring lands, and a f
       } else {
         loading.reject(new Error("no grammar"));
         await tick();
-        assert.equal(block.querySelector("[data-lf-syn]"), null);
-        assert.equal(block.hasAttribute("data-lf-rendered"), false);
-        assert.equal(block.hasAttribute("data-lf-failed"), true);
+        // The failure view draws its own `<lf-code-held>`.
+        const failed = /** @type {HTMLElement} */ (host.querySelector("lf-code-held"));
+        assert.equal(failed.querySelector("[data-lf-syn]"), null);
+        assert.equal(failed.hasAttribute("data-lf-rendered"), false);
+        assert.equal(failed.hasAttribute("data-lf-failed"), true);
         assert.equal(renderingState().preparationsSettled, true);
-        assert.match(block.querySelector(".lf-error")?.textContent ?? "", /no grammar/);
+        assert.match(
+          failed.querySelector(".lf-error")?.textContent ?? "",
+          /no grammar/,
+        );
       }
     } finally {
       tree.close();

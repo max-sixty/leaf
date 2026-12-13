@@ -138,7 +138,6 @@ const settleKept = (s) => {
     {
       id: s.current.props.id ?? "walk",
       name: "view",
-      tag: "lf-trace",
       scope: undefined,
     },
     keptOf(s.model),
@@ -550,10 +549,7 @@ test("a recording taken out and put back in a later task keeps how the user look
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(
-      Kept.family({ tag: "lf-trace", id: traceId, name: "view" }),
-      undefined,
-    );
+    documentRuntime.registry.set(Kept.family({ id: traceId, name: "view" }), undefined);
     restore();
   }
 });
@@ -878,9 +874,8 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   try {
     await settled();
     const el = /** @type {HTMLElement} */ (container.querySelector("lf-trace"));
-    const frame = el.querySelector(".lf-trace-frame");
-    assert.equal(frame?.getAttribute("role"), "region");
-    assert.equal(frame?.getAttribute("aria-label"), "Checkout recording");
+    assert.equal(el.getAttribute("role"), "region");
+    assert.equal(el.getAttribute("aria-label"), "Checkout recording");
     const viewer = el.querySelector(".lf-trace-viewer");
     assert.ok(viewer?.hasAttribute("hidden"));
     const momentButton = el.querySelector(".lf-trace-bookmark");
@@ -910,10 +905,7 @@ test("group bookmarks resolve to the last successful action's phase, explicit ta
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(
-      Kept.family({ tag: "lf-trace", id: traceId, name: "view" }),
-      undefined,
-    );
+    documentRuntime.registry.set(Kept.family({ id: traceId, name: "view" }), undefined);
     restore();
   }
 });

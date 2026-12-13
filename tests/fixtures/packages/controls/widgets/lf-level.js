@@ -1,6 +1,11 @@
 // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, RecordAction, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  RecordAction,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
@@ -39,13 +44,17 @@ const Level = Html.component({
       ? (h.props.state.set?.value ?? attrs.value ?? "")
       : (model.localValue ?? attrs.value ?? "");
     const value = clampValue(raw, attrs.min, attrs.max);
-    return h.input
-      .attr("type", "range")
-      .attr("min", attrs.min)
-      .attr("max", attrs.max)
-      .attr("aria-label", attrs.label ?? "")
-      .value(value)
-      .on("input", ({ value: next }) => Message.Changed({ value: next }));
+    return drawRoot(h, (root) =>
+      root.children(
+        h.input
+          .attr("type", "range")
+          .attr("min", attrs.min)
+          .attr("max", attrs.max)
+          .attr("aria-label", attrs.label ?? "")
+          .value(value)
+          .on("input", ({ value: next }) => Message.Changed({ value: next })),
+      ),
+    );
   },
 });
 

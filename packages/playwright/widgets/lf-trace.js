@@ -107,19 +107,20 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  asReadingRegion,
+  Busy,
+
   datumMarks,
   declare,
   defineWidget,
-  Busy,
+
+  drawRoot,
   InputReading,
   Kept,
-  asReadingRegion,
+
   widgetProps,
-  withKeys,
-
-
-
   WidgetReveal,
+  withKeys,
 } from "/runtime/effect-widget.js";
 import {
   alreadyShown,
@@ -1522,6 +1523,9 @@ const sameKept = (a                      , b                      ) =>
 
 // Commands --------------------------------------------------------------------------
 
+// The recording's own element, whose page hears its parts move (`lf-layout`) and the
+// strokes drawn on it (`lf-inspect`).
+const TraceRoot = Renderer.ref             ("Trace.root");
 const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
@@ -1561,12 +1565,7 @@ function commit($        , next       , ...commands          ) {
   const nextKept = keptOf(next);
   const persist =
     id && nextKept !== undefined && !sameKept(keptOf($.model), nextKept)
-      ? [
-          Kept.set(
-            { id, name: "view", tag: "lf-trace", scope: $.props.scope },
-            nextKept,
-          ),
-        ]
+      ? [Kept.set({ id, name: "view", scope: $.props.scope }, nextKept)]
       : [];
   return $.set(next).run(...commands, ...opened, ...persist);
 }
@@ -1636,7 +1635,7 @@ const ViewPicture = Mount.makeStream(
         if (!canvas || !source) return;
         // The recording the surface stands in, whose page waits on the Viewer and hears
         // its layout move.
-        const host = figure.closest("lf-trace");
+        const host = Option.getOrNull(yield* refs.lookup(TraceRoot));
         let viewer                = null;
         let committed                         = null;
         let applying = false;
@@ -1925,7 +1924,7 @@ const ReviewGestures = Mount.makeStream(
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
-        const host = evidence.closest("lf-trace");
+        const host = Option.getOrNull(yield* refs.lookup(TraceRoot));
         const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
         const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
         const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
@@ -1971,13 +1970,13 @@ const ReviewGestures = Mount.makeStream(
     ),
 );
 
-// What Leaf reads off the recording for as long as it stands: its parts, each labeled
-// and revealed from the index; and, once each draw that changes the drawn data commits,
-// the parts' new places (`lf-layout`). It says what a trip to a datum comes to (`trip`),
-// since only the page shows when Viewer's image has committed its pixels: the datum,
-// once it stands; or nothing, once the point that shows it is drawn with no capture
-// pending and nothing will mark it, as where its image failed to load, once the playhead
-// moves on from that point, or once a delivery lacks the key. `marked`
+// What Leaf reads off the recording, on its own element, for as long as it stands: its
+// parts, each labeled and revealed from the index; and, once each draw that changes the
+// drawn data commits, the parts' new places (`lf-layout`). It says what a trip to a datum
+// comes to (`trip`), since only the page shows when Viewer's image has committed its
+// pixels: the datum, once it stands; or nothing, once the point that shows it is drawn
+// with no capture pending and nothing will mark it, as where its image failed to load,
+// once the playhead moves on from that point, or once a delivery lacks the key. `marked`
 // says which datums the draw marks, as one key, and `viewer` the one Viewer's image
 // will carry.
 const ConnectTrace = Mount.makeStream(
@@ -1993,19 +1992,16 @@ const ConnectTrace = Mount.makeStream(
       trip: Schema.NullOr(Trip),
     },
   },
-  (stage             , initial, changes) =>
+  (host             , initial, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const host = stage.closest("lf-trace");
-        if (!host) return;
         if (initial.compare)
           send(Message.SyncedComparison({ shared: initial.compare }));
         const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
-        const root = stage.closest(".lf-trace-body") ?? stage;
         const stands = (key        ) =>
-          [...root.querySelectorAll             ("[data-lf-datum]")].some(
+          [...host.querySelectorAll             ("[data-lf-datum]")].some(
             (element) => element.dataset.lfDatum === key,
           );
         // The trip under way, whether the playhead has reached its point, and whether
@@ -2029,17 +2025,17 @@ const ConnectTrace = Mount.makeStream(
           send(Message.Reached({ id, at: drawn ? key : null }));
         };
         const marks = new MutationObserver(check);
-        marks.observe(root, {
+        marks.observe(host, {
           subtree: true,
           childList: true,
           attributeFilter: ["data-lf-datum"],
         });
-        declare(stage, {
+        declare(host, {
           lfParts: {
             // The point's call and checkpoint, then the image on screen, then the
             // saved tree's rows.
             read: () =>
-              [...root.querySelectorAll             ("[data-lf-datum]")]
+              [...host.querySelectorAll             ("[data-lf-datum]")]
                 .map((element) => ({
                   id: element.dataset.lfDatum ?? "",
                   element,
@@ -2832,17 +2828,6 @@ function draw(
           .ref(StageRef)
           .class("lf-trace-stage")
           .attr("data-lf-ready", trace ? "" : undefined)
-          .onMount(
-            ConnectTrace({
-              value: props.value?.value ?? null,
-              selected: here(model).selected,
-              marked,
-              pending: !!picture.pending,
-              viewer: viewerMarks?.datum ?? null,
-              compare,
-              trip: model.trip,
-            }),
-          )
           .children(
             h.div
               .class("lf-trace-heading")
@@ -3288,16 +3273,29 @@ function draw(
   );
   // Element command scopes leave with their element; a quoted recording takes no input.
   const hold = picture.pending && model.viewportWidth !== 0 && Busy(h, {});
-  const frameLabel = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
-  const frame = h.div
-    .class("lf-trace-frame")
-    .attr("data-lf-gen", "1")
-    .attrs(frameLabel ? { role: "region", "aria-label": frameLabel } : {})
-    .children(hold, body);
-  return withKeys(
-    h,
-    { title: "In a Playwright recording", rows: quoted ? [] : steps, at: "host" },
-    () => frame,
+  const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
+  return drawRoot(h, (root) =>
+    root
+      .ref(TraceRoot)
+      .attrs(label ? { role: "region", "aria-label": label } : {})
+      .onMount(
+        ConnectTrace({
+          value: props.value?.value ?? null,
+          selected: here(model).selected,
+          marked,
+          pending: !!picture.pending,
+          viewer: viewerMarks?.datum ?? null,
+          compare,
+          trip: model.trip,
+        }),
+      )
+      .children(
+        withKeys(
+          h,
+          { title: "In a Playwright recording", rows: quoted ? [] : steps, at: "host" },
+          () => [hold, body],
+        ),
+      ),
   );
 }
 

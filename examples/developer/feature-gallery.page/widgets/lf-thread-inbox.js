@@ -22,7 +22,12 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, HoldReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  HoldReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -401,6 +406,8 @@ const sameThreads = Schema.toEquivalence(InboxThreads);
 const InboxProps = Schema.Struct({
   threads: InboxThreads,
   commentable: Schema.Boolean,
+  // The widget's own element, which the inbox draws (`drawRoot`).
+  root: widgetProps.root,
 });
 const InboxModel = Schema.Struct({
   selected: Schema.NullOr(Schema.String),
@@ -466,143 +473,149 @@ export const ThreadInbox = Html.component({
     const selected = selectedOf(threads, model.selected);
     const openCount = threads.filter((thread) => !thread.resolved).length;
     const resolvedCount = threads.length - openCount;
-    return h.section
-      .key("inbox")
-      .attrs(offerAttributes("section", "inbox"))
-      .attr("aria-label", "Headless thread inbox")
-      .onMount(
-        HoldInbox({ threads: h.props.threads, release: model.release }).pipe(
-          Mount.map(({ shown, pending }) =>
-            InboxMessage.HeldThreads({ threads: shown, pending }),
-          ),
-        ),
-      )
-      .children(
-        h.div.attrs(offerAttributes("div", "head")).children(
-          h.div.attrs(offerAttributes("div", "head-meta")).children(
-            h.h4.attrs(offerAttributes("h4")).children("Headless inbox"),
-            h.span
-              .attrs(offerAttributes("span", "counts"))
-              .children(`${openCount} open · ${resolvedCount} resolved`),
-            holding
-              ? h.button
-                  .key("show-updates")
-                  .attrs(pressAttributes("word", "", "Show updates"))
-                  .on("click", InboxMessage.RequestedUpdates())
-                  .children("Show updates")
-              : null,
-          ),
-          StartComposer(h, {
-            props: { commentable },
-            onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
-          }),
-        ),
-        h.div.attrs(offerAttributes("div", "panes")).children(
-          h.ul
-            .attrs(offerAttributes("ul", "list"))
-            .attr("aria-label", "Inbox threads")
-            .children(
-              threads.length
-                ? threads.map((thread) =>
-                    h.li
-                      .key(thread.key)
-                      .attrs(offerAttributes("li"))
-                      .children(
-                        h.button
-                          .attrs(pressAttributes("word", "", thread.title))
-                          .attr(
-                            "aria-current",
-                            selected?.key === thread.key ? "true" : undefined,
-                          )
-                          .on("click", InboxMessage.SelectedThread({ key: thread.key }))
-                          .children(
-                            h.span.class("list-title").children(thread.title),
-                            h.span
-                              .class("list-meta")
-                              .children(
-                                `${thread.resolved ? "Resolved" : "Open"} · ${thread.turns.length} ${thread.turns.length === 1 ? "turn" : "turns"}`,
-                              ),
-                          ),
-                      ),
-                  )
-                : [
-                    h.li
-                      .key("empty")
-                      .attrs(offerAttributes("li"))
-                      .children(h.p.class("empty").children("No conversations yet.")),
-                  ],
+    return drawRoot(h, (root) =>
+      root
+        .attr("role", "region")
+        .attr("aria-label", "Headless thread inbox")
+        .onMount(
+          HoldInbox({ threads: h.props.threads, release: model.release }).pipe(
+            Mount.map(({ shown, pending }) =>
+              InboxMessage.HeldThreads({ threads: shown, pending }),
             ),
-          selected
-            ? h.div
-                .key("detail")
-                .attrs(offerAttributes("div", "detail"))
-                .children(
-                  h.div.attrs(offerAttributes("div", "detail-head")).children(
-                    h.strong.children(selected.title),
-                    h.div.attrs(offerAttributes("div", "detail-actions")).children(
-                      h.button
-                        .attrs(pressAttributes("word", "", "Open in Leaf"))
-                        .on(
-                          "click",
-                          InboxMessage.OpenedThread({ thread: selected.key }),
-                        )
-                        .children("Open in Leaf"),
-                      h.button
-                        .attrs(
-                          pressAttributes(
-                            "word",
-                            "",
-                            selected.resolved ? "Reopen" : "Resolve",
-                          ),
-                        )
-                        .attr("disabled", commentable ? undefined : "")
-                        .on(
-                          "click",
-                          InboxMessage.ToggledResolve({
-                            thread: selected.key,
-                            resolved: !selected.resolved,
-                          }),
-                        )
-                        .children(selected.resolved ? "Reopen" : "Resolve"),
-                    ),
-                  ),
-                  h.ol
-                    .attrs(offerAttributes("ol", "turns"))
-                    .attr("aria-label", "Messages")
-                    .children(
-                      selected.turns.map((turn) =>
-                        h.li
-                          .key(`${selected.key}:${turn.key}`)
-                          .attrs(offerAttributes("li", "turn"))
-                          .attr("data-turn", turn.key)
-                          .children(
-                            TurnRow(h, {
-                              key: `${selected.key}:${turn.key}`,
-                              props: {
-                                thread: selected.key,
-                                turn,
-                                commentable,
-                              },
-                              onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
+          ),
+        )
+        .children(
+          h.div.attrs(offerAttributes("div", "head")).children(
+            h.div.attrs(offerAttributes("div", "head-meta")).children(
+              h.h4.attrs(offerAttributes("h4")).children("Headless inbox"),
+              h.span
+                .attrs(offerAttributes("span", "counts"))
+                .children(`${openCount} open · ${resolvedCount} resolved`),
+              holding
+                ? h.button
+                    .key("show-updates")
+                    .attrs(pressAttributes("word", "", "Show updates"))
+                    .on("click", InboxMessage.RequestedUpdates())
+                    .children("Show updates")
+                : null,
+            ),
+            StartComposer(h, {
+              props: { commentable },
+              onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
+            }),
+          ),
+          h.div.attrs(offerAttributes("div", "panes")).children(
+            h.ul
+              .attrs(offerAttributes("ul", "list"))
+              .attr("aria-label", "Inbox threads")
+              .children(
+                threads.length
+                  ? threads.map((thread) =>
+                      h.li
+                        .key(thread.key)
+                        .attrs(offerAttributes("li"))
+                        .children(
+                          h.button
+                            .attrs(pressAttributes("word", "", thread.title))
+                            .attr(
+                              "aria-current",
+                              selected?.key === thread.key ? "true" : undefined,
+                            )
+                            .on(
+                              "click",
+                              InboxMessage.SelectedThread({ key: thread.key }),
+                            )
+                            .children(
+                              h.span.class("list-title").children(thread.title),
+                              h.span
+                                .class("list-meta")
+                                .children(
+                                  `${thread.resolved ? "Resolved" : "Open"} · ${thread.turns.length} ${thread.turns.length === 1 ? "turn" : "turns"}`,
+                                ),
+                            ),
+                        ),
+                    )
+                  : [
+                      h.li
+                        .key("empty")
+                        .attrs(offerAttributes("li"))
+                        .children(h.p.class("empty").children("No conversations yet.")),
+                    ],
+              ),
+            selected
+              ? h.div
+                  .key("detail")
+                  .attrs(offerAttributes("div", "detail"))
+                  .children(
+                    h.div.attrs(offerAttributes("div", "detail-head")).children(
+                      h.strong.children(selected.title),
+                      h.div.attrs(offerAttributes("div", "detail-actions")).children(
+                        h.button
+                          .attrs(pressAttributes("word", "", "Open in Leaf"))
+                          .on(
+                            "click",
+                            InboxMessage.OpenedThread({ thread: selected.key }),
+                          )
+                          .children("Open in Leaf"),
+                        h.button
+                          .attrs(
+                            pressAttributes(
+                              "word",
+                              "",
+                              selected.resolved ? "Reopen" : "Resolve",
+                            ),
+                          )
+                          .attr("disabled", commentable ? undefined : "")
+                          .on(
+                            "click",
+                            InboxMessage.ToggledResolve({
+                              thread: selected.key,
+                              resolved: !selected.resolved,
                             }),
-                          ),
+                          )
+                          .children(selected.resolved ? "Reopen" : "Resolve"),
                       ),
                     ),
-                  ReplyComposer(h, {
-                    props: { thread: selected.key, commentable },
-                    onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
-                  }),
-                )
-            : h.div
-                .key("detail-empty")
-                .attrs(offerAttributes("div", "detail"))
-                .children(
-                  h.p
-                    .class("empty")
-                    .children("Start a thread above to see turns here."),
-                ),
+                    h.ol
+                      .attrs(offerAttributes("ol", "turns"))
+                      .attr("aria-label", "Messages")
+                      .children(
+                        selected.turns.map((turn) =>
+                          h.li
+                            .key(`${selected.key}:${turn.key}`)
+                            .attrs(offerAttributes("li", "turn"))
+                            .attr("data-turn", turn.key)
+                            .children(
+                              TurnRow(h, {
+                                key: `${selected.key}:${turn.key}`,
+                                props: {
+                                  thread: selected.key,
+                                  turn,
+                                  commentable,
+                                },
+                                onEmit: {
+                                  Acted: () => InboxMessage.RequestedUpdates(),
+                                },
+                              }),
+                            ),
+                        ),
+                      ),
+                    ReplyComposer(h, {
+                      props: { thread: selected.key, commentable },
+                      onEmit: { Acted: () => InboxMessage.RequestedUpdates() },
+                    }),
+                  )
+              : h.div
+                  .key("detail-empty")
+                  .attrs(offerAttributes("div", "detail"))
+                  .children(
+                    h.p
+                      .class("empty")
+                      .children("Start a thread above to see turns here."),
+                  ),
+          ),
         ),
-      );
+    );
   },
 });
 
@@ -649,7 +662,7 @@ const ThreadInboxWidget = Html.component({
 }).make({
   init: () => null,
   update: ($) => $.model,
-  view: (h) => ThreadInbox(h, { props: h.reads.reading }),
+  view: (h) => ThreadInbox(h, { props: { ...h.reads.reading, root: h.props.root } }),
 });
 
 export default defineWidget("lf-thread-inbox", ThreadInboxWidget);

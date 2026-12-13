@@ -106,6 +106,7 @@ document-edge sticky headers inside a thread transcript).
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   InputReading,
   Kept,
   WidgetOutput,
@@ -135,7 +136,11 @@ const Demo = Html.component({
     },
   },
   view: (h, model) =>
-    h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button.on("click", Msg.Toggled()).children(model.open ? "Open" : "Closed"),
+      ),
+    ),
 });
 
 export default defineWidget("lf-demo", Demo, { kept: ["open"] });
@@ -153,13 +158,18 @@ and readings: keys Leaf tries in order for a drawn place, `[]` for the widget, o
 ### Connection and Effect lifetimes
 
 Leaf renders the page as one Effect UI tree in `<body>`, with one `Seat` per declared
-widget rendering `<tag>` and passing `widgetProps` plus each declared input's reading
-whenever revisions, state, or producer outputs change. `Seat` sets `data-lf-rendered` or `data-lf-failed` (plus any scalar `value`-record
-attributes) on `<tag>` and mounts the widget's view directly inside `<tag>`. To set
-widget-owned `data-<tag>-*` attributes or `--<tag>-*` custom properties on `<tag>`
-without wrapping authored children, place one `MarkHost(h, { props:
-{ attrs, style } })` in `view` (authored inline styles take precedence, and marks outside
-the widget's tag prefix are refused); keep other state on drawn elements. Scope native
+widget placing the widget's component and passing `widgetProps` plus each declared
+input's reading whenever revisions, state, or producer outputs change. The widget's view
+draws its own `<tag>`: `drawRoot(h, (root) => root…)` gives it the element with what Leaf
+computes for it (the author's attributes, scalar `value`-record attributes, Leaf's marks
+such as `data-lf-rendered` or `data-lf-failed`, and a reading region where those name
+one), and the view adds its own attributes, class, style, handlers, Mount and children.
+The author's inline style stands after the widget's own, so the author's declarations
+win. While the module or its first data loads, and where it fails, Leaf draws `<tag>`
+itself, so the widget's element is drawn anew as its code arrives and as it fails or
+recovers. An event the package documents for page scripts goes out from `<tag>`
+through a Command of the widget's own that looks up the root's ref and dispatches it.
+Keep other state on drawn elements. Scope native
 listeners, observers, third-party libraries, and timers in a `Mount` (`Mount.make` /
 `Mount.makeStream` with `Effect.acquireRelease`). Place and decorate authored `Source`
 children directly inside `<tag>` with `contents` (`runtime/lib/effect-helpers.js`) and
@@ -171,17 +181,18 @@ record's words, as the page draws a `"markdown"` body:
 with its author's HTML reads as a file's preview reads it with `markdownFileFragment`
 (`/widgets/markdown-file.js`) in place of `markdownBodyFragment`. To keep the reader's
 focus where it was as the words change, pass the reading the widget last drew in place
-of `key`: each element the new reading keeps takes its key.
+of `key`: each element the new reading keeps takes its key. A Mount that writes code
+into its own nodes dresses it with `dressCode(node)` (`/runtime/widget-api.js`), which
+resolves to its release, and releases it as its scope closes.
 Use
 `frame-pass.js` (`nextRender`, `sizeObserver`), `keeps.js`, `shadowStage` (only when a
 third-party library needs a shadow root), and `lf-hold` during drags or scrubs.
 
 While work a view started is still drawing, place `Busy(h, {})` in the view: Leaf marks
 `<tag>` `aria-busy`, and the page and its bound data wait for it. Where the widget can't draw what it was given, place
-`MarkHost(h, { props: { failure: { reason, source } } })` for as long as that is so, in
-the widget's one `MarkHost` where it sets marks too: Leaf shows `reason`, the error or
-words, in an error box beside what the view draws, with `source`, the text it failed on,
-beneath it, marks the widget failed and tells the agent once. Work that can fail sends
+`ShowFailure(h, { props: { reason, source } })` for as long as that is so: Leaf shows
+`reason`, the error or words, in an error box after what the view draws, with `source`,
+the text it failed on, beneath it, marks the widget failed and tells the agent once. Work that can fail sends
 `update` its error with the value it began on, and the view shows the failure only while
 that is the value it has to draw, so a late failure leaves a newer drawing alone. Use
 `failSoft` (`failure.js`) only in a custom element that draws its own insides, since it

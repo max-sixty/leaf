@@ -21,14 +21,15 @@ import {
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
  *  boundary associates each element it draws with its Source in the commit that draws
  *  it, an ordinary element as `drawPlainElement` draws it (readings/authored-tree.js)
- *  and a widget's `<tag>` as its seat draws it (host/widget-seat.js), in every state
- *  the seat draws: loading, drawn and failed. A revision associates the element it keeps
+ *  and a widget's `<tag>` from what its seat computes for it
+ *  (readings/widget-primitives.js, `drawRoot`), in each of its views: loading, drawn and
+ *  failed. A revision associates the element it keeps
  *  with the new Source, and a message drawn twice draws two elements for each of its
  *  Source elements, each associated with it. */
 export const drawnFrom = (node      ) =>
   (node                    ).lfDrawn?.source ?? null;
 
-/** Whether `element` is a widget's `<tag>`, as its seat draws it. */
+/** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
 export const isWidgetHost = (element         ) => element.lfDrawn?.widget !== undefined;
 
 /** What the data of the widget `element` is the `<tag>` of holds for `key`, which it

@@ -13,7 +13,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-dressing.js";
-import { Busy, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { Busy, drawRoot, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
@@ -108,9 +108,15 @@ function makeFeedWidget(draw) {
     init: () => null,
     update: {},
     view: (h) =>
-      h.span
-        .onMount(Report({ id: h.props.id ?? "", value: h.props.value?.value ?? null }))
-        .children("feed"),
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .onMount(
+              Report({ id: h.props.id ?? "", value: h.props.value?.value ?? null }),
+            )
+            .children("feed"),
+        ),
+      ),
   });
   adopt({
     [tag]: {
@@ -341,9 +347,13 @@ function drawingWidget(input) {
       update: {},
       view: (h) => {
         const given = h.props.value?.value?.[0]?.value ?? null;
-        return h.span.children(
-          h.reads.drawn,
-          given === h.reads.drawn ? null : Busy(h, {}),
+        return drawRoot(h, (root) =>
+          root.children(
+            h.span.children(
+              h.reads.drawn,
+              given === h.reads.drawn ? null : Busy(h, {}),
+            ),
+          ),
         );
       },
     }),
@@ -370,7 +380,11 @@ function rowsProducer() {
           report: (_model, props) => ({ rows: props.value?.value ?? null }),
         },
       },
-    }).make({ init: () => null, update: {}, view: (h) => h.span.children("rows") }),
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) => drawRoot(h, (root) => root.children(h.span.children("rows"))),
+    }),
   };
 }
 
@@ -501,7 +515,9 @@ test("the data version waits for work that finishes a widget's drawing of its ne
       update: {},
       view: (h) => {
         const value = h.props.value?.value?.[0]?.value ?? null;
-        return h.span.onMount(Finish({ value })).children(value);
+        return drawRoot(h, (root) =>
+          root.children(h.span.onMount(Finish({ value })).children(value)),
+        );
       },
     }),
   });
@@ -592,30 +608,34 @@ function makeOutputPair(drawConsumer) {
       SetRows: ($, { rows }) => $.evolve({ rows: () => rows }),
     },
     view: (h) =>
-      h.span
-        .onMount(
-          Mount.makeStream(`ProdHook-${id}`, { args: {} }, (node) =>
-            Stream.callback((queue) =>
-              Effect.acquireRelease(
-                Effect.sync(() => {
-                  const host = node.closest(producerTag);
-                  if (host) {
-                    host.__setRows = (rows) => {
-                      // Queue.offerUnsafe equivalent via Queue import below
-                      offerToQueue(queue, ProdMsg.make({ rows }));
-                    };
-                  }
-                  return host;
-                }),
-                (host) =>
-                  Effect.sync(() => {
-                    if (host) delete host.__setRows;
-                  }),
-              ),
-            ),
-          )({}),
-        )
-        .children("prod"),
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .onMount(
+              Mount.makeStream(`ProdHook-${id}`, { args: {} }, (node) =>
+                Stream.callback((queue) =>
+                  Effect.acquireRelease(
+                    Effect.sync(() => {
+                      const host = node.closest(producerTag);
+                      if (host) {
+                        host.__setRows = (rows) => {
+                          // Queue.offerUnsafe equivalent via Queue import below
+                          offerToQueue(queue, ProdMsg.make({ rows }));
+                        };
+                      }
+                      return host;
+                    }),
+                    (host) =>
+                      Effect.sync(() => {
+                        if (host) delete host.__setRows;
+                      }),
+                  ),
+                ),
+              )({}),
+            )
+            .children("prod"),
+        ),
+      ),
   });
 
   const ConsReport = Mount.make(
@@ -644,9 +664,13 @@ function makeOutputPair(drawConsumer) {
     init: () => null,
     update: {},
     view: (h) =>
-      h.span
-        .onMount(ConsReport({ value: h.props.value?.value ?? null }))
-        .children("cons"),
+      drawRoot(h, (root) =>
+        root.children(
+          h.span
+            .onMount(ConsReport({ value: h.props.value?.value ?? null }))
+            .children("cons"),
+        ),
+      ),
   });
 
   adopt({

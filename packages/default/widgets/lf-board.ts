@@ -34,6 +34,8 @@
  * has its grip disabled. The arrows only change a shown card's column.
  *
  * How it is drawn (single-tree Effect UI):
+ * - The board draws its own `<lf-board>`, which holds the columns and scrolls them
+ *   sideways where they run past its width, as it does before its view draws.
  * - Columns and cards are parsed directly from `props.children` (`SourceNode[]`).
  * - Each `<lf-card>` is bound via `Component.childMany(BoardCardSlot, ...)` wrapped in
  *   a headless `BoardCardScope` (adopting `BoardCardShare`), so moving a card between
@@ -43,9 +45,10 @@
  * - Each `<lf-column>` is drawn via `drawSource` with `role="list"`, `aria-label`, its
  *   generated `.lf-column-name` and `.lf-column-count` spans, and its placed card
  *   children (`h.children.cards(cardId)`).
- * - One Mount (`ShowBoard`) handles only DOM-geometry concerns: board-relative FLIP
- *   motion on placement changes, `reveal` focus/scroll, `lf-hold`, pointer drag + edge
- *   autoscroll (`onPress`), and focus leaving a grabbed grip (`onCurrentLocation`). */
+ * - One Mount (`ShowBoard`), on `<lf-board>`, handles only DOM-geometry concerns:
+ *   board-relative FLIP motion on placement changes, `reveal` focus/scroll, `lf-hold`,
+ *   pointer drag + edge autoscroll (`onPress`), and focus leaving a grabbed grip
+ *   (`onCurrentLocation`). */
 import {
   Command,
   Component,
@@ -72,13 +75,14 @@ import {
 import {
   Announce,
   defineWidget,
+  drawRoot,
   drawSource,
   ReadingRegions,
   RecordAction,
-  SourceElementRef,
-  widgetProps,
   type SourceElement,
+  SourceElementRef,
   type SourceNode,
+  widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { cancelRender, nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -220,27 +224,23 @@ type Message = typeof BoardMessage.Type;
 const TOLERANCE = 4;
 const REST = 120;
 
-const cardsOf = (host: Element) => [
-  ...host.querySelectorAll<HTMLElement>(
-    ":scope > [data-lf-authored] > lf-column > lf-card",
-  ),
+const cardsOf = (board: Element) => [
+  ...board.querySelectorAll<HTMLElement>(":scope > lf-column > lf-card"),
 ];
 const cardsIn = (column: Element) => [
   ...column.querySelectorAll<HTMLElement>(":scope > lf-card"),
 ];
-const hostOf = (node: Element) => node.closest<HTMLElement>("lf-board")!;
 
-// The view's own authored wrapper, from which a Command finds its board.
-const BoardRef = Html.ref("Board.view", "div");
+// The board's own `<lf-board>`, from which a Command finds its cards.
+const BoardRoot = Renderer.ref<HTMLElement>("Board.root");
 
-// The card `card` of the board whose view drew `BoardRef`, once the act's draw has
-// committed.
+// The card `card` of the board, once the act's draw has committed.
 const cardShown = (card: string) =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
-    const view = Option.getOrNull(yield* refs.lookup(BoardRef));
-    return view
-      ? cardsOf(hostOf(view)).find((candidate) => candidate.id === card)
+    const board = Option.getOrNull(yield* refs.lookup(BoardRoot));
+    return board
+      ? cardsOf(board).find((candidate) => candidate.id === card)
       : undefined;
   });
 
@@ -1005,33 +1005,33 @@ export const Board = Html.component({
       });
     });
 
-    // The board's columns scroll sideways, from a part's layer beside the board's own
-    // mount.
+    // The board's columns scroll sideways in its own `<lf-board>`, from a part's layer
+    // beside the board's own mount.
     return ReadingRegions(h, {
       key: "board",
       view: (regions) =>
-        regions
-          .region(h.div, { name: "" })
-          .ref(BoardRef)
-          .class("lf-board-scroll")
-          .attr("data-lf-authored", "")
-          .onMount(ShowBoard({ show }))
-          .children(
-            columnViews,
-            pointer
-              ? h.div
-                  .key("label")
-                  .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
-                  .attr("aria-hidden", "true")
-                  .attr("inert", "")
-                  .style({
-                    "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
-                    "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
-                    "--lf-drag-width": `${pointer.hand.width}px`,
-                  })
-                  .children(titleOf(cards, pointer.card))
-              : null,
-          ),
+        drawRoot(h, (root) =>
+          regions
+            .region(root, { name: "" })
+            .ref(BoardRoot)
+            .onMount(ShowBoard({ show }))
+            .children(
+              columnViews,
+              pointer
+                ? h.div
+                    .key("label")
+                    .attrs(offerAttributes("div", "lf-motion-preview lf-inhand"))
+                    .attr("aria-hidden", "true")
+                    .attr("inert", "")
+                    .style({
+                      "--lf-drag-x": `${pointer.at.x - pointer.hand.offset.x}px`,
+                      "--lf-drag-y": `${pointer.at.y - pointer.hand.offset.y}px`,
+                      "--lf-drag-width": `${pointer.hand.width}px`,
+                    })
+                    .children(titleOf(cards, pointer.card))
+                : null,
+            ),
+        ),
     });
   },
 });
@@ -1073,8 +1073,8 @@ const samePlacement = (a: Placement, b: Placement) => {
 const cardMotion = new WeakMap<HTMLElement, Animation>();
 
 class BoardLight {
+  // The board's `<lf-board>`, which scrolls its columns sideways.
   readonly host: HTMLElement;
-  readonly scroller: HTMLElement;
   readonly send: Send;
   #shown = false;
   #placement: Placement | null = null;
@@ -1091,9 +1091,8 @@ class BoardLight {
   // revisions and undo off the cards under the hand.
   #release: (() => void) | null = null;
 
-  constructor(host: HTMLElement, scroller: HTMLElement, send: Send) {
+  constructor(host: HTMLElement, send: Send) {
     this.host = host;
-    this.scroller = scroller;
     this.send = send;
   }
 
@@ -1115,13 +1114,13 @@ class BoardLight {
   #boardRelative(boardRect: DOMRect, card: HTMLElement) {
     const rect = card.getBoundingClientRect();
     return {
-      left: rect.left - boardRect.left + this.scroller.scrollLeft,
-      top: rect.top - boardRect.top + this.scroller.scrollTop,
+      left: rect.left - boardRect.left + this.host.scrollLeft,
+      top: rect.top - boardRect.top + this.host.scrollTop,
     };
   }
 
   #captureRects() {
-    const boardRect = this.scroller.getBoundingClientRect();
+    const boardRect = this.host.getBoundingClientRect();
     const alive = new Set<string>();
     for (const card of cardsOf(this.host)) {
       alive.add(card.id);
@@ -1136,7 +1135,7 @@ class BoardLight {
     next: Placement,
     reveal: { card: string; column: string; scroll: boolean; ask: number } | null,
   ) {
-    const { host, scroller } = this;
+    const { host } = this;
     const changed = new Set<string>();
     for (const col of new Set([...Object.keys(prev), ...Object.keys(next)])) {
       const a = prev[col] ?? [];
@@ -1149,7 +1148,7 @@ class BoardLight {
       this.#reveal(reveal);
       return;
     }
-    const boardRect = scroller.getBoundingClientRect();
+    const boardRect = host.getBoundingClientRect();
     const pending: Array<{
       card: HTMLElement;
       painted: { left: number; top: number } | undefined;
@@ -1179,7 +1178,7 @@ class BoardLight {
     }
     this.#reveal(reveal);
     const movements: Promise<unknown>[] = [];
-    const postBoardRect = scroller.getBoundingClientRect();
+    const postBoardRect = host.getBoundingClientRect();
     for (const { card, painted } of pending) {
       const last = this.#boardRelative(postBoardRect, card);
       this.#rects.set(card.id, last);
@@ -1233,7 +1232,7 @@ class BoardLight {
     if (first && !show.exhibit) {
       this.#hear();
       const observer = sizeObserver(() => this.#captureRects());
-      observer.observe(this.scroller);
+      observer.observe(this.host);
       this.#stops.push(() => observer.disconnect());
     }
     if (show.exhibit) return;
@@ -1308,21 +1307,21 @@ class BoardLight {
   // further.
   #scrolled = (time: number) => {
     this.#frame = 0;
-    const { host, scroller: boardScroller } = this;
+    const { host } = this;
     const at = this.#at;
     if (!at || !this.#follow?.dragging) return;
-    const board = boardScroller.getBoundingClientRect();
+    const board = host.getBoundingClientRect();
     const scroller = scrollerFor(host);
     const { top, bottom } =
       scroller === document.scrollingElement
         ? { top: 0, bottom: innerHeight }
         : scroller.getBoundingClientRect();
-    const left = boardScroller.scrollLeft + edgeScroll(at.x, board.left, board.right);
+    const left = host.scrollLeft + edgeScroll(at.x, board.left, board.right);
     const down = scroller.scrollTop + edgeScroll(at.y, top, bottom);
-    const sideways = scrollMoves(boardScroller, { left });
+    const sideways = scrollMoves(host, { left });
     const downwards = scrollMoves(scroller, { top: down });
     if (!sideways && !downwards) return;
-    if (sideways) boardScroller.scrollTo({ left, behavior: "instant" });
+    if (sideways) host.scrollTo({ left, behavior: "instant" });
     if (downwards) scroller.scrollTo({ top: down, behavior: "instant" });
     this.#moved(time);
     this.#frame = nextFrame(this.#scrolled);
@@ -1340,7 +1339,7 @@ class BoardLight {
       return control &&
         card &&
         card.parentElement?.localName === "lf-column" &&
-        card.parentElement.closest("lf-board") === host
+        card.parentElement.parentElement === host
         ? { control, card }
         : null;
     };
@@ -1399,7 +1398,7 @@ const ShowBoard = Mount.makeStream(
   (node: HTMLElement, _args, changes) =>
     Stream.callback<Message>((queue) =>
       Effect.gen(function* () {
-        const light = new BoardLight(hostOf(node), node, (message) =>
+        const light = new BoardLight(node, (message) =>
           Queue.offerUnsafe(queue, message),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => light.close()));
@@ -1430,7 +1429,7 @@ function slotAt(
   if (!top || !host.contains(top)) return null;
   const column = root
     .elementsFromPoint(x, y)
-    .find((hit) => hit.localName === "lf-column" && hit.closest("lf-board") === host);
+    .find((hit) => hit.localName === "lf-column" && hit.parentElement === host);
   if (!(column instanceof HTMLElement) || !takes.has(column.id)) return null;
   const box = column.getBoundingClientRect();
   // Layout offsets are the column's own px, which a transform around the board scales.

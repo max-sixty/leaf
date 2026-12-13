@@ -2,7 +2,12 @@
 //
 // `Seat` passes `value` from the output of the widget its `for` names.
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, InputReading, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  InputReading,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Chosen = Html.component({
   name: "Chosen",
@@ -15,8 +20,7 @@ const Chosen = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    h.span.style({ display: "contents" }).children(h.props.value?.value ?? ""),
+  view: (h) => drawRoot(h, (root) => root.children(h.props.value?.value ?? "")),
 });
 
 export default defineWidget("lf-chosen", Chosen);

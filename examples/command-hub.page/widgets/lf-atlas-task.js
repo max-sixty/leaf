@@ -4,8 +4,9 @@
  *
  * The view draws on both sides of the authored children (`drawAuthored`): the status
  * Leaf's reading gives above them, and the row's conversations and Comment control under
- * them. The group wrapper names the task from its leading authored `<strong>` (or `label`
- * attribute), keeping the accessible hierarchy in sync across reports and revisions.
+ * them. The task's own element is a group named from its leading authored `<strong>` (or
+ * `label` attribute), keeping the accessible hierarchy in sync across reports and
+ * revisions.
  *
  * Every thread the row is offered is about the row itself, so its threads stand in one
  * `ThreadCards` component (`runtime/threads.js`), whose second send, Send & pause, holds
@@ -16,6 +17,7 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
   drawAuthored,
+  drawRoot,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -74,42 +76,43 @@ export const AtlasTask = Html.component({
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : (attrs.status ?? null);
     const label = taskTitle(h.props.children) || attrs.label || undefined;
-    return h.div
-      .class("atlas-task-row")
-      .attr("role", "group")
-      .attr("aria-label", label)
-      .attr("data-status", status ?? undefined)
-      .children(
-        h.p
-          .key("state")
-          .class("atlas-task-state")
-          .attr("data-lf-gen", "1")
-          .attr("data-lf-said", "")
-          .children(status ?? ""),
-        drawAuthored(h, h.props.children ?? [], { key: "authored" }),
-        talk
-          ? ThreadCards(h, {
-              key: "threads",
-              props: {
-                hold: "Send & pause",
-                class: "atlas-task-threads lf-ui lf-ui-face",
-              },
-            })
-          : null,
-        talk
-          ? actionPress(
-              h,
-              "symbol",
-              "atlas-task-comment",
-              undefined,
-              { action: "comment", key: "comment" },
-              (press) =>
-                press
-                  .attr("hidden", writing || !commentable ? "" : undefined)
-                  .on("click", Message.PressedComment()),
-            )
-          : null,
-      );
+    return drawRoot(h, (root) =>
+      root
+        .attr("role", "group")
+        .attr("aria-label", label)
+        .attr("data-status", status ?? undefined)
+        .children(
+          h.p
+            .key("state")
+            .class("atlas-task-state")
+            .attr("data-lf-gen", "1")
+            .attr("data-lf-said", "")
+            .children(status ?? ""),
+          drawAuthored(h, h.props.children ?? [], { key: "authored" }),
+          talk
+            ? ThreadCards(h, {
+                key: "threads",
+                props: {
+                  hold: "Send & pause",
+                  class: "atlas-task-threads lf-ui lf-ui-face",
+                },
+              })
+            : null,
+          talk
+            ? actionPress(
+                h,
+                "symbol",
+                "atlas-task-comment",
+                undefined,
+                { action: "comment", key: "comment" },
+                (press) =>
+                  press
+                    .attr("hidden", writing || !commentable ? "" : undefined)
+                    .on("click", Message.PressedComment()),
+              )
+            : null,
+        ),
+    );
   },
 });
 

@@ -2,9 +2,9 @@
  *
  * Single-tree Effect UI (W2):
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
- * - The sticky control bar (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang
- *   preview panel render directly inside `<lf-dial>` via `contents()`, followed by all
- *   governed `Source` children drawn directly via `drawSource` (no wrapper).
+ * - The view draws `<lf-dial>` itself (`drawRoot`): the sticky control bar
+ *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
+ *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - At Skim, `planSkim` computes folded runs and gap markers (`⋯`) purely over `Source`
  *   and the snapshotted open awaiting obligations; folded blocks receive
  *   `data-lf-dial-folded` and `hidden="until-found"`, a `beforematch` on any of them
@@ -32,12 +32,13 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  drawRoot,
   drawSource,
   Kept,
+
+
   sourceText,
   widgetProps,
-
-
 } from "/runtime/effect-widget.js";
 import {
   focusDestination,
@@ -50,7 +51,6 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { keepsOnEach } from "/runtime/lib/keeps.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { labelWords } from "/runtime/lib/words.js";
@@ -757,16 +757,13 @@ const pendingTransitions = new WeakMap                                ();
 
 const BarRef = Html.ref("Dial.bar", "div");
 const DepthRadioRef = Html.ref("Dial.depth-radio", "button");
-
-const dialOf = (bar             ) => ({
-  host: bar.closest             ("lf-dial") ,
-  bar,
-});
+// The dial's own element, `<lf-dial>`.
+const DialRoot = Renderer.ref             ("Dial.root");
 
 const findDial = Effect.gen(function* () {
   const refs = yield* Renderer.Refs;
-  const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-  return bar && dialOf(bar);
+  const host = Option.getOrNull(yield* refs.lookup(DialRoot));
+  return host && { host };
 });
 
 const gapMarkers = (host             ) => [
@@ -934,10 +931,9 @@ const DialPage = Mount.makeStream(
       obligations: Schema.String,
     },
   },
-  (bar             , _first, changes) =>
+  (host             , _first, changes) =>
     Stream.callback                           ((queue) =>
       Effect.gen(function* () {
-        const { host } = dialOf(bar);
         const controller = new AbortController();
         const { signal } = controller;
         const listen = (at             , event        , callback               ) =>
@@ -1189,14 +1185,7 @@ const Dial = Html.component({
         turnSeq: $.model.turnSeq + 1,
       });
       const commands = [
-        ...(id
-          ? [
-              Kept.set(
-                { tag: "lf-dial", id, name: "depth", scope: $.props.scope },
-                depth,
-              ),
-            ]
-          : []),
+        ...(id ? [Kept.set({ id, name: "depth", scope: $.props.scope }, depth)] : []),
         // The sheets follow the choice while they hang, as an arrow key moves it.
         ...($.model.preview ? [Hang.make({ depth, wait: 0 })] : []),
       ];
@@ -1320,16 +1309,6 @@ const Dial = Html.component({
       .attr("data-lf-root-header", "")
       // The sheets hang from the bar, so the pointer is on them while it is in it.
       .on("pointerleave", Message.PointedAway())
-      .onMount(
-        DialPage({
-          depth,
-          pointed: preview?.depth ?? null,
-          partial,
-          turnSeq,
-          revision,
-          obligations: obs.signature,
-        }),
-      )
       .children(
         radioGroup(h, {
           className: "lf-dial-depths",
@@ -1374,7 +1353,21 @@ const Dial = Html.component({
           .children(preview && sizes ? sizeHang(h, sizes, depth, preview) : null),
       );
 
-    return contents(h, [bar, ...drawGoverned(children)]);
+    return drawRoot(h, (root) =>
+      root
+        .ref(DialRoot)
+        .onMount(
+          DialPage({
+            depth,
+            pointed: preview?.depth ?? null,
+            partial,
+            turnSeq,
+            revision,
+            obligations: obs.signature,
+          }),
+        )
+        .children(bar, drawGoverned(children)),
+    );
   },
 });
 

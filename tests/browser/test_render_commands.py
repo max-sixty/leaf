@@ -158,7 +158,7 @@ UNLINKED = {
 }
 UNLINKED_MODULE = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { notExported } from '/runtime/widget-api.js';
 const Unlinked = Html.component({
   name: 'Unlinked',
@@ -168,7 +168,7 @@ const Unlinked = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.span.children(String(notExported)),
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children(String(notExported)))),
 });
 export default defineWidget('lf-unlinked', Unlinked);
 """
@@ -232,7 +232,7 @@ TOUCH_ONLY = UNLINKED | {
 }
 TOUCH_ONLY_MODULE = """
 import { Html, Schema } from '/vendor/effect-ui.js';
-import { defineWidget, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 if (navigator.maxTouchPoints > 0) throw new Error('This module refuses touch');
 const TouchOnly = Html.component({
   name: 'TouchOnly',
@@ -242,7 +242,7 @@ const TouchOnly = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => h.span.children('Drawn without touch.'),
+  view: (h) => drawRoot(h, (root) => root.children(h.span.children('Drawn without touch.'))),
 });
 export default defineWidget('lf-touch-only', TouchOnly);
 """
@@ -287,9 +287,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
             assert label["said"] == label["text"]
 
     assert_source_words()
-    expect(shot.locator(".lf-shotview")).to_have_attribute(
-        "data-lf-shot-mode", "slider"
-    )
+    expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
     assert_source_words()
     # The classic track is on: its stable gutter takes both edges.
     assert (
@@ -439,9 +437,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         (390, 844, "stack"),
     ):
         page.set_viewport_size({"width": width, "height": height})
-        expect(shot.locator(".lf-shotview")).to_have_attribute(
-            "data-lf-shot-layout", layout
-        )
+        expect(shot).to_have_attribute("data-lf-shot-layout", layout)
         assert_source_words()
     # Slider's single frame fits the screen too, so the reader sees all of it while
     # sliding.
@@ -485,9 +481,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     )
     shot = page.locator("lf-shot")
     shot.scroll_into_view_if_needed()
-    expect(shot.locator(".lf-shotview")).to_have_attribute(
-        "data-lf-shot-mode", "slider"
-    )
+    expect(shot).to_have_attribute("data-lf-shot-mode", "slider")
     comparison = shot.locator(".lf-shotcomparison")
     expect(comparison).to_have_attribute("data-lf-position", "50")
     viewer = page.get_by_role("dialog", name="Image preview")
@@ -890,9 +884,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     consume_browser_errors(page, "focus needs two decoded images")
     expect(failed_view).to_be_focused()
     failed.get_by_role("radio", name="Pair", exact=True).click()
-    expect(failed.locator(".lf-shotview")).to_have_attribute(
-        "data-lf-shot-mode", "pair"
-    )
+    expect(failed).to_have_attribute("data-lf-shot-mode", "pair")
     expect(refusal).to_contain_text("focus needs two decoded images")
     held_view = page.locator("#held-focus").get_by_role("radio").first
     held_view.focus()
@@ -936,7 +928,7 @@ def test_a_shot_takes_a_view_pressed_as_the_page_shows_and_keeps_its_divider(
           shot.querySelector('.lf-shot-views [value="pixels"]').click();
           requestAnimationFrame(() => {
             window.lfNextFrame = {
-              view: shot.querySelector('.lf-shotview').dataset.lfShotMode,
+              view: shot.dataset.lfShotMode,
               mask: shot.querySelector('.lf-shot-pixel-mask').style.getPropertyValue('--lf-shot-pixels'),
             };
           });
@@ -979,9 +971,7 @@ def test_a_shot_opens_in_the_view_its_author_names(browser, serve):
     page = open_page(browser, url)
     for view, name in (("pair", "Pair"), ("pixels", "Pixels")):
         shot = page.locator(f"#opens-{view}")
-        expect(shot.locator(".lf-shotview")).to_have_attribute(
-            "data-lf-shot-mode", view
-        )
+        expect(shot).to_have_attribute("data-lf-shot-mode", view)
         expect(
             shot.locator(".lf-shot-views").get_by_role("radio", name=name, exact=True)
         ).to_have_attribute("aria-checked", "true")
@@ -1029,11 +1019,11 @@ def test_a_shot_in_a_reply_opens_again_in_the_view_the_reader_chose(browser, ser
     shot = open_panel_thread(page, "c-shot").locator("lf-shot")
     views = shot.locator(".lf-shot-views")
     views.get_by_role("radio", name="Pair", exact=True).click()
-    expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
+    expect(shot).to_have_attribute("data-lf-shot-mode", "pair")
     page.get_by_role("button", name="Back to Threads").click()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
     shot = open_panel_thread(page, "c-shot").locator("lf-shot")
-    expect(shot.locator(".lf-shotview")).to_have_attribute("data-lf-shot-mode", "pair")
+    expect(shot).to_have_attribute("data-lf-shot-mode", "pair")
     expect(
         shot.locator(".lf-shot-views").get_by_role("radio", name="Pair", exact=True)
     ).to_have_attribute("aria-checked", "true")
@@ -1413,7 +1403,7 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     assert stage.evaluate("node => node.scrollTop === 0 && node.scrollLeft === 0")
     for view in ("Slider", "Pixels", "Pair"):
         shot.get_by_role("radio", name=view, exact=True).click()
-        expect(shot.locator(".lf-shotview")).to_have_attribute(
+        expect(shot).to_have_attribute(
             "data-lf-shot-mode",
             {"Slider": "slider", "Pixels": "pixels", "Pair": "pair"}[view],
         )
@@ -1435,7 +1425,7 @@ def test_a_shot_fits_both_wide_captures_and_retains_actual_scale_across_views(
     shot.get_by_role("button", name="Fit", exact=True).click()
     for mode in ("Slider", "Pixels"):
         shot.get_by_role("radio", name=mode, exact=True).click()
-        expect(shot.locator(".lf-shotview")).to_have_attribute(
+        expect(shot).to_have_attribute(
             "data-lf-shot-mode", {"Slider": "slider", "Pixels": "pixels"}[mode]
         )
         assert [control.bounding_box() for control in controls] == control_boxes

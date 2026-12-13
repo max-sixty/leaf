@@ -50,6 +50,9 @@ const OPEN_EVENTS = new Set([
   "lf-command-invoked",
   "lf-presentation",
   "lf-startup-failed",
+  // The events a bundled package's instructions document for page scripts, which the
+  // widget dispatches from its own element (packages/diagram/registry.json).
+  "lf-node-click",
 ]);
 
 // The calls that open an Effect UI owner: what runs inside one has the lifetime Effect UI

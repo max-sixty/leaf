@@ -3,7 +3,8 @@
 
    A widget keeps its choices here under its own identity (`widgetKey` / `Kept`): `Kept`
    is a `UiAtom.family` backed by `tabStore`, so `Seat` reads declared kept keys into
-   `props.kept` and widgets update them via `$.run(Kept.set({ id, name }, value))`.
+   `props.kept` and widgets update them via `$.run(Kept.set({ id, name }, value))`, both
+   by the widget's id and scope.
 
    A kept value is JSON. One that is a record, a plain object, is kept an entry to a
    key, so a change to one entry writes that entry alone and moves no other entry's
@@ -39,8 +40,18 @@ const entriesOf = (value: unknown): Entries | undefined =>
     ? (value as Entries)
     : undefined;
 
-const readStored = (tag: string, id: string, name: string, scope?: string): unknown => {
-  const key = keyFor(tag, id, scope, "kept", name);
+// The tab's key for a kept member of the widget at `id`, or one of its entries: its
+// scope, id and names, without its tag, so a widget sets what its seat reads by the id
+// and scope its props hold.
+const keptKey = (id: string, scope: string, ...names: string[]) => {
+  if (!id) return null;
+  return scope !== "page"
+    ? JSON.stringify([scope, id, "kept", ...names])
+    : JSON.stringify([id, "kept", ...names]);
+};
+
+const readStored = (id: string, name: string, scope: string): unknown => {
+  const key = keptKey(id, scope, name);
   const stored = key === null ? null : tabStore.get(key);
   if (stored === null) return undefined;
   try {
@@ -51,7 +62,7 @@ const readStored = (tag: string, id: string, name: string, scope?: string): unkn
     return entries
       ? Object.fromEntries(
           entries.flatMap((entry) => {
-            const each = tabStore.get(keyFor(tag, id, scope, "kept", name, entry)!);
+            const each = tabStore.get(keptKey(id, scope, name, entry)!);
             return each === null ? [] : [[entry, JSON.parse(each) as unknown]];
           }),
         )
@@ -62,17 +73,16 @@ const readStored = (tag: string, id: string, name: string, scope?: string): unkn
 };
 
 const writeStored = (
-  tag: string,
   id: string,
   name: string,
   held: unknown,
   now: unknown,
-  scope?: string,
+  scope: string,
 ) => {
-  const key = keyFor(tag, id, scope, "kept", name);
+  const key = keptKey(id, scope, name);
   if (key === null) return;
   const [before, after] = [entriesOf(held), entriesOf(now)];
-  const at = (entry: string) => keyFor(tag, id, scope, "kept", name, entry)!;
+  const at = (entry: string) => keptKey(id, scope, name, entry)!;
   for (const entry of Object.keys(before ?? {}))
     if (!after || after[entry] === undefined) tabStore.set(at(entry), null);
   if (!after) {
@@ -92,16 +102,8 @@ const writeStored = (
 export type KeptArg = Readonly<{
   id: string;
   name: string;
-  tag?: string | undefined;
   scope?: string | undefined;
 }>;
-
-const tagByWidgetKey = new Map<string, string>();
-/** Note the tag currently occupying widget `(scope, id)` so `Kept.set({ id, name, scope }, value)`
- *  persists under the same scoped storage key. */
-const registerKeptTag = (id: string, tag: string, scope = "page") => {
-  if (id) tagByWidgetKey.set(`${scope}\0${id}`, tag);
-};
 
 const stripUndefined = (value: unknown): unknown => {
   const entries = entriesOf(value);
@@ -111,62 +113,51 @@ const stripUndefined = (value: unknown): unknown => {
   );
 };
 
-const keptAtoms = new Map<string, Atom.Writable<unknown, unknown>>();
-const keptAtom = ({
-  id,
-  name,
-  tag,
-  scope,
-}: KeptArg): Atom.Writable<unknown, unknown> => {
-  const resolvedScope = scope || "page";
-  const resolvedTag = tag ?? tagByWidgetKey.get(`${resolvedScope}\0${id}`) ?? "";
-  const mapKey = `${resolvedScope}\0${resolvedTag}\0${id}\0${name}`;
-  let existing = keptAtoms.get(mapKey);
-  if (!existing) {
-    const backing = Atom.make<unknown>(
-      readStored(resolvedTag, id, name, resolvedScope),
-    ).pipe(Atom.keepAlive);
-    existing = Atom.writable(
-      (get) => get(backing),
-      (ctx, next) => {
-        const prev = ctx.get(backing);
-        const cleaned = stripUndefined(next);
-        if (Equal.equals(prev, cleaned)) return;
-        writeStored(resolvedTag, id, name, prev, cleaned, resolvedScope);
-        ctx.set(backing, cleaned);
-      },
-    );
-    keptAtoms.set(mapKey, existing);
-  }
-  return existing;
-};
+// The value the tab keeps for a member: the stored one as a reader first reads it, and
+// the one last set while readers stand, so a member nobody reads lets go and reads the
+// store again.
+const keptValue = Atom.family((key: string) => {
+  const [id, name, scope] = JSON.parse(key) as [string, string, string];
+  return Atom.writable(
+    () => readStored(id, name, scope),
+    (ctx, value: unknown) => ctx.setSelf(value),
+  );
+});
 
-/** Drop in-memory kept atoms for a retired message scope. */
-export const disposeKeptScope = (scope: string) => {
-  if (!scope || scope === "page") return;
-  const prefix = `${scope}\0`;
-  for (const key of [...keptAtoms.keys()])
-    if (key.startsWith(prefix)) keptAtoms.delete(key);
-  for (const key of [...tagByWidgetKey.keys()])
-    if (key.startsWith(prefix)) tagByWidgetKey.delete(key);
-};
+// A member as a widget sets it: its new value is stored, entry by entry where it is a
+// record, unless it equals the one kept.
+const keptMember = Atom.family((key: string) => {
+  const [id, name, scope] = JSON.parse(key) as [string, string, string];
+  const value = keptValue(key);
+  return Atom.writable(
+    (get) => get(value),
+    (ctx, next: unknown) => {
+      const prev = ctx.get(value);
+      const cleaned = stripUndefined(next);
+      if (Equal.equals(prev, cleaned)) return;
+      writeStored(id, name, prev, cleaned, scope);
+      ctx.set(value, cleaned);
+    },
+  );
+});
+
+const keptAtom = ({ id, name, scope }: KeptArg) =>
+  keptMember(JSON.stringify([id, name, scope || "page"]));
 
 /** Tab-scoped kept widget state (`UiAtom.family`), updated via
  *  `$.run(Kept.set({ id, name, scope }, value))`. */
 export const Kept = UiAtom.family(keptAtom, { name: "leaf/Kept" });
 
-/** Read all declared kept keys for `(tag, id, scope)` through `get`. */
+/** Read all declared kept keys for the widget at `(id, scope)` through `get`. */
 export const readKeptMembers = (
   get: AtomRead,
-  tag: string,
   id: string,
   names: readonly string[],
   scope = "page",
 ): Readonly<Record<string, unknown>> => {
-  if (id) registerKeptTag(id, tag, scope);
   const held: Record<string, unknown> = {};
   for (const name of names) {
-    const value = get(keptAtom({ tag, id, name, scope }));
+    const value = get(keptAtom({ id, name, scope }));
     if (value !== undefined) held[name] = value;
   }
   return Object.freeze(held);

@@ -6,7 +6,12 @@
  * (layer.py, composed_sheets). */
 /* `--lf-full-height: 1`: this box's children have a definite height to fill. It does
  * not inherit, so a style query holds only for a child of a box that says so; a widget
- * that fills the height passes it to its own parts (`--lf-full-height: inherit`). */
+ * that fills the height passes it to its own parts (`--lf-full-height: inherit`).
+ * A box says so whether or not it is shown, as a hidden tab does (`hidden` already
+ * removes its box, base.css). Chromium keeps a stale answer to a style query when the
+ * box it reads is shown in the same restyle that changes the value, if a script read a
+ * computed style inside that box while it was hidden, as an editor measuring itself
+ * does: the question in the tab then never fills. */
 @property --lf-full-height {
   syntax: "*";
   inherits: false;

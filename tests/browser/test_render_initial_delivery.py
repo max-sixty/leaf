@@ -164,7 +164,7 @@ def test_page_scripts_run_once_after_the_root_draws_while_the_registry_loads(
 
 
 PROGRESSIVE_WIDGET = """import { Component, Effect, Html, Mount, Schema, Stream } from '/vendor/effect-ui.js';
-import { defineWidget, drawAuthored, widgetProps } from '/runtime/effect-widget.js';
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from '/runtime/effect-widget.js';
 import { keepsText } from '/runtime/lib/keeps.js';
 
 const AttachProof = Mount.make(
@@ -196,10 +196,10 @@ const ProgressiveProof = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    h.div
+    drawRoot(h, (root) => root.children(h.div
       .style({ display: 'contents' })
       .onMount(AttachProof({ label: h.props.attrs?.label ?? '' }))
-      .children(drawAuthored(h, h.props.children ?? [])),
+      .children(drawAuthored(h, h.props.children ?? [])))),
 });
 
 export default defineWidget('lf-progressive-proof', ProgressiveProof);"""

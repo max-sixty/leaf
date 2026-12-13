@@ -1,7 +1,12 @@
 /* A worker fixture draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawAuthored,
+  drawRoot,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const TestWorker = Html.component({
   name: "TestWorker",
@@ -16,10 +21,8 @@ const TestWorker = Html.component({
     const stateWord =
       typeof verb?.value === "string" ? verb.value : (h.props.attrs?.state ?? "");
     const note = typeof verb?.detail?.text === "string" ? verb.detail.text : "";
-    return h.div
-      .style({ display: "contents" })
-      .attr("data-state", stateWord || undefined)
-      .children(
+    return drawRoot(h, (root) =>
+      root.attr("data-state", stateWord || undefined).children(
         drawAuthored(h, h.props.children ?? [], { key: "authored" }),
         h.div
           .key("line")
@@ -28,7 +31,8 @@ const TestWorker = Html.component({
             h.span.class("lf-state").children(stateWord),
             note ? [" ", h.span.class("lf-doing").children(note)] : null,
           ),
-      );
+      ),
+    );
   },
 });
 

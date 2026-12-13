@@ -2,22 +2,8 @@
  * mark (`OptionMark`), authored children directly under `<lf-option>`, and § reference.
  * `lf-option` itself is a module-less declared tag — `lf-options` draws each authored
  * and added `<lf-option>` directly via `drawSource` / `OptionItem`. */
-import {
-  Atom,
-  Command,
-  Component,
-  Effect,
-  Html,
-  Schema,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import {
-  elementById,
-  readAtom,
-  readObligations,
-  rowWalk,
-} from "/runtime/widget-api.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { readObligations, rowWalk } from "/runtime/widget-api.js";
 import {
   drawSource,
   withKeys,
@@ -57,13 +43,18 @@ export const Face = Schema.Struct({
 export const markOf = (option         )                     =>
   option.querySelector             (":scope > .lf-pick[role=checkbox]");
 
-const optionsOf = (host         )                => {
-  const holder =
-    host.querySelector(":scope > [data-lf-gen] > [data-lf-authored]") ?? host;
-  return [...holder.children].filter(
-    (c)                   => c instanceof HTMLElement && c.localName === "lf-option",
-  );
-};
+// The options the group's view draws in its outlet.
+const optionsOf = (group         )                => [
+  ...group.querySelectorAll             (":scope > [data-lf-authored] > lf-option"),
+];
+
+/** The arrows' walk over `group`'s marks, in its options' order. */
+export const markWalk = (group         ) =>
+  rowWalk({
+    id: "option",
+    noun: "Option",
+    rows: () => optionsOf(group).flatMap((option) => markOf(option) ?? []),
+  });
 
 /** The group `option` answers in. */
 export const groupOf = (option         )                     =>
@@ -82,11 +73,6 @@ const GroupThread = UiAtom.family(
   { name: "OptionMark.groupThread" },
 );
 
-const activeGroup = (groupId        )                 =>
-  (document.activeElement instanceof Element
-    ? document.activeElement.closest("lf-options")
-    : null) ?? (groupId ? elementById(readAtom, groupId) : null);
-
 const OptionMessage = UiSchema.TaggedEnum({
   PressedReply: {},
   Walked: { binding: Schema.String },
@@ -96,27 +82,10 @@ const OptionMessage = UiSchema.TaggedEnum({
 const OptionEvents = UiSchema.TaggedEnum({
   // A press on the mark, which the group takes as a click on its option.
   Picked: { id: Schema.String },
+  // An arrow, Home or End on the mark, which the group walks its marks by
+  // (`markWalk`).
+  Walked: { binding: Schema.String },
 });
-
-// The options' marks in the group's order, which the arrows walk.
-const walk = (groupId        ) =>
-  rowWalk({
-    id: "option",
-    noun: "Option",
-    rows: () => {
-      const host = activeGroup(groupId);
-      return host ? optionsOf(host).flatMap((o) => markOf(o) ?? []) : [];
-    },
-  });
-const Walk = Command.make(
-  "WalkOptionMarks",
-  { args: { groupId: Schema.String, binding: Schema.String } },
-  ({ groupId, binding }) =>
-    Effect.sync(() => {
-      walk(groupId)(binding);
-      return Component.noop;
-    }),
-);
 
 // From a mark, arrows walk the options and Space presses it. Declared on the mark rather
 // than the group, because the group holds the option's own argument too — a link, a
@@ -184,7 +153,7 @@ const OptionMark = Html.component({
       const thread = $.reads.thread;
       return thread ? $.run(OpenThread.make({ thread, part: "reply" })) : $.model;
     },
-    Walked: ($, { binding }) => $.run(Walk.make({ groupId: $.props.groupId, binding })),
+    Walked: ($, { binding }) => $.emit(OptionEvents.Walked({ binding })),
     Toggled: ($) => $.emit(OptionEvents.Picked({ id: $.props.option })),
   },
   view: (h) => {
@@ -246,12 +215,14 @@ const optionChrome =      (
   {
     keys,
     pick,
+    walk,
     id,
     groupId,
     offered,
     face,
     authoredContent,
   }
+
 
 
 
@@ -270,7 +241,10 @@ const optionChrome =      (
           // Each mark's own key, so each holds a scope of keys of its own.
           key: `mark:${id}`,
           props: { option: id, groupId, offered, face, picks: keys.keys(answer) },
-          onEmit: { Picked: ({ id: option }) => pick(option) },
+          onEmit: {
+            Picked: ({ id: option }) => pick(option),
+            Walked: ({ binding }) => walk(binding),
+          },
         })
       : face.mark === "image"
         ? StaticMark(h, face)
@@ -286,12 +260,14 @@ export const OptionItem =      (
   {
     keys,
     pick,
+    walk,
     node,
     groupId,
     offered,
     face,
     collapsed,
   }
+
 
 
 
@@ -311,6 +287,7 @@ export const OptionItem =      (
     children: optionChrome(h, {
       keys,
       pick,
+      walk,
       id: node.attrs.id ?? node.key,
       groupId,
       offered,
@@ -325,6 +302,7 @@ export const AddedOptionItem =      (
   {
     keys,
     pick,
+    walk,
     id,
     wordsHtml,
     groupId,
@@ -332,6 +310,7 @@ export const AddedOptionItem =      (
     face,
     collapsed,
   }
+
 
 
 
@@ -355,6 +334,7 @@ export const AddedOptionItem =      (
       optionChrome(h, {
         keys,
         pick,
+        walk,
         id,
         groupId,
         offered,

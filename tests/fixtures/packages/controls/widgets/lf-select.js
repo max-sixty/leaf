@@ -13,6 +13,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  drawRoot,
   RecordAction,
   sourceText,
   WidgetOutput,
@@ -150,51 +151,55 @@ const Select = Html.component({
     const value = currentValueOf(h.props, model);
     const match = options.find((option) => option.value === value);
     const label = match ? (model.labelOverrides[match.value] ?? match.label) : "";
-    return h
-      .el("demo-select")
-      .attr("placeholder", placeholder || undefined)
-      .prop("open", model.open)
-      .prop("value", value)
-      .onMount(WatchOptionLabels())
-      .children(
-        h.input
-          .attr("readonly", "")
-          .attr("role", "combobox")
-          .attr("aria-expanded", String(model.open))
+    return drawRoot(h, (root) =>
+      root.children(
+        h
+          .el("demo-select")
           .attr("placeholder", placeholder || undefined)
-          .value(label)
-          .on("click", Message.ToggledOpen())
-          .on(
-            "keydown",
-            ({ key }) => {
-              if (key === "Enter") {
-                if (!model.open) return Message.ToggledOpen();
-                const option = options[model.active];
-                return option ? Message.Chose({ value: option.value }) : undefined;
-              }
-              if (key === "ArrowDown" && model.open && options.length)
-                return Message.MovedActive({ delta: 1 });
-              if (key === "ArrowUp" && model.open && options.length)
-                return Message.MovedActive({ delta: -1 });
-              if (key === "Escape" && model.open) return Message.Closed();
-              return undefined;
-            },
-            { preventDefault: true },
-          ),
-        h.div
-          .attr("role", "listbox")
-          .attr("hidden", model.open ? undefined : "")
+          .prop("open", model.open)
+          .prop("value", value)
+          .onMount(WatchOptionLabels())
           .children(
-            options.map((option) =>
-              h
-                .el("demo-option")
-                .key(option.value)
-                .attr("value", option.value)
-                .on("click", Message.Chose({ value: option.value }))
-                .children(option.label),
-            ),
+            h.input
+              .attr("readonly", "")
+              .attr("role", "combobox")
+              .attr("aria-expanded", String(model.open))
+              .attr("placeholder", placeholder || undefined)
+              .value(label)
+              .on("click", Message.ToggledOpen())
+              .on(
+                "keydown",
+                ({ key }) => {
+                  if (key === "Enter") {
+                    if (!model.open) return Message.ToggledOpen();
+                    const option = options[model.active];
+                    return option ? Message.Chose({ value: option.value }) : undefined;
+                  }
+                  if (key === "ArrowDown" && model.open && options.length)
+                    return Message.MovedActive({ delta: 1 });
+                  if (key === "ArrowUp" && model.open && options.length)
+                    return Message.MovedActive({ delta: -1 });
+                  if (key === "Escape" && model.open) return Message.Closed();
+                  return undefined;
+                },
+                { preventDefault: true },
+              ),
+            h.div
+              .attr("role", "listbox")
+              .attr("hidden", model.open ? undefined : "")
+              .children(
+                options.map((option) =>
+                  h
+                    .el("demo-option")
+                    .key(option.value)
+                    .attr("value", option.value)
+                    .on("click", Message.Chose({ value: option.value }))
+                    .children(option.label),
+                ),
+              ),
           ),
-      );
+      ),
+    );
   },
 });
 

@@ -19,9 +19,17 @@ import { boxLines } from "./code-lines.js";
 import { clearHighlights, highlightBlocks } from "./syntax.js";
 import { typesetFormulas } from "./formulas.js";
 
-export const dressCode = (root                                       ) => {
+/** Dresses the code and formulas under `root`, and resolves to its release, which takes
+ *  off the colouring the dressing painted there: a Mount that dresses its own nodes
+ *  releases it as its scope closes, since the colouring outlives the nodes it paints
+ *  until released. A page script may leave it unreleased. */
+export const dressCode = (
+  root                                       ,
+)                      => {
   boxLines(root);
-  return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(() => {});
+  return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(
+    () => () => clearHighlights(root),
+  );
 };
 
 /** Runs work that finishes what a draw placed, holding the page's presentation and its

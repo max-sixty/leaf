@@ -84,12 +84,7 @@ def requested_documents(page):
 
 OFFLINE_WIDGET = """\
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  RecordAction,
-  TakeBack,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { defineWidget, RecordAction, TakeBack, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Incremented: {},
@@ -139,7 +134,7 @@ const OfflineTest = Html.component({
     const available = Boolean(action?.available);
     const choice = action?.value ?? h.props.attrs?.choice ?? "";
     const unavailable = action?.unavailable;
-    return h.div.style({ display: "contents" }).children(
+    return drawRoot(h, (root) => root.children(h.div.style({ display: "contents" }).children(
       h.button
         .attr("id", "local")
         .attr("type", "button")
@@ -168,7 +163,7 @@ const OfflineTest = Html.component({
         .attr("id", "chosen-at")
         .attr("datetime", "2026-11-20T02:10:00Z"),
       unavailable ? h.p.attr("id", "unavailable").children(String(unavailable)) : null,
-    );
+    )));
   },
 });
 

@@ -1,16 +1,11 @@
 /* What the tab keeps for a widget (state/tab-store.js): where `Kept` persists a kept
-   member's value under the widget's tag/id/scope, and what `readKeptMembers` reads back
+   member's value under the widget's id and scope, and what `readKeptMembers` reads back
    for the widget's next root. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import {
-  Kept,
-  readKeptMembers,
-  tabStore,
-  widgetKey,
-} from "/runtime/state/tab-store.js";
+import { Kept, readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
 
 /** @param {string} tag @param {string} id */
 const widget = (tag, id) => {
@@ -21,19 +16,15 @@ const widget = (tag, id) => {
 
 /** @param {Element} element @param {string} name @param {unknown} value */
 const writeKept = (element, name, value) =>
-  documentRuntime.registry.set(
-    Kept.family({ tag: element.localName, id: element.id, name }),
-    value,
-  );
+  documentRuntime.registry.set(Kept.family({ id: element.id, name }), value);
 
 /** @param {Element} element @param {readonly string[]} names */
-const readKept = (element, names) =>
-  readKeptMembers(readAtom, element.localName, element.id, names);
+const readKept = (element, names) => readKeptMembers(readAtom, element.id, names);
 
 test("each widget keeps what it names for the tab, apart from every other widget", () => {
   const walk = widget("lf-code", "walk");
   const run = widget("lf-code", "run");
-  const other = widget("lf-diff", "walk");
+  const other = widget("lf-diff", "lane");
   writeKept(walk, "wrap", true);
   writeKept(walk, "notes", "hidden");
   writeKept(other, "wrap", false);
@@ -70,7 +61,7 @@ test("a widget with no id keeps nothing, so none takes another's choice", () => 
 test("a record is kept an entry to a key and read back whole, and any other value whole", () => {
   const editor = widget("lf-file-editor", "entries");
   const key = (/** @type {string[]} */ ...names) =>
-    /** @type {string} */ (widgetKey(editor, "kept", ...names));
+    JSON.stringify([editor.id, "kept", ...names]);
   const first = { "a.md": { text: "one" }, "b.md": { text: "two" } };
   writeKept(editor, "drafts", first);
   assert.equal(tabStore.get(key("drafts", "a.md")), '{"text":"one"}');
@@ -111,7 +102,7 @@ test("a record is kept an entry to a key and read back whole, and any other valu
 
 test("what the tab holds that no member wrote reads as nothing kept", () => {
   const code = widget("lf-code", "stale");
-  tabStore.set(/** @type {string} */ (widgetKey(code, "kept", "wrap")), "true}");
+  tabStore.set(JSON.stringify([code.id, "kept", "wrap"]), "true}");
   writeKept(code, "notes", "hidden");
   assert.deepEqual(readKept(code, ["wrap", "notes"]), { notes: "hidden" });
 });

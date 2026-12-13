@@ -2,12 +2,13 @@
  * UI component (runtime/effect-widget.js).
  *
  * What it draws (single-tree Effect UI):
- * - The component draws the strip of tabs (and thin-width bar for side lists) directly
- *   beside the authored `<lf-tab>` children via `Contents` and `drawSource`, with no
- *   wrapper elements, so the strip comes first in reading and focus order and every panel
- *   attribute (`data-lf-view`, `hidden`, `data-lf-scroll`, `role`, `aria-label`,
- *   `aria-labelledby`, `tabindex`) is declarative. Under a Layout-less `<main>`, each
- *   `<lf-tab>` acts as a `data-lf-layout-shell` size container for its child page Layout.
+ * - The component draws its own `<lf-tabs>`, and in it the strip of tabs (and thin-width
+ *   bar for side lists) directly beside the authored `<lf-tab>` children via
+ *   `drawSource`, with no wrapper elements, so the strip comes first in reading and focus
+ *   order and every panel attribute (`data-lf-view`, `hidden`, `data-lf-scroll`,
+ *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative. Under a
+ *   Layout-less `<main>`, each `<lf-tab>` acts as a `data-lf-layout-shell` size
+ *   container for its child page Layout.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),
@@ -47,19 +48,19 @@ import {
   scrollIntoView,
 } from "/runtime/widget-api.js";
 import {
-  withKeys,
   defineWidget,
+  type DrawnKeys,
+  drawRoot,
   drawSource,
   ReadingRegions,
-  viewsOf,
-  WalkStop,
-  widgetProps,
-  type DrawnKeys,
   type ScopeKeysParts,
   type SourceElement,
   type SourceNode,
+  viewsOf,
+  WalkStop,
+  widgetProps,
+  withKeys,
 } from "/runtime/effect-widget.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import {
   actionPress,
   offerAttributes,
@@ -168,8 +169,9 @@ type TabsMessage = typeof TabsMessage.Type;
 // names. Its `lf-` keeps it out of the ids a comment anchors to.
 const tabId = (id: string) => `lf-tab-${id}`;
 
-// The nodes the view draws that the Commands act on: the strip, the thin-width bar,
-// and each tab, by its panel's id.
+// The nodes the view draws that the Commands act on: the set's own `<lf-tabs>`, the
+// strip, the thin-width bar, and each tab, by its panel's id.
+const SetRef = Renderer.ref<HTMLElement>("TabSet.root");
 const StripRef = Html.ref("TabSet.strip", "div");
 const BarRef = Html.ref("TabSet.bar", "div");
 const SelectionRef = Html.ref("TabSet.selection", "span");
@@ -364,9 +366,9 @@ export const OpenPanel = Command.make(
   ({ opens, left: leftId, how, flow }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(SetRef));
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-      const host = strip?.closest<HTMLElement>(SETS);
       if (!strip || !host) return Component.noop;
       const panels = viewsOf(host).members;
       const panelOf = (id: string | null) =>
@@ -427,10 +429,11 @@ export const FocusDrawer = Command.make(
   ({ id }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(SetRef));
       const strip = Option.getOrNull(yield* refs.lookup(StripRef));
       const tab =
         id !== null ? Option.getOrNull(yield* refs.lookup(TabRef.at(id))) : null;
-      const inSet = strip?.closest(SETS)?.contains(document.activeElement);
+      const inSet = host?.contains(document.activeElement);
       if (strip && tab && inSet && strip.checkVisibility()) {
         focusDestination(tab, "move");
         showTab(tab, strip);
@@ -787,69 +790,65 @@ const Tab = (
 // What the set hears: Leaf's reveals and the strip's size
 // ---------------------------------------------------------------------------
 
-export const TrackStrip = Mount.makeStream(
-  "TrackStrip",
-  { args: {} },
-  (view: HTMLElement) =>
-    Stream.callback<TabsMessage, never, Renderer.Refs>((queue) =>
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const strip = Option.getOrNull(yield* refs.lookup(StripRef));
-        const bar = Option.getOrNull(yield* refs.lookup(BarRef));
-        const selection = Option.getOrNull(yield* refs.lookup(SelectionRef));
-        const host = view.closest<HTMLElement>(SETS);
-        if (!host) return;
-        const views = viewsOf(host);
-        yield* Stream.runForEach(views.reveals, (panel) =>
-          Effect.sync(() => {
-            Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
-          }),
-        ).pipe(Effect.forkScoped);
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            let lastThin: boolean | null = null;
-            const sizes = sizeObserver((entries) => {
-              if (!strip) return;
-              const stripResized = entries.some((entry) => entry.target === strip);
-              const thin = Boolean(bar && getComputedStyle(bar).display !== "none");
-              const thinChanged = lastThin !== null && thin !== lastThin;
-              lastThin = thin;
-              if (!stripResized && !thinChanged) return;
-              const style = getComputedStyle(strip);
-              Queue.offerUnsafe(
-                queue,
-                TabsMessage.ResizedStrip({
-                  vertical: style.flexDirection === "column",
-                  holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
-                  thin,
-                  rtl: style.direction === "rtl",
-                }),
-              );
-            });
-            if (strip) sizes.observe(strip);
-            if (bar) sizes.observe(bar);
-            const endTravel = () => {
-              if (
-                selection &&
-                !selection
-                  .getAnimations()
-                  .some(
-                    (anim) =>
-                      anim.playState === "running" || anim.playState === "paused",
-                  )
-              )
-                Queue.offerUnsafe(queue, TabsMessage.EndedTravel());
-            };
-            selection?.addEventListener("transitionend", endTravel);
-            return () => {
-              sizes.disconnect();
-              selection?.removeEventListener("transitionend", endTravel);
-            };
-          }),
-          (close) => Effect.sync(close),
-        );
-      }),
-    ),
+export const TrackStrip = Mount.makeStream("TrackStrip", { args: {} }, () =>
+  Stream.callback<TabsMessage, never, Renderer.Refs>((queue) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const host = Option.getOrNull(yield* refs.lookup(SetRef));
+      const strip = Option.getOrNull(yield* refs.lookup(StripRef));
+      const bar = Option.getOrNull(yield* refs.lookup(BarRef));
+      const selection = Option.getOrNull(yield* refs.lookup(SelectionRef));
+      if (!host) return;
+      const views = viewsOf(host);
+      yield* Stream.runForEach(views.reveals, (panel) =>
+        Effect.sync(() => {
+          Queue.offerUnsafe(queue, TabsMessage.RevealedPanel({ id: panel.id }));
+        }),
+      ).pipe(Effect.forkScoped);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          let lastThin: boolean | null = null;
+          const sizes = sizeObserver((entries) => {
+            if (!strip) return;
+            const stripResized = entries.some((entry) => entry.target === strip);
+            const thin = Boolean(bar && getComputedStyle(bar).display !== "none");
+            const thinChanged = lastThin !== null && thin !== lastThin;
+            lastThin = thin;
+            if (!stripResized && !thinChanged) return;
+            const style = getComputedStyle(strip);
+            Queue.offerUnsafe(
+              queue,
+              TabsMessage.ResizedStrip({
+                vertical: style.flexDirection === "column",
+                holds: style.getPropertyValue("--lf-holds-height").trim() === "1",
+                thin,
+                rtl: style.direction === "rtl",
+              }),
+            );
+          });
+          if (strip) sizes.observe(strip);
+          if (bar) sizes.observe(bar);
+          const endTravel = () => {
+            if (
+              selection &&
+              !selection
+                .getAnimations()
+                .some(
+                  (anim) => anim.playState === "running" || anim.playState === "paused",
+                )
+            )
+              Queue.offerUnsafe(queue, TabsMessage.EndedTravel());
+          };
+          selection?.addEventListener("transitionend", endTravel);
+          return () => {
+            sizes.disconnect();
+            selection?.removeEventListener("transitionend", endTravel);
+          };
+        }),
+        (close) => Effect.sync(close),
+      );
+    }),
+  ),
 );
 
 // ---------------------------------------------------------------------------
@@ -1271,17 +1270,22 @@ export const TabSet = Html.component({
       });
     });
 
-    return contents(h, [
-      bar,
-      withKeys(h, tabKeys(panels, openId, side, model), (keys) =>
-        ReadingRegions(h, {
-          key: "strip",
-          view: (regions) =>
-            TabStops(h, { key: "stops", view: (stops) => strip(regions, keys, stops) }),
-        }),
+    return drawRoot(h, (root) =>
+      root.ref(SetRef).children(
+        bar,
+        withKeys(h, tabKeys(panels, openId, side, model), (keys) =>
+          ReadingRegions(h, {
+            key: "strip",
+            view: (regions) =>
+              TabStops(h, {
+                key: "stops",
+                view: (stops) => strip(regions, keys, stops),
+              }),
+          }),
+        ),
+        authoredPanels,
       ),
-      ...authoredPanels,
-    ]);
+    );
   },
 });
 

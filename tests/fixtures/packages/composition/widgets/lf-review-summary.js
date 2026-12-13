@@ -2,6 +2,7 @@ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,
+  drawRoot,
   RecordAction,
   widgetProps,
   withKeys,
@@ -75,11 +76,9 @@ const ReviewSummary = Html.component({
             .badge(h.span, `review.${outcome}`)
             .style({ top: "0", left: "0", translate: "-50% -50%" }),
         );
-    return withKeys(h, { title: "Review result", at: "host", rows }, (keys) =>
-      h.div
-        .class("review-summary")
-        .style({ display: "contents" })
-        .children(
+    return drawRoot(h, (root) =>
+      root.children(
+        withKeys(h, { title: "Review result", at: "host", rows }, (keys) => [
           drawAuthored(h, h.props.children ?? []),
           h.div.class("review-controls").children(
             h.p
@@ -97,7 +96,8 @@ const ReviewSummary = Html.component({
                     button(keys, "fail", "Fail review"),
                   ),
           ),
-        ),
+        ]),
+      ),
     );
   },
 });

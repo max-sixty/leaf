@@ -393,7 +393,7 @@ def test_a_page_script_hears_the_page_interface_once_leaf_has_drawn_the_page(
         const tally = document.querySelector('lf-tally');
         window.heardInterface.push({
           upgraded: document.body.dataset.lfUpgraded === '1',
-          tally: tally ? Boolean(tally.querySelector('.lf-tally-face')) : null,
+          tally: tally ? !tally.inert : null,
         });
       });
     </script>"""

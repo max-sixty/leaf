@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
-  drawAuthored,
-  drawSource,
   Busy,
+  drawAuthored,
+  drawRoot,
+  drawSource,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -62,7 +63,11 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     },
     update: {},
     view: (h) =>
-      h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+        ),
+      ),
   });
   adoptRegistry({
     "lf-nest": {},
@@ -98,9 +103,13 @@ test("a widget holding bare words is named by them as drawn and in its Source", 
     init: () => null,
     update: {},
     view: (h) =>
-      h.div
-        .attr("data-lf-authored", "")
-        .children(drawSource(h, h.props.children ?? [])),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div
+            .attr("data-lf-authored", "")
+            .children(drawSource(h, h.props.children ?? [])),
+        ),
+      ),
   });
   adoptRegistry({ "lf-said": {}, $modules: { "lf-said": "widgets/lf-said.js" } });
   defineTestWidget("lf-said", Said);
@@ -133,7 +142,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
       throw new Error("widget exploded");
     },
     update: {},
-    view: (h) => h.div,
+    view: (h) => drawRoot(h, (root) => root.children(h.div)),
   });
   adoptRegistry({
     "lf-boom": {},
@@ -173,9 +182,13 @@ test("drawAuthored marks authored content and distinguishes it from widget-drawn
     init: () => null,
     update: {},
     view: (h) =>
-      h.div.children(
-        h.pre.class("drawn").children(h.code.children("drawn")),
-        drawAuthored(h, h.props.children ?? []),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.pre.class("drawn").children(h.code.children("drawn")),
+            drawAuthored(h, h.props.children ?? []),
+          ),
+        ),
       ),
   });
   adoptRegistry({
@@ -421,14 +434,8 @@ test("Kept isolates page vs message scopes and Output waits for a message-author
     Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
     false,
   );
-  assert.equal(
-    readKeptMembers(readAtom, "lf-options", "same", ["open"], "page").open,
-    true,
-  );
-  assert.equal(
-    readKeptMembers(readAtom, "lf-options", "same", ["open"], "msg:t1:m1").open,
-    false,
-  );
+  assert.equal(readKeptMembers(readAtom, "same", ["open"], "page").open, true);
+  assert.equal(readKeptMembers(readAtom, "same", ["open"], "msg:t1:m1").open, false);
 
   // Page producer published under #ed; message also authors #ed which has not published yet.
   const standing = Scope.makeUnsafe();
@@ -471,10 +478,17 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Settle: ($) => $.evolve({ waiting: false }),
     },
     view: (h, model) =>
-      h.div.children(
-        model.waiting ? Busy(h, { key: "anon-hold" }) : null,
-        h.button.class("bump").on("click", Msg.Bump()).children(String(model.count)),
-        h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+      drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            model.waiting ? Busy(h, { key: "anon-hold" }) : null,
+            h.button
+              .class("bump")
+              .on("click", Msg.Bump())
+              .children(String(model.count)),
+            h.button.class("settle").on("click", Msg.Settle()).children("Done"),
+          ),
+        ),
       ),
   });
   adoptRegistry({
@@ -755,7 +769,10 @@ test("code a widget draws holds that widget's drawing until it is dressed", asyn
     }).make({
       init: () => null,
       update: {},
-      view: (h) => h.div.children(drawSource(h, h.props.children ?? [])),
+      view: (h) =>
+        drawRoot(h, (root) =>
+          root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+        ),
     }),
   );
   const host = document.createElement("div");

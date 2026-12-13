@@ -1,7 +1,12 @@
 // Hold a document as the `document` output; the reader that names this element owns
 // its views.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import {
+  defineWidget,
+  drawRoot,
+  WidgetOutput,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Updated: {} });
 
@@ -25,10 +30,14 @@ export const DocumentGallery = Html.component({
     Updated: ($) => $.evolve({ edition: $.model.edition + 1 }),
   },
   view: (h) =>
-    h.button
-      .attr("type", "button")
-      .on("click", Message.Updated())
-      .children("Update document"),
+    drawRoot(h, (root) =>
+      root.children(
+        h.button
+          .attr("type", "button")
+          .on("click", Message.Updated())
+          .children("Update document"),
+      ),
+    ),
 });
 
 export default defineWidget("lf-document-gallery", DocumentGallery);

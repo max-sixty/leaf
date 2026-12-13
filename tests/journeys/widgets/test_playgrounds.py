@@ -120,7 +120,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
 
 DELAYABLE_QUERY_EDITOR_WIDGET = """
 import { Command, Effect, Html, Mount, Queue, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawAuthored, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, drawAuthored, widgetProps, drawRoot } from "/runtime/effect-widget.js";
 import { PlaygroundMessage, PlaygroundShare } from "/widgets/lf-playground.js";
 
 const DEFAULT_SLICES = {
@@ -204,7 +204,7 @@ const DelayableQueryEditor = Html.component({
   view: (h, model) => {
     const values = h.reads.playground?.values ?? {};
     const region = values?.filters?.region ?? "eu-west-1";
-    return h.div
+    return drawRoot(h, (root) => root.children(h.div
       .style({ display: "contents" })
       .attr("data-test-values", JSON.stringify(values))
       .onMount(HearJoin({}))
@@ -216,7 +216,7 @@ const DelayableQueryEditor = Html.component({
           .value(model.slices.filters ? region : "")
           .on("input", ({ value }) => Msg.Typed({ region: value })),
         drawAuthored(h, h.props.children ?? []),
-      );
+      )));
   },
 });
 

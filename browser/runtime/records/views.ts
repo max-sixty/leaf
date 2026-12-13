@@ -229,24 +229,23 @@ export const sourceViewMemberId = (node: SourceElement): string | null =>
 
 /** The member id a views widget opens on, which its seat passes as `activeView` before
  *  the widget mounts: the member the holder last showed on this page, else the one the
- *  URL fragment or the tab's saved member names, matching each direct child against the
- *  declared `views.members` selector over `Source` alone, else null, where the widget
- *  opens its first member. */
+ *  URL fragment or the tab's saved member names, else null, where the widget opens its
+ *  first member. Each direct child is matched against the declared `views.members`
+ *  selector over `Source` alone, so a name no member holds any longer names nothing. */
 export function activeViewId(
   get: AtomRead,
   holderId: string,
   children: readonly SourceNode[],
   selector: string,
 ): string | null {
-  const last = holderId ? get(lastShownAtom(holderId)) : null;
-  if (last) return last;
   const members = children
     .filter(
       (child): child is SourceElement =>
         typeof child !== "string" && matchesSourceSelector(child, selector),
     )
     .map((entry) => indexSourceById([entry]));
-  for (const id of namingIds(holderId)) {
+  const last = holderId ? get(lastShownAtom(holderId)) : null;
+  for (const id of last ? [last, ...namingIds(holderId)] : namingIds(holderId)) {
     const member = members.find((ids) => ids.has(id));
     if (member) return firstSourceId(member);
   }

@@ -32,7 +32,11 @@
     background: var(--lf-code-chrome);
   }
   :scope > .lf-diff-body .lf-diff-fold > .lf-error {
-    padding: 10px;
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--lf-code-border);
+    border-radius: 0;
+    padding: 10px 12px;
   }
   /* The file's row pins over the rows it names (below), so it is one line of a stated
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add

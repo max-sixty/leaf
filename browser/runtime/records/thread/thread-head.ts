@@ -13,16 +13,12 @@ import { newsNoticeView, type NewsNotice } from "./held-news.js";
 // done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
 // corner: settling moves nothing beside it. Rejected: a margin card saying Reopen as a
 // word. It is one element whichever it says, so the press that settles the thread keeps
-// the user on it. Its press, by pointer or by the thread's key (thread-keys.ts,
-// `settlementRows`), runs `press`.
-const PressFn = Schema.declare(
-  (value): value is () => void => typeof value === "function",
-);
-
+// the user on it. A card hears its press, by pointer or by the thread's key
+// (thread-keys.ts, `settlementRows`), as an event of its view; the panel, which draws a
+// whole thread's head apart, runs the `press` its head carries.
 const SettlementProps = Schema.Struct({
   reopen: Schema.Boolean,
   label: Schema.String,
-  press: PressFn,
 });
 export type SettlementProps = (typeof SettlementProps)["Type"];
 
@@ -41,6 +37,14 @@ export const drawThreadHead = Symbol("drawThreadHead");
 
 export const DrawnThreadHead = Schema.Struct({
   ...headControls,
+  settlement: Schema.NullOr(
+    Schema.Struct({
+      ...SettlementProps.fields,
+      press: Schema.declare(
+        (value): value is () => void => typeof value === "function",
+      ),
+    }),
+  ),
   resolved: Schema.Boolean,
 });
 export type DrawnThreadHead = typeof DrawnThreadHead.Type;

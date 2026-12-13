@@ -44,10 +44,12 @@ import { actionPress } from "/runtime/lib/controls.js";
 
 
 
+/** The region a tally counts: the id its `for` names, in its scope; none for the page. */
+
+
 export const TallyReading = UiAtom.family(
-  (key        ) => {
-    const [address = "", scope = ""] = key.split("\0");
-    return Atom.make((get)                    => {
+  Atom.family(({ address, scope }          ) =>
+    Atom.make((get)                    => {
       // Read page obligations even before a named region exists so the reading that
       // brings the region redraws the tally.
       const page = readObligations(get);
@@ -64,8 +66,8 @@ export const TallyReading = UiAtom.family(
         onUser: count.onUser,
         onAgent: count.onAgent,
       };
-    });
-  },
+    }),
+  ),
   { name: "Tally.reading" },
 );
 
@@ -82,7 +84,10 @@ export const Tally = Html.component({
   reads: {
     reading: {
       provider: TallyReading,
-      select: (_model, props) => `${props.attrs?.for ?? ""}\0${props.scope ?? ""}`,
+      select: (_model, props)           => ({
+        address: props.attrs?.for ?? "",
+        scope: props.scope ?? "",
+      }),
     },
   },
 }).make({

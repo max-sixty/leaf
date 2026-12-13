@@ -1,7 +1,14 @@
 /* Compiled from views.ts by build/typescript.mjs; edit that file. */ /* Atom-backed view owner (`Views`): which member a widget (`views`) shows, its name
    in the URL fragment (`data-lf-page-views`), and the user's reading place per member.
 
-   Replaces `prepaint.ts`'s `window.lfViews`. Registers its reveal handler with
+   A views widget opens on the member it last showed on this page, else the one the URL
+   fragment or the tab's saved member names (a reload counts the saved member first),
+   else its first: the seat passes the named member as `activeView` (`activeViewId`),
+   null where nothing names one, and `viewsOf(holder).opening()` gives it as an element
+   (`openingView`), both by one order (`openingOf`). The member each holder last showed
+   is held twice, in `lastShownAtom` for the seat and in `lastShownIds` for the DOM's
+   reading, written together by `keepView`, until item 13 moves views onto Effect state
+   and the DOM copy goes. Registers its reveal handler with
    `base/view-reveals.js` so `dom/widget-elements.js` (`reveal`) opens hidden view
    members without depending on `records/views.js`. */
 import { Atom } from "/vendor/effect-ui.js";
@@ -35,32 +42,23 @@ import {
 
 
 } from "../state/page-source.js";
+import { readNavigationKind } from "./document-arrival.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
 
-// Active view member id per holder `id`, exposed reactively to `Seat` / widgets.
-const activeViewAtom = Atom.family((_id        ) =>
-  Atom.make                           (undefined).pipe(Atom.keepAlive),
+// The id of the member each holder, by its `id`, last showed on this page: null before it
+// showed one, or where that member has no id. Unlike `shown`, it outlasts a revision that
+// draws the holder anew.
+const lastShownAtom = Atom.family((_id        ) =>
+  Atom.make               (null).pipe(Atom.keepAlive),
 );
-
-/** Read the active member id stored for view holder `id` (or `undefined` before first
- *  selection). */
-export const readActiveView = (get          , id        )                            =>
-  id ? get(activeViewAtom(id)) : undefined;
-
-const setActiveView = (id        , memberId               ) => {
-  if (id) documentRuntime.registry.set(activeViewAtom(id), memberId);
-};
+const lastShownIds = new Map                       ();
 
 // The live member each holder shows, or null where it shows none: what the next switch
 // leaves. A holder absent from it has shown nothing through here yet.
 const shown = new WeakMap                         ();
-const viewStates = new WeakMap
-
-
- ();
 
 const memberSelector = (holder         ) =>
   registry[holder.localName]?.views?.members ??
@@ -83,52 +81,54 @@ const decoded = (raw        ) => {
   }
 };
 
-const fragmentIds = ()           => {
+// The ids that may name the member a holder opens on, in the order they count: the URL
+// fragment (whole, then its part before a `:`), then the member the tab saved for the
+// holder, which a reload counts first.
+const namingIds = (holderId        )           => {
   const raw = location.hash.slice(1);
   const at = raw.indexOf(":");
-  return at > 0 ? [decoded(raw), decoded(raw.slice(0, at))] : [decoded(raw)];
+  const fragment = !raw
+    ? []
+    : at > 0
+      ? [decoded(raw), decoded(raw.slice(0, at))]
+      : [decoded(raw)];
+  const saved = holderId ? tabStore.get("lf-open:" + holderId) : null;
+  if (!saved) return fragment;
+  return readNavigationKind() === "reload"
+    ? [saved, ...fragment]
+    : [...fragment, saved];
 };
 
-const isReloadNavigation = () =>
-  (
-    performance.getEntriesByType("navigation")[0]
-
-
-  )?.type === "reload";
-
-const chooseView = (holder         , members           )                 => {
-  const named                      = [
-    fragmentIds(),
-    [holder.id ? tabStore.get("lf-open:" + holder.id) : null],
-  ];
-  if (isReloadNavigation()) named.reverse();
-  for (const ids of named) {
-    if (!ids[0]) continue;
-    const target = ids.map((id) => id && document.getElementById(id)).find(Boolean);
-    const member = target && members.find((each) => each.contains(target));
+// The member a holder opens on, of `members`: the one it shows while that is still a
+// member, else the first one an id names in this order: the member the holder last
+// showed on this page (`last`), the URL fragment, the tab's saved member (`namingIds`).
+// Null where none does, and the widget opens its first member. `holds` says whether a
+// member holds an id, as itself or a descendant.
+function openingOf   (
+  last               ,
+  holderId        ,
+  members              ,
+  holds                                    ,
+  live           = null,
+)           {
+  if (live !== null && members.includes(live)) return live;
+  for (const id of last ? [last, ...namingIds(holderId)] : namingIds(holderId)) {
+    const member = members.find((each) => holds(each, id));
     if (member) return member;
   }
   return null;
-};
+}
 
-const viewState = (holder         , members           ) => {
-  let state = viewStates.get(holder);
-  if (!state || (state.selected && !members.includes(state.selected)))
-    viewStates.set(holder, (state = { selected: undefined }));
-  if (state.selected === undefined) state.selected = chooseView(holder, members);
-  return state;
-};
-
-export const openingView = (
-  holder         ,
-  fallback                             = undefined,
-)                 => {
-  const members = viewMembers(holder);
-  const selected = viewState(holder, members).selected;
-  return selected === false
-    ? null
-    : (selected ?? (fallback === undefined ? (members[0] ?? null) : fallback));
-};
+/** The member `holder` opens on, as `viewsOf(holder).opening()` gives it (`openingOf`). */
+export const openingView = (holder         )                 =>
+  openingOf(
+    lastShownIds.get(holder.id) ?? null,
+    holder.id,
+    viewMembers(holder),
+    (member, id) =>
+      member.id === id || member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
+    shown.get(holder) ?? null,
+  );
 
 const showDomMembers = (
   holder         ,
@@ -156,17 +156,13 @@ const keepView = (
   member                ,
   leaving                 = null,
 ) => {
-  viewStates.set(holder, { selected: member ?? false });
-  // Mounted seated widgets own member visibility declaratively via `activeViewAtom`;
-  // keep imperative DOM toggling only for holders without a mounted Seat.
+  // A widget draws its members' `hidden` itself.
   if (!isWidgetHost(holder)) showDomMembers(holder, member, leaving);
-  const memberId = member
-    ? member.id || member.querySelector("[id]")?.id || null
-    : null;
-  if (holder.id) {
-    setActiveView(holder.id, memberId);
-    if (member) tabStore.set("lf-open:" + holder.id, memberId);
-  }
+  if (!member || !holder.id) return;
+  const memberId = member.id || member.querySelector("[id]")?.id || null;
+  documentRuntime.registry.set(lastShownAtom(holder.id), memberId);
+  lastShownIds.set(holder.id, memberId);
+  tabStore.set("lf-open:" + holder.id, memberId);
 };
 
 /** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks (effect-widget.js). */
@@ -245,41 +241,28 @@ const firstSourceId = (ids                                    )                =
   ids.keys().next().value ?? null;
 
 /** The canonical id of a `SourceElement` view member: its own `id`, else the first
- *  descendant `id` inside its subtree (matching `initialViewId` and `keepView`). */
+ *  descendant `id` inside its subtree (as `keepView` saves it). */
 export const sourceViewMemberId = (node               )                =>
   node.attrs.id || firstSourceId(indexSourceById([node]));
 
-/** Resolve initial opening member id for a `SourceElement` view holder (before DOM
- *  mounts), matching each direct child against the declared `views.members` CSS selector
- *  purely over `Source` (never constructing custom elements) and checking fragments
- *  against a member's own id or any descendant inside its subtree. */
-export function initialViewId(
+/** The member id a views widget opens on, which its seat passes as `activeView` before
+ *  the widget mounts (`openingOf`), each direct child matched against the declared
+ *  `views.members` selector over `Source` alone. */
+export function activeViewId(
+  get          ,
   holderId        ,
   children                       ,
   selector        ,
-  fallback                ,
 )                {
   const members = children
     .filter(
       (child)                         =>
         typeof child !== "string" && matchesSourceSelector(child, selector),
     )
-    .map((entry) => ({ entry, ids: indexSourceById([entry]) }));
-  const named                      = [
-    fragmentIds(),
-    [holderId ? tabStore.get("lf-open:" + holderId) : null],
-  ];
-  if (isReloadNavigation()) named.reverse();
-  for (const ids of named) {
-    for (const target of ids) {
-      if (!target) continue;
-      for (const member of members) {
-        if (member.ids.has(target)) return firstSourceId(member.ids);
-      }
-    }
-  }
-  const first = members[0];
-  return fallback !== undefined ? fallback : first ? firstSourceId(first.ids) : null;
+    .map((entry) => indexSourceById([entry]));
+  const last = holderId ? get(lastShownAtom(holderId)) : null;
+  const member = openingOf(last, holderId, members, (ids, id) => ids.has(id));
+  return member && firstSourceId(member);
 }
 
 registerViewReveal((holder, member) => {

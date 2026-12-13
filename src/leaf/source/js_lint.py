@@ -25,7 +25,17 @@ _RENDERING_GLOBALS = frozenset(
 )
 _STORAGE_GLOBALS = frozenset({"localStorage", "sessionStorage", "indexedDB"})
 _KEY_EVENTS = frozenset({"keydown", "keyup", "keypress"})
-_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
+_FOCUS_EVENTS = frozenset({"focus", "blur", "focusin", "focusout"})
+_BUBBLING_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
+_PAGE_TARGETS = {
+    "document": "document",
+    "document.body": "document",
+    "document.documentElement": "document",
+    "window": "window",
+    "globalThis": "window",
+}
+_GLOBAL_PREFIX_RE = re.compile(r"^(?:window|globalThis)\.(?=.)")
+_SPACE_RE = re.compile(r"\s+")
 _FUNCTION_TYPES = frozenset(
     {
         "function_declaration",
@@ -37,7 +47,6 @@ _FUNCTION_TYPES = frozenset(
     }
 )
 _OPTIONS_ID_RE = re.compile(r"^opt")
-_FOCUS_TEMPLATE_RE = re.compile(r"@(focusin|focusout)\s*=")
 
 _ACTION_FACES_BLOCK_RE = re.compile(r"const ACTION_FACES\b[^=]*=\s*\{([\s\S]*?)\};")
 _ACTION_FACE_ENTRY_RE = re.compile(r"(\w+):\s*\"([^\"]+)\"")
@@ -240,6 +249,32 @@ def _is_capture_option(node) -> bool:
     return False
 
 
+def _page_target(node) -> str | None:
+    """The page-wide target `node` names, or None: the document, its body or its root
+    element, or the window, reached directly or through `window.` or `globalThis.`."""
+    if node is None or node.type not in ("identifier", "member_expression"):
+        return None
+    name = _GLOBAL_PREFIX_RE.sub("", _SPACE_RE.sub("", _text(node)))
+    return _PAGE_TARGETS.get(name)
+
+
+def _page_listener(fn, fn_ident, args, declared_locals) -> str | None:
+    """The page-wide target a call listens on, or None: the one it names as its
+    receiver or an argument, as `document.addEventListener(type, …)` and
+    `Stream.fromEventListener(document, type)` do, or the window a bare
+    `addEventListener` stands for."""
+    receiver = (
+        fn.child_by_field_name("object")
+        if fn is not None and fn.type == "member_expression"
+        else None
+    )
+    if target := _page_target(receiver):
+        return target
+    if fn_ident == "addEventListener" and "addEventListener" not in declared_locals:
+        return "window"
+    return next((t for arg in args if (t := _page_target(arg))), None)
+
+
 def _bindings(root) -> tuple[set[str], set[str]]:
     # Resolve shadowed globals and aliases before checking calls or references.
     vendor_reveal_names: set[str] = set()
@@ -293,7 +328,6 @@ class JsLintOptions:
     allow_rendering_globals: bool = False
     allow_layout_classes: bool = False
     is_control_faces: bool = False
-    allowed_focus_events: frozenset[str] = frozenset()
     only_rules: frozenset[str] | None = None
 
 
@@ -362,15 +396,11 @@ def lint_js(
                 if any(c.type == "await" for c in node.children):
                     add("js-top-level-await", line)
 
-        # --- String and template checks (`js-layout-isolation`, `js-spelled-key`, `js-focus-listener`) ---
+        # --- String and template checks (`js-layout-isolation`, `js-spelled-key`) ---
         # `js-spelled-key`: a notice's or error's words name no key; the step they point
         # to is a press the panel's field offers (`panel/field-readings.js`, `press`). The
         # rule matches a dash or semicolon followed by a shortcut doing something ("— v
         # shows them", "; g i resumes it"), past counts and articles ("— 3 changes").
-        # `js-focus-listener`: `focusin`/`focusout` misses moves between two nodes of one
-        # shadow tree beneath it, and a reader that tells runtime returns or keyboard
-        # arrivals apart for itself answers a question `dom/focus.js` (`onCurrentLocation`)
-        # already answers.
         if ntype == "string":
             val = _string_value(node)
             if val is not None:
@@ -379,9 +409,6 @@ def lint_js(
                         add("js-layout-isolation", line, name=m.group(1))
                 if want("js-spelled-key") and _SPELLED_KEY_RE.search(val):
                     add("js-spelled-key", line)
-                if want("js-focus-listener") and val in _FOCUS_EVENTS:
-                    if val not in opts.allowed_focus_events:
-                        add("js-focus-listener", line, event=val)
 
         elif ntype == "template_string":
             for child in node.named_children:
@@ -394,11 +421,6 @@ def lint_js(
                         add("js-layout-isolation", cline, name=m.group(1))
                 if want("js-spelled-key") and _SPELLED_KEY_RE.search(chunk):
                     add("js-spelled-key", cline)
-                if want("js-focus-listener"):
-                    for m in _FOCUS_TEMPLATE_RE.finditer(chunk):
-                        ev = m.group(1)
-                        if ev not in opts.allowed_focus_events:
-                            add("js-focus-listener", cline, event=ev)
 
         # --- js-scroll-write (assignments) ---
         # A script moves a box through the scroll owners (`readings/landing-scroll.js`
@@ -560,30 +582,35 @@ def lint_js(
                     ):
                         add("js-scroll-write", line, kind="bound-end", name=called)
 
-            # Focus listeners: `document.addEventListener("focus"|"blur", ...)` or capture: true
-            if prop_name == "addEventListener" and want("js-focus-listener") and args:
-                ev = _string_value(args[0])
-                if ev in ("focus", "blur") and ev not in opts.allowed_focus_events:
-                    capturing = len(args) >= 3 and _is_capture_option(args[2])
-                    if obj_name == "document" or capturing:
-                        add("js-focus-listener", line, event=ev)
+            # --- js-focus-listener, js-widget-keyboard ---
+            # A listener on the whole page that hears an element's focus (`focusin` and
+            # `focusout` in either phase, `focus` and `blur` in capture) reads where the
+            # user is, which `dom/focus.js` owns; its header says why. The window's own
+            # `focus` and `blur`, in the bubble phase, say whether the window has focus.
+            # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
+            target = (
+                _page_listener(fn, fn_ident, args, declared_locals) if args else None
+            )
+            if target:
+                events = [v for a in args if (v := _string_value(a)) is not None]
+                capturing = any(_is_capture_option(a) for a in args)
+                focus = next(
+                    (
+                        ev
+                        for ev in events
+                        if ev in _BUBBLING_FOCUS_EVENTS
+                        or (ev in _FOCUS_EVENTS and capturing)
+                    ),
+                    None,
+                )
+                if focus and want("js-focus-listener"):
+                    add("js-focus-listener", line, event=focus, target=target)
+                key = next((ev for ev in events if ev in _KEY_EVENTS), None)
+                if key and opts.is_package and want("js-widget-keyboard"):
+                    add("js-widget-keyboard", line, event=key)
 
             # Package-specific high-precision JS convention rules
             if opts.is_package:
-                # Global keyboard listeners on `window` / `document` (element-local
-                # handlers such as a combobox input stay allowed).
-                if want("js-widget-keyboard") and args:
-                    is_global_listener = (
-                        fn_ident == "addEventListener"
-                        and "addEventListener" not in declared_locals
-                    ) or (
-                        prop_name == "addEventListener"
-                        and obj_name in ("window", "document", "globalThis")
-                    )
-                    if is_global_listener:
-                        ev = _string_value(args[0])
-                        if ev in _KEY_EVENTS:
-                            add("js-widget-keyboard", line, event=ev)
                 # Direct `attachShadow`
                 if prop_name == "attachShadow" and want("js-widget-component"):
                     add(

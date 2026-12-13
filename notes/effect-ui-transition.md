@@ -614,8 +614,8 @@ lines is no bar (the maintainer).
     `:focus-within` (what that costs: `css-no-has-focus` in
     `src/leaf/source/css_lint.py`). A frame's ring follows `shownFocus`, which
     `lf-sample` reads, and a face's geometry is `dom/focus-box.ts`'s.
-20. **The running app's half of the startup scripts**, _parallel_. Steps A and B depend
-    on nothing; C and D move each piece with its readers.
+20. **The running app's half of the startup scripts**, _parallel_. Step A depends on
+    nothing; C and D move each piece with its readers.
     - **A. Input tracking.** The controls the user changed, the exclusive groups and the
       fields that held a password (`base/document-inputs.ts`'s `changed`,
       `changedGroups` and `secrets`) join the input Layer the root acquires before it
@@ -624,20 +624,16 @@ lines is no bar (the maintainer).
       pure formatting it uses (`wordsOf`); the inline tracker delivery writes and
       `Symbol.for("leaf.inputs")` go, and delivery writes `data-lf-live` in place of
       bootstrap.
-    - **B. A sample's traffic and appearance.** A Layer the root provides holds the port
-      and its incoming stream; a root Subscription consumes the messages and Commands
-      send replies (`effect/src/ui/Subscription.ts`). The offer's settings arrive as the
-      root's initial data, which `HtmlHead` and a `beforeCommit` Mount apply from the
-      first draw, so one owner holds a sample's appearance: since `HtmlHead` restores
-      the value an attribute had before it first wrote it, sharing an attribute with
-      bootstrap would leave a window drawn as a block with its scrollbar hidden. As the
-      first writer through the document root's head, this step turns the head on, with
-      authored `lang` and `dir` in it (step D). Bootstrap keeps the handshake ("Before
-      the entry module can run"); its send queue, listener set, appearance installer and
-      mutable bridge go, since a transferred port holds incoming messages until it
-      starts. The sample hides until its first styled draw or its failure, and a failed
-      sample shows its failure in default styling. `host/sample-child.ts`'s `commands`
-      ride this Subscription with item 10.
+    - **B. A sample's traffic and appearance.** Done (#9512): a Layer the root provides
+      holds the port and its incoming stream (`base/sample-port.ts`), a root
+      Subscription hears the host and Commands reply (`host/sample-child.ts`), and the
+      offer's settings arrive as the root's initial data, which a `beforeCommit` Mount
+      puts on `<html>` from the first draw. The document root's head is on and holds
+      authored `lang` and `dir`, which delivery marks as its own (`HtmlHead.marker`) so a
+      revision that removes one stays removed. Bootstrap keeps the handshake and a
+      startup fault; the host retires a failed sample's frame and says what failed in
+      its own status. `host/sample-child.ts`'s `commands` ride the Subscription with
+      item 10.
     - **C. Storage.** Each store `state/storage.ts` names becomes a `KeyValueStore` the
       root provides, prefixed by its scope (`effect/persistence`'s `layerStorage` and
       `prefix`, `layerMemory` in a sample), and moves with all its readers at once: the
@@ -645,21 +641,14 @@ lines is no bar (the maintainer).
       readers. The backing is chosen as the Layer is acquired, so storage the browser
       refuses falls back to memory and the page still starts, and a preference still
       follows another tab's writes, which the browser announces with `storage`.
-    - **D. Root attributes.** Step B moves authored `lang` and `dir` into the root's
-      head data, since `HtmlHead` captures both at startup and restores them on its next
-      update, which would undo a revision that changed them. `HtmlHead.dir` takes only
-      `ltr` and `rtl`, so an authored `dir="auto"` keeps a small adapter. Each runtime
-      writer of root attributes then moves with its item (`host/sample-child.ts` with
-      step B, `readings/presentation.ts` and `host/data.ts` with item 12,
+    - **D. Root attributes.** Each runtime writer of root attributes moves with its
+      item (`readings/presentation.ts` and `host/data.ts` with item 12,
       `dom/root-headers.ts` and `readings/content-layout.ts` with item 14,
       `transport/traffic.ts` with item 18), and the registry revision activation reads
       to tell the runtime's attributes from the author's goes with the last, with its
       census exemption.
 
-    _Test first:_ a sample whose entry module fails to load reports its failure to its
-    host; a window sample switched from block keeps its scrollbar; a revision that
-    changes `lang` or `dir` keeps it through the next draw; with storage refused the
-    page starts.
+    _Test first:_ with storage refused the page starts.
 
 ## Open maintainer decisions
 

@@ -132,7 +132,7 @@
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,
-   `onStood`), and the card
+   `placements`), and the card
    asks this one, as it decides whether news waits, whether growth at the thread's end
    moves what the user is on (`FloatingThread`, `endNewsMoves`). Landing, Send and stepping may move the reading;
    keepThreadLanding retains their destination through fitting until a newer reading
@@ -755,9 +755,23 @@ export function createThreadPreview({
   let session                          = null;
   let dismiss = () => {};
   let carryPlaced                      = null;
-  // What the open card's thread does as a placement of the card lands (card.ts,
-  // `FloatingThread`, `onStood`).
+  // Tells the open card's thread that a placement of the card has landed (card.ts,
+  // `FloatingThread`, `placements`): the latest card's, as one closing fades out
+  // beside it.
   let stood                      = null;
+  const placements = Stream.callback      ((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const tell = () => Queue.offerUnsafe(queue, undefined);
+        stood = tell;
+        return tell;
+      }),
+      (tell) =>
+        Effect.sync(() => {
+          if (stood === tell) stood = null;
+        }),
+    ).pipe(Effect.asVoid),
+  );
   // The open card's transcript, which its thread draws (card.ts).
   const transcriptOf = () =>
     previewList?.querySelector             (
@@ -1394,6 +1408,9 @@ export function createThreadPreview({
         if (!position || !stillCurrent()) return;
         active.arriving = false;
         active.reading = null;
+        // The card's thread fits its answer to where it now stands, every placement,
+        // since the card's content may have changed with the draw before it.
+        stood?.();
         const { scale } = active.side.landed(position);
         const anew = !active.followed;
         if (anew) active.followed = true;
@@ -1420,8 +1437,6 @@ export function createThreadPreview({
         cardAway.set(card.bottom <= boundary.top || card.top >= boundary.bottom);
         active.positionResult?.resolve(true);
         active.positionResult = null;
-        // The card's thread fits its answer to where it now stands.
-        stood?.();
       })
       .catch((error) => {
         if (stillCurrent()) close();
@@ -1585,12 +1600,7 @@ export function createThreadPreview({
     MarginCard,
     Layer.succeed(FloatingThread, {
       endNewsMoves: () => (session ? endNewsMoves(session) : false),
-      onStood: (listener) => {
-        stood = listener;
-        return () => {
-          if (stood === listener) stood = null;
-        };
-      },
+      placements,
     }),
   );
 

@@ -158,11 +158,11 @@ export class ThreadSurfaces extends Context.Service
 
  ()("leaf/ThreadSurfaces") {}
 
-/** What a card that floats over the page, as a margin card does, asks of the surface
+/** What a card that floats over the page, as a margin card does, reads of the surface
  *  that places it: whether growth at the thread's end moves nothing the user is on,
  *  which the edge the surface keeps still says (thread-preview.ts, `endNewsMoves`), and
- *  to hear each time the surface has stood the card at its size (`onStood`), until the
- *  function it gives back ends that. */
+ *  each time the surface stands the card at its size (`placements`), whether or not
+ *  the card's box changed. */
 export class FloatingThread extends Context.Service
 
 
@@ -388,7 +388,7 @@ function decide(
    - where its transcript scrolls itself (`region`), it keeps the reader at the
      transcript's end as it grows and places the answer to the user's turn
      (answers.ts), each time the surface that floats it has stood it at its size
-     (`FloatingThread`, `onStood`), and asks once, as the first placement stands,
+     (`FloatingThread`, `placements`), and asks once, as the first placement stands,
      whether this opening offers Next unread. A floating card reads the surface's growth
      rule as it decides.
    One Mount does all four, since an element takes one Mount. */
@@ -672,11 +672,11 @@ const CardWork = Mount.makeStream(
               ),
               (stop) => Effect.sync(stop),
             );
+            // Heard from the card's start, so no placement lands unheard.
             if (floating && surface)
-              yield* Effect.acquireRelease(
-                Effect.sync(() => surface.onStood(settle)),
-                (stop) => Effect.sync(stop),
-              );
+              yield* Stream.runForEach(surface.placements, () =>
+                Effect.sync(settle),
+              ).pipe(Effect.forkScoped({ startImmediately: true }));
             // A new card starts from a hold another card of the thread left, else from the
             // thread as it stands.
             if (args.shown?.held) decideFor(args, null);

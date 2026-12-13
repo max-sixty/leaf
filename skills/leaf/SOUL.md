@@ -75,5 +75,6 @@ provides. Complicated or unidiomatic code is usually a mistake, most often a
 requirement held more exactly than the user needs. Giving up a little of such a
 requirement for much less code is the better trade: a tenth of what the
 requirement asks is worth half the code. A guarantee is owed to the paths users
-take often; a rare path the user takes in at a glance may move or redraw rather
-than carry a mechanism of its own.
+take often in current browsers. A rare path the user takes in at a glance may move
+or redraw rather than carry a mechanism of its own, and an older browser Leaf still
+supports may behave a little differently rather than carry code that only it needs.

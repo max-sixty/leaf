@@ -3134,6 +3134,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     .key("body")
     .ref(BodyRef)
     .class("lf-diff-body")
+    .attr("data-lf-gen", "1")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
     .onMount(Connect({ files: shown }));

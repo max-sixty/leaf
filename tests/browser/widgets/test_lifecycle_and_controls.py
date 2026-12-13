@@ -344,11 +344,8 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
     expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
     expect(error.locator("pre.lf-unsent")).to_have_text(saved)
     error.get_by_role("button", name="Copy draft", exact=True).click()
-    page.wait_for_function(
-        "expected => navigator.clipboard.readText().then(text => text === expected)",
-        arg=saved,
-    )
     expect(page.locator(".lf-live")).to_have_text("Draft copied")
+    assert page.evaluate("() => navigator.clipboard.readText()") == saved
 
 
 def test_words_typed_in_a_widget_outlast_its_failure_and_its_recovery(browser, serve):

@@ -72,7 +72,7 @@ import {
 import { disposeKeptScope } from "../../state/tab-store.js";
 import { ago } from "../../state/presence.js";
 import { clockTime } from "../../lib/clock-time.js";
-import { elementById, followWords, says } from "../../readings/passages.js";
+import { elementById, followDrawn, followId, says } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
   kindWordWith,
@@ -743,9 +743,10 @@ function coordinatePlace(
   gone                    ,
 ) {
   if (about === "design") {
-    // A design subject is named as the page draws it.
-    followWords(get);
-    const addressable = anchor?.section ? addressableAt(anchor.section) : null;
+    // A design subject is named by the element the page draws by its id, and by what
+    // it draws there, as a `<pre>` whose contents become `<code>` is a code block.
+    const addressable = anchor?.section ? drawnAt(get, anchor.section) : null;
+    if (addressable) followDrawn(get, addressable);
     return addressable
       ? designName(addressable)
       : gone || anchor?.section || "the page";
@@ -759,19 +760,24 @@ function coordinatePlace(
   const absent = gone || anchor.section;
   if (anchor.visual) {
     // A picture's part is named as its drawing registers it.
-    followWords(get);
-    const addressable = addressableAt(anchor.section);
+    const addressable = drawnAt(get, anchor.section);
+    if (addressable) followDrawn(get, addressable);
     const part = visualPartLabel(addressable, anchor.visual) ?? anchor.visual;
     const named = source ?? addressable;
     return `§ ${named ? `${kindWordWith(get, named)} · ${part}` : `${absent} · ${part}`}`;
   }
   if (source) return `§ ${sectionLabelWith(get, source)}`;
-  // A section no Source holds is named as the page draws it, or by `absent` until it
-  // does.
-  followWords(get);
-  const drawn = addressableAt(anchor.section);
+  // A section no Source holds is named as the page draws it, which its label follows,
+  // or by `absent` until it does.
+  const drawn = drawnAt(get, anchor.section);
   return `§ ${drawn ? sectionLabelWith(get, drawn) : absent}`;
 }
+// The element the page draws or a message holds by `id`, read through `get`, which
+// follows an element bearing the id coming or going (passages.js, `followId`).
+const drawnAt = (get          , id        ) => {
+  followId(get, id);
+  return addressableAt(id);
+};
 
 
 

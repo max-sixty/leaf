@@ -324,10 +324,9 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
 // A suggestion's kind and the change it suggests are what its Source settles: its
 // module says them from that Source (`word`, `says`, registered with `defineWidget`), so
 // a revision that rewords the change renames the thread on it and its On Me row as the
-// Source changes, with no reading of the drawn page and no page-wide presentation.
+// Source changes, with no reading of the drawn page.
 test("a revision that rewords a suggestion renames its thread and its On Me row from the Source", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
-  const { documentChangesAtom } = await import("/runtime/state/semantic-state.js");
   const { anchorLabel } = await import("/runtime/widget-api.js");
   const { queueTitleWith } = await import("/runtime/panel/queue-title.js");
   const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
@@ -361,45 +360,41 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
   const stop = documentRuntime.registry.subscribe(names, (value) => (latest = value), {
     immediate: true,
   });
-  let presented = 0;
-  const unfollow = documentRuntime.registry.subscribe(documentChangesAtom, () => {
-    presented++;
-  });
   try {
     assert.deepEqual(latest, ["§ rewrite · red → blue", "red → blue"]);
     revise("green");
     assert.deepEqual(latest, ["§ rewrite · red → green", "red → green"]);
-    assert.equal(presented, 0, "no page-wide presentation was needed");
   } finally {
-    unfollow();
     stop();
     declare();
     documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   }
 });
 
-// What no Source holds, a thread's place reads as the page draws it, and follows the
-// page as it is presented (`followWords`).
+// What no Source holds, a thread's place reads as the page draws it, and follows what
+// the walk tells of the page as a script redraws it, with no presentation of the page.
 /** @param {(get: any) => string} read @param {string} before @param {string} markup */
 const followsThePage = async (read, before, markup) => {
   const { Atom } = await import("/vendor/effect-ui.js");
-  const { presentDocument } = await import("/runtime/state/semantic-state.js");
   const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
   documentRuntime.registry.set(pageSourceAtom, EMPTY_SOURCE);
   document.body.innerHTML = `<main>${before}</main>`;
   /** @type {string | undefined} */
   let latest;
+  let heard = () => {};
   const stop = documentRuntime.registry.subscribe(
     Atom.make(read),
     (value) => {
       latest = value;
+      heard();
     },
     { immediate: true },
   );
   try {
     const first = latest;
+    const redrawn = new Promise((resolve) => (heard = () => resolve(undefined)));
     /** @type {Element} */ (document.querySelector("main")).innerHTML = markup;
-    await presentDocument();
+    await redrawn;
     return [first, latest];
   } finally {
     stop();

@@ -60,7 +60,6 @@ const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRenderi
 const STAGES = new Set([
   "documentStage",
   "presentDocument",
-  "presentDocumentReaders",
   "attachApplicationPresentation",
 ]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;

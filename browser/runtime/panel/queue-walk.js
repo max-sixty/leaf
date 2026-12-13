@@ -125,7 +125,6 @@ import {
   obligationPlaceNames,
 
 } from "../state/obligations/source.js";
-import { documentChangesAtom } from "../state/semantic-state.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { beginWalk, listWalkPosition } from "../records/walk-position.js";
 import { prepareNavigationStep } from "../records/history.js";
@@ -257,22 +256,23 @@ export function createQueueWalk({
         ? { kind: "obligation", id: stop.id }
         : { kind: "subject", subject: stop.subject };
 
+  // Where a stop stands, read through `get`, which follows what finds it: placement for
+  // a thread, and the element an id finds for a widget's obligation or a subject.
   const placeElement = (get          , key          )                 => {
     if (key.kind === "thread")
       return resolveThreadPlace(get, threadNamed(key.thread, get(threadStateAtom)));
     if (key.kind === "obligation") {
       const obligations = get(obligationsAtom);
       const record = obligations.byId.get(key.id);
-      return record ? obligationPlace(record, obligations).node : null;
+      return record ? obligationPlace(record, obligations, null, get).node : null;
     }
-    return subjectPlace(key.subject);
+    return subjectPlace(key.subject, get);
   };
 
   // Each stop's placement and enclosing heading, one atom per stop key, shared by On Me's
   // groups and rows and the walk's stops.
   const seatPlaceAtom = Atom.family((key          ) =>
     Atom.make((get) => {
-      get(documentChangesAtom);
       const at = placeElement(get, key);
       const place = at?.isConnected && !inChrome(at) ? at : null;
       return { place, heading: place ? partOver(get, place) : null };

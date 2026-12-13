@@ -1,6 +1,7 @@
-/* The document's Effect runtime: one shared `AtomRegistry` per document, the queue of
-   faults Leaf's own code meets, and the Layer every root and the document's own Layers
-   stand on, which provides both, the default async scheduler and the logger.
+/* The document's Effect runtime: one shared `AtomRegistry` per document, its keyed
+   invalidation (`Reactivity`, base/state-atom.js, `followKeys`), the queue of faults
+   Leaf's own code meets, and the Layer every root and the document's own Layers stand
+   on, which provides these, the default async scheduler and the logger.
 
    Every runtime surface and widget root in a document shares its `AtomRegistry`
    (readings/effect-root.ts), so `UiAtom` readers and writers operate on the same
@@ -32,6 +33,7 @@ import {
   Layer,
   Logger,
   Queue,
+  Reactivity,
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { reportedFailure } from "../lib/failure.js";
@@ -46,8 +48,11 @@ export class Faults extends Context.Service<Faults, Queue.Queue<Fault>>()(
 
 export type DocumentRuntime = {
   readonly registry: AtomRegistry.AtomRegistry;
+  readonly reactivity: Reactivity.Reactivity;
   readonly faults: Queue.Queue<Fault>;
-  readonly layer: Layer.Layer<AtomRegistry.AtomRegistry | Faults>;
+  readonly layer: Layer.Layer<
+    AtomRegistry.AtomRegistry | Reactivity.Reactivity | Faults
+  >;
 };
 
 // Effect's shared default async scheduler, so `Effect.runSync` used to start a fiber
@@ -63,8 +68,8 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
   let runtime = runtimes.get(doc);
   if (!runtime) {
     const registry = AtomRegistry.make();
-    const faults = Effect.runSync(
-      Queue.unbounded<Fault>().pipe(
+    const [reactivity, faults] = Effect.runSync(
+      Effect.all([Reactivity.make, Queue.unbounded<Fault>()]).pipe(
         Effect.provideService(Scheduler.Scheduler, scheduler),
       ),
     );
@@ -82,9 +87,11 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
     });
     runtime = {
       registry,
+      reactivity,
       faults,
       layer: Layer.mergeAll(
         Layer.succeed(AtomRegistry.AtomRegistry, registry),
+        Layer.succeed(Reactivity.Reactivity, reactivity),
         Layer.succeed(Faults, faults),
         Logger.layer([failures], { mergeWithExisting: true }),
         Layer.succeed(Scheduler.Scheduler, scheduler),

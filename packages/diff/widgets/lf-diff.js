@@ -339,8 +339,9 @@ function comparedFiles({ before, after }            )               {
 }
 
 // The files each reading of a diff's source holds, parsed once for each: a patch under
-// its reading, two compared texts under the current text's reading with the earlier
-// text's beside it. A parse is a function of its readings alone, which stay the same
+// its reading, two compared texts under the current text's reading and then the
+// earlier text's, so diffs that compare one text against different earlier texts each
+// keep their own. A parse is a function of its readings alone, which stay the same
 // objects while the data they read does (host/data.js), so it is kept while they stand
 // and goes with them. Every draw and update of a diff and its `standIn` option read the
 // one parse, however many diffs the page holds, and its files keep their identity for
@@ -389,15 +390,18 @@ function recordsOf({ value, beforeText, afterText }             )               
         : null;
   if (!held) return null;
   const { reading, before, source } = held;
-  const hit = parsed.get(reading);
-  if (hit && hit.before === before) return hit.records;
+  let byReading = parsed.get(reading);
+  if (!byReading) parsed.set(reading, (byReading = { against: new WeakMap() }));
+  const hit = before ? byReading.against.get(before) : byReading.patch;
+  if (hit) return hit;
   let records         ;
   try {
     records = { files: sourceFiles(source) };
   } catch (error) {
     records = { error, text: typeof source === "string" ? source : null };
   }
-  parsed.set(reading, { before, records });
+  if (before) byReading.against.set(before, records);
+  else byReading.patch = records;
   return records;
 }
 
@@ -975,9 +979,10 @@ const attributesOf = (element         ) => {
 
 
 
-// Each parsed file's highlighted Pierre renderer, kept beside its parse so expanding
-// hidden lines re-slices the cached highlight synchronously without re-tokenizing.
-const prepared = new WeakMap                          ();
+// Each parsed file's highlighted Pierre renderer for each way it wraps, kept beside its
+// parse so expanding hidden lines re-slices the cached highlight synchronously without
+// re-tokenizing, and two diffs that read one source and wrap it differently keep both.
+const prepared = new WeakMap                                                     ();
 
 function lineFromNode(
   node         ,
@@ -1139,8 +1144,8 @@ async function renderFile(
   expanded               ,
 )                     {
   const { file } = source;
-  const cached = prepared.get(file);
-  if (cached && cached.overflow === overflow) {
+  const cached = prepared.get(file)?.[overflow];
+  if (cached) {
     const resliced = resliceFile(source, cached, expanded);
     if (resliced) return resliced;
   }
@@ -1168,7 +1173,10 @@ async function renderFile(
     ? hunkLargest
     : Math.max(file.deletionLines.length, file.additionLines.length, hunkLargest);
   const digits = String(largest).length;
-  prepared.set(file, { overflow, renderer, foreground, renderHTML, digits });
+  prepared.set(file, {
+    ...prepared.get(file),
+    [overflow]: { overflow, renderer, foreground, renderHTML, digits },
+  });
   return extractRendering(
     source,
     overflow,

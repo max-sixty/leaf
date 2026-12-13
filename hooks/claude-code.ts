@@ -141,13 +141,15 @@
  * session by its name and nothing a plugin draws, shows which sessions wait on
  * them. Leaf decides the name, from the name Claude Code or the user gave the
  * session (`claude_code.on_me_title`), and the follower lists it where the name
- * must change. Claude Code takes a plugin's name only from a UserPromptSubmit hook,
- * which runs as a typed prompt or a wake starts a turn; one a module answers at
- * SessionStart, or with a blocked prompt, it leaves out, and `/rename` from a
- * plugin's `$.command.run` tells the model the user named the session (measured at
- * 2.1.346). So the module names the session as the next turn starts, and the count
- * in the name is the one Leaf last listed before that turn began: what the agent
- * leaves On the user as a turn ends shows from the next turn's start.
+ * must change. The module renames the session to it through `/rename`, which
+ * Claude Code runs at once while the session waits and holds to the end of a
+ * running turn, starting no turn either way, so a session that asked the user
+ * something stays in Needs input. Each rename shows as a `/rename` row in the
+ * session and tells the model at its next turn that the user named the session.
+ * A plugin's `sessionTitle` starts no turn either, but takes only as a turn
+ * starts, so the question a turn ends on would stay out of the name until the
+ * user answered it, and the user chose the rename's note over that (measured at
+ * 2.1.346).
  *
  * In the terminal one link runs from the word Leaf through the title. The desktop
  * app draws a `Link` as plain text unless it goes to https or localhost, but links
@@ -267,10 +269,10 @@ let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
 // Whether the user has the session's name carry how much is On them (the plugin
-// option `on_me_in_title`), and the name the follower last listed for it, until the
-// next prompt gives it.
+// option `on_me_in_title`), and the name the module last renamed the session to,
+// which the follower lists again until Claude Code holds it.
 let onMeInTitle = false;
-let retitle: string | undefined;
+let named: string | undefined;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
@@ -544,7 +546,10 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
-        retitle = listed.title;
+        if (onMeInTitle && listed.title && listed.title !== named) {
+          named = listed.title;
+          void $.command.run({ command: "rename", args: named });
+        }
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -901,13 +906,7 @@ export const register: Register = (on, options) => {
     return result;
   });
 
-  on("classic.UserPromptSubmit", async ($, e, next) => {
-    const result = await delivered($, e, next);
-    const title = onMeInTitle ? retitle : undefined;
-    if (title === undefined) return result;
-    retitle = undefined;
-    return { ...result, sessionTitle: title };
-  });
+  on("classic.UserPromptSubmit", ($, e, next) => delivered($, e, next));
   on("classic.PostToolBatch", ($, e, next) => delivered($, e, next));
   on("classic.Stop", ($, e, next) => delivered($, e, next));
   // Only after a compaction: a resumed session's first reply waits on its start

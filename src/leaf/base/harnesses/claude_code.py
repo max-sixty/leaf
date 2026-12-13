@@ -474,25 +474,25 @@ def claude_code_session_name(session_id: str) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
-# What stands between a session's name and the count of what is On Me on its pages,
-# where the user has Leaf add that count to the name (`on_me_title`).
-ON_ME_MARK = " · On Me "
+# What marks the count of what is On Me on a session's pages, ahead of the session's
+# name, where the user has Leaf add that count to the name (`on_me_title`).
+ON_ME_MARK = "🍃"
 
 
 def on_me_title(name: str, on_me: int) -> str:
     """The name that shows `on_me`, how much On Me holds on a session's pages: the
-    session's `name`, Claude Code's or the user's, without a count Leaf added before
-    (`uncounted_name`), then the count; the bare name where nothing is On Me.
-    `claude agents` lists every session by its name, so the user sees which ones
-    wait on them without opening any."""
+    count, then the session's `name`, Claude Code's or the user's, without a count
+    Leaf added before (`uncounted_name`); the bare name where nothing is On Me.
+    `claude agents` lists every session by its name, cut short from the end, so the
+    user sees which ones wait on them without opening any."""
     named = uncounted_name(name)
-    return f"{named}{ON_ME_MARK}{on_me}" if on_me else named
+    return f"{ON_ME_MARK}{on_me} {named}" if on_me else named
 
 
 def uncounted_name(name: str) -> str:
     """`name` without the count `on_me_title` adds to it."""
-    head, mark, count = name.rpartition(ON_ME_MARK)
-    return head if mark and count.isdigit() else name
+    count, gap, rest = name.removeprefix(ON_ME_MARK).partition(" ")
+    return rest if name.startswith(ON_ME_MARK) and gap and count.isdigit() else name
 
 
 def claude_code_retitle(session_id: str, on_me: int) -> str | None:

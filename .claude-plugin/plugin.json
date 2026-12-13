@@ -19,7 +19,7 @@
     "on_me_in_title": {
       "type": "boolean",
       "title": "On Me count in the session's name",
-      "description": "Adds how many things wait on you on this session's Leaf pages to the session's name, which claude agents lists, as in \"Release · On Me 2\". Claude Code takes a new name only as a prompt or a wake starts a turn, so the count is the one from the start of the latest turn.",
+      "description": "Puts how many things wait on you on this session's Leaf pages ahead of the session's name, which claude agents lists, as in \"🍃2 Release\". Leaf renames the session through /rename as the count changes, without starting a turn; each rename shows as a /rename row in the session and tells the model you named it.",
       "default": false
     }
   }

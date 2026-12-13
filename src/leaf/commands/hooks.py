@@ -464,8 +464,7 @@ def _listing(sid: str, claude: bool, leaves: list, do: list) -> dict:
     """What the follower prints: the pages `leaves` holds, the instructions `do`,
     and under Claude Code the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
-    (`claude_code.claude_code_retitle`). The module names the session with it as
-    the next prompt starts a turn, the one time Claude Code takes a hook's name
+    (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`)."""
     listed: dict = {
         "pages": [{field: leaf[field] for field in SHOWN_FIELDS} for _, leaf in leaves],

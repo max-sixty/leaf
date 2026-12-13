@@ -20,7 +20,8 @@
 // runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
 // `register` takes, none where it isn't given. Each
-// `leaf hook --fork` the module runs prints its payload as `{"report"}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
+// `leaf hook --fork` the module runs prints its payload as `{"report"}`, and each
+// `$.command.run` its input as `{"command": <input>}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
 // with the input it reached, and prints `{"event", "result"}` once they resolve. A
 // line `{"flush": true}` prints `{"flushed": true}` once the module has done what
@@ -173,6 +174,12 @@ const $ = {
       return at === -1
         ? { deny: `no row ${after} to read on from` }
         : rows.slice(at + 1);
+    },
+  },
+  command: {
+    run: async (input) => {
+      print({ command: input });
+      return {};
     },
   },
   env: {

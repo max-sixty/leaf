@@ -141,8 +141,8 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
 @pytest.mark.parametrize(
     ("name", "on_me", "first", "last"),
     [
-        ("Fix the build", 2, "Fix the build · On Me 2", None),
-        ("Fix the build · On Me 1", 0, "Fix the build", "Fix the build"),
+        ("Fix the build", 2, "🍃2 Fix the build", None),
+        ("🍃1 Fix the build", 0, "Fix the build", "Fix the build"),
     ],
     ids=["counted", "cleared"],
 )

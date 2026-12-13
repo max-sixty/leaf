@@ -69,6 +69,7 @@ class ClaudeCode:
         self.completions = queue.Queue()
         self.spawns = queue.Queue()
         self.environ = queue.Queue()
+        self.commands = queue.Queue()
         threading.Thread(target=self.route, daemon=True).start()
         self.pid = self.read()["pid"]
 
@@ -91,6 +92,8 @@ class ClaudeCode:
                 self.spawns.put(record["spawned"])
             elif "environ" in record:
                 self.environ.put(record["environ"])
+            elif "command" in record:
+                self.commands.put(record["command"])
             elif {"copied", "toast"} & record.keys():
                 self.pressed.put(record)
             else:
@@ -362,12 +365,13 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
 
 
 @pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
-def test_the_next_prompt_names_the_session_with_its_on_me_count(
+def test_the_module_renames_the_session_to_show_its_on_me_count(
     spawn, sessionless, tmp_path, option
 ):
-    """Where the user turns the plugin option on, the next prompt names the session
-    as the follower last listed, which `claude agents` shows; a later prompt leaves
-    the name alone until the follower lists another. Off, no prompt names it."""
+    """Where the user turns the plugin option on, the module renames the session
+    through `/rename` to the name the follower lists, which `claude agents` shows,
+    once however often the follower lists it before Claude Code holds it; off, it
+    leaves the name alone."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     page = {
@@ -384,11 +388,16 @@ def test_the_next_prompt_names_the_session_with_its_on_me_count(
             "detail": "",
         },
     }
-    listed = {"pages": [page], "do": [], "title": "Release notes · On Me 2"}
+    title = "🍃2 Release notes"
+    first = {"pages": [page], "do": [], "title": title}
+    again = {"pages": [{**page, "title": "Release again"}], "do": [], "title": title}
+    go = tmp_path / "go"
     launcher.write_text(
         "#!/bin/sh\n"
         'case "$*" in *--pages*)\n'
-        f"  echo '{json.dumps(listed)}'\n"
+        f"  echo '{json.dumps(first)}'\n"
+        f"  while [ ! -e '{go}' ]; do sleep 0.05; done\n"
+        f"  echo '{json.dumps(again)}'\n"
         "  exec sleep 60;;\n"
         "esac\n"
     )
@@ -399,16 +408,30 @@ def test_the_next_prompt_names_the_session_with_its_on_me_count(
         {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
+
+    def drawn(title):
+        return lambda band: any(
+            line[0].startswith(f"Leaf {title}")
+            for line in band_lines(band["terminal"], "terminal")
+        )
+
     wait_for(
-        lambda: driven.bands.get(timeout=STATED_TIMEOUT)["terminal"],
-        lambda drawn: band_lines(drawn, "terminal"),
-        failure="the follower's listing never arrived",
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        drawn("Release ·"),
+        failure="the follower's first listing never arrived",
     )
-    prompt = {"hook_event_name": "UserPromptSubmit", "session_id": driven.session}
-    named = driven.emit("classic.UserPromptSubmit", prompt)["result"]
-    assert named.get("sessionTitle") == ("Release notes · On Me 2" if option else None)
-    later = driven.emit("classic.UserPromptSubmit", prompt)["result"]
-    assert "sessionTitle" not in later
+    driven.settle()
+    go.touch()
+    wait_for(
+        lambda: driven.bands.get(timeout=STATED_TIMEOUT),
+        drawn("Release again"),
+        failure="the follower's second listing never arrived",
+    )
+    driven.settle()
+    renames = []
+    while not driven.commands.empty():
+        renames.append(driven.commands.get())
+    assert renames == ([{"command": "rename", "args": title}] if option else [])
     driven.quit()
 
 

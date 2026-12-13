@@ -251,8 +251,8 @@ def test_the_on_me_count_in_a_sessions_name_stays_off_its_pages(page_dir, monkey
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     claim_page(page_dir)
     counted = claude_code_model.on_me_title("Fix the build", 2)
-    assert counted == "Fix the build · On Me 2"
-    assert claude_code_model.on_me_title(counted, 3) == "Fix the build · On Me 3"
+    assert counted == "🍃2 Fix the build"
+    assert claude_code_model.on_me_title(counted, 3) == "🍃3 Fix the build"
     assert claude_code_model.on_me_title(counted, 0) == "Fix the build"
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
     record.parent.mkdir(parents=True, exist_ok=True)

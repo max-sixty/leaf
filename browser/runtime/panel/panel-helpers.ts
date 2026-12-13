@@ -5,6 +5,7 @@
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
+   - `StopPips`: a walk's stops as pips, which lead the panel's fields while the walk stands.
    - `ObserveFeedback` & `statusNodes`: observes exposure of the agent's status sentence
      with the shared read-tracking owner while a view draws it and releases it when the
      view stops drawing it.
@@ -24,6 +25,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
+import type { WalkStops } from "../records/walk-position.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -70,24 +72,7 @@ const KeyPart = Schema.Struct({
 });
 // An age a seat draws ticking (`voice.AgePart`), such as the one an On it carries.
 const AgePart = Schema.Struct({ since: Schema.String });
-// A walk's stops as pips (`voice.StopsPart`).
-const StopsPart = Schema.Struct({
-  stops: Schema.Array(
-    Schema.Struct({
-      mark: Schema.Literals(["user", "thread", "draft", "settled"]),
-      unread: Schema.Boolean,
-      working: Schema.Boolean,
-    }),
-  ),
-  at: Schema.Number,
-});
-export const VoiceWord = Schema.Union([
-  Schema.String,
-  SaidPart,
-  KeyPart,
-  AgePart,
-  StopsPart,
-]);
+export const VoiceWord = Schema.Union([Schema.String, SaidPart, KeyPart, AgePart]);
 export type VoiceWord = typeof VoiceWord.Type;
 
 const StatusSource = Schema.Struct({
@@ -105,7 +90,6 @@ export const StatusWord = Schema.Union([
   StatusSaidPart,
   KeyPart,
   AgePart,
-  StopsPart,
 ]);
 export type StatusWord = typeof StatusWord.Type;
 
@@ -175,12 +159,7 @@ export const statusNodes = <Msg>(
   for (const part of parts) {
     if (typeof part === "object" && "keys" in part) {
       nodes.push(KeySequence(h, keySequenceModel(neutralSteps(part.keys))));
-    } else if (
-      typeof part === "string" ||
-      "since" in part ||
-      "stops" in part ||
-      !part.source
-    ) {
+    } else if (typeof part === "string" || "since" in part || !part.source) {
       nodes.push(...voicedNodes(h, part));
     } else {
       nodes.push(
@@ -205,6 +184,33 @@ export const statusNodes = <Msg>(
   }
   return nodes;
 };
+
+/** A walk's stops as pips (records/walk-position.js, `WalkStops`), each marked for the
+ *  theme to colour (floating-panel.css), the one the user is at among them, with news's
+ *  one dot on a stop holding unread news. Hidden from assistive technology, which hears
+ *  the position's words the field says beside them. */
+export const StopPips = <Msg>(h: Html.H<Msg>, { stops, at }: WalkStops) =>
+  h.span
+    .key("pips")
+    .class("lf-stops")
+    .attr("aria-hidden", "true")
+    .attr("style", `--lf-stops: ${stops.length}`)
+    .children(
+      stops.map((stop, index) =>
+        h.span
+          .class("lf-stop")
+          .attr("data-lf-stop", stop.mark)
+          .attr("data-lf-current", index === at ? "" : undefined)
+          .attr("data-lf-working", stop.working ? "" : undefined)
+          .children(
+            stop.unread
+              ? h.span
+                  .class("lf-unread-dot")
+                  .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
+              : null,
+          ),
+      ),
+    );
 
 /** An age the panel shows, whose tooltip is the clock time behind it as every age's is
  *  (`state/clock-words.js`): short in `.lf-fp-age` at a line's end, or in Leaf's voice

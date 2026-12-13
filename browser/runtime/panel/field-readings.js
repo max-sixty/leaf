@@ -12,10 +12,7 @@
  * annotations, leads the status instead (`lead`). The user asked for this for a walk's
  * position, so the agent's updates show while they read at its stop. Rejected: a walk's
  * position leading the status as a version does, which grows stale as the user reads on
- * from its stop and costs the status the end of its words. A walk whose stops have
- * marks, the thread walk's, is the exception the user chose: its pips and position take
- * the status's place for as long as the walk stands (`stops`; records/walk-position.js,
- * header), and end with it, so they never stand stale. A stance such as Draw mode
+ * from its stop and costs the status the end of its words. A stance such as Draw mode
  * is named in the row's mode chip beside its ✕ (floating-panel.js, `stanceName`), not
  * in these words.
  *
@@ -98,7 +95,6 @@ import {
 
 
 
-
 } from "../base/voice.js";
 import { noticeWords } from "../transport/notifications.js";
 
@@ -107,10 +103,6 @@ import { noticeWords } from "../transport/notifications.js";
 
 /** What the panel knows of the moment for the field it asks about. A function is read
  * only by the reading that says it, so asking costs only what the field says. */
-
-
-
-
 
 
 
@@ -258,8 +250,7 @@ export const FIELD_READINGS                          = Object.freeze([
  * `passing`): a notice for its moment, and past it until the user's next input
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each
- * step (transport/notifications.js, `answerStep`), or after its pips while a walk with
- * pips stands (`stops`). In a thread the position stands before Reply
+ * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply
  * instead (field-controller.ts, `turnLead`): the user asked for that, since "Thread 11 of
  * 11" in Reply's place leaves nothing saying how to reply to the thread they are
  * reading. */
@@ -267,11 +258,7 @@ export const passingWords = (
   f
 
    ,
-)               => {
-  if (f.notice) return f.notice.message;
-  if (f.goTo !== null || f.thread || f.step === null || !f.stops) return navigation(f);
-  return [f.stops, leafSays(f.step)];
-};
+)               => f.notice?.message ?? navigation(f);
 
 /** The Go-to word or a walk's position, which selected words say before their quote. */
 const navigation = (f                                              ) =>

@@ -36,22 +36,7 @@ export type KeyPart = { readonly keys: readonly string[] };
  * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
  * as one line leaves out whole. */
 export type AgePart = { readonly since: string };
-/** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
- *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
- *  the agent's or no one's, a draft the user hasn't sent, or a settled thread a draft
- *  keeps on the walk; whether it holds news the user hasn't read; and whether the agent
- *  works on it now. */
-export type StopMark = {
-  readonly mark: "user" | "thread" | "draft" | "settled";
-  readonly unread: boolean;
-  readonly working: boolean;
-};
-/** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
- *  from 0) ringed (records/walk-position.js, `walkStops`). The words of the walk's
- *  position follow it, so a reading of the words as one line leaves it out whole, and
- *  a reader who can't see it hears those words. */
-export type StopsPart = { readonly stops: readonly StopMark[]; readonly at: number };
-export type WordPart = string | Said | KeyPart | AgePart | StopsPart;
+export type WordPart = string | Said | KeyPart | AgePart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 export type Words = WordPart | readonly WordPart[];
 
@@ -76,7 +61,7 @@ export const wordsText = (words: Words) =>
         ? part
         : "keys" in part
           ? part.keys.join(" ")
-          : "since" in part || "stops" in part
+          : "since" in part
             ? ""
             : part.text,
     )
@@ -92,12 +77,12 @@ export function voiceOf(words: Words): Voice | null {
       .filter((part) =>
         typeof part === "string"
           ? part
-          : "keys" in part || "since" in part || "stops" in part
+          : "keys" in part || "since" in part
             ? ""
             : part.text,
       )
       .map((part) =>
-        typeof part === "string" || "keys" in part || "since" in part || "stops" in part
+        typeof part === "string" || "keys" in part || "since" in part
           ? null
           : part.voice,
       ),
@@ -105,31 +90,6 @@ export function voiceOf(words: Words): Voice | null {
   const [voice = null] = voices;
   return voices.size === 1 ? voice : null;
 }
-
-/** A walk's stops as pips (`StopsPart`), each marked for the theme to colour
- *  (floating-panel.css), with news's one dot on a stop holding unread news, and hidden
- *  from assistive technology, which hears the position's words after them. */
-const stopNodes = <Msg>(h: Html.H<Msg>, part: StopsPart) =>
-  h.span
-    .class("lf-stops")
-    .attr("aria-hidden", "true")
-    .attr("style", `--lf-stops: ${part.stops.length}`)
-    .children(
-      part.stops.map((stop, index) =>
-        h.span
-          .class("lf-stop")
-          .attr("data-lf-stop", stop.mark)
-          .attr("data-lf-current", index === part.at ? "" : undefined)
-          .attr("data-lf-working", stop.working ? "" : undefined)
-          .children(
-            stop.unread
-              ? h.span
-                  .class("lf-unread-dot")
-                  .attr("data-lf-turn", stop.mark === "user" ? "user" : undefined)
-              : null,
-          ),
-      ),
-    );
 
 /** The words in their speakers' faces, drawn by an Effect UI view with its builder `h`.
  * Seats that draw inline keycaps render `KeyPart` with `KeySequence`
@@ -143,7 +103,5 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
         ? part.keys.join(" ")
         : "since" in part
           ? h.span.children(" · ", h.el("lf-age").attr("datetime", part.since))
-          : "stops" in part
-            ? stopNodes(h, part)
-            : h.span.attr("data-lf-voice", part.voice).children(part.text),
+          : h.span.attr("data-lf-voice", part.voice).children(part.text),
   );

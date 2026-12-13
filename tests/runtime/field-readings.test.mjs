@@ -31,7 +31,6 @@ const facts = (over = {}) => ({
   notice: null,
   goTo: null,
   step: null,
-  stops: null,
   still: false,
   standing: () => [],
   destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
@@ -244,18 +243,6 @@ test("the folded leaf's peek says what passes, in the field's order", () => {
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
   assert.equal(said({ ...moment, notice: null, goTo: null }), "Thread 2 of 5");
-});
-
-test("a walk with pips says them before its position, which a line reads alone", () => {
-  const stops = { stops: [{ mark: "user", unread: false, working: false }], at: 0 };
-  const walking = facts({ step: "Thread 2 of 5", stops });
-  assert.deepEqual(passingWords(walking), [stops, leafSays("Thread 2 of 5")]);
-  assert.equal(readField(walking).says, "notice");
-  assert.equal(said(walking), "Thread 2 of 5");
-  // A notice or the Go-to word passing over the walk takes the seat whole.
-  assert.equal(passingWords({ ...walking, goTo: "Thread" }), "Thread");
-  // A thread's field says the walk's position beside its turn instead.
-  assert.equal(passingWords({ ...walking, thread: true }), null);
 });
 
 test("the guide lists the page field's readings in the order they claim it", () => {

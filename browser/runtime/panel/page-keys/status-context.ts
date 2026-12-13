@@ -14,8 +14,8 @@
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { Notifications } from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
-import type { StopMark } from "../../base/voice.js";
 import { walkPosition } from "../../records/walk-position.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 type Walk = NonNullable<ReturnType<typeof walkPosition>>;
@@ -23,27 +23,15 @@ type StatusContext = { goTo: string | null; walk: Walk | null; stance: string | 
 
 const EMPTY: StatusContext = Object.freeze({ goTo: null, walk: null, stance: null });
 
-// The same marks, so news on a stop, or the agent starting or ending its work there,
-// redraws the walk's pips while the user stays at one stop.
-const sameMarks = (a: readonly StopMark[] | null, b: readonly StopMark[] | null) =>
-  a === b ||
-  (a !== null &&
-    b !== null &&
-    a.length === b.length &&
-    a.every(
-      (mark, index) =>
-        mark.mark === b[index]?.mark &&
-        mark.unread === b[index]?.unread &&
-        mark.working === b[index]?.working,
-    ));
-
 const same = (a: StatusContext, b: StatusContext) =>
   a.goTo === b.goTo &&
   a.stance === b.stance &&
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target &&
-  sameMarks(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
+  // The marks compared by value, so news on a stop, or the agent starting or ending its
+  // work there, redraws the walk's pips while the user stays at one stop.
+  Equal.equals(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
   a.walk?.press === b.walk?.press &&
   a.walk?.stance === b.walk?.stance;
 

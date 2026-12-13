@@ -12,10 +12,7 @@
  * annotations, leads the status instead (`lead`). The user asked for this for a walk's
  * position, so the agent's updates show while they read at its stop. Rejected: a walk's
  * position leading the status as a version does, which grows stale as the user reads on
- * from its stop and costs the status the end of its words. A walk whose stops have
- * marks, the thread walk's, is the exception the user chose: its pips and position take
- * the status's place for as long as the walk stands (`stops`; records/walk-position.js,
- * header), and end with it, so they never stand stale. A stance such as Draw mode
+ * from its stop and costs the status the end of its words. A stance such as Draw mode
  * is named in the row's mode chip beside its ✕ (floating-panel.js, `stanceName`), not
  * in these words.
  *
@@ -96,7 +93,6 @@ import {
   wordsText,
   COMMENT_HINT,
   type Said,
-  type StopsPart,
   type WordPart,
   type Words,
 } from "../base/voice.js";
@@ -124,12 +120,8 @@ export type FieldFacts = {
   notice: { message: Words; press: BoxPress | null; news: boolean } | null;
   /** the Go-to filter's word while its sequence waits */
   goTo: string | null;
-  /** a walk's position for its step's moment, or while a walk with pips stands, in the
-   * words the field's own leave unsaid */
+  /** a walk's position for its step's moment, in the words the field's own leave unsaid */
   step: string | null;
-  /** the standing walk's stops as pips, which lead its position (records/walk-position.js,
-   * `walkStops`) */
-  stops: StopsPart | null;
   /** whether a stance stands, so the field takes no words */
   still: boolean;
   /** where the user stands on the page, each part ending in its separator; nothing in a thread */
@@ -258,20 +250,15 @@ export const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
  * `passing`): a notice for its moment, and past it until the user's next input
  * where it stays (transport/notifications.js, `showNotice`); else the Go-to filter's word while its sequence
  * waits for a key; else on the page a walk's position for a notice's moment from each
- * step (transport/notifications.js, `answerStep`), or after its pips while a walk with
- * pips stands (`stops`). In a thread the position stands before Reply
+ * step (transport/notifications.js, `answerStep`). In a thread the position stands before Reply
  * instead (field-controller.ts, `turnLead`): the user asked for that, since "Thread 11 of
  * 11" in Reply's place leaves nothing saying how to reply to the thread they are
  * reading. */
 export const passingWords = (
-  f: Pick<FieldFacts, "thread" | "goTo" | "step" | "stops"> & {
+  f: Pick<FieldFacts, "thread" | "goTo" | "step"> & {
     notice: { message: Words } | null;
   },
-): Words | null => {
-  if (f.notice) return f.notice.message;
-  if (f.goTo !== null || f.thread || f.step === null || !f.stops) return navigation(f);
-  return [f.stops, leafSays(f.step)];
-};
+): Words | null => f.notice?.message ?? navigation(f);
 
 /** The Go-to word or a walk's position, which selected words say before their quote. */
 const navigation = (f: Pick<FieldFacts, "thread" | "goTo" | "step">) =>

@@ -66,6 +66,7 @@ import {
   anyOpenThread,
   draftedThreads,
   threadCollectionAtom,
+  threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
 import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
@@ -79,8 +80,11 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { listWalkPosition, type WalkPosition } from "../records/walk-position.js";
-import type { StopMark } from "../base/voice.js";
+import {
+  listWalkPosition,
+  type StopMark,
+  type WalkPosition,
+} from "../records/walk-position.js";
 import { threadAttention } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 import { agentAtom } from "../state/semantic-state.js";
@@ -114,7 +118,7 @@ const DRAFT_MARK: StopMark = Object.freeze({
 // opens the thread, a resolved one included. A comment whose subject this version no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
-// through the same list. Each stop's mark (base/voice.js, `StopMark`) comes
+// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
 // from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
 // comment's draft, else whether the thread waits on the user (`threadAttention`), is
 // settled, or is open with the move the agent's or no one's, as a thread's margin
@@ -139,11 +143,8 @@ function walkStops(): Stops {
   const keys = byRenderedOrder([...places.keys()], placeOf);
   const marks = () => {
     const agent = readAtom(agentAtom);
-    const threads = new Map(
-      state.collection.threads.map((thread) => [thread.id, thread]),
-    );
     return keys.map((key): StopMark => {
-      const thread = drafts.has(key) ? undefined : threads.get(key);
+      const thread = drafts.has(key) ? null : threadNamed(key, state);
       if (!thread) return DRAFT_MARK;
       const attention = threadAttention(thread, agent);
       return {

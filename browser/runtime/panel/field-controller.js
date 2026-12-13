@@ -63,7 +63,7 @@ import { parkPageDraft,                          } from "../records/draft-resume
 import { threadStateAtom } from "../records/thread/state.js";
 
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import { walkStops, walkWords } from "../records/walk-position.js";
+import { walkStops, walkWords,                } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
 import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
@@ -81,6 +81,7 @@ import {
 
   statusNodes,
 
+  StopPips,
 } from "./panel-helpers.js";
 import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 import {
@@ -136,8 +137,7 @@ const NO_STANDING                      = new Set();
 // What may pass in the panel's one seat, as a surface hears it: a notice while one
 // shows, the Go-to filter's word while its sequence waits for a key, and a walk's
 // position for a notice's moment after each step (transport/notifications.js,
-// `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`),
-// or, for a walk with pips, after them for as long as the walk stands (`walkStops`).
+// `answerStep`), in the words the screen lacks (records/walk-position.js, `walkWords`).
 // `says` is what the surface's own words say of where the user stands: the page field's
 // say each fact `standing` does (`STANDING`), so a notice about one of them is left to
 // those words, unless the field's end shows its press, which those words don't say. The
@@ -148,13 +148,11 @@ function passingFacts(says                     , get          ) {
   const notice = get(noticeReadingAtom);
   const { goTo, walk } = get(statusContextAtom);
   const offers = notice.press !== null && pressKeys(notice.press, get).length > 0;
-  const stops = walk && walkStops(walk);
   const said = notice.about !== null && !offers && says.has(notice.about);
   return {
     notice: notice.visible && !said ? notice : null,
     goTo,
-    step: walk && (stops || get(answeringStepAtom)) ? walkWords(walk, says) : null,
-    stops,
+    step: walk && get(answeringStepAtom) ? walkWords(walk, says) : null,
   };
 }
 
@@ -182,7 +180,19 @@ const ABSENT                               = Object.freeze({
 const whereTo = (thread                              ) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-const leadNodes                       = (h, lead) => voicedNodes(h, lead);
+// The walk's pips, which lead the panel's fields, the page's and an open thread's, for
+// as long as a walk whose stops have marks stands (records/walk-position.js,
+// `walkStops`), before whatever the field says, so they keep their place at the field's
+// start while the user steps and while a notice or selected words pass.
+const fieldPips = (get          ) => {
+  const { walk } = get(statusContextAtom);
+  return walk && walkStops(walk);
+};
+
+const leadNodes                                                         = (
+  h,
+  { pips, lead },
+) => [pips && StopPips(h, pips), ...voicedNodes(h, lead)];
 
 
 
@@ -477,10 +487,11 @@ export function createFieldController({
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
-    const { notice, goTo, step, stops } = passingFacts(
-      page ? STANDING : NO_STANDING,
-      get,
-    );
+    const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
+    // On the page's field a walk with pips keeps its position for as long as it stands,
+    // past its step's moment (`fieldPips`).
+    const { walk } = get(statusContextAtom);
+    const lasting = page && walk && fieldPips(get) ? walkWords(walk, STANDING) : null;
     const error = fieldError(get);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
@@ -499,8 +510,7 @@ export function createFieldController({
         news: notice.news,
       },
       goTo,
-      step,
-      stops,
+      step: lasting ?? step,
       still: stanceStands(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
@@ -514,8 +524,8 @@ export function createFieldController({
 
   // What stands before an open thread's reply while the field says it, beside the leaf
   // (annotations/composing/input.js, `hintLead`): a walk's pips where it has them
-  // (records/walk-position.js, `walkStops`), the thread's word, as Threads says it,
-  // then the walk's position. The thread walk standing on this thread says only its
+  // (`fieldPips`), the thread's word, as Threads says it, then the walk's position. The
+  // thread walk standing on this thread says only its
   // place, "11 of 11", since the view names the thread; any other walk says what the
   // screen lacks with no words standing before it (records/walk-position.js,
   // `walkWords`), so a comparison's changes are named here, "Change 1 of 5 since v2".
@@ -549,15 +559,12 @@ export function createFieldController({
       : drawn.resolved
         ? settled
         : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
-    const stops = (position && walk && walkStops(walk)) || null;
     const lead = !word
-      ? position && [...(stops ? [stops] : []), leafSays(position)]
-      : [
-          ...(stops ? [stops] : []),
-          ...runOf(word),
-          ...(position ? [leafSays(` · ${position}`)] : []),
-        ];
-    return lead ? hint(leadNodes, lead) : null;
+      ? position && leafSays(position)
+      : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
+    return lead
+      ? hint(leadNodes, { pips: position ? fieldPips(readAtom) : null, lead })
+      : null;
   }
 
   // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
@@ -570,7 +577,9 @@ export function createFieldController({
   const standingNodes
 
 
-     = (h, { standing: lead, rest }) => [
+
+     = (h, { pips, standing: lead, rest }) => [
+    pips && StopPips(h, pips),
     lead.length
       ? h.span
           .key("standing")
@@ -617,6 +626,7 @@ export function createFieldController({
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
     return hint(standingNodes, {
+      pips: key ? null : fieldPips(readAtom),
       standing: leadParts,
       rest: parts.slice(leadParts.length),
     });

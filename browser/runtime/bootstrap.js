@@ -79,9 +79,6 @@
     if (window.parent !== window)
       window.lfRootState.setRuntimeRootAttribute(root, "data-lf-sample-connecting", "");
     window.parent.postMessage({ type: "leaf-sample-connect", sample, nonce }, "*");
-    // The prepaint names the first fault that keeps the page from starting
-    // (prepaint.js). A failed sample shows its readable fallback as its own page draws
-    // it, without what its host would have it wear.
     // A frame's own navigation never keeps its document in the page cache, so a
     // persisted pagehide is the containing page's, which takes this document and its
     // port along and brings both back together (host/sample.js keeps the host then).
@@ -91,12 +88,18 @@
           port.postMessage({ type: "departed" }                       ),
         );
     });
+    // The prepaint names the page's first fault (prepaint.js), which the host hears.
+    // One that keeps the page from starting takes `data-lf-interactive` off the root
+    // first; that page's root never draws what its host offered, so it shows its
+    // readable fallback as its own page draws it. A page that may still start keeps
+    // the hold until its root draws.
     window.addEventListener("lf-startup-fault", () => {
-      window.lfRootState.setRuntimeRootAttribute(
-        root,
-        "data-lf-sample-connecting",
-        null,
-      );
+      if (!root.hasAttribute("data-lf-interactive"))
+        window.lfRootState.setRuntimeRootAttribute(
+          root,
+          "data-lf-sample-connecting",
+          null,
+        );
       const detail = root.lfStartupException ?? {
         message: root.dataset.lfStartupError || "Sample could not start",
       };

@@ -10,7 +10,10 @@
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): `<html>`'s `lang` and
    `dir` as the version shown was written, and in a live sample whether it lays out as
-   a block (`data-lf-sample-block`). It takes the delivered version's and the settings
+   a block (`data-lf-sample-block`). Effect UI's head writes `lang` and `dir` each time
+   the head changes, to its entries or else to the values the page was delivered with
+   (`effect/src/ui/html/internal/head.ts`, `makeSync`), so a value a page script set
+   there stands until a revision changes either or a sample changes its layout. It takes the delivered version's and the settings
    the sample's host offered with the port as its props (`DocumentProps`), and a
    revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
    (host/sample-child.ts), which hears the host for as long as it stands and tells the

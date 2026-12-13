@@ -836,7 +836,9 @@ export function createVersionController({
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
         // The document root's head writes `<html>`'s `lang` and `dir` from the values
-        // the revision publishes below (document-root.js).
+        // the revision publishes below (document-root.js), and puts the author's
+        // values back each time it writes, so a value a page script set there stands
+        // only until then.
         reviseAttributes(
           document.documentElement,
           outgoing.ownerDocument.documentElement,

@@ -601,8 +601,7 @@ export const Busy = Component.define({
 
 
 export function viewsOf(holder         )              {
-  const opening = (fallback                 )                 =>
-    openingView(holder, fallback);
+  const opening = ()                 => openingView(holder);
   return {
     get members() {
       return viewMembers(holder);
@@ -613,7 +612,7 @@ export function viewsOf(holder         )              {
     },
     get reveals() {
       return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening(null) === member),
+        Stream.filter((member) => opening() === member),
       );
     },
   };

@@ -2413,11 +2413,17 @@ test("a widget offers its question's answers wherever the user is, and their key
       { id: "ask.no", recommended: false, chosen: true, commits: false },
     ]);
     assert.equal(keyed(), undefined);
-    // An answer pressed from away is the widget's own, and what it changed is offered.
+    // An answer pressed from away is the widget's own, says it ran as a key's answer
+    // does, and what it changed is offered.
+    const ran = /** @type {string[]} */ ([]);
+    const said = (/** @type {any} */ event) => ran.push(event.detail.id);
+    document.addEventListener("lf-command-invoked", said);
     const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
     pressAnswer(/** @type {any} */ (yes).to);
     await settled();
+    document.removeEventListener("lf-command-invoked", said);
     assert.equal(el.querySelector("output")?.textContent, "no yes");
+    assert.deepEqual(ran, ["ask.yes"]);
     assert.deepEqual(offered(), [
       { id: "ask.yes", recommended: true, chosen: true, commits: false },
       { id: "ask.no", recommended: false, chosen: true, commits: false },
@@ -2440,6 +2446,37 @@ test("a widget offers its question's answers wherever the user is, and their key
     readAtom(OutsideScopes.atom).some(({ scope }) => scope.startsWith("question:")),
     false,
   );
+});
+
+test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
+  const tag = registerWidget(`lf-asking-${++tags}`, Asking);
+  const id = `asking-${tags}`;
+  const item = /** @type {any} */ ({ id: `widget:${id}` });
+  const first = () => choicesOf(readAtom, item)?.[0]?.to.of;
+  const page = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const offering = first();
+    const copy = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+    try {
+      await settled();
+      assert.equal(first(), offering);
+      // The first drawing's answer changes what it offers, and it stays first.
+      const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
+      pressAnswer(/** @type {any} */ (yes).to);
+      await settled();
+      assert.equal(
+        choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes")?.chosen,
+        true,
+      );
+      assert.equal(first(), offering);
+    } finally {
+      copy.close();
+    }
+  } finally {
+    page.close();
+  }
 });
 
 test("a key pressed away from a page's questions and with no tooltip standing reaches none of them", async (t) => {

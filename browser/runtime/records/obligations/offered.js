@@ -27,6 +27,7 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom,               } from "../../base/state-atom.js";
 import { questionScope } from "../../state/obligations/source.js";
+import { SayRan } from "../../dom/keyboard/key-scopes.js";
 
 
 /** One answer as the widget offers it now: the press that gives it (`command`), its words,
@@ -64,11 +65,18 @@ export const offered = (get          , question        ) => get(offers(question)
 const withdrawn = (held                  , of        ) =>
   held.filter((offer) => offer.of !== of);
 
+// A drawing that offers again keeps its place, so the first drawing stays first.
 const Offered = Command.make("Answers.offer", { args: { offer: Offer } }, ({ offer }) =>
   Effect.sync(() => {
     const { registry } = documentRuntime;
     const at = offers(offer.question);
-    registry.set(at, [...withdrawn(registry.get(at), offer.of), offer]);
+    const held = registry.get(at);
+    registry.set(
+      at,
+      held.some(({ of }) => of === offer.of)
+        ? held.map((standing) => (standing.of === offer.of ? offer : standing))
+        : [...held, offer],
+    );
     return Component.noop;
   }),
 );
@@ -120,13 +128,30 @@ export const OfferAnswers = Component.define({
   onPropsChange: () => OfferMessage.Changed(),
   update: {
     Changed: ($) => $.run(Offered.make({ offer: $.props.offer })),
-    Heard: ($, { command, of }) =>
-      of === $.props.offer.of &&
-      $.props.offer.answers.some(
-        (answer) => answer.command === command && answer.available,
-      )
-        ? $.emit(OfferEvents.Pressed({ command, binding: null }))
-        : $.model,
+    // The drawing named gives the answer, and says it ran as a key's answer does
+    // (dom/keyboard/key-scopes.ts, `SayRan`).
+    Heard: ($, { command, of }) => {
+      const answer =
+        of === $.props.offer.of
+          ? $.props.offer.answers.find(
+              (each) => each.command === command && each.available,
+            )
+          : undefined;
+      return answer
+        ? $.emit(OfferEvents.Pressed({ command, binding: null })).run(
+            SayRan.make({
+              row: {
+                command,
+                title: answer.title,
+                ...(answer.description && { description: answer.description }),
+                keys: answer.keys,
+                does: "runs",
+              },
+              binding: null,
+            }),
+          )
+        : $.model;
+    },
   },
   // A drawing that goes, or moves to another question, takes its offer back.
   subscriptions: ({ props: { offer } }) => [

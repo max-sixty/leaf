@@ -502,9 +502,13 @@ const SuggestionMount = Mount.makeStream(
               (goingTag !== null &&
                 lastFocusedSlot === goingTag &&
                 (active === null || active === document.body));
+            // A decision replaces the entries the user may stand on, so focus moves to
+            // what replaced them; any other change, such as the keys an entry wears
+            // as the user steps into the question, repaints them where they stand.
             const held =
-              pendingFocus || Boolean(margin?.hasCurrentLocation() || wasInGoing);
-            pendingFocus = false;
+              changing &&
+              (pendingFocus || Boolean(margin?.hasCurrentLocation() || wasInGoing));
+            if (changing) pendingFocus = false;
             if (changing) {
               lastFocusedSlot = null;
               folding?.cancel();

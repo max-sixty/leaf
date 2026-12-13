@@ -13,8 +13,8 @@
  * - `architecture/no-ts-suppression`: no `@ts-ignore`, `@ts-nocheck`, or `@ts-expect-error`.
  * - `architecture/no-unsafe-cast`: no `as any`, and no `as unknown as` outside documented
  *   low-level bridges.
- * - `architecture/effect-component-hardening`: Effect UI components use tag-map `update`
- *   handlers and neither `throw` nor cast inside pure callbacks.
+ * - `architecture/effect-component-hardening`: an Effect UI component's `update` record
+ *   spreads in no handlers, and its pure callbacks neither `throw` nor cast.
  * - `architecture/effect-purity`: keep host I/O and `Effect.run*` escapes out of pure
  *   Effect UI callbacks and eager boundary arguments.
  * - `architecture/no-get-animations-mutation`: forbid playback mutations on animations
@@ -237,6 +237,8 @@ const ROLE_BUILDERS = new Set([
   "actionClass",
 ]);
 const MAKERS = new Set(["offer", "el", "createElement"]);
+// Methods only an Effect UI element builder has, which mark `x.button.…` as a view
+// where `x` is not `h` or `Html`.
 const EFFECT_UI_METHODS = new Set([
   "attrs",
   "attr",
@@ -343,6 +345,8 @@ export const pressRoleRule = {
           );
         };
 
+        // Every method on an element builder returns the builder, in any order, so a
+        // chain reads on through typed attribute methods such as `.disabled(…)`.
         const viewChainCalls = (start) => {
           const calls = [];
           let at = start;
@@ -352,8 +356,7 @@ export const pressRoleRule = {
             if (
               parent.type === "MemberExpression" &&
               parent.object === at &&
-              !parent.computed &&
-              EFFECT_UI_METHODS.has(parent.property.name)
+              !parent.computed
             ) {
               const call = parent.parent;
               if (call?.type === "CallExpression" && call.callee === parent) {
@@ -529,7 +532,10 @@ export const pressRoleRule = {
             const builder =
               node.object.type === "Identifier" &&
               (node.object.name === "h" || node.object.name === "Html");
-            if (calls.length > 0 || builder) {
+            if (
+              builder ||
+              calls.some((call) => EFFECT_UI_METHODS.has(methodOf(call)))
+            ) {
               const top = calls.at(-1) ?? node;
               seenViewRoots.add(top);
               if (!viewDressed(calls)) {
@@ -555,10 +561,7 @@ export const pressRoleRule = {
               ))
           ) {
             let root = node;
-            while (
-              root.type === "CallExpression" &&
-              EFFECT_UI_METHODS.has(methodOf(root))
-            ) {
+            while (root.type === "CallExpression" && methodOf(root)) {
               root = root.callee.object;
             }
             const calls = viewChainCalls(root);
@@ -794,25 +797,6 @@ const isHtmlComponentMake = (node) =>
   node.callee.object.callee.object.name === "Html" &&
   node.callee.object.callee.property?.name === "component";
 
-const isEmitPassthrough = (node) => {
-  if (node?.type !== "ArrowFunctionExpression" || node.params.length !== 2)
-    return false;
-  const [stepParam, msgParam] = node.params;
-  if (stepParam?.type !== "Identifier" || msgParam?.type !== "Identifier") return false;
-  const body = unwrap(node.body);
-  return (
-    body?.type === "CallExpression" &&
-    body.callee?.type === "MemberExpression" &&
-    !body.callee.computed &&
-    body.callee.object?.type === "Identifier" &&
-    body.callee.object.name === stepParam.name &&
-    body.callee.property?.name === "emit" &&
-    body.arguments.length === 1 &&
-    body.arguments[0]?.type === "Identifier" &&
-    body.arguments[0].name === msgParam.name
-  );
-};
-
 const PURE_COMPONENT_PHASES = new Set(["init", "update", "view", "subscriptions"]);
 
 function walkScoped(node, visitorKeys, visit, skip) {
@@ -864,6 +848,9 @@ export const effectComponentHardeningRule = {
         for (const prop of impl.properties) {
           if (prop.type !== "Property" || prop.computed || !prop.key?.name) continue;
           const phase = prop.key.name;
+          // `update` is a record with a handler for every message tag, which has no
+          // default key, or one function over every message, as Effect UI's guides
+          // write both. A spread into the record would stand in for that default.
           if (phase === "update") {
             const val = unwrap(prop.value);
             if (val?.type === "ObjectExpression") {
@@ -876,12 +863,6 @@ export const effectComponentHardeningRule = {
                   });
                 }
               }
-            } else if (!isEmitPassthrough(val)) {
-              context.report({
-                node: prop.value,
-                message:
-                  "Write `update` as an object map with one handler per message tag (no fallbacks or manual `_tag` dispatch).",
-              });
             }
           }
           if (!PURE_COMPONENT_PHASES.has(phase)) continue;

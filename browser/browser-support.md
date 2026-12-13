@@ -23,9 +23,11 @@ journey in Playwright's Firefox or WebKit, and `--browser ios` runs a probe in
 Safari on an iPhone simulator, whose WebKit can differ from Playwright's desktop
 build. `leaf-dev stills --browser` compares a change's states in any of them.
 
-Minor visual differences are acceptable when content remains readable and
-controls remain usable. Lost drafts, broken actions, inaccessible controls, and
-movement that disrupts a gesture need a fix or an explicit support decision.
+Minor visual differences, and in an older browser minor differences in behavior
+(`skills/leaf/SOUL.md`, "Keep Leaf's code plain"), are acceptable when content
+remains readable and controls remain usable. Lost drafts, broken actions,
+inaccessible controls, and movement that disrupts a gesture need a fix or an
+explicit support decision.
 An unsupported API alone does not justify blocking the whole browser: record
 what fails and what still works.
 

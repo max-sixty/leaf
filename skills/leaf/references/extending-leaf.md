@@ -400,12 +400,18 @@ transitions or `motion()` from `/runtime/widget-api.js`. Fold content with
 ## Threads, visual parts, and margin contributions
 
 Import `ThreadCards`, `ComposeThread`, and `readThreads` from `/runtime/threads.js`.
-Render `ThreadCards(h, { key, props: { datum } })` beside each projected row and issue
-`ComposeThread.make({ datum })` to open Leaf's comment box (no registry key is needed;
-Leaf manages drafts, editor rescue, and margin fallback). Style resolved disclosures via
-`.lf-resolved-threads` and `.lf-resolved-summary`. Pass `margin` to `Contribute` for
-margin entries, declare `visual` parts for movable elements, or mount `PrimaryReader` +
-`ThreadPart` for a custom thread surface.
+Draw `ThreadCards(h, { key, props: { datum } })` beside each row whose threads the
+widget shows, one per datum: Leaf draws the row's threads there while the widget draws
+it, else in the margin. `ComposeThread.make({ datum })` opens Leaf's comment box, with
+no registry key needed. Style resolved disclosures via `.lf-resolved-threads` and
+`.lf-resolved-summary`. Pass `margin` to `Contribute` for margin entries; declare
+`visual` parts for movable elements.
+
+For your own thread surface, mount `PrimaryReader({ ready, release? })` on the view's
+root and draw `ThreadPart(h, { key, props: { kind, thread, message? } })` per part: a
+`kind` of `"thread"`, `"message"` or `"reply"`, with the keys its `Threads` event gives.
+Echo each event's `token` in `ready` once drawn; advance `release` to show held news. A
+widget drawing either outlet needs an `id`.
 
 ## Themes, styling, and Leaf's chrome
 

@@ -16,6 +16,7 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
+import { OutletReport } from "../records/thread/outlets.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -229,7 +230,6 @@ const PanelStageBody = Schema.Union([
 
 const PanelStageProps = Schema.Struct({
   openingKey: Schema.String,
-  nomination: Schema.optional(Schema.NullOr(Schema.String)),
   route: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   // The question the user in the thread is in (records/thread/thread-keys.ts,
@@ -1247,7 +1247,6 @@ const stageView = (
     .region(h.div.key(stage.openingKey), { name: "panel-view" })
     .class("lf-fp-view")
     .attr("tabindex", "-1")
-    .attr("data-lf-nomination", stage.nomination ?? undefined)
     .attr("data-lf-route", stage.route)
     .attr("data-lf-thread", stage.threadId ?? undefined)
     .attr("data-lf-thread-view", stage.threadId !== null ? "" : undefined)
@@ -1284,11 +1283,19 @@ const stageView = (
     );
   if (body.kind === "queue")
     return base.children(queueView(h, body.props, onQueueEvent));
+  // The outlet Leaf's reader draws the thread in, which its report offers
+  // (records/thread/outlets.js, `OutletReport`).
+  const outlet = h.id("thread", body.threadKey);
   return base.children(
     h.div
       .key(`thread:${body.threadKey}`)
+      .attr("id", outlet)
       .class("lf-fp-messages lf-fp-outlet")
       .attr("data-lf-reflow", "append"),
+    OutletReport(h, {
+      key: `report:${body.threadKey}`,
+      props: { outlet, part: "thread", thread: body.threadKey, message: null },
+    }),
   );
 };
 

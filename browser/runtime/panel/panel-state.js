@@ -3,8 +3,8 @@
    `menu-controller.ts`, `panel-keyboard-controller.ts`).
 
    Owns the reactive panel UI state fields that both component gestures and external
-   callers (Go-to doors, Escape rung, history traversal, thread reveal, thread head
-   nomination) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
+   callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
+   head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped fields `threadHead` and `openItem` (reset
    automatically whenever `openingId` advances); and `copyRefused`, whether the clipboard
@@ -272,25 +272,6 @@ export function reducePanel(state              , action             )           
     case "RefuseCopy":
       return state.copyRefused ? state : { ...state, copyRefused: true };
   }
-}
-
-/** The panel's nominated primary-reader route identity, or null when the top view
- *  nominates no thread or asked-message outlets. Changes only when outlets may change
- *  (never on query, expand, or fold toggles). */
-export function panelNominationKey(state              )                {
-  const top = state.trail.at(-1);
-  if (!top) return null;
-  if (top.view === "thread") return `thread:${top.thread}`;
-  if (top.view === "queue") return `queue:${state.queueTab}`;
-  return null;
-}
-
-/** Opening-scoped nomination stamp written to `.lf-fp-view[data-lf-nomination]` so
- *  primary-reader nominations match only the committed DOM of the current opening and
- *  queue tab (and skip outgoing DOM during synchronous superseding). */
-export function panelNominationStamp(state              )                {
-  const key = panelNominationKey(state);
-  return key ? `${state.openingId}:${key}` : null;
 }
 
 

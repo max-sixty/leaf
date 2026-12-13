@@ -5,10 +5,6 @@
    `panel-keyboard-controller.ts`). */
 import type { AtomRead } from "../base/state-atom.js";
 import { threadName } from "../records/thread/messages.js";
-import type {
-  NominationParts,
-  PrimaryCollection,
-} from "../records/thread/primary-reader.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 
@@ -118,11 +114,8 @@ export function pathToRoute(route: PanelRoute): readonly PanelRoute[] {
 export interface PanelView<R extends PanelRoute> {
   title: (route: R, get: AtomRead) => string;
   quiet?: (route: R) => boolean;
-  nominate?: (
-    route: R,
-    collection: PrimaryCollection,
-    parts: NominationParts,
-  ) => unknown;
+  // Whether it draws outlets Leaf's reader draws threads or messages in.
+  drawsThreads?: true;
   at?: string;
   listed?: (get: AtomRead) => boolean;
   row?: PanelRoute;

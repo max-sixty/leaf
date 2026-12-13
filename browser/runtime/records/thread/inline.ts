@@ -14,14 +14,18 @@
    among the open ones until they finish, and one they write in inside the disclosure
    stays there, so the box they type in never moves out from under them.
    Rejected: folding each resolved thread to a summary of its own, which repeated
-   "Resolved" once per thread and named none of them. */
+   "Resolved" once per thread and named none of them.
+
+   A reading of a seat's drawing, as of the node a seat draws for a thread
+   (surfaces.js, `surfaceFocusTarget`), follows each commit of the seats
+   (`seatsDrawnAtom`). */
 import { setChildren } from "../../dom/dom-children.js";
 import { generatedElement } from "../../dom/widget-elements.js";
 import { keepsText } from "../../lib/keeps.js";
 import { ThreadView, threadReading } from "./thread-card.js";
 import { holdFocus } from "../../dom/focus-holds.js";
 import { focused, focusDestination, currentLocationIn } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
 import { HeldNews } from "./held-news.js";
 import { landSent } from "./landing.js";
 import { repliesTo } from "./replies.js";
@@ -83,6 +87,8 @@ const EMPTY: SeatReading = Object.freeze({
   editing: new Set<string>(),
 });
 let activeBatch: SeatBatch | null = null;
+/** Moves as the seats commit what they drew. */
+export const seatsDrawnAtom = invalidation();
 
 class ResolvedThreads {
   node = document.createElement("details");
@@ -268,10 +274,17 @@ class ThreadSeat {
     };
     if (started) void started.committed().then(land);
     else land();
-    if (!batch) this.commit();
+    if (!batch) {
+      this.commit();
+      invalidate(seatsDrawnAtom);
+    }
     return drawn;
   }
 
+  // Whether the seat draws a thread, or holds a reply or the comment box.
+  drawsAny() {
+    return this.#shown.threads.length > 0 || this.#shown.response;
+  }
   commit() {
     this.#committed = this.#model;
     const wanted = new Set(this.#shown.threads.map((thread) => thread.key));
@@ -348,6 +361,13 @@ export function renderThreadSurface(
 export function clearThreadSurface(host: Element) {
   seats.get(host)?.present(EMPTY);
 }
+/** Empty every seat but those in `drawn`, which the thread pass draws in this batch. */
+export function clearSeatsBut(
+  drawn: ReadonlySet<Element> | ReadonlyMap<Element, unknown>,
+) {
+  for (const seat of activeSeats)
+    if (!drawn.has(seat.node) && seat.drawsAny()) seat.present(EMPTY);
+}
 
 export function beginThreadSeats() {
   activeBatch = { seats: new Map() };
@@ -362,6 +382,7 @@ export function commitThreadSeats(batch: SeatBatch) {
       activeSeats.delete(seat);
       seats.delete(seat.node);
     }
+  invalidate(seatsDrawnAtom);
 }
 export function retainThreadSeats(batch: SeatBatch) {
   if (activeBatch !== batch) return;

@@ -1,6 +1,6 @@
-"""Threads a widget seats inline (`ThreadSeat` in `/runtime/threads.js`): fallback when a
-seat retires or moves, late seat mounting, unaddressed widgets, and moving a datum seat
-while composing."""
+"""Threads a widget seats inline (`ThreadCards` in `/runtime/threads.js`): fallback when
+a seat retires, an outlet a script moves or takes away, late seat mounting, unaddressed
+widgets, and moving a datum seat while composing."""
 
 import pytest
 from interact_support import append_carried_log_record, wait_for
@@ -28,15 +28,7 @@ from leaf.source.render_checks import rendered
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        "disconnect",
-        "moved",
-        "detached",
-        "hidden",
-    ],
-)
+@pytest.mark.parametrize("failure", ["disconnect", "hidden"])
 def test_a_retired_thread_seat_returns_its_threads_to_core_fallback(
     browser, serve, failure
 ):
@@ -48,23 +40,85 @@ def test_a_hidden_thread_seat_continues_the_keyboard_opened_reply(browser, serve
     _exercise_retired_thread_seat(browser, serve, "hidden", activation="keyboard")
 
 
+# A page script that moves or takes away an outlet a widget's view drew, while the
+# widget stays mounted, leaves the outlet offered: Leaf serves what its views draw
+# (records/thread/outlets.js), so it goes on drawing the thread where the outlet went,
+# and draws it nowhere on the page once the outlet has gone. What the user relies on
+# holds either way: the reply they write carries on, and the thread opens from Threads
+# with their draft.
+
+
 def test_a_moved_thread_outlet_continues_the_pointer_opened_reply(browser, serve):
-    """A moved outlet must keep the active reply visible after a sibling press."""
-    _exercise_retired_thread_seat(
-        browser, serve, "moved", activation="pointer-continuation"
+    """A reply opened by a pointer, in an outlet a script moves, carries on with the
+    words typed in it."""
+    page, roots, broken = _open_seat_page(browser, serve)
+    input = broken.locator(".lf-page-thread leaf-text").first
+    write(input, "Keep this unsent reply.")
+    broken.locator(".lf-react-trigger").first.click()
+    broken.evaluate(
+        """async widget => {
+          const main = document.querySelector('main');
+          for (const outlet of widget.querySelectorAll('.test-outlet')) main.append(outlet);
+          await (await window.__lfCheckApi()).presentDocument();
+        }"""
     )
+    rendered(page)
+    page.evaluate("lfWordsJudged()")
+    assert page.evaluate(EDITING, roots[0])
+    assert "Keep this unsent reply." in page.locator("leaf-text:visible").evaluate_all(
+        "fields => fields.map(field => field.value)"
+    )
+    assert not [
+        error
+        for error in page.lf_errors
+        if getattr(error, "code", None) == "words-left-screen"
+    ], page.lf_errors
+    assert stored_draft_text(page, f"reply:{roots[0]}") == "Keep this unsent reply."
 
 
-def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
-    """A retired or disrupted widget seat cannot keep stale local views or stop the next
-    widget.
+def test_a_thread_whose_outlet_a_script_took_away_opens_from_threads_with_its_draft(
+    browser, serve
+):
+    """A thread whose outlet a script removed opens from Threads in the panel, with the
+    reply the user put away in its box."""
+    page, roots, broken = _open_seat_page(browser, serve)
+    input = broken.locator(".lf-page-thread leaf-text").first
+    write(input, "Keep this unsent reply.")
+    input.press("Escape")
+    # The box holding the put-away words leaves the screen with the outlet, by no key
+    # or press of the user's, which the watch of typed words reports once.
+    gone = Finding(
+        "words-left-screen",
+        values={
+            "words": "Keep this unsent reply.",
+            "place": input.evaluate("field => window.lfPlace(field)"),
+        },
+    )
+    broken.evaluate(
+        """async widget => {
+          for (const outlet of widget.querySelectorAll('.test-outlet')) outlet.remove();
+          await (await window.__lfCheckApi()).presentDocument();
+        }"""
+    )
+    rendered(page)
+    page.evaluate("lfWordsJudged()")
+    assert page.lf_errors.count(gone) == 1, page.lf_errors
+    page.lf_errors.remove(gone)
+    fallback = open_panel_thread(page, roots[0])
+    expect(fallback).to_contain_text("Discuss broken")
+    expect(panel_field(page)).to_have_js_property("value", "Keep this unsent reply.")
 
-    Each case is one way a seat stops holding its threads: its widget leaves the page,
-    its outlet moves out of the widget or off the page, or the widget unmounts its
-    `ThreadSeat`. Its threads fall back to the core surface with the unsent draft, and
-    its picker lets go of the keyboard. The healthy widget stands beside it, so its
-    updated reply proves reconciliation continues cleanly.
-    """
+
+EDITING = """async key => {
+  const replies = await window.__lfCheckApi();
+  return replies.replyIsEditing(replies.readAtom, key);
+}"""
+
+
+def _open_seat_page(browser, serve):
+    """A page of two widgets that seat the threads about their datums, `#broken` holding
+    two threads, the first answered, and `#healthy` one, each drawn in its outlets:
+    the page, the threads' roots, and `#broken`."""
     entry = {
         "description": "A project-supplied thread seat.",
         "attributes": {
@@ -185,19 +239,30 @@ export default defineWidget('lf-test-surface', TestSurface);
         ),
     )
     broken = page.locator("#broken")
+    expect(broken.locator(".lf-page-thread")).to_have_count(2)
+    expect(page.locator("#healthy .lf-page-thread")).to_contain_text(
+        "Discuss healthy first"
+    )
+    return page, roots, broken
+
+
+def _exercise_retired_thread_seat(browser, serve, failure, *, activation):
+    """A retired widget seat cannot keep stale local views or stop the next widget.
+
+    Each case is one way a seat stops holding its threads: its widget leaves the page,
+    or its view stops drawing its outlets. Its threads fall back to the core surface with
+    the unsent draft, and its picker lets go of the keyboard. The healthy widget stands
+    beside it, so its updated reply proves reconciliation continues cleanly.
+    """
+    page, roots, broken = _open_seat_page(browser, serve)
     broken_element = broken.element_handle()
     prior_outlets = broken.locator(".test-outlet").element_handles()
     healthy = page.locator("#healthy .lf-page-thread")
-    expect(broken.locator(".lf-page-thread")).to_have_count(2)
-    expect(healthy).to_contain_text("Discuss healthy first")
     markers = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')
     expect(markers).to_have_count(0)
     input = broken.locator(".lf-page-thread leaf-text").first
     write(input, "Keep this unsent reply.")
-    editing = """async key => {
-      const replies = await window.__lfCheckApi();
-      return replies.replyIsEditing(replies.readAtom, key);
-    }"""
+    editing = EDITING
     assert page.evaluate(editing, roots[0])
     retired_words = Finding(
         "words-left-screen",
@@ -222,22 +287,9 @@ export default defineWidget('lf-test-surface', TestSurface);
     assert stored_draft_text(page, f"reply:{roots[0]}") == "Keep this unsent reply."
 
     broken.evaluate(
-        """async (widget, phase) => {
-          widget.savedOutlets = [...widget.querySelectorAll('.test-outlet')].map(
-            (outlet) => [outlet.parentElement, outlet]
-          );
-          if (phase === 'disconnect') {
-            widget.remove();
-          } else if (phase === 'hidden') {
-            widget.seated = false;
-          } else if (phase === 'moved') {
-            const main = document.querySelector('main');
-            for (const [, outlet] of widget.savedOutlets) main.append(outlet);
-            await (await window.__lfCheckApi()).presentDocument();
-          } else if (phase === 'detached') {
-            for (const [, outlet] of widget.savedOutlets) outlet.remove();
-            await (await window.__lfCheckApi()).presentDocument();
-          }
+        """(widget, phase) => {
+          if (phase === 'disconnect') widget.remove();
+          else widget.seated = false;
         }""",
         failure,
     )
@@ -280,7 +332,7 @@ export default defineWidget('lf-test-surface', TestSurface);
     ] == [
         0,
         0,
-    ], "old core views survived in moved, detached, or retired outlets"
+    ], "old core views survived in retired outlets"
     # A removed picker must release the keyboard, not accept a reaction on its
     # now-invisible target.
     page.keyboard.press("1")
@@ -313,17 +365,7 @@ export default defineWidget('lf-test-surface', TestSurface);
     expect(reply).to_have_js_property("value", "Keep this unsent reply.")
     if failure != "disconnect":
         page.keyboard.press("Escape")
-        broken.evaluate(
-            """(widget, phase) => {
-              if (phase === 'hidden') {
-                widget.seated = true;
-              } else {
-                for (const [row, outlet] of widget.savedOutlets)
-                  if (outlet.parentElement !== row) row.append(outlet);
-              }
-            }""",
-            failure,
-        )
+        broken.evaluate("widget => { widget.seated = true; }")
         append_carried_log_record(
             serve.page_dir,
             {
@@ -348,7 +390,7 @@ export default defineWidget('lf-test-surface', TestSurface);
 def test_a_thread_surface_without_an_id_reports_its_failure(browser, serve):
     """A thread names its widget by id, so an instance without one can seat no thread
     and open no comment box. The page reports that as the widget's own failure once the
-    instance mounts `ThreadSeat`, which `page check` shows without a press. Its
+    instance draws `ThreadCards`, which `page check` shows without a press. Its
     `commentable` reading stays false, so the Comment control never shows, and the
     instance beside it, which has an id, opens its box."""
     entry = {
@@ -449,7 +491,7 @@ export default defineWidget('lf-test-card', TestCard);
 def test_a_component_that_mounts_its_seat_after_it_draws_seats_its_threads(
     browser, serve
 ):
-    """An Effect UI component mounts `ThreadSeat` after its first draw, as one that waits
+    """An Effect UI component draws `ThreadCards` after its first draw, as one that waits
     on its own drawing does. Until then its thread has a marker in the margin; once
     mounted, the thread stands in the outlet the component drew."""
     entry = {
@@ -536,7 +578,7 @@ export default defineWidget('lf-test-seat', Seat);
 
 
 def test_moving_a_datum_seat_keeps_the_active_composer_focus_and_caret(browser, serve):
-    """Moving a datum's `ThreadSeat` to another outlet inside the same widget keeps the
+    """Moving a datum's `ThreadCards` to another outlet inside the same widget keeps the
     seated thread and the active comment box's focus, words, and selection."""
     entry = {
         "description": "An exact datum seat.",

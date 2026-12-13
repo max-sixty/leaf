@@ -162,6 +162,7 @@ import {
 
 } from "./data.js";
 import { leafServicesLayer } from "./leaf-services.js";
+import { SeatOutlets } from "../records/thread/outlets.js";
 import {
   presentationClaims,
 
@@ -636,6 +637,9 @@ const SeatMsg = UiSchema.TaggedEnum({
   // A reader of the rows the widget draws found why no comment can name one of them, or,
   // with null, that each can be named (`refuseData`).
   ReadData: { refused: Schema.NullOr(Schema.String) },
+  // The widget drew a thread outlet with no id for a thread to name it by
+  // (records/thread/outlets.js, `SeatOutlets`).
+  Unnamed: {},
 });
 
 const SeatInnerMsg = UiSchema.TaggedEnum({
@@ -690,7 +694,7 @@ const SeatElement = Renderer.ref             ("leaf/Seat.element");
 // Tells the page the widget failed with an `error` event on `<tag>`, which names the
 // widget to the agent. A thread seated in the drawing a failure view replaces moves out
 // with the reply being written in it as its outlet's Mount releases (threads.js,
-// `ThreadSeat`).
+// `ThreadCards`).
 const ReportFailure = Command.make(
   "leaf/SeatReportFailure",
   { args: { reason: Schema.Any } },
@@ -1170,6 +1174,14 @@ const SeatRoot = Html.component({
     PresentationChanged: settle,
     ReadData: ($, { refused }) =>
       $.combine(($) => $.evolve({ dataRefused: refused }), settle),
+    Unnamed: ($) =>
+      $.run(
+        ReportFailure.make({
+          reason: new TypeError(
+            "a widget that shows threads needs an id on each instance, and this one has none",
+          ),
+        }),
+      ),
   },
   view: (h, model) => {
     const { node, overrides, drawing } = h.props;
@@ -1233,13 +1245,19 @@ const SeatRoot = Html.component({
       readings: owes ? null : (mountedWith(reports) ?? null),
     });
     const { scope, id } = seatIdentity(node, drawing);
-    const inner = WidgetReveal(h, {
-      key: "reveal",
-      props: { phase: box, widget: widgetKey(scope, id) },
+    const inner = SeatOutlets(h, {
+      key: "outlets",
+      props: { widget: scope.kind === "page" ? id : null, seat: node.key },
+      onEmit: { Unnamed: () => SeatMsg.Unnamed() },
       view: () =>
-        SeatInner(h, {
-          key: "inner",
-          props: { ext, owes, drawing: drawingBox, holds },
+        WidgetReveal(h, {
+          key: "reveal",
+          props: { phase: box, widget: widgetKey(scope, id) },
+          view: () =>
+            SeatInner(h, {
+              key: "inner",
+              props: { ext, owes, drawing: drawingBox, holds },
+            }),
         }),
     });
     // Provenance the widget's view says to a listener before what it draws.

@@ -192,7 +192,7 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 
-import { claimedThreadsAtom } from "../../records/thread/surfaces.js";
+import { seatedThreadsAtom } from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 
 import { createMarginClusterViews } from "./margin-cluster-view.js";
@@ -1176,7 +1176,7 @@ export function createMarginProjection({
         carriedByPass,
         inventory: nextInventory,
         targetThreadIds: liveTarget ? threadIdsAt(readAtom, liveTarget) : [],
-        claimed: readAtom(claimedThreadsAtom),
+        seated: readAtom(seatedThreadsAtom),
         standing: threadNamed(prevIntent.threadKey, readAtom(threadStateAtom)) ?? null,
         editing: replyIsEditing(readAtom, prevIntent.threadKey),
         room,
@@ -1794,7 +1794,7 @@ export function createMarginProjection({
   // Only a widget's own placement takes the thread's page position. The same card DOM
   // drawn in the margin or by a primary reader leaves that position and its margin
   // preview available.
-  const seatedOnPage = (id        ) => readAtom(claimedThreadsAtom).has(id);
+  const seatedOnPage = (id        ) => readAtom(seatedThreadsAtom).has(id);
   // The innermost target holding the node whose threads the card would show. A thread is
   // about exactly its anchor's target (header), reached from anywhere
   // inside it and never from outside: after `m` the user is on the obligation element, so

@@ -1,9 +1,11 @@
-/* Compiled from panel-thread-controller.ts by build/typescript.mjs; edit that file. */ /* Chrome thread presentation, outlet nomination, thread handoff, and revision
-   continuity for the floating panel (`floating-panel.ts`):
+/* Compiled from panel-thread-controller.ts by build/typescript.mjs; edit that file. */ /* Chrome thread presentation, thread handoff, and revision continuity for the floating
+   panel (`floating-panel.ts`):
 
    - Registers as the page's primary thread presentation
-     (`registerChromeThreadPresentation`), nominating open thread views and On Me
-     asked-message outlets (`nominate`, `nominateAsked`, `nominateThread`).
+     (`registerChromeThreadPresentation`), drawing parts of threads in the outlets the
+     panel's views draw, its open thread's view and On Me's asked messages
+     (records/thread/outlets.js, `chromeParts`), and saying what the thread's view asks
+     of its thread (`threadOptions`).
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, and post-draw scroll landing (`threadDrawn`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
@@ -35,9 +37,7 @@ import { openingPart } from "../records/thread/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { releaseReplyIn } from "../records/thread/replies.js";
-
-
-
+import { chromeParts } from "../records/thread/outlets.js";
 
 import {
   readingIn,
@@ -67,15 +67,9 @@ import { heightOf } from "./box-motion-controller.js";
 import {
 
 
-
   threadByKey,
   threadOf,
-
 } from "./panel-routes.js";
-
-
-
-
 
 
 
@@ -139,8 +133,6 @@ export function createPanelThreadController({
   getTrail,
   getOpening,
   setThreadHead,
-  getNomination,
-  viewOf,
   open,
   back,
   close,
@@ -158,7 +150,7 @@ export function createPanelThreadController({
   // that over every message at full size, which stands each progress step as a reply
   // and marks nothing unread. The thread stands its
   // notice of the news it holds back and its Resolve on the view's head line, and its
-  // reply box in the field below, where the panel gives them places (`nominateThread`),
+  // reply box in the field below, where the panel gives them places (`threadOptions`),
   // so the view and a card share one of each. A thread anchored to a passage stays the
   // page's where the page draws it: its card opens beside the words it is about, and the
   // panel shows it only where nothing on the page does (`reveal`), or for a message of
@@ -278,21 +270,6 @@ export function createPanelThreadController({
     };
   }
 
-  // On draws each message its cards ask in, in the card's outlet, with its live widgets
-  // backed by the shared `WidgetState` atom.
-  function nominateAsked(collection                   , parts                 ) {
-    const expected = getNomination();
-    const view = stage.querySelector             (".lf-fp-view");
-    if (!expected || !view || view.dataset.lfNomination !== expected) return;
-    const outlets = view.querySelectorAll             (".lf-fp-asked");
-    for (const outlet of outlets) {
-      const { lfThread: key, lfMessage: message } = outlet.dataset;
-      const thread = collection.threads.find((candidate) => candidate.key === key);
-      const asked = thread?.msgs.find((candidate) => candidate.key === message);
-      if (thread && asked) parts.message(thread.key, asked.key, outlet);
-    }
-  }
-
   // The thread's held news is a fact about the thread, so it reads whole on the view's
   // head line, after the thread's name and before its presses, and pressing it shows
   // what was held. The name gives it the room it takes, so news arriving moves no press
@@ -305,26 +282,14 @@ export function createPanelThreadController({
   // when the user shows the news. Rejected: Resolve and the field saying the thread
   // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
   // holding the agent's Resolve.
-  function nominateThread(
-    route                    ,
-    collection                   ,
-    parts                 ,
-  ) {
-    const expected = getNomination();
-    const contents = viewContents();
-    const thread = collection.threads.find(
-      (candidate) => candidate.key === route.thread || candidate.id === route.thread,
-    );
-    if (
-      !expected ||
-      !contents ||
-      !thread ||
-      contents.view.dataset.lfNomination !== expected
-    )
-      return;
-    const { view, outlet } = contents;
+  function threadOptions(
+    thread                                     ,
+    outlet         ,
+  )                {
+    const view = outlet.closest             (".lf-fp-view");
+    if (!view || !(outlet instanceof HTMLElement)) return {};
     const openingId = getOpening().id;
-    parts.thread(thread.key, outlet, {
+    return {
       [drawThreadHead]: (next) => {
         setThreadHead(openingId, next);
       },
@@ -344,12 +309,7 @@ export function createPanelThreadController({
         return resolved ? null : resolveLanding(thread.key);
       },
       drawn: threadDrawn(thread, view, outlet),
-    });
-  }
-
-  function nominate(collection                   , parts                 ) {
-    const top = getTrail().at(-1);
-    if (top) viewOf(top).nominate?.(top, collection, parts);
+    };
   }
 
   // A deliberate view change shows the reader the whole current thread once the view
@@ -362,13 +322,6 @@ export function createPanelThreadController({
         holdRoom();
       })
       .catch(() => {});
-  }
-
-  // Synchronously supersede an in-flight presentation pass when the panel leaves a
-  // nominating route, interrupting stale preparation before the next view commits.
-  function supersede() {
-    if (!presentation) return;
-    void presentation.update().catch(() => {});
   }
 
   // A thread's reply and Resolve stand outside its view, in the field and on the view's
@@ -635,7 +588,8 @@ export function createPanelThreadController({
 
   function mount() {
     presentation = registerChromeThreadPresentation(host, {
-      render: nominate,
+      parts: chromeParts,
+      wholeThread: (outlet, thread) => threadOptions(thread, outlet),
       // The view makes room for the agent's answer to the user's last turn itself
       // (the growth under **Opened**), so the reader hands it over at once.
       answersAtOnce: true,
@@ -707,10 +661,7 @@ export function createPanelThreadController({
     openView,
     viewParts,
     mountView,
-    nominateAsked,
-    nominateThread,
     present,
-    supersede,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),
     arriveAt,

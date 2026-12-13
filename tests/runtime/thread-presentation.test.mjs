@@ -151,7 +151,7 @@ const CLOSED_DRAFT = Object.freeze({
 // A page widget `id` whose view draws an outlet for the threads about it
 // (`ThreadCards`), mounted on the page once it offers that outlet.
 const seatOn = async (id) => {
-  const seat = mountSeat(id, surfaceView);
+  const seat = await mountSeat(id, surfaceView);
   await turns();
   return seat;
 };

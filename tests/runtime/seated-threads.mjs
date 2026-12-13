@@ -2,7 +2,7 @@
 // a package widget does, mounted on the page, and the threads the server's reading
 // holds about it.
 import { Html, Layer, Schema } from "/vendor/effect-ui.js";
-import { widgetProps } from "/runtime/effect-widget.js";
+import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -22,9 +22,9 @@ let count = 0;
 const modules = {};
 
 /** Mount the page widget `id`, whose view draws an outlet for the threads about it,
- *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives
- *  the widget's element and what takes it down. */
-export function mountSeat(id, commands) {
+ *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives,
+ *  once the widget has drawn, its element and what takes it down. */
+export async function mountSeat(id, commands) {
   const tag = `lf-seat-test-${++count}`;
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
@@ -42,7 +42,10 @@ export function mountSeat(id, commands) {
     }).make({
       init: () => null,
       update: {},
-      view: (h) => h.div.children(ThreadCards(h, { key: "seat", props: {} })),
+      view: (h) =>
+        drawRoot(h, (root) =>
+          root.children(ThreadCards(h, { key: "seat", props: {} })),
+        ),
     }),
   );
   const restore = provideDocumentLayer(
@@ -58,8 +61,12 @@ export function mountSeat(id, commands) {
   const template = document.createElement("template");
   template.innerHTML = `<${tag} id="${id}"></${tag}>`;
   const tree = mountTree(holder, walkSource(template.content));
+  // The widget draws its element anew once its code arrives.
+  const owner = () => /** @type {HTMLElement} */ (holder.querySelector(tag));
+  for (let turn = 0; turn < 100 && !owner().hasAttribute("data-lf-rendered"); turn++)
+    await turns(1);
   return {
-    owner: /** @type {HTMLElement} */ (holder.querySelector(tag)),
+    owner: owner(),
     end() {
       tree.close();
       holder.remove();

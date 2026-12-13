@@ -168,7 +168,7 @@ test("the thread the user is at follows the seat drawn beside them after they la
   // `threadHere`) follows which outlet draws each thread and each card it draws: an
   // outlet drawing the thread beside the element the user stands on after focus landed
   // there, and the outlet taken down, while focus stays where it was.
-  const seat = mountSeat("seated-after-landing", surfaceCommands());
+  const seat = await mountSeat("seated-after-landing", surfaceCommands());
   const owner = seat.owner;
   // Where the user stands, beside the widget's thread.
   const spot = document.createElement("button");
@@ -267,7 +267,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
 // A thread resolved while its reply is being written stays out of the seat's Resolved
 // disclosure until the reply is put away, and folds into it then.
 test("a resolved thread in a widget's seat folds once its reply is put away", async () => {
-  const seat = mountSeat("fold-owner", surfaceCommands());
+  const seat = await mountSeat("fold-owner", surfaceCommands());
   const owner = seat.owner;
   const folded = () =>
     Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
@@ -292,7 +292,7 @@ test("a resolved thread in a widget's seat folds once its reply is put away", as
 // route's reveal opens it (dom/widget-elements.js, `reveal`), and the seat's next draw
 // leaves it open.
 test("a seat's Resolved disclosure opens for a resolved thread", async () => {
-  const seat = mountSeat("resolved-route-owner", surfaceCommands());
+  const seat = await mountSeat("resolved-route-owner", surfaceCommands());
   const owner = seat.owner;
   applicationState.setPhase("ready");
   const [resolved] = serveThreads(owner.id, [
@@ -332,7 +332,7 @@ const boxesOnScreen = () => {
 // log, says it stands resolved.
 test("a thread a reply is being written in stays open while the seat holds its reopening", async () => {
   const restoreBoxes = boxesOnScreen();
-  const seat = mountSeat("held-fold-owner", surfaceCommands());
+  const seat = await mountSeat("held-fold-owner", surfaceCommands());
   const owner = seat.owner;
   const folded = () =>
     Boolean(owner.querySelector('[data-lf-thread="t1"]')?.closest("details"));
@@ -362,7 +362,7 @@ test("a thread a reply is being written in stays open while the seat holds its r
 // of the user's brings them there.
 test("held news survives an incidental focus return, and shows on an arrival", async () => {
   const restoreBoxes = boxesOnScreen();
-  const seat = mountSeat("held-return-owner", surfaceCommands());
+  const seat = await mountSeat("held-return-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id);
   applicationState.setPhase("ready");
@@ -404,7 +404,7 @@ test("a held reply a seat shows says its age as time passes", async () => {
   let now = realNow();
   Date.now = () => now;
   const restoreBoxes = boxesOnScreen();
-  const seat = mountSeat("held-owner", surfaceCommands());
+  const seat = await mountSeat("held-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id, {
     ts: new Date(now - 3 * 3600_000).toISOString(),
@@ -443,7 +443,7 @@ test("a held reply a seat shows says its age as time passes", async () => {
 // What a seat held and then shows is the thread as it stands then, not as it was held.
 test("a held reply shown after its words changed shows them as they now stand", async () => {
   const restoreBoxes = boxesOnScreen();
-  const seat = mountSeat("held-change-owner", surfaceCommands());
+  const seat = await mountSeat("held-change-owner", surfaceCommands());
   const owner = seat.owner;
   const first = said("m1", owner.id);
   const reply = (text) =>

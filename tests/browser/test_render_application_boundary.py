@@ -1085,8 +1085,9 @@ export default defineWidget('lf-controller-stage', ControllerStage);
     page.evaluate("window.__failLocalRender = true; true")
     page.locator("#page-local").get_by_role("button", name="Choose").click()
     holding(page, held_failure, 1, "the failing render's action")
-    expect(page.locator("#page-local .lf-error")).to_have_text(
-        "<lf-local> failed: deliberate render failure"
+    expect(page.locator("#page-local .lf-error-head")).to_have_text("<lf-local> failed")
+    expect(page.locator("#page-local .lf-error-reason")).to_have_text(
+        "deliberate render failure"
     )
     page.wait_for_function("readLeafPresentation().pending.length === 0")
     assert page.evaluate("window.__failedLocalRenders") == 1

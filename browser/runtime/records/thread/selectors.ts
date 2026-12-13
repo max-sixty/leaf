@@ -141,3 +141,7 @@ export function messageHolding(id: string) {
   const element = kept.sourceBox.querySelector(`[id="${CSS.escape(id)}"]`);
   return element ? { id, element, ...kept.document } : null;
 }
+
+/** The mark on the row of a widget's thread outlet the comment box stands in
+ *  (threads.ts, `ThreadCards`). */
+export const COMPOSER_ROW = "data-lf-composer-row";

@@ -50,11 +50,8 @@ import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
-import {
-  CommandDispatch,
-  PageNavigation,
-  ThreadActions,
-} from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
 import {
   documentContextFor,
   provideDocumentLayer,
@@ -1696,8 +1693,16 @@ test("a failure a widget shows stands beside its drawing for as long as its view
     await settle();
     const el = mountedTree.host.querySelector(tag);
     const boxes = () =>
-      [...el.querySelectorAll(":scope > .lf-error")].map((box) => box.textContent);
-    const failure = `<${tag}> failed: cannot draw badrow: bad`;
+      [...el.querySelectorAll(":scope > .lf-error")].map((box) => ({
+        head: box.querySelector(".lf-error-head")?.textContent,
+        reason: box.querySelector(".lf-error-reason")?.textContent,
+        source: box.querySelector(".lf-error-source")?.textContent,
+      }));
+    const failure = {
+      head: `<${tag}> failed`,
+      reason: "cannot draw bad",
+      source: "row: bad",
+    };
     assert.deepEqual(boxes(), [failure]);
     assert.equal(el.hasAttribute("data-lf-failed"), true);
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
@@ -2191,9 +2196,17 @@ test("a widget whose view throws while the user types in it shows their draft in
     // The words wait in the widget's draft, and the failure view shows them where the
     // user can read, select and copy them.
     assert.equal(words.read()?.text, "Unsent words");
-    const shown = () => widget().querySelector(".lf-error pre");
+    const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
     assert.equal(shown()?.textContent, "Unsent words");
     assert.equal(shown()?.closest("[inert]"), null);
+    assert.equal(
+      widget().querySelector(".lf-error-draft-label")?.textContent,
+      "Your draft",
+    );
+    assert.equal(
+      widget().querySelector(".lf-error-draft-copy")?.getAttribute("aria-label"),
+      "Copy draft",
+    );
 
     // A retry that fails again still shows them.
     await pushData({ [id]: "bad again" });

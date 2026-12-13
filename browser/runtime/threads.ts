@@ -12,8 +12,7 @@
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
-     widget or its `datum` and the comment box written on them, handing back the comment
-     box and replies drawn there as it leaves.
+     widget or its `datum` and the comment box written on them, and draws them.
    - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: an outlet in the widget's view for a `"thread"`, `"message"`, or
@@ -29,11 +28,12 @@
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */
 import {
+  AtomRegistry,
   Component,
   Effect,
   Html,
+  Layer,
   Mount,
-  Option,
   Queue,
   Renderer,
   Schema,
@@ -48,10 +48,12 @@ import {
   ThreadActions,
   type PageThreadsReading,
   type RegionThreadsReading,
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
+import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
 import { contents } from "./lib/effect-helpers.js";
+import { documentRuntime } from "./base/effect-runtime.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
 import type { PrimaryCollection } from "./records/thread/primary-reader.js";
 import type { ThreadPresentationHandle } from "./records/thread/presentation.js";
@@ -61,7 +63,7 @@ export type {
   ActiveComposition,
   PageThreadsReading,
   RegionThreadsReading,
-} from "./host/app-services.js";
+} from "./records/thread/actions.js";
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
@@ -81,25 +83,17 @@ export function readThreads(
     : threads.readThreads(get, region);
 }
 
-// Hands back what Leaf drew in the outlet as it leaves (surfaces.js, `releaseOutlet`).
-const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (outlet: Element) =>
-  Effect.gen(function* () {
-    const threads = yield* Effect.serviceOption(ThreadActions);
-    if (Option.isSome(threads))
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => threads.value.releaseOutlet(outlet)),
-      );
-    return Component.noop;
-  }),
-);
+const NO_THREADS: readonly never[] = Object.freeze([]);
 
 /** An outlet in a widget's view where Leaf draws the threads about the widget, or about
  *  its `datum`, and the comment box being written on it:
  *  `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. Drawing it offers the
  *  outlet (records/thread/outlets.js), so a widget draws one where it shows a datum's
  *  threads now, and one for each datum. `hold` labels the second send a comment box
- *  standing in it offers, which holds the widget while the thread is open. */
-export const ThreadCards = Html.component({
+ *  standing in it offers, which holds the widget while the thread is open. It draws
+ *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
+ *  comment box stands in. */
+const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
   props: Schema.Struct({
     datum: Schema.optional(Schema.String),
@@ -118,17 +112,35 @@ export const ThreadCards = Html.component({
         hold: hold ?? null,
       }),
     },
+    seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
   },
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    h.div
-      .attr("id", h.id("outlet"))
-      .attr("class", h.props.class)
-      .attr("data-lf-thread-surface", "")
-      .onMount(OutletRelease({})),
+  view: (h) => {
+    const id = h.id("outlet");
+    const seat = h.reads.seats.get(id);
+    return contents(h, [
+      SeatThreads(h, {
+        key: "outlet",
+        props: {
+          outlet: id,
+          class: h.props.class,
+          threads: seat?.threads ?? NO_THREADS,
+          editing: seat?.editing ?? NO_THREADS,
+        },
+      }),
+    ]);
+  },
 });
+// The document's registry, which the root already provides, so the outlet asks a widget
+// drawing it for nothing. Only the registry: the document runtime's async Scheduler
+// would carry the cards' Mounts and messages into later tasks, past the frame their
+// reading draws in, where the root runs them on its own (readings/effect-root.ts).
+export const ThreadCards = Component.provide(
+  ThreadCardsNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+);
 
 /** An outlet in a primary reader's view where Leaf draws one part of a thread:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,

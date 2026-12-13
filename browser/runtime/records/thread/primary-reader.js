@@ -336,7 +336,7 @@ export function createPrimaryReader(
       });
     const candidate = held.prepare({
       threads: collection.threads.map((thread) =>
-        threadReading(thread, "outlet", commands, context.agent),
+        threadReading(thread, "outlet", context.agent),
       ),
       ready: context.ready,
       gestured: context.gestured,
@@ -654,9 +654,7 @@ export function createPrimaryReader(
       if (view.kind === "thread") {
         if (item.kind === "thread") {
           // Only what a nomination may ask of its thread (extending-leaf.md), so
-          // nothing else it passed reaches the view, as a margin card's own head line
-          // would move the package's element into the thread (thread-card.js,
-          // `CardOutlets`).
+          // nothing else it passed reaches the view.
           const {
             [drawThreadHead]: drawHead,
             [messageKeysIn]: keysIn,

@@ -217,8 +217,9 @@ custom-element promise:
 Each item moves the interactions named and retires the census entries in the modules
 named. The watch session builds each item through subagents, each in a worktree and
 draft PR of its own and briefed with its item. A fresh reviewer in another harness
-reviews each head before the watch clears it, since the watch also briefs the builder;
-the watch passes findings back and merges. Items marked
+reviews each head that moves a contract between owners before the watch clears it,
+since the watch also briefs the builder; the watch reads a smaller head itself, and Tend
+reviews every head. The watch passes findings back and merges. Items marked
 _parallel_ depend on nothing before them, and an item marked _after_ waits for the items
 it names; the others run in order where each sets patterns the next copies. Two items run
 at once where neither changes what the other's change relies on, such as how keys and the
@@ -615,12 +616,9 @@ maintainer, 12 Dec).
       rows a widget drew through the walk (`widgetData`), which keeps them as it keeps
       the rest of what the page draws: Effect UI hands nothing outside a view the nodes
       it draws, and a Mount on every row would start late on a large draw. What stands
-      for a key the widget hasn't drawn is its data's to say, in its `standIn` option
+      in for a key the widget hasn't drawn is its data's to say, in its `standIn` option
       (state/widget-output.ts, `StandIn`), which the seat hands Leaf with the data on
-      `<tag>`: the keys that stand in, of which resolution takes the first the walk finds
-      drawn, as a folded file's header for one of its lines, nothing where the data
-      holds the key but shows nothing for it, or that the data no longer holds the key,
-      which reads as outdated. A cache of the rows the page once drew is ruled out, as a
+      `<tag>`. A cache of the rows the page once drew is ruled out, as a
       second copy of the widget's state that goes stale with the next value. What a
       widget calls a datum is its `datumLabel` option. A walking widget says each step's
       place by applying the walk-stop part to its stop (`records/walk-position.ts`).

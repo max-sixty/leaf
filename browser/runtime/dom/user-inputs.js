@@ -231,15 +231,15 @@ export class UserInputs extends Context.Service                               ()
         if (!(event instanceof Event)) return;
         secret(event.target);
         if (!event.isTrusted) return;
-        const path = event.composedPath();
         if (event.type === "beforeinput" || event.type === "input") {
-          if (path[0] instanceof Element) noteChange(path[0]);
+          const [target] = event.composedPath();
+          if (target instanceof Element) noteChange(target);
           return;
         }
         if (event.type !== "click") return;
-        const summary = path.find(
-          (node) => node instanceof HTMLElement && node.localName === "summary",
-        );
+        const summary = event
+          .composedPath()
+          .find((node) => node instanceof HTMLElement && node.localName === "summary");
         const details = summary instanceof HTMLElement ? summary.parentElement : null;
         if (details instanceof HTMLDetailsElement) noteChange(details);
       };

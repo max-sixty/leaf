@@ -78,14 +78,16 @@ def test_sample_upgrade_does_not_wait_for_child_saved_state(
     write(inner_box, "Child draft")
     page.keyboard.press("Escape")
     child.evaluate("""() => {
-      const bridge = document.documentElement.lfSample;
+      // The child's end of the private port, which its bootstrap connected.
+      const port = [...document.scripts].find((script) => script.lfDocumentPort)
+        .lfDocumentPort;
       let request;
-      bridge.receive(({id, method}) => {
-        if (method === 'thread') request = id;
+      port.addEventListener('message', ({data}) => {
+        if (data.method === 'thread') request = data.id;
       });
-      const send = bridge.send;
-      bridge.send = message => {
-        send(message);
+      const post = port.postMessage;
+      port.postMessage = function (message, ...rest) {
+        post.call(this, message, ...rest);
         if (request && message.id === request) window.sampleRequestSettled = true;
       };
       window.sampleRequestReceived = () => Boolean(request);

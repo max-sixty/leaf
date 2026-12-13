@@ -1,6 +1,7 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import {
+  Cause,
   Component,
   Effect,
   Equal,
@@ -16,6 +17,19 @@ import { failureView, reportFailure } from "../lib/failure.js";
 import type { SourceElement } from "../state/page-source.js";
 import { withSource } from "./authored-tree.js";
 import { ReadingRegions, regionArgs } from "./reading-regions.js";
+
+/** The `fallback` of a child component Leaf draws around a widget's own drawing, such as
+ *  `drawRoot`'s reading regions and `withKeys`'s key scope. Every child component is a
+ *  failure boundary, so a fault in the drawing would fail only that child and leave the
+ *  drawing's place empty; thrown on, it fails the widget, whose seat shows the failure,
+ *  tells the page and tries the widget again (host/widget-seat.ts). */
+export const failWidget = ({
+  cause,
+}: {
+  readonly cause: Cause.Cause<unknown>;
+}): never => {
+  throw Cause.squash(cause);
+};
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -270,6 +284,7 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
         .onMount(TellBeside({ reason: root.failure.reason })),
     );
   return ReadingRegions(h, {
+    fallback: failWidget,
     view: (regions) =>
       (region === undefined ? drawn : regions.region(drawn, region)) as never,
   });

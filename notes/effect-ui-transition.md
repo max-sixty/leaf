@@ -77,6 +77,12 @@ form it would have to take apart.
   a box before and after a draw (`effect/src/ui/Renderer.ts:756-813`), since
   `HtmlCommand.measure` reads it only once the issuing update has drawn. History uses
   the Router's `restore`.
+- **The user's place across a change from outside the tab** is held at the root, never
+  per view: one Subscription on the document root holds it around each Effect UI flush
+  from a reading's adoption to the frame it draws in (`readings/user-place.ts`,
+  `ReadingPlace`), so every view a reading redraws, and every flush its views' Mounts
+  start, keeps what the user reads, points at or types into without a hold of its own.
+  A scroll or focus the change itself chooses stands.
 - **Props, Models and messages are Schema data**, never callbacks or elements, so the
   message log replays, `Story.fromLog` works and history restores Models.
 - **At the edges** stay the failed-load fallback, which runs before any module, and the
@@ -428,7 +434,9 @@ maintainer, 12 Dec).
     stage's Effect), `state/semantic-state.ts`'s stages and whole-page waits,
     `readings/anchor-resolution.ts`'s `anchoringReady`,
     `dom/repaint.ts`, `readings/presentation.ts`, `afterDraw`, `afterScript` and
-    `host/presentation-claims.ts`, with `leaf page check --render` taking the
+    `host/presentation-claims.ts`, and `host/state-application.ts`'s own hold on the
+    user's place, which spans only the document stages (the root's `ReadingPlace`
+    holds the Effect UI flushes), with `leaf page check --render` taking the
     two-look capture the maintainer chose (10 Dec): capture once the tree has drawn
     and no widget is `aria-busy`, look again a frame later, and say a finding may describe
     an unfinished draw when anything changed. A widget still drawing reports it through

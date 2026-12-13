@@ -20,8 +20,8 @@
    child, so moving between the open threads and the disclosure keeps its node, Model
    and reply box (`Component.childMany`). A thread the user was in that settling folds
    into the closed disclosure leaves them on its summary, whether the move kept them on
-   the hidden thread or dropped them to the body, and the gesture's landing follows them
-   there (`passOn`). The disclosure's fold is the browser's, which the seat follows by its
+   the hidden thread or dropped them to the body, and the seat brings the summary into
+   view where they saw the thread as it folded (`FoldOnto`). The disclosure's fold is the browser's, which the seat follows by its
    toggle, so a route that opens it to reach a thread (destination.ts) leaves it open. */
 import {
   Atom,
@@ -40,6 +40,7 @@ import { readAtom } from "../../base/state-atom.js";
 import { COMPOSER_ROW } from "./selectors.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { passOn } from "../../dom/user-intent.js";
+import { scrollThreadIntoView } from "./reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { threadCollectionAtom, threadStateAtom } from "./state.js";
@@ -140,8 +141,9 @@ const seatAtom = Atom.family((datum        ) =>
 export const OutletSeat = UiAtom.family(seatAtom, { name: "OutletSeat" });
 
 const SeatMessage = UiSchema.TaggedEnum({
-  // A card says whether the thread it shows stands resolved.
-  Shown: { thread: Schema.String, resolved: Schema.Boolean },
+  // A card says whether the thread it shows stands resolved, and whether the user saw
+  // it then.
+  Shown: { thread: Schema.String, resolved: Schema.Boolean, seen: Schema.Boolean },
   // The disclosure opened or closed.
   Toggled: { open: Schema.Boolean },
 });
@@ -167,11 +169,14 @@ const foldedIn = (model           , props           ) =>
   props.threads.filter((thread) => folds(model, props, thread)).map(({ key }) => key);
 
 // The user was in the thread `id` as its card folded into the closed disclosure, so
-// they go on from its summary, wherever the move left them.
+// they go on from its summary, wherever the move left them. Where they saw the thread
+// as it folded (`reveal`), the summary comes into view, since a long thread's stands
+// where its head stood, which may be above the window; a reader who scrolled away from
+// the thread stays where they read.
 const FoldOnto = Command.make(
   "SeatThreads.foldOnto",
-  { args: { id: Schema.String } },
-  ({ id }) =>
+  { args: { id: Schema.String, reveal: Schema.Boolean } },
+  ({ id, reveal }) =>
     Effect.gen(function* () {
       const before = focused(readAtom);
       const card = before?.closest(".lf-page-thread");
@@ -192,6 +197,7 @@ const FoldOnto = Command.make(
         return Component.noop;
       focusDestination(summary, "return");
       passOn(card, summary);
+      if (reveal) scrollThreadIntoView(summary, summary);
       return Component.noop;
     }),
 );
@@ -239,21 +245,22 @@ export const SeatThreads = Html.component({
         };
       },
       onEmit: {
-        Shown: ({ resolved }, key) => SeatMessage.Shown({ thread: key, resolved }),
+        Shown: ({ resolved, seen }, key) =>
+          SeatMessage.Shown({ thread: key, resolved, seen }),
       },
     }),
   }),
 }).make({
   init: () => ({ shown: {}, folded: [], open: false }),
   update: {
-    Shown: ($, { thread, resolved }) => {
+    Shown: ($, { thread, resolved, seen }) => {
       const same = $.model.shown[thread] === resolved;
       const model = { ...$.model, shown: { ...$.model.shown, [thread]: resolved } };
       const folded = foldedIn(model, $.props);
       const next = $.set({ ...model, folded });
       if (same || !resolved || !folded.includes(thread)) return next;
       const id = $.props.threads.find(({ key }) => key === thread)?.id;
-      return id ? next.run(FoldOnto.make({ id })) : next;
+      return id ? next.run(FoldOnto.make({ id, reveal: seen })) : next;
     },
     Toggled: ($, { open }) =>
       open === $.model.open

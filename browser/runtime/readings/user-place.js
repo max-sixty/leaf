@@ -31,6 +31,19 @@
      standing for it takes its place: the paragraph's top, or the words read where
      the paragraph began above the window (`holdPlace`, which a module takes around
      such a change, as dial.js does).
+   A reading draws partly in the document pass its applier waits on
+   (host/state-application.js), which takes the hold around that pass, and partly in
+   Effect UI's flushes, which go on after it: a thread's card draws the reading,
+   decides what to show of it and draws again (records/thread/card.js). So the
+   document root also holds the user's place around each Effect UI flush from a
+   reading's adoption to the frame it draws in (`ReadingPlace`): the flush reads the
+   place before it writes and keeps it once it has committed. The frame ends the
+   reading's drawing, since everything a change causes draws before it (root
+   AGENTS.md, "Responsiveness"), so a flush after it, as a lazy widget's code
+   arriving, takes no hold, and nor does a revision's. A scroll or focus that a
+   change chooses inside the window stands, as a card landing the user on a message
+   it shows or a seat bringing a folded thread's summary into view does: a hold keeps
+   nothing once a scroll was chosen since, nor a focus that moved.
    A reader who focused nothing is anchoring's to keep, by the first block in view.
    Rejected: holding the reading line for every reader, which kept a diff's line still
    as five rows joined above it but moved what it left alone: words
@@ -102,7 +115,16 @@ import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { Atom } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Effect,
+  Renderer,
+  Stream,
+  Subscription,
+} from "/vendor/effect-ui.js";
+import { applicationState } from "../state/semantic-state.js";
+import { pageSourceAtom } from "../state/page-source.js";
 import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
@@ -522,3 +544,49 @@ export function holdUserPlace() {
     }
   };
 }
+
+/** The document root's hold on the user's place across what Effect UI draws of a
+ *  reading (the header): around each flush from the reading's adoption to the frame it
+ *  draws in. A revision, which changes the page's source, takes none. */
+export const ReadingPlace = Subscription.make("leaf/ReadingPlace", [], () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const read = () => ({
+        reading: registry.get(applicationState.atom).authoritative,
+        source: registry.get(pageSourceAtom),
+      });
+      let last = read();
+      let frame                = null;
+      let keep                      = null;
+      const close = () => {
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+      };
+      // Ending mid-draw runs the pending keep only to let go of the hold.
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          close();
+          keep?.();
+        }),
+      );
+      yield* Renderer.onFlush({
+        before: () => {
+          const next = read();
+          if (next.source !== last.source) close();
+          else if (next.reading !== last.reading && frame === null)
+            frame = requestAnimationFrame(() => {
+              frame = null;
+            });
+          last = next;
+          keep = frame === null ? null : holdUserPlace();
+        },
+        after: () => {
+          keep?.();
+          keep = null;
+        },
+      });
+      return yield* Effect.never;
+    }),
+  ).pipe(Stream.fromEffect, Stream.drain),
+);

@@ -1235,6 +1235,42 @@ def test_an_agent_resolving_the_thread_the_user_is_on_waits_behind_its_notice(
     expect(thread).to_be_hidden()
 
 
+@pytest.mark.parametrize("kind", ["diff", "task"])
+def test_a_resolution_folding_the_thread_a_user_scrolled_away_from_leaves_them_reading(
+    browser, serve, kind
+):
+    """The user stands on a thread and scrolls away from it to read the page. A
+    resolution from elsewhere shows at once, since nothing they see moves, and folds
+    the thread into its seat's closed Resolved disclosure, putting focus on the
+    summary; the page stays where they read rather than bringing the summary back."""
+    url, root = seated_thread(serve, kind, 3)
+    page = open_page(browser, url)
+    thread = page.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
+    thread.scroll_into_view_if_needed()
+    thread.focus()
+    expect(thread).to_be_focused()
+    page.evaluate(
+        """node => document.scrollingElement.scrollBy({
+          top: node.getBoundingClientRect().top - innerHeight - 400,
+          behavior: 'instant'})""",
+        thread.element_handle(),
+    )
+    scroll_settled(page)
+    assert thread.bounding_box()["y"] > page.evaluate("innerHeight")
+    before = page.evaluate("() => document.scrollingElement.scrollTop")
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": root},
+    )
+    told(page)
+    expect(thread).to_be_hidden()
+    expect(page.locator(".lf-resolved-summary")).to_be_focused()
+    rendered(page)
+    scroll_settled(page)
+    after = page.evaluate("() => document.scrollingElement.scrollTop")
+    assert after == pytest.approx(before, abs=1), f"the page moved {after - before}px"
+
+
 def _seat_manifest(patch):
     return {
         "files": [

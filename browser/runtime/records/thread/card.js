@@ -47,6 +47,7 @@ import { growthIsSeen, whenNone } from "../../dom/geometry.js";
 import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
+import { focusPlace } from "../../readings/user-place.js";
 import {
   readingIsContinuous,
   watchReadingContinuity,
@@ -158,8 +159,9 @@ const HelpersSchema = strictRef((value)                   => isObject(value));
 const CardRef = Html.ref("ThreadCard.node", "div");
 
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  // The card decided what the thread's cards show (`CardWork`).
-  Decided: { shown: ShownSchema },
+  // The card decided what the thread's cards show (`CardWork`), and whether the user
+  // stood in it and saw it as it decided.
+  Decided: { shown: ShownSchema, seen: Schema.Boolean },
   // Show the thread as it stands: a release.
   ShowAll: {},
   // What the card acts by stands (`CardWork`).
@@ -171,9 +173,11 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
 });
 
 /** What a card tells the surface drawing it: whether the thread it shows stands
- *  resolved, as it first shows it and whenever that changes, held news included. */
+ *  resolved, as it first shows it and whenever that changes, held news included, and
+ *  whether the user stood in the card and saw it then, so a surface that moves the
+ *  thread away can bring the user's next place into view. */
 const ThreadCardEvents = UiSchema.TaggedEnum({
-  Shown: { resolved: Schema.Boolean },
+  Shown: { resolved: Schema.Boolean, seen: Schema.Boolean },
 });
 
 // ---------------------------------------------------------------------------
@@ -339,12 +343,18 @@ const CardWork = Mount.makeStream(
               };
             };
             yield* Effect.addFinalizer(() => Effect.sync(stopWatching));
+            // Whether the user stands in the card where they can see it (`focusPlace`).
+            const seen = () => {
+              const place = focusPlace();
+              return Boolean(place && node.contains(place));
+            };
             // Show the thread as it stands, keeping the summaries the cards keep open.
             const pin = (next             ) => {
               decided = next.reading;
               offer(
                 ThreadCardMessage.Decided({
                   shown: plain(next.reading, next.shown?.keptOpen),
+                  seen: seen(),
                 }),
               );
             };
@@ -355,7 +365,8 @@ const CardWork = Mount.makeStream(
               if (decided === next.reading) return;
               decided = next.reading;
               const shown = decide(node, { ...next, drawn: next.shown }, showAll);
-              if (shown !== next.shown) offer(ThreadCardMessage.Decided({ shown }));
+              if (shown !== next.shown)
+                offer(ThreadCardMessage.Decided({ shown, seen: seen() }));
             };
             const run = (next             ) => {
               const was = current;
@@ -421,8 +432,8 @@ const AlreadyResolved = Command.make(
    resolved, even where a newer reading has yet to draw, and shows what the thread
    holds; where the thread already stands as the press means, it sends nothing
    (actions.js, `setResolved`). Reopening lands in the reply box; resolving leaves the
-   user where they stand, which a seat's closed Resolved disclosure takes over as the
-   thread folds into it (inline.ts), so the landing keeps that place in view. */
+   user where they stand, and a seat whose closed Resolved disclosure the thread folds
+   into puts them on its summary and brings it into view (inline.ts, `FoldOnto`). */
 class SettleThread extends Command.Service              ()("ThreadCard.settle", {
   args: { key: Schema.String, id: Schema.String, reopen: Schema.Boolean },
 }) {}
@@ -440,14 +451,10 @@ const settleLayer = SettleThread.toLayer(
             available: () => node.isConnected,
           });
           return () => {
-            const fold = node.parentElement?.matches(".lf-resolved-threads:not([open])")
-              ? node.parentElement.querySelector(":scope > summary")
-              : null;
-            const place = fold ?? node;
-            if (!mayLand() || !currentLocationIn(readAtom, place)) return false;
+            if (!mayLand() || !currentLocationIn(readAtom, node)) return false;
             if (reopen) landInThread(node.querySelector(SAY_BOX) ?? node);
             const control = focused(readAtom);
-            if (control) scrollThreadIntoView(place, control);
+            if (control) scrollThreadIntoView(node, control);
             return true;
           };
         };
@@ -497,13 +504,13 @@ const ThreadCardNoDeps = Html.component({
   update: {
     // A release clears what the cards show before the card decides again, so the
     // card compares with what it last told, not with the registry.
-    Decided: ($, { shown }) => {
+    Decided: ($, { shown, seen }) => {
       const store = CardShown.set($.props.thread, shown);
       return $.model.told === shown.resolved
         ? $.run(store)
         : $.evolve({ told: () => shown.resolved })
             .run(store)
-            .emit(ThreadCardEvents.Shown({ resolved: shown.resolved }));
+            .emit(ThreadCardEvents.Shown({ resolved: shown.resolved, seen }));
     },
     ShowAll: ($) =>
       $.reads.shown ? $.run(CardShown.set($.props.thread, null)) : $.model,

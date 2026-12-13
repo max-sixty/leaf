@@ -28,9 +28,11 @@
    thread's words as live Ranges or a key that puts a package widget on every page,
    until someone builds a package that draws a fuller margin. */
 import {
+  AtomRegistry,
   Component,
   Effect,
   Html,
+  Layer,
   Mount,
   Queue,
   Renderer,
@@ -132,8 +134,13 @@ const ThreadCardsNoDeps = Html.component({
   },
 });
 // The document's registry, which the root already provides, so the outlet asks a widget
-// drawing it for nothing.
-export const ThreadCards = Component.provide(ThreadCardsNoDeps, documentRuntime.layer);
+// drawing it for nothing. Only the registry: the document runtime's async Scheduler
+// would carry the cards' Mounts and messages into later tasks, past the frame their
+// reading draws in, where the root runs them on its own (readings/effect-root.ts).
+export const ThreadCards = Component.provide(
+  ThreadCardsNoDeps,
+  Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
+);
 
 /** An outlet in a primary reader's view where Leaf draws one part of a thread:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,

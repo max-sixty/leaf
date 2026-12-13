@@ -110,8 +110,9 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(browser, serve):
     # copies them.
     panel_control(page, "inspection").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    expect(about.get_by_role("region", name="Page details")).to_contain_text(
-        "checkout: fb77"
+    details = about.get_by_role("region", name="Page details")
+    expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
+        "fb77"
     )
     about.get_by_role("button", name="Copy Preview diagnostics", exact=True).click()
     page.wait_for_function(

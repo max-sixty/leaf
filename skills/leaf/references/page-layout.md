@@ -15,13 +15,14 @@ gutter, or `data-width`; lay it out with your own CSS, and keep the page's title
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
 window, so anything beside it scrolls the page.
 
-On a column page, boards, diagrams, and diffs declare their own width, and any other
-block can break out with `data-width` ("Bounds and widths").
+On a column page, boards, diagrams, and code diffs declare their own width, and any
+other block can break out with `data-width` ("Bounds and widths").
 
-A workspace fills the window and ignores `data-width`: prose, callouts, and stacked option
-lists keep the reading measure (`--lf-measure`) while tables, charts, diffs, screenshots,
-and `across` option rows fill their region. Where a whole region should stay narrower,
-narrow its grid track; to widen or remove prose capping, set `--lf-measure` in `<style>`.
+A workspace fills the window and ignores `data-width`: prose, callouts, prose diffs, and
+stacked option lists keep the reading measure (`--lf-measure`) while tables, charts,
+code diffs, screenshots, and `across` option rows fill their region. Where a whole
+region should stay narrower, narrow its grid track; to widen or remove prose capping,
+set `--lf-measure` in `<style>`.
 
 The page's `<style>` comes after the Layout, so ordinary rules can change a track share,
 gap, or order. Use a Layout where one fits; otherwise leave `main` without one and write
@@ -113,8 +114,44 @@ the column's width plus twice the note's room, it stands in the column instead:
 }
 ```
 
-Where sidenotes fill the margin, set `data-rail="none"` on `body` ("The rail and the
-margin") so comment markers sit on their passages instead.
+To keep a longer aside in view beside a block as the block scrolls past, such as the
+reasons for a prose diff's edits, put the two in a grid whose second track has no
+width, and give neither a `data-width`. The block keeps the column's edges, and the
+aside overflows the empty track into the margin. `position: sticky` keeps the aside in
+view, and its height bound keeps its last line reachable in a short window. Below the
+window width at which the margin holds the aside, the column and its gutters plus twice
+the aside's width and gap (45rem + 3rem + 2 × 20rem), the aside stands under the block
+instead:
+
+```css
+.with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0;
+  align-items: start;
+}
+.with-aside > aside {
+  inline-size: 18rem;
+  margin-inline-start: 2rem;
+  position: sticky;
+  top: calc(var(--lf-top) + 1rem);
+  max-block-size: calc(100dvh - var(--lf-top) - 2rem);
+  overflow: auto;
+}
+@media (width < 88rem) {
+  .with-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .with-aside > aside {
+    inline-size: auto;
+    margin: 1.5rem 0 0;
+    position: static;
+    max-block-size: none;
+  }
+}
+```
+
+Where sidenotes or an aside fill the margin, set `data-rail="none"` on `body` ("The rail
+and the margin") so comment markers sit on their passages instead.
 
 ## A workspace
 

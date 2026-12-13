@@ -310,62 +310,62 @@ const asked = (counts) => ({
 const facts = (given, where = { side: true }) =>
   rowFacts(panel("item", given), { agent: "Claude", ...where });
 
-test("a queue's row says whose turn its question is, on its line or in its name", () => {
+test("a queue row describes its status icon and keeps the answer in its name", () => {
   // Waiting on the user, the line stays empty and On Me's symbol stands at the name.
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }) })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
-  // The agent's turn is on the line, so the description doesn't say it again.
+  // The clock's description names the agent.
   assert.deepEqual(pick(facts({ asked: asked({ onAgent: 1, open: 1 }) })), {
-    answer: "On Claude",
-    waiting: false,
-    description: "",
+    answer: "",
+    icon: "waiting",
+    description: "On Claude",
   });
   // Answered, the line shows the answer's words, and the description its state.
   assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }) })), {
     answer: "Alpha",
-    waiting: false,
+    icon: "check",
     description: "Answered",
   });
   // Several, it counts them where the line shows no count.
   assert.deepEqual(pick(facts({ asked: asked({ total: 3, open: 2, onUser: 2 }) })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer, 1 of 3 answered",
   });
   // An anchored thread waiting on the user marks the row On Me without shifting widget
   // answer progress or hiding an existing widget answer label.
   assert.deepEqual(pick(facts({ onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), onMe: true })), {
     answer: "Alpha",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer. 2 questions answered",
   });
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }), onMe: true })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   // Horizontal tabs also surface On Me waiting state without reserving an answer line.
   assert.deepEqual(pick(facts({ onMe: true }, { side: false })), {
     answer: "",
-    waiting: true,
+    icon: "inbox",
     description: "To answer",
   });
   assert.deepEqual(pick(facts({ onMe: false }, { side: false })), {
     answer: "",
-    waiting: false,
+    icon: null,
     description: "",
   });
 });
@@ -389,8 +389,8 @@ test("a row says its group, its summary where it doesn't show it, and its change
 });
 
 /** @param {ReturnType<typeof rowFacts>} row */
-function pick({ answer, waiting, description }) {
-  return { answer, waiting, description };
+function pick({ answer, icon, description }) {
+  return { answer, icon, description };
 }
 
 test("TabSet badges matching and active-match panels in a Scene, grouped side lists included", () =>

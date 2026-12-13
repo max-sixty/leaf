@@ -10,7 +10,8 @@
  * that command's own (panel/page-keys/touch-controls.ts, `shortcutOf`), the `group` of
  * controls it belongs with, what a row that copies grants that its text doesn't say,
  * which a pointer resting on the row reads and About shows under it (`title`), the text
- * it copies where it copies one (`copies`), whether
+ * it copies where it copies one (`copies`), its structured label/value pairs where About
+ * lays them out instead of one flat block (`facts`), whether
  * it is `offered` now, whether its news is `urgent` (the words that say so, or null),
  * whether it is `disabled`, and the `press` that runs it, given the place the
  * presentation held when the user opened it (records/history.js, `readPlace`) and the key
@@ -75,9 +76,22 @@ const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
 const revision = invalidation();
 
+export type PageControlFact = {
+  readonly label: string;
+  readonly value: string;
+};
+
 type PageControlField<T> = T | ((get: AtomRead) => T);
 
-const read = <T extends string | boolean | readonly string[] | null | undefined>(
+const read = <
+  T extends
+    | string
+    | boolean
+    | readonly string[]
+    | readonly PageControlFact[]
+    | null
+    | undefined,
+>(
   value: PageControlField<T>,
   get: AtomRead,
 ): T => (typeof value === "function" ? value(get) : value);
@@ -92,6 +106,7 @@ type PageControl = {
   command?: string;
   shortcut?: PageControlField<readonly string[]>;
   copies?: PageControlField<string>;
+  facts?: PageControlField<readonly PageControlFact[] | null>;
   offered?: PageControlField<boolean>;
   urgent?: PageControlField<string | null>;
   disabled?: PageControlField<boolean>;
@@ -137,6 +152,7 @@ export function readPageControls(
         shortcut: read(row.shortcut, get) ?? EMPTY,
         group: includeGroup ? read(row.group, get) : null,
         copies: read(row.copies, get) ?? "",
+        facts: read(row.facts, get) ?? null,
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,

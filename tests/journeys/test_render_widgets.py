@@ -81,10 +81,9 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
-    vertical list as an overlay drawer. A row carries its
-    panel's summary under its name, and its obligation's state: On Me's symbol at the end
-    of the name's line while the obligation waits on the user, then a check and the
-    picked option's title under the summary. A tab's name is the words its row shows,
+    vertical list as an overlay drawer. A row shows On Me's symbol beside its name
+    while it waits on the user. A pick replaces that symbol with a check and puts the
+    option's title under the summary. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
     is answered, so an undo puts On Me's symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
@@ -157,14 +156,14 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    on_me = tabs.first.locator(".lf-tab-on-me")
+    on_me = tabs.first.locator("[data-lf-icon=inbox]")
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
-    expect(on_me).to_be_hidden()
+    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(tabs.first).to_have_accessible_name("Ticket a sev a · suggested fix Fix")
     expect(tabs.first).to_have_accessible_description("Answered")
     expect(tabs.nth(1)).to_have_accessible_description("To answer")
@@ -209,12 +208,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
     expect(on_me).to_be_visible()
-    expect(answer).not_to_have_attribute("data-lf-obligations", re.compile(".*"))
+    expect(answer).to_have_text("")
     expect(tabs.first).to_have_accessible_description("To answer")
 
     page.locator("#o-a-fix .lf-pick").click()
@@ -229,6 +228,7 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     assert settled.count("settled") == 1 and settled.count(" selected>") == 1
     wait_for_revision(page, stamp_page(serve.page_dir, settled, "Settle a")["revision"])
     expect(page.locator("#o-a .lf-settled")).to_be_visible()
+    expect(tabs.first.locator("[data-lf-icon=check]")).to_be_visible()
     expect(answer).to_be_visible()
     expect(answer).to_have_text("Fix")
     expect(tabs.first).to_have_accessible_description("Answered")

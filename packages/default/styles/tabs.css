@@ -560,7 +560,7 @@ lf-tabs[data-lf-views] > lf-tab {
       }
     }
     /* A side list (`list="side"`, lf-tabs.js) draws each
-     * row as below: its name, then its diff or search chip and On Me mark, with the
+     * row as below: its name, then its diff or search chip and status, with the
      * summary and answer lines under them. The
      * keyboard rings the whole row, inside its edge, as a list's row is (base.css,
      * "Where it stands"): round the name alone, the ring ran over the summary under it. */
@@ -582,13 +582,11 @@ lf-tabs[data-lf-views] > lf-tab {
       &:has(> .lf-tab-answer) {
         padding-block-end: 4px;
       }
-      &:not(:has(> .lf-tab-on-me)) > .lf-tab-matches {
+      &:not(:has(> .lf-tab-status)) > .lf-tab-matches {
         margin-inline-end: 5px;
       }
     }
-    /* A tab whose panel waits on the user ends its name's line in On Me's symbol, in
-     * the user's turn colour (--lf-ok), after any change count (lf-tabs.js). */
-    .lf-tabstrip .lf-tab-on-me {
+    .lf-tabstrip .lf-tab-status {
       display: inline-flex;
       align-items: center;
       margin-inline: 4px 2px;
@@ -597,71 +595,42 @@ lf-tabs[data-lf-views] > lf-tab {
         inline-size: 14px;
         block-size: 14px;
       }
+      & > [data-lf-icon="waiting"] {
+        color: var(--lf-accent);
+      }
+      & > [data-lf-icon="check"] {
+        color: var(--lf-muted);
+      }
     }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-on-me {
+    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-status {
       grid-row: 1;
       grid-column: 3;
       align-self: center;
-      display: flex;
       margin-inline: 6px 5px;
-      &:not([data-lf-waiting]) {
-        visibility: hidden;
-      }
     }
-    /* The outcome has its own reserved line below the authored summary. Neither
-     * choosing nor undoing borrows room from the name or its context. The answer
-     * contains its inline size; exceptional long values ellipsize and remain whole
-     * in the tab's accessible description. */
+    /* Only a single question can show the answer's words. Reserve its line so
+     * choosing and undoing leave the rest of the list in place. */
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer {
-      container-type: inline-size;
       grid-column: 1 / -1;
       grid-row: 3;
       padding-inline: 5px;
       justify-self: stretch;
-      display: flex;
-      gap: 0.3em;
       font: var(--lf-font-heading);
       color: var(--lf-ink-2);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer::before {
-      content: "✓" / "";
-      flex: none;
-      color: var(--lf-ink);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="open"],
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="agent"] {
-      font: var(--lf-font-small);
-      color: var(--lf-muted);
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer[data-lf-obligations="agent"] {
-      color: var(--lf-accent);
-    }
-    lf-tabs[list="side"]
-      > .lf-tabstrip
-      .lf-tab-answer[data-lf-obligations="open"]::before,
-    lf-tabs[list="side"]
-      > .lf-tabstrip
-      .lf-tab-answer[data-lf-obligations="agent"]::before {
-      content: "○" / "";
-      color: inherit;
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer:not([data-lf-obligations]) {
-      visibility: hidden;
-    }
-    lf-tabs[list="side"] > .lf-tabstrip .lf-tab-answer-words {
+      min-block-size: 1lh;
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    /* Reached by the keyboard, the tab says the outcome it cuts whole, where a resting
-     * pointer reads it in the tab's title (lf-tabs.js, `TitleWhereCut`). */
-    lf-tabs[list="side"] > .lf-tabstrip [data-lf-focus-visible] .lf-tab-answer-words {
+    /* Keyboard focus reveals a long answer in full. A pointer reads it in the
+     * tab's title (lf-tabs.js, `TitleWhereCut`). */
+    lf-tabs[list="side"] > .lf-tabstrip [data-lf-focus-visible] .lf-tab-answer {
       white-space: normal;
       overflow-wrap: anywhere;
     }
     /* A summary is what the reader chooses an item by, read down the list, so it is set
-   * on the rung between the name's size and the label size of "To answer" beside it. */
+     * just below the name's size. */
     lf-tabs[list="side"] > .lf-tabstrip .lf-tab-summary {
       grid-column: 1 / -1;
       grid-row: 2;

@@ -325,9 +325,9 @@ maintainer, 12 Dec).
    the same face at a part of its drawing (`lib/tooltip.ts`). A button still built by
    hand says its words in a `title`; items 5 to 11 replace each with the tooltip as its
    surface moves into a view.
-4. **Readings the thread surfaces need.** Done but for item 15 C's association, which
-   this item builds before item 15 since it joins the walk to the page's source:
-   `readings/passages.ts`'s header and `PageWalk` hold the contract. What the authored
+4. **Readings the thread surfaces need.** Done: `readings/passages.ts`'s header and
+   `PageWalk` hold the contract, and each drawn element names the Source it was drawn
+   from (`withSource`, `readings/authored-tree.ts`). What the authored
    page and the widgets' data settle is a fold of the page's source, and the walk tells
    each reader what changed at what it read. A reading follows what it read by key
    through the document's `Reactivity` (`base/state-atom.ts`, `followKeys` and
@@ -585,10 +585,8 @@ maintainer, 12 Dec).
     whoever draws that box, and the walk stop in step B. So steps A to C move each job
     Leaf does on or through `<tag>` to its final owner, and D moves the tags, with the
     events page scripts hear on them, in one change. Each step proves the cases it
-    names and deletes the code whose last consumer it moves. B can start at once,
-    C waits on item 7 apart from its association of each drawn occurrence with its
-    source, which item 4 builds, and D waits on B and C, though not on the retirement of the
-    datum index read from the page (`widgetData`), which follows item 4.
+    names and deletes the code whose last consumer it moves. C's rest waits on item 7,
+    and D waits on B and C, though not on B's missing row.
     - **A. Delivery and output**: done; `host/widget-seat.ts`'s header holds the
       contract. What a widget tells Leaf lives in its seat's scope and depends on no
       element, so step D can move the tags under it. A failure the widget's drawing
@@ -607,52 +605,37 @@ maintainer, 12 Dec).
       `pending-task` adapter (`host/pending-tasks.ts`) looks for no seat: each task
       holds a region of its own, named under the declared widget around it, and the data
       version while an element around it declares inputs.
-    - **B. Drawn data and physical targets**: done but a missing row and the walk
-      stop. `records/projection/data.ts` holds what a datum's marks say and when a
+    - **B. Drawn data and physical targets**: done but a missing row.
+      `records/projection/data.ts` holds what a datum's marks say and when a
       comment on it is outdated, by the digest of what its row shows, which the widget
       takes as the value arrives; `readings/references.ts` how a service finds its
       caller's own drawing from the seat's identity; `readings/widget-reveals.ts` how
       travel asks a widget to draw a place: a trip in the widget's member of a document
       atom family, keyed by its identity and drawing, which its seat's `WidgetReveal`
-      shares. Open: a comment on a row the widget has removed and one on a key it has
-      never drawn both resolve to `fallback` on the widget (`resolveAnchor`), on main
-      and since. Telling them apart is the widget's, since it knows which keys it still
-      has, as it knows what stands in for one it hasn't drawn; a cache of the rows the
-      page once drew is ruled out, as a second copy of the widget's state that goes
-      stale with the next value. Readers still find a widget's datums in
-      the page through its walk (`widgetData`), and a widget still says what stands in for a
-      datum it hasn't drawn (`lfDataDatum`); what it calls a datum is its `datumLabel`
-      option. What remains: a
-      walking widget applies a walk-stop part to its stop, with the place as its prop,
-      in place of the `lf-walk` event. The part's Mount reports the place, which stands
-      for its step's moment and ends sooner when the Mount's scope closes as the stop
-      leaves, or as focus leaves the stop. A widget says the reader left the stop
-      without stepping by applying the part with no place, or not at all. The walk's
-      `watchOwner` and the `WALK` event go in the same change, a swap within the parts
-      family `ReadingRegions` opened, which waits on the interface rule (Tend's review
-      or the maintainer). Cases: a walk stop on a point Plot draws in `lf-chart`, and a
-      second step that lands on the same place.
-    - **C. Authored occurrences, regions and focus.** The authored rendering boundary
-      (`drawElement`) keeps one association of each drawn occurrence with its source,
-      for a widget and an ordinary element alike: one property, which one helper writes
-      in the same commit as the element, applied by whoever draws it (the seat, and
-      after step D the widget with the rest of Leaf's attributes for its root), in place
-      of the seat's `lfSourceNode` and `lfWidgetHost`; a widget host is an occurrence
-      whose source's tag upgrades. Effect UI gives a parent no hook on a node a child
-      draws (`Renderer.ts`, refs resolve only in the issuing instance), and a Mount per
-      element would land late on a large draw. A selection, revision retention,
-      `drawingWidget` and the table of contents read it, the last through an accessor
-      beside `says` and `named`. Whoever draws a box that scrolls or is bounded applies
+      shares. Readers find the rows a widget drew through the walk (`widgetData`), which
+      keeps them as it keeps the rest of what the page draws: Effect UI hands nothing
+      outside a view the nodes it draws, and a Mount on every row would start late on a
+      large draw. Open: a comment on a row the widget has removed and one on a key it has
+      never drawn both resolve to `fallback` on the widget (`resolveAnchor`). The widget
+      tells them apart from its data, in a `defineWidget` option that reads the key and
+      the widget's data and says what stands in for a key the data holds but the widget
+      hasn't drawn, such as a folded file's header for one of its lines, or that the data
+      no longer holds the key. It replaces the function a widget sets on an element it
+      draws (`lfDataDatum`). A cache of the rows the page once drew is ruled out, as a
+      second copy of the widget's state that goes stale with the next value. What a
+      widget calls a datum is its `datumLabel` option. A walking widget says each step's
+      place by applying the walk-stop part to its stop (`records/walk-position.ts`).
+    - **C. Authored occurrences, regions and focus.** Each drawn element, a widget's
+      `<tag>` included, names the Source it was drawn from in one property written in
+      the same commit (`withSource`), which after step D the widget writes on its root
+      with the rest of Leaf's attributes. Whoever draws a box that scrolls or is bounded applies
       the reading-region part to it, as a widget does for its inner scroller or its own
       bound; where a widget's own root is a pane's body, the layout registers that root
       from its own Mount on the pane. A visual widget's view calls `layoutChanged`
       itself when it rearranges without resizing, in place of the seat's call after
       each new reading. Keeping focus across a replacement is item 7's, which retires
-      `SeatFlush`. Cases: the association on the root a lazy widget draws as its code
-      arrives and on its loading and failure views; the file-editor's panes navigated
-      by keyboard; a widget with its own bound; nested widgets; a revision of a widget
-      without an `id`; the same message drawn twice; a focused row that changes parent.
-      Retires the seat's region and source registrations, and its highlight cleanup
+      `SeatFlush`. Cases: the file-editor's panes navigated by keyboard; a widget with
+      its own bound. Retires the seat's region and source registrations, and its highlight cleanup
       once the Mount that paints highlights releases them. Each diff's parse moves into
       its Model, which retires `lf-diff`'s module cache of parses (`MAX_PARSES`): past
       64 diffs on a page it parses each source again on every draw.

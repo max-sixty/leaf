@@ -1003,9 +1003,10 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
 def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     browser, serve
 ):
-    """A root the reader closed comes back closed with a later capture, unless the row
-    they are on moves into it: the user's place outweighs the fold they made before the
-    row arrived, so the root opens and they stay on the row."""
+    """A root the reader closed stays closed through a later capture that keeps it, with
+    their focus still on its summary, and comes back closed with a capture that brings it
+    back, unless the row they are on moves into it: the user's place outweighs the fold
+    they made before the row arrived, so the root opens and they stay on the row."""
     url = serve(
         leaf_page(
             "call diff returns",
@@ -1038,6 +1039,12 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     }""")
     groups.nth(1).locator(":scope > summary").click()
     page.evaluate("() => window.folded")
+    # A capture that keeps it leaves it closed, the reader still on its summary.
+    capture(dict(first, children=[helper]), dict(second, children=[other, helper]))
+    told(page)
+    expect(groups.nth(1).locator(".lf-call-group-body .lf-call-line")).to_have_count(2)
+    expect(groups.nth(1).locator(":scope > summary")).to_be_focused()
+    expect(groups.nth(1)).not_to_have_attribute("open", "")
     # A capture takes it away, and the next brings it back closed as they left it.
     capture(dict(first, children=[helper]))
     told(page)
@@ -1057,14 +1064,14 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     expect(groups).to_have_count(2)
     expect(groups.nth(1)).to_have_attribute("open", "")
     expect(location).to_be_visible()
-    expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
+    expect(location).to_be_focused()
 
 
 def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
     """A capture that reorders the roots moves the group the user is located in, and one
     that reorders a root's calls moves the row, each way keeping them on its location.
-    One that moves a call under another root, folded or open, draws the row anew there,
-    and the user lands on that row, the datum the call diff declares."""
+    One that moves a call under another root, folded or open, moves the row there, and
+    the user on its location with it."""
     url = serve(
         leaf_page(
             "call diff order",
@@ -1156,8 +1163,7 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
                 ".lf-call-location"
             )
         ).to_have_text(destination)
-        expect(location).to_be_visible()
-        expect(location.locator("xpath=ancestor::*[@data-lf-datum][1]")).to_be_focused()
+        expect(location).to_be_focused()
         expect(groups.last).not_to_have_attribute("open", "")
 
     # Native callee keys do not identify persistent invocation instances. A source

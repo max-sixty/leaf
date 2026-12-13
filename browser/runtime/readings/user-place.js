@@ -103,7 +103,8 @@ import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { onUserInput, typesText } from "../dom/focus-targets.js";
+import { typesText } from "../dom/focus-targets.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
@@ -401,7 +402,7 @@ export function holdPlace(
 // kept: a landing in another pane made the keep give up a focused control the change
 // then moved. It yields
 // to the user's own act since too, a press or a key anywhere but in the field held
-// (dom/focus-targets.js, `onUserInput`), whose result is its own to place: a disclosure the user
+// (dom/user-inputs.js, `onUserInput`), whose result is its own to place: a disclosure the user
 // opened while a diff waited on its syntax grammar moved 140px when the keep put the
 // line read back. Words typed into the field held
 // grow it where it stands, and leave it kept; focus leaving a place it named leaves

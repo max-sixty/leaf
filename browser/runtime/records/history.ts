@@ -144,7 +144,8 @@ import {
   selectionBackward,
 } from "../dom/native-selection.js";
 import { setScroll } from "../dom/arrivals.js";
-import { deepFocus, drawn, entryInputCount, readCaret } from "../dom/focus-targets.js";
+import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
+import { entryInputCount } from "../dom/user-inputs.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { landAtReading } from "../dom/focus-layers.js";
@@ -679,7 +680,7 @@ export function replaceEntry(url?: string | URL | null | undefined, state?: unkn
  *  lands there anyway asks (features/version-continuity.js, `landFragment`). An
  *  address with no fragment would load the document again. A document the browser
  *  keeps no entries for, as a sample's opaque frame, hears the navigation only as a
- *  `popstate`, which counts as the user's step (base/document-inputs.js), so it keeps
+ *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
  *  no target. */
 export function retarget() {
   if (!window.navigation.currentEntry) return;
@@ -812,7 +813,7 @@ export type Restoration = {
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
 // and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/focus-targets.js, `entryInputCount`), and the intent it runs
+// as for one that does (`stands`; dom/user-inputs.js, `entryInputCount`), and the intent it runs
 // under counts that input alone. A step Back or Forward is no such input: every
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to
@@ -827,15 +828,17 @@ export type Restoration = {
 let restoring: Restoration | null = null;
 function beginRestoration(
   record: EntryRecord | null,
-  intent: ReturnType<typeof retainUserIntent>,
-  ended: AbortSignal | null = null,
-  since: number = entryInputCount(),
+  ended: AbortSignal | null,
+  since: number,
 ): Restoration {
   restoring?.abort();
   const controller = new AbortController();
   const signal = ended
     ? AbortSignal.any([ended, controller.signal])
     : controller.signal;
+  // One count of the user's inputs within the entry, from `since`, which the intent and
+  // what the restoration owes both read.
+  const intent = retainUserIntent({ count: entryInputCount, since });
   const moved = () => entryInputCount() !== since;
   const stands = () => !signal.aborted && !moved();
   const settled: PromiseWithResolvers<void> = Promise.withResolvers();
@@ -878,8 +881,7 @@ export function beginArrival(navigation: NavigationKind = readNavigationKind()) 
   const record = isRestoredNavigation(navigation)
     ? ((entry?.getState() as EntryRecord | undefined) ?? null)
     : null;
-  const intent = retainUserIntent({ count: entryInputCount, since: 0 });
-  return beginRestoration(record, intent, null, 0);
+  return beginRestoration(record, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;
@@ -1001,8 +1003,8 @@ export function mountHistory({
       const start = () => {
         const restoration = beginRestoration(
           record ?? null,
-          retainUserIntent({ count: entryInputCount }),
           event.signal,
+          entryInputCount(),
         );
         return restoration.run(traverse(restoration.intent));
       };

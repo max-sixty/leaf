@@ -551,8 +551,9 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
 ):
     """The link the reader is on keeps its words, its focus and its place among the
     links when a paragraph or a copy of its own arrives before it, and when the words
-    around it change. Where another link or button stands in its place, the focus falls
-    back to the diff: a focused one never stays focused while it turns into another."""
+    around it change. Where another link or button stands in its place, the focus goes
+    where the browser puts it: a focused one never stays focused while it turns into
+    another."""
     url = serve(
         leaf_page(
             "Prose diff focus",
@@ -625,25 +626,25 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
 
     with subtests.test("a paragraph arrives before it as its own gains words"):
         # Charlie's paragraph takes the place Bravo's had, and its link is a new one, so
-        # the focus falls back rather than following a link to Charlie.
+        # the focus goes rather than following a link to Charlie.
         focus_through(
             [ALPHA, BRAVO],
             "Alpha",
             [ALPHA, CHARLIE, link("Bravo", " See revised guidance.")],
             lambda: expect(diff.get_by_text("See revised guidance.")).to_be_visible(),
         )
-        expect(diff).to_be_focused()
+        expect(diff.locator(":is(a, button):focus")).to_have_count(0)
 
     with subtests.test("as many paragraphs arrive as leave, its own reworded"):
         # Equal counts say nothing of which is which: the link that would lead to
-        # Charlie is a new node, and the focus falls back.
+        # Charlie is a new node, and the focus goes.
         focus_through(
             [ALPHA, BRAVO],
             "Alpha",
             [link("Bravo", " Revised."), CHARLIE],
             lambda: expect(diff.get_by_role("link", name="Charlie")).to_be_visible(),
         )
-        expect(diff).to_be_focused()
+        expect(diff.locator(":is(a, button):focus")).to_have_count(0)
 
     def form(name, words=""):
         return (
@@ -677,13 +678,13 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
     # submit Charlie's form, or choose Charlie in the form they share.
     with subtests.test("a form arrives before its own as its button is reworded"):
         press_through([form("bravo")], [form("charlie"), form("bravo", " notes")])
-        expect(diff).to_be_focused()
+        expect(diff.locator(":is(a, button):focus")).to_have_count(0)
 
     with subtests.test("as many forms arrive as leave, its own reworded"):
         press_through(
             [form("bravo"), form("delta")], [form("charlie"), form("bravo", " notes")]
         )
-        expect(diff).to_be_focused()
+        expect(diff.locator(":is(a, button):focus")).to_have_count(0)
 
     with subtests.test("buttons that share a field name, its own reworded"):
         # A name several buttons share says no more of which is which than their
@@ -692,7 +693,7 @@ def test_a_link_in_focus_stays_itself_as_the_text_changes_around_it(
             [catalog(("bravo", ""), ("delta", ""))],
             [catalog(("charlie", ""), ("bravo", " notes"))],
         )
-        expect(diff).to_be_focused()
+        expect(diff.locator(":is(a, button):focus")).to_have_count(0)
 
 
 def test_words_typed_in_a_diff_s_form_join_the_draft_where_a_new_text_redraws_it(

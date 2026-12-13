@@ -69,7 +69,7 @@ import { userCaret } from "../dom/native-selection.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { onUserInput } from "../dom/focus-targets.js";
+import { userInputLayer } from "../dom/user-inputs.js";
 import { getService } from "../base/document-context.js";
 import { Notifications,                 } from "../transport/notifications.js";
 import { beginWalk, walkPositionLabel } from "./walk-position.js";
@@ -400,7 +400,10 @@ onCurrentLocation((node) => {
   cursor = onLocationEvent(cursor, hasTarget);
 });
 const LEAVING = new Set(["pointerdown", "wheel", "touchstart"]);
-onUserInput((event) => {
+/** Each of the user's inputs moves the walk's cursor: one that leaves the page or scrolls
+ *  it ends a walk, and a key that walks on keeps it. Heard for as long as the root
+ *  stands. */
+export const currentTargetInputsLayer = userInputLayer((event) => {
   const isKeydown = event instanceof KeyboardEvent && event.type === "keydown";
   const modifier = isKeydown && MODIFIER_KEYS.includes(event.key);
   const keepsWalk =

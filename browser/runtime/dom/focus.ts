@@ -133,11 +133,7 @@ const CAUSES = new Set(["move", "step", "return", "press"]);
 export function focusDestination(
   destination: FocusDestination,
   cause: "move" | "step" | "return" | "press",
-  {
-    caret = null,
-    itself = false,
-    ...unknown
-  }: { caret?: Caret | null; itself?: boolean } = {},
+  { caret = null, ...unknown }: { caret?: Caret | null } = {},
 ): Element | null {
   if (!CAUSES.has(cause)) throw new TypeError(`focusDestination: no cause ${cause}`);
   const unexpected = Object.keys(unknown);
@@ -148,7 +144,7 @@ export function focusDestination(
   const before = deepFocus();
   const landed = placed(cause, () => {
     if (!isElement(destination) && drawn(element)) destination.settle();
-    return placeOn(element, itself);
+    return placeOn(element);
   });
   // A placement on the node already holding focus fires no `focusin`, yet it is the same
   // word as one that moves there: a closer handing the user back to an opener the
@@ -162,8 +158,6 @@ export function focusDestination(
 // out `display: contents` draws no box, and no engine focuses one unless it hands focus
 // on, as a host delegating its focus does, so the user stands on the first thing it
 // draws that takes them: where its content starts, past anything hidden or disabled.
-// With `itself`, the placement goes no further than `node`, for a caller that tries
-// another place where `node` takes no focus.
 //
 // Whether the node shows its focus follows the input that led here. Left to guess,
 // the platform carries over the visibility of the focus being left, so a keyboard
@@ -175,7 +169,7 @@ export function focusDestination(
 // later keys in both engines, so asking for it where the platform's guess is already
 // unseen would keep a key the user presses next from ringing the node, as Chromium's
 // own rule rings it.
-function placeOn(node: Element, itself = false): Element | null {
+function placeOn(node: Element): Element | null {
   const visible =
     !pressLed() || typesText(node)
       ? true
@@ -190,7 +184,7 @@ function placeOn(node: Element, itself = false): Element | null {
   if (!landedOn(node) && lendable(node)) lendStop(node, options);
   if (landedOn(node)) return node;
   let landed: Element | null = null;
-  if (boxless(node) && !itself)
+  if (boxless(node))
     eachRenderedElement(node, (child) => {
       if (!landed && placeable(child) && hasNativeFocus(child)) landed = placeOn(child);
     });

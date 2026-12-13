@@ -10,8 +10,17 @@ import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
 import { adoptShadowStage } from "/runtime/dom/shadow-stage.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
 import { selectsPageWords } from "/runtime/annotations/composing/capture.js";
-import { caretAtKey, fieldCaret, fieldMoved } from "/runtime/dom/focus-targets.js";
+import {
+  caretAtKey,
+  fieldCaret,
+  fieldMoved,
+  keyCaretsLayer,
+} from "/runtime/dom/focus-targets.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
+
+// The root's reading of the carets as each key goes down.
+provideDocumentLayer(document, keyCaretsLayer);
 
 const { registry } = documentRuntime;
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));

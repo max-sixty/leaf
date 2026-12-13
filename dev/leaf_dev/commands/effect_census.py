@@ -154,10 +154,9 @@ KEPT = frozenset(
         # passes on.
         "browser/runtime/prepaint.ts\tgone",
         "browser/runtime/prepaint.ts\thandingOn",
-        # The input count, which prepaint reads to tell whether the user acted on the
-        # page.
-        "browser/runtime/base/document-inputs.ts\tinputs",
-        "browser/runtime/base/document-inputs.ts\taway",
+        # Whether the user acted on a page that can't start, from prepaint's own
+        # listener.
+        "browser/runtime/prepaint.ts\tacted",
     }
 )
 
@@ -197,8 +196,6 @@ NAMED = (
     ("records/thread/replies.ts", "replyStateAtom"),
     ("records/drafts.ts", "listenToDraft tellDraft"),
     ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
-    # Held news's release and focus handoff.
-    ("readings/seat.ts", "SeatFlush"),
     # Layer stack.
     ("dom/layer-stack.ts", "layersMoved"),
     ("dom/focus-layers.ts", "onLetGo onLanding"),

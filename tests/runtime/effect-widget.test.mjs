@@ -1,6 +1,6 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus preservation across redraws (`SeatFocus`), `RecordAction`, `WidgetOutput`,
+   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
    `drawAuthored` / `drawSource`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
    `Busy`, `MarkHost`, `declare()`, `Kept` tab storage, and `widgetProps.exhibit`. */
 import assert from "node:assert/strict";
@@ -2851,111 +2851,7 @@ test("an item a new state moves along its shelf keeps its node, the user and the
   }
 });
 
-test("an item a new state moves to another shelf, or removes, leaves the user on the datum carrying its key, else the nearest", async () => {
-  const { item, setState, close } = await shelves({
-    shelves: [["a", "moved", "c"], []],
-  });
-  /** @type {HTMLInputElement} */ (item("moved")).focus();
-  try {
-    await setState({ shelves: [["a", "c"], ["moved"]] });
-    assert.equal(document.activeElement, item("moved"));
-    await setState({ shelves: [["a", "c"], []] });
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    close();
-  }
-});
-
-test("a row a new state moves or removes lands the user on the row, never on a control chosen by its look", async () => {
-  const Acts = Html.component({
-    name: "Acts",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      h.div.children(
-        /** @type {{shelves: string[][]}} */ (
-          h.props.data?.value ?? { shelves: [] }
-        ).shelves.map((items, shelf) =>
-          h.section.key(`shelf-${shelf}`).children(
-            items.map((item) =>
-              h.div
-                .key(item)
-                .attr("data-lf-datum", item)
-                .children(
-                  // A moved row gains a control like the user's before theirs.
-                  shelf ? h.button.class("act").children("Undo") : null,
-                  h.button.class("act").children("Remove"),
-                  h.button.class("act").children("Move"),
-                ),
-            ),
-          ),
-        ),
-      ),
-  });
-  const tag = registerWidget(`lf-effect-${++tags}`, Acts, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `acts-${tags}`;
-  await pushData({ [src]: { shelves: [["a", "b", "c"], []] } });
-  const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(tag);
-    const row = (/** @type {string} */ item) =>
-      el.querySelector(`[data-lf-datum="${item}"]`);
-    const remove = /** @type {HTMLButtonElement} */ (
-      el.querySelectorAll('[data-lf-datum="b"] .act')[1]
-    );
-    remove.focus();
-    await pushData({ [src]: { shelves: [["a", "c"], ["b"]] } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, row("b"));
-    await pushData({ [src]: { shelves: [["a", "c"], []] } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, row("c"));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a nested widget's hold that puts the user back ends the hold of the widget around it", async () => {
-  const InnerRows = Html.component({
-    name: "InnerRows",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      const state = /** @type {{shelves?: string[][]}} */ (h.props.data?.value);
-      return h.div.children(
-        (state?.shelves ?? [["a", "b"], []]).map((items, shelf) =>
-          h.section
-            .key(`shelf-${shelf}`)
-            .children(
-              items.map((item) =>
-                h.button.key(item).class("edit").attr("data-lf-datum", item),
-              ),
-            ),
-        ),
-      );
-    },
-  });
+test("a bound row a nested widget moves keeps the user while the widget around it redraws", async () => {
   const Around = Html.component({
     name: "Around",
     props: Schema.Struct({
@@ -2975,25 +2871,18 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
         drawSource(h, h.props.children ?? []),
       ),
   });
-  const innerTag = registerWidget(`lf-effect-${++tags}`, InnerRows, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
+  const decl = {
+    inputs: {
+      data: { source: "source", property: "data", contract: "json/v1" },
     },
-  });
-  const outerTag = registerWidget(`lf-effect-${++tags}`, Around, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
+  };
+  const innerTag = registerWidget(`lf-effect-${++tags}`, Shelves, { decl });
+  const outerTag = registerWidget(`lf-effect-${++tags}`, Around, { decl });
   const outerSrc = `around-${tags}`;
   const innerSrc = `inner-rows-${tags}`;
   await pushData({
     [outerSrc]: { label: "before" },
-    [innerSrc]: { shelves: [["a", "b"], []] },
+    [innerSrc]: { shelves: [["a", "b"], []], kept: true },
   });
   const mountedTree = mountMarkup(
     `<${outerTag} id="${outerSrc}" source="${outerSrc}">` +
@@ -3003,99 +2892,36 @@ test("a nested widget's hold that puts the user back ends the hold of the widget
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
-    const edit = () => el.querySelector('[data-lf-datum="b"]');
-    /** @type {HTMLButtonElement} */ (edit()).focus();
+    const row = /** @type {HTMLInputElement} */ (
+      el.querySelector('[data-lf-datum="b"]')
+    );
+    row.focus();
     // In one task, the nested widget moves the row and the widget around it redraws.
     await pushData({
-      [innerSrc]: { shelves: [["a"], ["b"]] },
+      [innerSrc]: { shelves: [["a"], ["b"]], kept: true },
       [outerSrc]: { label: "after" },
     });
     await whenApplicationPresented();
-    assert.equal(document.activeElement, edit());
+    assert.equal(el.querySelector('[data-lf-datum="b"]'), row);
+    assert.equal(document.activeElement, row);
   } finally {
     mountedTree.close();
   }
 });
 
-test("a widget's hold finds the user's item among its own, not a nested widget's of the same key", async () => {
-  const Inner = Html.component({
-    name: "InnerSameKey",
-    props: Schema.Struct({ ...widgetProps }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => h.input.class("inner").attr("data-lf-datum", "same"),
-  });
-  const Outer = Html.component({
-    name: "OuterSameKey",
-    props: Schema.Struct({
-      ...widgetProps,
-      data: Schema.optional(InputReading()),
-    }),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) => {
-      const moved = /** @type {{moved?: boolean}} */ (h.props.data?.value)?.moved;
-      const row = h.input.key("same").class("outer").attr("data-lf-datum", "same");
-      return h.div.children(
-        h.section.key("first").children(moved ? null : row),
-        drawSource(h, h.props.children ?? []),
-        h.section.key("second").children(moved ? row : null),
-      );
-    },
-  });
-  const innerTag = registerWidget(`lf-effect-${++tags}`, Inner);
-  const outerTag = registerWidget(`lf-effect-${++tags}`, Outer, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "data", contract: "json/v1" },
-      },
-    },
-  });
-  const src = `outer-same-${tags}`;
-  await pushData({ [src]: {} });
-  const mountedTree = mountMarkup(
-    `<${outerTag} id="${src}" source="${src}"><${innerTag} id="inner-same-${tags}"></${innerTag}></${outerTag}>`,
-  );
-  try {
-    await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(outerTag);
-    /** @type {HTMLInputElement} */ (el.querySelector(".outer")).focus();
-    await pushData({ [src]: { moved: true } });
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, el.querySelector(".outer"));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a new state that empties the list leaves the user on the widget, not the body", async () => {
-  const { el, item, setState, close } = await shelves({ shelves: [["only"]] });
-  /** @type {HTMLInputElement} */ (item("only")).focus();
-  try {
-    await setState({ shelves: [[]] });
-    assert.equal(document.activeElement, el);
-  } finally {
-    close();
-  }
-});
-
-test("a bound item a new state moves to another shelf keeps its node and the words in it", async () => {
+test("a bound item a new state moves to another shelf keeps its node, the user and their words", async () => {
   const { el, item, setState, close } = await shelves({
     shelves: [["moved"], []],
     kept: true,
   });
   const before = /** @type {HTMLInputElement} */ (item("moved"));
+  before.focus();
   before.value = "unsent";
   try {
     await setState({ shelves: [[], ["moved"]], kept: true });
     assert.equal(item("moved"), before);
     assert.equal(before.parentElement, el.querySelectorAll("section")[1]);
+    assert.equal(document.activeElement, before);
     assert.equal(before.value, "unsent");
   } finally {
     close();
@@ -3149,14 +2975,13 @@ async function tally(/** @type {string[]} */ items) {
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
 
-test("rapid updates across flushes hold the user's place and settle with every draw in", async () => {
-  const { el, item, drawn, setItems, close } = await tally(["a", "b", "c"]);
-  item("b")?.focus();
+test("rapid updates across flushes settle with every draw in", async () => {
+  const { el, drawn, setItems, close } = await tally(["a", "b", "c"]);
   /** @type {string[]} */
   const before = [];
   try {
     // The press's own draw queues Effect UI's flush. The first update draws in it, and
-    // the second, made once it has run, draws in the next, taking the user's field away.
+    // the second, made once it has run, draws in the next.
     /** @type {HTMLButtonElement} */ (el.querySelector("button")).click();
     queueMicrotask(() => {
       before.push(drawn());
@@ -3168,82 +2993,12 @@ test("rapid updates across flushes hold the user's place and settle with every d
     assert.deepEqual(before, ["a,b,c,d"]);
     assert.equal(el.querySelector("button")?.textContent, "1");
     assert.equal(drawn(), "a,c");
-    assert.equal(document.activeElement, item("c"));
   } finally {
     close();
   }
 });
 
-test("the user's place a pass holds is where they stood at its latest draw that found them in the widget", async () => {
-  const { item, setItems, close } = await tally(["a", "b", "c"]);
-  try {
-    // Focus is outside the widget at the first set, and on `b` at the second, which
-    // takes `b` away.
-    void setItems(["a", "b", "c", "d"]);
-    item("b")?.focus();
-    void setItems(["a", "c"]);
-    await settled();
-    await whenApplicationPresented();
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    close();
-  }
-});
-
-const OutputRelay = Html.component({
-  name: "OutputRelay",
-  props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
-  model: Schema.Struct({}),
-  message: Schema.Never,
-  reads: {
-    output: {
-      provider: WidgetOutput,
-      optional: true,
-      report: (_m, props) => ({ rows: props.data?.value ?? null }),
-    },
-  },
-}).make({ init: () => ({}), update: {}, view: (h) => h.span.children("relay") });
-
-test("a consumer's datum keeps the user when its producer's output moves or removes it", async () => {
-  const relayTag = registerWidget(`lf-effect-${++tags}`, OutputRelay, {
-    decl: {
-      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
-      outputs: { rows: { contract: "rows/v1" } },
-    },
-  });
-  const consumerTag = registerWidget(`lf-effect-${++tags}`, Shelves, {
-    decl: {
-      inputs: { data: { reference: "for", property: "data", contract: "rows/v1" } },
-    },
-  });
-  const src = `relay-${tags}`;
-  await pushData({ [src]: { shelves: [["a", "moved", "c"], []] } });
-  const tree = mountMarkup(
-    `<${relayTag} id="${src}" source="${src}"></${relayTag}><${consumerTag} id="c-${tags}" for="${src}"></${consumerTag}>`,
-  );
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = tree.host.querySelector(consumerTag);
-    const item = (/** @type {string} */ name) =>
-      /** @type {HTMLInputElement | null} */ (
-        el.querySelector(`[data-lf-datum="${name}"]`)
-      );
-    item("moved")?.focus();
-    await pushData({ [src]: { shelves: [["a", "c"], ["moved"]] } });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(document.activeElement, item("moved"));
-    await pushData({ [src]: { shelves: [["a", "c"], []] } });
-    await whenApplicationPresented();
-    await settled();
-    assert.equal(document.activeElement, item("c"));
-  } finally {
-    tree.close();
-  }
-});
-
-test("a live revision that rebinds a widget's source keeps the user on the datum", async () => {
+test("a live revision that rebinds a widget's source keeps the user on a bound row", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Shelves, {
     decl: {
       inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
@@ -3251,8 +3006,8 @@ test("a live revision that rebinds a widget's source keeps the user on the datum
   });
   const id = `rev-${tags}`;
   await pushData({
-    [`${id}-1`]: { shelves: [["a", "moved", "c"], []] },
-    [`${id}-2`]: { shelves: [["a", "c"], ["moved"]] },
+    [`${id}-1`]: { shelves: [["a", "moved", "c"], []], kept: true },
+    [`${id}-2`]: { shelves: [["a", "c"], ["moved"]], kept: true },
   });
   const tree = mountMarkup(`<${tag} id="${id}" source="${id}-1"></${tag}>`);
   try {

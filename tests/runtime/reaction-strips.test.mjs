@@ -59,7 +59,6 @@ function reply({ liked = false } = {}) {
       place: ALONE,
       folded: false,
       arrived: false,
-      standalone: true,
       news: null,
       asked: null,
       keys: null,

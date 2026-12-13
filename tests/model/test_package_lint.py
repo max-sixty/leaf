@@ -257,6 +257,7 @@ def test_js_migrated_runtime_and_package_rules():
     assert _js('focusDestination(el, "move");') == []
     assert [f.code for f in _js("el.focus();")] == ["js-placement"]
     assert [f.code for f in _js('el["focus"]();')] == ["js-placement"]
+    assert _js("window.focus();") == []
     assert [f.code for f in _js("el.scrollIntoView();")] == ["js-placement"]
     assert [f.code for f in _js("focusDestination(el);")] == ["js-placement"]
     assert (

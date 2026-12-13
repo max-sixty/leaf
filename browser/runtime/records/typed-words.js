@@ -19,7 +19,7 @@ import { keepOnPage } from "./draft-resume.js";
 /** Keeps the words across each draw of the page (`flushSubscription`). Only a revision
  *  rewrites a box the draw keeps: any other change in a box's words is a widget in it
  *  drawing itself. */
-export function createTypedWordsHook()                {
+export function createTypedWordsHook()            {
   let typed                                  = [];
   let revises = false;
   return {

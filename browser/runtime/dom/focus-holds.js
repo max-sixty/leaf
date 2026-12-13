@@ -28,11 +28,7 @@
    a newer word, so holds nest; a function stand-in is the owner's own act, and wherever
    it moves focus is a placement to every other hold.
 
-   A widget's hold (`holdFocus` with `alike: false`) also puts the user back only while
-   their focus is lost, on the body or on a node no longer drawn, and tries where they
-   last stood before the place it held, so a widget's hold and the one around it, which
-   lose the same focus, need no order among them. Other holds keep their place across a
-   closing layer's hand-back to its opener.
+   A hold keeps its place across a closing layer's hand-back to its opener.
 
    A change can also run before the owner that hands the user on: a widget rebuilding
    its tree drops the box a later pass draws again elsewhere, and focus is on the body
@@ -59,13 +55,12 @@ import {
   activeIn,
   deepFocus,
   drawn,
-  focusLost,
-  inputCount,
   landedOn,
   likeSelector,
   placeable,
   readCaret,
 } from "./focus-targets.js";
+import { inputCount } from "./user-inputs.js";
 import {
   focusDestination,
   focused,
@@ -82,28 +77,6 @@ import { readAtom } from "../base/state-atom.js";
 
 
 
-// Containers currently holding a rescued Leaf editor while it moves between seats or
-// awaits placement (composer bar during `restoreFab`).
-// A widget's `holdFocus(..., { alike: false })` yields only to these explicit handoffs,
-// never to an arbitrary hidden or inert container outside its scope.
-const transferring = new WeakMap                 ();
-export function markTransferring(container         )             {
-  transferring.set(container, (transferring.get(container) ?? 0) + 1);
-  let active = true;
-  return () => {
-    if (!active) return;
-    active = false;
-    const next = (transferring.get(container) ?? 1) - 1;
-    if (next <= 0) transferring.delete(container);
-    else transferring.set(container, next);
-  };
-}
-const isTransferring = (node         ) => {
-  for (let at                 = node; at; at = renderedParent(at))
-    if ((transferring.get(at) ?? 0) > 0) return true;
-  return false;
-};
-
 // The node hidden or removed by a change that left the user with no current location.
 const dropped = () => {
   const at = deepFocus();
@@ -117,51 +90,23 @@ const dropped = () => {
 // and its restore, after the held node, tries the item now carrying the same key, then
 // the nearest item that survived after it, then before it, before the caller's own
 // stand-ins: the user is never left on the body because the row they were on left the
-// list. Where focus won't land on one, the restore goes on to the next. With `alike`
-// false it lands on the item itself, a stop lent where it is no control, and never on
-// a control in it chosen by its tag and classes nor on one a boxless item draws first:
-// where an item takes no focus, it tries the next node its key marks, then the next
-// key's, and it restores only while the user's focus is lost, first where they last
-// stood (the header's account of a widget's hold). `owns` says which keyed items are
-// the scope's own, where a scope holds another's, as a widget holds a nested widget
-// whose keys are its own.
+// list. Where focus won't land on one, the restore goes on to the next.
 export function holdFocus(
   scope         ,
-  {
-    key = null,
-    alike = true,
-    owns = () => true,
-  }                                                                              = {},
+  { key = null }                          = {},
 )                      {
   const node = heldIn(scope);
   if (!node) return null;
-  const restore = holdOn(node, { itself: !alike });
-  // A widget's hold leaves focus that isn't lost where the user has it, before any
-  // search of the items. The place last heard of can be one they have since left, as
-  // for a frame they went on into. A focused editor rescued out of `scope` into a
-  // container marked for an active editor transfer (`markTransferring`) is owned by
-  // that transfer, not lost by `scope`.
-  const rescuedOut = () =>
-    ((deepFocus() === node && node.isConnected && !renderedUnder(node, scope)) ||
-      !node.isConnected) &&
-    isTransferring(node);
-  const guarded = (each              )               =>
-    alike
-      ? each
-      : (...standIns) =>
-          rescuedOut() || !focusLost() ? deepFocus() === node : each(...standIns);
-  if (!key) return guarded(restore);
-  const isItem = (each         ) => each.matches(`[${key}]`) && owns(each);
+  const restore = holdOn(node);
+  if (!key) return restore;
   let item                 = node;
-  while (item && !isItem(item)) item = renderedParent(item);
-  if (!item || item === scope || !renderedUnder(item, scope)) return guarded(restore);
+  while (item && !item.matches(`[${key}]`)) item = renderedParent(item);
+  if (!item || item === scope || !renderedUnder(item, scope)) return restore;
   // The items are read in the tree the held one stands in, which is the scope's own or a
   // shadow tree inside it.
   const tree = item.getRootNode() === scope.getRootNode() ? scope : item.getRootNode();
   const items = () =>
-    [...tree.querySelectorAll(`[${key}]`)].filter(
-      (item) => renderedUnder(item, scope) && owns(item),
-    );
+    [...tree.querySelectorAll(`[${key}]`)].filter((item) => renderedUnder(item, scope));
   // A key marking several nodes of one place counts once, where it first stands.
   const keys = [...new Set(items().map((each) => each.getAttribute(key)))];
   const at = keys.indexOf(item.getAttribute(key));
@@ -191,7 +136,7 @@ export function holdFocus(
     return place;
   };
   const [same, ...rest] = order;
-  return guarded((...standIns) => {
+  return (...standIns) => {
     // The items now present, by key, read once for the whole restore: a list whose keys
     // all changed tries every held key against it.
     let byKey                                                   = null;
@@ -236,25 +181,11 @@ export function holdFocus(
     // The item keyed the same is the same place, so the caret goes with the user; a
     // neighbour is another place, which this hold lands on with no caret.
     const neighbour = (value                           ) => () => {
-      if (!alike)
-        return keyed(value).some(
-          (each) =>
-            placeable(each) && focusDestination(each, "return", { itself: true }),
-        );
       const place = find(value);
       return Boolean(place && focusDestination(place, "return"));
     };
-    if (!alike) {
-      // The user's own node where it survived, before any search of the items.
-      if (drawn(node) && restore()) return true;
-      return restore(
-        ...keyed(same).filter(placeable),
-        ...rest.map(neighbour),
-        ...standIns,
-      );
-    }
     return restore(() => find(same), ...rest.map(neighbour), ...standIns);
-  });
+  };
 }
 
 const heldIn = (scope         ) => {
@@ -295,18 +226,12 @@ const isCompletion = (value               )                                     
   "then" in value &&
   typeof value.then === "function";
 
-function holdOn(held         , { itself = false } = {})               {
+function holdOn(held         )               {
   const caret = readCaret(held);
   const began = getPlacements();
   return (...standIns) => {
     if (getPlacements() !== began) return false;
-    // A widget's hold tries where the user last stood, as where another hold put them
-    // back, if it stands again, before the place it held: every widget's hold that
-    // lost the same focus lands there, whichever runs first. Another hold keeps its
-    // place over a closing layer's hand-back, which also moves where the user stood.
-    const latest = itself ? getLastLocation() : null;
-    const back = latest && latest !== held && drawn(latest) ? [latest] : [];
-    for (const standIn of [...back, held, ...standIns]) {
+    for (const standIn of [held, ...standIns]) {
       // A reader of a restore before, or a function stand-in, that moved the user said
       // a newer word, and no later stand-in lands over it.
       if (getPlacements() !== began) return false;
@@ -336,9 +261,7 @@ function holdOn(held         , { itself = false } = {})               {
       // begins: focusing the held node then would stop that move.
       if (place === held && (deepFocus() === held || heldByLabel() === held))
         return true;
-      const landed = withRestoring(() =>
-        focusDestination(place, "return", { caret, itself }),
-      );
+      const landed = withRestoring(() => focusDestination(place, "return", { caret }));
       if (landed) {
         // Two holds in a row with no input between carry the same place on, so the
         // record names the node the first one held.

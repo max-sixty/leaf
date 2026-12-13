@@ -45,17 +45,6 @@ import type {
     Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0"),
     ).join("");
-  // A framed document places focus only while it holds input (dom/focus-targets.js,
-  // `canPlaceFocus`). Aim cancels native mousedown focus and places its editor after
-  // layout, so a trusted input enters the browsing context before those handlers run.
-  if (window !== window.top) {
-    const nativeWindowFocus = window.focus;
-    const enterFrame = (event: Event) => {
-      if (event.isTrusted && !document.hasFocus()) nativeWindowFocus.call(window);
-    };
-    for (const type of ["pointerdown", "keydown"])
-      window.addEventListener(type, enterFrame, true);
-  }
   // The sample URL grants this document its own server operations. An opaque
   // origin keeps it out of its parent's DOM and storage; native network APIs keep
   // their ordinary browser behavior. Only presentation values use the private port.

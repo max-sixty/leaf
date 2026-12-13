@@ -506,7 +506,8 @@ def lint_js(
             # since that call is the only place that knows whether it is a route or a
             # return. A plain `.focus()` publishes as the user's own move. The rule knows
             # the element method by its shape (no arg or an options object), so a method
-            # taking a key like `focus(entryKey, cause)` stays allowed. CodeMirror's
+            # taking a key like `focus(entryKey, cause)` stays allowed, and `window.focus()`,
+            # which brings a framed document input and puts the user on no element, too. CodeMirror's
             # `EditorView.scrollIntoView` and Effect UI's `HtmlCommand.scrollIntoView`
             # (resolved from `/vendor/*.js` imports) are not the native DOM method.
             if want("js-placement"):
@@ -521,6 +522,7 @@ def lint_js(
                         add("js-placement", line, kind="focus-destination-cause")
                 elif (
                     prop_name == "focus"
+                    and obj_name != "window"
                     and not opts.allow_focus
                     and (
                         len(args) == 0 or (len(args) == 1 and _is_options_like(args[0]))

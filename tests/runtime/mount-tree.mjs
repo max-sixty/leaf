@@ -14,7 +14,7 @@ import {
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { drawNodes, seatFocusSubscription } from "/runtime/readings/authored-tree.js";
+import { drawNodes } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { relayedKeyboard } from "/runtime/dom/keyboard/outside-keys.js";
 
@@ -35,7 +35,6 @@ export function mountTree(container, nodes) {
   }).make({
     init: () => null,
     update: {},
-    subscriptions: () => [seatFocusSubscription(sourceAtom)],
     view: (h) => contents(h, drawNodes(h, h.reads.nodes)),
   });
   const scope = Scope.makeUnsafe();

@@ -65,12 +65,7 @@ import {
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
 import { dressEach } from "./code-dressing.js";
 import { hearLayers } from "../dom/layer-stack.js";
-import {
-  SeatFeature,
-  SeatFlush,
-
-
-} from "./seat.js";
+import { SeatFeature,                    } from "./seat.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 
@@ -452,33 +447,36 @@ const showsWords = (node            )          =>
         ? node.children.some(showsWords)
         : /\S/.test(sourceText(node)));
 
-// ---------- Seat delegation & flush focus hook ----------
+// ---------- Flush hooks ----------
 
-/** Tree-level `Renderer.onFlush` subscription running the hook `making` gives before and
- *  after each draw. When given `sourceAtom`, `before` hears whether the atom changed
- *  since the last flush (`current !== lastSeen`): the page's source, where that is a
- *  live revision, or what a surface draws, such as Page Map's entries. */
+/** What runs before and after each draw of a tree (`flushSubscription`). */
+
+
+
+
+
+
+/** Tree-level `Renderer.onFlush` subscription running the hook `makeHook` gives before
+ *  and after each draw, `before` hearing whether `sourceAtom` changed since the last
+ *  flush: the page's source, where that is a live revision, or what a surface draws,
+ *  such as Page Map's entries. */
 export const flushSubscription = (
   name        ,
-  making                                          ,
-  sourceAtom                     ,
+  makeHook                 ,
+  sourceAtom                    ,
 )                                                              =>
   Subscription.make(name, [], () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const hook = yield* making;
-        if (!hook) return;
+        const hook = makeHook();
         const registry = yield* AtomRegistry.AtomRegistry;
-        let lastSeen = sourceAtom ? registry.get(sourceAtom) : undefined;
+        let lastSeen = registry.get(sourceAtom);
         yield* Effect.addFinalizer(() => Effect.sync(() => hook.dispose?.()));
         yield* Renderer.onFlush({
           before: () => {
-            let revising = false;
-            if (sourceAtom) {
-              const current = registry.get(sourceAtom);
-              revising = current !== lastSeen;
-              if (revising) lastSeen = current;
-            }
+            const current = registry.get(sourceAtom);
+            const revising = current !== lastSeen;
+            lastSeen = current;
             hook.before(revising);
           },
           after: hook.after,
@@ -486,15 +484,6 @@ export const flushSubscription = (
         return yield* Effect.never;
       }),
     ).pipe(Stream.fromEffect, Stream.drain),
-  );
-
-/** Keeps focus across widget redraws, in every revising widget seat where `sourceAtom`
- *  changes. */
-export const seatFocusSubscription = (sourceAtom                                   ) =>
-  flushSubscription(
-    "leaf/SeatFocus",
-    Effect.map(SeatFlush, (makeHook) => makeHook?.()),
-    sourceAtom,
   );
 
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------

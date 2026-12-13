@@ -1,6 +1,7 @@
-/* Document-local input vocabulary and intent clock, shared by early delivery and
-   the runtime. Delivery inlines this source before prepaint, and modules read the
-   clock it leaves on the window (base/inputs.js). */
+/* Document-local input vocabulary and the controls the user changed, shared by early
+   delivery and the runtime. Delivery inlines this source before prepaint, and modules
+   read what it leaves on the window (base/inputs.js). The user's inputs are counted by
+   the root's input Layer (dom/user-inputs.js). */
 (() => {
   const key = Symbol.for("leaf.inputs");
   // A set of elements that lists its members and keeps none the page has let go.
@@ -29,24 +30,6 @@
       },
     };
   };
-  // The user's inputs on the page, counted from the moment the page shows anything
-  // (`showsPage`), even while the module graph is still loading. Delayed arrival work
-  // must not take focus or scroll back from someone already using the page. An input
-  // before the page shows, such as a key pressed while a reload is still blank, acts on
-  // nothing, and delayed work doesn't yield to it. dom/focus-targets.js exposes this
-  // same counter and subscription after startup; no later listener starts over.
-  let inputs = 0;
-  // The inputs among them that take the user away from the entry they are on rather
-  // than acting in it (`away`): a step Back or Forward, which moves them to another
-  // entry, and leaving the window, as for another application, after which they come
-  // back to the same place. Either supersedes a gesture under way (dom/user-intent.js), but
-  // a return to an entry's record yields only to the user's acts within the entry
-  // (records/history.js). A search with find-in-page leaves the window too, so a return still
-  // under way can move the page from the match the search reached; the user leaving
-  // for another application while a slow reload arrives is the commoner case, and
-  // counting it would lose their place for good.
-  let away = 0;
-  const inputReaders: Set<(event: Event) => void> = new Set();
   // The controls the user has changed in this document (`edited`), whose state a
   // reload's arrival leaves as they left it (features/version-continuity.js, `installArrival`), and
   // whose words a reload or a revision carries (records/carry.js, `captureTyped`): a field
@@ -127,29 +110,12 @@
     if (holdsValue(node)) return { value: node.value };
     return null;
   };
-  // Delivery sends the body inside the source template (`#lf-source`), which shows
-  // nothing. The page shows once it has parsed and either Leaf's root has drawn it,
-  // removing the template (document-root.js, `mountDocument`), or a startup fault, which
-  // names itself on the root, has shown a copy of the source (prepaint.js,
-  // `revealSource`). Elements a browser extension adds to the body show neither.
-  // Subscribers hear every input all the same, so a key on a blank page still tells
-  // prepaint the user stayed.
-  const showsPage = () =>
-    document.readyState !== "loading" &&
-    (!document.getElementById("lf-source") ||
-      document.documentElement.hasAttribute("data-lf-startup-error"));
   const state: DocumentInputs = {
     textField,
     textBox,
     holdsTick,
     holdsValue,
     controlState,
-    get count() {
-      return inputs;
-    },
-    get away() {
-      return away;
-    },
     changed,
     secret,
     // The words records carry, each after the label of the control they were typed in.
@@ -164,45 +130,16 @@
       const group = groupOf(node);
       return Boolean(group && changedGroups.get(group[0])?.has(group[1]));
     },
-    observe(read) {
-      inputReaders.add(read);
-      return () => inputReaders.delete(read);
-    },
   };
+  // A field that holds a password as the user presses, types or scrolls in it. Firefox
+  // can send an arriving sandboxed window an inaccessible foreign wheel object, which is
+  // not this realm's Event.
   const input = (event: Event) => {
-    // Firefox can send an inaccessible foreign wheel object to an arriving
-    // sandboxed window. It is not this realm's Event and reaches no document.
-    // Reject it before reading fields or handing it to the input subscribers.
-    if (!(event instanceof Event)) return;
-    // Entering a child frame blurs this Window while its document still holds
-    // input through that child. Only leaving the document supersedes its gesture.
-    if (event.type === "blur" && (event.target !== window || document.hasFocus()))
-      return;
-    if (showsPage()) {
-      inputs++;
-      if (event.type === "blur") away++;
-    }
-    secret(event.target);
-    for (const read of inputReaders) read(event);
+    if (event instanceof Event) secret(event.target);
   };
-  for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"])
+  for (const type of ["pointerdown", "keydown", "input", "wheel", "touchstart"])
     window.addEventListener(type, input, { capture: true, passive: true });
   for (const type of ["beforeinput", "input", "click"])
     window.addEventListener(type, change, { capture: true, passive: true });
-  // Going Back or Forward is the user's word too, though the browser's own buttons send
-  // the page no input. Where the Navigation API runs, the step counts as it begins,
-  // before Leaf's own handler for it (records/history.js) retains its intent; elsewhere Leaf has
-  // no such handler, and the `popstate` that follows the step counts. An opaque frame,
-  // as a live sample is, has the API with no entries and fires only `popstate`.
-  const step = () => {
-    inputs++;
-    away++;
-  };
-  if (window.navigation?.currentEntry)
-    window.navigation.addEventListener("navigate", (event) => {
-      if (event.navigationType === "traverse") step();
-    });
-  else window.addEventListener("popstate", () => step());
-
   Reflect.set(window, key, state);
 })();

@@ -119,6 +119,7 @@ import {
   asSearchField,
   focusDestination,
   langForPath,
+  onCurrentLocation,
   retainUserIntent,
   scrollIntoView,
 } from "/runtime/widget-api.js";
@@ -1963,6 +1964,13 @@ const ConnectFile = Schema.Struct({
 // find-in-page reveal heard, and `lf-layout` as the shown files or the folds change.
 // What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
+//
+// It also hands the user on where a new patch takes away the node they stood on in a
+// file, which drops them to the page's body: Effect UI keeps only the nodes it still
+// draws. They land on the file's head where the file still stands, as one whose
+// evidence turns between a pure rename and a change, whose head is another element,
+// else on the head of the nearest file still shown, after theirs where there is one, so
+// the keys that walk the diff go on from there.
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
@@ -1995,8 +2003,39 @@ const Connect = Mount.makeStream(
         };
         body.addEventListener("toggle", toggled, true);
         body.addEventListener("beforematch", matched);
+        // The node the user stands on in a file, and the file's path.
+        let standing                                         = null;
+        const stopStanding = onCurrentLocation((at, cause) => {
+          if (cause === "drop") return;
+          const file = at?.closest             (".lf-diff-file");
+          standing =
+            at && file?.parentElement === body && file.dataset.lfPath !== undefined
+              ? { node: at, path: file.dataset.lfPath }
+              : null;
+        });
+        const handOn = (was                        ) => {
+          if (!standing || standing.node.isConnected) return;
+          const active = document.activeElement;
+          if (active && active !== document.body) return;
+          const order = was.map(({ path }) => path);
+          const at = order.indexOf(standing.path);
+          const nearest = [
+            standing.path,
+            ...order.slice(at + 1),
+            ...order.slice(0, Math.max(at, 0)).reverse(),
+          ];
+          for (const path of nearest) {
+            const file = fileIn(body, path);
+            const head = file && !file.hidden ? headerOf(file) : null;
+            if (head && focusDestination(head, "return")) return;
+          }
+          // Nothing of the diff stands to take them: a later patch leaves them where the
+          // browser put them.
+          standing = null;
+        };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            stopStanding();
             body.removeEventListener("toggle", toggled, true);
             body.removeEventListener("beforematch", matched);
           }),
@@ -2015,6 +2054,7 @@ const Connect = Mount.makeStream(
                 )
                 .join("\n");
             if (seating(was.files) !== seating(next.files)) layoutChanged(host);
+            handOn(was.files);
           }),
         );
       }),

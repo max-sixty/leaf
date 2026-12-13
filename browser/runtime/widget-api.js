@@ -53,7 +53,7 @@ export { readAtom } from "./base/state-atom.js";
 export { shadowStage } from "./dom/shadow-stage.js";
 export { asSearchField } from "./dom/control-labels.js";
 export { focusDestination } from "./dom/focus.js";
-export { onUserInput } from "./dom/focus-targets.js";
+export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";

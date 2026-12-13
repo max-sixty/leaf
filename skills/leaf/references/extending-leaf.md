@@ -334,8 +334,8 @@ nearest handler and the tooltip's control has one, so give the press to the cont
 
 ### Focus, step landings, and popovers
 
-`Seat` preserves focus across `state`, bound-input, and output redraws by `data-lf-datum`
-(keyed rows move intact, including across parents via `Component.childMany`). For
+A redraw keeps focus on each node it keeps: a keyed row, or one that moves to another
+parent written as a bound child (`Component.childMany`). For
 explicit focus moves, use `HtmlCommand.focus` or `focusDestination(el, cause)`
 (`"move"`, `"return"`, `"step"`, `"press"`), placing keyboard step focus onto the next
 active tab or question with `"step"`. A walk of the widget's own, such as a diff's step

@@ -26,6 +26,7 @@ import {
   replySessionsAtom,
 } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
+import { focusDestination } from "/runtime/dom/focus.js";
 import { Presence } from "/runtime/state/presence.js";
 import { getService } from "/runtime/base/document-context.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
@@ -448,6 +449,63 @@ test("a thread a reply is being written in stays open while the seat holds its r
     assert.equal(folded(), false, "the thread it shows resolved stays out");
   } finally {
     dismissReply(open.key);
+    end();
+    Element.prototype.getBoundingClientRect = realBox;
+  }
+});
+
+// A focus Leaf merely restores into a thread, as a closing layer's hand-back or a redraw
+// carrying the user back, is no arrival: the news the seat holds stays held until a move
+// of the user's brings them there.
+test("held news survives an incidental focus return, and shows on an arrival", async () => {
+  // Held news waits where its growth would be seen, which needs boxes on screen.
+  const realBox = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = () =>
+    DOMRect.fromRect({ x: 0, y: 100, width: 500, height: 200 });
+  const owner = document.createElement("section");
+  owner.id = "held-return-owner";
+  const first = said("m1", owner.id);
+  applicationState.setPhase("ready");
+  const collection = createStateAtom({
+    phase: "ready",
+    threads: threadsAbout(owner.id, [first]),
+  });
+  const { region, end } = seatingRegion("probe-held-return", owner, collection);
+  const elsewhere = document.createElement("button");
+  document.body.append(elsewhere);
+  const reply = () => owner.querySelector('[data-lf-message="m2"]');
+  try {
+    await region.present();
+    await whenApplicationPresented();
+    focusDestination(elsewhere, "move");
+    collection.set({
+      phase: "ready",
+      threads: threadsAbout(owner.id, [
+        first,
+        said("m2", owner.id, { author: "agent", seq: 2 }),
+      ]),
+    });
+    await region.present();
+    await whenApplicationPresented();
+    await turns();
+    assert.equal(reply(), null, "the seat holds the reply back");
+    const thread = owner.querySelector(".lf-page-thread");
+    focusDestination(thread, "return");
+    await turns();
+    await whenApplicationPresented();
+    assert.equal(reply(), null, "a focus Leaf restores shows nothing held");
+    assert.ok(
+      owner.querySelector(".lf-thread-news"),
+      "the notice still says news waits",
+    );
+    focusDestination(elsewhere, "move");
+    focusDestination(thread, "move");
+    await turns();
+    await whenApplicationPresented();
+    await turns();
+    assert.ok(reply(), "arriving at the thread shows what it held");
+  } finally {
+    elsewhere.remove();
     end();
     Element.prototype.getBoundingClientRect = realBox;
   }

@@ -554,7 +554,6 @@ export function createPrimaryReader(
                   place: ALONE,
                   folded: false,
                   arrived: false,
-                  standalone: true,
                   news,
                   asked: null,
                   keys: {

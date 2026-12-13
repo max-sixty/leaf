@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    reported_browser_errors,
     told,
 )
 
@@ -339,7 +340,7 @@ def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
     page.reload()
     error = page.locator("#notes .lf-error")
     expect(error).to_be_visible()
-    consume_browser_errors(page, "ERR_FAILED", "lf-draft.js")
+    reported_browser_errors(page, "ERR_FAILED", '<lf-draft id="notes"> failed:')
     expect(error.locator(".lf-error-head")).to_have_text("<lf-draft> failed")
     expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
     expect(error.locator("pre.lf-unsent")).to_have_text(saved)

@@ -6,7 +6,11 @@ records/thread/destination.js's)."""
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
-from render_cases_interaction import SEAT, SEATED_OBLIGATION_PAGE, panel_comment
+from render_cases_interaction import (
+    SEAT,
+    SEATED_OBLIGATION_PAGE,
+    panel_comment,
+)
 from render_harness import (
     comment_note,
     leaf_page,
@@ -23,7 +27,12 @@ from render_harness import (
 )
 
 from browser.navigation.test_reading_place import ITEMS_LAYER, ITEMS_WIDGETS
-from browser.threads import PANEL_REPLY, open_panel_thread
+from browser.threads import (
+    PANEL_REPLY,
+    append_agent_reply,
+    open_panel_thread,
+    summarize_thread,
+)
 from leaf.source.render_checks import wait_until_ready
 from leaf_dev.browser import PANEL, PANEL_THREAD, choose_threads_in_panel, panel_view
 
@@ -641,3 +650,64 @@ def test_a_reply_carries_its_caret_and_undo_history_to_the_next_box(browser, ser
     # The history came along: undo takes back what was typed in the card.
     page.keyboard.press("ControlOrMeta+z")
     assert reply.evaluate("field => field.value") != "Keep this reply"
+
+
+def test_a_summary_the_user_opened_stays_open_across_moves(browser, serve):
+    """A summary the user opened in a thread's card stands open in the panel once the
+    thread moves there, and in the card again once it moves back: the fold is the
+    thread's, not the surface's (records/thread/card.ts, the header)."""
+    url, roots = threads_page(serve)
+    root = roots["near"]
+    folded = [
+        append_agent_reply(serve.page_dir, root, f"Folded {n}.") for n in range(3)
+    ]
+    append_agent_reply(serve.page_dir, root, "Later.")
+    summarize_thread(
+        serve.page_dir, folded[0]["id"], folded[-1]["id"], "The first three, in short."
+    )
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    cards = page.locator(".lf-margin-preview")
+    card = cards.locator(f'.lf-page-thread[data-lf-thread="{root}"]')
+    view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    fold = card.locator(".lf-summary-expand")
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+
+    cards.get_by_role("button", name="Open in panel", exact=True).click()
+    expect(view.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    page.locator(PANEL).get_by_role("button", name="Show on page").click()
+    expect(card.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+
+
+def test_show_on_page_while_writing_carries_the_reply_back_whole(browser, serve):
+    """Show on page while the user writes the panel's reply carries the reply back to
+    the thread's card with its words, selection and undo history."""
+    url, roots = threads_page(serve)
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    cards = page.locator(".lf-margin-preview")
+    card = cards.locator(f'.lf-page-thread[data-lf-thread="{roots["near"]}"]')
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    cards.get_by_role("button", name="Open in panel", exact=True).click()
+    field = page.locator(PANEL_REPLY)
+    field.click()
+    page.keyboard.type("Written in the panel")
+    for _ in range(5):
+        page.keyboard.press("Shift+ArrowLeft")
+
+    page.locator(PANEL).get_by_role("button", name="Show on page").click()
+    reply = card.locator(".lf-thread-reply leaf-text")
+    expect(reply).to_have_js_property("value", "Written in the panel")
+    assert reply.evaluate("f => [f.selectionStart, f.selectionEnd]") == [15, 20]
+    reply.focus()
+    page.keyboard.press("ControlOrMeta+z")
+    assert reply.evaluate("f => f.value") != "Written in the panel"

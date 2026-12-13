@@ -155,7 +155,6 @@ const SeatMessage = UiSchema.TaggedEnum({
 });
 
 const SummaryRef = Html.ref("SeatThreads.summary", "summary");
-const SeatRef = Html.ref("SeatThreads.seat", "div");
 
 type SeatModel = {
   readonly shown: Readonly<Record<string, boolean>>;
@@ -164,6 +163,7 @@ type SeatModel = {
   readonly focus: { readonly thread: string; readonly n: number } | null;
 };
 type SeatProps = {
+  readonly outlet: string;
   readonly threads: readonly SeatedThread[];
   readonly editing: readonly string[];
 };
@@ -196,10 +196,18 @@ const placing = (
     ? null
     : (was.folded.find((key) => props.threads.some((thread) => thread.key === key)) ??
       null);
+  // A card the seat asked to take the user, while it still stands in the seat; one
+  // that leaves and comes back takes no one (`Reach`).
+  const focus =
+    model.focus && props.threads.some(({ key }) => key === model.focus?.thread)
+      ? model.focus
+      : null;
   return {
-    model: { ...model, folded },
+    model: { ...model, folded, focus },
     hand:
-      into.length || reopened ? HandOn.make({ folded: into, reopened, reveal }) : null,
+      into.length || reopened
+        ? HandOn.make({ folded: into, reopened, reveal, outlet: props.outlet })
+        : null,
   };
 };
 
@@ -212,7 +220,8 @@ const placing = (
 // only thread reopens, goes on to that thread's card (`Reach`), which takes them once it
 // stands outside. Where the user stood is read as Leaf last knew it: a place the draw
 // moved or took away still names it (dom/focus.ts, `getLastLocation`), since this runs
-// after the draw where the change came with the seat's props.
+// after the draw where the change came with the seat's props; a summary the draw took
+// away names the outlet it stood in, so only this seat's own hands the user on.
 const HandOn = Command.make(
   "SeatThreads.handOn",
   {
@@ -220,9 +229,10 @@ const HandOn = Command.make(
       folded: Schema.Array(Schema.String),
       reopened: Schema.NullOr(Schema.String),
       reveal: Schema.Boolean,
+      outlet: Schema.String,
     },
   },
-  ({ folded, reopened, reveal }) =>
+  ({ folded, reopened, reveal, outlet }) =>
     Effect.gen(function* () {
       const at = focused(readAtom);
       const before = at && at !== document.body ? at : getLastLocation();
@@ -231,7 +241,9 @@ const HandOn = Command.make(
       const summary = Option.getOrNull(yield* refs.lookup(SummaryRef));
       const onSummary =
         before === summary ||
-        (!before.isConnected && before.matches(".lf-resolved-summary"));
+        (!before.isConnected &&
+          before.matches(".lf-resolved-summary") &&
+          before.getAttribute("data-lf-outlet") === outlet);
       if (reopened && onSummary) return SeatMessage.Reach({ thread: reopened });
       const card = before.closest(".lf-page-thread");
       const id = card?.getAttribute("data-lf-thread");
@@ -337,7 +349,6 @@ export const SeatThreads = Html.component({
     // of names would read as two marks in a row.
     const names = settled.map(({ name }) => name.replace(/\.$/, "")).join(", ");
     return h.div
-      .ref(SeatRef)
       .attr("id", props.outlet)
       .attr("class", props.class)
       .attr("data-lf-thread-surface", "")
@@ -357,6 +368,7 @@ export const SeatThreads = Html.component({
                   .key("summary")
                   .ref(SummaryRef)
                   .attr("class", "lf-resolved-summary lf-disclosure-marker")
+                  .attr("data-lf-outlet", props.outlet)
                   .children(
                     "Resolved · ",
                     settled.length > 1 ? `${settled.length} · ` : "",

@@ -25,7 +25,9 @@ The move is finished when:
   draw waits and focus repair, runtimes and scopes run by hand, document-pass stages,
   internal event buses, setter-wired services, listener sets, lookups into the document
   context, module state and stateful classes, and the owners named in the generator's
-  `named` list, and the same in the bundled widgets in `packages/`.
+  `named` list, and the same in the bundled widgets in `packages/`. A form this plan
+  names as the end state is not old architecture: the census lists it apart, and the
+  move ends with nothing else listed (item 15, step F).
 - One Effect UI root, mounted on the `<body>` the browser parsed, draws each document,
   with Leaf's chrome as the body's last child, and opening a surface adds no root. Each `<lf-age>`'s small root
   is the one exception.
@@ -598,9 +600,49 @@ maintainer, 12 Dec).
       user's last switch names one, and each views widget opens its first member
       otherwise; the deck then reads no store. The tab store's other readers move with
       item 20.
+    - **F. The census lists only old architecture**: each form this plan names as the
+      end state moves out of the classes that list the old architecture, into classes
+      listed apart. A Mount's work on the box it stands on, or on what a library it runs
+      draws there, such as a chart drawing into its box or a widget measuring its own
+      box, moves out of `dom-read` and `dom-write` into a class of its own. A Mount that
+      reaches into nodes the view drew, through a tree read such as `querySelector` or
+      `children`, still counts as old architecture, and so does what it writes there.
+      The platform's parser on a detached `<template>` and step C's memos keyed by props
+      move apart too.
+    - **G. The dial's turn**: `packages/detail/widgets/dial.ts` draws its sizes and
+      ghost marks from Source and reads obligations through `h.reads.obligations`, and
+      the turn becomes a Model target that one Mount follows, holding the reader's
+      place and running the glide around each flush. Its DOM copy of the fold rules
+      goes. Reading times then count the authored words only.
+    - **H. The open member by id**: the deck and the trace comparison hold the member
+      they show by its id rather than its position, so a revision that keeps them drawn
+      and reorders or removes members leaves the reader on their member, or on the next
+      one where it's gone. Today, reordering cards A, B, C to A, C, B while the reader
+      is on C shows B, and removing C shows no card.
+    - **Then, by interaction.** Of the widgets' 929 census sites (13 Dec), about 250
+      are a Mount's own-box work and 180 are memos and template parsing, which step F
+      takes out of the count. The other 500 or so are old architecture:
+      - the board card (about 20 sites), whose move takes `lf-options`' half of
+        `AskOwner` with it;
+      - reaching into what `drawSource` drew (66), which needs a way to reach a node
+        `drawSource` draws, since `DrawOverrides` gives none;
+      - the text document's listing (95), once a standalone reproduction settles
+        whether Effect UI's text update, which replaces a text node's whole content and
+        so moves a selection inside it to the node's start, is Effect UI's to fix
+        ("Upstream Effect defects");
+      - the chart's focus ring (36), focus repair (36), editors a Mount builds (30),
+        suggestion emphasis (21), the deck's swipe (15), stepping by key (12), search
+        counts (11), options (9), counter ids (8), which `h.id` replaces, and the
+        trace's `settle`, a memo whose work belongs in `onPropsChange`;
+      - visual parts (`lfParts`, 22 sites in the chart, diagram, timeline and trace),
+        whose successor this plan settles before they move: what a widget tells Leaf
+        depends on no element (step A), and Leaf asks the widget to reveal, find or
+        focus a part.
 
     _Test first:_ `lf-page-interface` fires at startup, on a page with no widget too; a
-    comment on a datum whose key a revision reuses or makes ambiguous stays detached.
+    comment on a datum whose key a revision reuses or makes ambiguous stays detached; the
+    dial's reading times; a revision that reorders a deck's cards leaves the reader on
+    their card.
 
 16. **Per-key readings of bound data**: done; `host/data.ts`'s header holds the
     contract.
@@ -706,5 +748,7 @@ maintainer, 12 Dec).
 Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond
-(4.2.x), and `HtmlSubscription.keySequences` giving two nested components' key to the
-inner one whichever had focus.
+(4.2.x); `HtmlSubscription.keySequences` giving two nested components' key to the
+inner one whichever had focus; and Effect UI's `setText` replacing a text node's whole
+`data`, which moves a selection inside it to the node's start (item 15's text document
+listing).

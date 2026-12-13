@@ -31,7 +31,7 @@
 // they left is later input, which redeems nothing. A close watcher's close, such as Android's back
 // gesture makes, puts words away only where the page's storage still holds them, as Leaf's
 // drafts do for kept words and for saved ones until the log accepts them: back may close an editor but
-// never throw its words away (dom/keyboard/close-requests.js), whether a gesture or a
+// never throw its words away (dom/keyboard/keyboard.js, `CloseRequests`), whether a gesture or a
 // script asked for the close. What only moves the user around the words does
 // not count: a key whose typing applied or was cancelled,
 // a modifier, the caret keys unless the field edits with one, Tab unless the page takes it, the page's scroll keys, and a press on the field itself. A wheel,

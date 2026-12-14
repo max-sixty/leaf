@@ -32,6 +32,10 @@
  * stays as the reader left it. The mount
  * reads no folds while search is open, whose matches open folders of their own.
  *
+ * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
+ * and the reader goes on to Trees' search: the root's focus asks `update`, which runs
+ * `FocusSearch` on the container Trees stages its search in.
+ *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
  * keeps the field's text and focus. Each row is a native button, so Enter or Space on
@@ -42,6 +46,8 @@
  * reference lists them for their keys alone and the tree says them while the user is on
  * one of its rows. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
@@ -102,6 +108,7 @@ export const FileTreeMessage = UiSchema.TaggedEnum({
   CountedRows: { rows: Schema.Number },
   // The folders of the file list Trees holds, and those of them closed.
   ChangedFolds: { listed: Folders, closed: Folders },
+  ReachedNavigator: {},
 });
 
 const decodeFolders = Schema.decodeUnknownOption(Folders);
@@ -139,8 +146,19 @@ const DrawTreesArgs = Schema.Struct({
   // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
   keys: Schema.Record(Schema.String, Schema.String),
 });
-// The navigator's own element, `<lf-file-tree>`.
-const FileTreeRoot = Renderer.ref             ("FileTree.root");
+// The container Trees draws in, whose shadow stage holds Trees' search.
+const TreeBox = Html.ref("FileTree.box", "div");
+
+// Puts the reader in Trees' search, as a route to the navigator does.
+const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const box = Option.getOrNull(yield* refs.lookup(TreeBox));
+    const search = box?.shadowRoot?.querySelector("input");
+    if (search) focusDestination(search, "return");
+    return Component.noop;
+  }),
+);
 
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
@@ -148,11 +166,9 @@ const DrawTrees = Mount.makeStream(
   "DrawTrees",
   { args: DrawTreesArgs },
   (node             , args, changes) =>
-    Stream.callback                                       ((queue) =>
+    Stream.callback                 ((queue) =>
       Effect.gen(function* () {
         const send = (message                 ) => Queue.offerUnsafe(queue, message);
-        const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(FileTreeRoot));
         const stage = shadowStage(node, []);
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -327,11 +343,6 @@ const DrawTrees = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             onCurrentLocation((place, cause) => {
-              // A route to this navigator lands on Trees' search.
-              if (host && place === host) {
-                const search = stage.querySelector("input");
-                if (search) focusDestination(search, "return");
-              }
               if (isRow(place) && stage.contains(place) && cause !== "press")
                 scrollIntoView(place, { block: "nearest" });
             }),
@@ -370,6 +381,7 @@ export const FileTree = Html.component({
 }).make({
   init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
+    ReachedNavigator: ($) => $.run(FocusSearch.make()),
     CountedRows: ($, { rows }) => $.evolve({ rows }),
     // The folds of the listed folders replace the Model's for them, and the Model keeps
     // its own for every folder the list leaves out.
@@ -424,10 +436,11 @@ export const FileTree = Html.component({
           ? "No matching files."
           : null;
     return drawRoot(h, (root) =>
-      root.ref(FileTreeRoot).children(
+      root.on("focus", FileTreeMessage.ReachedNavigator()).children(
         withKeys(h, FILE_KEYS, (keys) =>
           h.div.class("lf-file-tree lf-ui").children(
             h.div
+              .ref(TreeBox)
               .class("lf-file-tree-rows")
               .attr("hidden", files.length ? undefined : "")
               .onMount(

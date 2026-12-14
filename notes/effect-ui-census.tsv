@@ -428,6 +428,7 @@ draw-wait	browser/runtime/annotations/annotation-overlay/composing/floating-resp
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews	1
 draw-wait	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	1
 draw-wait	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	3
+draw-wait	browser/runtime/annotations/composing/field-frame.ts	HoldsUpload	1
 draw-wait	browser/runtime/annotations/composing/text-field.ts	LeafText	1
 draw-wait	browser/runtime/application.ts	createApplication	2
 draw-wait	browser/runtime/base/presentation.ts	createPresentationCoordinator	1
@@ -448,7 +449,6 @@ draw-wait	browser/runtime/readings/anchor-resolution.ts	revealAddressed	1
 draw-wait	browser/runtime/readings/effect-root.ts	keepAcross	2
 draw-wait	browser/runtime/readings/effect-root.ts	mountChrome	2
 draw-wait	browser/runtime/records/leaf-root.ts	runHeadScripts	2
-draw-wait	browser/runtime/records/media.ts	uploadImages	1
 draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	2
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1

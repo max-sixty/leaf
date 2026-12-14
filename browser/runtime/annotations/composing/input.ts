@@ -943,6 +943,7 @@ export function wireInput(
       alternate: altWord ? { word: altWord, disabled: !canSend(), composing } : null,
       drawing: drawn && mediaActions ? thumbnailOf(drawn, mediaActions.target()) : null,
       media: attachedMedia.map((path) => scopedMediaUrl(path)),
+      uploading: upload !== null,
       // Whether the box stands in a thread, which Escape leaves it for (records/thread/
       // landing.js, `leaveBox`), read where the box stands as it paints, since its owner
       // may place it in a thread after wiring it, as the floating panel's field holds the
@@ -1188,7 +1189,7 @@ export function wireInput(
   // composer moves to another passage before its bytes reach the server.
   // Attaching is the user coming back to the box, as an edit is. The upload and the
   // thumbnail it ends in belong to the rendering of the gesture that attached them
-  // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
+  // (field-frame.js, `HoldsUpload`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
   sync.addMedia = (images: readonly Blob[]) => {
     if (images.length) passHere();

@@ -23,6 +23,7 @@
    words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
    stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
 import {
+  Component,
   Effect,
   Html,
   HtmlCommand,
@@ -34,6 +35,7 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { Adopt } from "../../readings/effect-root.js";
+import { holdRendering } from "../../base/rendering.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { actionPress } from "../../lib/controls.js";
 import { counted } from "../../lib/words.js";
@@ -119,6 +121,9 @@ const FrameProps = Schema.Struct({
     }),
   ),
   media: Schema.Array(Schema.String),
+  // Whether an image is uploading into the box, which the page's rendering waits on
+  // until the draw that lands it (`HoldsUpload`).
+  uploading: Schema.Boolean,
   // The keys of the box's words, which the editor carries the name of (`box.scope`), and
   // whether Escape leaves the box for a thread it belongs to (`frameScope`).
   keys: Schema.Struct({ box: KeyScope, leaves: Schema.Boolean }),
@@ -477,6 +482,30 @@ const microphone = (
   );
 };
 
+// While an image uploads into the box, the page's rendering stays open: from the draw
+// that shows the upload to the one that lands the picture in the shelf or gives it up,
+// so a reading of the settled page finds the picture there (base/rendering.js,
+// `holdRendering`). A box that goes mid-upload lets the hold go with it.
+export const HoldsUpload = Mount.make(
+  "CompositionFrame.holdsUpload",
+  { args: { uploading: Schema.Boolean } },
+  (_node, _args, changes) =>
+    Effect.gen(function* () {
+      let release                                          = null;
+      yield* Effect.addFinalizer(() => Effect.sync(() => release?.("cancel")));
+      yield* Stream.runForEach(changes, ({ uploading }) =>
+        Effect.sync(() => {
+          if (uploading) release ??= holdRendering();
+          else if (release) {
+            release();
+            release = null;
+          }
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
 export const CompositionFrame = Html.component({
   name: "CompositionFrame",
   props: FrameProps,
@@ -527,86 +556,97 @@ export const CompositionFrame = Html.component({
     const { box, leaves } = props.keys;
     const frame = frameScope(box.scope, leaves);
     const mic = dictation && microphoneScope(box.scope, dictation);
-    return h.el("leaf-composition-field").children(
-      KeyScopeHere(h, {
-        key: "keys:box",
-        props: { scope: box },
-        onEmit: { Pressed: ({ command }) => FrameMessage.PressedKey({ command }) },
-      }),
-      KeyScopeHere(h, {
-        key: "keys:frame",
-        props: { scope: frame },
-        onEmit: {
-          Pressed: ({ command }) =>
-            command === "text.leave"
-              ? FrameMessage.PressedLeave()
-              : FrameMessage.PressedEnter(),
-        },
-      }),
-      mic
-        ? KeyScopeHere(h, {
-            key: "keys:mic",
-            props: { scope: mic },
-            onEmit: { Pressed: () => FrameMessage.PressedDictate() },
-          })
-        : null,
-      props.sentMedia ? null : shelf(h, props),
-      h.div
-        .class("lf-compose-field")
-        .attr(KEY_SCOPE, frame.scope)
-        .attr("data-lf-words", props.words ? "" : undefined)
-        .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
-        .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
-        .onMount(Adopt({ nodes: props.nodes }))
-        .children(
-          // A frame mounted alone adopts its owner's nodes and places no slot, which
-          // only a parent can fill (wireInput, until its last caller draws a field).
-          props.nodes.length ? null : h.slots.words,
-          props.sentMedia ? shelf(h, props) : null,
-          send
-            ? actionPress(
-                h,
-                "symbol",
-                `${send.className} lf-compose-submit`.trim(),
-                send.label,
-                { key: "send", action: send.action, ...sendSays(h, send) },
-                (press) =>
-                  press
-                    .attrs(submitAttributes(send))
-                    .attr("data-lf-disc", "")
-                    .on("mousedown", () => undefined, send.composing ? {} : keepsFocus)
-                    .on("click", FrameMessage.PressedSend())
-                    .onMount(ArmSend({})),
-              )
-            : null,
-          dictation && mic ? microphone(h, dictation, mic.scope) : null,
-          h.kbd
-            .class("lf-key-badge lf-binding-seat lf-compose-key")
-            .attr("aria-hidden", "true"),
-          h.p
-            .class("lf-compose-error")
-            .attr("aria-hidden", "true")
-            .attr("hidden", error === null ? "" : undefined)
-            .attr("title", error ?? undefined)
-            .on("pointerdown", FrameMessage.PressedCover(), keepsFocus)
-            .children(h.span.children(error ?? "")),
-        ),
-      alternate
-        ? actionPress(
-            h,
-            "word",
-            "lf-compose-alt",
-            undefined,
-            { key: "alternate" },
-            (press) =>
-              press
-                .attr("aria-disabled", alternate.disabled ? "true" : "false")
-                .on("mousedown", () => undefined, alternate.composing ? {} : keepsFocus)
-                .on("click", FrameMessage.PressedAlternate())
-                .children(alternate.word),
-          )
-        : null,
-    );
+    return h
+      .el("leaf-composition-field")
+      .onMount(HoldsUpload({ uploading: props.uploading }))
+      .children(
+        KeyScopeHere(h, {
+          key: "keys:box",
+          props: { scope: box },
+          onEmit: { Pressed: ({ command }) => FrameMessage.PressedKey({ command }) },
+        }),
+        KeyScopeHere(h, {
+          key: "keys:frame",
+          props: { scope: frame },
+          onEmit: {
+            Pressed: ({ command }) =>
+              command === "text.leave"
+                ? FrameMessage.PressedLeave()
+                : FrameMessage.PressedEnter(),
+          },
+        }),
+        mic
+          ? KeyScopeHere(h, {
+              key: "keys:mic",
+              props: { scope: mic },
+              onEmit: { Pressed: () => FrameMessage.PressedDictate() },
+            })
+          : null,
+        props.sentMedia ? null : shelf(h, props),
+        h.div
+          .class("lf-compose-field")
+          .attr(KEY_SCOPE, frame.scope)
+          .attr("data-lf-words", props.words ? "" : undefined)
+          .attr("data-lf-send-pointed", model.send === "away" ? undefined : "")
+          .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
+          .onMount(Adopt({ nodes: props.nodes }))
+          .children(
+            // A frame mounted alone adopts its owner's nodes and places no slot, which
+            // only a parent can fill (wireInput, until its last caller draws a field).
+            props.nodes.length ? null : h.slots.words,
+            props.sentMedia ? shelf(h, props) : null,
+            send
+              ? actionPress(
+                  h,
+                  "symbol",
+                  `${send.className} lf-compose-submit`.trim(),
+                  send.label,
+                  { key: "send", action: send.action, ...sendSays(h, send) },
+                  (press) =>
+                    press
+                      .attrs(submitAttributes(send))
+                      .attr("data-lf-disc", "")
+                      .on(
+                        "mousedown",
+                        () => undefined,
+                        send.composing ? {} : keepsFocus,
+                      )
+                      .on("click", FrameMessage.PressedSend())
+                      .onMount(ArmSend({})),
+                )
+              : null,
+            dictation && mic ? microphone(h, dictation, mic.scope) : null,
+            h.kbd
+              .class("lf-key-badge lf-binding-seat lf-compose-key")
+              .attr("aria-hidden", "true"),
+            h.p
+              .class("lf-compose-error")
+              .attr("aria-hidden", "true")
+              .attr("hidden", error === null ? "" : undefined)
+              .attr("title", error ?? undefined)
+              .on("pointerdown", FrameMessage.PressedCover(), keepsFocus)
+              .children(h.span.children(error ?? "")),
+          ),
+        alternate
+          ? actionPress(
+              h,
+              "word",
+              "lf-compose-alt",
+              undefined,
+              { key: "alternate" },
+              (press) =>
+                press
+                  .attr("aria-disabled", alternate.disabled ? "true" : "false")
+                  .on(
+                    "mousedown",
+                    () => undefined,
+                    alternate.composing ? {} : keepsFocus,
+                  )
+                  .on("click", FrameMessage.PressedAlternate())
+                  .children(alternate.word),
+            )
+          : null,
+      );
   },
 });
 

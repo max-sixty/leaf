@@ -8,6 +8,7 @@ import shutil
 import pytest
 from interact_support import append_command, wait_for
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
     CHROME_ROOT,
@@ -27,7 +28,9 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    let_window_focus_go,
     moved_glyphs,
+    open_latest,
     open_page,
     panel_says,
     press_draft_control,
@@ -35,7 +38,9 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     undo,
+    wait_for_revision,
     word_point,
     write,
 )
@@ -1454,6 +1459,68 @@ def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(
     assert [event["detail"]["value"] for event in edits] == [saved]
 
 
+def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
+    browser, serve
+):
+    """The modifier held over a draft's prose arms its Edit while the user is typing in
+    another field, which keeps its keys to itself, and letting it go disarms it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Two drafts",
+                "<h1>Two drafts</h1>"
+                '<lf-draft id="first"><pre>First notes for the release.</pre></lf-draft>'
+                '<lf-draft id="second"><pre>Second notes.</pre></lf-draft>',
+            )
+        ),
+    )
+    first = page.locator("#first")
+    draft_control(page, "edit", "second").click()
+    expect(page.locator("#second leaf-text")).to_be_focused()
+    spot = word_point(first.locator(".lf-draft-body"), "release")
+    page.mouse.move(spot["x"], spot["y"])
+    page.keyboard.down("ControlOrMeta")
+    expect(first).to_have_attribute("data-lf-armed", "")
+    page.keyboard.up("ControlOrMeta")
+    expect(first).not_to_have_attribute("data-lf-armed", "")
+    expect(page.locator("#second leaf-text")).to_be_focused()
+
+
+def test_switching_tabs_while_typing_leaves_the_toolbar_away(
+    window_focus_browser, serve
+):
+    """The window losing focus, as a switch to another tab does, isn't the user leaving
+    the editor: the toolbar typing put away stays away when they come back, so a press
+    where it stands still lands in the words."""
+    url = serve(
+        leaf_page(
+            "Draft toolbar",
+            '<h1>Release note</h1><lf-draft id="note"><pre>Keep this source editable.</pre></lf-draft>',
+        )
+    )
+    context = window_focus_browser.new_context()
+    page = context.new_page()
+    page.goto(url)
+    wait_until_ready(page)
+    let_window_focus_go(page)
+    tools = page.locator("#note .lf-draft-tools")
+    editor = page.locator("#note leaf-text")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    page.keyboard.type(" Now")
+    expect(tools).to_have_css("opacity", "0")
+    other = context.new_page()
+    other.bring_to_front()
+    page.wait_for_function("() => !document.hasFocus()", polling=50)
+    page.bring_to_front()
+    page.wait_for_function("() => document.hasFocus()")
+    expect(editor).to_be_focused()
+    rendered(page)
+    assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
+
+
 def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, serve):
     """The toolbar stands over the first line's last words, so typing puts it away at
     once, the pointer resting where it opened the editor or not, and the pointer coming
@@ -1666,15 +1733,16 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     expect(next_editor).to_be_focused()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
-    browser, serve
+    engine, request, serve
 ):
     """The user leaves one draft by pressing Edit on the next, which saves the first.
     When that save is refused, the first reopens with Retry, and the user keeps typing
     in the second rather than having the focus pulled back. The words stand in the box
     that reopened, so the refusal says nothing of keeping them out of view."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "Two drafts",
@@ -1698,7 +1766,9 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     )
     expect(second.locator("leaf-text")).to_be_focused()
     assert "Draft kept" not in panel_says(page)
-    consume_browser_errors(page, http_error_console(400))
+    # Chromium says so on the console; Firefox says nothing of a refused request.
+    if engine == "browser":
+        consume_browser_errors(page, http_error_console(400))
 
 
 COPIED_DRAFT = leaf_page(
@@ -1807,10 +1877,13 @@ def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
     )
 
 
-def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
+    engine, request, serve
+):
     """A failed first save retains exact source and usable controls without empty history."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "First draft refusal",
@@ -1850,7 +1923,8 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     # The refusal is about the editor the words came back to, which no panel field
     # stands for, so its reason waits in the leaf's menu.
     expect_error_waits_in_menu(page, "Couldn't save the update — refused first edit")
-    consume_browser_errors(page, http_error_console(400))
+    if engine == "browser":
+        consume_browser_errors(page, http_error_console(400))
 
 
 def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):
@@ -2025,6 +2099,72 @@ def test_a_discarded_draft_edit_comes_back(browser, serve):
     press_draft_control(page, "cancel", "note")
     expect(editor).to_have_count(0)
     assert "history.undo" not in available_commands(page)
+
+
+def test_a_reopened_draft_undoes_the_typing_its_saved_words_came_from(browser, serve):
+    """The user saves an edit, the agent revises the page around the draft, and the
+    user goes back into the draft: ⌘Z there walks back the typing that made the saved
+    words, as one editor's history would. Words the agent restates the draft with
+    start the history afresh, so neither ⌘Z nor ⇧⌘Z walks into words the agent
+    replaced."""
+    body = (
+        "<h1>{}</h1>"
+        '<lf-draft id="note"{}><pre>{}</pre></lf-draft>'
+        "<p>Something else on the page.</p>"
+    )
+    first = leaf_page("Undo across openings", body.format("Notes", "", "First words."))
+    page = open_page(browser, live_url(serve(first)))
+    editor = page.locator("#note leaf-text")
+    shown = page.locator("#note .lf-draft-body")
+    draft_control(page, "edit", "note").click()
+    write(editor, "Second words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(editor).to_have_count(0)
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings", body.format("Revised notes", "", "First words.")
+        ),
+        "Revise the heading",
+    )
+    open_latest(page)
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Second words.")
+
+    # ⌘-click at the words' start: the caret goes where the press put it, not where
+    # the typing left it, and the history comes along.
+    box = shown.bounding_box()
+    _mod_click(page, box["x"] + 1, box["y"] + box["height"] / 2)
+    expect(editor).to_be_focused()
+    assert editor.evaluate("el => el.selectionStart") == 0
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor).to_have_js_property("value", "First words.")
+    press_draft_control(page, "save", "note")
+    round_trip(page)
+    expect(shown).to_have_text("First words.")
+    assert [
+        event["detail"]["value"]
+        for event in events_model.read_events(serve.page_dir)
+        if event.get("action") == "edit"
+    ] == ["Second words.", "First words."]
+
+    stamp_page(
+        serve.page_dir,
+        leaf_page(
+            "Undo across openings",
+            body.format("Revised notes", " restated", "Words the agent wrote."),
+        ),
+        "Restate the note",
+    )
+    open_latest(page)
+    wait_for_revision(page, 3)
+    expect(shown).to_have_text("Words the agent wrote.")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    for chord in ("ControlOrMeta+z", "ControlOrMeta+Shift+z"):
+        page.keyboard.press(chord)
+        expect(editor).to_have_js_property("value", "Words the agent wrote.")
 
 
 def test_an_open_edit_back_to_the_authored_text_survives_reload(browser, serve):

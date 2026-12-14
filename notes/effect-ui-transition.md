@@ -506,7 +506,12 @@ lines is no bar (the maintainer).
     Back and Forward take Effect UI's Router restore (the maintainer's pick): the URL,
     its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
-    per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
+    per-entry record, its traversal restore and their Firefox and WebKit fixes go. The
+    Router can't yet add a step within the page that leaves scrolling to Leaf's glide,
+    or restore the place between two entries whose address is the same
+    (`Effect-TS/effect#11899`). Until it can, Back and Forward stay whole in Leaf's
+    record, as the maintainer chose over splitting them between the two, and the move
+    goes in whole once Effect ships the step. Every
     reload, the reader's own or one Leaf forces (a Leaf update, a revision it can't
     patch in place, startup recovery), lands from one checkpoint the page writes as it
     leaves and only a reload reads: the line, the open thread, typed words, a reply at
@@ -643,22 +648,27 @@ lines is no bar (the maintainer).
         the second;
       - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
         contract. The chart's Mount stands on the box Plot draws in and each trace
-        capture's Viewer on the canvas it draws into, and the census counts the stage
-        `shadowStage(box, …)` builds as its Mount's own drawing;
+        capture's Viewer on the source image it draws beside, and the census counts
+        the stage `shadowStage(box, …)` builds as its Mount's own drawing;
       - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
         Command, the only place the kit looks one up. Done: the motion study's controls
         (#9564), the gloss card (#9566), the trace's review gestures (#9565), the table
         of contents (#9579), the tabs' strip (#9570), the shot (#9582), the code's bar
-        and playhead row (#9586) and the sample (#9588); the file tree's and the
-        timeline's lookups are Commands. Left: the trace's and the trace comparison's
-        source image and viewport, after #9612. The draft's Mount reaches its room, body
-        and tools because it builds its editor itself, so it goes with "editors a Mount
-        builds" below;
-      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
-        of the widgets with no generated sibling (`lf-options`, `lf-board`,
-        `lf-suggestion`);
+        and playhead row (#9586), the sample (#9588) and each trace capture's Viewer,
+        which stands on the capture's source `<img>`, decoded first, while focus stays
+        on the image viewport (#9634); the file tree's and the timeline's lookups are
+        Commands. The draft's editing: done (#9616); `lf-draft.ts`'s header holds the
+        contract. The Model owns the words while the draft edits, the view draws
+        `leaf-text` through a binding of its `value` and `readOnly`, and each Mount
+        stands on the node it works on;
+      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`: done (#9633). The
+        deck's and the playground's presses keep `.closest`, the kit's own form for
+        telling a nested copy's events apart; the file editor's moved to its
+        controls' handlers; the filter's is deleted; the motion study's recordings and
+        the playground's membership are queries. The widgets with no generated sibling
+        draw their children in their own `<tag>` since step D;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
         emphasis, the deck's swipe, stepping by key, search counts, options, counter
         ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs
@@ -761,7 +771,7 @@ lines is no bar (the maintainer).
 
 ## Upstream Effect defects
 
-Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
+Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`, `#11899`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x),
 `HtmlSubscription.keySequences` giving two nested components' key to the inner one

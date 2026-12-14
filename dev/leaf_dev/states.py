@@ -3898,7 +3898,7 @@ def trace_image_by_keyboard(page: Page) -> None:
     """The recording's captured image focused by keyboard, its ring over the marks."""
     trace_controls(page)
     page.keyboard.press("Tab")
-    page.locator("#release-trace .lf-trace-canvas").first.focus()
+    page.locator("#release-trace .lf-trace-image-viewport").focus()
 
 
 def trace_timeline_by_keyboard(page: Page) -> None:
@@ -4405,7 +4405,7 @@ STATES = (
         "trace-image-keyboard",
         "playwright-trace-gallery",
         trace_image_by_keyboard,
-        region="#release-trace .lf-trace-canvas",
+        region="#release-trace .lf-trace-image-viewport",
     ),
     State("retained-quote", "feature-gallery", retained_quote),
     State("retained-quote-full", "feature-gallery", retained_quote_full),

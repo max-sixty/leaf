@@ -1231,23 +1231,25 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             expect(pause).to_have_count(1)
         user.clock.run_for(round(duration * 0.75))
         if not touch:
+            viewport = widget.locator(".lf-trace-image-viewport")
             canvas = widget.locator(
                 ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
             )
-            canvas.focus()
+            viewport.focus()
             canvas.evaluate("node => window.focusedCapture = node")
             # Playback waits for each capture to prepare, so advance until the
-            # next one has replaced the focused canvas.
+            # next one has replaced the canvas the user was looking at; the
+            # viewport they are on stands through it.
             deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
             while time.monotonic() < deadline:
                 user.clock.run_for(round(duration * 0.05))
                 user.wait_for_timeout(50)
                 if canvas.evaluate("node => node !== window.focusedCapture"):
                     break
-            expect(canvas).to_be_focused()
             assert canvas.evaluate("node => node !== window.focusedCapture")
+            expect(viewport).to_be_focused()
             before_space = user.evaluate("scrollY")
-            canvas.press("Space")
+            viewport.press("Space")
             user.wait_for_function("before => scrollY > before", arg=before_space)
             expect(pause).to_have_count(1)
         # Reading further down the page is not an inspection of the recording.
@@ -1377,9 +1379,10 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         canvas = widget.locator(
             ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
         )
-        canvas.focus()
-        canvas.press("ArrowLeft")
-        canvas.press("ArrowUp")
+        viewport = widget.locator(".lf-trace-image-viewport")
+        viewport.focus()
+        viewport.press("ArrowLeft")
+        viewport.press("ArrowUp")
         for _ in range(3):
             widget.get_by_role("button", name="Zoom in", exact=True).click()
         rendered(user)
@@ -2674,12 +2677,10 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     expect(widget.get_by_role("button", name="Actual size", exact=True)).to_be_focused()
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
-    canvas = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-    )
-    canvas.focus()
-    canvas.press("ArrowLeft")
-    canvas.press("ArrowUp")
+    viewport = widget.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
+    viewport.press("ArrowUp")
 
     def image_view():
         return raster.evaluate("""image => {

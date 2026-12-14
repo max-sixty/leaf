@@ -941,10 +941,14 @@ PAGE_MARKUP = r"""async () => {
                 "lf-binding-seat",
             );
             for (const paint of paints) el.removeAttribute?.(paint);
-            // The layout may copy an anchor name from a stylesheet into inline style
-            // while positioning a comment, which is presentation state too.
+            // Leaf names the box a comment stands against in its inline style
+            // (`nameAnchor`, css-anchors.ts), which is presentation state too. That
+            // write goes through the CSSOM, which reserializes the whole attribute
+            // (`--a:1px` reads back `--a: 1px;`), so inline style is compared by the
+            // declarations it holds, in the browser's own serialization.
             el.style?.removeProperty("anchor-name");
-            if (!el.getAttribute("style")) el.removeAttribute("style");
+            if (el.style?.cssText) el.setAttribute("style", el.style.cssText);
+            else el.removeAttribute("style");
         }
         return c.outerHTML;
     })

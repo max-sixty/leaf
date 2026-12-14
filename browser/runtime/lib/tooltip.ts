@@ -414,6 +414,10 @@ const ControlTooltip = Html.component({
         ...(p.props.side && { side: p.props.side }),
         describesTrigger: open && p.props.describes,
         disabled: p.props.disabled,
+        // A held-closed tooltip has nothing for a press to close, so its trigger takes
+        // no press: the host gives a press to the innermost element that handles it,
+        // and the control's parent may be the one that should hear it.
+        closeOnClick: !p.props.disabled,
       },
       onEmit: (event) => event,
       parts: (tooltip) => ({
@@ -437,7 +441,8 @@ type Described = { readonly elementAttrs: Readonly<Record<string, string>> };
  *  one of the keys that send; with none, it shows the keys the page's reading gives the
  *  control as it opens. `face` is a component that draws the whole face with
  *  `tooltipFace`, reading what it says only while the tooltip stands; and
- *  `disabled`, as the kit's, holds it closed while what it says stands beside it already. */
+ *  `disabled`, as the kit's, holds it closed, as while what it says stands beside it
+ *  already, and leaves a press on the control to whatever else hears it. */
 export type TooltipOptions<Msg, R = never> = TooltipWords<Msg, R> & {
   key?: string | undefined;
   side?: Positioning.Side | undefined;

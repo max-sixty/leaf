@@ -172,6 +172,10 @@ def test_message_age_may_shift_metadata_but_leaves_the_thread_in_place(
     resized(page, 1440, 900)
     if surface == "card":
         page.locator('.lf-margin-marker[data-lf-kinds="comment"]').click()
+        # The card opens under the pointer, on its message's time, whose tooltip would
+        # then stand while the time's words widen and follow them: a rest the user
+        # meets rarely, and not the thread this test holds still.
+        page.mouse.move(0, 0)
         surface_root = page.locator(".lf-margin-preview")
     else:
         surface_root = page.locator(".lf-page-thread[data-lf-runtime]")

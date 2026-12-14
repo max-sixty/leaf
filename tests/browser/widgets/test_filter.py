@@ -409,20 +409,23 @@ export default defineWidget("lf-min-size", MinSize);
     expect(page.get_by_text("2 shown · 3 picked")).to_be_visible()
 
 
-def test_a_find_in_a_nested_filter_leaves_the_outer_filter_alone(browser, serve):
-    """Find in page reaching a row a nested filter hides reveals it in that filter; the
-    filter around it, which hears the reveal pass through its own element, keeps its
-    rows and count as they were."""
+def test_a_row_revealed_in_a_nested_filter_leaves_the_outer_filter_alone(
+    browser, serve
+):
+    """A link or Find reaching a row a nested filter hides reveals it in that filter,
+    as the browser's `beforematch` on the row says; the filter around it, which hears
+    the reveal pass through its own element, keeps its rows and count as they were."""
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Nested filters",
                 """<h1>Nested filters</h1>
+<p><a href="#inner-a">Go to inner a</a></p>
 <lf-filter id="outer" by="status">
   <section data-status="Open"><h3>Outer one</h3>
     <lf-filter id="inner" by="kind">
-      <p data-kind="a">Inner a</p>
+      <p id="inner-a" data-kind="a">Inner a</p>
       <p data-kind="b">Inner b</p>
     </lf-filter>
   </section>
@@ -438,8 +441,7 @@ def test_a_find_in_a_nested_filter_leaves_the_outer_filter_alone(browser, serve)
     inner.get_by_role("radio", name="b").click()
     hidden = inner.locator("[data-lf-filter-hidden]")
     expect(hidden).to_have_count(1)
-    # The browser's find-in-page fires `beforematch` on the row it reveals.
-    hidden.evaluate("el => el.dispatchEvent(new Event('beforematch', {bubbles: true}))")
+    page.get_by_role("link", name="Go to inner a").click()
     expect(inner.locator("[data-lf-filter-hidden]")).to_have_count(0)
     expect(outer.get_by_role("status").first).to_have_text("1 of 2")
     expect(page.get_by_text("Outer two")).to_be_hidden()

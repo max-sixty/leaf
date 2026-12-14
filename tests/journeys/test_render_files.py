@@ -2,7 +2,6 @@
 
 import os
 import re
-import time
 
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,6 +12,7 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    let_window_focus_go,
     one_frame,
     open_page,
     rendered,
@@ -23,7 +23,7 @@ from render_harness import (
 )
 
 from leaf.source.file_bindings import bind_file
-from leaf.source.render_checks import SERVED_TIMEOUT_MS, wait_until_ready
+from leaf.source.render_checks import wait_until_ready
 
 
 def test_file_editor_saves_quietly_and_preserves_inflight_edits(
@@ -756,15 +756,11 @@ def test_a_double_click_on_the_rendered_copy_types_at_its_line_in_the_editor(
 
 
 def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_editor(
-    _playwright, request, serve, tmp_path
+    window_focus_browser, serve, tmp_path
 ):
     """The reader presses Retry and leaves the window before the file answers. The
     window losing focus leaves them on Retry, so they come back in the editor, as one
-    who stayed does. Playwright keeps every page focused, and its headless shell has no
-    window focus to lose, so this runs full Chromium with focus emulation off, where a
-    second page takes the window's focus."""
-    from render_harness import WatchedBrowser, clean_browser
-
+    who stayed does."""
     file = tmp_path / "notes.md"
     file.write_text("Notes.\n")
     url = serve(
@@ -776,43 +772,25 @@ def test_a_retry_answered_while_the_window_is_away_returns_the_reader_to_the_edi
     bind_file(serve.page_dir, "notes", file)
     # The file is gone as the editor first reads it, and back before the retry.
     file.unlink()
-    chromium = _playwright.chromium.launch(channel="chromium")
-    try:
-        with clean_browser(request.node):
-            context = WatchedBrowser(chromium).new_context(
-                viewport={"width": 1280, "height": 800}
-            )
-            user = context.new_page()
-            user.goto(live_url(url))
-            wait_until_ready(user)
-            # Navigation turns the emulation back on, so it goes off once the page stands.
-            context.new_cdp_session(user).send(
-                "Emulation.setFocusEmulationEnabled", {"enabled": False}
-            )
-            user.bring_to_front()
-            widget = user.locator("lf-file-editor")
-            retry = widget.get_by_role("button", name="Retry", exact=True)
-            expect(retry).to_be_visible()
-            file.write_text("Notes.\n")
-            with hold_routes(user, "**/api/files/notes") as held:
-                retry.focus()
-                user.keyboard.press("Enter")
-                holding(user, held, 1, "the read the retry sends")
-                away = context.new_page()
-                away.set_content("<input>")
-                away.bring_to_front()
-                away.locator("input").focus()
-                deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-                while (
-                    user.evaluate("document.hasFocus()") and time.monotonic() < deadline
-                ):
-                    away.wait_for_timeout(50)
-                assert not user.evaluate("document.hasFocus()")
-            expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
-            user.bring_to_front()
-            expect(
-                widget.get_by_role("textbox", name="File contents", exact=True)
-            ).to_be_focused()
-            consume_browser_errors(user, http_error_console(400))
-    finally:
-        chromium.close()
+    context = window_focus_browser.new_context()
+    user = context.new_page()
+    user.goto(live_url(url))
+    wait_until_ready(user)
+    let_window_focus_go(user)
+    widget = user.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    file.write_text("Notes.\n")
+    with hold_routes(user, "**/api/files/notes") as held:
+        retry.focus()
+        user.keyboard.press("Enter")
+        holding(user, held, 1, "the read the retry sends")
+        away = context.new_page()
+        away.bring_to_front()
+        user.wait_for_function("() => !document.hasFocus()", polling=50)
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    user.bring_to_front()
+    expect(
+        widget.get_by_role("textbox", name="File contents", exact=True)
+    ).to_be_focused()
+    consume_browser_errors(user, http_error_console(400))

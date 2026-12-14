@@ -4,8 +4,8 @@
  * of sight (panel/page-keys/controller.js). Each is handed to the keyboard where it
  * stops (`handKey`), which asks the keyboard at once whether Leaf takes it, so its
  * default is prevented in the key's own dispatch, as one heard on the document is. Each
- * stop belongs in a Mount on its owner's node, once the keyboard can answer a Mount
- * there: a Mount reports by message, after the key's default has run.
+ * stop belongs in a Mount on its owner's node that asks the keyboard's winning table,
+ * once that table can be read from a Mount.
  *
  * Keys typed into a field Leaf builds stay with Leaf: the comment box and every other
  * `leaf-text` (annotations/composing/text-field.js), and Leaf's search boxes. Page

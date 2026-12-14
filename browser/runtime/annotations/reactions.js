@@ -405,7 +405,7 @@ export function createReactionController({
         does: live(true),
       },
       // Leaf's own press, since a printed key the list doesn't take puts it away, Space
-      // among them (`reaction.dismiss`).
+      // among them (`reaction.cancel`).
       {
         command: "response.activate",
         listed: "keys",
@@ -413,21 +413,14 @@ export function createReactionController({
         title: "choose",
         does: live(onChoice),
       },
+      // A printed key no row binds puts the list away too, and runs nothing else, as in
+      // Go-to and a reply's reactions.
       {
         command: "reaction.cancel",
         keys: ["Escape"],
         title: "cancel",
         does: live(true),
-      },
-      // A printed key no row binds puts the list away and runs nothing else, as in Go-to
-      // and a reply's reactions.
-      {
-        command: "reaction.dismiss",
-        title: "put the reactions away",
-        keys: [],
-        does: live(true),
         misses: true,
-        listed: "never",
       },
     ];
     return [
@@ -445,8 +438,7 @@ export function createReactionController({
     // The list stands whole around the ring, so the step says no position.
     if (row.command === "reaction.move")
       return stepFocus(marginEntryChoices?.(fabTargetAt()) ?? [], binding ?? "Tab");
-    if (row.command === "reaction.cancel" || row.command === "reaction.dismiss")
-      return setReact(false);
+    if (row.command === "reaction.cancel") return setReact(false);
     // The choice focus is on, where it is one of the open list's.
     if (row.command === "response.activate") {
       const at = focused(readAtom);

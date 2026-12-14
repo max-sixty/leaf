@@ -287,14 +287,16 @@ lines is no bar (the maintainer).
      a control out of sight, which lets go of it (`panel/page-keys/controller.ts`), and
      a key typed into one of Leaf's fields (`keepFieldKeys`).
    - The two stops share one set of handed keys, which joins Effect's own source in one
-     place, the `GlobalEvents` Layer `keyboard.ts` gives `KeyListener`. They share it
-     because whether Leaf takes a key has to be decided inside the key's dispatch, so
-     its default is prevented there, and a Mount reports by message after the dispatch
-     has ended: Cmd+S in a draft's editor would also open the browser's Save Page, and
-     `/` after a let-go would also open Firefox's Quick Find. Each stop belongs in a
-     native listener in a Mount on its owner's own node, the let-go's on the root's and
-     each field's on the field, its owner hearing the field's keys. That form lands once
-     Effect UI decides the default of a key a Mount reports within its dispatch.
+     place, the `GlobalEvents` Layer `keyboard.ts` gives `KeyListener`. Whether Leaf
+     takes a key, and so whether its default is prevented, is the keyboard's current
+     winning table's to decide, inside the key's dispatch: Cmd+S in a draft's editor
+     saves without the browser's Save Page, and `/` after a let-go opens Leaf's find
+     without Firefox's Quick Find. A Mount can report a key in time (its listener's
+     `Queue.offerUnsafe` with `Queue.flushUnsafe` runs `Mount.map` inside the
+     listener), but it can't read that table, so each stop would have to decide again
+     what the keyboard decides. The end form is a native listener in a Mount on each
+     stop's own node, the let-go's on the root's and each field's on the field, that
+     asks the keyboard's table, once that table can be read from a Mount.
    - Last, `dom/focus-layers.ts`' and `dom/focus.ts`' suppression counters (`closing`,
      `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`) go with
      their last caller. Their callers are spread over several items, so each item that

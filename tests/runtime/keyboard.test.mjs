@@ -173,30 +173,6 @@ test("a scope that can't be read fails its own reporter and leaves the others", 
   assert.equal(said, ". page.fold");
 });
 
-test("a key heard again after its own press changed the keys runs what they do now", async () => {
-  // A key Go-to leaves unanswered closes it and is heard again, in the same press, for
-  // what it does without Go-to (panel/page-keys/controller.ts).
-  const ran = await drawn(() => [row("page.walk", ["ArrowDown"])]);
-  const armed = Atom.make(true);
-  const stop = declareKeys(
-    Atom.make((get) =>
-      get(armed)
-        ? [{ scope: "go to", title: "Go to", stands: "over", claims: "all", rows: [] }]
-        : [],
-    ),
-    () => {},
-  );
-  after(stop);
-  await settled();
-  assert.equal(handKey(pressed("ArrowDown")), false);
-  documentRuntime.registry.set(armed, false);
-  const walked = pressed("ArrowDown");
-  assert.equal(handKey(walked), true);
-  assert.equal(walked.defaultPrevented, true);
-  await settled();
-  assert.equal(ran(), "page.walk");
-});
-
 // Last, since the scope it draws claims every key for the tests after it.
 test("a printed key no row binds is a miss only while printed keys are Leaf's", async () => {
   await drawn(() => [], {

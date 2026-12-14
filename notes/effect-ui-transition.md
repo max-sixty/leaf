@@ -447,13 +447,13 @@ lines is no bar (the maintainer).
     interaction log read which controls the user changed and which fields held a
     password from `UserInputs`, which the document's core provides (item 20 A). The
     rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
-    `keepReplySession`,
-    `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and with it what only
-    the handoff keeps: an inner scroller's or bounded region's place, an open popover,
-    the version comparison, the pointer's place and a resolved thread's reply session,
-    which a reload Leaf forces then loses as the reader's own does. _Test first:_ views
-    in holders without an `id`, and each part of the place a reader's own reload keeps
-    (line, open thread, a reply at its caret, focus, selection) that no test covers yet.
+    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
+    with it what only the handoff keeps: an inner scroller's or bounded region's place,
+    an open popover, the version comparison, the pointer's place and a resolved thread's
+    reply session, which a reload Leaf forces then loses as the reader's own does. _Test
+    first:_ views in holders without an `id`, and each part of the place a reader's own
+    reload keeps (line, open thread, a reply at its caret, focus, selection) that no
+    test covers yet.
 
 14. _Parallel:_ **Registrations from Mounts**, the rest. The reading-region registry and
     the reader's region in `readings/reading-regions.ts` (`regions`, `byHost`, `byBody`,

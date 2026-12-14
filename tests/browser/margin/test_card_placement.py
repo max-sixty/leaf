@@ -16,7 +16,6 @@ from render_harness import (
     leaf_page,
     margins_laid_out,
     open_page,
-    open_threads,
     press_draft_control,
     resized,
     scroll_settled,
@@ -529,16 +528,15 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     page = open_page(browser, page_dir_url)
     resized(page, 1440, 900)
     margins_laid_out(page)
-    open_threads(page)
-    row = page.locator(f'.lf-fp-thread[data-lf-key="{comment["id"]}"]')
-    if not row.count():
-        show_resolved(page)
-    row.click()
+    show_resolved(page).and_(page.locator(f'[data-lf-key="{comment["id"]}"]')).click()
     in_panel = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
     expect(in_panel).to_be_visible()
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_hidden()
-    in_panel.focus()
+    # The click puts the caret in the reply (records/thread/focus.js, `openingPart`);
+    # Escape stands the user on the thread.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-view")).to_be_focused()
 
     with sending(page, "the reopen"):
         page.keyboard.press("Shift+r")

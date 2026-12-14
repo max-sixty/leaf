@@ -670,11 +670,13 @@ export function createMarginProjection({
   // anything paints, so the cluster renders once, already open, rather than shut and
   // then opened in the same task.
   function openMarginEntryOptions(target: Element, owner: string) {
-    const entry = inventory.read().find(
-      (candidate) =>
-        targetFor(candidate) === target &&
-        candidate.offers.some((offered) => offered.key === owner),
-    );
+    const entry = inventory
+      .read()
+      .find(
+        (candidate) =>
+          targetFor(candidate) === target &&
+          candidate.offers.some((offered) => offered.key === owner),
+      );
     if (!entry || !entryHasMarginHost(entry)) return null;
     // A preview can own this entry's disclosure. Closing it may retire that fold,
     // so read the state to restore only after the preview has let it go.

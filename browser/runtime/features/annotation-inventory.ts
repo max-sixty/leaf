@@ -990,13 +990,12 @@ export function createAnnotationInventory({
   // The inventory as the page stands, read through `get` by a view or reading, or once by
   // the margin's imperative code (`read`); kept alive once read, since a reading made
   // once, as a press makes, would otherwise collect the whole page again at each read.
-  const atom = Atom.make(
-    (get): Inventory =>
-      collect(
-        get,
-        reading(get),
-        Option.getOrElse(get.self<Inventory>(), () => NO_INVENTORY),
-      ),
+  const atom = Atom.make((get): Inventory =>
+    collect(
+      get,
+      reading(get),
+      Option.getOrElse(get.self<Inventory>(), () => NO_INVENTORY),
+    ),
   ).pipe(Atom.keepAlive);
   const read = () => readAtom(atom);
   type Keyed = Pick<InventoryEntry, "key"> | null | undefined;

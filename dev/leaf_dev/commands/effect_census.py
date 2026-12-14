@@ -53,6 +53,12 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   class declared anywhere in the module changes after construction, however long its
   instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
   since its `set` returns an Effect for an owner to run.
+- `counter`: in a component's `update`, a value raised by one inside an object the
+  update writes as a field of the Model, whole or as an updater's result
+  (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`): a request
+  the field carries to a child's props or a Mount's args, which act each time it changes
+  and act again when they remount. A tally kept outside a Model, a shared value read
+  through `onChange`, and a key naming a fresh opening are none.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 

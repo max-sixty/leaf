@@ -224,12 +224,39 @@ BOOT = """\
 """
 
 
+ASKS = """\
+import { Atom, Html } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+const asked = Atom.make(null);
+export const askKey = (to) =>
+  asked.set({ count: (asked.peek()?.count ?? 0) + 1, to });
+export const open = () =>
+  documentRuntime.registry.update(opening, (was) => ({ key: (was?.key ?? 0) + 1 }));
+export const Walk = Html.component({ name: "Walk" }).make({
+  update: {
+    Stepped: ($, { key }) =>
+      $.evolve({ walk: { key, step: ($.model.walk?.step ?? 0) + 1 } }),
+    Asked: ($, { command }) =>
+      $.evolve({ asked: (was) => ({ command, n: (was?.n ?? 0) + 1 }) }),
+    Landed: ($, { key }) => {
+      const id = $.model.steps + 1;
+      return $.evolve({ landed: { id, key }, steps: id });
+    },
+    Pressed: ($) => $.set({ count: ($.model?.count ?? 0) + 1 }),
+    Moved: ($) => $.evolve({ steps: $.model.steps + 1 }),
+  },
+  view: (h, model) => h.span.children(String(model.walk?.step ?? 0 + 1)),
+});
+"""
+
+
 def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeypatch):
     for module, source in {
         "browser/leaf.ts": ENTRY,
         "browser/runtime/base/state-atom.ts": STATE_ATOM,
         "browser/runtime/reader.ts": READER,
         "browser/runtime/boot.ts": BOOT,
+        "browser/runtime/asks.ts": ASKS,
     }.items():
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
@@ -250,7 +277,10 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     # field its methods or the handlers its constructor makes change, nested, deleted or
     # through a mutating method, wherever the class is declared, and a class nested in
     # it counts its own. A classic script's body and the blocks in it are its top level,
-    # and `KEPT` names declarations there.
+    # and `KEPT` names declarations there. A component's `update` that raises a value by
+    # one inside an object it writes as a Model field, in place, through an updater or
+    # bound to a name first, passes a counter on; a tally the Model holds as a field of
+    # its own, a shared atom written outside a component and an opening's key are none.
     reader = "browser/runtime/reader.ts"
     boot = "browser/runtime/boot.ts"
     assert effect_census.census(tmp_path) == {
@@ -270,6 +300,9 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("bus", boot, "stored"): 1,
         ("module-state", boot, "readers"): 1,
         ("module-state", boot, "<module>"): 1,
+        ("module-state", "browser/runtime/asks.ts", "asked"): 1,
+        ("atom-write", "browser/runtime/asks.ts", "open"): 1,
+        ("counter", "browser/runtime/asks.ts", "Walk"): 3,
     }
 
 

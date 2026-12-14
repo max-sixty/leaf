@@ -172,13 +172,9 @@ export function createAim({
     const point = target?.anchor.visual ? null : pointInto(target?.element, at);
     return target && { ...target, point };
   }
-  // Called when either source of the arm changes.
-  function armChanged() {
-    refreshAim();
-  }
   function setAiming(on         ) {
     aiming = on;
-    armChanged();
+    refreshAim();
   }
   // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
   // a new version — never hears it, and claimPress reads live modifier state, so every
@@ -346,5 +342,5 @@ export function createAim({
       () => {},
     );
   }
-  return { armChanged, mount, refreshAim, refreshCrosshair };
+  return { mount, refreshAim, refreshCrosshair };
 }

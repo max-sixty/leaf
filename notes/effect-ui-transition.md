@@ -682,6 +682,10 @@ lines is no bar (the maintainer).
         controls' handlers; the filter's is deleted; the motion study's recordings and
         the playground's membership are queries. The widgets with no generated sibling
         draw their children in their own `<tag>` since step D;
+      - the trace's Viewer: done (#9683); `lf-trace.ts`'s `ViewPicture` holds the
+        contract. A Viewer prepares through `acquireUseRelease` once the image has
+        room, and the Mount compares the args with the view the Viewer shows rather
+        than with a record of its own;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
         emphasis, the deck's swipe, stepping by key, search counts, options, counter
         ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs

@@ -134,10 +134,12 @@
 #      clause 11, does not apply:
 #        when: {"required": ["on_hold"]}
 #        text: Your to-dos in the batch's `on_hold` are on hold for what each one's
-#              `waiting_on` names. Where this input is what one waits on, or ends it,
-#              it frees that to-do: take its work up now with `leaf task status <page>
-#              <id> running --text "<the work, in a line>"`, which ends its hold, and
-#              once the work is done finish it with `leaf task status <page> <id> done
+#              `waiting_on` names. For one with `following`, `leaf task show
+#              <following.page> <following.task>` reads the other task and its
+#              outcome. Where this input is what one waits on, or ends it, it frees
+#              that to-do: take its work up now with `leaf task status <page> <id>
+#              running --text "<the work, in a line>"`, which ends its hold, and once
+#              the work is done finish it with `leaf task status <page> <id> done
 #              --text "<where the result is>"`. Leave on hold a to-do this input
 #              doesn't free.
 #
@@ -153,7 +155,7 @@
 #    This comment fits in one reading, shown here as the wait prints it:
 #
 #      {
-#        "format": "leaf-delivery/76",
+#        "format": "leaf-delivery/77",
 #        "id": "e8417b8a",
 #        "created_at": 1790046750.29,
 #        "receipt": "required",
@@ -504,11 +506,13 @@ comment on a page with a held to-do:
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. Where this input is what one waits on, or ends it, it frees that
-        to-do: take its work up now with `leaf task status <page> <id> running --text
-        "<the work, in a line>"`, which ends its hold, and once the work is done
-        finish it with `leaf task status <page> <id> done --text "<where the result
-        is>"`. Leave on hold a to-do this input doesn't free.
+        names. For one with `following`, `leaf task show <following.page> <following.task>`
+        reads the other task and its outcome. Where this input is what one waits
+        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        status <page> <id> running --text "<the work, in a line>"`, which ends its
+        hold, and once the work is done finish it with `leaf task status <page>
+        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        doesn't free.
 
 comment a newer message answers through:
   event:
@@ -1455,11 +1459,13 @@ pick on a page with a held to-do:
     - when: {"required": ["on_hold"]}
       text: >-
         Your to-dos in the batch's `on_hold` are on hold for what each one's `waiting_on`
-        names. Where this input is what one waits on, or ends it, it frees that
-        to-do: take its work up now with `leaf task status <page> <id> running --text
-        "<the work, in a line>"`, which ends its hold, and once the work is done
-        finish it with `leaf task status <page> <id> done --text "<where the result
-        is>"`. Leave on hold a to-do this input doesn't free.
+        names. For one with `following`, `leaf task show <following.page> <following.task>`
+        reads the other task and its outcome. Where this input is what one waits
+        on, or ends it, it frees that to-do: take its work up now with `leaf task
+        status <page> <id> running --text "<the work, in a line>"`, which ends its
+        hold, and once the work is done finish it with `leaf task status <page>
+        <id> done --text "<where the result is>"`. Leave on hold a to-do this input
+        doesn't free.
 
 pick before Done:
   event:

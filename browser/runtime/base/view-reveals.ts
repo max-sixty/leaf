@@ -60,7 +60,8 @@ export const claimViewExit = (
 };
 
 // Finish an active exit without hiding every remaining member if `member` left
-// membership while `leaving` animated out.
+// membership while `leaving` animated out: the holder opens on the member something
+// names, else its first.
 export const finishViewExit = (
   holder: Element,
   member: Element | null,
@@ -71,7 +72,10 @@ export const finishViewExit = (
   },
 ): Element | null => {
   const current = ops.members(holder);
-  const next = member && !current.includes(member) ? ops.opening(holder) : member;
+  const next =
+    member && !current.includes(member)
+      ? (ops.opening(holder) ?? current[0] ?? null)
+      : member;
   ops.keep(holder, next, null);
   return next;
 };

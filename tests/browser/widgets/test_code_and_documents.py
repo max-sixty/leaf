@@ -1388,6 +1388,42 @@ def test_document_views_remember_independently_and_follow_live_source_updates(
     assert decisions() == before
 
 
+DOCUMENT_PAGE = leaf_page(
+    "A document",
+    '<h1>Documents</h1><lf-text-document id="doc" source="doc-text" '
+    'preview="markdown"></lf-text-document>',
+)
+
+
+def test_a_revision_that_draws_a_document_anew_keeps_the_view_the_user_chose(
+    browser, serve
+):
+    """A revision that moves a document into a section of its own draws it anew, and it
+    opens on the view the user switched to, though the address names the other."""
+    url = live_url(serve(DOCUMENT_PAGE))
+    page_data_model.cmd_data_set(serve.page_dir, "doc-text", "# Original\n")
+    page = open_page(browser, f"{url}#doc--preview")
+    document = page.locator("#doc")
+    document.get_by_role("tab", name="Source", exact=True).click()
+    expect(document.get_by_role("tab", name="Source", exact=True)).to_have_attribute(
+        "aria-selected", "true"
+    )
+    document.evaluate("doc => { window.firstDocument = doc; }")
+
+    stamp_page(
+        serve.page_dir,
+        DOCUMENT_PAGE.replace(
+            "<lf-text-document", "<section><lf-text-document"
+        ).replace("</lf-text-document>", "</lf-text-document></section>"),
+        "move the document into a section",
+    )
+    wait_for_revision(page, 2)
+    assert not page.evaluate("() => window.firstDocument.isConnected")
+    expect(document.get_by_role("tab", name="Source", exact=True)).to_have_attribute(
+        "aria-selected", "true"
+    )
+
+
 def test_an_exported_markdown_document_keeps_its_preview_and_source_switch(
     browser, serve, tmp_path
 ):
@@ -2433,7 +2469,7 @@ diff --git a/check.ts b/check.ts
     expect(diagram).to_be_visible()
     expect(diagram).to_contain_text("x < 10 & y > 0")
     # Its `accTitle` is its name, as `aria-label`, and no `<title>` shows the browser's
-    # tooltip (browser/AGENTS.md, "It says what its target doesn't").
+    # tooltip (browser/AGENTS.md, "Show only what the target omits").
     expect(diagram).to_have_attribute("aria-label", "Raw arrows & labels")
     expect(diagram.locator(":scope > title")).to_have_count(0)
 

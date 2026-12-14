@@ -1450,9 +1450,8 @@ def test_widget_errors_keep_exception_evidence(browser, serve):
         serve.page_dir, "deployments", [{"key": "api", "value": "Broken"}]
     )
     told(page)
-    expect(page.locator("lf-feed .lf-error")).to_have_text(
-        "<lf-feed> failed: projection rejected"
-    )
+    expect(page.locator("lf-feed .lf-error-head")).to_have_text("<lf-feed> failed")
+    expect(page.locator("lf-feed .lf-error-reason")).to_have_text("projection rejected")
     errors = consume_browser_errors(page, "projection rejected")
     assert len(errors) == 1, errors
     assert any(

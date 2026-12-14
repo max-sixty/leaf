@@ -128,10 +128,6 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
 const selectorKey = (selector) => selector.replaceAll("'", '"').replaceAll(" ", "");
 
 test("the boxes whose marks stand at a control's gap are the runtime's presses", async () => {
-  // The module reads the text box's tags off the input clock the prepaint leaves on the
-  // window (base/inputs.js), so the prepaint runs first, as on a page.
-  Reflect.set(globalThis, "window", { addEventListener() {} });
-  await import(`${root}browser/runtime/base/document-inputs.js`);
   const { PRESSES } = await import(`${root}browser/runtime/dom/control-selectors.js`);
   const sheet = await readFile(
     `${root}browser/styles/components/element-marks.css`,

@@ -50,6 +50,9 @@ import {
   mountDocument,
 } from "/runtime/document-root.js";
 import { pageSourceAtom, sealed } from "/runtime/state/page-source.js";
+
+// A document no host frames, whose `<html>` the author gave no `lang` or `dir`.
+const unframed = { authored: { lang: null, dir: null }, connection: undefined };
 import { LayerClient } from "/runtime/transport/layer-client.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import {
@@ -782,7 +785,7 @@ test("mountDocument draws the page and then the chrome into the parsed body, bin
       return Layer.succeedContext(Context.omit(LayerClient)(core));
     }),
   );
-  closeDocument = await mountDocument(rootLayer);
+  closeDocument = await mountDocument(rootLayer, unframed);
 
   assert.equal(document.body, body);
   assert.equal(body.getAttribute("data-page-body"), "live");
@@ -906,7 +909,7 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
     const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
       Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
     );
-    return mountDocument(rootLayer, scope, memoMap);
+    return mountDocument(rootLayer, unframed, scope, memoMap);
   })();
   await Promise.resolve();
   // While the DevTools iframe loads, the parsed page stands.
@@ -988,7 +991,7 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   );
 
   const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
-  closeDocument = await mountDocument(rootLayer);
+  closeDocument = await mountDocument(rootLayer, unframed);
 
   assert.equal(getService(ProbeRootService).alive(), true);
   // Install a lazy Layer after mount (production ensureSampleRuntime path).
@@ -1123,7 +1126,7 @@ test("deferred document-entry work rejects after root close without creating an 
   };
 
   resetBody();
-  closeA = await mountDocument(coreServicesLayer);
+  closeA = await mountDocument(coreServicesLayer, unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
 
@@ -1155,7 +1158,7 @@ test("deferred document-entry work rejects after root close without creating an 
   // Even after a later root B opens, deferred work bound to entryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
   resetBody();
-  closeB = await mountDocument(coreServicesLayer);
+  closeB = await mountDocument(coreServicesLayer, unframed);
   const entryB = captureDocumentEntry(document);
   assert.ok(entryB);
   assert.notEqual(entryB, entryA);
@@ -1245,6 +1248,7 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
   assert.ok(envContext);
   closeDocument = await mountDocument(
     Layer.succeedContext(Context.merge(coreContext, envContext)),
+    unframed,
     entryScope,
     memoMap,
   );
@@ -1327,6 +1331,7 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
     TestElementLayer.pipe(
       Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
     ),
+    unframed,
     scope,
     memoMap,
   );
@@ -1396,6 +1401,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
       Layer.succeed(ServiceA, { id: "A" }).pipe(
         Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
       ),
+      unframed,
       scopeA,
       memoA,
     );
@@ -1407,6 +1413,7 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   resetBody();
   closeB = await mountDocument(
     Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer),
+    unframed,
   );
   assert.equal(getService(ServiceB).id, "B");
 
@@ -1446,7 +1453,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  closeA = await mountDocument(coreServicesLayer);
+  closeA = await mountDocument(coreServicesLayer, unframed);
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
   // Pre-seed the cached sample runtime and add a blocking finalizer so teardown holds
@@ -1588,6 +1595,7 @@ test("overlay boot publishes documentEntries once and attaches MarginCard under 
   const baseAndEnv = Context.merge(coreContext, envContext);
   closeDocument = await mountDocument(
     app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
+    unframed,
     scope,
     memoMap,
   );

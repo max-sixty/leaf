@@ -11,6 +11,7 @@ from render_harness import (
     leaf_page,
     open_page,
     panel_field,
+    reported_browser_errors,
     told,
 )
 
@@ -314,6 +315,38 @@ export default defineWidget('lf-broken-view', BrokenView);
     )
     broken.get_by_role("link", name="evidence").click()
     assert page.evaluate("location.hash") == "#evidence"
+
+
+def test_a_failed_widget_s_saved_draft_can_be_copied(browser, serve):
+    """When a widget fails to load while holding an unsent draft, the failure card keeps
+    the draft in its own card and copies those words when the user presses Copy draft."""
+    saved = "First paragraph of unsent work.\n\nSecond paragraph to keep."
+    url = serve(
+        leaf_page(
+            "Draft recovery",
+            '<h1>Draft recovery</h1><lf-draft id="notes"><pre>Original note.</pre></lf-draft>',
+        )
+    )
+    page = open_page(browser, live_url(url))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.evaluate(
+        """async (words) => {
+          const { draft } = await window.__lfWidgetApi();
+          draft('notes', 'edit').save(words);
+        }""",
+        saved,
+    )
+    page.route("**/widgets/lf-draft.js*", lambda route: route.abort())
+    page.reload()
+    error = page.locator("#notes .lf-error")
+    expect(error).to_be_visible()
+    reported_browser_errors(page, "ERR_FAILED", '<lf-draft id="notes"> failed:')
+    expect(error.locator(".lf-error-head")).to_have_text("<lf-draft> failed")
+    expect(error.locator(".lf-error-draft-label")).to_have_text("Your draft")
+    expect(error.locator("pre.lf-unsent")).to_have_text(saved)
+    error.get_by_role("button", name="Copy draft", exact=True).click()
+    expect(page.locator(".lf-live")).to_have_text("Draft copied")
+    assert page.evaluate("() => navigator.clipboard.readText()") == saved
 
 
 def test_words_typed_in_a_widget_outlast_its_failure_and_its_recovery(browser, serve):

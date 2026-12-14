@@ -1,6 +1,7 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
    `host/widget-seat.ts` (Leaf's `Seat`). */
 import {
+  Cause,
   Component,
   Effect,
   Equal,
@@ -10,13 +11,25 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import type { View } from "effect/ui";
 import { type DrawnOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { failureMessage, reportFailure } from "../lib/failure.js";
+import { failureView, reportFailure } from "../lib/failure.js";
 import type { SourceElement } from "../state/page-source.js";
 import { withSource } from "./authored-tree.js";
 import { ReadingRegions, regionArgs } from "./reading-regions.js";
+
+/** The `fallback` of a child component Leaf draws around a widget's own drawing, such as
+ *  `drawRoot`'s reading regions and `withKeys`'s key scope. Every child component is a
+ *  failure boundary, so a fault in the drawing would fail only that child and leave the
+ *  drawing's place empty; thrown on, it fails the widget, whose seat shows the failure,
+ *  tells the page and tries the widget again (host/widget-seat.ts). */
+export const failWidget = ({
+  cause,
+}: {
+  readonly cause: Cause.Cause<unknown>;
+}): never => {
+  throw Cause.squash(cause);
+};
 
 const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
@@ -200,26 +213,6 @@ export const WidgetRootRef = strictRef<WidgetRoot>(
   (value): value is WidgetRoot => typeof value === "object" && value !== null,
 );
 
-/** Leaf's `.lf-error` box for a failure of `<tag>`, with the text it failed on and what
- *  else the view shows beneath the failure (`below`). It takes no typing where the page
- *  around it is editable. */
-export const failureBox = <Msg, R = never>(
-  h: Html.H<Msg>,
-  tag: string,
-  { reason, source }: FailureBeside,
-  below: View.Input<Msg, R> = null,
-) =>
-  h.div
-    .class("lf-error")
-    .attr("data-lf-gen", "1")
-    .attr("role", "alert")
-    .attr("contenteditable", "false")
-    .children(
-      failureMessage(tag, reason),
-      source ? h.pre.children(source) : null,
-      below,
-    );
-
 /** Tells the page of the failure a box beside a widget's drawing shows, with an `error`
  *  event on the widget's element, the box's parent, as the box first stands and again
  *  as its reason changes: once for each failure while it stands. */
@@ -284,11 +277,14 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
     drawn = drawn.attr("style", own ? `${own};${authoredStyle}` : authoredStyle);
   if (root.failure)
     drawn = drawn.children(
-      failureBox(h, root.source.tag, root.failure)
+      failureView(h, root.source.tag, root.failure.reason, {
+        source: root.failure.source,
+      })
         .key("lf-failure")
         .onMount(TellBeside({ reason: root.failure.reason })),
     );
   return ReadingRegions(h, {
+    fallback: failWidget,
     view: (regions) =>
       (region === undefined ? drawn : regions.region(drawn, region)) as never,
   });

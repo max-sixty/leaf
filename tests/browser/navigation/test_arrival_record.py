@@ -2,6 +2,7 @@
 comes back where they left the entry, as Back within the page brings them."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import append_carried_log_record
@@ -712,6 +713,46 @@ def test_a_page_shown_again_leaves_no_checkpoint_from_its_hiding(
     scroll_settled(page)
     assert abs(page.evaluate("scrollY") - at) <= 2
     expect(panel_field(page)).to_have_js_property("value", "")
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_words_typed_before_leaving_through_another_site_come_back(
+    request, serve, engine
+):
+    """Words typed into the page come back when the user returns to it by Back through
+    another site, though a page at its own address that they reached after that site
+    hid in between, as on a tab switch. The browser lists only the entries next to a
+    page at its own origin, so the page they reached there doesn't see the first."""
+    source = LONG_PAGE.replace(
+        '<h1 id="t">Long</h1>',
+        '<h1 id="t">Long</h1><p><label>Name <input id="who" autocomplete="off">'
+        "</label></p>",
+    )
+    url = serve(source)
+    assert "//127.0.0.1:" in url, url
+    page = open_page(request.getfixturevalue(engine), url)
+    page.locator("#who").fill("Ada")
+    elsewhere = f"http://localhost:{urlsplit(url).port}/elsewhere"
+    page.route(
+        elsewhere,
+        lambda route: route.fulfill(
+            body="<!doctype html><p>Another site</p>", content_type="text/html"
+        ),
+    )
+    page.goto(elsewhere)
+    page.goto(url)
+    wait_until_ready(page)
+    page.evaluate(
+        """() => {
+          Object.defineProperty(document, 'visibilityState',
+            {value: 'hidden', configurable: true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        }"""
+    )
+    page.go_back()
+    page.go_back()
+    wait_until_ready(page)
+    expect(page.locator("#who")).to_have_value("Ada")
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -335,17 +335,13 @@
   // The checkpoint of each entry a document left, in the tab's storage under the
   // entry's key: where the user was (records/history.js, `readRecord`), with the words
   // and values typed into the page (`controls`). The document leaving writes it, as it
-  // goes (`keepCheckpoint`), whether or not its runtime has started, and only the
-  // entries the tab still holds keep one.
+  // goes (`keepCheckpoint`), whether or not its runtime has started. It lasts as long
+  // as the tab's storage, until the document arriving at the entry takes it or the page
+  // shows again (`shown`).
   const CHECKPOINT = "lf-checkpoint:";
   const keepCheckpoint = (checkpoint: object) => {
     const at = window.navigation?.currentEntry?.key;
-    if (!at) return;
-    const standing = new Set(window.navigation.entries().map(({ key }) => key));
-    for (const key of tabStore.keys())
-      if (key.startsWith(CHECKPOINT) && !standing.has(key.slice(CHECKPOINT.length)))
-        tabStore.set(key, null);
-    tabStore.set(CHECKPOINT + at, JSON.stringify(checkpoint));
+    if (at) tabStore.set(CHECKPOINT + at, JSON.stringify(checkpoint));
   };
   // The document arriving at an entry takes its checkpoint once, as it starts. The
   // record is the entry's, so it goes into the entry's state, where the arrival reads

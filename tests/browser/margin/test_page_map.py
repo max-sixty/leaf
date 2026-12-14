@@ -1455,31 +1455,19 @@ REWORDED_PAGE = leaf_page(
   <p>The plan's first step.</p>
 """,
 )
+COMMENT_ON_TOPIC = {
+    "kind": "comment",
+    "id": "comment-topic",
+    "author": "user",
+    "revision": 1,
+    "text": "Is this the plan?",
+    "anchor": {"section": "topic"},
+}
 
 
-def test_a_live_version_that_rewords_an_annotated_element_renames_its_map_group(
-    browser, serve
-):
-    """The Page Map names a group by the words of the element it is about, as the
-    version shown says them, and its search matches those words: a live revision that
-    rewords the element and keeps it renames the group, and the old words no longer
-    find it."""
-    comment = {
-        "kind": "comment",
-        "id": "comment-topic",
-        "author": "user",
-        "revision": 1,
-        "text": "Is this the plan?",
-        "anchor": {"section": "topic"},
-    }
-    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[comment])))
-    resized(page, 1440, 900)
-    (serve.page_dir / "index.html").write_text(
-        REWORDED_PAGE.replace("Alpha plan", "Omega plan")
-    )
-    told(page)
-    expect(page.get_by_role("heading", name="Omega plan")).to_be_visible()
-
+def expect_map_names_the_topic_anew(page):
+    """The Page Map names the commented heading's group by its new words, and its
+    search no longer finds the old ones."""
     page.keyboard.press("g")
     page.keyboard.press("Shift+p")
     dialog = page.get_by_role("dialog", name="Page Map", exact=True)
@@ -1490,6 +1478,34 @@ def test_a_live_version_that_rewords_an_annotated_element_renames_its_map_group(
         "searchbox", name="Find an action, status or location in Page Map"
     ).fill("Alpha")
     expect(dialog.locator(".lf-page-map-group:visible")).to_have_count(0)
+
+
+def test_a_live_version_that_rewords_an_annotated_element_renames_its_map_group(
+    browser, serve
+):
+    """A live revision that rewords a commented element and keeps it renames the
+    element's Page Map group."""
+    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[COMMENT_ON_TOPIC])))
+    resized(page, 1440, 900)
+    (serve.page_dir / "index.html").write_text(
+        REWORDED_PAGE.replace("Alpha plan", "Omega plan")
+    )
+    told(page)
+    expect(page.get_by_role("heading", name="Omega plan")).to_be_visible()
+    expect_map_names_the_topic_anew(page)
+
+
+def test_words_written_into_an_annotated_element_rename_its_map_group(browser, serve):
+    """The Page Map names a group by the words its element says now. Words a script
+    writes into a commented heading move none of its threads, and no revision comes
+    with them, so the inventory follows the words themselves
+    (features/annotation-inventory.js, `addressableLabelWith`)."""
+    page = open_page(browser, serve(REWORDED_PAGE, events=[COMMENT_ON_TOPIC]))
+    resized(page, 1440, 900)
+    page.evaluate(
+        "() => { document.getElementById('topic').firstChild.data = 'Omega plan'; }"
+    )
+    expect_map_names_the_topic_anew(page)
 
 
 def test_a_live_version_retargets_an_open_margin_preview(browser, serve):

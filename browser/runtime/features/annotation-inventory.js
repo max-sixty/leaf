@@ -12,10 +12,11 @@
    A collection draws on one reading of what it collects from of Leaf's
    (`inventoryReading`), read through `get`, and follows what it looks up of the page
    the same way: where placement stands each thread and saved draft (`placedThread`),
-   each element it finds by id (`elementByIdWith`), the words and kind that name each
-   target (`addressableLabelWith`, `kindWordWith`), and the contributions published
-   (features/contributions.js, `followContributions`). So a revision that rewords a
-   target names its entry anew.
+   each element it finds by id (`elementByIdWith`), the page's filings, by which a
+   target that leaves the page and comes back stands again (`followFiling`), the words
+   that name each target (`addressableLabelWith`), and the contributions published
+   (features/contributions.js, `followContributions`). So words a revision or a script
+   writes into a target rename its entry, though they move none of its threads.
 
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
    thread it opens, the draft it resumes and the package reading it runs are its own,
@@ -42,10 +43,11 @@ import {
   DATUM,
   elementByIdWith,
   findEach,
+  followFiling,
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
+import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -585,16 +587,17 @@ export function createAnnotationInventory({
   // gesture changed.
   //
   // A collection follows, through `get`, what it reads of Leaf's state (`reading`),
-  // where placement stands each thread and saved draft, each element it finds by id,
-  // the words and kind that name each target, and the contributions published, and
-  // keeps each entry the last collection made from what it is made from now
-  // (`previous`).
+  // where placement stands each thread and saved draft, the page's filings (the
+  // elements it finds by id and heading, which say whether a target stands on the
+  // page), the words that name each target, and the contributions published, and keeps
+  // each entry the last collection made from what it is made from now (`previous`).
   function collect(get          , reading                  , previous      ) {
     followContributions(get);
+    followFiling(get);
     const byId = (id                           ) =>
       id ? elementByIdWith(get, id) : null;
     const labelOf = perTarget((target) => addressableLabelWith(get, target));
-    const kindOf = perTarget((target) => kindWordWith(get, target));
+    const kindOf = perTarget(kindWord);
     const collecting             = { groups: new Map(), kindOf };
     const receiptByCoordinate = new Map                  ();
     for (const receipt of reading.workflows) {
@@ -925,7 +928,7 @@ export function createAnnotationInventory({
     const parts = new Map                 ();
     const passages = new Map                   ();
     const made = new Map                                                      ();
-    const contextOf = perTarget(outlineContexts(get, subjects));
+    const contextOf = perTarget(outlineContexts(subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
     const order = renderedOrdering();

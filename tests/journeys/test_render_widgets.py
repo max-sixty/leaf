@@ -1239,7 +1239,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
             break
     expect(location).to_be_focused()
     assert location.evaluate("node => node.matches(':focus-visible')")
-    target = location.locator("xpath=..")
+    target = location.locator("xpath=ancestor::*[@data-lf-datum][1]")
     if destination == "patch":
         page.keyboard.press("Enter")
         target = page.locator(

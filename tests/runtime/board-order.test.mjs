@@ -124,8 +124,12 @@ test("a card moved across columns keeps its place when its neighbour returns", (
 
 test("repeated drops at one place keep finding a rank between their neighbours", () => {
   const b = board();
-  for (let i = 0; i < 40; i += 1) b.move(i % 2 ? "b" : "c", "todo", 1);
-  // Forty alternating drops between a and whatever sits second.
+  // Forty alternating drops between a and whatever sits second, each landing there.
+  for (let i = 0; i < 40; i += 1) {
+    const card = i % 2 ? "b" : "c";
+    b.move(card, "todo", 1);
+    assert.equal(b.order().todo.indexOf(card), 1, `drop ${i + 1}`);
+  }
   assert.deepEqual(b.order().todo, ["a", "b", "c", "d"]);
 });
 

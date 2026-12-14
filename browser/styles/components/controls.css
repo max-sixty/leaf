@@ -2173,10 +2173,10 @@ input[data-lf-voice="leaf"]::placeholder {
    stand in the ink at the list's own type. Under a hovering pointer or the keys, the
    offer's wash (`--lf-offer-hover`) lies over whatever ground the row has, as an image,
    so a list's own tint shows through it; a listbox's selected option is the keys'
-   target, as in the command reference. The row the list stands on (the selected tab
-   in a tablist, `aria-current` elsewhere) wears the accent's tint and a stripe at
-   its start. Every row keeps the stripe's room as a transparent border, so marking
-   the current row moves no words. The wash under the border never hides the stripe.
+   target, as in the command reference. The current item (`aria-current`) has a
+   stripe and tint. A selected tab uses a stronger tint alone, so it stands out
+   beside a hovered tab. In forced colours the tint disappears, so the stripe
+   marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
    one over six ways of drawing rows, two hovers and four current rows (weight in
@@ -2233,10 +2233,16 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row[data-lf-band] {
   color: inherit;
 }
-.lf-row:is(
-  [aria-current]:not([aria-current="false"]),
-  [role="tab"][aria-selected="true"]
-) {
+.lf-row[role="tab"] {
+  --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
+  &[aria-selected="true"] {
+    background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
+    @media (forced-colors: active) {
+      border-inline-start-color: CanvasText;
+    }
+  }
+}
+.lf-row[aria-current]:not([aria-current="false"]) {
   border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);

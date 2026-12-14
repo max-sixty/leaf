@@ -95,15 +95,20 @@ lf-call-diff {
 }
 
 /* The root source link is a sibling control before its native disclosure so the link is
- * never nested inside `<summary>` while staying on the same left edge as the root. */
+ * never nested inside `<summary>`, aligned on the same column as the root name and
+ * child tree rails. */
 .lf-call-root-location {
-  display: flex;
-  align-items: baseline;
-  padding: 7px 12px 0;
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 7px 12px 0 6px;
   border-top: 1px solid var(--lf-code-border);
 }
 
 .lf-call-root-location > .lf-call-location {
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -115,6 +120,7 @@ lf-call-diff {
 
 .lf-call-group > summary::before {
   align-self: center;
+  justify-self: center;
   margin: 0;
   color: var(--lf-code-muted);
 }
@@ -136,23 +142,15 @@ lf-call-diff {
 }
 
 .lf-call-group-summary {
-  grid-template-columns: auto minmax(0, 1fr) max-content;
+  grid-template-columns: 1.25rem minmax(0, 1fr) max-content;
   width: 100%;
   min-width: 0;
-  padding: 3px 12px 7px;
+  padding: 3px 12px 7px 6px;
   white-space: pre;
 }
 
 .lf-call-group:not(.lf-call-root-location + .lf-call-group) > .lf-call-group-summary {
   padding-block-start: 7px;
-}
-
-.lf-call-group-summary:not([data-lf-status="unchanged"]) {
-  grid-template-columns: auto auto minmax(0, 1fr) max-content;
-}
-
-.lf-call-group-summary[data-lf-status="unchanged"] .lf-call-marker {
-  display: none;
 }
 
 .lf-call-group-summary .lf-call-body {

@@ -833,8 +833,8 @@ def test_a_side_comment_s_words_and_send_keep_to_its_edges_as_lines_come_and_go(
 
 def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
     """The comment box wears its focus ring on its own `.lf-compose-field::after`, so
-    removing a line and cycling focus keeps the ring aligned with the box with no
-    deferred ring or ghost outline."""
+    removing a line, tabbing to the other responses and escaping back to the box keeps
+    the ring aligned with the box with no deferred ring or ghost outline."""
     page = open_page(browser, serve(LONG_PAGE))
     page.emulate_media(reduced_motion="no-preference")
     resized(page, 1440, 900)
@@ -854,7 +854,7 @@ def test_a_ring_the_comment_box_wears_moves_with_it_as_lines_go(browser, serve):
     page.keyboard.press("Tab")
     expect(field).not_to_be_focused()
     assert box.evaluate("node => getComputedStyle(node, '::after').content") == "none"
-    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Escape")
     expect(field).to_be_focused()
     assert box.evaluate(ring) == worn
 

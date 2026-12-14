@@ -295,11 +295,15 @@ def claim_records(session_id: str | None = None) -> list:
     return [claim_reading(claim) for claim in held_claims(session_id)]
 
 
-def prepare_claim(harness: Claimant, page_dir: Path) -> dict:
+def prepare_claim(
+    harness: Claimant, page_dir: Path, directory: str | None = None
+) -> dict:
     """Capture an unpublished acquisition in the claimant's process.
 
-    Lifetime and cwd come from the launching harness, not a detached child. Preparing
-    the canonical session is independent of any page ownership publication.
+    Lifetime and cwd come from the launching harness, not a detached child: the
+    session's `directory` as a hook's payload names it, or else the directory the
+    claiming command runs in. Preparing the canonical session is independent of any
+    page ownership publication.
     """
     session = ensure_session(harness.session, harness.lifetime())
     return {
@@ -310,7 +314,7 @@ def prepare_claim(harness: Claimant, page_dir: Path) -> dict:
         "acquisition": secrets.token_hex(16),
         "harness": harness.name,
         "agent": harness.agent,
-        "cwd": os.getcwd(),
+        "cwd": directory or os.getcwd(),
     }
 
 

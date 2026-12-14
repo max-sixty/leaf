@@ -548,15 +548,20 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     on marked as a running module's: with `--if-claimed` at a prompt, a tool batch, a
     Stop and the start after a compaction but no other start; the PreToolUse hook
     before a `leaf` command alone, which names the prompt the session is on; and
-    `leaf session-end` as the session ends."""
+    `leaf session-end` as the session ends. It starts Leaf in its own copy, so the
+    hooks run after the agent removed the session's directory, as merging a worktree
+    from inside it does, where a start in that directory would fail."""
     context = json.dumps(
         {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
     )
     recording_launcher(
         tmp_path, f"case \"$*\" in *--if-claimed*) echo '{context}';; esac\n"
     )
+    removed = tmp_path / "merged-worktree"
     driven = ClaudeCode(
-        spawn, "cc-hooks", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+        spawn,
+        "cc-hooks",
+        {"pluginRoot": str(tmp_path), "promptId": "p1", "cwd": str(removed)},
     )
     for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
         # The driver's bottom of the chain answers with the input it reached, so

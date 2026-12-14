@@ -26,9 +26,14 @@
  * ends, `leaf session-end`. Claude Code records and reads a module's context as it
  * does a command hook's, and a Stop's context continues the turn (measured at
  * 2.1.335). Running them here lets one owner see every launch fail, so a broken
- * launcher is reported once rather than after every prompt, tool batch and stop. The
- * first hook or pages follower that fails (`hook` says how) pauses every launch the
- * module makes, until the user retries with `/reload-plugins`, which raises
+ * launcher is reported once rather than after every prompt, tool batch and stop.
+ * Every process the module starts runs in the root of its copy of Leaf rather than
+ * in the session's directory, where Claude Code would start it. The agent can remove
+ * that directory under the session, as merging a worktree from inside it does, and a
+ * process started there fails as if its launcher were missing, which would pause
+ * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
+ * The first hook or pages follower that fails (`hook` says how) pauses every launch
+ * the module makes, until the user retries with `/reload-plugins`, which raises
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
  * or the session ends: its diagnostic goes to the transcript (`pause`) and the
  * band says Leaf paused. A report of an instruction that fails is that
@@ -297,7 +302,9 @@ let initialized: Promise<void> | undefined;
  * that start meanwhile wait for that one read. */
 async function sessionOf($: EngineInterface) {
   initialized ??= (async () => {
-    claudePid = (await $.process.run(["/bin/sh", "-c", "echo $PPID"])).stdout.trim();
+    claudePid = (
+      await $.process.run(["/bin/sh", "-c", "echo $PPID"], { cwd: $.plugin.root })
+    ).stdout.trim();
   })().catch((error) => {
     // A read that failed is read again by the next hook.
     initialized = undefined;
@@ -381,6 +388,7 @@ async function hook(
   };
   try {
     const ran = await $.process.run([launcher($), ...args], {
+      cwd: $.plugin.root,
       env: environment(await sessionOf($)),
       stdin: JSON.stringify(payload),
       timeoutMs,
@@ -438,7 +446,9 @@ async function openPage(
       else $.ui.log(`Leaf: the link to ${title} was not copied (${copied.reason})`);
       return;
     }
-    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url]);
+    const ran = await $.process.run(["/bin/sh", "-c", OPENER, "sh", url], {
+      cwd: $.plugin.root,
+    });
     if (ran.exitCode !== 0)
       $.ui.log(`Leaf: opening ${title} ${exited(ran.exitCode, ran.stderr)}`);
   } catch (error) {
@@ -536,6 +546,7 @@ function follow($: EngineInterface, session: string) {
         "--if-claimed",
         "--pages",
       ],
+      cwd: $.plugin.root,
       env: environment(session),
       input: JSON.stringify({ hook_event_name: "Pages", session_id: session }),
     });
@@ -608,6 +619,7 @@ async function tellLeaf(
   const ran = await $.process.run(
     [launcher($), "hook", "--harness", "claude-code", "--if-claimed", "--fork"],
     {
+      cwd: $.plugin.root,
       env: environment(session),
       stdin: JSON.stringify({
         hook_event_name: "Fork",

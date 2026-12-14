@@ -28,7 +28,10 @@ reading or receiving page input. Pi calls it after its SDK reserves the run;
 accepted message finalization or a live turn boundary confirms the receipt.
 
 The payload names the session and turn: hook subprocesses need not have the tool
-process's environment. Stop or Interrupt closes that observed turn, including a
+process's environment. It also names the session's directory (`cwd`), and a claim
+the prompt hook takes back records that directory rather than the hook's working
+directory (`reconnect`), since Claude Code's module starts Leaf in its own copy
+(`hooks/claude-code.ts`). Stop or Interrupt closes that observed turn, including a
 turn not yet claimed by any page; a newer prompt protects its own epoch. A payload
 that names no turn can state when the turn ended (`ended_at`, in POSIX seconds),
 as the Interrupt from Pi's extension does (`sessions.close_session_turn` says which
@@ -192,7 +195,7 @@ def _cmd_hook(harness: str, payload: dict) -> None:
             # starts where the session's last one ended or names another process.
             from leaf.commands.reconnect import serve_again
 
-            unserved = serve_again(hooked, started)
+            unserved = serve_again(hooked, started, payload.get("cwd"))
         expected = prompt_turn(sid, turn_id)
         if expected is None or event == "TurnStart":
             return

@@ -114,8 +114,9 @@ export function createThreadsController({
 
   // A row joining Threads while the list stands, a thread the agent starts, or a row
   // changing section or place, one a reply reopens or moves up, or one resolved
-  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "News
-  // moves what the reader reads only in the thread they are in"). So the standing list
+  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "Incoming
+  // thread updates move visible content only in the thread the user is in"). So the
+  // standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a thread's held
   // news uses (records/thread/held-news.js, `NewsNotice`) until the user presses it,

@@ -170,23 +170,16 @@ def blocking_obligations(state: dict) -> list[dict]:
 
 
 def start_holds(start: dict, present: dict) -> bool:
-    """Whether `start`, one the claimant's session wrote, still holds the item it took
-    in hand: while the session's generation that wrote it lives (`sessions.SESSION`,
-    `began`). The page reads the item in hand, with the age of the start, for exactly
-    that long (`_start_age`, `in_hand`).
+    """Whether `start`, written by the claimant's session, is still active under the
+    session's current generation (`sessions.SESSION`, `began`, `_start_age`, `in_hand`).
 
-    The agent's word stands. A start ends where the agent says otherwise: a newer
-    status of the item, its answer, or a `status` declaration, each of which the log
-    records (`todos.item_starts`, `workflows.handed_over`). Turns don't end it, and
-    neither does whether the harness reports background work, which never says which
-    work carries which item. The user chose this over Leaf inferring, from that report,
-    how long a session's work goes on. What keeps an agent from leaving an item it
-    forgot reading On it is the running check (`marked_running`), which asks once, the
-    first time a turn closes on the item, what carries it, and each prompt's list of
-    the items still running, with their ages (`hook_transport`).
+    See `src/leaf/session-lifetime.md` ("Workflows and obligations") for when a start
+    ends (`todos.item_starts`, `workflows.handed_over`), why turns and harness
+    background-work reports don't end it, and how prompts and the running check
+    (`marked_running`) keep forgotten starts visible.
 
     A start names the turn it was written in, and a generation's turns are its own, so
-    one naming the current turn is this generation's whatever its stamp says."""
+    one naming the current turn belongs to this generation regardless of its timestamp."""
     began = _moment(present.get("session_began"))
     return present["session_alive"] is True and (
         start.get("turn") == present["turn"]
@@ -347,16 +340,8 @@ def todo_choices(todos: list[dict], page_dir: Path) -> str:
 
 
 def turn_obligations(state: dict) -> list[dict]:
-    """The owed answers that hold the claimant's turn open, which its prompt names:
-    the blocking ones no start holds (`in_hand`).
-
-    A start is the agent's answer for now, shown beside the update, and work that
-    outlasts the turn runs in background workers whose results wake a later turn
-    (`references/conversation-loop.md`, "Long-running work"). So the turn that
-    started the update may end over it, and its start stands until the agent says
-    otherwise (`start_holds`); the running check asks once what carries it
-    (`marked_running`). Idling still refuses over a started update, since closing the
-    page answers nothing."""
+    """The blocking obligations that hold the claimant's turn open: those with no active
+    start (`in_hand`). See `src/leaf/session-lifetime.md` ("Workflows and obligations")."""
     return [
         obligation
         for obligation in blocking_obligations(state)

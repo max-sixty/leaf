@@ -5,7 +5,7 @@ import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -1144,13 +1144,38 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     listing = page.locator("#log pre")
     expect(listing).to_be_visible()
     expect(listing).to_have_attribute("tabindex", "0")
-    expect(page.locator(".lf-code-copy")).to_have_count(1)
+    expect(page.get_by_role("button", name="Copy code")).to_have_count(1)
     rendered(page)
     assert page.evaluate("window.linesAsked") == 0
     page.get_by_role("tab", name="Long", exact=True).focus()
     page.keyboard.press("Tab")
     expect(page.locator("#tab-long")).to_be_focused()
     page.keyboard.press("Tab")
+    expect(listing).to_be_focused()
+
+
+def test_enter_on_a_text_document_copies_its_words(browser, serve):
+    """Enter on a text document's listing copies the document, as its Copy does, and
+    the listing names that key while the user is on it."""
+    url = serve(
+        leaf_page(
+            "Copied document",
+            '<lf-text-document id="doc" source="doc-text" class="language-python">'
+            "</lf-text-document>",
+        )
+    )
+    text = "first = 1\nsecond = 2\n"
+    page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
+    page = open_page(browser, url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    listing = page.locator("#doc pre")
+    listing.focus()
+    expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator("#doc .lf-text-document-bar > *")).to_have_accessible_name(
+        "Code copied"
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == text
     expect(listing).to_be_focused()
 
 
@@ -1673,14 +1698,14 @@ def refresh_keeps_selection(page, serve, document, name):
 def test_a_text_document_update_keeps_a_selection_it_carries_into_another_run(
     request, serve, engine
 ):
-    """Lines added above a selected row carry it from one run of rows into another, and
-    it keeps its native selection: runs are a drawing boundary, not a row's identity.
-    Reconciled run by run, one line added above the last row of a run can grow
-    Chromium's selection to take in the row before it and clear Firefox's. The selected
-    row keeps it too when its own line is edited, in place or as it moves, where a walk
-    over the lines would take the edit for a new row. The numbers still count every
-    row, read in Chromium off what it draws: a count started on each run's own box would
-    number every run after the first from 1."""
+    """Lines added above a selected row, one into its run and then more than a run
+    holds, which stand in runs of their own, keep its native selection: the row keeps
+    its node. Reconciled run by run, one line added above the last row of a run grew
+    Chromium's selection to take in the row before it and cleared Firefox's. The
+    selected row keeps it too when its own line is edited, in place or as lines are
+    added above it, where a walk over the lines would take the edit for a new row. The
+    numbers still count every row, read in Chromium off what it draws: a count started
+    on each run's own box would number every run after the first from 1."""
     lines = [f"line {i}" for i in range(1, 279)]
     lines[127] = "selected passage"
     url = serve(
@@ -1755,15 +1780,13 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     """A new text changes only the rows of the lines it changes: an edited line's row
     keeps its node and takes the edit as its text's least change, and a line added or
     removed adds or removes its own row where it stands, leaving every other row in its
-    run. The runs after it count their numbers on from where they now start. Reconciled
-    over every row, a one-line rewrite of a long document would be slow, and lines added
-    near the top would move as many rows across each later run's edge. The numbers
-    still count every row, read in Chromium off what it draws, a line added at the head
-    of a run the browser skips included: where rows move across runs' edges, a run after
-    them could draw no number on its first row and count on from 1. A rewrite past the
-    line walk's cap that moves and reindents every line keeps a selection on its words:
-    with each row patched with the line at its place, the selected row would take
-    another line's."""
+    run. The runs after it count their numbers on from where they now start. Redrawn whole, a one-line rewrite
+    of a long document would be slow, and lines added near the top would draw every
+    later row anew. The numbers still count every row, read in Chromium off what it
+    draws, a line added at the head of a run the browser skips included. A run that
+    lines added inside it fill past twice its rows splits, and the text stays whole. A
+    rewrite past the line walk's cap that moves and reindents every line gives each row
+    the line at its place, drawing anew only the row of the line it adds."""
     lines = [f"line {at}" for at in range(1, 1001)]
     url = serve(
         leaf_page(
@@ -1815,15 +1838,14 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
         assert shown in dict(drawn), drawn
         assert all(text == str(line) for line, text in drawn), drawn
     # Past the walk's cap: a line added at the top and every line indented.
-    select_words(page, f"{ROWS} >> nth=1000")
-    selected = page.evaluate("() => getSelection().toString()").strip()
-    assert selected == split[1000], selected
+    page.evaluate(ROW_CHANGES)
     indented = ["# added", *(f"    {line}" for line in split)]
     page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(indented) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(indented) + "\n"
-    assert page.evaluate("() => getSelection().toString()").strip() == selected
+    changed = page.evaluate(ROW_CHANGES)
+    assert (changed["added"], changed["removed"]) == (1, 0), changed
     # Past the cap again with every line in its place, so each run keeps its first
     # line and first row: the rows still count their places.
     reindented = [f"  {line}" for line in indented]
@@ -2286,7 +2308,7 @@ def test_a_tap_that_shows_a_blocks_toolbar_presses_none_of_its_marks(browser, se
     """A tap on a block shows its toolbar under the finger, so the tap's click can land
     on a mark the press never touched; only a press that began on the toolbar presses a
     mark. That holds for a mark whose own view hears its press, as Notes does, as for
-    Copy."""
+    Copy, a code listing's and a text document's alike."""
     url = serve(
         leaf_page(
             "notes",
@@ -2300,11 +2322,17 @@ def bracket(temp):
 </code></pre>
 <lf-note id="freeze" at="2">Freezing is the only threshold that matters.</lf-note>
 </lf-code>
+<lf-text-document id="doc" label="capture.log"><pre>first line
+second line</pre></lf-text-document>
+<p id="away">Words away from both blocks.</p>
 """,
         ),
     )
     context = browser.new_context(
-        viewport={"width": 390, "height": 760}, has_touch=True, is_mobile=True
+        viewport={"width": 390, "height": 760},
+        has_touch=True,
+        is_mobile=True,
+        permissions=["clipboard-read", "clipboard-write"],
     )
     page = open_page(browser, url, context=context)
     bar = page.locator("#walk .lf-code-bar")
@@ -2322,6 +2350,61 @@ def bracket(temp):
     expect(toggle).to_have_attribute("aria-label", "Hide notes")
     page.touchscreen.tap(*at)
     expect(note).to_be_hidden()
+
+    for block, toolbar in (
+        ("#walk .lf-code-source", bar),
+        ("#doc pre", page.locator("#doc .lf-text-document-bar")),
+    ):
+        # A tap away from the block, where no heading's link can take it, puts it away.
+        page.locator("#away").tap()
+        expect(toolbar).to_have_css("opacity", "0")
+        page.evaluate("navigator.clipboard.writeText('cleared')")
+        copy = toolbar.get_by_role("button", name="Copy code")
+        box = copy.bounding_box()
+        assert box
+        at = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        page.touchscreen.tap(*at)
+        expect(toolbar).not_to_have_css("opacity", "0")
+        rendered(page)
+        assert page.evaluate("navigator.clipboard.readText()") == "cleared", block
+        page.touchscreen.tap(*at)
+        expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
+        assert page.evaluate("navigator.clipboard.readText()") != "cleared", block
+
+
+def test_enter_on_a_code_block_in_a_note_copies_that_code(browser, serve):
+    """A code block in a listing's note is a block of its own: Enter on it copies its
+    code, and Enter on the listing's source copies the listing."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Note with code",
+                """
+<h1 id="t">Brackets</h1>
+<lf-code id="walk"><pre><code class="language-python">
+def bracket(temp):
+    return "steel"
+</code></pre>
+<lf-note id="hint" at="2">Try <pre><code>bracket(-1)</code></pre></lf-note>
+</lf-code>
+""",
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
+    def copies(selector, expected):
+        page.locator(selector).focus()
+        page.keyboard.press("Enter")
+        wait_for(
+            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
+            lambda text: text == expected,
+            failure=f"Enter on {selector} never copied {expected!r}",
+        )
+
+    copies("#hint pre", "bracket(-1)")
+    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):
@@ -2363,7 +2446,9 @@ print("no notes")
         "marks => marks.map(m => m.getAttribute('aria-label'))"
     ) == ["Hide notes", "Copy code"]
     expect(page.locator("#plain .lf-code-bar > *")).to_have_count(1)
-    expect(page.locator("#plain .lf-code-bar > .lf-code-copy")).to_have_count(1)
+    expect(
+        page.locator('#plain .lf-code-bar > [aria-label="Copy code"]')
+    ).to_have_count(1)
     expect(note).to_be_visible()
     page.mouse.move(0, 0)
     expect(bar).to_have_css("opacity", "0")
@@ -2469,7 +2554,7 @@ diff --git a/check.ts b/check.ts
     expect(diagram).to_be_visible()
     expect(diagram).to_contain_text("x < 10 & y > 0")
     # Its `accTitle` is its name, as `aria-label`, and no `<title>` shows the browser's
-    # tooltip (browser/AGENTS.md, "It says what its target doesn't").
+    # tooltip (browser/AGENTS.md, "Show only what the target omits").
     expect(diagram).to_have_attribute("aria-label", "Raw arrows & labels")
     expect(diagram.locator(":scope > title")).to_have_count(0)
 

@@ -74,7 +74,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { rememberWriting } from "../../records/draft-editors.js";
+import { draftIn, rememberWriting, shownIn } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
@@ -145,12 +145,14 @@ import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 
+import {
+  INPUT_DRAFT,
 
 
 
 
 
-
+} from "../../records/composition-input.js";
 
 
 
@@ -292,7 +294,6 @@ function makeDictationAtom() {
 // a subscription.
 const sharedDictationAtom = Atom.family((_key        ) => makeDictationAtom());
 
-const INPUT_DRAFT = Symbol("composition draft");
 const INPUT_MEDIA = Symbol("composition media");
 // Moves whenever a box is wired, so reactive readers that checked an unwired box
 // re-evaluate once `INPUT_DRAFT` is installed and subscribe to its per-box atoms.
@@ -309,11 +310,6 @@ export const draftOf = (
 
                ,
 ) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
-// Ask a wired field to paint again, as its own `sync()` does, where what its hint or
-// name reads has changed and the caller holds the field rather than its wiring.
-export const syncInput = (
-  ta                                                              ,
-) => ta?.[INPUT_DRAFT]?.();
 // Whether the user writes in a wired box (the module header).
 export const writesInWith = (
   get          ,
@@ -337,13 +333,6 @@ export const holdsDraftWith = (
   if (ta) get(inputWired);
   return Boolean(ta?.value);
 };
-// Whether a wired box takes no words now (`closed`), as the panel's field while a
-// stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
-// also sets on a box that `c` may still move to another passage.
-export const takesNoWords = (
-  get          ,
-  ta                                                              ,
-) => Boolean(ta?.[INPUT_DRAFT]?.closed(get));
 // A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
 // do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
 // response.css). So a box the user isn't in says how to get back into its words, as a
@@ -361,13 +350,14 @@ export const coveredBox = (
   get          ,
   ta                                                              ,
 ) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
-// Whether an error stands at a box, which says it there on the cover its frame draws;
-// the panel's dot marks only those that stand nowhere. A box that stops showing the
-// words passes its errors, so a standing one is always on screen.
-export const standsAtItsBox = (error             ) => {
-  const subject                                                               =
-    error.subject;
-  return Boolean(subject?.[INPUT_DRAFT]?.composition().field) && !error.passed;
+// Whether an error stands at a box, read through `get`, which says it there on the
+// cover its frame draws: the box it is about, or the box on screen holding the draft it
+// is about. The panel's dot marks only those that stand nowhere. A box that stops
+// showing the words passes its own errors, so a standing one is always on screen.
+export const standsAtItsBox = (get          , error             ) => {
+  const box                                                               =
+    error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
+  return Boolean(box?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
 // Contextual destinations include geometry the application reads in its repaint.
 // Publish those two values; each field reads them with its other reactive inputs.
@@ -485,7 +475,11 @@ export function wireInput(
   const enteringHintAtom = Atom.make((get) =>
     get(hintedBox.atom) === ta ? get(hintLabel.atom) : "",
   );
-  const inputErrorAtom = Atom.make((get) => errorOver(get, ta));
+  // The error over the box's words: one about this field, or about the draft it holds
+  // (records/draft-editors.js, `draftIn`).
+  const inputErrorAtom = Atom.make((get) => errorOver(get, ta, draftIn(ta, get)));
+  // The user coming back to the box passes what covers it, the draft's errors included.
+  const passHere = () => getService(Errors).passErrorsAt(ta, draftIn(ta));
   // A one-line field, such as an option's title, has no line for Return to break, so
   // Return sends it from every keyboard, a phone's included.
   const oneLine = ta.hasAttribute("one-line");
@@ -545,7 +539,7 @@ export function wireInput(
   const dictationStatus = () => readAtom(dictationAtom).status;
   // A send key on covered words lifts the cover and sends nothing.
   const uncover = () => {
-    getService(Errors).passErrorsAt(ta);
+    passHere();
     const end = ta.value.length;
     focusDestination(ta, "move", { caret: [end, end] });
   };
@@ -567,7 +561,6 @@ export function wireInput(
   // loaded whole (`hydrate`), or one the box takes up afresh (`sync.arrive`), so no step
   // reaches across drafts or takes back another tab's change.
   let shelfSeen                                                               = null;
-  let arrivals = 0;
   const putDrawing                                                       =
     drawing &&
     ((drawn) => {
@@ -615,16 +608,22 @@ export function wireInput(
       focusDestination(ta, "return");
     },
   };
-  const seed = (value        ) => {
+  // Words put ahead of the box's own (`prepended`, records/drafts.js, `tellDraft`) go in
+  // ahead of them, leaving the caret, the selection and the history where the user had
+  // them; any other value replaces the words and starts the history again.
+  const seed = (value        , prepended = "") => {
     const restored = readAttachedMedia(value);
     attachedMedia = restored.paths;
-    ta.value = restored.text;
-    ta.restartHistory();
+    if (prepended && restored.text === prepended + ta.value) ta.putAhead(prepended);
+    else {
+      ta.value = restored.text;
+      ta.restartHistory();
+    }
     shelfSeen = null;
   };
-  const hydrate = (value        ) => {
+  const hydrate = (value        , prepended         ) => {
     if (!readAtom(dictationAtom).slot.writing()) cancelDictation();
-    seed(value);
+    seed(value, prepended);
   };
   seed(ta.value);
   // Whether the box's words are the user's own: those it was made holding, or ones it
@@ -643,9 +642,10 @@ export function wireInput(
   const sendWord = () => (typeof sends === "function" ? sends(readAtom) : sends);
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
-  let uploading = false;
+  // The image upload this box holds until it lands (`addMedia`, `takeOver`).
+  let upload                       = null;
   const canSend = () =>
-    !sending && !uploading && !held(readAtom) && hasContent(draftValue());
+    !sending && !upload && !held(readAtom) && hasContent(draftValue());
   // These are values of native editor state, rather than generated DOM. The
   // placeholder's rich words are `BoxHint`'s, and every control's attributes the
   // frame's.
@@ -887,7 +887,7 @@ export function wireInput(
     // The paint is the one writer of `readOnly`: a box that takes no words, and one
     // whose image is still uploading (`addMedia`), which keeps its Send and microphone.
     const shut = closed(readAtom);
-    ta.readOnly = shut || uploading;
+    ta.readOnly = shut || upload !== null;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
     keeps(
@@ -1040,7 +1040,7 @@ export function wireInput(
   sync.arrive = () => {
     getService(Errors).passErrorsAt(ta);
     cancelDictation();
-    arrivals += 1;
+    if (upload) upload.moved = true;
     ta.restartHistory();
     shelfSeen = { drawing: drawing?.read() ?? null, media: [...attachedMedia] };
   };
@@ -1049,8 +1049,8 @@ export function wireInput(
   // history included, which is what lets another tab's notification, a reopened
   // composer, and a mirrored panel box all say it unconditionally; another keeps the
   // caret where it stands in the words around what changed (text-field.js, `value`).
-  sync.load = (value        ) => {
-    if (draftValue() !== value) hydrate(value);
+  sync.load = (value        , prepended         ) => {
+    if (draftValue() !== value) hydrate(value, prepended);
     if (!value) ownWords = false;
     refresh();
   };
@@ -1130,13 +1130,13 @@ export function wireInput(
   // While a dictation finishes, a send or an upload runs or the box is held, a press
   // of the microphone does nothing, which it says (`aria-disabled`) and its key reads.
   const dictationHeld = (get          ) =>
-    dictationPhase() === "stopping" || sending || uploading || held(get);
+    dictationPhase() === "stopping" || sending || upload !== null || held(get);
   const activateDictation = () => {
     if (!offersDictation || dictationHeld(readAtom)) return Promise.resolve();
     return readAtom(dictationAtom).slot.activate(ta);
   };
   const submit = async (alternate = false) => {
-    if (sending || uploading || held(readAtom)) return;
+    if (sending || upload || held(readAtom)) return;
     cancelDictation();
     // A send key on an empty box answered with silence reads as a send that
     // happened — the blind drive believed exactly that. Say the nothing out loud; the
@@ -1177,7 +1177,7 @@ export function wireInput(
     "lf-before-edit",
     () => {
       readBoxPlace(ta);
-      getService(Errors).passErrorsAt(ta);
+      passHere();
     },
     { capture: true },
   );
@@ -1186,7 +1186,7 @@ export function wireInput(
   // key only lifts it, through the box's own send binding (`pressed`), so nothing is
   // sent unseen and the next press sends. A modifier alone, Tab and Escape neither
   // edit nor move the caret, so none of them lifts it.
-  ta.addEventListener("lf-caret-move", () => getService(Errors).passErrorsAt(ta));
+  ta.addEventListener("lf-caret-move", passHere);
   if (offersDictation) {
     whileConnected(ta, (signal) => {
       const unmount = documentRuntime.registry.mount(dictationAtom);
@@ -1206,34 +1206,49 @@ export function wireInput(
   // thumbnail it ends in belong to the rendering of the gesture that attached them
   // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
-  sync.addMedia = async (images                 ) => {
-    if (images.length) getService(Errors).passErrorsAt(ta);
-    if (!images.length || sending || uploading || held(readAtom)) return false;
+  sync.addMedia = (images                 ) => {
+    if (images.length) passHere();
+    if (!images.length || sending || upload || held(readAtom))
+      return Promise.resolve(false);
     cancelDictation();
     const allowed = allowsMedia();
     if (allowed !== true) {
       getService(Errors).raiseError(allowed, { subject: ta });
-      return false;
+      return Promise.resolve(false);
     }
     rememberWriting(ta);
-    const mayReveal = retainUserIntent();
-    uploading = true;
-    ta.setAttribute("aria-busy", "true");
-    refresh();
     // The thumbnail arriving in the shelf is the attachment's result, so only a
     // listener is told; a failure, which shows nothing, is a notice.
     getService(Notifications).announce(
       images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
     );
-    const attachedAt = arrivals;
-    const attached = holdRendering();
+    const { uploadMedia } = getService(LayerClient);
+    const release = holdRendering();
+    const { promise, resolve } = Promise.withResolvers         ();
+    const started                = {
+      paths: Promise.all(images.map((image) => uploadMedia(image))),
+      mayReveal: retainUserIntent(),
+      landed: promise.finally(release),
+      settle: resolve,
+      moved: false,
+    };
+    void land(started);
+    return started.landed;
+  };
+  // A box lands the upload it holds once the bytes are there, unless it has handed the
+  // upload on, as a box that goes does, or another draft has come to it since. Each
+  // picture is decoded first, since one decoding after its tile draws grows the tile from
+  // its empty size and moves the shelf without input.
+  const land = async (pending               ) => {
+    upload = pending;
+    ta.setAttribute("aria-busy", "true");
+    refresh();
+    const holds = () => upload === pending;
+    let attached = false;
     try {
-      const { uploadMedia } = getService(LayerClient);
-      const paths = await Promise.all(images.map((image) => uploadMedia(image)));
-      if (!paths.every((path) => path !== null)) return false;
-      // A thumbnail arrives at its picture's size. A picture that decodes after its
-      // tile is drawn grows the tile from its empty size, moving the shelf without
-      // input, so each picture is decoded first and the tile's image draws from it.
+      const paths = await pending.paths;
+      if (!holds()) return;
+      if (!paths.every((path)                 => path !== null)) return;
       await Promise.all(
         paths.map((path) => {
           const picture = document.createElement("img");
@@ -1241,34 +1256,49 @@ export function wireInput(
           return picture.decode().catch(() => {});
         }),
       );
-      if (arrivals !== attachedAt) {
+      if (!holds()) return;
+      if (pending.moved) {
         getService(Errors).raiseError(
           "Image not added — the comment moved before it finished uploading",
+          { subject: ta },
+        );
+        return;
+      }
+      attachedMedia.push(...paths);
+      revealing = { index: attachedMedia.length - 1, mayReveal: pending.mayReveal };
+      draftChanged();
+      getService(Notifications).announce(
+        paths.length === 1 ? "Image added" : `${paths.length} images added`,
+      );
+      attached = true;
+    } catch (error) {
+      if (holds())
+        getService(Errors).raiseError(
+          `Could not add image — ${describeFailure(error)}`,
           {
             subject: ta,
           },
         );
-        return false;
-      }
-      attachedMedia.push(...paths);
-      revealing = { index: attachedMedia.length - 1, mayReveal };
-      draftChanged();
-      getService(Notifications).announce(
-        images.length === 1 ? "Image added" : `${images.length} images added`,
-      );
-      return true;
-    } catch (error) {
-      getService(Errors).raiseError(`Could not add image — ${describeFailure(error)}`, {
-        subject: ta,
-      });
-      return false;
     } finally {
-      uploading = false;
-      ta.removeAttribute("aria-busy");
-      refresh();
-      attached();
+      if (holds()) {
+        upload = null;
+        ta.removeAttribute("aria-busy");
+        refresh();
+        pending.settle(attached);
+      }
     }
   };
+  // The box going lets go of its upload, which neither it lands nor shows from here;
+  // the next box takes it up (annotations/composing/selection.js, `standBox`).
+  sync.handOver = () => {
+    const pending = upload;
+    if (!pending) return null;
+    upload = null;
+    ta.removeAttribute("aria-busy");
+    refresh();
+    return pending;
+  };
+  sync.takeOver = (pending               ) => void land(pending);
   // The composer owns picture admission. Capture declines the field's ordinary text
   // paste before CodeMirror handles it; a direct editor without this owner keeps the
   // clipboard's text even when the payload also contains a picture.
@@ -1316,7 +1346,7 @@ export function wireInput(
   // A send key, or Send reached by the keyboard, in a covered box lifts the cover and
   // sends nothing (`uncover`).
   const pressed = (alternate = false) => {
-    if (errorOver(readAtom, ta)) return uncover();
+    if (readAtom(inputErrorAtom)) return uncover();
     const from = focused(readAtom);
     void submit(alternate);
     if (from !== ta && focused(readAtom) === from) focusDestination(ta, "return");

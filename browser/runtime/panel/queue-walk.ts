@@ -3,7 +3,7 @@
    with `g M`, as Threads opens with `g T` and `t` walks the threads.
 
    On Me groups its items one of three ways, which the user picks at the view's foot
-   and the browser keeps for every page (state/storage.js, `userChoice`): By place, under what
+   and the browser keeps for every page (state/storage.js, `preference`): By place, under what
    names the part of the page each stands in (records/thread/placement.js, `partOver`); By kind,
    under a word for what each is (`queueStop`); and By <agent>, under the goals of the
    agent's plan whose steps name them, those no goal names last. Until the user picks, a
@@ -41,6 +41,12 @@
    its place (`obligationHolding`, records/current-target.js) or on its On Me card
    (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
    records/current-target.js), and on an action handed back when they are in its widget.
+
+   The walk's position marks each of its stops, in its order, so the panel draws a pip
+   per stop as it does for the thread walk (records/walk-position.js, `StopMark`). Every
+   stop waits on the user, so each pip is the user's mark, with the dot of its thread's
+   news where the stop stands in a thread (`stopsAmong`). The user asked for the thread
+   walk's pips on this walk too.
 
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
@@ -80,10 +86,19 @@
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import type { KeyScope } from "../dom/keyboard/key-reading.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Effect,
+  Equal,
+  Html,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
@@ -120,13 +135,18 @@ import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { userChoice } from "../state/storage.js";
+import { preference } from "../state/storage.js";
 import {
   obligationPlaceNames,
   type ObligationPlaceNames,
 } from "../state/obligations/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import {
+  beginWalk,
+  listWalkPosition,
+  type StopMark,
+} from "../records/walk-position.js";
+import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -146,21 +166,31 @@ type Stop =
   | { kind: "subject"; id: string; subject: ServedSubject; thread: null };
 type QueueStop = Stop & { key: string; noun: string };
 type PlacedStop = QueueStop & { place: Element | null };
-// A walk's stops, with the records its obligation stops stand for and their place names.
+// A walk's stops, each one's pip, and the records its obligation stops stand for and
+// their place names.
 type Stops = {
   list: readonly PlacedStop[];
+  marks: readonly StopMark[];
   records: readonly Obligation[];
   placeNames: ObligationPlaceNames;
 };
 type Seat = { stop: QueueStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
 
+// Each stop's pip (header): the user's mark, with its thread's news where it has any.
+const ON_ME: StopMark = Object.freeze({ mark: "user", unread: false, working: false });
+const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
+
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
-const QUEUE_WALK_KEYS = Object.freeze(["m", "Shift+m"]);
+const QUEUE_WALK = [
+  { command: "queue.next", key: "m", title: "Next On Me" },
+  { command: "queue.previous", key: "Shift+m", title: "Previous On Me" },
+] as const;
+const QUEUE_WALK_KEYS = QUEUE_WALK.map(({ key }) => key);
 export const NEXT_ON_ME = Object.freeze({
   action: "next-on-me",
-  command: "queue.next",
+  command: QUEUE_WALK[0].command,
 });
 const NOUNS = Object.freeze({
   thread: "Thread",
@@ -220,7 +250,11 @@ export const ON_ME_GROUPINGS: readonly Grouping[] = Object.freeze([
   "kind",
   "plan",
 ]);
-const chosenGrouping = userChoice("lf-on-me-grouping", ON_ME_GROUPINGS);
+export const chosenGrouping = preference({
+  key: "lf-on-me-grouping",
+  schema: Schema.NullOr(Schema.Literals(ON_ME_GROUPINGS)),
+  defaultValue: () => null,
+});
 export const groupingLabel = (grouping: Grouping, agent: string) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
@@ -231,6 +265,74 @@ export const namedIn = (step: PlanStep): string[] => [
 ];
 const givesUser = (step: PlanStep): boolean =>
   step.item?.kind === "obligation" || step.steps.some(givesUser);
+
+// The whole page's list, which a tally's Next On Me, walking one region, is not. The
+// same shape as the thread walk: it moves the user from item to item rather than down
+// a level, so the current scope lets go of whichever one they end on. An item reached
+// through the panel leaves the panel a level of its own on the way out, whether this
+// walk opened it or the user already had it.
+const QueueWalkScope = UiAtom.share(
+  Atom.make((get): KeyScope => ({
+    scope: "page",
+    stands: "page",
+    title: null,
+    rows: QUEUE_WALK.map(({ command, key, title }) => ({
+      command,
+      title,
+      keys: [key],
+      does: savedReadingSettled(get) ? "runs" : "pending",
+      repeat: true,
+      travels: true,
+    })),
+  })).pipe(Atom.withEquality(Equal.equals)),
+  { name: "QueueWalkScope", schema: KeyScope },
+);
+
+/** A press of the On Me walk: a step through On Me's list in `dir` where it holds
+ *  something, or word that it holds nothing. */
+class WalkOnMe extends Command.Service<WalkOnMe>()("leaf/WalkOnMe", {
+  args: { dir: Schema.Literals([1, -1]) },
+}) {}
+/** The On Me walk's Command, which the application provides. The walk is the chrome's
+ *  (`createQueueWalk`), which the application makes once the document's root has
+ *  mounted, after the root's layers are built, so the Command asks for it at the press. */
+export const walkOnMeLayer = (
+  walks: () => Pick<ReturnType<typeof createQueueWalk>, "walk">,
+) =>
+  WalkOnMe.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const notifications = yield* Notifications;
+      return ({ dir }) =>
+        Effect.sync(() => {
+          const reading = registry.get(queuesAtom);
+          if (reading.on_user.length) void walks().walk(dir);
+          else notifications.notice(emptyOnList(reading.phase, "me"));
+        });
+    }),
+  );
+const QueueWalkKeysMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String },
+});
+/** The On Me walk's keys, reported while the chrome draws them (document-root.js). */
+export const QueueWalkKeys = Html.component({
+  name: "QueueWalkKeys",
+  model: Schema.Null,
+  message: QueueWalkKeysMessage,
+  reads: { scope: QueueWalkScope },
+}).make({
+  init: () => null,
+  update: {
+    // `KeyScopeRows` hands on only this scope's rows, so the command is one of the walk's.
+    Pressed: ($, { command }) =>
+      $.run(WalkOnMe.make({ dir: command === NEXT_ON_ME.command ? 1 : -1 })),
+  },
+  view: (h) =>
+    KeyScopeRows(h, {
+      props: { scope: h.reads.scope },
+      onEmit: { Pressed: ({ command }) => QueueWalkKeysMessage.Pressed({ command }) },
+    }),
+});
 
 export function createQueueWalk({
   arriveAtRecord,
@@ -295,7 +397,7 @@ export function createQueueWalk({
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
   const groupingWith = (get: AtomRead) =>
-    chosenGrouping.read(get) ??
+    get(chosenGrouping) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
   const placeWith = (get: AtomRead, item: QueueItem) => {
@@ -455,7 +557,12 @@ export function createQueueWalk({
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],
     );
-    return { list, records, placeNames: obligationPlaceNames(records) };
+    const threads = get(threadStateAtom);
+    const marks = list.map((stop) => {
+      const thread = stop.thread && threadNamed(stop.thread, threads);
+      return thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+    });
+    return { list, marks, records, placeNames: obligationPlaceNames(records) };
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
@@ -631,7 +738,13 @@ export function createQueueWalk({
     const at = listWalkPosition(stops.list, currentLocationStop(stops), {
       identity: (stop) => stop.key,
     });
-    return at && { ...at, qualifier: qualifier(region, stops.list) };
+    return (
+      at && {
+        ...at,
+        qualifier: qualifier(region, stops.list),
+        marks: stops.marks,
+      }
+    );
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.
@@ -671,44 +784,6 @@ export function createQueueWalk({
       },
     });
   }
-
-  // The whole page's list, which a tally's Next On Me, walking one region, is not. The
-  // same shape as the thread walk: it moves the user from item to item rather than down
-  // a level, so the current scope lets go of whichever one they end on. An item reached
-  // through the panel leaves the panel a level of its own on the way out, whether this
-  // walk opened it or the user already had it.
-  const QUEUE_WALK = [
-    { command: "queue.next", key: "m", title: "Next On Me", dir: 1 },
-    { command: "queue.previous", key: "Shift+m", title: "Previous On Me", dir: -1 },
-  ] as const;
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => {
-      const does = savedReadingSettled(get) ? "runs" : "pending";
-      return [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: QUEUE_WALK.map(({ command, key, title }) => ({
-            command,
-            title,
-            keys: [key],
-            does,
-            repeat: true,
-            travels: true,
-          })),
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      const dir = QUEUE_WALK.find(({ command }) => command === row.command)?.dir;
-      if (dir === undefined) return;
-      sayRan(row, binding);
-      const reading = readAtom(queuesAtom);
-      if (reading.on_user.length) void walk(dir);
-      else getService(Notifications).notice(emptyOnList(reading.phase, "me"));
-    },
-  );
 
   // An On Me row arrives where the walk would, whichever list its obligation is on.
   const arriveAtItem = (item: QueueItem) => arriveAt(stopOf(item));
@@ -816,12 +891,11 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groupsWith: onMeGroupsWith,
     groupingWith,
-    choose: (value: Grouping | null) => chosenGrouping.write(value),
     placeWith,
     arrivesAtWith,
     lists: (node: Element | null) =>
       Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
   });
 
-  return { arriveAtItem, goToObligation, onMe, nextWithin };
+  return { arriveAtItem, goToObligation, onMe, nextWithin, walk };
 }

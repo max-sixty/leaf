@@ -24,7 +24,10 @@
  * - The view writes each field on `<lf-playground>` (`data-lf-playground-field-*` and
  *   `--lf-playground-field-*`) and the sample share carries them into child pages.
  *   `Show`, the Mount on `<lf-playground>`, syncs native fields, output slots and
- *   authored submit/reset buttons, and hears the user's edits and presses. */
+ *   authored submit/reset buttons, and hears the user's edits and presses.
+ * - While the pointer rests on a preset or the keyboard reaches it, the view marks each
+ *   control the preset would change (`data-lf-playground-aimed`), which defaults.css
+ *   draws with the face the pointer gives an option. */
 import {
   Command,
   Component,
@@ -73,6 +76,8 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { under } from "/runtime/lib/shadow-tree.js";
+import { aims, placedTip } from "/runtime/lib/tooltip.js";
+import { labelWords } from "/runtime/lib/words.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -599,6 +604,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Left: {},
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
+  AimedPreset: { index: Schema.NullOr(Schema.Number) },
   Chose: {},
   Reset: {},
   CollectedReports: { reports: Schema.Array(PlaygroundReport) },
@@ -691,6 +697,8 @@ const Model = Schema.Struct({
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   settled: Schema.Boolean,
+  // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
+  aimed: Schema.NullOr(Schema.Number),
 });
 
 
@@ -1030,6 +1038,81 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) 
   ),
 );
 
+// ---------- option tips ----------
+
+/* An option in a toolbar's `<aside>` says what it means and costs in a `<small>` after
+ * its name. The track keeps the words out of the option's segment, and a listener hears
+ * them in its name (defaults.css). Resting the pointer on the option, or a Tab or arrow
+ * onto it, shows them in Leaf's tooltip under it (lib/tooltip.js, `aims`); a press
+ * chooses the option and puts them away. */
+const TIPPED = 'aside fieldset > label:has(> input[type="radio"]):has(> small)';
+const Tip = Schema.Struct({
+  name: Schema.String,
+  value: Schema.String,
+  words: Schema.String,
+});
+
+const TipMessage = UiSchema.TaggedEnum({ Opened: Tip.fields, Left: {} });
+
+const tipOf = (label         )      => {
+  const radio = label.querySelector                  (":scope > input") ;
+  const words = labelWords(label.querySelector(":scope > small") .textContent);
+  return { name: radio.name, value: radio.value, words };
+};
+const radioSelector = ({ name, value }     ) =>
+  `input[name="${CSS.escape(name)}"]${value === "on" ? ':is([value="on"], :not([value]))' : `[value="${CSS.escape(value)}"]`}`;
+
+const HearOptions = Mount.makeStream(
+  "Playground.hearOptions",
+  { args: { shown: Schema.Boolean } },
+  (head             , first, changes) => {
+    let { shown } = first;
+    return Stream.merge(
+      aims(head, { things: TIPPED, shown: () => shown }).pipe(
+        Stream.map((label) =>
+          label ? TipMessage.Opened(tipOf(label)) : TipMessage.Left(),
+        ),
+      ),
+      Stream.drain(
+        Stream.mapEffect(changes, (args) => Effect.sync(() => ({ shown } = args))),
+      ),
+    );
+  },
+);
+
+/** The toolbar's choice head, `content`, with the tip of the option the user aims at. */
+const ChoiceHead = Html.component({
+  name: "PlaygroundChoiceHead",
+  props: Schema.Struct({ id: Schema.String, className: Schema.String }),
+  model: Schema.Struct({ tip: Schema.NullOr(Tip) }),
+  message: TipMessage,
+  slots: ["content"],
+  restore: false,
+}).make({
+  init: () => ({ tip: null }),
+  update: {
+    Opened: ($, { name, value, words }) => $.evolve({ tip: { name, value, words } }),
+    Left: ($) => ($.model.tip ? $.evolve({ tip: null }) : $),
+  },
+  view: (h, { tip }) => {
+    const { id, className } = h.props;
+    return h.div
+      .class(className)
+      .onMount(HearOptions({ shown: tip !== null }))
+      .children(
+        h.slots.content,
+        tip &&
+          placedTip(h, {
+            at: `#${CSS.escape(id)} .lf-playground-choice-head label:has(> ${radioSelector(tip)})`,
+            side: "bottom",
+            hoverable: true,
+            detail: [tip.words],
+            dismissed: TipMessage.Left(),
+          }),
+      );
+  },
+});
+
 // What `Show` shows and hears by: the model's working configuration and decision, and
 // the editors and sample whose focus a press in the controls keeps.
 const ShowArgs = Schema.Struct({
@@ -1203,13 +1286,12 @@ function holdRangePreview(
   const target = start.composedPath()[0];
   if (!(target instanceof Element)) return;
   const range = target.closest('input[type="range"]');
-  const pressed = target.closest(ONE_PRESS);
   const stage = stageOf(host);
   if (
     !range ||
     !stage ||
-    pressed?.closest("lf-playground") !== host ||
-    stage.contains(pressed)
+    range.closest("lf-playground") !== host ||
+    stage.contains(range)
   )
     return;
   const currentLocation = previewLocation(
@@ -1483,6 +1565,43 @@ const Popover = Mount.make(
 
 // ---------- declarative drawing of presets and output ----------
 
+/** Whether the aimed preset would change one authored control: select this option, or
+ *  give this field a value it doesn't hold. */
+function aimedChanges(
+  node               ,
+  fields                  ,
+  values               ,
+  aimed                           ,
+) {
+  const field = fields.find((each) => each.name === node.attrs.name);
+  if (!aimed || !field || !Object.hasOwn(aimed, field.name)) return false;
+  const set = aimed[field.name] ;
+  if (same(values[field.name] ?? null, set)) return false;
+  return field.kind !== "radios" || node.attrs.value === set;
+}
+
+/** One authored node as `drawSource` draws it, each control the aimed preset would change
+ *  marked. The words inside an element stay bare text, as `drawSource` draws them, so
+ *  aiming a preset keeps the text nodes a selection or range holds. */
+const drawAimed = (
+  h             ,
+  node            ,
+  changes                                  ,
+)        => {
+  const holds = (node            )          =>
+    typeof node !== "string" &&
+    !isOwnedStop(node) &&
+    (changes(node) || node.children.some(holds));
+  return typeof node === "string" || !holds(node)
+    ? drawSource(h, node)
+    : drawSource(h, node, {
+        attrs: { "data-lf-playground-aimed": changes(node) ? "" : undefined },
+        children: node.children.map((child) =>
+          typeof child === "string" ? child : drawAimed(h, child, changes),
+        ),
+      });
+};
+
 const drawPreset = (
   h             ,
   preset              ,
@@ -1506,6 +1625,14 @@ const drawPreset = (
           press
             .attr("aria-pressed", pressed ? "true" : "false")
             .on("click", Message.PressedPreset({ index }))
+            .on("pointerenter", ({ pointerType }) =>
+              pointerType === "touch" ? undefined : Message.AimedPreset({ index }),
+            )
+            .on("pointerleave", Message.AimedPreset({ index: null }))
+            .on("focus", ({ focusVisible }) =>
+              focusVisible ? Message.AimedPreset({ index }) : undefined,
+            )
+            .on("blur", Message.AimedPreset({ index: null }))
             .children(preset.label),
       ),
     ],
@@ -1571,6 +1698,7 @@ export const Playground = Html.component({
         focusedSample: false,
         restoreSampleFocus: 0,
         settled: false,
+        aimed: null,
       },
       parsed.fields,
       props.state,
@@ -1635,6 +1763,7 @@ export const Playground = Html.component({
       };
       return $.set(next).run(...keepUnsent($.props, next));
     },
+    AimedPreset: ($, { index }) => $.evolve({ aimed: index }),
     Reset: ($) => {
       const next = {
         ...$.model,
@@ -1834,6 +1963,10 @@ export const Playground = Html.component({
             }
 
             const railAsideItems = toolbar ? asides : [...lenses, ...asides];
+            const aimed =
+              model.aimed === null ? undefined : presets[model.aimed]?.settings;
+            const changes = (node               ) =>
+              aimedChanges(node, fields, model.values, aimed);
             const presetsLabelId = `${id}-presets-label`;
             // With no asides, the presets scroll the controls' region.
             const presetsBar = !presets.length
@@ -1886,7 +2019,9 @@ export const Playground = Html.component({
                       .class("lf-playground-asides")
                       .attr("data-lf-authored", "")
                       .pipe(asReadingRegion({ name: "controls" }))
-                      .children(drawSource(h, railAsideItems))
+                      .children(
+                        railAsideItems.map((node) => drawAimed(h, node, changes)),
+                      )
                   : null,
               );
             const controlsPane = toolbar
@@ -2019,7 +2154,7 @@ export const Playground = Html.component({
                   .class("lf-playground-stage")
                   .attr("data-lf-authored", "")
                   .pipe(asReadingRegion({ name: "preview" }))
-                  .children(drawSource(h, stage)),
+                  .children(stage.map((node) => drawAimed(h, node, changes))),
               );
 
             const railHasControls =
@@ -2028,32 +2163,34 @@ export const Playground = Html.component({
             const lensContent = toolbar && lenses.length ? drawSource(h, lenses) : null;
             const railBase = toolbar
               ? lenses.length > 0 || hasChoiceHead
-                ? h.div
-                    .class("lf-playground-rail")
-                    .children(
-                      lenses.length
-                        ? h.div
-                            .class("lf-playground-lens")
-                            .children(
-                              h.div
-                                .class("lf-playground-lens-fields")
-                                .attr("data-lf-authored", "")
-                                .children(lensContent),
-                            )
-                        : null,
-                      hasChoiceHead
-                        ? h.div
-                            .class(
-                              railHasControls
-                                ? "lf-playground-choice-head"
-                                : "lf-playground-choice-head lf-playground-choice-head-compact",
-                            )
-                            .children(
+                ? h.div.class("lf-playground-rail").children(
+                    lenses.length
+                      ? h.div
+                          .class("lf-playground-lens")
+                          .children(
+                            h.div
+                              .class("lf-playground-lens-fields")
+                              .attr("data-lf-authored", "")
+                              .children(lensContent),
+                          )
+                      : null,
+                    hasChoiceHead
+                      ? ChoiceHead(h, {
+                          props: {
+                            id,
+                            className: railHasControls
+                              ? "lf-playground-choice-head"
+                              : "lf-playground-choice-head lf-playground-choice-head-compact",
+                          },
+                          slots: {
+                            content: [
                               railHasControls ? controlsPane : null,
                               pageSubmit ? null : instructionPane,
-                            )
-                        : null,
-                    )
+                            ],
+                          },
+                        })
+                      : null,
+                  )
                 : null
               : railHasControls || !pageSubmit
                 ? h.div

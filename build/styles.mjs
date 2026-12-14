@@ -40,6 +40,7 @@ const LEAF_ONTO_PAGE = {
   ".lf-ui": PAGE_CONTROL,
   input: "input",
   select: "select",
+  option: "option",
 };
 
 /** Source and output pairs, readable without build dependencies by the trusted

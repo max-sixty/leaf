@@ -164,7 +164,7 @@ if (!("part" in Element.prototype))
     },
   });
 // happy-dom has no StaticRange or Custom Highlight API either, which the runtime builds
-// for spans it reads (readings/passages.js) and paints (anchor-paint.js, syntax.js).
+// for spans it reads (readings/passages.js) and paints (comment-marks.js, syntax.js).
 // happy-dom also creates a fresh `CSS` object on each read unless pinned here.
 globalThis.StaticRange ??= class StaticRange {
   /** @param {{startContainer: Node, startOffset: number, endContainer: Node, endOffset: number}} init */
@@ -381,7 +381,6 @@ registerHooks({
 // What a delivered document's prepaint declares before any module runs
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
-await import("../../browser/runtime/base/document-inputs.js");
 await import("../../browser/runtime/prepaint.js");
 // And the runtime sheets every delivery carries (`delivery_sheets` in
 // revision_delivery.py), which `runtime/base/stylesheets.js` constructs as it evaluates.

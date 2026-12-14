@@ -123,7 +123,10 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
     reader.evaluate("node => node.scrollLeft = 200")
     conversation_fits()
     # Line numbers stay pinned at the scrollport's start edge with an opaque row ground
-    # while source scrolls past.
+    # while source scrolls past. The ground follows the scrollport's reach mark, which
+    # the runtime paints after the scroll event, a rendering update after the script
+    # that scrolled; wait for it rather than read a frame that may not have run.
+    expect(reader).to_have_attribute("data-lf-more-before", "")
     pinned = reader.evaluate("""code => {
       const box = code.getBoundingClientRect();
       const el = code.querySelector('.lf-diff-line-number');

@@ -571,6 +571,72 @@ def test_generated_hints_follow_the_page_while_it_moves(browser, serve):
     )
 
 
+DENSE_LINKS = leaf_page(
+    "dense links",
+    '<h1 id="top">Dense</h1>'
+    + "".join(
+        f'<p><a id="lk{i}" href="#top">Link number {i} on a dense page</a></p>'
+        for i in range(120)
+    ),
+)
+# For each chip that shows, how far its box stands from its target's: a chip reads as its
+# target's only within a chip's own height of it (readings/key-badges/hints.js, `readsAs`).
+CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
+    '.lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-target]')]
+  .filter((chip) => chip.checkVisibility({ visibilityProperty: true }))
+  .map((chip) => {
+    const c = chip.getBoundingClientRect();
+    const t = document.getElementById(chip.dataset.lfGoToTarget).getBoundingClientRect();
+    const off = Math.max(t.top - c.bottom, c.top - t.bottom, t.left - c.right,
+      c.left - t.right, 0);
+    return off <= c.height;
+  })"""
+
+
+def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves the targets Go-to's chips name, and the first
+    frame drawn at the new size shows each chip beside its own target."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    rendered(page)
+    assert all(page.evaluate(CHIPS_ON_TARGETS))
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfSeated = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfSeated = ({CHIPS_ON_TARGETS})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": 420, "height": 900})
+    page.wait_for_function("() => window.lfSeated !== undefined")
+    seated = page.evaluate("() => window.lfSeated")
+    assert seated and all(seated), seated
+
+
+def test_go_to_s_chips_stand_only_near_the_window(browser, serve):
+    """On a page far taller than the window, Go-to names only what the window shows: a
+    distant link has no chip, and once a scroll brings it in and settles, it has one and
+    a link left far behind has none."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 600)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    near = page.locator('.lf-go-to-hint[data-lf-go-to-target="lk0"]')
+    far = page.locator('.lf-go-to-hint[data-lf-go-to-target="lk110"]')
+    expect(near).to_have_count(1)
+    expect(far).to_have_count(0)
+    page.mouse.move(640, 300)
+    page.evaluate("() => document.getElementById('lk110').scrollIntoView()")
+    scroll_settled(page)
+    expect(far).to_have_count(1)
+    expect(near).to_have_count(0)
+
+
 def test_a_map_armed_as_a_walk_lands_names_what_the_landed_page_shows(browser, serve):
     """`g` pressed while a `t` walk glides lands the glide and names what the page shows
     where the walk left it, as `g` pressed after the walk does. There the thread card the
@@ -1903,7 +1969,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
     scroll_settled(page)
-    watch_confirm(".lf-target-picker-hints .lf-key-chips")
+    watch_confirm(".lf-target-picker-hints")
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
     first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(

@@ -134,12 +134,17 @@ const PressedKeys = Component.define({
 }).make({
   init: () => null,
   update: {
-    // A view's command says it ran here, from its row as the view reported it.
+    // A view's command says it ran here, from its row as the view reported it. A row with
+    // a key of its own and a door (`through`) is the copy a door's scope offers of a row
+    // its owner reports with none, as Go-to's `g T` is: its press goes on to that row,
+    // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
       const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
       const told = $.set(press).run(TellOutside.make({ press }));
-      return row ? told.run(SayRan.make({ row, binding })) : told;
+      return row && !(row.through && row.keys.length)
+        ? told.run(SayRan.make({ row, binding }))
+        : told;
     },
   },
 });
@@ -206,6 +211,9 @@ const KeyListener = Html.component({
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
     misses: Schema.NullOr(KeyAddress),
+    // The keys the focused control answers itself, as Space presses a button, which a
+    // miss leaves to it.
+    spares: Schema.Array(Schema.String),
     // A miss stands in for a printed key no row binds, so the quick shortcuts preference
     // that turns off printed bindings turns off their misses too.
     quick: Schema.Boolean,
@@ -219,7 +227,7 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, misses, quick } }) => {
+  subscriptions: ({ props: { bindings, misses, spares, quick } }) => {
     const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
     return [
       HtmlSubscription.onDocument(
@@ -229,7 +237,12 @@ const KeyListener = Html.component({
           if (bound || !misses || press.defaultPrevented || press.composing)
             return bound;
           const binding = printed(press);
-          if (!binding || !bindingEnabledFor(binding, quick)) return undefined;
+          if (
+            !binding ||
+            spares.includes(binding) ||
+            !bindingEnabledFor(binding, quick)
+          )
+            return undefined;
           return press.repeat
             ? ListenerMessage.HeldKey()
             : ListenerMessage.PressedKey({ binding, to: misses });
@@ -411,6 +424,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => !native),
           misses,
+          spares: input.location.control.presses,
           quick: h.reads.quick,
         },
       }),
@@ -419,6 +433,7 @@ export const Keys = Html.component({
         props: {
           bindings: bindings.filter(({ native }) => native),
           misses: null,
+          spares: [],
           quick: h.reads.quick,
         },
       }),

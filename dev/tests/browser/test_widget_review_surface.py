@@ -26,7 +26,7 @@ REGISTRY = {
 def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) -> str:
     exhibit_branch = (
         """if (h.props.exhibit) {
-      return h.div.children(drawAuthored(h, h.props.children ?? []), h.span.attr("data-lf-gen", "1").children("Approved"));
+      return drawRoot(h, (root) => root.children(drawAuthored(h, h.props.children ?? []), h.span.attr("data-lf-gen", "1").children("Approved")));
     }"""
         if guard_exhibit
         else ""
@@ -40,6 +40,7 @@ def _widget_source(*, guard_exhibit: bool = True, wire_composer: bool = True) ->
 import {{
   defineWidget,
   drawAuthored,
+  drawRoot,
   RecordAction,
   widgetProps,
 }} from "/runtime/effect-widget.js";
@@ -73,7 +74,7 @@ const CheckItem = Html.component({{
     {exhibit_branch}
     const mark = h.props.state?.mark;
     const verdict = mark?.value ?? null;
-    return h.div.children(
+    return drawRoot(h, (root) => root.children(
       drawAuthored(h, h.props.children ?? []),
       h.div.attr("data-lf-gen", "1").children(
         h.button
@@ -94,7 +95,7 @@ const CheckItem = Html.component({{
           .children("Comment"),
       ),
       ThreadCards(h, {{ key: "threads", props: {{}} }}),
-    );
+    ));
   }},
 }});
 

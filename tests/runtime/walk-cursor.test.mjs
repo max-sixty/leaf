@@ -123,6 +123,28 @@ test("rapid chaining steps from in-flight target, tracks left drafts, and ignore
   assert.deepEqual(backSettled.closeLeft, []);
 });
 
+test("a let-go while a step is in flight leaves the step to land, resuming from the let-go if it doesn't", () => {
+  const nextToken = counter();
+  const step = beginStep(IDLE, {
+    walk: "thread",
+    dir: 1,
+    stops: ["t1", "draft:a"],
+    nextToken,
+    resolveSettled: () => ({ current: "t1", next: "draft:a" }),
+  });
+  // The arrival opens the comment's box, which closes the card the user stood in.
+  const place = { kind: "placed", node: "card", place: "p1", thread: "t1" };
+  const letGo = onLetGoEvent(step.state, place);
+  assert.equal(letGo.tag, "stepping");
+  const landed = settleStep(letGo, step.outcome.token, true);
+  assert.equal(landed.active, true);
+  // An arrival that doesn't land leaves the walk parked where the user let go.
+  const missed = settleStep(letGo, step.outcome.token, false);
+  assert.equal(missed.active, false);
+  assert.deepEqual(missed.state, { tag: "parked", parked: place });
+  assert.equal(onLetGoEvent(step.state, { kind: "clear" }).fallback, null);
+});
+
 test("in-flight retirement on modifiers, walk switch, non-walk input, and disappearing stop", () => {
   const nextToken = counter();
   const s1 = beginStep(IDLE, {

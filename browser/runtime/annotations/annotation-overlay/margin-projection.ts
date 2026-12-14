@@ -204,7 +204,9 @@ import { inChrome } from "../../base/ui-marks.js";
 import type {
   InventoryEntry as Entry,
   PageMapCommands,
+  RunItemAct,
 } from "../../features/annotation-inventory.js";
+import { CHANGE_CARD } from "../../features/version.js";
 import type {
   ReadingChoice as Choice,
   ThreadChoice,
@@ -215,7 +217,6 @@ import type { ContributionKind } from "../../base/contribution-model.js";
 import type { FocusKey } from "../../records/carry.js";
 import type { UserIntent } from "../../dom/user-intent.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
-import type { createAnchorPaint } from "../anchor-paint.js";
 import type { Item as ClusterItem } from "./margin-cluster-view.js";
 import type { MarginHost as Host } from "./margin-roving.js";
 
@@ -242,7 +243,7 @@ type Place = { index: number; of: number; position: number | null };
 
 export function createMarginProjection({
   inventory,
-  refreshInventory,
+  act,
   renderAnnotations,
   openPageThread,
   returnToPage,
@@ -257,7 +258,7 @@ export function createMarginProjection({
   PreviewDependencies,
   "onClose" | "placedAt" | "inventoryAtom" | "controlFor"
 > & {
-  refreshInventory: () => readonly Entry[];
+  act: RunItemAct;
   renderAnnotations: (() => void) & { refresh: () => void };
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
   designModeActive: () => boolean;
@@ -265,7 +266,7 @@ export function createMarginProjection({
   leavePageMap: PageMapCommands["leavePageMap"];
   openPageMap: PageMapCommands["openPageMap"];
   pageMapDialogContains: PageMapCommands["pageMapDialogContains"];
-  marksFor: ReturnType<typeof createAnchorPaint>["marksFor"];
+  marksFor: (id: string | null) => readonly (Element | Range)[];
 }) {
   const {
     targetFor,
@@ -273,7 +274,6 @@ export function createMarginProjection({
     entryPlace,
     entryPart,
     entryPassage,
-    sourceItem,
     workflowReceipt,
     threadIdsAt,
   } = inventory;
@@ -471,14 +471,20 @@ export function createMarginProjection({
   // inline text diff. An item answering nothing promises nothing, which is what leaves a
   // Change margin entry over a block the comparison cannot align for the plain travel it
   // always was.
+  // The card a Change reading's item discloses, where the comparison has one to show,
+  // and whether it stands open, as the collection read it (features/version.js,
+  // `changeCard`).
+  const disclosedBy = (item: Item | null | undefined) =>
+    item?.act.kind === "change" && item.cardOpen !== undefined
+      ? { id: CHANGE_CARD, open: item.cardOpen }
+      : null;
   function syncReadingRelation(control: Element, choice: Choice | null | undefined) {
     if (choice?.kind === "comment") {
       keeps(control, "aria-controls", THREAD_CARD);
       keeps(control, "aria-expanded", card.opener(readAtom) === control);
       return;
     }
-    const disclosed =
-      choice?.items.length === 1 ? sourceItem(choice.items[0])?.discloses?.() : null;
+    const disclosed = choice?.items.length === 1 ? disclosedBy(choice.items[0]) : null;
     if (!disclosed) {
       control.removeAttribute("aria-controls");
       control.removeAttribute("aria-expanded");
@@ -664,11 +670,13 @@ export function createMarginProjection({
   // anything paints, so the cluster renders once, already open, rather than shut and
   // then opened in the same task.
   function openMarginEntryOptions(target: Element, owner: string) {
-    const entry = refreshInventory().find(
-      (candidate) =>
-        targetFor(candidate) === target &&
-        candidate.offers.some((offered) => offered.key === owner),
-    );
+    const entry = inventory
+      .read()
+      .find(
+        (candidate) =>
+          targetFor(candidate) === target &&
+          candidate.offers.some((offered) => offered.key === owner),
+      );
     if (!entry || !entryHasMarginHost(entry)) return null;
     // A preview can own this entry's disclosure. Closing it may retire that fold,
     // so read the state to restore only after the preview has let it go.
@@ -1289,11 +1297,11 @@ export function createMarginProjection({
       entry.items.every(
         (item) => item.kind === "comment" && Boolean(item.thread?.root.drawing),
       );
-    // So does the thread the user is in, where anchor paint marks it: its words lit,
-    // or its element's contour (annotations/anchor-paint.js, `paintCurrentLocation`). A card whose thread
+    // So does the thread the user is in, where the comment marks mark it: its words lit,
+    // or its element's contour (annotations/comment-marks.js). A card whose thread
     // the user is in draws no box round its block. One the user stepped out of while
     // it stays open, into the floating panel or with a press on the block, keeps the
-    // trace as its only mark, as does one on a thread anchor paint leaves unmarked, such
+    // trace as its only mark, as does one on a thread the comment marks leave unmarked, such
     // as a resolved thread whose reply is still being written. A marker under the
     // pointer or the keyboard still traces its block.
     const currentLocation = currentLocationThreadId();
@@ -1311,17 +1319,14 @@ export function createMarginProjection({
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerHost ? hoveredControl : active;
-    const changeSource = marker
-      ? (control?.lfChoice?.items ?? entry?.items ?? [])
-          .map((item) => sourceItem(item))
-          .find((source) => source?.change)
+    const changeItem = marker
+      ? (control?.lfChoice?.items ?? entry?.items ?? []).find(
+          (item) => item.act.kind === "change",
+        )
       : null;
-    outlineChange(
-      changeSource?.change && !changeSource.discloses?.()?.open
-        ? changeSource.change
-        : null,
-    );
-    const marked = !(changeSource || drawingOnly || currentLocationShown);
+    const change = changeItem ? inventory.changeFor(changeItem) : null;
+    outlineChange(change && !disclosedBy(changeItem)?.open ? change : null);
+    const marked = !(changeItem || drawingOnly || currentLocationShown);
     highlight(
       marked ? (part?.element ?? target) : null,
       marked ? (part?.surface ?? null) : null,
@@ -1644,32 +1649,24 @@ export function createMarginProjection({
     },
   );
 
+  // A press on a margin control, which stands only where its entry has a margin host;
+  // the Page Map runs its own rows' acts (panel/page-map-dialog.js, `PressMapItem`).
   function activate(
     item: Item,
     entry: Entry,
     { focusMap = true }: { focusMap?: boolean } = {},
   ) {
     if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
-    const landsOnTarget = focusMap && !entryHasMarginHost(entry);
-    // A Page Map-only location has no margin entry to receive the handoff. Reveal its
-    // target first, then lend that authored element a programmatic tab stop so keyboard
-    // focus and the visible arrival name the same place.
     closeLayer(
       () => {
         closePreview();
         leavePageMap();
       },
-      focusMap &&
-        (() => {
-          if (!landsOnTarget) return handBack(...mapControlPlaces(entry));
-          inventory.activate(item, { travel: false });
-          const target = targetFor(entry);
-          if (target?.isConnected) focusDestination(target, "move");
-        }),
+      focusMap && (() => handBack(...mapControlPlaces(entry))),
     );
     // A press in the margin opens what it names where the user stands, a draft as well
     // as a thread (`openThreadChoice`), so it adds no Back step.
-    if (!landsOnTarget) inventory.activate(item, { travel: false });
+    act(item, entry, { travel: false });
   }
 
   function openThreadChoice(entry: Entry, button: Element) {
@@ -2133,12 +2130,7 @@ export function createMarginProjection({
       if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
       closePreview();
     },
-    mapFocusTarget: (entry: Entry | null) => {
-      const visible = roving.visibleRows();
-      return entry
-        ? (hosts.get(entry.key)?.marker ?? null)
-        : (visible.find((row) => row.tabIndex === 0) ?? visible[0] ?? null);
-    },
+    mapFocusTarget: (entry: Entry) => hosts.get(entry.key)?.marker ?? null,
     targetFor,
     paint: renderNow,
     flushLayout: flushMarginLayout,

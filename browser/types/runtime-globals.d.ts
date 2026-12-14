@@ -1,33 +1,3 @@
-/** A control's state as a reload carries it, one kind per control. */
-type ControlState =
-  | { open: boolean }
-  | { checked: boolean }
-  | { chosen: string[] }
-  | { value: string };
-
-/** Document input vocabulary and the controls the user changed, from the earliest
- *  installed owner. */
-interface DocumentInputs {
-  readonly textField: "leaf-text";
-  readonly textBox: string;
-  holdsTick(node: Element): node is HTMLInputElement;
-  holdsValue(node: Element): node is HTMLElement & { value: string };
-  /** The state a reload carries for a control (`base/document-inputs.js`). */
-  controlState(node: Element): ControlState | null;
-  /** The controls the user has changed in this document (base/document-inputs.js). */
-  readonly changed: Iterable<Element> & {
-    has(node: Element): boolean;
-    add(node: Element): void;
-    delete(node: Element): void;
-  };
-  /** Whether a field has held a password, whose words nothing carries or records. */
-  secret(node: EventTarget | null | undefined): boolean;
-  /** The words `records` carry, each after its control's label. */
-  wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  /** Whether the user has changed `node` in this document (base/document-inputs.js). */
-  edited(node: Element): boolean;
-}
-
 // What Leaf's classic scripts hang on the page's globals for its modules to read.
 // `prepaint.js` and `bootstrap.js` run before any module, so they cannot export
 // what they build. Required document-runtime capabilities belong to `window`;
@@ -36,15 +6,6 @@ interface DocumentInputs {
 //
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
-
-/** A tab or user store that never throws on an unavailable backing (`state/storage.js`). */
-interface LeafStore {
-  read(key: string): { available: boolean; value: string | null };
-  get(key: string): string | null;
-  set(key: string, value: string | null): boolean;
-  where(key: string): { store: string; key: string };
-  keys(): string[];
-}
 
 /** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
 interface LeafReading {
@@ -71,18 +32,15 @@ type LeafActionRole =
 interface Window {
   /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
   lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
-  /** Native working state shared by prepaint and the runtime. */
-  lfStorage: {
-    stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
-    tabStore: LeafStore;
-    /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: object | null;
-    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handedFocus: boolean;
-    /** Whether the handoff puts the user back where they were, here (prepaint.js). */
-    placesUser(): boolean;
-    /** What this document hands on as it goes from now on (prepaint.js). */
-    handOnWith(handingOn: () => object | null): void;
+  /** The checkpoint of each entry a document left, which prepaint keeps in the tab's
+   *  storage (prepaint.js, records/history.js). */
+  lfCheckpoint: {
+    /** The checkpoint of the entry this document arrived at, taken as it started. */
+    readonly arrived: object | null;
+    /** The key of the entry this document arrived at, read as it started. */
+    readonly arrivedAt: string | undefined;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keep(checkpoint: object): void;
   };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */
@@ -117,11 +75,6 @@ interface Element {
       | undefined;
   }>;
   cloneNode(deep?: boolean): Element;
-  /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
-  lfCopy?: (() => string) | undefined;
-  /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
-   * the block's Copy as the last mark (`records/code-copy.js`). */
-  lfBar?: HTMLElement | undefined;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;
@@ -157,16 +110,9 @@ interface WindowEventMap {
     error?: unknown;
     page?: boolean;
   } | null>;
-  /** A widget's words for a listener, which Leaf says in its live region
-   * (`lib/widget-events.js`, `ANNOUNCE`): the words, or the words and the element whose
-   * keys Leaf names after them (`transport/notifications.js`). */
-  "lf-announce": CustomEvent<
-    | import("../runtime/base/voice.js").Words
-    | {
-        words: string;
-        element: Element | null;
-      }
-  >;
+  /** A page script's words for a listener, which Leaf says in its live region
+   * (`lib/widget-events.js`, `ANNOUNCE`). */
+  "lf-announce": CustomEvent<import("../runtime/base/voice.js").Words>;
   /** A widget's words for something the user did that has not taken, which Leaf keeps
    * in its Errors list (`transport/errors.js`). */
   "lf-error": CustomEvent<string>;

@@ -49,15 +49,18 @@ const OPEN_EVENTS = new Set([
   "lf-command-invoked",
   "lf-presentation",
   "lf-startup-failed",
+  // The words a page's own script gives Leaf's live region (`lib/widget-events.ts`).
+  "lf-announce",
   // The events a bundled package's instructions document for page scripts, which the
   // widget dispatches from its own element (packages/diagram/registry.json).
   "lf-node-click",
 ]);
 
 // The calls that open an Effect UI owner: what runs inside one has the lifetime Effect UI
-// gives it, whatever it does there.
+// gives it, whatever it does there. A Command's own layer (`X.toLayer`) is one, as
+// Effect's guides implement a `Command.Service`.
 const EFFECT_OWNERS =
-  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
+  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
 const STAGES = new Set([
   "documentStage",
@@ -826,11 +829,14 @@ for (const file of modules) {
 
   // `module-state`: each binding the module's top level declares, or a block in it, as a
   // `let`, or as a `const` other than a function that the module changes, as a table, a
-  // cache or a queue (the walk above counts a class's fields). Effect UI's shared state
+  // cache or a queue (the walk above counts a class's fields), and a state cell
+  // (`createStateAtom`), whichever module sets it. Effect UI's shared state
   // (`UiAtom.share`, `UiAtom.family`) is no such binding: its `set` returns an Effect for
   // an owner to run.
   const sharedState = (init) =>
     init?.type === "CallExpression" && /^UiAtom\./.test(canonical(init.callee));
+  const stateCell = (init) =>
+    init?.type === "CallExpression" && canonical(init.callee) === "createStateAtom";
 
   // `memo`, in a widget module: a top-level `const` WeakMap keyed by data rather than a
   // node, which the module only reads, and fills where a lookup missed.
@@ -951,10 +957,152 @@ for (const file of modules) {
         (def.parent.kind !== "const" ||
           (!FUNCTIONS.has(def.node.init?.type) &&
             !sharedState(def.node.init) &&
-            variable.references.some(changes)))
+            (stateCell(def.node.init) || variable.references.some(changes))))
       )
         add(memos.has(variable) ? "memo" : "module-state", def.node);
     }
+
+  // `counter`: a value raised by one that a component's view carries, as a field of its
+  // Model or a field inside one, into a child's props or a Mount's args, so the child
+  // acts each time it changes (effect_census.py's header). The raise is written into
+  // the field anywhere in the module, by `update`, a helper it calls or a reducer, in
+  // place, as an updater's result or bound to a name first.
+  const parents = new Map();
+  walk(program, (node, above) => parents.set(node, above));
+  const isMount = (callee) => {
+    const def =
+      callee.type === "Identifier" ? referenceOf(callee)?.resolved?.defs[0] : null;
+    const init = def?.type === "Variable" ? def.node.init : null;
+    return init?.type === "CallExpression" && MOUNTS.test(canonical(init.callee) ?? "");
+  };
+  // The Model fields the module hands on: those an object of a child's props
+  // (`props: { … }`, or a function returning one) or of a Mount's args reads, directly
+  // or through a const bound to an object, as `model.F`, `$.model.F` or a name bound
+  // from the Model, as a view's parameter or a destructuring of it.
+  const carried = new Set();
+  const models = new Set(["model"]);
+  const fields = new Map();
+  const bindModel = (pattern) => {
+    if (pattern?.type === "Identifier") models.add(pattern.name);
+    else if (pattern?.type === "ObjectPattern")
+      for (const property of pattern.properties)
+        if (property.type === "Property" && property.key.type === "Identifier") {
+          const local =
+            property.value.type === "AssignmentPattern"
+              ? property.value.left
+              : property.value;
+          if (local.type === "Identifier") fields.set(local.name, property.key.name);
+        }
+  };
+  walk(program, (node) => {
+    if (
+      node.type === "Property" &&
+      node.key?.name === "view" &&
+      ANY_FUNCTION.has(node.value.type)
+    )
+      bindModel(node.value.params[1]);
+  });
+  const isModel = (node) =>
+    (node.type === "Identifier" && models.has(node.name)) || text(node) === "$.model";
+  walk(program, (node) => {
+    if (node.type === "VariableDeclarator" && node.init && isModel(node.init))
+      bindModel(node.id);
+  });
+  // The objects `node` stands for: itself, what a function returns, or what a const
+  // holds.
+  const objectsOf = (node) => {
+    if (node?.type === "ObjectExpression") return [node];
+    if (ANY_FUNCTION.has(node?.type)) {
+      if (node.body.type !== "BlockStatement") return objectsOf(node.body);
+      const returned = [];
+      walk(node.body, (inner) => {
+        if (inner.type === "ReturnStatement")
+          returned.push(...objectsOf(inner.argument));
+      });
+      return returned;
+    }
+    const def =
+      node?.type === "Identifier" ? referenceOf(node)?.resolved?.defs[0] : null;
+    return def?.type === "Variable" && def.node.init?.type === "ObjectExpression"
+      ? [def.node.init]
+      : [];
+  };
+  const readFrom = (object) =>
+    walk(object, (inner) => {
+      if (inner.type === "MemberExpression" && !inner.computed && isModel(inner.object))
+        carried.add(inner.property.name);
+      else if (inner.type === "Identifier" && fields.has(inner.name))
+        carried.add(fields.get(inner.name));
+      // An object a const holds, handed on as a field's value.
+      if (inner.type === "Identifier")
+        for (const held of objectsOf(inner))
+          if (held !== object && !carriers.has(held)) {
+            carriers.add(held);
+            readFrom(held);
+          }
+    });
+  const carriers = new Set();
+  walk(program, (node, above) => {
+    const [parent] = [...above].reverse();
+    const mountCall =
+      node.type === "CallExpression" &&
+      (isMount(node.callee) ||
+        (parent?.type === "CallExpression" &&
+          parent.arguments.includes(node) &&
+          parent.callee.property?.name === "onMount"));
+    const objects = mountCall
+      ? node.arguments.flatMap(objectsOf)
+      : node.type === "Property" && node.key?.name === "props"
+        ? objectsOf(node.value)
+        : [];
+    for (const object of objects)
+      if (!carriers.has(object)) {
+        carriers.add(object);
+        readFrom(object);
+      }
+  });
+  // The fields a raise is written into: the one holding it, and the one whose object
+  // holds that (`walk: { …, step }`, `asked: (was) => ({ … })`).
+  const fieldsOf = (value, above) => {
+    const [field, object, holder, outer] = [...above].reverse();
+    if (field?.type !== "Property" || field.value !== value) return [];
+    const names = [field.key.name];
+    if (object?.type === "ObjectExpression") {
+      const parent =
+        holder?.type === "ArrowFunctionExpression" && holder.body === object
+          ? outer
+          : holder;
+      if (parent?.type === "Property") names.push(parent.key.name);
+    }
+    return names;
+  };
+  walk(program, (node, above) => {
+    const raised =
+      (node.type === "BinaryExpression" &&
+        node.operator === "+" &&
+        node.right.type === "Literal" &&
+        node.right.value === 1) ||
+      (node.type === "UpdateExpression" && node.operator === "++");
+    if (!raised) return;
+    const [declarator] = [...above].reverse();
+    const named =
+      declarator?.type === "VariableDeclarator" &&
+      declarator.init === node &&
+      declarator.id.type === "Identifier"
+        ? scopeManager
+            .getDeclaredVariables(declarator)
+            .flatMap(({ references }) => references)
+            .filter(({ init }) => !init)
+            .map(({ identifier }) => identifier)
+        : [];
+    const written = [
+      ...fieldsOf(node, above),
+      ...named.flatMap((identifier) =>
+        fieldsOf(identifier, parents.get(identifier) ?? []),
+      ),
+    ];
+    if (written.some((name) => carried.has(name))) add("counter", node);
+  });
 
   // The widget classes, in a widget module (effect_census.py's header says what each
   // is). A component's `init`, `update` and `view` are the properties of the object an
@@ -1073,11 +1221,11 @@ for (const file of modules) {
   };
 
   // Where a DOM site's receiver comes from: the element a Mount stands on (`box@` and
-  // the Mount's place), a node inside a box whose whole content its Mount writes, where
-  // the view can't draw too (FILLED), the platform's parse of markup or a node down
-  // from it (PARSED), or null where syntax can't tell, as for a node the view drew. A
-  // value is followed through a function's own bindings, each assigned whole, and a
-  // parameter every call fills alike.
+  // the Mount's place), a node inside a box whose whole content its Mount writes, or in
+  // the stage `shadowStage` gives the box, where the view can't draw too (FILLED), the
+  // platform's parse of markup or a node down from it (PARSED), or null where syntax
+  // can't tell, as for a node the view drew. A value is followed through a function's
+  // own bindings, each assigned whole, and a parameter every call fills alike.
   const owned = new Set();
   const same = (origins) =>
     origins.length && origins.every((origin) => origin && origin === origins[0])
@@ -1126,6 +1274,9 @@ for (const file of modules) {
               : null,
         );
       case "CallExpression": {
+        // The stage Leaf builds on a box for a library to draw in (`shadowStage`).
+        if (node.callee.type === "Identifier" && nameOf(node.callee) === "shadowStage")
+          return originOf(node.arguments[0])?.startsWith("box@") ? FILLED : null;
         const callee = node.callee.type === "MemberExpression" ? node.callee : null;
         const name = callee?.computed ? null : callee?.property.name;
         if (

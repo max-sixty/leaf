@@ -738,7 +738,7 @@ def reaction_palette(page: Page) -> None:
     message = page.locator(f"{panel_view('thread')} .lf-msg:has(.lf-react-strip)")
     message.first.hover()
     message.first.locator(".lf-react-trigger").click()
-    expect(message.first.locator(".lf-react-palette:popover-open")).to_be_visible()
+    expect(message.first.locator(".lf-react-palette")).to_be_visible()
 
 
 def reaction_pressed(page: Page) -> None:
@@ -750,7 +750,7 @@ def reaction_pressed(page: Page) -> None:
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     # A press beside the palette puts it away, as any popover is.
     page.locator(f"{panel_view('thread')} .lf-msg-body").first.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     settle(page)
 
 
@@ -2688,6 +2688,15 @@ def option_long(page: Page) -> None:
     )
 
 
+def option_added(page: Page) -> None:
+    """A row of cards laid across, under the option the user added to it from words
+    long enough to wrap."""
+    option_long(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    settle(page)
+
+
 def option_add_hover(page: Page) -> None:
     """A compact alternative's Add face beside its one-line draft, under a resting
     pointer whose preview names the press and its key."""
@@ -3116,7 +3125,7 @@ def diff_line_comment(page: Page) -> None:
     under the card."""
     diff_line_threads(page)
     # Clear of the panel at the window's foot, which would keep the box from a seat
-    # under it (annotations/composing/surface.js, `seatFab`).
+    # under it (annotations/composing/surface.js, `admits`).
     page.locator("#dfg-lines .lf-page-thread", has_text="nothing caps it").evaluate(
         "thread => scrollBy(0, thread.getBoundingClientRect().top - 120)"
     )
@@ -3755,6 +3764,13 @@ def playground_explanation(page: Page) -> None:
     settle(page)
 
 
+def playground_option_tip(page: Page) -> None:
+    """A toolbar option's tip: the pointer at rest on High shows what the option means
+    and costs, under it."""
+    page.locator("#priority-high").hover()
+    rest_past_dwell(page)
+
+
 def playground_instruction(page: Page) -> None:
     """The playground's instruction opened over the page, with its copy."""
     page.get_by_role("button", name="Show instruction").click()
@@ -3882,7 +3898,7 @@ def trace_image_by_keyboard(page: Page) -> None:
     """The recording's captured image focused by keyboard, its ring over the marks."""
     trace_controls(page)
     page.keyboard.press("Tab")
-    page.locator("#release-trace .lf-trace-canvas").first.focus()
+    page.locator("#release-trace .lf-trace-image-viewport").focus()
 
 
 def trace_timeline_by_keyboard(page: Page) -> None:
@@ -4389,7 +4405,7 @@ STATES = (
         "trace-image-keyboard",
         "playwright-trace-gallery",
         trace_image_by_keyboard,
-        region="#release-trace .lf-trace-canvas",
+        region="#release-trace .lf-trace-image-viewport",
     ),
     State("retained-quote", "feature-gallery", retained_quote),
     State("retained-quote-full", "feature-gallery", retained_quote_full),
@@ -4412,6 +4428,7 @@ STATES = (
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
+    State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
@@ -4831,6 +4848,9 @@ STATES = (
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
+    State(
+        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+    ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
     State(

@@ -22,7 +22,7 @@ import { watchCodeBlocks } from "./code-copy.js";
 import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
 import { runHeadScripts } from "./leaf-root.js";
-import { watchNativeContent, watchQuietWords } from "./native-content.js";
+import { watchNativeContent } from "./native-content.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
 
@@ -128,12 +128,9 @@ export async function upgradeWidgets({
   getService(LayerClient).revealLayer();
   buildReactionBar();
   await whenApplicationPresented();
-  if (initialDocument.scripts.length) {
-    await runHeadScripts(initialDocument.scripts);
-    afterScripts?.();
-  }
+  if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
+  afterScripts?.();
   watchNativeContent();
-  watchQuietWords();
   watchCodeBlocks();
   watchHeadingLinks();
   watchMediaImages();

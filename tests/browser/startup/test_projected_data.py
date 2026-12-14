@@ -21,6 +21,7 @@ from render_harness import (
     _until,
     compare_with,
     consume_browser_errors,
+    expect_comment_notes,
     fetch_whole_state,
     holding,
     leaf_page,
@@ -117,9 +118,8 @@ def test_a_comment_on_external_data_stays_with_the_revision_the_user_saw(
         "data-lf-value", value_digest("Running")
     )
     expect(page.locator('[data-lf-datum="api"]')).to_contain_text("Running")
-    expect(page.locator('[data-lf-datum="api"]')).not_to_have_attribute(
-        "data-lf-marked"
-    )
+    # No thread stands on the other datum: it names no comment note.
+    expect_comment_notes(page, '[data-lf-datum="api"]', 0)
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0, (
         "the comment followed its old display text onto the other datum"
     )
@@ -274,12 +274,12 @@ export default defineWidget('lf-feed', Feed);
     row = page.locator('[data-lf-datum="a-2"]')
     expect(row).to_have_attribute("data-lf-source-revision", current)
     expect(row).to_contain_text("Alpha 2")
-    expect(row).to_have_attribute("data-lf-marked", "")
+    # The row's threads stand on it where it moved, as its comment notes say, and none
+    # on the row that took its old place.
+    expect_comment_notes(page, '[data-lf-datum="a-2"]', 1)
     expect(draft).to_have_js_property("value", "Keep this draft with the row.")
     expect(draft).to_be_focused()
-    expect(page.locator('[data-lf-datum="b-1"]')).not_to_have_attribute(
-        "data-lf-marked"
-    )
+    expect_comment_notes(page, '[data-lf-datum="b-1"]', 0)
 
     with sending(page, "the kept draft"):
         draft.press("ControlOrMeta+Enter")
@@ -552,9 +552,7 @@ export default defineWidget('lf-derived', Derived);
           {key: 'worker', value: 'Ready'}, {key: 'api', value: 'Running'}
         ])"""
     )
-    expect(page.locator('[data-lf-datum="api"]')).to_have_attribute(
-        "data-lf-marked", ""
-    )
+    expect_comment_notes(page, '[data-lf-datum="api"]', 1)
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0
     head = open_panel_thread(page, comment["id"]).locator(".lf-thread-quote-head")
     expect(head).to_contain_text("Ready")

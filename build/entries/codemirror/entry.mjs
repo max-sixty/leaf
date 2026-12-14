@@ -16,6 +16,7 @@ export {
   Prec,
   StateEffect,
   StateField,
+  Transaction,
 } from "@codemirror/state";
 export {
   history,

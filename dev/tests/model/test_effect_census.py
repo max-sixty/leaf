@@ -148,6 +148,7 @@ export const openedLayer = (layer, scope, memo) =>
   openDocumentLayer(document, layer, scope, memo);
 let openings = 0;
 export const counted = () => ++openings;
+export const chosen = createStateAtom(null);
 const WORDS = { up: "above" };
 const lastRead = { text: "" };
 export const remember = (text) => Object.assign(lastRead, { text, said: WORDS.up });
@@ -224,12 +225,59 @@ BOOT = """\
 """
 
 
+ASKS = """\
+import { Atom, Html, Mount } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+let next = 0;
+const asked = Atom.make(null);
+export const askKey = (to) =>
+  asked.set({ count: (asked.peek()?.count ?? 0) + 1, to });
+export const open = () =>
+  documentRuntime.registry.update(opening, (was) => ({ key: (was?.key ?? 0) + 1 }));
+const Land = Mount.make("Land", {}, () => null);
+const revealing = (model, card) => ({
+  reveal: { card, ask: model.asks + 1 },
+  asks: model.asks + 1,
+});
+export const outset = ({ rect }) => ({
+  box: { left: rect.left - 1, right: rect.right + 1 },
+});
+export const Walk = Html.component({ name: "Walk" }).make({
+  init: () => ({ id: ++next, steps: 0 }),
+  update: {
+    Stepped: ($, { key }) =>
+      $.evolve({ walk: { key, step: ($.model.walk?.step ?? 0) + 1 } }),
+    Asked: ($, { command }) =>
+      $.evolve({ asked: (was) => ({ command, n: (was?.n ?? 0) + 1 }) }),
+    Landed: ($, { key }) => {
+      const id = $.model.steps + 1;
+      return $.evolve({ landed: { id, key }, steps: id });
+    },
+    Revealed: ($, { card }) => $.evolve(revealing($.model, card)),
+    Returned: ($) => $.evolve({ returned: $.model.steps + 1 }),
+    Moved: ($) => $.evolve({ steps: $.model.steps + 1 }),
+  },
+  view: (h, model) => {
+    const { asked } = model;
+    const show = { reveal: model.reveal };
+    return h.div
+      .onMount(Land({ walk: model.walk, landed: $.model.landed, show }))
+      .children(
+        Child(h, { props: { asked, returned: model.returned } }),
+        h.span.children(String(model.steps + 1)),
+      );
+  },
+});
+"""
+
+
 def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeypatch):
     for module, source in {
         "browser/leaf.ts": ENTRY,
         "browser/runtime/base/state-atom.ts": STATE_ATOM,
         "browser/runtime/reader.ts": READER,
         "browser/runtime/boot.ts": BOOT,
+        "browser/runtime/asks.ts": ASKS,
     }.items():
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
@@ -245,12 +293,18 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     # declared, or where a parameter takes its name; the registry and the document
     # runtime are known by their bindings, so a parameter of the same name reads nothing.
     # A lookup into the document context is a bridge, where opening its Layer isn't.
-    # Module state counts whatever changes it, a Layer or `Object.assign` too, but not a
-    # constant, Effect UI's shared state or a function's own `let`. A class counts each
+    # Module state counts whatever changes it, a Layer or `Object.assign` too, and a
+    # state cell though only another module sets it, but not a constant, Effect UI's
+    # shared state or a function's own `let`. A class counts each
     # field its methods or the handlers its constructor makes change, nested, deleted or
     # through a mutating method, wherever the class is declared, and a class nested in
     # it counts its own. A classic script's body and the blocks in it are its top level,
-    # and `KEPT` names declarations there.
+    # and `KEPT` names declarations there. A value raised by one is a counter where the
+    # field it is written into, or the field whose object holds it, reaches a Mount's
+    # args or a child's props, read off the Model or bound from it, directly or through
+    # a const: in place, through an updater, bound to a name first or in a helper the
+    # update calls. A field the view only draws, a shared atom's count, an opening's
+    # key, an instance's number and a box moved by a pixel each way are none.
     reader = "browser/runtime/reader.ts"
     boot = "browser/runtime/boot.ts"
     assert effect_census.census(tmp_path) == {
@@ -264,12 +318,18 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("service-bridge", reader, "entryOf"): 1,
         ("module-state", reader, "service"): 1,
         ("module-state", reader, "openings"): 1,
+        ("module-state", reader, "chosen"): 1,
         ("module-state", reader, "lastRead"): 1,
         ("module-state", reader, "Held"): 6,
         ("module-state", reader, "editorOver"): 1,
         ("bus", boot, "stored"): 1,
         ("module-state", boot, "readers"): 1,
         ("module-state", boot, "<module>"): 1,
+        ("module-state", "browser/runtime/asks.ts", "asked"): 1,
+        ("atom-write", "browser/runtime/asks.ts", "open"): 1,
+        ("module-state", "browser/runtime/asks.ts", "next"): 1,
+        ("counter", "browser/runtime/asks.ts", "Walk"): 4,
+        ("counter", "browser/runtime/asks.ts", "revealing"): 1,
     }
 
 
@@ -360,6 +420,12 @@ export const Draw = Mount.make("Draw", {}, (box: HTMLElement) => {
   box.parentElement.setAttribute("data-drawn", "");
   return Effect.void;
 });
+export const Stage = Mount.make("Stage", {}, (box: HTMLElement) => {
+  const root = shadowStage(box, []);
+  root.querySelector("input").setAttribute("name", "files");
+  shadowStage(document.body, []).querySelector("p").remove();
+  return Effect.void;
+});
 const fill = (node: HTMLElement) => {
   node.innerHTML = "<svg></svg>";
 };
@@ -446,7 +512,8 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     # helper it alone hands the box to, is the box's; a node it makes, a tree read from
     # the box, the write through it, a write that moves the box, and a helper that is
     # exported, handed on or handed another node too stay, but for a read into a box
-    # whose whole content its Mount writes, though not one out of it. A template's parse
+    # whose whole content its Mount writes or in the stage `shadowStage` builds on it,
+    # though not one out of it, nor into another node's stage. A template's parse
     # and the reads down from it are detached, but for a read up from it and a node the
     # code moves out of it. A WeakMap that
     # only fills a missed lookup is a memo, whichever way the function returns the hit,
@@ -462,10 +529,12 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("dom-read", "internal/queue", "label", 1),
             ("dom-read", "lf-rows", "Draw", 1),
             ("dom-read", "lf-rows", "Paint", 1),
+            ("dom-read", "lf-rows", "Stage", 1),
             ("dom-read", "lf-rows", "fragmentOf", 1),
             ("dom-read", "lf-rows", "labelOf", 2),
             ("dom-write", "lf-rows", "Draw", 1),
             ("dom-write", "lf-rows", "Paint", 4),
+            ("dom-write", "lf-rows", "Stage", 1),
             ("dom-write", "lf-rows", "dim", 1),
             ("dom-write", "lf-rows", "fragmentOf", 3),
             ("dom-write", "lf-rows", "hide", 1),
@@ -489,6 +558,7 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("mount-box", "lf-rows", "Draw", 2),
             ("mount-box", "lf-rows", "Follow", 2),
             ("mount-box", "lf-rows", "Paint", 2),
+            ("mount-box", "lf-rows", "Stage", 2),
             ("mount-box", "lf-rows", "fill", 1),
         ]
     ]

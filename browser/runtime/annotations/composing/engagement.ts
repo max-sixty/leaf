@@ -1,10 +1,11 @@
 /* User gestures and drafts that a document replacement would discard. */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
-import { inputs } from "../../base/inputs.js";
+import { getService } from "../../base/document-context.js";
+import { UserInputs } from "../../dom/user-inputs.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
-import { readAtom, type AtomRead } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   replyCompositionHasDraft,
   replyDraftsHold,
@@ -12,22 +13,16 @@ import {
 import { pageSelection, selectionAnchor } from "./capture.js";
 import { draftOf } from "./input.js";
 import { elementById } from "../../readings/passages.js";
-import { composerOpenAtom } from "./selection.js";
+import { composerOpen } from "./comment-bar.js";
 import type { Anchor } from "./selection.js";
 
 export function createEngagement({
-  hasPending,
   fabAnchorAt,
   targetPickerOpen,
 }: {
-  hasPending: (get: AtomRead) => boolean;
   fabAnchorAt: () => Anchor | null;
   targetPickerOpen: () => boolean;
 }) {
-  function unaccountedGesture(get: AtomRead) {
-    return hasPending(get) || dragHeld(get);
-  }
-
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
   // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
@@ -46,9 +41,9 @@ export function createEngagement({
       anchors.length > 0 &&
       anchors.every((anchor) => retains(elementById(anchor.section)));
     return (
-      ((readAtom(composerOpenAtom) || anchors.length > 0) && !keptPassages) ||
+      ((readAtom(composerOpen.atom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
-      unaccountedGesture(readAtom) ||
+      dragHeld(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&
         !retains(active) &&
@@ -57,10 +52,10 @@ export function createEngagement({
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
       (active !== null &&
         typesText(active) &&
-        inputs.edited(active) &&
+        getService(UserInputs).edited(active) &&
         !retains(active))
     );
   }
 
-  return { unaccountedGesture, midComposition };
+  return { midComposition };
 }

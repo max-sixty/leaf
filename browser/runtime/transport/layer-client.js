@@ -292,7 +292,6 @@ const KEY_REFUSED = 401;
 
 
 
-
 function createLayerClient({
   config,
   httpClient,
@@ -355,7 +354,6 @@ function createLayerClient({
     );
   });
 
-  let leafReloading = false;
   let unloadAsked = false;
   let layerReloading = false;
   let flushReload                      = null;
@@ -368,7 +366,6 @@ function createLayerClient({
   const reportedErrors = new Set();
 
   function reloadDocumentFn() {
-    leafReloading = true;
     unloadAsked = true;
     location.reload();
   }
@@ -691,7 +688,6 @@ function createLayerClient({
     activateSession,
     service: {
       pageUrl: urlFor,
-      leafReloads: () => leafReloading,
       takeLeafUnload: () => {
         const asked = unloadAsked;
         unloadAsked = false;

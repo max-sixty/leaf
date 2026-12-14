@@ -13,7 +13,7 @@ import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
-import { namedIn } from "./carry.js";
+import { namedIn,                 } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
@@ -80,10 +80,15 @@ function moveToPage(ctx        ) {
 }
 
 // Words a reload or a revision carried that nothing on the page holds where the user
-// typed them join the page's own draft after the words it already holds, as
-// `moveToPage`'s do, and the user hears they were kept (records/carry.js,
-// `captureTyped`).
-export function keepOnPage(words        ) {
+// typed them join the page's own draft after the words it already holds, each after
+// the label of the control they were typed in, as `moveToPage`'s do, and the user hears
+// they were kept (records/carry.js, `captureTyped`).
+export function keepOnPage(records                       ) {
+  const words = records
+    .flatMap(({ words, label }) =>
+      words.trim() ? [label ? `${label}: ${words}` : words] : [],
+    )
+    .join("\n\n");
   if (!words) return;
   const text = onPage(words);
   saveDraft(PAGE_DRAFT, text);
@@ -224,7 +229,7 @@ export function createWritingResume({
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        getService(Errors).passErrorsAt(field);
+        getService(Errors).passErrorsAt(field, place.context);
         if (within && within !== box) focusDestination(within, "return");
         else focusDestination(field, "move", { caret: place.selection });
       });

@@ -3167,7 +3167,7 @@ def test_design_mode_settles_on_a_page_with_marked_elements(browser, serve):
         )
     page = open_page(browser, url)
     expect(
-        page.locator("#reacted[data-lf-marked], #commented[data-lf-marked]")
+        page.locator('[data-lf-margin-for="reacted"], [data-lf-margin-for="commented"]')
     ).to_have_count(2)
     page.keyboard.press("l")
     expect(page.locator('.lf-legend-box[data-lf-for="reacted"]')).to_be_visible()
@@ -3778,9 +3778,9 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
 
     start = diagram.locator('g[data-id="S"]')
     start.click(modifiers=["Alt"])
-    expect(start).to_have_attribute("data-lf-marked", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    # The draft's contour stands on the node's frame, not on the diagram.
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(diagram).not_to_have_attribute("data-lf-mark")
     write(page.locator(".lf-composer leaf-text"), "name the retry path here")
     with sending(page, "the comment on the node"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -3800,12 +3800,15 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     expect_comment_notes(page, "#flow", 1)
-    expect(start).to_have_attribute("data-lf-marked", "")
+    # The thread stands on the node: its margin entry is the node's.
+    node_entry = page.locator(
+        '[data-lf-margin-for="flow"][aria-label*="Start request"]'
+    )
+    expect(node_entry).to_have_count(1)
 
     stamp_page(serve.page_dir, PART_DIAGRAM_V2, "reordered")
     wait_for_revision(page, 2)
-    expect(diagram.locator('g[data-id="S"]')).to_have_attribute("data-lf-marked", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    expect(node_entry).to_have_count(1)
     expect_comment_notes(page, "#flow", 1)
 
 
@@ -3834,8 +3837,9 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     assert [(event["about"], event["anchor"]) for event in posted] == [
         ("design", {"section": "flow"})
     ]
-    expect(diagram).to_have_attribute("data-lf-marked", "")
-    expect(handler).not_to_have_attribute("data-lf-marked")
+    # The thread stands on the whole diagram: its one margin entry is the diagram's, and
+    # no node's stands beside it.
+    expect(page.locator('[data-lf-margin-for="flow"]')).to_have_count(1)
 
 
 def test_a_sequence_actor_is_an_addressable_visual_part(browser, serve):
@@ -3858,8 +3862,8 @@ sequenceDiagram
     actor.click(modifiers=["Alt"])
     open_compact_comment(page)
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
-    expect(actor).to_have_attribute("data-lf-marked", "")
-    expect(actor).to_have_attribute("data-lf-pending", "")
+    # The draft's contour stands on the actor box's frame.
+    expect(actor.locator('[data-lf-mark~="pending"]')).to_have_count(1)
 
 
 def test_every_box_a_diagram_names_takes_its_own_comment(browser, serve):
@@ -4903,6 +4907,46 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
         offsets,
     )
     assert moved == [["p3", -1, -1]], moved
+
+
+def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves every element the legend names, and the first
+    frame drawn at the new size shows each box on what it names, with no frame of boxes
+    left where the elements stood."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 800)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({LEGEND_TRUE})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": 720, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    assert page.evaluate("() => window.lfPlaced")
+
+
+def test_the_legend_attaches_boxes_only_near_the_window(browser, serve):
+    """On a page far taller than the window, the legend's boxes stand in the document only
+    for what stands near the window: a scroll brings a distant paragraph's box in and
+    takes out the box of one it leaves far behind."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 600)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    near = page.locator('.lf-legend-box[data-lf-for="p1"]')
+    far = page.locator('.lf-legend-box[data-lf-for="p55"]')
+    expect(near).to_be_attached()
+    expect(far).not_to_be_attached()
+    page.evaluate("() => document.getElementById('p55').scrollIntoView()")
+    expect(far).to_be_attached()
+    expect(near).not_to_be_attached()
 
 
 def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serve):

@@ -324,9 +324,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     url = live_url(serve(document()))
     page = open_page(browser, url)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    # The draft's Copy stands in its toolbar (`lfBar`); these are the code blocks'.
-    expect(page.locator("#draft .lf-draft-tools > .lf-code-copy")).to_have_count(1)
-    controls = page.locator(".lf-code-copy:not(#draft *)")
+    # The draft's Copy stands in its toolbar; these are the code blocks'.
+    expect(
+        page.locator("#draft .lf-draft-tools > :last-child")
+    ).to_have_accessible_name("Copy Markdown")
+    widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
+    controls = page.locator(".lf-code-copy").or_(widget_copy)
     expect(controls).to_have_count(3)
     document_controls = page.locator(".lf-chrome .lf-code-copy")
     expect(document_controls).to_have_count(2)
@@ -336,11 +339,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(page.locator("#colored")).to_have_attribute("aria-keyshortcuts", "Enter")
     expect(page.locator("#numbered .lf-quiet")).to_have_count(1)
 
+    # A document block's Copy anchors to its block beside the names the author gave it;
+    # the widget's stands in its own toolbar and leaves the author's names alone.
     anchors = {}
     for block, control in (
         ("colored", document_controls.nth(0)),
         ("plain", document_controls.nth(1)),
-        ("numbered", page.locator("#numbered .lf-code-copy")),
     ):
         anchors[block] = control.evaluate(
             """(copy, selector) => {
@@ -350,16 +354,21 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 copyAnchor: getComputedStyle(copy).positionAnchor,
               };
             }""",
-            "#numbered .lf-code-source" if block == "numbered" else f"#{block}",
+            f"#{block}",
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
         "plain": {"--authored-plain"},
-        "numbered": {"--authored-numbered"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors
         assert reading["copyAnchor"] in reading["names"], anchors
+    assert (
+        page.locator("#numbered .lf-code-source").evaluate(
+            "pre => getComputedStyle(pre).anchorName"
+        )
+        == "--authored-numbered"
+    )
 
     def copy(pre_selector, control, expected, *, keyboard=False):
         button = control
@@ -436,7 +445,6 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copy("#plain", document_controls.nth(1), plain, keyboard=True)
     page.keyboard.press("Tab")
     expect(page.locator("#after-copy")).to_be_focused()
-    widget_copy = page.locator("#numbered .lf-code-copy")
     page.evaluate("document.querySelector('#numbered').style.display = 'none'")
     expect(widget_copy).to_be_hidden()
     page.evaluate(
@@ -448,6 +456,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
       detachedCodeWidget.style.removeProperty('display');
     }""")
     copy("#numbered .lf-code-source", widget_copy, widget)
+    # Enter on the widget's source copies it too, named with the block's other keys.
+    copy("#numbered .lf-code-source", widget_copy, widget, keyboard=True)
 
     pre = page.locator("#colored")
     pre.scroll_into_view_if_needed()
@@ -644,7 +654,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # removes overflow. Touch focus reveals the same corner copy control.
     numbered_pre = touch.locator("#numbered .lf-code-source")
     numbered_bar = touch.locator("#numbered .lf-code-bar")
-    numbered_control = numbered_bar.locator(".lf-code-copy")
+    numbered_control = numbered_bar.locator(":scope > :last-child")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")
     numbered_pre.tap(position={"x": 20, "y": 20})
@@ -884,8 +894,8 @@ diff --git a/README.md b/README.md
     page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
     expect(search).to_have_value("")
     expect(added).to_be_in_viewport()
-    expect(added).to_have_attribute("data-lf-mark-here", "")
-    expect(deleted).not_to_have_attribute("data-lf-mark-here")
+    expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    expect(deleted).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(inline).to_have_count(1)
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
     panel_settled(page, open=False)
@@ -980,7 +990,7 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark-here")
+    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")

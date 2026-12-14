@@ -41,7 +41,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { addressableLabelWith } from "/runtime/readings/addressable-names.js";
 import { readingRegionOfBody } from "/runtime/readings/reading-regions.js";
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+const settled = () => new Promise((resolve) => setTimeout(resolve));
 
 const parseNodes = (html, options = {}) => {
   const doc = document.implementation.createHTMLDocument("");
@@ -898,16 +898,18 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     assert.ok(splitTokens.some(([, text]) => text.includes("a")));
     assert.ok(splitTokens.some(([, text]) => text.includes("b")));
 
-    // Text rewrites replace stale ranges even when data-lf-syntax stays set.
+    // Text rewrites replace stale ranges even when data-lf-syntax stays set. The
+    // rewrite detaches the previous nodes, so their stale ranges are sought on them.
+    const previous = [...code.childNodes];
     code.textContent = '{"c": 3}';
     await highlightBlocks(host);
-    const rewritten = tokenRangesIn(code);
     assert.ok(
-      rewritten.some(([, text]) => text.includes("c")),
+      tokenRangesIn(code).some(([, text]) => text.includes("c")),
       "rewritten text re-colours even when data-lf-syntax stayed set",
     );
-    assert.ok(
-      !rewritten.some(([, text]) => text.includes("a")),
+    assert.deepEqual(
+      previous.flatMap((node) => tokenRangesIn(node)),
+      [],
       "stale ranges from the previous text are removed",
     );
 

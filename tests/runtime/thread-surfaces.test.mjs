@@ -6,7 +6,7 @@ import { mountSeat, serveThreads, turns } from "./seated-threads.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
-import { composeThread, releaseOutlet } from "/runtime/records/thread/surfaces.js";
+import { composeThread } from "/runtime/records/thread/surfaces.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import {
   composerOutlet,
@@ -77,10 +77,7 @@ const surfaceCommands = (composition = {}) => ({
   composition: {
     active: () => null,
     outlet: () => null,
-    node: () => null,
     open: () => {},
-    seat: () => false,
-    restore() {},
     ...composition,
   },
   read: {
@@ -113,7 +110,7 @@ function offeredOutlet(owner, { datum = null, hold = null } = {}) {
 // Place `threads` and the comment box on `draft` as the page stands.
 const placeOnPage = (threads, draft = { open: false, anchor: null }) => {
   setAnchoringReady(true);
-  placeThreads({ threads, draft, actionAnchor: null, saved: [] });
+  placeThreads({ threads, draft, saved: [] });
 };
 
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
@@ -142,24 +139,6 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     row.withdraw();
   } finally {
     owner.remove();
-  }
-});
-
-test("an outlet that leaves sends the comment box standing in it home", () => {
-  const outlet = document.createElement("div");
-  document.body.append(outlet);
-  let restores = 0;
-  const composition = surfaceCommands({
-    outlet: () => outlet,
-    restore: () => void restores++,
-  }).composition;
-  try {
-    releaseOutlet(outlet, composition);
-    assert.equal(restores, 1);
-    releaseOutlet(document.createElement("div"), composition);
-    assert.equal(restores, 1, "a box standing elsewhere stays");
-  } finally {
-    outlet.remove();
   }
 });
 

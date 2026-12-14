@@ -59,7 +59,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   besideMarker: "data-lf-beside-marker",
   flush: "data-lf-flush",
   // The cursor's paint, on the element under the pointer, which the margin likewise does
-  // not hear: the hand over a thread's mark (annotations/anchor-paint.js,
+  // not hear: the hand over a thread's mark (annotations/comment-marks.js,
   // annotation-chrome.css), and the aim's hand where it has an item and the crosshair of
   // Draw mode and Capture area (annotations/composing/aim.js).
   overMark: "data-lf-over-mark",
@@ -74,7 +74,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (lib/keeps.js, `holdWords`; marks.css).
+  // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `holdWords`; marks.css).
@@ -92,15 +92,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).
   contentStart: "data-lf-content-start",
-  // Anchor, draft, hover, current-location and comparison marks on page elements
-  // (annotations/anchor-paint.js, features/version.js, marks.css). Attributes rather
-  // than classes so authored `class` revisions never collide with runtime marks and
-  // `readings/passages.js` hears none of them.
-  marked: "data-lf-marked",
-  pending: "data-lf-pending",
-  actionTarget: "data-lf-action-target",
-  markHover: "data-lf-mark-hover",
-  markHere: "data-lf-mark-here",
+  // The comparison's mark on a changed block (features/version.js, marks.css). An
+  // attribute rather than a class so authored `class` revisions never collide with it
+  // and `readings/passages.js` hears none of it.
   insBlock: "data-lf-ins-block",
   // The element marks (annotations/visual-mark-paint.js, element-marks.css): the states
   // a box draws for the targets whose surfaces stand on it, and the mark each such
@@ -147,10 +141,6 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   layoutBox: "data-lf-layout-box",
   layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,
-  // A module's, not a runtime writer's: the quiet word it declares on a part, which the
-  // runtime writes there (records/native-content.js, `watchQuietWords`). Paint even on an
-  // authored element, a suggestion's slot, since the word follows the slot's state.
-  quiet: "data-lf-quiet",
 });
 
 // Whether the page has presented: the stamp readings/presentation.js writes once on `body` and

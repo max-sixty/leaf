@@ -22,8 +22,8 @@ export {
 export {
   USER_VIEW_RESTORE_CASES,
   THREADS_IN_PANEL_KEY,
+  tabEntryAt,
 } from "./state/restore-state.js";
-export { restoreThreadsInPanel } from "./records/thread/threads-in-panel.js";
 export {
   ADDRESSABLE,
   anchorForRange,
@@ -150,8 +150,12 @@ export {
   marksSheet,
   annotationSheets,
 } from "./base/stylesheets.js";
-export { writingStore, userStore, PAGE_SCOPE } from "./state/storage.js";
-export { tabStore } from "./state/tab-store.js";
+export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
+// The user's preferences a test arranges as the user would have, and the registry
+// that sets them.
+export { agentLayout } from "./panel/queue-controller.js";
+export { chosenGrouping } from "./panel/queue-walk.js";
+export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,
   onFrameVisibility,

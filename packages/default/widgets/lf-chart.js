@@ -8,8 +8,9 @@
  * pending targets coalesce; clearing one after its reply lets the next identical
  * gesture run again. A replacement supersedes a target the surface hasn't acted
  * on. A fresh surface waits for its drawing before it acts on an outstanding
- * target. The surface, a Mount on the chart's own element, also owns the parts that
- * Leaf reads from its SVG, and hears the pointer and focus on the chart.
+ * target. The surface, a Mount on the box Plot draws in, also owns the parts that
+ * Leaf reads from its SVG and hears the pointer over the drawing. Focus is the
+ * chart's own element's: a Mount there hears it arrive, and the view hears it leave.
  * A failed drawing shows its diagnostic over its source.
  *
  * Keys and focus name the point they reached to Leaf's aim and comments. A pointer
@@ -30,9 +31,7 @@ import {
   FiberHandle,
   Html,
   Mount,
-  Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -49,6 +48,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { onCurrentLocation } from "/runtime/widget-api.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
@@ -139,27 +139,19 @@ const Message = UiSchema.TaggedEnum({
 let plotReady                                 ;
 const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
 
-// Focus landing on the chart, as Leaf's reading of where the user is tells it, until
-// `signal` aborts.
-function followFocus(
-  host             ,
-  send                        ,
-  signal             ,
-) {
-  const focus = (stepped         ) =>
-    queueMicrotask(() => {
-      if (!signal.aborted && host.matches(":focus-visible"))
-        send(Message.Focused({ stepped }));
-    });
-  return Effect.acquireRelease(
-    Effect.sync(() =>
-      onCurrentLocation((node, cause) => {
-        if (node === host) focus(cause === "step");
-      }),
-    ),
-    (release) => Effect.sync(release),
-  );
-}
+// Focus landing on the chart's own element, as Leaf's reading of where the user is
+// tells it.
+const FollowFocus = Mount.makeStream("FollowChartFocus", {}, (host             ) =>
+  listenEvents     ((send, signal) =>
+    onCurrentLocation((node, cause) => {
+      if (node !== host) return;
+      queueMicrotask(() => {
+        if (!signal.aborted && host.matches(":focus-visible"))
+          send(Message.Focused({ stepped: cause === "step" }));
+      });
+    }),
+  ),
+);
 
 // Where a key's step landed: the words a listener hears, and the walk stop, the shape
 // Plot drew for the point, or the drawing where it drew none, with its place among the
@@ -193,9 +185,6 @@ function walkPlace(
   };
 }
 
-// The box Plot's drawing stands in, inside the chart's own element.
-const DrawingBox = Html.ref("chart-drawing", "div");
-
 const ChartSurface = Mount.makeStream(
   "ChartSurface",
   {
@@ -207,14 +196,11 @@ const ChartSurface = Mount.makeStream(
       by: By,
     },
   },
-  (host             , initial, changes) =>
-    Stream.callback                           ((queue) =>
+  // The box Plot's drawing stands in, inside the chart's own element.
+  (node             , initial, changes) =>
+    Stream.callback     ((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const node = Option.getOrNull(yield* refs.lookup(DrawingBox));
-        if (!node) throw new Error("chart needs its drawing box");
-        const controller = new AbortController();
-        const { signal } = controller;
+        const signal = yield* Effect.abortSignal;
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         const redraw = yield* Queue.sliding      (1);
         // The walk stop a key's step landed on, while the reader stays at its point.
@@ -260,7 +246,8 @@ const ChartSurface = Mount.makeStream(
           width = next;
           if (drawing) draw();
           else {
-            height = box.height || Number(host.getAttribute("data-height")) || 400;
+            // The box holds the height the chart states, or 400px (chart.css).
+            height = box.height || 400;
             // The first drawing releases the reserved height.
             cancelRender(frame);
             frame = nextRender(draw);
@@ -280,12 +267,11 @@ const ChartSurface = Mount.makeStream(
         });
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
             room.disconnect();
             legend.disconnect();
             cancelRender(frame);
             drawing = undefined;
-            if (host.isConnected) layoutChanged(host);
+            if (node.isConnected) layoutChanged(node);
           }),
         );
 
@@ -319,19 +305,17 @@ const ChartSurface = Mount.makeStream(
             }),
           );
         };
-        host.addEventListener("pointermove", aim, { signal, passive: true });
-        host.addEventListener(
+        node.addEventListener("pointermove", aim, { signal, passive: true });
+        node.addEventListener(
           "pointerover",
           (event) => {
             if (event.pointerType !== "mouse") aim(event);
           },
           { signal, passive: true },
         );
-        host.addEventListener("pointerleave", leave, { signal });
-        host.addEventListener("blur", () => send(Message.Blurred()), { signal });
-        yield* followFocus(host, send, signal);
+        node.addEventListener("pointerleave", leave, { signal });
 
-        declare(host, {
+        declare(node, {
           lfParts: {
             read: () => drawing?.parts() ?? [],
             find: (id) => {
@@ -345,9 +329,10 @@ const ChartSurface = Mount.makeStream(
             at: (target) => {
               if (!drawing) return null;
               const near = drawing.point(shown.at ?? shown.away);
-              // Focus takes the point the keys reached, or what the pointer is on
-              // unless the reader let its point go; the pointer takes what it is on.
-              if (target !== host || !host.matches(":focus"))
+              // Focus on the chart, whose element holds the drawing, takes the point
+              // the keys reached, or what the pointer is on unless the reader let its
+              // point go; the pointer takes what it is on.
+              if (!target.contains(node) || !target.matches(":focus"))
                 return drawing.partUnder(target, pointer, near);
               if (shown.by !== "pointer") {
                 const point = drawing.point(shown.at);
@@ -426,11 +411,11 @@ const ChartSurface = Mount.makeStream(
         queueMicrotask(() => {
           if (signal.aborted) return;
           let immediate = false;
-          measure(host, () => {
+          measure(node, () => {
             immediate = true;
             if (signal.aborted) return;
             if (!settled) send(Message.StartedDrawing());
-            room.observe(host);
+            room.observe(node);
           });
           if (!immediate && !settled) send(Message.Settled());
         });
@@ -477,7 +462,7 @@ const ChartSurface = Mount.makeStream(
             nextRender(() => {
               if (signal.aborted || drawing !== next) return;
               if (hasLegend) legend.observe(next.nodes.built);
-              layoutChanged(host);
+              layoutChanged(node);
             });
             send(
               Message.Drawn({
@@ -648,9 +633,9 @@ export const Chart = Html.component({
     const authoredHeight = Number(h.props.attrs?.["data-height"]);
     const blockHeight = info ? info.height : authoredHeight > 0 ? authoredHeight : null;
     const drawing = h.div
-      .ref(DrawingBox)
       .class("lf-chart-drawing")
-      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {});
+      .style(blockHeight ? { blockSize: layoutPx(blockHeight) } : {})
+      .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }));
     const hold = waiting && Busy(h, {});
     const tip =
       said &&
@@ -665,7 +650,8 @@ export const Chart = Html.component({
       root
         // A chart with points to step through takes a stop of its own.
         .attr("tabindex", info?.lengths.length ? "0" : undefined)
-        .onMount(ChartSurface({ source, ring, at, place, away, by, crossing, walk }))
+        .on("blur", Message.Blurred())
+        .onMount(FollowFocus())
         .children(
           withKeys(h, { title: "On a chart", rows: rows(info), at: "host" }, () => [
             hold,

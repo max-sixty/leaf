@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -20,10 +20,10 @@ import {
   ReturnToLeaf,
   panelWalkModel,
 } from "/runtime/panel/panel-view.js";
-import { PressNews } from "/runtime/records/thread/held-news.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/presence.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
+import { CommentSeat } from "/runtime/annotations/composing/comment-bar.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
@@ -60,6 +60,8 @@ const scene = (props, steps) =>
     const s = yield* HtmlScene.make(FloatingPanelView, props);
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
+    // No comment box stands in the panel's row (comment-bar.js).
+    s.shared(CommentSeat, null);
     const walkModel = panelWalkModel(props.stage, props.searchMode);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
@@ -135,23 +137,19 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
     },
   ));
 
-test("live drawing adopts the editor, draws page search, and renders newsNoticeView and resolved mark", () => {
+test("live drawing adopts the editor, draws page search, and renders the resolved mark", () => {
   const editor = document.createElement("div");
-  const openJoined = Equal.byReferenceUnsafe(() => null);
   scene(
     baseProps({
       resolved: true,
       activeEditor: editor,
       searchMode: "page",
-      joinedNotice: { text: "2 new", label: "2 new threads", open: openJoined },
       mode: { kind: "search", scope: "page" },
       exit: { label: "Close search", disabled: false },
     }),
     (s) => {
       const opened = s.get(Locator.attr("class", "lf-fp-opened"));
       assert.equal(opened.attrs["data-lf-resolved"], "");
-      s.expect(Locator.attr("class", "lf-fp-joined")).toExist();
-      s.expectMount(PressNews({ open: openJoined }));
       s.expectMount(Adopt({ nodes: [editor] }));
       s.expect(HtmlLocator.role("searchbox", { name: "Search page text" })).toExist();
       s.expect(HtmlLocator.role("button", { name: "Next match" })).toExist();
@@ -647,7 +645,8 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       });
     },
   );
-  // Mounted root renders PagesList, newsNoticeView, and runs PresentView's mountView cleanup.
+  // Mounted root renders PagesList and the notice of joining threads, which a press
+  // shows, and runs PresentView's mountView cleanup.
   const host = document.createElement("div");
   let mountedViews = 0;
   let unmountedViews = 0;
@@ -663,11 +662,7 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
     baseProps({
       resolved: true,
       callbacks,
-      joinedNotice: {
-        text: "1 new",
-        label: "1 new thread",
-        open: Equal.byReferenceUnsafe(() => null),
-      },
+      joinedNotice: { text: "1 new", label: "1 new thread" },
       stage: {
         openingKey: "4",
         route: "leaves",
@@ -693,15 +688,18 @@ test("renders Pages, Menu, and Threads views inline and emits their events direc
       },
     }),
   );
-  const root = mountChrome(FloatingPanelView, host, props.atom);
+  const emitted = [];
+  const root = mountChrome(FloatingPanelView, host, props.atom, {
+    onEmit: (event) => emitted.push(event._tag),
+  });
   try {
     assert.equal(mountedViews, 1);
     assert.equal(unmountedViews, 0);
     assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
-    assert.equal(
-      host.querySelector(".lf-fp-joined .lf-thread-news")?.textContent,
-      "1 new",
-    );
+    const joined = host.querySelector(".lf-fp-joined .lf-thread-news");
+    assert.equal(joined?.textContent, "1 new");
+    joined.click();
+    assert.deepEqual(emitted, ["PressedJoined"]);
     assert.equal(
       host.querySelector(".lf-fp-page .lf-fp-label")?.textContent,
       "Current page",

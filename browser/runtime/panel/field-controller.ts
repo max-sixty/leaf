@@ -57,15 +57,15 @@ import {
   saveDraft,
   tellDraft,
 } from "../records/drafts.js";
-import { mirrorDraft } from "../records/draft-editors.js";
+import { draftIn, mirrorDraft, shownIn } from "../records/draft-editors.js";
 import { sendMessage } from "../records/draft-delivery.js";
 import { parkPageDraft, type createWritingResume } from "../records/draft-resume.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import type { DrawnThread, ThreadReplyOptions } from "../records/thread/thread-card.js";
+import type { DrawnThread, ThreadReplyOptions } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
-import { walkWords } from "../records/walk-position.js";
+import { walkStops, walkWords, type WalkStops } from "../records/walk-position.js";
 import { onUserCountAtom } from "../state/queue-api.js";
-import { errorOver, errorsAtom, Errors } from "../transport/errors.js";
+import { errorFace, errorOver, errorsAtom, Errors } from "../transport/errors.js";
 import {
   answeringStepAtom,
   type FieldPress,
@@ -81,6 +81,7 @@ import {
   type ObserveFeedbackFn,
   statusNodes,
   type StatusWord,
+  StopPips,
 } from "./panel-helpers.js";
 import { isLatestVersionOffered } from "./panel-keyboard-controller.js";
 import {
@@ -163,12 +164,17 @@ export function passing(get: AtomRead = readAtom) {
   return passingWords({ thread: false, ...passingFacts(NO_STANDING, get) });
 }
 
-const ABSENT: ReturnType<typeof readField> = Object.freeze({
+// What a field says (field-readings.js, `readField`), with the walk's pips the page's
+// field draws before it (`fieldReading`).
+type FieldReading = ReturnType<typeof readField> & { readonly pips: WalkStops | null };
+
+const ABSENT: FieldReading = Object.freeze({
   says: "absent",
   words: [],
   lead: [],
   end: "",
   offers: false,
+  pips: null,
 });
 
 // What the focused field says: the word it says at rest, as every comment box does
@@ -179,7 +185,10 @@ const ABSENT: ReturnType<typeof readField> = Object.freeze({
 const whereTo = (thread: { resolved: unknown } | null) =>
   leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
-const leadNodes: HintView<VoiceWords> = (h, lead) => voicedNodes(h, lead);
+const leadNodes: HintView<{ pips: WalkStops | null; lead: VoiceWords }> = (
+  h,
+  { pips, lead },
+) => [pips && StopPips(h, pips), ...voicedNodes(h, lead)];
 
 export interface FieldControllerOptions {
   host: HTMLElement;
@@ -254,7 +263,12 @@ export function createFieldController({
   function sayable(get: AtomRead = readAtom) {
     if (isFolded(get)) return [];
     if (hasFieldDraft(get) || !fieldInput(get)) return [];
-    return get(errorsAtom).filter((error) => !error.passed && error.subject === null);
+    return get(errorsAtom).filter(
+      (error) =>
+        !error.passed &&
+        error.subject === null &&
+        (error.draft === null || !shownIn(error.draft, get)),
+    );
   }
 
   // The words selected on the page that a press on the page's field comments on, as
@@ -287,7 +301,7 @@ export function createFieldController({
   ) {
     const said = reading?.says === "error" ? fieldError(get) : null;
     return get(errorsAtom).some(
-      (error) => !error.seen && error !== said && !standsAtItsBox(error),
+      (error) => !error.seen && error !== said && !standsAtItsBox(get, error),
     );
   }
 
@@ -468,17 +482,31 @@ export function createFieldController({
     input: Element | null,
     drawn: DrawnThread | null = null,
     get: AtomRead = readAtom,
-  ) {
+  ): FieldReading {
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
     // A retained field can repaint between a thread leaving the reading and its route
     // being retired. Its native row survives that interval, not its turn.
     if (key && !thread) return ABSENT;
     const page = !key;
     const { notice, goTo, step } = passingFacts(page ? STANDING : NO_STANDING, get);
-    const error = fieldError(get);
+    // The walk's pips lead the page's field for as long as a walk whose stops have marks
+    // stands (records/walk-position.js, `walkStops`), before whatever the field says, so
+    // they keep their place at the field's start while the user steps and while a notice
+    // or selected words pass. They stand in for the walk's position in words, which the
+    // user found they made redundant, so the field goes on saying what it would without
+    // the walk. An open thread's field draws them in its lead (`turnLead`). A stop that
+    // joins or leaves on its own slides the words after them a pip's width, which the
+    // user chose over pips after the words, where they would jump at each step as the
+    // words before them changed length (`BoxHint`, annotations/composing/field-frame.js).
+    const { walk } = get(statusContextAtom);
+    const pips = page && walk ? walkStops(walk) : null;
+    const fault = fieldError(get);
+    // An error about a draft the field says only while no box on screen holds the draft
+    // (`sayable`), with what it adds there.
+    const error = fault && errorFace(fault, fault.draft !== null);
     const picked = page ? get(selectedWords.atom) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
-    return readField({
+    const reading = readField({
       thread: !page,
       keys: advertisesKeys(get),
       writing: writesInWith(get, input),
@@ -493,7 +521,7 @@ export function createFieldController({
         news: notice.news,
       },
       goTo,
-      step,
+      step: pips ? null : step,
       still: stanceStands(get),
       standing: () => (page ? standing(get) : []),
       destination: () => whereTo(drawn ?? thread),
@@ -503,14 +531,17 @@ export function createFieldController({
       pagePress: () => (pageOffer ? pressReading(pageOffer) : null),
       threadPress: () => ((drawn ?? thread)?.resolved ? reopenPress() : null),
     });
+    return { ...reading, pips };
   }
 
   // What stands before an open thread's reply while the field says it, beside the leaf
-  // (annotations/composing/input.js, `hintLead`): the thread's word, as Threads says
-  // it, then a walk's position. The thread walk standing on this thread says only its
-  // place, "11 of 11", since the view names the thread; any other walk says what the
-  // screen lacks with no words standing before it (records/walk-position.js,
-  // `walkWords`), so a comparison's changes are named here, "Change 1 of 5 since v2".
+  // (annotations/composing/input.js, `hintLead`): a walk's pips where it has them
+  // (`fieldReading`), which stand in for its position's words, the thread's word, as
+  // Threads says it, then a walk's position where it has no pips. The thread walk
+  // standing on this thread says only its place, "11 of 11", since the view names the
+  // thread; any other walk says what the screen lacks with no words standing before it
+  // (records/walk-position.js, `walkWords`), so a comparison's changes are named here,
+  // "Change 1 of 5 since v2".
   // The agent's own line, a to-do's title or a start's, stays in the thread, where the
   // working message says it. A notice or the Go-to word, which pass in a moment, take
   // its place. The thread's word is the one its view draws (`drawn`), held news
@@ -541,10 +572,12 @@ export function createFieldController({
       : drawn.resolved
         ? settled
         : drawn.attention && datedWords(drawn.attention.word, drawn.attention.since);
+    const pips = walk && position ? walkStops(walk) : null;
+    const said = pips ? "" : position;
     const lead = !word
-      ? position && leafSays(position)
-      : [...runOf(word), ...(position ? [leafSays(` · ${position}`)] : [])];
-    return lead ? hint(leadNodes, lead) : null;
+      ? said && leafSays(said)
+      : [...runOf(word), ...(said ? [leafSays(` · ${said}`)] : [])];
+    return lead || pips ? hint(leadNodes, { pips, lead: lead || [] }) : null;
   }
 
   // The words a hint says, as its editor draws them from the hint's data (`fieldHint`,
@@ -555,9 +588,11 @@ export function createFieldController({
     words: StatusWord | readonly StatusWord[],
   ) => statusNodes(h, words, observeFeedback);
   const standingNodes: HintView<{
+    pips: WalkStops | null;
     standing: readonly WordPart[];
     rest: readonly StatusWord[];
-  }> = (h, { standing: lead, rest }) => [
+  }> = (h, { pips, standing: lead, rest }) => [
+    pips && StopPips(h, pips),
     lead.length
       ? h.span
           .key("standing")
@@ -599,11 +634,12 @@ export function createFieldController({
     input: Element | null,
     drawn: DrawnThread | null = null,
   ): Hint | null {
-    const { says, words, lead } = fieldReading(key, input, drawn);
-    if (!wordsText(words)) return null;
+    const { says, words, lead, pips } = fieldReading(key, input, drawn);
+    if (!wordsText(words) && !pips) return null;
     const parts = [words].flat();
     const leadParts = says === "status" ? lead : [];
     return hint(standingNodes, {
+      pips,
       standing: leadParts,
       rest: parts.slice(leadParts.length),
     });
@@ -656,8 +692,9 @@ export function createFieldController({
           },
         ],
         press: () => {
-          if (errorOver(readAtom, input)) {
-            getService(Errors).passErrorsAt(input);
+          const draft = draftIn(input);
+          if (errorOver(readAtom, input, draft)) {
+            getService(Errors).passErrorsAt(input, draft);
             return;
           }
           if (sync.value().trim()) {
@@ -732,10 +769,10 @@ export function createFieldController({
     return general;
   }
 
-  // A thread's reply is the reply box every thread view has (records/thread/replies.js),
-  // which the thread draws into the field where the panel gives it a place
-  // (`threadOptions`, `panel-thread-controller.ts`), so ↑ to the user's last message, the draft's editing session
-  // and Send work as in a card.
+  // A thread's reply is the reply box every thread card has (records/thread/replies.js),
+  // which the card stands in the field the panel gives it (records/thread/card.js,
+  // `PanelThread`), so ↑ to the user's last message, the draft's editing session and
+  // Send work as in a card.
   // The panel says what the empty box reads, and a send leaves the user on the view, as
   // in a card (records/thread/landing.js, `landSent`), landing the view at its end. A
   // resolved thread keeps its reply box, whose empty field says Resolved before Reply,

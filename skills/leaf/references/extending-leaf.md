@@ -98,7 +98,7 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `child
 input's `property`, which none of those names may be), Model, `h.queries`, and
 Effect UI `reads`. Guard interactive handlers and controls on `h.props.exhibit`, which is `true` inside quoted
 exhibits and `<lf-sample>`. `h.props.surface` is `"page"` or `"message"`. Use it only where a widget's behavior
-depends on standing inside a thread message (for example, omitting a secondary
+depends on standing inside a thread message (as in omitting a secondary
 free-text field when the thread's own reply box sits underneath, or skipping
 document-edge sticky headers inside a thread transcript).
 
@@ -193,7 +193,8 @@ that is the value it has to draw, so a late failure leaves a newer drawing alone
 `failSoft` (`failure.js`) only in a custom element that draws its own insides, since it
 replaces them. A failure that leaves the drawing right is a `new ErrorEvent("error")`
 dispatched from a drawn element, and `lf-error` is for an action Leaf refused. Announce
-to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-quiet`.
+to screen readers with `Announce` (`keys: true` adds the keys that act where the user is,
+as after a grab), and set screen-reader prefixes with `quietWord(h, word)`.
 
 ## State, data, and coordination
 
@@ -202,14 +203,14 @@ to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-
 Use Undo as the boundary: record anything Undo reverses or other tabs and agents see in
 Leaf's event log, and keep view-only UI state tab-local.
 
-| Kind of state                         | Canonical Leaf mechanism                                                                                                                                              |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                                   |
-| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                              |
-| Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                                      |
-| Tab-local UI view (fold, filter, tab) | `kept: ["name"]` in `defineWidget` options + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
-| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> the input's reading on `h.props` (under the input's `property`)                                                    |
-| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                            |
+| Kind of state                         | Canonical Leaf mechanism                                                                                                                                     |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| User choices, ratings, moves, edits   | `verbs` in `registry.json` + `RecordAction` / `TakeBack`; draw from `h.props.state`                                                                          |
+| Questions waiting on the user         | `awaits` in `registry.json` (puts the question on On Me)                                                                                                     |
+| Unsent text                           | `draft(id, verb)` holding a field's words; `RecordAction` with the draft's `attempt` sends them ("Verbs", below)                                             |
+| Tab-local UI view (fold, filter, tab) | `defineWidget`'s `kept: ["name"]` + `Kept.set({ id, name, scope }, value)`, `data-lf-open-key` on `<details>`, or `views` (`h.props.activeView` + `viewsOf`) |
+| Bound structured data                 | `$data.contracts` + `inputs` in `registry.json` -> the input's reading on `h.props` (under the input's `property`)                                           |
+| Relative ages (`"12m ago"`)           | Draw `<lf-age datetime="…">` directly; derive other time checks from `Clock` (`UiAtom.Shared` via `reads`)                                                   |
 
 ### Verbs, `state`, obligations, and bound data
 

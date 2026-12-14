@@ -3094,7 +3094,7 @@ def test_two_comments_on_one_element_both_stay_anchored(browser, serve):
     # The contour an open thread raises puts no paint over the figure's contents: the
     # figure draws it as its outline, outside itself at the region's gap.
     figure = page.locator("#fig")
-    expect(figure).to_have_attribute("data-lf-marked", "")
+    expect(page.locator('[data-lf-margin-for="fig"]')).to_have_count(1)
     figure.scroll_into_view_if_needed()
     page.locator('[data-lf-margin-for="fig"] .lf-margin-marker').first.click()
     expect(figure).to_have_attribute("data-lf-projected-mark", "")
@@ -3132,7 +3132,7 @@ def thread_a_press_opened(page):
 # number of pixels tall, so the seam's fraction is the stylesheet's on every machine.
 # Each line is shorter than its font's glyphs, so a point either side of the seam is
 # over a character of the line it is on, where a passage's mark is found
-# (annotations/anchor-paint.js, `markHit`).
+# (annotations/comment-marks.js, `markHit`).
 MARK_SEAM_PAGE = leaf_page(
     "mark seam",
     """
@@ -4751,7 +4751,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
         '[data-lf-datum=\'["app.py","new",1]\']'
     )
     expect(added).to_be_in_viewport()
-    expect(added).to_have_attribute("data-lf-mark-here", "")
+    expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
 
 
 # Two files in one manifest, each rendered only when it is opened.
@@ -4945,7 +4945,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
         # Its file now seats the thread, so the thread's row opens it there.
         thread_row(page, thread).click()
     landed()
-    expect(second).to_have_attribute("data-lf-mark-here", "")
+    expect(second).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
 
     # Closing an already-loaded file removes its outlet too. Both return gestures
@@ -5028,7 +5028,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         page.locator(marker.format("pressed")).click()
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
-        expect(drawn).to_have_attribute("data-lf-mark-here", "")
+        expect(drawn).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
         page.wait_for_function(in_seat, arg="pressed")
         page.go_back()
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
@@ -5504,7 +5504,6 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         },
     )
     told(page)
-    expect(row).to_have_attribute("data-lf-marked", "")
     notes = """(count) => {
         const row = document.getElementById('late').shadowRoot.getElementById('row');
         return (row.ariaDetailsElements ?? []).length === count;
@@ -5518,7 +5517,6 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         d, {"kind": "resolve", "author": "user", "parent": "c-staged"}
     )
     told(page)
-    expect(row).not_to_have_attribute("data-lf-marked")
     page.wait_for_function(notes, arg=0)
 
 
@@ -5985,9 +5983,9 @@ def test_a_host_made_in_another_window_holds_its_declared_root(browser, serve):
 
 
 def test_a_presentation_that_changes_no_mark_builds_none(browser, serve):
-    """The anchor paint builds a thread's marks, the index the pointer is found in and
+    """The comment marks build a thread's marks, the index the pointer is found in and
     the highlight painting them only for a presentation that changes a mark: ten that
-    change none build nothing (annotations/anchor-paint.js, `paint`)."""
+    change none build nothing (annotations/comment-marks.js, header)."""
     url = serve(leaf_page("Kept", '<p id="kept">Words a thread is about.</p>'))
     append_carried_log_record(
         serve.page_dir,
@@ -6074,8 +6072,8 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # The hover frame the move queued (annotations/anchor-paint.js, `refreshHover`) has painted
-    # the hand where it found a mark.
+    # The aim the move asked for (annotations/comment-marks.js, `aims`) has painted the
+    # hand where it found a mark.
     rendered(page)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(0)
     now = page.evaluate(words, stands)
@@ -6139,7 +6137,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # Read once, after the hover frame the move queued (`refreshHover`) has run: a
+    # Read once, after the aim the move asked for (`aims`) has run: a
     # later presentation would find the marks again and hide the fault.
     rendered(page)
     assert not page.evaluate(
@@ -6218,7 +6216,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
             "() => document.querySelector('[data-lf-over-mark]') !== null"
         )
         page.mouse.move(box["left"] + 2, box["top"] + box["height"] / 2, steps=2)
-        # Read once, after the hover frame the move queued (`refreshHover`) has run: a
+        # Read once, after the aim the move asked for (`aims`) has run: a
         # later presentation would find the marks again and hide the fault.
         rendered(page)
         assert page.evaluate(
@@ -6270,10 +6268,10 @@ def test_a_search_match_running_into_a_shadow_stage_shows_its_start(browser, ser
     assert 0 <= start["top"] and start["bottom"] <= 600, start
 
 
-# What the page hears as it starts that its input clock counts as the user's
-# (base/document-inputs.js), and where focus lands: startup reopens a saved draft only while
+# What the page hears as it starts that it counts as the user's input
+# (dom/user-inputs.js), and where focus lands: startup reopens a saved draft only while
 # neither has moved (`recoverComposer` in leaf.js). Registered before the reload, so its
-# listeners come before the clock's.
+# listeners come before the count's.
 HEARD_AS_IT_STARTS = """(() => {
   const heard = (window.__lfHeard = []);
   const named = (node) =>
@@ -6403,7 +6401,7 @@ def _changed_page(browser, serve):
 
 def _rest_on(page, box):
     """Rest the pointer on a box, from away, and read the hand once the hover frame
-    each move queued (annotations/anchor-paint.js, `refreshHover`) has run: once, since a later
+    each move asks for (annotations/comment-marks.js, `aims`) has run: once, since a later
     presentation would find the marks again and hide a fault."""
     page.mouse.move(2, 2)
     rendered(page)
@@ -7290,7 +7288,9 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
     match stays and says "Searching", and the search's first slice landing on the first
     match in the window moves nothing: once the search ends, Shift+n comes round from
     the first match to the last. The page's zero-delay timers are held so the search
-    stands unfinished, and its first slice takes a dozen steps (`__steps`)."""
+    stands unfinished. After a dozen readings (`__steps`) the clock moves a long way at
+    each reading, so a slice ends after its next step however many of those readings
+    other code took before the search began."""
     lines = "\n".join(f"Line {n}." for n in range(60))
     documents = "".join(
         f'<lf-text-document id="d{i}" label="doc-{i}.md">'
@@ -7311,8 +7311,11 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
         """() => {
           document.getElementById("d1").scrollIntoView({ block: "start" });
           const now = performance.now.bind(performance);
+          let late = 0;
           performance.now = () =>
-            window.__steps === undefined || window.__steps-- > 0 ? now() : now() + 1e9;
+            window.__steps === undefined || window.__steps-- > 0
+              ? now()
+              : now() + 1e9 * ++late;
           const run = (window.__run = window.setTimeout);
           window.__held = [];
           window.setTimeout = (f, ms, ...rest) =>
@@ -7672,7 +7675,7 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     engine, request, serve
 ):
     """The pointer finds a thread only where the page draws its mark
-    (annotations/anchor-paint.js, header). A thread on an element draws nothing on it at
+    (annotations/comment-marks.js, header). A thread on an element draws nothing on it at
     rest, so a pointer resting on the element, here an image, shows no hand and no
     preview, and in Chromium a finger holding it reads nothing; the thread's margin entry
     previews it. A passage's thread shows both on its words and nowhere past them, as

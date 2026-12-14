@@ -17,10 +17,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 
-import { createHintSession, codedHints } from "/runtime/readings/key-badges/hints.js";
+import {
+  createHintSession,
+  codedHints,
+  hintChips,
+  hintState,
+  hintWalkRows,
+} from "/runtime/readings/key-badges/hints.js";
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
-import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import {
@@ -34,7 +40,7 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
@@ -83,6 +89,26 @@ const Root = Html.component({
   after(() => Effect.runPromise(Fiber.interrupt(root)));
 }
 
+// Each case's map draws its chips as a vocabulary's view does (`hintChips`), in a root of
+// its own.
+let maps = 0;
+function chipsLayer(t, state) {
+  maps += 1;
+  const Layered = hintChips(`FixtureHints${maps}`, state, "fixture-hints");
+  const at = document.createElement("div");
+  document.body.append(at);
+  const root = Effect.runFork(
+    Layer.launch(BrowserHost.mount(Layered, {}, at)).pipe(
+      Effect.provide(documentRuntime.layer),
+    ),
+  );
+  t.after(async () => {
+    await Effect.runPromise(Fiber.interrupt(root));
+    at.remove();
+  });
+  return at;
+}
+
 function hintMap(t, names) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(
@@ -95,8 +121,11 @@ function hintMap(t, names) {
       ),
     ),
   );
-  const layer = document.createElement("div");
-  document.body.append(layer);
+  const state = hintState({
+    id: "fixture.hint",
+    choose: { title: "go there", description: "Go to the heard target" },
+  });
+  const layer = chipsLayer(t, state);
   const links = new Map();
   const link = (name) => {
     if (!links.has(name)) {
@@ -127,12 +156,7 @@ function hintMap(t, names) {
   let reads = 0;
   let lastRead = [];
   const taken = [];
-  const session = createHintSession({
-    layer,
-    walk: {
-      id: "fixture.hint",
-      choose: { title: "go there", description: "Go to the heard target" },
-    },
+  const hints = createHintSession(state, {
     read: () => {
       reads += 1;
       lastRead = codedHints(
@@ -164,10 +188,20 @@ function hintMap(t, names) {
       all: "All hints.",
     },
   });
-  session.mount();
+  hints.mount();
+  // The notices a vocabulary's Command hands each step, and the session as a press
+  // reaches it through one.
+  const say = getService(Notifications);
+  const session = {
+    ...hints,
+    type: (key) => hints.type(key, say),
+    backOneLetter: () => hints.backOneLetter(say),
+    reportMiss: (steps) => hints.reportMiss(steps, say),
+    pressWalk: (command) => hints.pressWalk(command, say),
+  };
   // The walk's rows in a scope over the page, as a caller's stand, so a heard target says
   // the key that takes it; a press of one goes back to the session.
-  const rows = Atom.make((get) => session.walkRows(get));
+  const rows = Atom.make(hintWalkRows(state));
   const withdraw = declareKeys(
     Atom.make((get) => [
       { scope: "go to", stands: "over", title: "Hints", rows: get(rows) },
@@ -181,7 +215,6 @@ function hintMap(t, names) {
     unmount();
     withdraw();
     session.disarm();
-    layer.remove();
     for (const node of links.values()) node.remove();
     for (const release of covers) release();
   });
@@ -569,8 +602,8 @@ test("without character routes the chips go, and the walk and Enter remain", asy
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
   await map.paint();
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.paint();
   assert.deepEqual(map.shown(), []);
 
@@ -588,8 +621,8 @@ test("without character routes the chips go, and the walk and Enter remain", asy
 // the next chip where it already stands rather than seating the map again at each Tab.
 test("without character routes a walk shows each chip in the seat it stood in", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.session.arm();
   await map.paint();
   const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];
@@ -754,7 +787,7 @@ test("an animation that stands at its start without moving doesn't hold the map 
   t.after(() => (document.getAnimations = animations));
   document.getAnimations = () => [heldAtStart(0)];
   await map.session.arm();
-  map.session.paint();
+  await map.paint();
   assert.deepEqual(map.shown(), ["a", "s"]);
 });
 
@@ -779,7 +812,6 @@ test("a map disarmed while its scene is arriving stops looking", async (t) => {
 test("taking or confirming a visible chip leaves a pressed afterimage until it finishes or re-arms", async (t) => {
   const map = hintMap(t, ["one", "two", "three", "four"]);
   document.body.dataset.lfPresented = "";
-  map.layer.style.setProperty("--lf-motion-hint-confirm", "160ms");
   const originalAnimate = HTMLElement.prototype.animate;
   /** @type {{ el: HTMLElement, duration: number, finish: () => void, cancelled: boolean }[]} */
   const played = [];
@@ -810,6 +842,9 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
 
   await map.session.arm();
   await map.paint();
+  map.layer
+    .querySelector(".fixture-hints")
+    .style.setProperty("--lf-motion-hint-confirm", "160ms");
   map.session.type("d");
   await map.paint();
   map.session.type("s");
@@ -817,6 +852,7 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
 
   // Disarming clears live chips while the afterimage finishes playing.
   map.session.disarm();
+  await afterTask();
   assert.deepEqual(map.shown(), []);
   const ghost = map.layer.querySelector(".lf-hint-confirm");
   assert.equal(ghost?.dataset.lfHintConfirm, "ds");
@@ -837,23 +873,29 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
-  // `confirm` flashes a visible chip by code, leaves chip-less or withheld codes
-  // unhighlighted, and arming again cancels an active afterimage at once.
-  await map.session.arm();
-  await map.paint();
-  assert.equal(map.session.confirm("missing"), false);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  const aSeat = map.layer
-    .querySelector('[data-lf-hint-code="a"]')
-    ?.closest(".lf-chip-seat");
-  aSeat?.setAttribute("data-lf-withheld", "");
-  assert.equal(map.session.confirm("a"), false);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  aSeat?.removeAttribute("data-lf-withheld");
-  assert.equal(map.session.confirm("a"), true);
-  assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
+  // A chip taken by its code as the map ends (`confirm`, then the map disarmed, as a
+  // page key a target wears does) flashes where it stood. A code no chip wears, and a
+  // chip withheld for want of room, leave none, and arming again cancels an active
+  // afterimage at once.
+  const confirmed = async (code, withheld = false) => {
+    await map.session.arm();
+    await map.paint();
+    if (withheld)
+      map.layer
+        .querySelector(`[data-lf-hint-code="${code}"]`)
+        ?.closest(".lf-chip-seat")
+        ?.setAttribute("data-lf-withheld", "");
+    map.session.confirm(code);
+    map.session.disarm();
+    await afterTask();
+    return map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm ?? null;
+  };
+  assert.equal(await confirmed("missing"), null);
+  assert.equal(await confirmed("a", true), null);
+  assert.equal(await confirmed("a"), "a");
   const active = played.at(-1);
-  await map.session.arm();
+  map.session.arm();
+  await afterTask();
   assert.equal(active.cancelled, true);
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 });

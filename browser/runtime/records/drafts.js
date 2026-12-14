@@ -95,6 +95,7 @@
    The comment over the store below says where it came from. */
 
 import {
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -110,8 +111,7 @@ import { LayerClient } from "../transport/layer-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
-import { writingStore } from "../state/storage.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue, writingValue } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
@@ -121,6 +121,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  stateOf,
 
 } from "../base/state-atom.js";
 
@@ -198,11 +199,11 @@ import {
 // starts.
 export const PAGE_DRAFT = "general";
 
-// What a draft holds changes only where this document's copy of it or its sending
-// mask (`sentAttempts`) changes, so each of those maps tells the drafts list of every
-// change it records (`listDraft`).
-// Moves whenever any draft copy or sending mask changes, for callers that read a
-// draft's presence reactively (`readActiveDraft`).
+// What a draft holds changes only where this document's copy of it or the generations it
+// is sending (`sending`) change, so each of those tells the drafts list of every change
+// it records (`listDraft`).
+// Moves whenever any draft copy or generation being sent changes, for callers that read
+// a draft's presence reactively (`readActiveDraft`).
 const draftCacheChanged = invalidation();
 class ListingMap    extends Map            {
   set(ctx        , value   ) {
@@ -251,11 +252,19 @@ const replaces = (ctx        , copy           , attempt        ) =>
 // standing as news is told hear it, so one that comes meanwhile hears the next news and
 // one that leaves before its turn hears none; one that throws is reported and keeps
 // the news from none of the others.
+// `prepended` names the words a change put ahead of what the draft held, as words
+// given back do (draft-delivery.js, `giveBackWords`), so a box the user is writing in
+// takes them in ahead of their words rather than inferring where they went.
+
+
+
+
 
 const draftListeners = new Map                            ();
 export function listenToDraft(ctx        , listener               ) {
   // Each listening is one member, though a caller gives the same function twice.
-  const hear                = (value, payload) => listener(value, payload);
+  const hear                = (value, payload, prepended) =>
+    listener(value, payload, prepended);
   const listeners = draftListeners.get(ctx) ?? new Set();
   draftListeners.set(ctx, listeners.add(hear));
   return () => {
@@ -268,12 +277,13 @@ export function tellDraft(
   ctx        ,
   value               ,
   payload                           = undefined,
+  prepended                     = undefined,
 ) {
   const listeners = draftListeners.get(ctx);
   for (const listener of [...(listeners ?? [])])
     if (listeners?.has(listener))
       try {
-        listener(value, payload);
+        listener(value, payload, prepended);
       } catch (error) {
         reportError(error);
       }
@@ -346,7 +356,7 @@ function adopt(
     copy.record !== putAway &&
     !(copy.durable && copy.store === store) &&
     !copy.record.settled &&
-    sentAttempts.get(ctx) !== copy.record.attempt
+    !sending.has(copy.record.attempt)
       ? copy.record
       : null;
   if (copy && mine && record && !record.settled) {
@@ -385,6 +395,10 @@ function adopt(
     durable: true,
     ours: new Set(),
   });
+  // A generation this document is sending that the store has settled, as another tab's
+  // send of it or a Cancel there settles it, is no longer this document's to give back
+  // on a refusal (draft-delivery.js, `giveBackRefused`).
+  if (next.settled) takeSending(next.attempt);
   return !sameDraftRecord(shown, next);
 }
 
@@ -453,7 +467,9 @@ function hearReading(
   for (const ctx of news) tellRecord(ctx);
 }
 
-const WAITING_DRAFTS = "lf-drafts-waiting";
+// The copies of drafts a page left waiting for the server as it went, which the tab
+// keeps for the page its reload loads (`takeWaitingDrafts`).
+const waitingDrafts = tabValue("lf-drafts-waiting");
 
 export class Drafts extends Context.Service                       ()("leaf/Drafts") {
   static          layer = Layer.effect(
@@ -461,6 +477,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const layerClient = yield* LayerClient;
+      const registry = yield* AtomRegistry.AtomRegistry;
       const runRead = yield* FiberHandle.makeRuntime
 
 
@@ -606,10 +623,9 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             continue;
           }
           const { record, stored, store, version, durable } = copy;
-          const left =
-            sentAttempts.get(ctx) === record.attempt
-              ? null
-              : { record, stored, store, version, durable };
+          const left = sending.has(record.attempt)
+            ? null
+            : { record, stored, store, version, durable };
           if (durable) {
             waiting.push([ctx, { attempts: earlier, copy: left }]);
             continue;
@@ -630,7 +646,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             },
           ]);
         }
-        tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
+        registry.set(waitingDrafts, waiting.length ? waiting : undefined);
       };
 
       addEventListener("beforeunload", onBeforeUnload);
@@ -640,7 +656,8 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       // (`takeWaitingDrafts`), then those the document was served with (`lf-drafts`), heard
       // as any reading is (`hearReading`). A document served without them, as a release's
       // or an export's, hears them at its first look, or has none.
-      takeWaitingDrafts();
+      takeWaitingDrafts(registry.get(waitingDrafts));
+      registry.set(waitingDrafts, undefined);
       const served = document.getElementById("lf-drafts")?.textContent;
       if (served) hearReading(JSON.parse(served)                 , flushWaiting);
       else flushWaiting();
@@ -662,16 +679,12 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
 }
 // What the page this tab reloaded left waiting, taken once. Any other arrival in the
 // tab, such as a return through history, may have newer drafts of its own.
-function takeWaitingDrafts() {
-  const left = tabStore.get(WAITING_DRAFTS);
-  tabStore.set(WAITING_DRAFTS, null);
+function takeWaitingDrafts(left         ) {
   const reloaded = readNavigationKind() === "reload";
-  if (!left || !reloaded) return;
+  if (!Array.isArray(left) || !reloaded) return;
   try {
-    for (const [ctx, { attempts, copy }] of JSON.parse(left)
-
-
-       ) {
+    for (const each of left) {
+      const [ctx, { attempts, copy }] = each                          ;
       inherited.set(ctx, new Set(attempts));
       if (copy) draftCache.set(ctx, { ...copy, ours: new Set() });
     }
@@ -718,8 +731,10 @@ function heardWrite(
   if (written && store === heard.store && version === heard.version + 1)
     heard = { store, version };
   // A late write of sent or discarded words settles this copy unless it was edited
-  // while the answer was out.
+  // while the answer was out, and the store's settling of a generation this document is
+  // sending takes it from those it would give back (`sending`).
   const putAway = acknowledged && !held && !sent.settled && copy.record === sent;
+  if (putAway) takeSending(sent.attempt);
   draftCache.set(ctx, {
     ...copy,
     record: putAway ? { attempt: sent.attempt, settled: true } : copy.record,
@@ -841,22 +856,36 @@ export function threadDraft(
 }
 export const isReply = (ctx        ) => threadDraft(ctx)?.part === "reply";
 
-// A generation this document has sent and not heard back on. Its words are shown
-// wherever the gesture drew them, so the box they were written in reads empty, while
-// the record itself stands, unsettled, until the log accepts it. The two are different
-// facts: what a box shows is about this document, and settlement is a claim over every
-// tab. That is what lets a second tab still show and send the same generation, and what
-// brings the words back here on a refusal with nothing to restore them from.
-const sentAttempts                     = new ListingMap(); // ctx -> attempt
-export const maskSentAttempt = (ctx        , attempt        ) => {
-  sentAttempts.set(ctx, attempt);
+// The generations this document has sent and not heard back on, by attempt, each with
+// its words and the draft it was sent from (draft-delivery.js, `standGesture`). The
+// words are shown wherever the gesture drew them, so the box they were written in reads
+// empty while its draft is still on that generation. They stand here apart from
+// whatever the draft holds after, as the user writes on in the box the send emptied or
+// sends again from it, so a refusal finds them whatever the draft holds by then. What a
+// box shows is about this document, while settlement is a claim over every tab, which
+// lets a second tab still show and send the same generation. The store settling a
+// generation, as another tab's send of it or a Cancel there does, takes it from here
+// (`adopt`, `heardWrite`). `apart` says whether words written in the draft after the
+// send are composed apart from these, as in a message's box, which the send empties,
+// rather than written over them, as a rewrite of a message is.
+
+const sending = new Map                 ();
+export const startSending = (sent         ) => {
+  sending.set(sent.words.attempt, sent);
+  listDraft(sent.ctx);
+  invalidate(draftCacheChanged);
 };
-export const unmaskSentAttempt = (ctx        , attempt        ) => {
-  if (sentAttempts.get(ctx) === attempt) sentAttempts.delete(ctx);
+// What this document is still sending under `attempt`, if anything.
+export const sendingOf = (attempt        )                           =>
+  sending.get(attempt) ?? null;
+export const takeSending = (attempt        ) => {
+  const sent = sending.get(attempt);
+  if (!sent) return null;
+  sending.delete(attempt);
+  listDraft(sent.ctx);
+  invalidate(draftCacheChanged);
+  return sent;
 };
-// The draft this document still masks `attempt` in, if any.
-export const maskedContext = (attempt        ) =>
-  [...sentAttempts].find(([, masked]) => masked === attempt)?.[0];
 
 const unsettledDraftRecord = (ctx        ) => {
   const record = rawDraftRecord(ctx);
@@ -864,7 +893,7 @@ const unsettledDraftRecord = (ctx        ) => {
 };
 export const activeDraftRecord = (ctx        ) => {
   const record = unsettledDraftRecord(ctx);
-  return sentAttempts.get(ctx) === record?.attempt ? null : record;
+  return record && sending.has(record.attempt) ? null : record;
 };
 export const readActiveDraft = (get          , ctx        ) => {
   get(draftCacheChanged);
@@ -929,17 +958,34 @@ export const saveDraft = (
 // edit made meanwhile starts without it.
 const carriedHeld = (ctx        ) => {
   const previous = rawDraftRecord(ctx);
-  return previous && !previous.settled && sentAttempts.get(ctx) !== previous.attempt
+  return previous && !previous.settled && !sending.has(previous.attempt)
     ? previous.held
     : undefined;
 };
-// Set the held reply on the draft's current generation without minting another: the
-// refused attempt stays the one a resend re-evaluates.
-export const holdReply = (ctx        , held        , heldAttempt        ) => {
+// Hold a reply on the draft's current generation without minting another: the refused
+// attempt stays the one a resend re-evaluates. The reply takes the place of one the
+// draft held, which the reply box began with as its message was sent; where the draft
+// holds a reply that came from another of its messages refused with this one (`beside`),
+// that keeps its words, with these after them, under an attempt of their own.
+export const holdReply = (
+  ctx        ,
+  held        ,
+  heldAttempt        ,
+  beside         ,
+) => {
   const current = activeDraftRecord(ctx);
   if (!current) return false;
-  const { held: _, heldAttempt: _attempt, ...rest } = current;
-  keepDraft(ctx, held ? { ...rest, held, heldAttempt } : rest);
+  // Beside a reply another message left, an empty one adds nothing to it.
+  if (beside && !held) return true;
+  const { held: was, heldAttempt: _attempt, ...rest } = current;
+  const joined = beside && was;
+  const words = joined ? `${was}\n\n${held}` : held;
+  keepDraft(
+    ctx,
+    words
+      ? { ...rest, held: words, heldAttempt: joined ? randomId() : heldAttempt }
+      : rest,
+  );
   return true;
 };
 export const clearDraft = (ctx        ) => {
@@ -951,7 +997,7 @@ export const clearDraft = (ctx        ) => {
 // reply already there. `moveDraft` writes the destination and settles the source
 // immediately: the destination's non-durable copy stays carried by normal writes,
 // `adopt` (which merges another tab's concurrent generation via `bothWords`), and
-// `WAITING_DRAFTS`.
+// `waitingDrafts`.
 export function moveDraft(from        , to        , text        )                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
@@ -1057,8 +1103,9 @@ export const draftSends = (draft             ) =>
 // The places written in before the current one stand behind it, newest last, one for
 // each context, so a place whose words are put away hands Resume writing back to the
 // latest earlier one still holding words; they survive reload with it. Where the user
-// was writing is this browser's (`writingStore`), though the words are every device's.
-const WRITING_PLACE = "lf-writing-place";
+// was writing is this browser's (state/storage.js, `writingValue`), though the words are
+// every device's.
+const writingPlaceKept = writingValue("lf-writing-place");
 const isPlace = (place         )                        => {
   if (
     place === null ||
@@ -1082,20 +1129,14 @@ const isPlace = (place         )                        => {
   );
 };
 const savedWritingPlaces = ()                                        => {
-  try {
-    const value = writingStore.get(WRITING_PLACE);
-    if (value === null) return [null, []];
-    const stored = JSON.parse(value);
-    if (!isPlace(stored)) return [null, []];
-    const earlier =
-      "earlier" in stored && Array.isArray(stored.earlier)
-        ? stored.earlier.filter(isPlace)
-        : [];
-    const { context, selection, generation } = stored;
-    return [{ context, selection, generation }, earlier];
-  } catch {
-    return [null, []];
-  }
+  const stored          = stateOf(writingPlaceKept).peek();
+  if (!isPlace(stored)) return [null, []];
+  const earlier =
+    "earlier" in stored && Array.isArray(stored.earlier)
+      ? stored.earlier.filter(isPlace)
+      : [];
+  const { context, selection, generation } = stored;
+  return [{ context, selection, generation }, earlier];
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
 // Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
@@ -1138,9 +1179,8 @@ export function noticeDraftKept() {
 }
 
 const storeWritingPlace = () =>
-  writingStore.set(
-    WRITING_PLACE,
-    writingPlace && JSON.stringify({ ...writingPlace, earlier: earlierPlaces }),
+  stateOf(writingPlaceKept).set(
+    writingPlace ? { ...writingPlace, earlier: earlierPlaces } : undefined,
   );
 export const keepWritingPlace = (place                     ) => {
   const previous = writingPlace;

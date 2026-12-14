@@ -52,7 +52,7 @@ const applicationState = [
 ];
 const exactClosures = {
   "base/ui-marks.js": [],
-  "dom/control-selectors.js": ["base/inputs.js", "base/page-paint.js"],
+  "dom/control-selectors.js": ["base/page-paint.js"],
   "base/contribution-model.js": [],
   "features/margin-model.js": [
     "base/contribution-model.js",
@@ -107,7 +107,7 @@ const forbiddenClosures = Object.fromEntries([
   ].map((root) => [root, applicationOwners]),
   ...[
     "annotations/anchor-controls.js",
-    "annotations/anchor-paint.js",
+    "annotations/comment-marks.js",
     "features/anchor-travel.js",
     "annotations/annotation-overlay/composing/drawing-paint.js",
     "annotations/annotation-overlay/margin-layout.js",
@@ -147,15 +147,6 @@ export default {
       severity: "error",
       from: { path: owners, pathNot: isModule("state/semantic-state.js") },
       to: { path: isModule("state/semantic-application.js") },
-    },
-    {
-      name: "page-keyboard-from-boot-only",
-      comment:
-        "panel/page-keys/page.js holds the page's own keys; only leaf.js imports it, to " +
-        "report them as the page boots.",
-      severity: "error",
-      from: { path: owners, pathNot: isModule("panel/page-keys/page.js") },
-      to: { path: isModule("panel/page-keys/page.js") },
     },
     {
       name: "core-independent-of-overlay",

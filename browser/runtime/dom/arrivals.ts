@@ -55,8 +55,8 @@
    crosses a shadow boundary on its own, so shadow-stage.js, the
    one door a stage is built through, hands each one it fills to `watchArrivalsIn`. A
    record names the node it moved, and what that node holds is found by walking down
-   from it, through open roots and stages; a closed root is entered only once it is a
-   stage, as `adoptShadowStage` makes one, which `widget-api.js` doesn't export. So a
+   from it, through open roots, stages among them; a closed root is entered only once
+   the owner watch enrolls it (`hearAround`). So a
    stage inside a page script's or a package's own closed root is heard only by records
    of its own, and moving that root's host neither arrives nor leaves what the stage
    holds. No scroll or scroll end crosses a shadow boundary either, so this module hears
@@ -305,9 +305,9 @@ const ownerKind: Kind = {
 // node down (`treesUnder`), so a record costs what it names rather than the trees the
 // page holds. The walk passes through every tree this module can see, including open
 // roots that are no stage, since a stage can stand inside one; the node's own tree and
-// those the kind `holds` hold matches. A closed root is seen only once it is enrolled,
-// as a stage (`adoptShadowStage`, shadow-stage.js) or around an owner (`hearAround`),
-// so a stage behind one that isn't is heard only by records of its own.
+// those the kind `holds` hold matches. A closed root is seen only once it is enrolled
+// around an owner (`hearAround`), so a stage behind one that isn't is heard only by
+// records of its own.
 function* matching(node: Node | null, kind: Kind): Generator<Element> {
   if (!isElement(node)) return;
   if (kind.is(node)) yield node;

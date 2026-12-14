@@ -23,7 +23,7 @@ import {
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { visibleFocus } from "../dom/focus.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { paintStand, placement, standAt, standBox } from "./target-paint-geometry.js";
+import { placement, standAt, standBox } from "./target-paint-geometry.js";
 import { inChrome } from "../base/ui-marks.js";
 
 
@@ -59,9 +59,6 @@ const aimMark = markOne(RUNTIME_PAINT_ATTRIBUTE.aimed);
 const traceMark = markOne(RUNTIME_PAINT_ATTRIBUTE.traced);
 const proxyMark = markOne(RUNTIME_PAINT_ATTRIBUTE.proxied);
 
-const labelStand = paintStand();
-// What leaf.js mounts in the chrome: the stand the design label stands in.
-export const aimLayer = labelStand.root;
 // The aim's last placement, which the label at its corner is written from (`labelAim`).
 let aimed                                                                  = null;
 
@@ -71,7 +68,7 @@ export function clearAim() {
 }
 
 // The aim marks `surface`, the element itself where nothing draws it for it, as a
-// comment's mark does (annotations/anchor-paint.js). Answers the box it shows, or null where none of
+// comment's mark does (annotations/comment-marks.js). Answers the box it shows, or null where none of
 // it shows.
 export function paintAim(element                , surface                 ) {
   surface ??= element;
@@ -90,7 +87,7 @@ export function paintAim(element                , surface                 ) {
 // inside it otherwise, and inside the corner of what shows where a cut hides the box's
 // own. It stands in the plane the scrolls carry that corner in, so a scroll carries it
 // with what it names.
-export function labelAim(node             ) {
+export function labelAim(labelStand            , node             ) {
   if (!aimed) return;
   const {
     placed,

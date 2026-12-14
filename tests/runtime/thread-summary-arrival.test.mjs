@@ -5,39 +5,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { servedThread } from "../served.mjs";
 
-const { readThreadRecords } = await import("/runtime/state/thread/model.js");
-const { messageReading } = await import("/runtime/records/thread/messages.js");
-const { HeldNews } = await import("/runtime/records/thread/held-news.js");
-const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
+const { keptOpenSummaries } = await import("/runtime/records/thread/held-news.js");
 
-const NO_DOCUMENT = {
-  registry: { $reactions: { emoji: ["👍"] } },
-  descriptors: new Map(),
-  messageBodies: new Map(),
-};
-const readings = (messages) => {
-  const [record] = readThreadRecords(
-    [servedThread(messages)],
-    NO_DOCUMENT,
-    new Map(),
-    [],
-  );
-  return record.msgs.map((message) =>
-    messageReading(message, { agent: "the agent", workflows: [] }),
-  );
-};
-const drawn = () => new Promise((committed) => setTimeout(committed));
-const wireInput = () =>
-  Object.assign(() => {}, {
-    value: () => "",
-    button: () => null,
-    load() {},
-    cancelDictation() {},
-  });
-
-test("a summary arriving asks only the messages it folds, however long the thread", async (t) => {
+test("a summary arriving asks only the messages it folds, however long the thread", (t) => {
   const { getBoundingClientRect } = Element.prototype;
   let asked = 0;
   Element.prototype.getBoundingClientRect = function () {
@@ -46,62 +17,30 @@ test("a summary arriving asks only the messages it folds, however long the threa
   };
   t.after(() => {
     Element.prototype.getBoundingClientRect = getBoundingClientRect;
+    document.body.replaceChildren();
   });
-  const ask = async (length) => {
+  // A card's transcript of `length` messages, as its view draws them.
+  const ask = (length) => {
     const messages = Array.from({ length }, (_, index) => ({
       id: `m${index}`,
-      kind: index ? "reply" : "comment",
-      author: index % 2 ? "agent" : "user",
-      text: `Message ${index}`,
-      seq: index + 1,
-      ts: "2026-03-01T12:00:00Z",
-      ...(index && { parent: "m0" }),
+      key: `m${index}`,
     }));
-    const model = (summaries) => ({
-      key: "m0",
-      id: "m0",
-      name: "A thread",
-      surface: "margin",
-      messages: readings(messages),
-      summaries,
-      todos: [],
-      working: null,
-      news: null,
-      settlement: null,
-      source: { id: "m0", anchor: null, root: {}, msgs: [] },
-      reread: () => model(summaries),
-    });
-    const view = new ThreadView(
-      {
-        reply: { wireInput },
-        reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
-        read: { observeMessage: () => () => {} },
-      },
-      model([]),
-    );
-    document.body.replaceChildren(view.node);
-    const held = new HeldNews(
-      view.node,
-      () => ({ node: view.node, newsMoves: () => false }),
-      () => Promise.resolve(),
-    );
-    const first = held.prepare({ threads: [model([])], ready: true, gestured: [] });
-    view.present(first.reading.threads[0]);
-    first.commit(view.committed());
-    await drawn();
+    const card = document.createElement("div");
+    const transcript = document.createElement("div");
+    transcript.className = "lf-thread-transcript";
+    for (const { key } of messages) {
+      const message = document.createElement("div");
+      message.className = "lf-msg";
+      message.dataset.lfMessage = key;
+      transcript.append(message);
+    }
+    card.append(transcript);
+    document.body.replaceChildren(card);
     asked = 0;
-    const second = held.prepare({
-      threads: [model([{ id: "s1", covers: ["m1", "m2"], text: "Two replies" }])],
-      ready: true,
-      gestured: [],
-    });
-    const counted = asked;
-    view.present(second.reading.threads[0]);
-    second.commit(view.committed());
-    await drawn();
-    held.dispose();
-    view.dispose();
-    return counted;
+    keptOpenSummaries(card, messages, [
+      { id: "s1", covers: ["m1", "m2"], text: "Two replies" },
+    ]);
+    return asked;
   };
-  assert.deepEqual([await ask(32), await ask(128)], [2, 2]);
+  assert.deepEqual([ask(32), ask(128)], [2, 2]);
 });

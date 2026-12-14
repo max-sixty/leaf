@@ -32,6 +32,7 @@ import { Notifications } from "../../transport/notifications.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { focusThread, heldThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
+import { messageScopes } from "./thread-keys.js";
 
 type ReturnRoute = { target: Element; line: string };
 
@@ -119,7 +120,7 @@ export function landInThread(box: Element | null) {
  *  which its transcript reports (thread-keys.ts, `MessageKeys`). */
 export const PANEL_THREAD_SCOPE = "panel.thread";
 export const PANEL_MESSAGES_SCOPE = "panel.thread.messages";
-export const PANEL_THREAD_SCOPES = `${PANEL_THREAD_SCOPE} ${PANEL_MESSAGES_SCOPE}`;
+export const PANEL_THREAD_SCOPES = `${PANEL_THREAD_SCOPE} ${messageScopes(PANEL_MESSAGES_SCOPE)}`;
 
 /** Say that the thread `id` is settled already, and offer Reopen while it stays so. */
 export function sayAlreadyResolved(id: string) {

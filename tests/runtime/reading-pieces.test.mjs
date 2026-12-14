@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* The page's reading the walk keeps (readings/passages.js, `PageWalk`): the frame, which is
    the page's words outside its parts with a fence where each part stands, and what
    readings make of it, while each datum that is a part is read alone as it is asked. What
@@ -26,7 +25,7 @@ import {
   says,
   segmentsIn,
 } from "/runtime/readings/passages.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let generation = 0;

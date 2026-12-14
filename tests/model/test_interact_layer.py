@@ -70,6 +70,7 @@ from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_gate import browser as browser_model
 from leaf.pages.render_gate.preview import preview_server
 from leaf.records.revisioning import activate_source
+from leaf.serving.http_assets import page_delivery
 from leaf.source import data as data_model
 from leaf.source import layer as layer_model
 from leaf.source import runtime_selection
@@ -83,6 +84,7 @@ from leaf.source.registry.contract import (
     complete_declarations,
     stamp_grammars,
 )
+from leaf.source.revision_artifact import Resource
 from leaf_dev.example_data import (
     data_file,
     named_source,
@@ -181,6 +183,7 @@ def test_agent_interaction_command_help(regtest):
         "thread edit",
         "thread resolve",
         "task status",
+        "task show",
         "page report",
         "page check",
         "page stamp",
@@ -1388,14 +1391,16 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
 
     The names Leaf writes without its prefix are a library's, on an element Leaf draws
     for that library to read or style: Pierre's row attributes on lf-diff's own rows,
-    and the class markdown-it gives a task item's checkbox, which the composer's editor
-    draws too.
+    the class markdown-it gives a task item's checkbox, which the composer's editor
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds
+    where to return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
     part, as `lf-${kind}` is, goes unread."""
     libraries = {
         "data-code",
+        "data-final-focus",
         "data-line-type",
         "data-overflow",
         "task-list-item-checkbox",
@@ -1952,17 +1957,21 @@ def test_layer_style_sources_consume_the_runtime_layout_names():
     assert spelling in sheet, f"the layer sheets no longer spell {spelling}"
 
 
-def test_prepaint_marks_the_state_the_stylesheet_reads():
-    """Classic startup scripts publish the live and interactive states before modules
-    run; the stylesheet must consume those same markers."""
+def test_a_served_document_marks_the_state_the_stylesheet_reads():
+    """Before modules run, a served document's root says it draws the live chrome,
+    which its delivery writes, and prepaint says the runtime will upgrade it; the
+    stylesheet must consume those same markers."""
     assets = schema_model.ASSETS
-    bootstrap, prepaint = (
-        assets / "runtime" / f"{name}.js" for name in ("bootstrap", "prepaint")
-    )
-    read = json.loads(js_facts("literals", [bootstrap, prepaint]))
+    prepaint = assets / "runtime" / "prepaint.js"
+    read = json.loads(js_facts("literals", [prepaint]))
     theme = (assets / "base.css").read_text()
+    served = page_delivery(
+        {"/runtime/bootstrap.js": Resource(b"", "application/javascript")},
+        server_id="server",
+        layer_id="layer",
+    )
 
-    assert ["data-lf-live", True] in read[str(bootstrap)]["calls"]["toggleAttribute"]
+    assert "data-lf-live" in served.html_attributes
     assert "html[data-lf-live]" in theme
     assert ["data-lf-interactive", True] in read[str(prepaint)]["calls"][
         "toggleAttribute"
@@ -4156,7 +4165,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
     modifier observer (lib/keys.js, watchModifier — shared by aim and lf-draft) is not a
     binding at all: holding ⌥ or ⌘ claims no command and answers no press, it paints
     what a modified click would take, and its keyup half has no place in a table of
-    presses. base/document-inputs.js notes a password field a key goes to, and prepaint
+    presses. dom/user-inputs.js notes a password field a key goes to, and prepaint
     hears a key as the user staying on the page. The text field notes whether a Return
     typed before its editor loads held Shift, and answers no key.
     base/field-keys.js stops a field's keys at the field once its readers have seen
@@ -4189,7 +4198,7 @@ def test_the_keyboard_is_the_only_way_a_key_enters_the_runtime():
         "controller.js": 4,
         "keyboard.js": 1,
         "keys.js": 1,
-        "document-inputs.js": 1,
+        "user-inputs.js": 1,
         "prepaint.js": 1,
         "text-field.js": 1,
         "focus.js": 2,

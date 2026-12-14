@@ -29,7 +29,7 @@
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
      the one exception to one root per document. A mounted widget would make each age a
-     stage Leaf dresses and watches (dom/shadow-stage.js), which a list of ages pays
+     stage Leaf dresses and watches (shadow-stage.js), which a list of ages pays
      once for each. Its view reads its words from the clock as every age the page draws
      reads them (state/presence.js, `AgeWords`), so a tick that leaves the words as they
      were draws nothing, and a page nothing ticks, such as an interactive export, keeps

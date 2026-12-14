@@ -833,9 +833,7 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     # belongs to the widget that holds it, which is the element the page gave a name.
     page.locator("#flow svg").click(modifiers=["Alt"])
     page.locator(".lf-fab-input").click()
-    page.locator(
-        "#flow[data-lf-marked][data-lf-pending][data-lf-projected-mark]"
-    ).wait_for()
+    page.locator("#flow[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
@@ -844,9 +842,7 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
 
     page.locator("#tree").click(modifiers=["Alt"])
     page.locator(".lf-fab-input").click()
-    page.locator(
-        "#tree[data-lf-marked][data-lf-pending][data-lf-projected-mark]"
-    ).wait_for()
+    page.locator("#tree[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     tree = page.locator("#tree")
     expect(tree).to_have_attribute("data-lf-mark", re.compile(r"\bpending\b"))
     look = tree.evaluate(MARK)
@@ -1322,7 +1318,6 @@ def test_a_marked_scrolling_visual_keeps_its_keyboard_focus_ring(browser, serve)
 
     resized(page, 1200, 900)
     stand_on_thread(page, "diagram-comment")
-    expect(diagram).to_have_attribute("data-lf-mark-here", "")
     expect(diagram).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(page.locator("[data-lf-mark]")).to_have_count(1)
     expect(diagram).to_have_css("outline-style", "solid")
@@ -1588,6 +1583,89 @@ def test_authored_blocks_choose_wide_or_available_space(browser, serve):
         "el => ({box: el.getBoundingClientRect().width, viewport: innerWidth})"
     )
     assert narrow["box"] < narrow["viewport"]
+    assert root_overflow(page) == 0
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_code_blocks_and_tables_take_their_content_width_up_to_wide(
+    request, serve, engine
+):
+    """A code block's line breaks are its content, so a `pre` standing in the column or
+    a flow takes the wide room, sized to its longest line (layouts.css): one whose
+    lines fit keeps the column's width, a longer one grows from the prose's start edge
+    to fit its line, and one whose line runs past wide stops there and wraps. A table
+    that states no width is as wide as its columns need in the same room: a short one
+    keeps the column, and a long one stops at wide. Each flow reaches round its block
+    (`declared-marks.ts`), so a comment's card beside the flow stands clear of it. A
+    figure is part of the page's flow, so a block in one breaks out while its caption
+    keeps the column; a block in a plain `div`, or in a flow a `div` holds, keeps its
+    box, so a short captioned table there keeps the wrapper's width. The engine sizes
+    the block to its content, so Firefox runs it too."""
+
+    def line(chars: int) -> str:
+        return ("value = compute(" + "x" * chars)[:chars]
+
+    def row(cells: int) -> str:
+        return "<tr>" + "".join(f"<td>measured-value-{i:02}</td>" for i in range(cells))
+
+    source = leaf_page(
+        "Code block and table widths",
+        f"""
+<h1 id="title">Code block and table widths</h1>
+<p id="prose">Standard prose.</p>
+<section id="blocks">
+  <pre id="short"><code>{line(40)}</code></pre>
+  <pre id="medium"><code>{line(100)}</code></pre>
+  <pre id="long"><code>{line(140)}</code></pre>
+  <figure id="figure"><pre id="figured"><code>{line(140)}</code></pre>
+    <figcaption id="caption">A caption under the block.</figcaption></figure>
+  <div><pre id="held"><code>{line(140)}</code></pre></div>
+</section>
+<section id="tables">
+  <table id="short-table">{row(2)}</table>
+  <table id="long-table">{row(12)}</table>
+</section>
+<div id="wrapper"><section><table id="wrapped-table">
+  <caption>Route distances, with the numeric columns aligned on the right</caption>
+  {row(2)}</table></section></div>
+""",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    resized(page, 1440, 900)
+    at = page.evaluate("""() => Object.fromEntries(
+      ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held',
+       'tables', 'short-table', 'long-table', 'wrapper', 'wrapped-table']
+        .map(id => {
+          const {left, right, width, height} =
+            document.getElementById(id).getBoundingClientRect();
+          return [id, {left, right, width, height}];
+        }))""")
+    prose, wide = at["prose"]["width"], wide_width(page)
+    for id in ("short", "short-table"):
+        assert at[id]["width"] == pytest.approx(prose, abs=1), (id, at)
+    assert prose + 50 < at["medium"]["width"] < wide - 50, at
+    for id in ("long", "figured", "long-table"):
+        assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
+    assert at["long"]["height"] > at["medium"]["height"], at
+    for flow, block in (
+        ("blocks", "long"),
+        ("figure", "figured"),
+        ("tables", "long-table"),
+    ):
+        assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
+    assert at["caption"]["width"] == pytest.approx(prose, abs=1), at
+    assert at["held"]["width"] == pytest.approx(prose, abs=1), at
+    assert at["wrapped-table"]["width"] == pytest.approx(at["wrapper"]["width"], abs=1)
+    for id in (
+        "short",
+        "medium",
+        "long",
+        "figured",
+        "held",
+        "short-table",
+        "long-table",
+    ):
+        assert at[id]["left"] == pytest.approx(at["prose"]["left"], abs=1), (id, at)
     assert root_overflow(page) == 0
 
 
@@ -2157,18 +2235,18 @@ def test_what_an_outer_column_draws_outside_itself_stays_whole(
 def test_a_tables_rows_span_the_prose_and_its_outer_words_stand_in_alike(
     browser, serve, direction
 ):
-    """A table as wide as the column runs its row lines from where the prose starts to
-    where it ends, and sets its first column's words, a short heading's included, as far
-    inside the start as its last column's stop inside the end, in either direction. A
-    right-to-left table that kept the left-to-right gutter on its first column's right
-    would set its words from the left."""
+    """A table as wide as the column, as a plain wrapper holds it, runs its row lines
+    from where the prose starts to where it ends, and sets its first column's words, a
+    short heading's included, as far inside the start as its last column's stop inside
+    the end, in either direction. A right-to-left table that kept the left-to-right
+    gutter on its first column's right would set its words from the left."""
     words = "Each column holds enough words to fill its share of the measure. "
     body = (
         f"<h1>Columns</h1><p id='prose'>{words * 4}</p>"
-        '<table id="columns"><thead><tr><th scope="col">Name</th>'
+        '<div><table id="columns"><thead><tr><th scope="col">Name</th>'
         '<th scope="col">Note</th><th scope="col">More</th></tr></thead>'
         f"<tbody><tr><td>{words}</td><td>{words}</td><td>{words}</td></tr></tbody>"
-        "</table>"
+        "</table></div>"
     )
     source = leaf_page("Columns", body).replace(
         '<html lang="en">', f'<html lang="en" dir="{direction}">', 1
@@ -3302,6 +3380,31 @@ def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve
         )
         scroll_settled(page, "#checks")
     assert page.locator("#log").evaluate("node => node.scrollTop") == 0
+
+
+def test_a_revision_that_reorders_a_comparison_keeps_the_recording_chosen(
+    browser, serve
+):
+    """A revision that keeps the comparison drawn and puts its recordings in another
+    order keeps the reader on the recording they chose."""
+    source = named_source("playwright-paired-results").read_text()
+    before, after = re.findall(r"<figure>.*?</figure>", source, flags=re.S)
+    user = open_page(browser, live_url(serve(source, packages=("playwright",))))
+    workspace = user.locator("lf-trace-compare")
+    workspace.evaluate("node => { window.firstComparison = node; }")
+    user.get_by_role("radio", name="After", exact=True).click()
+    expect(user.locator("#paired-after")).to_be_visible()
+
+    stamp_page(
+        serve.page_dir,
+        source.replace(before, "\0").replace(after, before).replace("\0", after),
+        "put After first",
+    )
+    wait_for_revision(user, 2)
+    assert user.evaluate("() => window.firstComparison.isConnected")
+    expect(user.locator("#paired-after")).to_be_visible()
+    expect(user.locator("#paired-before")).to_be_hidden()
+    expect(user.get_by_role("radio", name="After", exact=True)).to_be_checked()
 
 
 def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):

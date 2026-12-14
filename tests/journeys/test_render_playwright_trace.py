@@ -1231,23 +1231,25 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             expect(pause).to_have_count(1)
         user.clock.run_for(round(duration * 0.75))
         if not touch:
+            viewport = widget.locator(".lf-trace-image-viewport")
             canvas = widget.locator(
                 ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
             )
-            canvas.focus()
+            viewport.focus()
             canvas.evaluate("node => window.focusedCapture = node")
             # Playback waits for each capture to prepare, so advance until the
-            # next one has replaced the focused canvas.
+            # next one has replaced the canvas the user was looking at; the
+            # viewport they are on stands through it.
             deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
             while time.monotonic() < deadline:
                 user.clock.run_for(round(duration * 0.05))
                 user.wait_for_timeout(50)
                 if canvas.evaluate("node => node !== window.focusedCapture"):
                     break
-            expect(canvas).to_be_focused()
             assert canvas.evaluate("node => node !== window.focusedCapture")
+            expect(viewport).to_be_focused()
             before_space = user.evaluate("scrollY")
-            canvas.press("Space")
+            viewport.press("Space")
             user.wait_for_function("before => scrollY > before", arg=before_space)
             expect(pause).to_have_count(1)
         # Reading further down the page is not an inspection of the recording.
@@ -1377,9 +1379,10 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         canvas = widget.locator(
             ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
         )
-        canvas.focus()
-        canvas.press("ArrowLeft")
-        canvas.press("ArrowUp")
+        viewport = widget.locator(".lf-trace-image-viewport")
+        viewport.focus()
+        viewport.press("ArrowLeft")
+        viewport.press("ArrowUp")
         for _ in range(3):
             widget.get_by_role("button", name="Zoom in", exact=True).click()
         rendered(user)
@@ -1692,6 +1695,42 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         timeline.press("End")
         rendered(user)
         assert user.evaluate("inspectionView()") == pytest.approx(fitted, abs=0.003)
+
+
+def test_dragging_the_overview_moves_the_zoomed_window_to_the_pointer(browser, serve):
+    """A drag across the overview of the whole recording centres the zoomed window
+    where the pointer stands, and moves it along as the pointer moves; it never selects
+    a capture."""
+    url = serve(named_source("playwright-trace-gallery"))
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    user = open_page(browser, url, context=context)
+    widget = user.locator("lf-trace")
+    rail = widget.locator(".lf-trace-scroller")
+    overview = widget.locator(".lf-trace-overview")
+    widget.get_by_role("button", name="Zoom in", exact=True).click()
+    widget.get_by_role("button", name="Zoom in", exact=True).click()
+    rendered(user)
+    selection = widget.locator(".lf-trace-position").inner_text()
+
+    def centre():
+        return rail.evaluate(
+            "el => (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth"
+        )
+
+    overview.scroll_into_view_if_needed()
+    box = overview.bounding_box()
+    y = box["y"] + box["height"] / 2
+    user.mouse.move(box["x"] + box["width"] * 0.25, y)
+    user.mouse.down()
+    rendered(user)
+    assert centre() == pytest.approx(0.25, abs=0.03)
+    user.mouse.move(box["x"] + box["width"] * 0.6, y, steps=6)
+    rendered(user)
+    assert centre() == pytest.approx(0.6, abs=0.03)
+    user.mouse.up()
+    rendered(user)
+    assert centre() == pytest.approx(0.6, abs=0.03)
+    expect(widget.locator(".lf-trace-position")).to_have_text(selection)
 
 
 def test_trace_zoom_and_pan_stay_within_the_fitted_recording(browser, serve):
@@ -2638,12 +2677,10 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     expect(widget.get_by_role("button", name="Actual size", exact=True)).to_be_focused()
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
-    canvas = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-    )
-    canvas.focus()
-    canvas.press("ArrowLeft")
-    canvas.press("ArrowUp")
+    viewport = widget.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
+    viewport.press("ArrowUp")
 
     def image_view():
         return raster.evaluate("""image => {

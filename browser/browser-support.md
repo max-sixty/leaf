@@ -41,6 +41,23 @@ same way in every engine, use the second.
 
 ## Known gaps
 
+### Select width under Antigravity
+
+On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a
+user-origin `!important` stylesheet (`NON_ELEVATED_POPUP_SUPPRESSION_CSS`) setting
+`appearance: base-select !important` on single-line `<select>` and `::picker(select)`
+while the webview is not elevated. Author CSS cannot restore `appearance: none`, so a
+single-line `<select>` resizes to its picked option's width instead of holding its widest
+option's width, shifting neighboring controls in a row. `browser/styles/components/controls.css`
+centers the button label, hides `::picker-icon`, and styles `::picker(select)` and
+`option` so the control stays aligned and legible; the width change remains an accepted
+difference for native `<select>` inside Antigravity.
+
+Recheck in Antigravity Desktop by opening a page containing a single-line `<select>`
+with options of different widths and checking `getComputedStyle(select).appearance` and
+its `getBoundingClientRect().width` before and after picking a shorter option. The gap
+closes once Antigravity stops injecting user-origin `appearance: base-select !important`.
+
 ### Native select keyboard input in the test engine
 
 On 2026-11-01, Playwright 1.64.1's Chromium headless shell 156.0.8078.4,
@@ -209,7 +226,7 @@ syntax highlights name `[data-lf-syntax]` and every element in it
 (`browser/runtime/marks.css`) and each row of a text document
 (`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
-(`browser/runtime/lib/keeps.ts`, `holdWords`). Slotted words
+(`browser/runtime/annotations/comment-marks.ts`, `holds`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
 slotted words in all three Playwright engines, one naming the slot painted them only
 in Chromium, and one naming an element between the slot and the shadow root painted
@@ -580,8 +597,8 @@ opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chro
 159.0.8154.6 ran none. Leaf counts what a sample's page does after loading only while
 its frame shows, except that a block's page counts until it arrives or a deadline
 passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
-`page check --render` scrolls each frame still waiting into view
-(`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
+`page check --render` scrolls each frame still waiting into view, or waits for the page
+of one no scroll can show (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
 its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,
@@ -723,20 +740,12 @@ marks follow rendered ancestry; selectors for the focused editor use `:focus`.
 Recheck with a focused input moved into a hidden parent and back out.
 
 Chromium 158.0.8127.18 kept `:hover` on a node moved while the pointer was over
-it, and on the ancestors it left, on 2026-11-14. The comment box moves this way
-between a widget's outlet and its home (`annotations/composing/surface.ts`, `seatFab` and
-`restoreFab`), so once the user has pointed at the box in an outlet and put it
-away, those nodes match `:hover` until the pointer crosses them again. The
-effect seen so far is in tooling: `leaf-dev probe` and `stills` wait for the
-hover to reach the element under the pointer (`catch_up_hover`) and fail. Whether
-a page's `:hover` rule on such an ancestor shows is not assessed. Recorded, not
-corrected. Reproduce with `leaf-dev probe pr-walkthrough` and a journey that
-presses a diff line's Comment control, hovers `.lf-fab-input`, presses Escape
-and moves the pointer to an empty part of the page: the arm fails at `settle`,
-and passes with `Element.prototype.moveBefore` deleted first. On a Command Hub
-task the same journey left `:hover` on the outlet the box had stood in
-(`.atlas-task-threads`) and not on the task around it, on 2026-11-15. Firefox
-159.0 (Playwright build 1572) left it on neither that day.
+it, and on the ancestors it left, on 2026-11-14; Firefox 159.0 (Playwright build 1572) left it on neither. A node Leaf moves by hand from under the pointer
+(`browser/runtime/dom/dom-move.ts`) so matches `:hover` until the pointer crosses it
+again, which `leaf-dev probe` and `stills` read as a hover that never reaches the
+element under the pointer (`catch_up_hover`). Reproduce with a node moved by
+`moveBefore` from under the pointer, then the pointer moved to an empty part of the
+page.
 
 ### Clearing a shadow host unloads its frames in WebKit
 
@@ -745,7 +754,7 @@ with a shadow root unloaded every iframe in that shadow tree, leaving it
 connected with a null `contentWindow`, even when the host had no children to
 remove; `textContent = ""` did the same when it had some. Removing each child
 with `remove()` kept the frames, as Chromium 153.0.8010.12 and Firefox 155.0
-did for all three. `shadowStage` (`browser/runtime/dom/shadow-stage.ts`) removes a host's
+did for all three. `shadowStage` (`browser/runtime/shadow-stage.ts`) removes a host's
 light children child by child, the one place a widget clears its host, since a thread
 outlet in a stage can hold a frame. Recheck with `test_a_diff_revision_leaves_a_line_thread_where_it_stands`
 in `tests/browser/widgets/test_diffs.py`.
@@ -1150,7 +1159,7 @@ with no comment mark, and the run was still skipped 1.5 s later. Setting the run
 `content-visibility: visible` drew line 11,000 where it was reported. So travel draws
 the box it lands in for the jump and releases it two frames later (`features/anchor-travel.ts`,
 `drawForLanding`), and the hit-test finds the line because its run is drawn. Runs are
-sized to the lines their rows fill (`lf-text-document.ts`, `sizeRuns`), but long
+sized to the lines their rows fill (`lf-text-document.ts`, `RunView`), but long
 tokens, which Firefox also breaks after a slash, fill more lines than that: with the
 run left skipped, a jump past them stopped 104 px short and a second scroll followed.
 `test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole` covers it
@@ -1185,8 +1194,8 @@ read does within the same task. css-sizing-4 ("Last Remembered Size") keeps a
 remembered size only while `contain-intrinsic-size` has `auto`, and removes it at
 ResizeObserver timing once `auto` is gone; no engine does either. On 2026-11-02 a long
 text document narrowed from 718 to 460 px after its last runs were drawn left End
-240 px short in Chromium, 1,700 px in Firefox and 1,834 px in WebKit. So when its line
-length changes, `lf-text-document.ts` (`sizeRuns`) resolves each drawn, skipped run's
+240 px short in Chromium, 1,700 px in Firefox and 1,834 px in WebKit. So when a run's
+size changes, `lf-text-document.ts` (`forget`) resolves each drawn, skipped run's
 style once as `hidden` without `auto`, then takes both back in the same task, and End
 and a drag to the bottom land in all three. The forgetting rests on that uniform but
 unspecified behaviour: should an engine keep the height through that resolution, or
@@ -1208,10 +1217,10 @@ rows after it count from 1, also once the box comes into view. The same move mad
 #5916's reproduction (three such boxes of 40 rows, each drawn once and scrolled back
 out of view, then each box's last row moved to the head of the next with `moveBefore`)
 drew no number on the moved row in the third box and numbered the rows after it from
-1; with `insertBefore`, every row read its line. A text document moves a row only onto
-the end of a run or into a run a split has just made (`lf-text-document.ts`,
-`regroup`). Recheck by running that reproduction: once the moved row reads its line
-number, a text document may move rows to a run's head again.
+1; with `insertBefore`, every row read its line. A text document moves no row: each
+row stays in its run (`lf-text-document.ts`, `relist`), and Effect UI moves a keyed
+row only where a list reorders it, which a text's rows never are. Recheck by running
+that reproduction before a text document moves rows.
 
 ### A style read lays out a size container's contents
 
@@ -1321,7 +1330,7 @@ Chromium headless shell 156.0.8078.4, Firefox 157 and WebKit 27.2 all ship it. O
 2026-11-05 it answered correctly at a range's edges and inside a shadow tree passed in
 `shadowRoots`, which it needs in every engine. Two things keep a thread's passage
 marks from using it to say which mark the pointer is on
-(`browser/runtime/annotations/anchor-paint.ts`, `markHit`):
+(`browser/runtime/annotations/comment-marks.ts`, `markHit`):
 
 - Its cost grows with the ranges the page's highlights hold, every one of them read
   on each call. At the last of a paragraph's marks, one call took 20 µs at 32 and
@@ -1337,8 +1346,10 @@ So `markHit` takes the caret lookup's text node and offset, reads the one or two
 characters' boxes around the offset, and finds the marks covering that character in
 an index of the marks' live ranges, the ones the highlight paints. After a change to
 the page's words, anchor placement places again only the threads whose quotes the
-page's index of quotes says the change moved (readings/quote-search.ts, `told`), and the index reads
-again only those threads' ranges. Recheck by timing
+page's index of quotes says the change moved (readings/quote-search.ts, `told`). The
+index is built whole from the marks as they then stand, on the first hit test after
+any mark moves (`markIndexAtom`), so a hover reads it as it was built and a change to
+the marks costs one build, of every mark's pieces. Recheck by timing
 `highlightsFromPoint` over a mark on pages of 32 and 512 marks, and at a point under a
 covering box; once its cost holds still and every engine names nothing under a cover,
 `markHit` can ask it instead of keeping its own index.
@@ -1507,13 +1518,13 @@ cpu --sizes 64,256 --rounds 3` main-thread CPU at 256 sections from 4,174.3 ms t
 2,426.1 ms on load (exponent 1.44 to 1.11) and from 53.8 ms to 36.6 ms on reply (64
 sections: load 849.4 to 791.2 ms, reply 36.9 to 29.3 ms).
 
-`browser/runtime/stage-integration.ts` therefore inserts the shared theme as a `<style
+`browser/runtime/shadow-stage.ts` therefore inserts the shared theme as a `<style
 data-lf-gen="1">` sibling before each shadow stage's content, keeping `marksSheet` in
 `adoptedStyleSheets`. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
 still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
-`browser/runtime/stage-integration.ts` and running a bench page with many declared shadow
+`browser/runtime/shadow-stage.ts` and running a bench page with many declared shadow
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
-no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
+no longer regress at 256 sections, `shadow-stage.ts` can adopt one shared sheet
 again.
 
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium

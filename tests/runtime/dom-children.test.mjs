@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
@@ -9,7 +8,7 @@ import {
   setRenderedChildren,
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 import { showFailure } from "/runtime/lib/failure.js";
 
 test("failure replacement replaces children and supports native recovery", () => {

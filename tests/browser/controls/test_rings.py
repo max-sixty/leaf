@@ -608,7 +608,7 @@ def test_forced_colors_restore_a_real_outline_to_shadow_focused_fields(browser, 
 def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
     """An element's comment draws no contour at rest, nor while the pointer rests inside
     the element, which is where a reader's mouse sits, and the pointer shows no hand
-    there, since a press there leaves the thread alone (annotations/anchor-paint.js,
+    there, since a press there leaves the thread alone (annotations/comment-marks.js,
     header)."""
     context = browser.new_context(
         viewport={"width": 1801, "height": 900},
@@ -631,7 +631,7 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
     ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, "--lf-mark-ink")))
     for ident in ("approach", "col-doing"):
         target = page.locator(f"#{ident}")
-        expect(target).to_have_attribute("data-lf-marked", "")
+        expect(page.locator(f'[data-lf-margin-for="{ident}"]')).to_have_count(1)
         target.evaluate(
             "node => node.scrollIntoView({block: 'center', inline: 'nearest', "
             "behavior: 'instant'})"

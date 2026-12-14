@@ -17,7 +17,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { subscribeViewReveal } from "./base/view-reveals.js";
+import { Views } from "./base/views.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
@@ -30,11 +30,11 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { openingView, showView, viewMembers } from "./records/views.js";
+import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import {
@@ -67,7 +67,7 @@ export {
   TakeBack,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
+export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -143,7 +143,7 @@ export type WidgetOptions = WidgetMeta;
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts", "lfCopy", "lfBar"] as const;
+const DECLARED = ["lfParts"] as const;
 
 export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
@@ -212,6 +212,10 @@ export type DrawnRow<Msg> = {
   readonly native?: boolean | undefined;
   /** It takes the user somewhere, so its result may move what they pressed it on. */
   readonly travels?: boolean | undefined;
+  /** Only where the user is on an element the view marks with the scope itself, not
+   *  on something within it, as Enter copies a block but leaves a block inside it its
+   *  own Enter. */
+  readonly itself?: boolean | undefined;
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
@@ -286,6 +290,7 @@ const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
   ...(row.repeat && { repeat: true }),
   ...(row.native && { native: true }),
   ...(row.travels && { travels: true }),
+  ...(row.itself && { itself: true }),
 });
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand
@@ -591,26 +596,25 @@ export const Busy = Component.define({
 
 export type HolderViews = {
   readonly members: readonly Element[];
-  opening(): Element | null;
-  show(member: Element | null, leaving?: Element | null): () => void;
+  /** The member the holder opens on, else null, and the widget opens its first. */
+  opening(): Effect.Effect<Element | null>;
+  /** Tell Leaf the widget shows `member`, having moved off `from`, from a Command or
+   *  Mount of the widget's own. */
+  show(member: Element | null, from?: Element | null): Effect.Effect<void>;
+  /** Each member of the holder that travel reveals. */
   readonly reveals: Stream.Stream<Element>;
 };
 
 export function viewsOf(holder: Element): HolderViews {
-  const opening = (): Element | null => openingView(holder);
+  const views = getService(Views);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening,
-    show(member: Element | null, leaving: Element | null = null) {
-      return showView(holder, member, leaving);
-    },
-    get reveals() {
-      return listenEvents<Element>((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening() === member),
-      );
-    },
+    opening: () => Effect.sync(() => views.opening(holder)),
+    show: (member: Element | null, from: Element | null = null) =>
+      views.show(holder, member, from),
+    reveals: views.reveals(holder),
   };
 }
 

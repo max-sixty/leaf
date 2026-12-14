@@ -16,13 +16,13 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { OutletReport } from "../records/thread/outlets.js";
+import { ThreadCard,                       } from "../records/thread/card.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
   nextUnreadView,
   headNewsView,
-  DrawnThreadHead,
+  ThreadHead,
 } from "../records/thread/thread-head.js";
 import {
   AtomRegistry,
@@ -58,7 +58,7 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { callbackRef, contents, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -87,6 +87,7 @@ import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
+import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -120,14 +121,9 @@ const SearchRef = Html.ref("FloatingPanel.search", "input");
 const LeafRef = Html.ref("FloatingPanel.leaf", "button");
 const TabRef = Html.ref("FloatingPanel.tab", "button");
 
-const OpenNewsSchema = strictRef                      (
-  (value)                                => typeof value === "function",
-);
-
 const JoinedNoticeProps = Schema.Struct({
   text: Schema.String,
   label: Schema.String,
-  open: OpenNewsSchema,
 });
 
 
@@ -144,7 +140,7 @@ const OnPageControl = Schema.Struct({
 });
 
 const PanelHeadProps = Schema.Struct({
-  threadHead: Schema.NullOr(DrawnThreadHead),
+  threadHead: Schema.NullOr(ThreadHead),
   threadId: Schema.NullOr(Schema.String),
   // The question the user in the thread is in (records/thread/thread-keys.ts,
   // `threadQuestion`).
@@ -333,6 +329,19 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedClose: {},
   PressedShowOnPage: {},
   PressedNextUnread: { thread: Schema.String },
+  // The open thread's notice of the news its cards hold back, by its press or key.
+  PressedNews: { thread: Schema.String },
+  // The open thread's Resolve or Reopen, by its press or key: `reopen` where it drew
+  // Reopen. `thread` is its id and `key` its key.
+  PressedSettlement: {
+    thread: Schema.String,
+    key: Schema.String,
+    reopen: Schema.Boolean,
+  },
+  // The notice of the threads Threads holds back.
+  PressedJoined: {},
+  // This opening of the open thread offers Next unread on the head line.
+  OfferedUnread: {},
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -402,6 +411,10 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   LeftField: {},
   // A command of the open thread, by its key, its button or a pick from `?`.
   AskedOfThread: { command: Schema.String },
+  // A press on the notice of the threads Threads holds back.
+  PressedJoined: {},
+  // The open thread's card says this opening offers Next unread.
+  OfferedUnread: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -530,21 +543,6 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
   }),
 );
 
-// Enter in a list's search opens the match the combobox names, as a click on it does. A
-// menu row that runs a page command asks for it with the key, so its owner says the
-// command ran under Enter (`MenuViewEvents.PressedControl`); any other row's click runs
-// no command.
-const OpenMatch = Command.make(
-  "FloatingPanel.openMatch",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)))?.click();
-      return Component.noop;
-    }),
-);
-
 const isListSearch = (mode        ) => mode === "menu" || mode === "threads";
 
 const searchOptionKeys = (stage                        , mode        )           => {
@@ -631,15 +629,6 @@ const EnterReply = Command.make("FloatingPanel.enterReply", {}, () =>
     return Component.noop;
   }),
 );
-const PressSettlement = Command.make(
-  "FloatingPanel.pressSettlement",
-  { args: { press: callbackRef            () } },
-  ({ press }) =>
-    Effect.sync(() => {
-      press();
-      return Component.noop;
-    }),
-);
 const SayResolved = Command.make(
   "FloatingPanel.sayResolved",
   { args: { thread: Schema.String } },
@@ -649,16 +638,6 @@ const SayResolved = Command.make(
       return Component.noop;
     }),
 );
-const ShowNews = Command.make(
-  "FloatingPanel.showNews",
-  { args: { open: callbackRef               () } },
-  ({ open }) =>
-    Effect.sync(() => {
-      open();
-      return Component.noop;
-    }),
-);
-
 // The list walk's rows, as every list walk names them (records/walk-position.ts).
 const WALK_ROWS                    = walkKeys({
   id: "panel.floating.rows",
@@ -1152,7 +1131,12 @@ const headView = (h   , head                , expanded         ) => {
               .class("lf-fp-facts")
               .children(
                 head.threadHead?.news
-                  ? headNewsView(h, head.threadHead.news, `news:${head.threadKey}`)
+                  ? headNewsView(
+                      h,
+                      head.threadHead.news,
+                      FloatingPanelMessage.AskedOfThread({ command: "thread.news" }),
+                      { key: `news:${head.threadKey}` },
+                    )
                   : null,
               )
           : null,
@@ -1283,19 +1267,23 @@ const stageView = (
     );
   if (body.kind === "queue")
     return base.children(queueView(h, body.props, onQueueEvent));
-  // The outlet Leaf's reader draws the thread in, which its report offers
-  // (records/thread/outlets.js, `OutletReport`).
-  const outlet = h.id("thread", body.threadKey);
+  // The thread's card, as every surface draws one, which this view scrolls and whose
+  // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
     h.div
       .key(`thread:${body.threadKey}`)
-      .attr("id", outlet)
-      .class("lf-fp-messages lf-fp-outlet")
-      .attr("data-lf-reflow", "append"),
-    OutletReport(h, {
-      key: `report:${body.threadKey}`,
-      props: { outlet, part: "thread", thread: body.threadKey, message: null },
-    }),
+      .class("lf-fp-messages")
+      .attr("data-lf-reflow", "append")
+      .children(
+        ThreadCard(h, {
+          key: body.threadKey,
+          props: { thread: body.threadKey, surface: "panel", folded: false },
+          onEmit: (event                  ) =>
+            event._tag === "OfferedUnread"
+              ? FloatingPanelMessage.OfferedUnread()
+              : undefined,
+        }),
+      ),
   );
 };
 
@@ -1470,6 +1458,7 @@ export const FloatingPanelView = Html.component({
     // The keys that run the panel's own commands now, which it names to assistive
     // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
     panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
+    comment: CommentSeat,
   },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
@@ -1563,11 +1552,20 @@ export const FloatingPanelView = Html.component({
               event: MenuViewEvents.PressedControl({ key: row.row, binding }),
             }),
           )
-        : $.run(OpenMatch.make({ key: active }));
+        : // Enter in a list's search opens the match the combobox names, as a click on
+          // it does. A menu row that runs a page command asks for it with the key, so
+          // its owner says the command ran under Enter
+          // (`MenuViewEvents.PressedControl`); any other row's click runs no command.
+          $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
     },
+    PressedJoined: ($) => $.emit(FloatingPanelEvents.PressedJoined()),
+    OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),
     AskedOfThread: ($, { command }) => {
-      const { threadHead } = $.props.head ?? {};
-      const settlement = threadHead?.settlement;
+      const {
+        threadHead = null,
+        threadId = null,
+        threadKey = null,
+      } = $.props.head ?? {};
       switch (command) {
         case "thread.primary":
           return $.run(EnterReply.make({}));
@@ -1578,12 +1576,20 @@ export const FloatingPanelView = Html.component({
         case "thread.move":
           return $.emit(FloatingPanelEvents.PressedShowOnPage());
         case "thread.news":
-          return threadHead?.news
-            ? $.run(ShowNews.make({ open: threadHead.news.open }))
+          return threadHead?.news && threadId !== null
+            ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
+        // Resolve or Reopen settles the thread as its head line draws it
+        // (panel-thread-controller.ts, `settle`).
         default:
-          return settlement
-            ? $.run(PressSettlement.make({ press: settlement.press }))
+          return threadHead?.settlement && threadId !== null && threadKey !== null
+            ? $.emit(
+                FloatingPanelEvents.PressedSettlement({
+                  thread: threadId,
+                  key: threadKey,
+                  reopen: threadHead.settlement.reopen,
+                }),
+              )
             : $.model;
       }
     },
@@ -1824,7 +1830,14 @@ export const FloatingPanelView = Html.component({
                         ? h.span
                             .key("joined")
                             .class("lf-fp-joined")
-                            .children(headNewsView(h, props.joinedNotice, "joined"))
+                            .children(
+                              headNewsView(
+                                h,
+                                props.joinedNotice,
+                                FloatingPanelMessage.PressedJoined(),
+                                { key: "joined", lands: false },
+                              ),
+                            )
                         : null,
                     ),
                   stageEl,
@@ -1898,7 +1911,28 @@ export const FloatingPanelView = Html.component({
                         ),
                       ),
                   ),
-                h.div.key("response").class("lf-fp-response"),
+                // The anchored comment box's home on a page that draws its own
+                // annotations (`data-annotations="page"`), where the page gives the box
+                // no seat of its own and no widget's outlet draws it
+                // (annotations/composing/comment-bar.js). While its composer is open it
+                // stands in the field's place, as each destination's own editor does
+                // there: its words go to a new thread on the passage it quotes, which
+                // the box says. The field comes back when the box closes, while a view
+                // is open above the row, whose field it is, and while the field quotes
+                // words selected on the page, which a press there comments on. Which of
+                // the two shows is the stylesheet's reading of the composer's own open
+                // state and the row's `data-lf-offers` (floating-panel.css), so the box
+                // seated in the page, or put away, moves nothing here. Rejected: a view
+                // of its own above the row, which stood a second field over the panel's
+                // own.
+                h.div
+                  .key("response")
+                  .class("lf-fp-response")
+                  .children(
+                    h.reads.comment === "panel"
+                      ? CommentBar(h, { key: "comment", props: { surface: "panel" } })
+                      : null,
+                  ),
                 exit
                   ? actionPress(
                       h,

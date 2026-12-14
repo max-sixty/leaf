@@ -1,6 +1,5 @@
-/* Compiled from thread-view.ts by build/typescript.mjs; edit that file. */ /* The view of a whole thread, which a thread card draws in its node (card.ts) and the
-   floating panel's view mounts into the node its container places (thread-card.js,
-   `ThreadView`), `.lf-page-thread`, and the parts of it a container stands apart.
+/* Compiled from thread-view.ts by build/typescript.mjs; edit that file. */ /* The view of a whole thread, which a thread card draws in its node, `.lf-page-thread`
+   (card.ts), and the parts of it a surface stands apart.
 
    `ThreadCardView` draws the thread view's own box, `.lf-thread-view`, which lays out as
    what it holds (`display: contents`, surfaces.css), so the thread's grid places each
@@ -86,7 +85,7 @@ const ThreadCardProps = Schema.Struct({
     Schema.declare((value)                        => isObject(value)),
   ),
   // Whether the quote shows, and whether its label names the headings over words with
-  // no place of their own (thread-card.js, `ThreadOutlets`, `quote`).
+  // no place of their own (card.ts, the floating panel's view).
   quoteShown: Schema.Boolean,
   quoteTrail: Schema.Boolean,
   quoteId: Schema.String,
@@ -107,6 +106,7 @@ const ThreadCardProps = Schema.Struct({
 const ThreadCardMessage = UiSchema.TaggedEnum({
   PressedNewReply: {},
   ClickedNextUnread: {},
+  ClickedNews: {},
   ClickedJump: { to: Schema.Literals(["start", "end"]) },
   ClickedStep: { delta: Schema.Literals([-1, 1]) },
   ClickedOpenInPanel: {},
@@ -303,6 +303,7 @@ export const ThreadCardView = Html.component({
   update: {
     PressedNewReply: ($) => $.emit(ThreadCardEvent.PressedNewReply()),
     ClickedNextUnread: ($) => $.emit(ThreadCardEvent.RequestedFirstUnread()),
+    ClickedNews: ($) => $.emit(ThreadCardEvent.RequestedNews()),
     ClickedJump: ($, { to }) => $.emit(ThreadCardEvent.RequestedJump({ to })),
     ClickedStep: ($, { delta }) => $.emit(ThreadCardEvent.RequestedStep({ delta })),
     ClickedOpenInPanel: ($) => $.emit(ThreadCardEvent.RequestedOpenInPanel()),
@@ -386,7 +387,14 @@ export const ThreadCardView = Html.component({
       // own controls, anchored to the header (surfaces.css,
       // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
       // controls.
-      !line && news ? newsNoticeView(h, { news, primary: false, reflows: true }) : null,
+      !line && news
+        ? newsNoticeView(h, {
+            news,
+            pressed: ThreadCardMessage.ClickedNews(),
+            primary: false,
+            reflows: true,
+          })
+        : null,
       !line && settlement
         ? h.div
             .key("controls")
@@ -413,7 +421,9 @@ export const ThreadCardView = Html.component({
                     .class("lf-margin-thread-title")
                     .children(viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
-                    news ? headNewsView(h, news) : null,
+                    news
+                      ? headNewsView(h, news, ThreadCardMessage.ClickedNews())
+                      : null,
                     nextUnreadView(
                       h,
                       props.unread,

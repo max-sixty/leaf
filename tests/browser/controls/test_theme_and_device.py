@@ -455,16 +455,15 @@ def test_a_list_shows_the_markers_its_markup_asks_for(browser, serve):
     }
 
 
-def test_a_wrapped_row_hangs_from_its_line_s_indent_behind_a_mark(browser, serve):
+def test_a_wrapped_row_hangs_from_its_line_s_indent(browser, serve):
     """Each line of a code block stands in a box of its own (readings/code-lines.js), so the
-    rows a long line wraps onto start two columns past that line's own indent, and the
-    first of those columns holds a mark on each of them, which a line that fits never
-    shows (code-face.css, `pre`). The boxes change no text: the block reads, selects and
+    rows a long line wraps onto start two columns past that line's own indent
+    (code-face.css, `pre`). The boxes change no text: the block reads, selects and
     copies as its source, a selection in it survives the boxing, a line indented by a
     tab starts where one indented by spaces to the same column does, and its wrapped
     rows count the tab at the block's own `tab-size`. A block where an element holds a newline before its
-    end stays as authored, its wrapped rows two columns from the block's edge, unmarked,
-    and so does one whose `<code>` shares it with other text, which keeps its
+    end stays as authored, its wrapped rows two columns from the block's edge, and so
+    does one whose `<code>` shares it with other text, which keeps its
     colouring."""
     long = "compute(value, retries=3, timeout=5000, backoff=2.5, jitter=True, report=False)"
     source = f"def run(value):\n    return {long}\n"
@@ -503,20 +502,15 @@ and on</mark> {long}</pre>
         const at = text.data.search(/\S/);
         one.setStart(text, at);
         one.setEnd(text, at + 1);
-        const mark = getComputedStyle(line, '::before');
         return {
           rows: tops.length,
           hang: second ? (second.left - rows[0].left) / one.getBoundingClientRect().width : 0,
-          mark: parseFloat(mark.left) / one.getBoundingClientRect().width,
-          marked: parseFloat(mark.height) / parseFloat(getComputedStyle(line).lineHeight),
         };
     }"""
     first, wrapped = (lines.nth(0).evaluate(read), lines.nth(1).evaluate(read))
-    assert first["rows"] == 1 and first["marked"] == 0, first
+    assert first["rows"] == 1, first
     assert wrapped["rows"] > 1, wrapped
     assert wrapped["hang"] == pytest.approx(6, abs=0.1), wrapped
-    assert wrapped["mark"] == pytest.approx(4, abs=0.1), wrapped
-    assert wrapped["marked"] == pytest.approx(wrapped["rows"] - 1, abs=0.05), wrapped
     assert page.locator("#code").evaluate(
         """(pre) => {
           const selection = getSelection();
@@ -1018,7 +1012,7 @@ CODE_CONTRAST = """() => {
     // out of the block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
         ['hovered', document.querySelector('.lf-block-controls .lf-code-copy-hover')],
-        ['lf-code', code.querySelector('.lf-code-bar .lf-code-copy')],
+        ['lf-code', code.querySelector('.lf-code-bar [aria-label="Copy code"]')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {
         canvases,

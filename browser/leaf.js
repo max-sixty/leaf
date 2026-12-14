@@ -9,7 +9,6 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import { inSample } from "./runtime/base/sample-port.js";
-import "./runtime/stage-integration.js";
 import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
   offlineInteractive,
@@ -66,11 +65,8 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { fabBar } from "./runtime/annotations/composing/selection.js";
-import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
-import { aimLayer } from "./runtime/readings/target-paint.js";
 import {
   Atom,
   AtomRegistry,
@@ -87,11 +83,7 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { inspectEl, legendRoot } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
-import { restoreUserView } from "./runtime/state/restore-state.js";
-import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
-import { restoreThreadsInPanel } from "./runtime/records/thread/threads-in-panel.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
@@ -99,11 +91,8 @@ import { AgeElement } from "./runtime/age.js";
 
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
-import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-// The page's own keyboard parts join the register as this module evaluates; every other
-// owner contributes its own as it is constructed in `mountApplication`.
+import { goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import { declarePageKeys } from "./runtime/panel/page-keys/page.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -254,7 +243,6 @@ async function boot() {
     const {
       version,
       aim,
-      anchorPaint,
       anchorControls,
       pageGeometry,
       designMode,
@@ -324,14 +312,8 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, inspectEl);
-      chromeRoot.append(
-        legendRoot,
-        marginBarLayer,
-        drawingPaint.layer,
-        fabBar,
-        chromeForeground,
-      );
+      chromeForeground.append(liveEl);
+      chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -354,7 +336,6 @@ async function boot() {
       targets.mount();
       drawing.mount();
       aim.mount();
-      anchorPaint.mount();
       anchorControls.mount();
       pageGeometry.mount();
       items.mount();
@@ -363,12 +344,7 @@ async function boot() {
       app.overlay?.mount();
       // Margin rows insert before the permanent foreground home, so these chips are laid
       // out after every target they name.
-      chromeForeground.append(
-        goToJumps,
-        goToHintLayer,
-        commandHintLayer,
-        targetPickerHintLayer,
-      );
+      chromeForeground.append(goToJumps, commandHintLayer);
       app.mountRead();
       goToSequence.mountGoToSequence();
       declarePageMap();
@@ -405,7 +381,6 @@ async function boot() {
       reactArmed: reactions.isReactArmed,
       setReact: reactions.setReact,
     });
-    declarePageKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past
@@ -420,11 +395,7 @@ async function boot() {
     const navigationKind = readNavigationKind();
     const arrivalUrl = new URL(location.href);
 
-    if (!offlineInteractive) {
-      restoreUserView({ setDesignMode: designMode.setActive });
-      restoreAnnotations();
-      restoreThreadsInPanel();
-    }
+    if (!offlineInteractive) designMode.restore();
     // The entry's `?thread=` (records/thread/address.js).
     // The thread view standing open: the panel's, else a margin card's.
     const cardThreadAtom = app.overlay?.threadPreview.shownAtom ?? null;

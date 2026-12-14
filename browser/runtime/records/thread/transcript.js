@@ -1,6 +1,6 @@
-/* Compiled from transcript.ts by build/typescript.mjs; edit that file. */ /* A thread's messages as every reader draws them: a card on the page or in the margin,
-   the floating panel's view of a thread (thread-card.js), and standalone message parts
-   in a package's primary reader (primary-reader.js). The thread around it draws its head,
+/* Compiled from transcript.ts by build/typescript.mjs; edit that file. */ /* A thread's messages as every reader draws them: a card on the page, in the margin or
+   in the floating panel's view (card.ts), and standalone message parts in a primary
+   reader (primary-reader.js). The thread around it draws its head,
    controls and reply box; this owner draws only the messages and transcript.
 
    - Each turn is one `ThreadMessage` component, which shows whether its version is unread,
@@ -63,13 +63,15 @@
      since no box contains them. Rejected: moving the covered messages into a container
      inside the checkpoint, which unloads a frame among them in an engine without
      `moveBefore` and loses a selection inside them in every engine.
-   - `ThreadMessages` owns local fold overrides in its Model, opened by fold presses,
-     `beforematch`, and covered rewrites. An explicit summary that arrives over a message
+   - The user's fold choices are the thread's (`foldsAtom`), set by fold presses,
+     `beforematch`, and covered rewrites, so a move between surfaces keeps them. An
+     explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
      held-news.js).
    - A message that leaves the thread, as a refused or undone reply does, goes in the
      same frame. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -80,6 +82,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
@@ -91,7 +94,7 @@ import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
-import { renderMarkdown } from "../../lib/markdown.js";
+import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
@@ -99,7 +102,7 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
 import { Said, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
-import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
+import { callbackRef, contents, Press, strictRef } from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
   OPEN_MESSAGE_EDIT,
@@ -113,8 +116,9 @@ import {
 } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { newsNoticeView,                 } from "./held-news.js";
+import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
@@ -122,39 +126,40 @@ import {
   drawWords,
   editedWords,
 } from "./messages.js";
-import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
+import {
+  RevealReactions,
+  StepReaction,
+  reactionKeys,
+  reactionStrip,
+  reactionTrigger,
+} from "./reaction-strips.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
+  MessageIn,
   MessageKeys,
   ThreadKeys,
   nameMessage,
+  reactsScope,
   threadRows,
 
 } from "./thread-keys.js";
+import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 
-// A summary's words, led by the name its agent gave the range as their first
+// A summary's words as HTML, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
 // with no paragraph, as a list does, and a summary with no words, hold the name as a
 // paragraph of its own.
 function summaryWords({ text, label }                                  ) {
-  const words = document.createElement("template");
-  words.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
-  if (!label) return words.innerHTML;
-  const name = document.createElement("strong");
-  name.className = "lf-summary-label";
-  name.textContent = label;
-  const first = words.content.firstChild;
-  if (first instanceof Element && first.localName === "p") {
-    if (!/[.!?:…]$/u.test(label)) name.append(".");
-    first.prepend(name, " ");
-  } else {
-    const named = document.createElement("p");
-    named.append(name);
-    words.content.prepend(named);
-  }
-  return words.innerHTML;
+  const words = text ? renderMarkdown(text, pageLinks) : "";
+  if (!label) return words;
+  const name = escapeMarkup(label);
+  const opening = /^<p(?:\s[^>]*)?>/.exec(words)?.[0];
+  if (!opening)
+    return `<p><strong class="lf-summary-label">${name}</strong></p>${words}`;
+  const stop = /[.!?:…]$/u.test(label) ? "" : ".";
+  return `${opening}<strong class="lf-summary-label">${name}${stop}</strong> ${words.slice(opening.length)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -218,9 +223,6 @@ const MessageReadingSchema = Schema.declare((value)                          =>
   isObject(value),
 );
 const PlaceSchema = Schema.declare((value)                 => isObject(value));
-const NewsNoticeSchema = Schema.declare((value)                      =>
-  isObject(value),
-);
 const MessageCommandsSchema = strictRef                 (
   (value)                           => isObject(value),
 );
@@ -431,18 +433,25 @@ const Exposure = Mount.make(
 // ThreadMessage component
 // ---------------------------------------------------------------------------
 
-// A press of the message's Copy as Markdown or Copy link that a key asked for, counted, so
-// each ask is one press (thread-keys.ts, `MessageKeys`).
-const AskedSchema = Schema.NullOr(
-  Schema.Struct({ command: Schema.Literals(["copy", "link"]), count: Schema.Number }),
-);
 const ThreadMessagePropsSchema = Schema.Struct({
   message: MessageReadingSchema,
   place: PlaceSchema,
   folded: Schema.Boolean,
   arrived: Schema.Boolean,
-  news: Schema.NullOr(NewsNoticeSchema),
-  asked: AskedSchema,
+  // The notice of what a standalone part's reader holds of its thread, which the first
+  // message part draws in its head (primary-reader.ts).
+  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+  // The message's copy keys: the scope the drawing's messages report under, the thread
+  // they act in, the drawing whose place the user may stand at, and whether it is the
+  // drawing's latest message (thread-keys.ts, `MessageKeys`).
+  copying: Schema.NullOr(
+    Schema.Struct({
+      scope: Schema.String,
+      of: Schema.String,
+      at: Schema.String,
+      latest: Schema.Boolean,
+    }),
+  ),
   // A standalone part's key scopes, which its node names, the thread its keys act in,
   // and whether Enter there lands in a reply the reader draws (primary-reader.ts).
   keys: Schema.NullOr(
@@ -467,10 +476,18 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   ClickedTodo: { todo: Schema.String },
   ClickedReaction: { emoji: Schema.String },
+  // The kit asking to open or close the reply's reactions, or their trigger leaving
+  // view.
+  AskedReactions: { open: Schema.Boolean },
+  // `e`, which opens the reply's reactions from anywhere in its drawing.
+  PressedReact: {},
+  // A key of the open reactions (reaction-strips.ts, `reactionKeys`).
+  PressedReactionKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
   MatchedFold: { id: Schema.String },
   // A standalone part's keys: a thread command, or a message's copy.
   PressedKey: { command: Schema.String },
-  Asked: { id: Schema.String, command: Schema.Literals(["copy", "link"]) },
+  // A press on a standalone part's notice.
+  ClickedNews: {},
 });
 
 
@@ -485,6 +502,9 @@ const ThreadMessageEvent = UiSchema.TaggedEnum({
 const MessageRef = Html.ref("ThreadMessage.node", "div");
 const EditButtonRef = Html.ref("ThreadMessage.edit", "button");
 const EditActionsRef = Html.ref("ThreadMessage.editActions", "span");
+// The message's Copy as Markdown and Copy link, which its keys press (`Press`).
+const CopyRef = Html.ref("ThreadMessage.copy", "button");
+const LinkRef = Html.ref("ThreadMessage.link", "button");
 
 let nextSurface = 0;
 
@@ -562,6 +582,8 @@ const ShowTodo = Command.make(
     }),
 );
 
+// Puts a reaction on or takes it back, then shows what the thread holds back
+// (thread-card.ts), as acting in the thread does.
 const PickReaction = Command.make(
   "ThreadMessage.PickReaction",
   {
@@ -571,14 +593,35 @@ const PickReaction = Command.make(
       emoji: Schema.String,
       active: Schema.Boolean,
       setReaction: callbackRef                                                       (),
+      pressed: Schema.NullOr(callbackRef            ()),
     },
   },
-  ({ thread, message, emoji, active, setReaction }) =>
+  ({ thread, message, emoji, active, setReaction, pressed }) =>
     Effect.sync(() => {
       void setReaction(thread, message, emoji, active);
+      pressed?.();
       return Component.noop;
     }),
 );
+
+// The press of `emoji` on the reply: the reaction put on, or taken back where the user's
+// stands, or null where the reply offers no such reaction.
+const reactionPick = ({ message, commands }                    , emoji        ) => {
+  const choice = message.reactions?.choices.find((each) => each.emoji === emoji);
+  return message.reactions && choice
+    ? PickReaction.make({
+        thread: message.reactions.thread,
+        message: message.reactions.message,
+        emoji,
+        active: !choice.inForce,
+        setReaction: commands.reaction.actions.setReaction,
+        pressed: commands.reaction.pressed ?? null,
+      })
+    : null;
+};
+
+// The id of the reactions list a drawing of a message names (reaction-strips.ts).
+const paletteOf = (surface        ) => `lf-reactions-${surface}`;
 
 // A message's own element while it stands: double-clicking the user's own words or
 // dispatching `OPEN_MESSAGE_EDIT` opens a rewrite; `beforematch` opens a closed fold;
@@ -590,6 +633,8 @@ const MessageNode = Mount.makeStream(
   {
     args: {
       id: Schema.String,
+      // The scope its drawing's messages report under, for its keys.
+      scope: Schema.String,
       surface: Schema.String,
       editable: Schema.Boolean,
       released: Schema.Boolean,
@@ -604,7 +649,7 @@ const MessageNode = Mount.makeStream(
         let { id, surface, editable, summary } = args;
         let tint                                 = null;
         // The message the user is in, for its keys (thread-keys.ts, `nameMessage`).
-        let unnamed = nameMessage(node, id);
+        let unnamed = nameMessage(node, id, args.scope);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             if (args.tint) tint = arrivalTint(node);
@@ -668,7 +713,7 @@ const MessageNode = Mount.makeStream(
             if (next.id !== id) {
               releaseRewrite(id, surface);
               unnamed();
-              unnamed = nameMessage(node, next.id);
+              unnamed = nameMessage(node, next.id, next.scope);
             }
             ({ id, surface, editable, summary } = next);
             if (
@@ -778,13 +823,9 @@ function controlsView(
   h          ,
   message                ,
   editing         ,
-  palette        ,
-  asked                             ,
+  { palette, reacting }                                        ,
   editScope        ,
 ) {
-  // A key's ask presses the control as a pointer would (thread-keys.ts, `MessageKeys`).
-  const askedFor = (command                 ) =>
-    asked?.command === command ? { asked: asked.count } : {};
   const { markdown } = message;
   if (editing)
     return h.span
@@ -818,7 +859,7 @@ function controlsView(
                 .on("click", ThreadMessageMessage.RequestedEdit({ walked: false })),
           )
         : null,
-      message.reactions ? reactionTrigger(h, palette) : null,
+      message.reactions ? reactionTrigger(h, palette, reacting) : null,
       message.linkable
         ? actionPress(
             h,
@@ -830,15 +871,17 @@ function controlsView(
               key: "link",
             },
             (press) =>
-              press.attr("tabindex", "-1").onMount(
-                PresentCopy({
-                  action: "copy-link",
-                  success: "Link copied",
-                  error: "Unable to copy link",
-                  beforeCopy: () => messageLink(message.id),
-                  ...askedFor("link"),
-                }),
-              ),
+              press
+                .ref(LinkRef)
+                .attr("tabindex", "-1")
+                .onMount(
+                  PresentCopy({
+                    action: "copy-link",
+                    success: "Link copied",
+                    error: "Unable to copy link",
+                    beforeCopy: () => messageLink(message.id),
+                  }),
+                ),
           )
         : null,
       markdown
@@ -852,14 +895,16 @@ function controlsView(
               key: "copy",
             },
             (press) =>
-              press.attr("tabindex", "-1").onMount(
-                PresentCopy({
-                  value: markdown,
-                  success: "Message copied as Markdown",
-                  error: "Message not copied · select its words to copy",
-                  ...askedFor("copy"),
-                }),
-              ),
+              press
+                .ref(CopyRef)
+                .attr("tabindex", "-1")
+                .onMount(
+                  PresentCopy({
+                    value: markdown,
+                    success: "Message copied as Markdown",
+                    error: "Message not copied · select its words to copy",
+                  }),
+                ),
           )
         : null,
     );
@@ -876,14 +921,77 @@ const keyed = ({ id, markdown, linkable }                )               => ({
   links: linkable,
 });
 
-// A standalone part's keys: Enter to its thread's reply where its reader draws one, its
-// held news, and its own copies.
+// The message's Copy as Markdown and Copy link keys, drawn while they may act on it: the
+// user is in it, or it is the drawing's latest or opening message, which they act on
+// while the user is in none of the drawing's messages.
+const copyKeys = (
+  h          ,
+  copying                               ,
+  message                ,
+  here         ,
+) =>
+  copying && (here || copying.latest || message.id === copying.of)
+    ? MessageKeys(h, {
+        key: "message-keys",
+        props: { ...copying, message: keyed(message) },
+        onEmit: {
+          Pressed: ({ command }) => ThreadMessageMessage.PressedKey({ command }),
+        },
+      })
+    : null;
+
+// The reply's reactions' keys: `e`, which opens them from anywhere in the drawing
+// where the reply is the agent's latest (thread-keys.ts, `reactsScope`), and, while they
+// stand open, theirs (reaction-strips.ts, `reactionKeys`).
+const reactKeys = (
+  h          ,
+  { reactions }                ,
+  copying                               ,
+  { palette, reacting }                                        ,
+) =>
+  contents(h, [
+    reactions?.latest && copying
+      ? KeyScopeHere(h, {
+          key: "reacts",
+          props: {
+            scope: {
+              scope: reactsScope(copying.scope),
+              of: copying.of,
+              title: "In a thread",
+              stands: "around",
+              rows: [
+                {
+                  command: "reaction.open",
+                  keys: ["e"],
+                  title: "reactions",
+                  description: "On the agent's latest reply",
+                  does: "runs",
+                },
+              ],
+            },
+          },
+          onEmit: { Pressed: () => ThreadMessageMessage.PressedReact() },
+        })
+      : null,
+    reactions && reacting
+      ? KeyScopeRows(h, {
+          key: "reacting",
+          props: { scope: reactionKeys(palette, reactions.choices.length) },
+          onEmit: {
+            Pressed: ({ command, binding }) =>
+              ThreadMessageMessage.PressedReactionKey({ command, binding }),
+          },
+        })
+      : null,
+  ]);
+
+// A standalone part's keys: Enter to its thread's reply where its reader draws one, and
+// its held news.
 const partKeys = (
   h          ,
   keys                                         ,
-  message                ,
   news         ,
-) => [
+) =>
   ThreadKeys(h, {
     key: "keys",
     props: {
@@ -900,28 +1008,7 @@ const partKeys = (
     onEmit: {
       Pressed: ({ command }) => ThreadMessageMessage.PressedKey({ command }),
     },
-  }),
-  MessageKeys(h, {
-    key: "message-keys",
-    props: {
-      scope: keys.messages,
-      of: keys.of,
-      at: keys.thread,
-      messages: [keyed(message)],
-    },
-    onEmit: { Asked: (asked) => ThreadMessageMessage.Asked(asked) },
-  }),
-];
-
-const OpenNews = Command.make(
-  "ThreadMessage.openNews",
-  { args: { open: callbackRef               () } },
-  ({ open }) =>
-    Effect.sync(() => {
-      open();
-      return Component.noop;
-    }),
-);
+  });
 
 function wordsView(h          , message                ) {
   const { body, edited } = message;
@@ -965,30 +1052,39 @@ export const ThreadMessage = Html.component({
   model: Schema.Struct({
     surface: Schema.String,
     entering: Schema.NullOr(EnteringEditSchema),
-    // A standalone part's own copy a key asked for.
-    asked: AskedSchema,
+    // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
+    reacting: Schema.Boolean,
   }),
   message: ThreadMessageMessage,
   events: ThreadMessageEvent,
   reads: {
     rewrite: { provider: RewriteOwner, select: editSelectKey },
     kept: { provider: KeptRewrite, select: editSelectKey },
+    // Whether the user is in this message, where its copy keys act on it.
+    here: { provider: MessageIn, select: (_model, { message }) => message.id },
   },
 }).make({
-  init: () => ({ surface: `lf-msg-s-${++nextSurface}`, entering: null, asked: null }),
+  init: () => ({
+    surface: `lf-msg-s-${++nextSurface}`,
+    entering: null,
+    reacting: false,
+  }),
   update: {
     PressedKey: ($, { command }) => {
+      // A copy key presses the message's own control, as a pointer would.
+      if (command === "message.copy") return $.run(Press.make({ ref: CopyRef }));
+      if (command === "message.link") return $.run(Press.make({ ref: LinkRef }));
       if (command === "thread.primary")
         return $.emit(ThreadMessageEvent.RequestedReply());
-      const news = $.props.news;
-      return command === "thread.news" && news
-        ? $.run(OpenNews.make({ open: news.open }))
+      const { news, keys } = $.props;
+      return command === "thread.news" && news && keys
+        ? $.run(ShowHeld.make({ thread: keys.of }))
         : $.model;
     },
-    Asked: ($, { command }) =>
-      $.evolve({
-        asked: (asked) => ({ command, count: (asked?.count ?? 0) + 1 }),
-      }),
+    ClickedNews: ($) => {
+      const { news, keys } = $.props;
+      return news && keys ? $.run(ShowHeld.make({ thread: keys.of })) : $.model;
+    },
     RequestedEdit: ($, { walked }) => {
       const { message, place, commands } = $.props;
       if (!message.editable)
@@ -1025,30 +1121,42 @@ export const ThreadMessage = Html.component({
       ),
     ClickedTodo: ($, { todo }) =>
       $.run(ShowTodo.make({ todo, showTodo: $.props.commands.showTodo })),
+    // A press closes the list it stood in.
     ClickedReaction: ($, { emoji }) => {
-      const reactions = $.props.message.reactions;
-      const choice = reactions?.choices.find((each) => each.emoji === emoji);
-      if (!reactions || !choice) return $.model;
-      return $.run(
-        PickReaction.make({
-          thread: reactions.thread,
-          message: reactions.message,
-          emoji,
-          active: !choice.inForce,
-          setReaction: $.props.commands.reaction.actions.setReaction,
-        }),
-      );
+      const pick = reactionPick($.props, emoji);
+      return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
+    },
+    AskedReactions: ($, { open }) =>
+      $.props.message.reactions || !open ? $.evolve({ reacting: open }) : $.model,
+    PressedReact: ($) =>
+      $.props.message.reactions
+        ? $.evolve({ reacting: true }).run(
+            RevealReactions.make({ palette: paletteOf($.model.surface) }),
+          )
+        : $.model,
+    // A digit presses its reaction as a pointer would, and an arrow steps on.
+    PressedReactionKey: ($, { command, binding }) => {
+      const choices = $.props.message.reactions?.choices ?? [];
+      if (command === "reaction.cancel" || command === "reaction.dismiss")
+        return $.evolve({ reacting: false });
+      if (command === "reaction.move" && binding)
+        return $.run(
+          StepReaction.make({ palette: paletteOf($.model.surface), binding }),
+        );
+      const chosen = command === "reaction.choose" && choices[Number(binding) - 1];
+      const pick = chosen && reactionPick($.props, chosen.emoji);
+      return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
   },
   view: (h, model) => {
-    const { message, place, folded, arrived, news, commands, keys } = h.props;
+    const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
     const editing = message.editable && h.reads.rewrite?.owner === model.surface;
     const released = h.reads.rewrite?.owner === null;
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
       !editing && message.body.authored ? authoredMessage(message).sourceNodes : null;
-    const palette = `lf-reactions-${model.surface}`;
+    const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
       saidTime(h, message.timestamp, message.key),
       message.unread
@@ -1099,7 +1207,14 @@ export const ThreadMessage = Html.component({
         h.b.children(message.by),
         meta,
         " ",
-        news ? newsNoticeView(h, { news, primary: true, reflows: false }) : null,
+        news
+          ? newsNoticeView(h, {
+              news,
+              pressed: ThreadMessageMessage.ClickedNews(),
+              primary: true,
+              reflows: false,
+            })
+          : null,
         h.span
           .class("lf-msg-control-room")
           .children(
@@ -1107,8 +1222,7 @@ export const ThreadMessage = Html.component({
               h,
               message,
               editing,
-              palette,
-              h.props.asked ?? model.asked,
+              { palette, reacting: model.reacting },
               editScope(model.surface),
             ),
           ),
@@ -1192,6 +1306,7 @@ export const ThreadMessage = Html.component({
       .onMount(
         MessageNode({
           id: message.id,
+          scope: copying?.scope ?? "",
           surface: model.surface,
           editable: message.editable,
           released,
@@ -1201,13 +1316,16 @@ export const ThreadMessage = Html.component({
         }),
       )
       .children(
-        keys ? partKeys(h, keys, message, news !== null) : null,
+        keys ? partKeys(h, keys, news !== null) : null,
+        copyKeys(h, copying, message, h.reads.here),
         head,
         body,
+        reactKeys(h, message, copying, { palette, reacting: model.reacting }),
         message.reactions
           ? reactionStrip(h, message.reactions, palette, {
+              open: model.reacting,
               picked: (emoji) => ThreadMessageMessage.ClickedReaction({ emoji }),
-              commands: commands.reaction,
+              asked: (open) => ThreadMessageMessage.AskedReactions({ open }),
             })
           : null,
       );
@@ -1219,6 +1337,8 @@ export const ThreadMessage = Html.component({
 // ---------------------------------------------------------------------------
 
 const ThreadMessagesPropsSchema = Schema.Struct({
+  // The thread's key, which its folds are kept under (`foldsAtom`).
+  thread: Schema.String,
   messages: MessageListSchema,
   summaries: SummaryListSchema,
   keptOpen: Schema.Array(Schema.String),
@@ -1245,8 +1365,6 @@ const ThreadMessagesMessage = UiSchema.TaggedEnum({
   MatchedFold: { id: Schema.String },
   // A rewrite opened or was claimed in a message covered by a summary.
   OpenedCoveredRewrite: { summary: Schema.String },
-  // A key asked for a message's Copy as Markdown or Copy link.
-  Asked: { id: Schema.String, command: Schema.Literals(["copy", "link"]) },
 });
 const ThreadMessagesEvent = UiSchema.TaggedEnum({
   PressedNewReply: {},
@@ -1258,7 +1376,7 @@ const ToggleRef = Html.ref("ThreadMessages.fold", "button");
 
 // A fold's press puts the user on it again once the fold has opened or closed, and keeps
 // it in view in its thread as the fold grows or shrinks (reply-landing.js).
-export const LandOnFoldToggle = Command.make(
+const LandOnFoldToggle = Command.make(
   "ThreadMessages.LandOnFoldToggle",
   { args: { id: Schema.String } },
   ({ id }) =>
@@ -1389,39 +1507,47 @@ function summaryView(
 
 let nextTranscript = 0;
 
+
+const NO_FOLDS        = Object.freeze({});
+// The summaries the user opened or closed in a thread, by the thread's key. They are the
+// thread's, not one transcript's, so the thread drawn on another surface shows them as
+// the user left them (card.ts, the header); they read as none once the thread has left
+// the page.
+const foldsValue = Atom.family((_key        ) =>
+  Atom.make       (NO_FOLDS).pipe(Atom.keepAlive),
+);
+const foldsAtom = Atom.family((key        ) =>
+  Atom.writable(
+    (get)        =>
+      threadNamed(key, get(threadStateAtom)) ? get(foldsValue(key)) : NO_FOLDS,
+    (ctx, folds       ) => ctx.set(foldsValue(key), folds),
+  ),
+);
+const ThreadFolds = UiAtom.family(foldsAtom, { name: "ThreadFolds" });
+// Opens or closes the summary `id` among the thread's folds.
+const fold = (thread        , folds       , id        , open         ) =>
+  ThreadFolds.set(thread, { ...folds, [id]: open });
+
 export const ThreadMessages = Html.component({
   name: "ThreadMessages",
   props: ThreadMessagesPropsSchema,
-  model: Schema.Struct({
-    id: Schema.Number,
-    folds: Schema.Record(Schema.String, Schema.Boolean),
-    // The message whose copy a key last asked for, and which.
-    asked: Schema.NullOr(
-      Schema.Struct({
-        id: Schema.String,
-        command: Schema.Literals(["copy", "link"]),
-        count: Schema.Number,
-      }),
-    ),
-  }),
+  model: Schema.Struct({ id: Schema.Number }),
   message: ThreadMessagesMessage,
   events: ThreadMessagesEvent,
+  reads: {
+    folds: { provider: ThreadFolds, select: (_model, props) => props.thread },
+  },
 }).make({
-  init: () => ({ id: ++nextTranscript, folds: {}, asked: null }),
+  init: () => ({ id: ++nextTranscript }),
   update: {
-    Asked: ($, { id, command }) =>
-      $.evolve({
-        asked: (asked) => ({ id, command, count: (asked?.count ?? 0) + 1 }),
-      }),
     ClickedFoldToggle: ($, { id, open }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [id]: open }) }).run(
+      $.run(fold($.props.thread, $.reads.folds, id, open)).run(
         LandOnFoldToggle.make({ id }),
       ),
     ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
-    MatchedFold: ($, { id }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [id]: true }) }),
+    MatchedFold: ($, { id }) => $.run(fold($.props.thread, $.reads.folds, id, true)),
     OpenedCoveredRewrite: ($, { summary }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [summary]: true }) }),
+      $.run(fold($.props.thread, $.reads.folds, summary, true)),
   },
   view: (h, model) => {
     const {
@@ -1436,13 +1562,15 @@ export const ThreadMessages = Html.component({
       keys,
     } = h.props;
     const rows = transcriptRows(messages, summaries, working);
-    const { asked } = model;
+    // The messages each copy key acts on while the user is in none: the latest for Copy,
+    // the opening one for Copy link (thread-keys.ts, `MessageKeys`).
+    const latest = rows.findLast((row) => row.kind === "message");
     const kept = new Set(keptOpen);
     const coveredId = (key        ) => `lf-msg-${model.id}-${key}`;
     const foldAnchor = (id        ) => `--lf-fold-${model.id}-${CSS.escape(id)}`;
     const expanded = new Set        ();
     for (const row of rows)
-      if (row.kind === "summary" && (model.folds[row.id] ?? kept.has(row.id)))
+      if (row.kind === "summary" && (h.reads.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
     const transcript = h.div.class("lf-thread-transcript");
     // A transcript that scrolls alone is the region the thread's news appends in, and
@@ -1455,18 +1583,6 @@ export const ThreadMessages = Html.component({
             .attr("data-lf-awaits", awaited ? "" : undefined)
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(
-      keys
-        ? MessageKeys(h, {
-            key: "keys",
-            props: {
-              ...keys,
-              messages: rows.flatMap((row) =>
-                row.kind === "message" ? [keyed(row.message)] : [],
-              ),
-            },
-            onEmit: { Asked: (ask) => ThreadMessagesMessage.Asked(ask) },
-          })
-        : null,
       rows.map((row) => {
         if (row.kind === "face") return faceView(h, row, arrived, commands, surface);
         if (row.kind === "summary")
@@ -1494,10 +1610,10 @@ export const ThreadMessages = Html.component({
             folded,
             arrived,
             news: null,
-            asked:
-              asked?.id === row.message.id
-                ? { command: asked.command, count: asked.count }
-                : null,
+            copying: keys && {
+              ...keys,
+              latest: row === latest,
+            },
             keys: null,
             commands,
           },
@@ -1505,7 +1621,7 @@ export const ThreadMessages = Html.component({
             MatchedFold: ({ id }) => ThreadMessagesMessage.MatchedFold({ id }),
             OpenedCoveredRewrite: ({ summary }) =>
               ThreadMessagesMessage.OpenedCoveredRewrite({ summary }),
-            // A message in a transcript reports no keys of its own.
+            // A message in a transcript reports no thread keys of its own.
             RequestedReply: () => undefined,
           },
         });

@@ -1,10 +1,12 @@
 // A page widget whose view draws an outlet for the threads about it (`ThreadCards`), as
-// a package widget does, mounted on the page, and the threads the server's reading
-// holds about it.
+// a package widget does, mounted on the page; a thread's card drawn alone, as a surface
+// draws it (`mountCard`); and the threads the server's reading holds about it.
 import assert from "node:assert/strict";
-import { Html, Layer, Schema } from "/vendor/effect-ui.js";
+import { Atom, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
+import { ThreadCard } from "/runtime/records/thread/card.js";
+import { mountChrome } from "/runtime/readings/effect-root.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -17,13 +19,23 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { releaseOutlet } from "/runtime/records/thread/surfaces.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { servedState, servedThread } from "../served.mjs";
 
 let count = 0;
 const modules = {};
+
+// Provide `commands` as the acts threads' cards take (`ThreadActions`), until the
+// returned function takes them back.
+const provideCommands = (commands) =>
+  provideDocumentLayer(
+    document,
+    Layer.succeed(ThreadActions, {
+      ...getService(ThreadActions),
+      commands,
+    }),
+  );
 
 /** Mount the page widget `id`, whose view draws an outlet for the threads about it,
  *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives,
@@ -52,14 +64,7 @@ export async function mountSeat(id, commands) {
         ),
     }),
   );
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(ThreadActions, {
-      ...getService(ThreadActions),
-      commands,
-      releaseOutlet: (row) => releaseOutlet(row, commands.composition),
-    }),
-  );
+  const restore = provideCommands(commands);
   const holder = document.createElement("div");
   document.body.append(holder);
   const template = document.createElement("template");
@@ -80,9 +85,46 @@ export async function mountSeat(id, commands) {
   };
 }
 
+// A box holding one thread's card, as the surface `surface` draws it.
+const CardHost = Html.component({
+  name: "CardHost",
+  props: Schema.Struct({ thread: Schema.String, surface: Schema.String }),
+  model: Schema.Null,
+  message: Schema.Never,
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    h.div.children(
+      ThreadCard(h, {
+        key: h.props.thread,
+        props: { thread: h.props.thread, surface: h.props.surface, folded: false },
+      }),
+    ),
+});
+
+/** Draw the card of the thread `key` names in a box of its own on the page, as the
+ *  surface `surface` draws it, with `commands` as the acts it takes (`ThreadActions`).
+ *  Gives the box and what takes the card down. */
+export function mountCard(key, commands, { surface = "margin" } = {}) {
+  const restore = provideCommands(commands);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const view = mountChrome(CardHost, host, Atom.make({ thread: key, surface }));
+  return {
+    host,
+    end() {
+      view.close();
+      host.remove();
+      restore();
+    },
+  };
+}
+
 /** Publish `threads`, each the messages of one thread about the element `section`
- *  names and whether the user resolved it, as the server's reading holds them, and
- *  place them on the page as it stands. */
+ *  names, whether the user resolved it, and any other field the server sends of it
+ *  (`servedThread`), as the server's reading holds them, and place them on the page as
+ *  it stands. */
 export function serveThreads(section, threads) {
   applicationState.identify(1);
   applicationState.adopt(
@@ -91,13 +133,14 @@ export function serveThreads(section, threads) {
         views: {
           1: {
             thread: {
-              threads: threads.map(({ messages, resolved = false }) =>
+              threads: threads.map(({ messages, resolved = false, ...fields }) =>
                 servedThread(messages, {
                   anchor: { section },
                   seat: section,
                   ...(resolved
                     ? { resolved: { id: "closed", kind: "resolve", author: "user" } }
                     : {}),
+                  ...fields,
                 }),
               ),
             },
@@ -111,7 +154,6 @@ export function serveThreads(section, threads) {
   placeThreads({
     threads: held,
     draft: { open: false, anchor: null },
-    actionAnchor: null,
     saved: [],
   });
   return held;

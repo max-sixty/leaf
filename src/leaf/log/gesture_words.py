@@ -267,7 +267,7 @@ class GestureWords:
         for event in self.events:
             if event["kind"] == "undo":
                 in_force.withdraw(event["undoes"])
-            elif event["kind"] == "note":
+            elif "restated" in event:
                 if document.revision is not None and (
                     event["revision"] <= document.revision
                 ):

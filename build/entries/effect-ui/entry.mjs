@@ -13,6 +13,7 @@ export * as FiberHandle from "effect/FiberHandle";
 export * as FiberMap from "effect/FiberMap";
 export * as FiberSet from "effect/FiberSet";
 export * as HashSet from "effect/HashSet";
+export * as KeyValueStore from "./key-value-store.mjs";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";
@@ -45,6 +46,8 @@ export {
   HtmlSubscription,
 } from "effect/ui/html";
 export {
+  Popover,
+  PopoverTrigger,
   Positioning,
   PreviewCard,
   PreviewCardTrigger,

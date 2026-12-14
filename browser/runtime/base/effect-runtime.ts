@@ -22,7 +22,7 @@
    blank, and says so only in an Error-level log with the failure's Cause. The logger
    offers each such log as a fault named for the log's message. It does so a task
    later: a widget that shows and reports its own failure (host/widget-seat.ts,
-   `ReportFailure`; lib/failure.js, `reportFailure`) does so in a microtask, so by then
+   `TellTried`; lib/failure.js, `reportFailure`) does so in a microtask, so by then
    the logger finds it reported. */
 import {
   AtomRegistry,

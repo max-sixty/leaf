@@ -34,6 +34,7 @@ import {
   drawSource,
   InputReading,
   Kept,
+  quietWord,
   ReadingRegions,
 
 
@@ -51,6 +52,13 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import {
+  CODE_BLOCK_KEYS,
+  COPY_KEY,
+  copyMark,
+  copyRow,
+  pressCopy,
+} from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
@@ -179,7 +187,6 @@ function addressed(props       , key        ) {
   return row ? addressOf(row) : null;
 }
 
-const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
@@ -191,6 +198,8 @@ const Model = Schema.Struct({
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
   interactive: Schema.Boolean,
+  // Whether a playhead has stood in the source, so a later move follows it.
+  arrived: Schema.Boolean,
   // The answer to the last trip to a line here (`WidgetReveal`).
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -200,14 +209,15 @@ const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
+  PressedCopy: {},
   SetInteractive: { interactive: Schema.Boolean },
+  MovedPlayhead: { playhead: Schema.NullOr(Schema.String) },
   Asked: { id: Schema.Number, key: Schema.String },
 });
 
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
-const Bar = Html.ref("code-bar", "div");
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service           ()("lf-code/ColorCode", {
@@ -231,36 +241,28 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-// `followed` is the id the block's `for` names: the widget whose input the playhead
-// follows, which takes the pane back from the reader's own scrolling (`follow`).
-const ConnectCode = Mount.makeStream(
-  "ConnectCode",
-  { args: { playhead: Playhead, followed: Schema.NullOr(Schema.String) } },
-  (pre                , { playhead }, changes) =>
-    Stream.callback                           ((queue) =>
-      Effect.gen(function* () {
-        const interactive =
-          pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
-        if (!interactive) {
-          Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
-        }
-        const refs = yield* Renderer.Refs;
-        const bar = Option.getOrNull(yield* refs.lookup(Bar));
-        if (bar) pre.lfBar = bar;
-        let arrived = playhead != null;
-        let previous = playhead;
-        yield* Stream.runForEach(changes, ({ playhead: next, followed }) => {
-          const follows = arrived && next != null && next !== previous;
-          previous = next;
-          arrived ||= next != null;
-          return follows
-            ? Effect.map(refs.lookup(PlayheadRow), (row) => {
-                if (Option.isSome(row)) follow(row.value, followed);
-              })
-            : Effect.void;
-        }).pipe(Effect.forkScoped);
-      }),
-    ),
+// The source's own `<pre>`: whether the page runs Leaf.
+const ConnectCode = Mount.makeStream("ConnectCode", {}, (pre                ) =>
+  Stream.callback     ((queue) =>
+    Effect.sync(() => {
+      if (!pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive"))
+        Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
+    }),
+  ),
+);
+
+// Brings the playhead's row into the source's view, unless the reader took the pane
+// from the widget it follows (`follow`); `followed` is the id the block's `for` names.
+const FollowPlayhead = Command.make(
+  "FollowCodePlayhead",
+  { args: { followed: Schema.NullOr(Schema.String) } },
+  ({ followed }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const row = Option.getOrNull(yield* refs.lookup(PlayheadRow));
+      if (row) follow(row, followed);
+      return Component.noop;
+    }),
 );
 
 const wraps = (pre                            ) => {
@@ -330,17 +332,16 @@ function drawRow(
     .class(elided ? "lf-code-elided" : "lf-code-line")
     .attrs({
       "data-lf-hi": hi ? "" : undefined,
-      "data-lf-quiet": hi ? "highlighted" : undefined,
       "data-lf-at": mark ? "" : undefined,
     });
+  const quiet = quietWord(h, hi ? "highlighted" : null);
   if (elided) {
     const count = row.to - from + 1;
     return [
-      drawn
-        .attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`)
-        .children(
-          noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
-        ),
+      drawn.attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`).children(
+        quiet,
+        noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
+      ),
     ];
   }
   return [
@@ -348,6 +349,7 @@ function drawRow(
       .attr("data-lf-line", String(from))
       .attr("style", inset)
       .children(
+        quiet,
         row.tokens.map(({ text, style }) =>
           style
             ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
@@ -403,14 +405,30 @@ export const Code = Html.component({
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
     interactive: true,
+    arrived: (props.playhead?.value ?? null) !== null,
     shown: null,
   }),
+  // The playhead the block's input names moves as a prop; its first arrival only marks
+  // it, and each later move brings its row into view.
+  onPropsChange: (props, previous) => {
+    const playhead = props.playhead?.value ?? null;
+    return playhead === (previous.playhead?.value ?? null)
+      ? undefined
+      : Message.MovedPlayhead({ playhead });
+  },
   update: {
+    MovedPlayhead: ($, { playhead }) =>
+      playhead === null
+        ? $
+        : !$.model.arrived
+          ? $.evolve({ arrived: true })
+          : $.run(FollowPlayhead.make({ followed: $.props.attrs?.for ?? null })),
     Asked: ($, { id, key }) =>
       $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
+    PressedCopy: ($) => $.run(pressCopy()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;
@@ -488,13 +506,16 @@ export const Code = Html.component({
             },
           ]
         : []),
+      // Enter on the source copies it; a code block, link or button in a note keeps its
+      // own Enter.
+      ...(interactive ? [copyRow("code", Message.PressedCopy())] : []),
     ];
     // The keys stand on the block's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root.class("lf-code-frame").children(
         withKeys(
           h,
-          { title: "On a code block", rows: rowsOfKeys, at: "host" },
+          { title: CODE_BLOCK_KEYS, rows: rowsOfKeys, at: "host" },
           (keys) => [
             hold,
             // The listing scrolls its long lines sideways, from a part's layer beside the
@@ -502,8 +523,8 @@ export const Code = Html.component({
             ReadingRegions(h, {
               key: "source",
               view: (regions) =>
-                regions
-                  .region(h.pre, { name: "" })
+                keys
+                  .control(keys.scope(regions.region(h.pre, { name: "" })), COPY_KEY)
                   .ref(Source)
                   .class("lf-code-source")
                   .attrs({
@@ -515,13 +536,9 @@ export const Code = Html.component({
                     "data-lf-code-folded": notesShown ? undefined : "",
                     tabindex: "0",
                     "data-lf-carry": "source",
-                    "data-lf-copy": "code",
                     style: `--lf-code-digits: ${String(last).length}`,
                   })
-                  .prop("lfCopy", () => source)
-                  .onMount(
-                    ConnectCode({ playhead, followed: props.attrs?.for ?? null }),
-                  )
+                  .onMount(ConnectCode())
                   .children(
                     rows.flatMap((row, index) => {
                       const to = row.kind === "elided" ? row.to : row.from;
@@ -540,9 +557,9 @@ export const Code = Html.component({
                     foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
                   ),
             }),
+            // Notes first, then Copy, last in the block's toolbar.
             interactive
               ? h.div
-                  .ref(Bar)
                   .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
                   .attr("data-lf-joined", "")
                   .children(
@@ -562,6 +579,7 @@ export const Code = Html.component({
                               .on("click", Message.PressedNotes()),
                         )
                       : null,
+                    copyMark(h, { noun: "code", value: source }),
                   )
               : null,
           ],

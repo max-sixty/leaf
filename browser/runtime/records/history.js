@@ -21,8 +21,11 @@
  * reload marks is the entry the user is on.
  *
  * Which thread view an entry shows is its URL's (`?thread=`, thread/address.js). Where
- * the user was on it is the entry's record (`readRecord`), which history keeps in the
- * entry's own state, the Navigation API's, which outlives a reload of the document.
+ * the user was on it is the entry's record (`readRecord`). A step within the document
+ * keeps it in the entry's own state, the Navigation API's; a departure from the
+ * document keeps it, as the entry's checkpoint, in the tab's storage under the entry's
+ * key, which outlives the document, and the document arriving there moves it into the
+ * entry's state (prepaint.js, `lfCheckpoint`).
  *
  * The record holds the page, by what stood on screen (readings/reading-place.js,
  * `capturePlace`); the reply or summary at the top of the open thread's view and how far
@@ -34,7 +37,10 @@
  * carries it by, with the caret (carry.js, `focusKey`); the selection
  * (`readSelection`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
- * again (thread/address.js). It holds no copy of the thread the URL names: a part of
+ * again (thread/address.js). Leaving the document, it also holds the values typed into
+ * the page's authored controls and their disclosures (records/carry.js, `pageState`),
+ * with the words typed into a field no id names, which the arrival moves to the page's
+ * draft. It holds no copy of the thread the URL names: a part of
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
@@ -47,12 +53,18 @@
  * user may change where they are on an entry until they leave it, and a rename, which
  * writes the entry's URL with `history.state`, drops the entry's own state in Chromium
  * and Firefox alike. A route reads its record before it reveals anything, and the push
- * it commits writes that record (`prepareEntry`); a departure from the document writes
- * it at `beforeunload`, the last moment both engines keep the write through a reload
- * (measured: Firefox drops one made at `pagehide` as the page reloads). A hidden page
- * may never see that moment, since a phone or a desktop's memory saver discards a
- * hidden tab without it, so the record is written as the page is hidden too, and
- * written again at whatever departure follows. The user arrives
+ * it commits writes that record (`prepareEntry`). A departure from the document writes
+ * its checkpoint at `pagehide`, once the last word typed while the next document loads
+ * has landed, into the tab's storage, which both engines keep there: Firefox hands the
+ * next document an entry's own state as it stood at `beforeunload`. A hidden page may
+ * never see that moment, since a phone or a desktop's memory saver discards a hidden
+ * tab without it, so the checkpoint is written as the page is hidden too, and written
+ * again at whatever departure follows. The document that arrives at the entry takes
+ * it once (prepaint.js), by a reload or by Back or Forward from another document. Where
+ * the browser refuses the tab's storage, a reload carries nothing. Before the page's
+ * words can be
+ * anchored, the departure's record holds no place on the page and no selection, only
+ * what the arrival still owes or nothing, besides the controls' values. The user arrives
  * at an entry by a traversal within the document, or by a reload or a traversal from
  * another document, and each returns them to its record the same way, as one
  * restoration under one intent, which every route it starts runs under
@@ -62,17 +74,12 @@
  * entry key, which a reload emptied, so Back after it had nothing to return to, and whose offsets
  * named content a revision had moved.
  *
- * A revision's reload is a reload, so it returns to this record too; its handoff
- * (features/version.js) adds only what history never puts back: each reading region's place,
- * the values typed, the words being written with their native editing session, the
- * comparison and the pointer. Focus on a control of the page's own is the handoff's to put back, with
- * its caret where the control has one; the record's return leaves focus there and
- * returns only the selection (`returnTo`). A draft's box stays the record's: its return
- * reopens the box and puts the user in it, and the handoff's restore, which runs after,
- * moves the caret to where the handoff has it (features/version-continuity.js, `restoreEditingContinuity`).
- * The two aren't one rule because that restore declines once another tab has rewritten
- * the draft, while the record's return, which doesn't check the draft, still puts the
- * user in the box, with the caret where the record had it. The record's thread opens where the user stands, moving
+ * Every reload returns to this one record, the checkpoint, whoever asked for it: the
+ * user, or Leaf for an update, a revision it can't patch in place, startup recovery or
+ * the root's own failure (`reloadAt`, transport/layer-client.js `reloadDocument`). What
+ * the record doesn't hold, such as a reading region's own place, an open popover, the
+ * comparison or the pointer, a reload loses whoever asked for it (the maintainer's
+ * pick). The record's thread opens where the user stands, moving
  * no scroller, so a card whose passage the revision hid opens in the floating panel
  * (thread/address.js, `claim`). The panel's hold of where the user stepped in from
  * (`readPlace`) reads the same page place, focus identity and thread reading, and stays
@@ -501,15 +508,10 @@ function readingIndex(reading             , node      , offset        ) {
 // `focusByKey`), or, where the page no longer draws it, at the reading place beside the
 // page's landmark, unless focus was in the floating panel's list, which the address's
 // claim has shown standing on its row (thread/address.js). The return settles once they
-// are there, so a command acting on the returned place awaits it. Where the arrival's
-// handoff puts focus back on a control of the page's own itself (`returnsFocus`
-// false), focus and its caret are the handoff's, so the return leaves focus where the
-// handoff put it and returns the selection only where no caret is the selection
-// (features/version-continuity.js, `installArrival`).
+// are there, so a command acting on the returned place awaits it.
 async function returnTo(
   record             ,
   intent                                     ,
-  returnsFocus          = true,
 ) {
   const open = threadParts?.open() ?? null;
   const drawing = open && threadParts?.focusTarget(open.id, "thread");
@@ -523,17 +525,12 @@ async function returnTo(
     return;
   }
   const thread = key?.thread === null ? (open?.id ?? null) : key?.thread;
-  // Focus that puts the user somewhere: on a drawn element, not the page's body, whether
-  // the record returns it or the handoff did, which finds nothing where the revision
-  // dropped the control.
+  // Focus that puts the user somewhere: on a drawn element, not the page's body, which
+  // finds nothing where a revision dropped the control.
   const lands = (target                ) =>
     target !== null && target !== document.body && presented(target);
-  const handed = deepFocus();
-  const focus = !returnsFocus
-    ? lands(handed)
-      ? handed
-      : null
-    : key && thread !== null
+  const focus =
+    key && thread !== null
       ? focusByKey({ ...key, thread }            , drawingOf, lands)
       : null;
   // A field's caret is its whole selection, and clearing the document's would
@@ -694,10 +691,24 @@ export function retarget() {
   write("replaceState", state, location.href);
 }
 
-/** Rename the entry the user is on to `url` and reload it as Leaf's own reload
- * (transport/layer-client.js, `reloadDocument`), without waiting for a navigation under way. */
+// What the checkpoint holds as the user leaves (`mountHistory`): where they stand and the
+// page's controls, read as it is written, unless the root's failure held a reading taken
+// before its fallback drew over the page (`holdCheckpoint`).
+
+let readCheckpoint                            = null;
+let heldCheckpoint                    = null;
+/** Read the checkpoint now, while the page still stands, for the departure that follows
+ *  to write. The root's fallback, which draws over the page and its editors before the
+ *  reload it asks for leaves, takes it first (document-root.js). */
+export function holdCheckpoint() {
+  heldCheckpoint = readCheckpoint?.() ?? null;
+}
+
+/** Rename the entry the user is on to `url`, which names the thread its view shows as the
+ * caller read it, and reload it as Leaf's own reload (transport/layer-client.js,
+ * `reloadDocument`), without waiting for a navigation under way. */
 export function reloadAt(url     ) {
-  write("replaceState", history.state, named(url));
+  write("replaceState", history.state, url);
   getService(LayerClient).reloadDocument();
 }
 
@@ -794,7 +805,6 @@ let draftReturn
 
 
          = null;
-let readControls                                                              = null;
 
 
 
@@ -818,11 +828,10 @@ let readControls                                                              = 
 // restoration begins once the document handles its traversals (`mountHistory`), so a
 // later step is a navigation, which aborts it, and an earlier one brought the user to
 // the entry it returns to. Nor is leaving the window, from which the user comes back
-// to the same place. Until it settles, a departure, the hidden page's checkpoint or the
-// handoff of a reload Leaf asked for writes the record it owes, rather than a reading
-// of the page it is still putting back (`owes`, `readRecord`), the step that leaves the
-// entry among them, and the document hands on the handoff such a reload brought as it
-// came (features/version-continuity.js, `installArrival`). It settles once every piece of work it runs has
+// to the same place. Until it settles, a departure, a reload Leaf asks for among them,
+// or the hidden page's checkpoint writes the record it owes, rather than a reading of
+// the page it is still putting back (`owes`, `readRecord`), the step that leaves the
+// entry among them. It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
 // a navigation finds it to abort until the last has run.
 let restoring                     = null;
@@ -877,35 +886,55 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
-  const entry = window.navigation.currentEntry;
-  const record = isRestoredNavigation(navigation)
-    ? ((entry?.getState()                           ) ?? null)
-    : null;
+  const { currentEntry } = window.navigation;
+  const { arrived, arrivedAt } = window.lfCheckpoint;
+  // The entry's state holds its record: the checkpoint the document arriving there
+  // moved in (prepaint.js), or what a step within the document wrote, as when the user
+  // stepped to another of the document's entries before Leaf started. A reload whose
+  // departure left no checkpoint, as where the tab's storage is blocked, carries none.
+  // The entry the document arrived at is the one prepaint read as it started: Firefox
+  // can crash the content process reading `navigation.activation.entry` in a live
+  // sample's frame.
+  const kept =
+    navigation === "traverse" ||
+    arrived !== null ||
+    (!!arrivedAt && arrivedAt !== currentEntry?.key);
+  const record =
+    isRestoredNavigation(navigation) && kept
+      ? ((currentEntry?.getState()                                  ) ?? null)
+      : null;
   return beginRestoration(record, null, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;
 
-// The document's arrival run as one operation: `land`, the handoff's own landing
-// (features/version-continuity.js, `installArrival`), returning to the record where it calls for it
-// (`returnToRecord`), then settled.
+// The values and words typed into the page that a document arriving by a reload or a
+// traversal puts back: those the checkpoint of the entry it arrived at carries, which
+// is the entry the user stands on unless they stepped to another of the document's
+// before Leaf started, as with Back while the page loads. They are the document's,
+// wherever in it the user stands (prepaint.js passes them on the same way).
+export const arrivedControls = (navigation                ) =>
+  isRestoredNavigation(navigation)
+    ? ((window.lfCheckpoint.arrived                      )?.controls ?? null)
+    : null;
+
+// The document's arrival run as one operation: `land`, the arrival's own landing
+// (features/version-continuity.js, `installArrival`), returning to the record where it
+// calls for it (`returnToRecord`), then settled.
 export const arrive = (
   restoration             ,
-  land                                                                              ,
-) =>
-  restoration.run(() =>
-    land((returnsFocus) => returnToRecord(restoration, returnsFocus)),
-  );
+  land                                                        ,
+) => restoration.run(() => land(() => returnToRecord(restoration)));
 
 // Return to an arrival's record once the page has presented, as a traversal within the
 // document returns to its destination's: the page placed by its record, the thread or
 // list the entry shows opened by the URL's claim (thread/address.js), then where the user
 // was in it (`returnTo`).
-async function returnToRecord({ record, intent }             , returnsFocus          ) {
+async function returnToRecord({ record, intent }             ) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;
   if (record.page && placesPage(record.page)) restorePlace(record.page, null, intent);
-  await claimAndReturn(new URL(location.href), record, intent, returnsFocus);
+  await claimAndReturn(new URL(location.href), record, intent);
 }
 // The thread view `url` names opened or put away by its claim (thread/address.js), then
 // the user put back where `record` says they were (`returnTo`), under `intent`.
@@ -913,7 +942,6 @@ async function claimAndReturn(
   url     ,
   record                    ,
   intent                                     ,
-  returnsFocus          ,
 ) {
   let work         ;
   intent.handoff(() => {
@@ -922,7 +950,7 @@ async function claimAndReturn(
   await work;
   if (!record || !intent()) return;
   intent.handoff(() => {
-    work = returnTo(record, intent, returnsFocus);
+    work = returnTo(record, intent);
   });
   await work;
 }
@@ -966,23 +994,21 @@ export function mountHistory({
   threadClaim = thread.claim;
   listShown = list;
   draftReturn = draft;
-  readControls = controls ?? null;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
   if (!window.navigation.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
-  // entry too, and hiding the page may be the last the page sees of it (the header).
-  // Capture edited authored controls only on departure (never during ordinary same-
-  // document navigation, where live controls stay mounted).
-  const keep = () => {
-    if (!anchoringIsReady()) return;
+  // entry too, and hiding the page may be the last the page sees of it (the header):
+  // each writes the checkpoint, the record with the page's controls (never during a
+  // step within the document, where live controls stay mounted), whether or not the
+  // page's words are anchored yet, since a reload Leaf asks for can come before then.
+  readCheckpoint = () => {
     const record = readRecord();
-    const controls = readControls?.();
-    window.navigation.updateCurrentEntry({
-      state: controls?.length ? { ...record, controls } : record,
-    });
+    const held = controls();
+    return held.length ? { ...record, controls: held } : record;
   };
-  addEventListener("beforeunload", keep);
+  const keep = () => window.lfCheckpoint.keep(heldCheckpoint ?? readCheckpoint ());
+  addEventListener("pagehide", keep);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") keep();
   });

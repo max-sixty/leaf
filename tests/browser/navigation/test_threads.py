@@ -591,6 +591,9 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")
+    # Opening the box closed the thread card the walk stepped off, which lets go of
+    # it; the step still lands, so the walk stands at the comment.
+    expect_walk_position(page, "3 of 3 threads and drafts")
     key = box.locator(":scope > .lf-compose-key")
     expect(key).to_have_text("c")
     expect(key).to_be_visible()
@@ -891,6 +894,9 @@ def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, su
                     page.locator(
                         '.lf-margin-marker[data-lf-kinds="comment"]'
                     ).first.click()
+                    # The card opens under the pointer, and a rest there opens its
+                    # age's clock time, which would take an Escape meant for the card.
+                    page.mouse.move(0, 0)
                 else:
                     page.keyboard.press(step)
                 rendered(page)
@@ -1834,6 +1840,69 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
     expect(
         followed.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{reply}"]')
     ).to_be_focused()
+
+
+def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
+    """In a thread, the copy key copies the message the user is in as Markdown, else the
+    latest one, and `y` copies the link of the message the user is in, else the
+    opening one's, the thread's. Each copy shows on that message's own control."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Where does this end?")
+    reply = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "revision": 1,
+            "text": "At the last paragraph.",
+        },
+    )["id"]
+    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    page = open_page(browser, thread_url(url, root, "p59"), context=context)
+    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    opening = thread.locator(f'.lf-msg[data-lf-event="{root}"]')
+    answer = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
+
+    def copied(key, expected, control):
+        page.evaluate("navigator.clipboard.writeText('cleared')")
+        page.keyboard.press(key)
+        # The control shows the copy only for a moment, so it is read first; it says
+        # success once the clipboard holds the words.
+        expect(control).to_have_attribute("data-lf-copy-status", "success")
+        assert expected(page.evaluate("navigator.clipboard.readText()")), key
+
+    def link_to(id):
+        return lambda text: dict(parse_qsl(urlsplit(text).query)).get("thread") == id
+
+    # In the thread but in no message: the latest message's words, the thread's link.
+    page.locator(".lf-fp-thread-controls .lf-resolve").focus()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "At the last paragraph.",
+        answer.locator(".lf-msg-copy"),
+    )
+    copied("y", link_to(root), opening.locator(".lf-msg-link"))
+    # `?` lists them as the message's controls stand, Markdown, then the link.
+    page.keyboard.press("?")
+    listed = (
+        command_reference_rows(page, "In a thread")
+        .locator("[data-lf-command]")
+        .evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
+    )
+    assert listed.index("message.copy") < listed.index("message.link"), listed
+    page.keyboard.press("Escape")
+    # In the opening message: its own words.
+    opening.locator(".lf-msg-text p").first.click()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "Where does this end?",
+        opening.locator(".lf-msg-copy"),
+    )
+    # In the reply: its own link.
+    answer.locator(".lf-msg-text p").first.click()
+    copied("y", link_to(reply), answer.locator(".lf-msg-link"))
 
 
 def test_a_finger_copies_a_reply_s_link(browser, serve):

@@ -49,10 +49,23 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   UI owner: code changing state for imperative readers.
 - `module-state`: state a module holds between calls: a binding its top level, or a
   block there, declares as a `let`, or as a `const` other than a function that the
-  module changes, whatever code changes it, a Layer included; and each field that a
-  class declared anywhere in the module changes after construction, however long its
-  instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
-  since its `set` returns an Effect for an owner to run.
+  module changes, whatever code changes it, a Layer included; a state cell it builds
+  (`createStateAtom`), whichever module sets it; and each field that a class declared
+  anywhere in the module changes after construction, however long its instances live.
+  Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none, since its `set`
+  returns an Effect for an owner to run.
+- `counter`: a value raised by one that reaches a child's props or a Mount's args: the
+  field of a component's Model it is written into, or the field whose object holds it
+  (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`), is read
+  off the Model (`model.F`, `$.model.F` or a name bound from it) into an object of
+  props or of a Mount's args in the same module, directly or through a const that
+  holds the object. The raise counts wherever the module writes it: in `update`, a
+  helper it calls or a reducer, in place, as an updater's result or bound to a name
+  first. The child acts each time the value changes, and again when it remounts. A
+  field the view only draws, a count a shared atom hands its readers through
+  `onChange`, a key naming a fresh opening and a value a module raises to number its
+  instances reach no such object, so none is a counter. A counter a reducer in one
+  module raises for a Mount another module draws isn't seen.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
@@ -96,8 +109,10 @@ enforces them nor reports their growth:
   finds. Where the module writes the box's whole content (`innerHTML =`,
   `textContent =`, `replaceChildren`), the view can't draw there too, so the nodes
   inside are the Mount's drawing, and work on them and reads into them are the box's
-  as well. A read that reaches out of a node (`closest`, `parentElement`, `matches`,
-  whose selector may name ancestors, …) always stays.
+  as well. So is the stage Leaf's `shadowStage(box, …)` builds on the box for a
+  library to draw in, where no view draws. A read that reaches out of a node
+  (`closest`, `parentElement`, `matches`, whose selector may name ancestors, …) always
+  stays.
 - `detached-parse`: in a widget module, a DOM site on the platform's parse of markup
   (a `<template>` element and its `content`, `DOMParser`'s `parseFromString`,
   `createContextualFragment`, `parseHTMLUnsafe`) or on the nodes inside it: any write,
@@ -188,17 +203,8 @@ KEPT = frozenset(
         "browser/runtime/bootstrap.ts\tarrived",
         "browser/runtime/bootstrap.ts\tscript",
         "browser/runtime/bootstrap.ts\troot",
-        # The root and the tab store, which prepaint writes through before any module
-        # runs.
+        # The root, which prepaint marks before any module runs.
         "browser/runtime/prepaint.ts\troot",
-        "browser/runtime/prepaint.ts\ttabStore",
-        # The handoff prepaint writes as the page leaves, which a page that can't start
-        # passes on.
-        "browser/runtime/prepaint.ts\tgone",
-        "browser/runtime/prepaint.ts\thandingOn",
-        # Whether the user acted on a page that can't start, from prepaint's own
-        # listener.
-        "browser/runtime/prepaint.ts\tacted",
     }
 )
 
@@ -224,39 +230,23 @@ NAMED = (
     # Editing and composition session.
     (
         "annotations/composing/input.ts",
-        "INPUT_DRAFT INPUT_MEDIA draftOf writesInWith holdsDraftWith takesNoWords "
+        "INPUT_MEDIA draftOf writesInWith holdsDraftWith "
         "coveredBox standsAtItsBox inputWired wireInput.boxMoved "
         "wireInput.paintSeatedSend",
     ),
+    ("records/composition-input.ts", "INPUT_DRAFT takesNoWords"),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
-    (
-        "annotations/composing/surface.ts",
-        "createResponseSurface.seatFab createResponseSurface.restoreFab "
-        "createResponseSurface.moveFab createResponseSurface.fabPositionWaiters",
-    ),
-    ("dom/widget-elements.ts", "responseAction"),
+    ("annotations/composing/surface.ts", "createResponseSurface.fabPositionWaiters"),
     ("records/thread/replies.ts", "replyStateAtom"),
     ("records/drafts.ts", "listenToDraft tellDraft"),
     ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
     # Layer stack.
-    ("dom/layer-stack.ts", "layersMoved"),
     ("dom/focus-layers.ts", "onLetGo onLanding"),
     # Page readings without a second engine.
     ("base/state-atom.ts", "invalidation"),
-    (
-        "application.ts",
-        "createApplication.pageReadings createApplication.regionReadings "
-        "createApplication.regionIdReadings",
-    ),
     # Thread cards and package thread readers.
-    ("records/thread/inline.ts", "ResolvedThreads"),
     ("dom/dom-children.ts", "setChildren"),
-    (
-        "annotations/annotation-overlay/thread-preview.ts",
-        "createThreadPreview.threadInputAtom AttachThreadMount",
-    ),
     ("panel/queue-view.ts", "HoldCardSeat"),
-    ("records/thread/held-news.ts", "newsNotice"),
     # Margin rail and annotation inventory.
     (
         "annotations/annotation-overlay/margin-projection.ts",
@@ -273,19 +263,7 @@ NAMED = (
         "annotations/annotation-overlay/margin-roving.ts",
         "createMarginRoving.drawnMargin",
     ),
-    (
-        "features/annotation-inventory.ts",
-        "createAnnotationInventory.entries createAnnotationInventory.watchers "
-        "createAnnotationInventory.watch createAnnotationInventory.targets "
-        "createAnnotationInventory.itemSources createAnnotationInventory.points "
-        "createAnnotationInventory.parts createAnnotationInventory.passages",
-    ),
     # Anchor marks and controls.
-    (
-        "annotations/anchor-paint.ts",
-        "createAnchorPaint.paintOutlines createAnchorPaint.paintHand MARKED_ATTR "
-        "PENDING_ATTR ACTION_TARGET_ATTR HOVER_ATTR HERE_ATTR",
-    ),
     (
         "annotations/anchor-controls.ts",
         "createAnchorControls.visualActionGroups createAnchorControls.seated "
@@ -301,12 +279,16 @@ NAMED = (
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
+    # Each hint map's state, which its session writes from outside the tree
+    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and
+    # what the session keeps of its own between steps.
+    ("panel/page-keys/go-to-sequence.ts", "goToHints goToJumps"),
+    ("annotations/composing/target-picker.ts", "pickerHints"),
     (
         "readings/key-badges/hints.ts",
-        "createHintSession.typed createHintSession.walkAt createHintSession.unread "
-        "createHintSession.mapped createHintSession.miss createHintSession.offeredAtom",
+        "createHintSession.armed createHintSession.candidates "
+        "createHintSession.narrowed createHintSession.reading",
     ),
-    ("panel/page-keys/go-to-sequence.ts", "goToJumps"),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
     (
         "panel/floating-panel.ts",
@@ -324,7 +306,6 @@ NAMED = (
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
     ("records/views.ts", "viewMembers lastShownAtom"),
-    ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),
@@ -345,7 +326,6 @@ NAMED = (
     # Widget-to-Leaf channels, the frame pass and the runtime's DOM builders.
     ("effect-widget.ts", "declare HoldReading.rememberedBy"),
     ("readings/passages.ts", "elementById"),
-    ("readings/widget-primitives.ts", "DispatchWidgetEvent"),
     ("dom/dom-children.ts", "setChildLists setRenderedChildren"),
     ("lib/controls.ts", "offer offerAction"),
     ("lib/elements.ts", "el"),

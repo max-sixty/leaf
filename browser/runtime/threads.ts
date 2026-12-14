@@ -52,6 +52,7 @@ import {
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 import type { ThreadRegion } from "./records/thread/placement.js";
@@ -113,6 +114,7 @@ const ThreadCardsNoDeps = Html.component({
       }),
     },
     seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
+    comment: CommentSeat,
   },
 }).make({
   init: () => null,
@@ -128,6 +130,14 @@ const ThreadCardsNoDeps = Html.component({
           class: h.props.class,
           threads: seat?.threads ?? NO_THREADS,
           editing: seat?.editing ?? NO_THREADS,
+        },
+        // The comment box being written on the outlet's target stands in its row
+        // (annotations/composing/comment-bar.js).
+        slots: {
+          composer:
+            h.reads.comment === id
+              ? CommentBar(h, { key: "comment", props: { surface: "inline" } })
+              : null,
         },
       }),
     ]);
@@ -145,8 +155,9 @@ export const ThreadCards = Component.provide(
 /** An outlet in a primary reader's view where Leaf draws one part of a thread:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
  *  message?, class? } })`. Drawing it offers the outlet (records/thread/outlets.js), so a
- *  reader draws one where it shows the part now. `message` names the turn's `key` where
- *  `kind` is `"message"`. */
+ *  reader draws one where it shows the part now: a whole thread as the thread's card
+ *  (records/thread/card.js), a message or the thread's reply box as a part of its own.
+ *  `message` names the turn's `key` where `kind` is `"message"`. */
 export const ThreadPart = Html.component({
   name: "leaf/ThreadPart",
   props: Schema.Struct({

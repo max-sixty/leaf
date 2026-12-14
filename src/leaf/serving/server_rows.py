@@ -45,6 +45,7 @@ from leaf.agents.wake import wake_interrupted, wake_retry_at
 from leaf.base.detached import retry_delay
 from leaf.base.page_memory import memory_of
 from leaf.base.rows import ROW, row_path
+from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
 from leaf.base.state import page_key
 from leaf.serving.served_state.service import PageStateService
@@ -59,7 +60,7 @@ class RowPublisher:
         self.page_dir = page_dir
         self.memory = memory_of(page_dir)
         self.server_id = server_id
-        self.service = PageStateService(page_dir)
+        self.service = PageStateService(page_dir, preview=preview_metadata(page_dir))
         self.reading = None
         self.live = None
         self.live_until = 0.0

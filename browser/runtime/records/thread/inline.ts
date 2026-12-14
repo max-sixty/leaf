@@ -31,7 +31,6 @@ import {
   Component,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
@@ -51,12 +50,11 @@ import { threadName } from "./messages.js";
 import { repliesTo, replySessionsAtom } from "./replies.js";
 import { seatedThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
-import { ThreadActions } from "./actions.js";
 import type { AtomRead } from "../../base/state-atom.js";
 
 /** What a surface draws its threads by besides their records: what the page calls its
  * agent, whether the page has read the log, and the threads the user's gestures stand
- * in (held-news.js, `gesturedOn`). */
+ * in (held-news.js, `decide`), whose changes have the reader measure its parts again. */
 export type SurfaceContext = {
   agent: string;
   ready: boolean;
@@ -267,23 +265,12 @@ const HandOn = Command.make(
     }),
 );
 
-// Sends the comment box standing in the outlet home as the outlet leaves
-// (surfaces.js, `releaseOutlet`).
-const OutletRelease = Mount.make("leaf/ThreadOutlet", {}, (row: Element) =>
-  Effect.gen(function* () {
-    const threads = yield* Effect.serviceOption(ThreadActions);
-    if (Option.isSome(threads))
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => threads.value.releaseOutlet(row)),
-      );
-    return Component.noop;
-  }),
-);
-
 /** A widget's outlet as it draws its threads: `SeatThreads(h, { key, props: { outlet,
- *  class, threads, editing } })`, `outlet` the id its element wears, `threads` the
- *  threads it draws in order and `editing` the keys of those the user writes a reply
- *  in. It draws the threads, then the row the comment box stands in. */
+ *  class, threads, editing }, slots: { composer } })`, `outlet` the id its element
+ *  wears, `threads` the threads it draws in order and `editing` the keys of those the
+ *  user writes a reply in. It draws the threads, then the row the comment box stands in,
+ *  which its owner fills with the box while the box stands here (`composer`; threads.ts,
+ *  `ThreadCards`). */
 export const SeatThreads = Html.component({
   name: "leaf/SeatThreads",
   props: Schema.Struct({
@@ -300,6 +287,7 @@ export const SeatThreads = Html.component({
     focus: Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
   }),
   message: SeatMessage,
+  slots: ["composer"],
   children: ($) => ({
     cards: Component.childMany(ThreadCard, {
       keys: $.props.threads.map(({ key }) => key),
@@ -378,7 +366,7 @@ export const SeatThreads = Html.component({
                 settled.map(({ key }) => h.children.cards(key)),
               )
           : null,
-        h.div.key("composer").attr(COMPOSER_ROW, "").onMount(OutletRelease({})),
+        h.div.key("composer").attr(COMPOSER_ROW, "").children(h.slots.composer),
       );
   },
 });

@@ -501,11 +501,9 @@ def test_trace_comparison_pairs_authored_results_across_delayed_sources(browser,
     )
     before.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
     press_scale(before, "Actual size")
-    canvas = before.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-    )
-    canvas.focus()
-    canvas.press("ArrowLeft")
+    viewport = before.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
 
     def image_view(widget):
         return widget.locator(
@@ -687,6 +685,56 @@ def test_a_page_without_images_leaves_no_capture_to_comment_on(browser, serve):
     widget.get_by_role("radio", name="Page 2", exact=True).click()
     expect(widget.locator(".lf-trace-action")).to_have_text("Frame.fill")
     expect(captures).to_have_count(0)
+
+
+@pytest.mark.parametrize(
+    "streams",
+    [
+        pytest.param([], id="no-stream"),
+        # A stream that captured nothing has no clock to start its times from.
+        pytest.param(
+            [
+                {
+                    "id": "s",
+                    "origin": "library",
+                    "playwrightVersion": None,
+                    "wallTime": None,
+                    "monotonicTime": None,
+                }
+            ],
+            id="empty-stream",
+        ),
+    ],
+)
+def test_a_recording_with_nothing_captured_says_so(browser, serve, streams):
+    """A recording that captured nothing, whose manifest holds no stream or a stream
+    with no clock, draws its controls and says it has no recorded points, with no
+    timeline to scrub, where it failed while reserving room for a time it doesn't
+    have."""
+    url = serve(
+        leaf_page(
+            "Nothing captured",
+            '<h1>Nothing captured</h1><lf-trace id="empty" source="empty"></lf-trace>',
+        ),
+        packages=("playwright",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "empty",
+        {
+            "archive": {"sha256": "0" * 64, "format": 10},
+            "viewerUrl": "https://example.com/trace",
+            "streams": streams,
+            "pages": [],
+            "actions": [],
+            "images": [],
+        },
+    )
+    page = open_page(browser, url)
+    widget = page.locator("#empty")
+    expect(widget).to_have_attribute("data-lf-rendered", "")
+    expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")
+    expect(widget.locator(".lf-trace-timeline")).to_be_hidden()
 
 
 def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, serve):
@@ -945,7 +993,7 @@ def test_trace_pointer_annotation_stays_inside_the_panned_image_viewport(
     expect(widget.get_by_role("button", name="Actual size", exact=True)).to_be_focused()
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
-    canvas = widget.locator(".lf-trace-canvas").filter(visible=True)
+    canvas = widget.locator(".lf-trace-image-viewport")
     canvas.focus()
     # Leave window above the capture, where the marker goes once panned out of it;
     # focusing the canvas scrolls it to the window's top.
@@ -1231,11 +1279,9 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
         )
     after.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
     press_scale(after, "Actual size")
-    canvas = after.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-    )
-    canvas.focus()
-    canvas.press("ArrowLeft")
+    viewport = after.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
 
     def image_view(widget):
         return widget.locator(
@@ -1250,6 +1296,57 @@ def test_trace_comparison_keeps_native_playback_and_shares_image_inspection(
     user.get_by_role("radio", name="Before", exact=True).click()
     wait_until_ready(user)
     assert image_view(before) == pytest.approx(inspected, abs=1)
+
+
+def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
+    browser, serve
+):
+    """The user moves a recording to a capture whose image hasn't arrived, switches to
+    the other recording and back before it does, and zooms: one viewer shows the
+    capture, and it zooms."""
+    source = named_source("playwright-trace-gallery")
+    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
+    viewers = "".join(
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording"></lf-trace>'
+        for name in ("before", "after")
+    )
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in record["images"]
+    }
+    url = serve(
+        leaf_page(
+            "Matched progress",
+            f'<h1>Matched progress</h1><lf-trace-compare id="pair">{viewers}</lf-trace-compare>',
+        ),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "recording", record)
+    user = open_page(browser, url)
+    before = user.locator("#before")
+    expect(before.get_by_role("button", name="Play", exact=True)).to_be_visible()
+    held = []
+    user.route("**/media/**", lambda route: held.append(route))
+    before.get_by_role("button", name="Start", exact=True).click()
+    holding(user, held, 1, "the first capture's image")
+    user.get_by_role("radio", name="After", exact=True).click()
+    user.get_by_role("radio", name="Before", exact=True).click()
+    user.unroute("**/media/**")
+    for route in held:
+        route.continue_()
+    wait_until_ready(user)
+    shown = before.locator(".lf-trace-image:not(.lf-trace-image-pending)")
+    expect(shown.locator(".viewer-container")).to_have_count(1)
+    image = shown.locator(".viewer-canvas img")
+    fitted = image.evaluate("image => image.getBoundingClientRect().width")
+    before.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
+    press_scale(before, "Actual size")
+    expect(before.locator(".viewer-container")).to_have_count(1)
+    user.wait_for_function(
+        "([image, fitted]) => image.getBoundingClientRect().width !== fitted",
+        arg=[image.element_handle(), fitted],
+    )
 
 
 def test_trace_reveal_of_a_part_it_lacks_draws_playback_stopped(browser, serve):

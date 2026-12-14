@@ -17,7 +17,7 @@ import {
   Scope,
   Stream,
 } from "/vendor/effect-ui.js";
-import { subscribeViewReveal } from "./base/view-reveals.js";
+import { Views } from "./base/views.js";
 import { isWidgetHost } from "./base/ui-marks.js";
 import { drawingWidget } from "./base/widget-roots.js";
 
@@ -30,11 +30,11 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, listenEvents, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import { reportFailure } from "./lib/failure.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { openingView, showView, viewMembers } from "./records/views.js";
+import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { LayerClient } from "./transport/layer-client.js";
 import {
@@ -67,7 +67,7 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
-export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
+export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -143,7 +143,7 @@ export function drawAuthored     (
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts", "lfCopy", "lfBar"]         ;
+const DECLARED = ["lfParts"]         ;
 
 
 
@@ -189,6 +189,10 @@ export function declare(node      , declarations              )             {
 }
 
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
+
+
+
+
 
 
 
@@ -286,6 +290,7 @@ const keyRow =      (row               , keys                   )         => ({
   ...(row.repeat && { repeat: true }),
   ...(row.native && { native: true }),
   ...(row.travels && { travels: true }),
+  ...(row.itself && { itself: true }),
 });
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand
@@ -596,21 +601,20 @@ export const Busy = Component.define({
 
 
 
+
+
+
+
 export function viewsOf(holder         )              {
-  const opening = ()                 => openingView(holder);
+  const views = getService(Views);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening,
-    show(member                , leaving                 = null) {
-      return showView(holder, member, leaving);
-    },
-    get reveals() {
-      return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening() === member),
-      );
-    },
+    opening: () => Effect.sync(() => views.opening(holder)),
+    show: (member                , from                 = null) =>
+      views.show(holder, member, from),
+    reveals: views.reveals(holder),
   };
 }
 

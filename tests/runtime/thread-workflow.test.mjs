@@ -244,7 +244,7 @@ test("a fork's working line is the thread's live step while its update reads On 
     [forked],
     [owed(forked, { state: "running" })],
   );
-  const { working } = threadReading(record, "margin", "the agent");
+  const { working } = threadReading(record, "the agent");
   assert.equal(working?.words, "Looking at the build");
   assert.equal(working?.live, true);
   assert.equal(working?.timestamp, line.ts);
@@ -268,7 +268,7 @@ test("a started update's working line says the agent's last word with its time",
       [started],
       [owed(started, { state: "running" })],
     );
-    const { working } = threadReading(record, "margin", "the agent");
+    const { working } = threadReading(record, "the agent");
     return [working?.words, working?.timestamp];
   };
   assert.deepEqual(working("Reading the log", "2026-11-05T10:00:13Z"), [
@@ -308,7 +308,7 @@ test("a to-do whose start stopped keeps its last line on the thread, no longer l
       [],
       [todo],
     );
-    return threadReading(record, "margin", "the agent").working;
+    return threadReading(record, "the agent").working;
   };
   const running = working({ state: "running", reason: null });
   assert.deepEqual(

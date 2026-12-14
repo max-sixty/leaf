@@ -164,6 +164,7 @@ import {
 
 } from "../base/state-atom.js";
 import { afterScript } from "../base/rendering.js";
+import { objectIds } from "../base/ids.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -313,7 +314,7 @@ export const settlementsWith = (get          )              => get(settled.atom)
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`named`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
-export function followWords(get          , node      ) {
+function followWords(get          , node      ) {
   followDrawn(get, node);
   settlementsWith(get);
 }
@@ -1798,11 +1799,15 @@ const EVERYWHERE                  = Object.freeze({
 // What the walk tells the readings that follow the page through `get`, by key in the
 // document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
 // a change, up the tree the walk reads, so a slot's words reach the elements around
-// the slot (`readingParent`); each id an element came or went with (`idKey`); and the
-// page's filings where the batch changed what they read (`FILING`). The readings hear
-// it after the script that heard the batch, so a reading that drains the walk inside
-// another reading's computation invalidates nothing while it computes.
+// the slot (`readingParent`); the element a change lands on itself, its own children,
+// text or attributes rather than anything below it (`ownKey`); each id an element came
+// or went with (`idKey`); and the page's filings where the batch changed what they
+// read (`FILING`). The readings hear it after the script that heard the batch, so a
+// reading that drains the walk inside another reading's computation invalidates
+// nothing while it computes.
 const idKey = (id        ) => `id:${id}`;
+const ownIds = objectIds();
+const ownKey = (element         ) => `own:${ownIds(element)}`;
 const FILING = "filing";
 function tellReaders(
   walker      ,
@@ -1812,11 +1817,15 @@ function tellReaders(
 ) {
   const { told } = walker;
   const seen = new Set      ();
-  for (const node of nodes)
+  for (const node of nodes) {
+    let own              = node;
+    while (own && !isElement(own)) own = readingParent(own);
+    if (own) told.add(ownKey(own));
     for (let at              = node; at && !seen.has(at); at = readingParent(at)) {
       seen.add(at);
       if (isElement(at)) told.add(at);
     }
+  }
   for (const id of ids) told.add(idKey(id));
   if (refiled) told.add(FILING);
   if (told.size) afterScript(walker.tellTold);
@@ -2363,6 +2372,13 @@ export const followDrawn = (get          , node      ) => {
   while (at && !isElement(at)) at = readingParent(at);
   if (at) followKeys(get, [at]);
 };
+/** Follows through `get` how `element` is put together: what it holds directly, text
+ * among it, and its attributes, which the walk tells as a change lands on the element
+ * itself rather than below it (`tellReaders`). A reading of whether an element holds
+ * words of its own, or of the heading or caption it opens with, follows this; a
+ * reading of its words follows all of them (`elementReading`). */
+export const followOwn = (get          , element         ) =>
+  followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as
  * an element bearing it comes or goes (`tellReaders`). */
 export const followId = (get          , id        ) => followKeys(get, [idKey(id)]);
@@ -2391,14 +2407,14 @@ export const widgetData = (source         ) => pageWalk().data(source);
 
 // A declared shadow stage is part of its document's words — `textNodesUnder` walks into
 // one at its host's place in the string — and no observer crosses the boundary on its
-// own. dom/shadow-stage.js, which is the only door a `shadow` root is built through,
-// hands each one here as it fills it, and again each time it adopts it. The first time
-// forgets the reading of the document the root stands in, which was read without it;
-// from then on the walk's observer reports the root's changes itself. The words it
-// fills with may be ones the page already marked, which moving collapses each live
-// range of the marks onto the host, so a page that has presented is presented again,
-// which paints once the fill has moved them, and its marks resolve in the stage; before
-// then, its first presentation reads them there.
+// own. shadow-stage.js, which is the only door a `shadow` root is built through, hands
+// each one here each time it stages it. The first time forgets the reading of the
+// document the root stands in, which was read without it; from then on the walk's
+// observer reports the root's changes itself. The words it fills with may be ones the
+// page already marked, which moving collapses each live range of the marks onto the
+// host, so a page that has presented is presented again, which paints once the fill has
+// moved them, and its marks resolve in the stage; before then, its first presentation
+// reads them there.
 export function watchPassageRoot(root            ) {
   if (!pageWalk().watchRoot(root)) return;
   if (readingDocument(root) === pageDocument() && pagePresented())

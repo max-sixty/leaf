@@ -50,14 +50,14 @@ export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
-export { shadowStage } from "./dom/shadow-stage.js";
+export { shadowStage } from "./shadow-stage.js";
 export { asSearchField } from "./dom/control-labels.js";
 export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
 export { scrollIntoView } from "./readings/landing-scroll.js";
 export { scrollersOf } from "./readings/scroll-containers.js";
-export { setChildLists, setRenderedChildren } from "./dom/dom-children.js";
+export { setRenderedChildren } from "./dom/dom-children.js";
 export { langForPath } from "./state/registry.js";
 
 // `elementById(get, address, from)`: legacy element lookup; new single-tree widgets use

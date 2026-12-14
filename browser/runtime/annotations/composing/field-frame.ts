@@ -635,7 +635,11 @@ export type HintProps = typeof HintProps.Type;
  *  slotted into the editor's placeholder (text-field.js), which hides it from assistive
  *  technology, as the field reads its words as its `aria-placeholder`. While the
  *  placeholder says only its plain words, the span stands out of the slot, so the field
- *  draws them itself. */
+ *  draws them itself. Its words follow the box owner's live reading, so they can move
+ *  along its line with no input, as the words after a walk's pips do when a stop joins
+ *  or leaves (panel/field-controller.ts, `turnLead`). It holds no control, so it
+ *  declares itself a region whose words reflow (browser/AGENTS.md, "The page holds
+ *  still under the user's aim"). */
 export const BoxHint = Html.component({
   name: "BoxHint",
   props: HintProps,
@@ -648,6 +652,7 @@ export const BoxHint = Html.component({
     const { rich, lead, words, entering, key, line } = h.props;
     return h.span
       .class("lf-compose-placeholder")
+      .attr("data-lf-reflow", "text")
       .attr("slot", rich ? "placeholder" : undefined)
       .children(
         rich

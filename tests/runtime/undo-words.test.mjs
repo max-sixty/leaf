@@ -49,8 +49,6 @@ applicationState.setPhase("ready");
 applicationState.identify(1);
 const { withdraw } = createUndo({
   post: () => Promise.resolve({}),
-  stateApplying: () => false,
-  unaccountedGesture: () => false,
 });
 // What the notice says once Undo has taken back `event`, read as `gesture`.
 const undone = async (event, gesture) => {

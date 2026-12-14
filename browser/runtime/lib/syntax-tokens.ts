@@ -155,7 +155,7 @@ type SyntaxToken = Tokenized["tokens"][number];
 // their theme colour without font style (browser/browser-support.md, "Font style in
 // syntax highlights"). A token whose colour is no `--lf-*` variable, or that has none,
 // returns null. Priority -1 ranks under comment, pending and search marks
-// (`anchor-paint.js`, `target-picker.js`), and above background-only washes
+// (`comment-marks.js`, `target-picker.js`), and above background-only washes
 // (`lf-mark-hover`, `lf-mark-here`, `lf-suggestion.js`) so WebKit keeps syntax ink on
 // top of those washes.
 export function tokenHighlight(

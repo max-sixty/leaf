@@ -132,6 +132,16 @@ const here = (model) => model.views[model.scope ?? ""] ?? {};
  *  (lf-trace.ts, `keptOf`). @param {any} s */
 const kept = (s) => /** @type {any} */ (keptOf(s.model));
 
+// Answer each travel a moment's press ran (`TravelToTraceMoment`) with no move, and
+// return the bookmarks they went to.
+const settleTravels = (s) =>
+  s.pending
+    .filter(({ command }) => JSON.stringify(command).includes("TravelToTraceMoment"))
+    .map(({ command }) => {
+      s.resolve(command, Component.noop);
+      return command.args.bookmark;
+    });
+
 /** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
   const cmd = Kept.set(
@@ -171,7 +181,7 @@ test("a step moves the playhead to the next capture, and the tab keeps where it 
 
 test("playback runs while the Model plays, waits on the image on screen, and ends at the last capture", () => {
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     assert.deepEqual(s.subscriptions, []);
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     assert.equal(s.model.playing, true);
@@ -219,14 +229,13 @@ test("playback runs while the Model plays, waits on the image on screen, and end
     _tag: "CommittedPicture",
     id: "i1",
     viewed: true,
-    focused: false,
   });
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 300 });
     s.send({ _tag: "DecodedFrame", id: "i3", decoded: false });
@@ -237,7 +246,7 @@ test("a frame that fails to decode takes no capture's place, and playback moves 
 
 test("pausing keeps where playback stood for the tab", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "Ticked", delta: 50 });
     assert.equal(kept(s), undefined);
@@ -248,7 +257,7 @@ test("pausing keeps where playback stood for the tab", () =>
 
 test("a press on Play carries what it saw as the pointer went down across a clock change", () =>
   story((s) => {
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
     s.send({ _tag: "ClickedPlay", pointerId: -1, pointer: false });
     s.send({ _tag: "PressedPlay", pointerId: 3 });
     // Playback ends before the click that ends the press.
@@ -274,18 +283,19 @@ test("a moment from the list settles on its capture, names its key, and brings i
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      // The press travels to the moment once its capture stands.
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.chosenBookmark, 0);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 1 });
-      // A second visit before the first lands replaces it.
+      // A second visit travels again.
       s.send({ _tag: "PressedMoment", index: 0 });
       s.sent(
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 2 });
     },
     {
       bookmarks: [
@@ -417,7 +427,7 @@ test("a page with no image shows none, so no capture stands for it", () =>
     (s) => {
       s.send({ _tag: "ChoseScope", scope: "page" });
       settleKept(s);
-      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true, focused: false });
+      s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
       assert.equal(s.model.shown, "i1");
       s.send({ _tag: "ChoseScope", scope: "blank" });
       settleKept(s);
@@ -568,6 +578,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "chosen" }),
       );
+      settleTravels(s);
       settleKept(s);
       s.props((given) => ({
         ...given,

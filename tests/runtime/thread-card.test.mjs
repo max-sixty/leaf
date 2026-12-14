@@ -6,12 +6,11 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { ThreadView } from "/runtime/records/thread/thread-card.js";
 import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
+import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 
-// The card's view draws a microtask after it is presented (thread-view.js), so a task
-// later its draws have committed.
+// A task later, the draws queued now have committed.
 const drawn = () => new Promise((committed) => setTimeout(committed));
 
 // Every card draws its reply box; this stands in for the box's input wiring, which
@@ -26,82 +25,87 @@ const wireInput = () =>
     writingAtom: Atom.make(false),
   });
 
-/** A card's model with no messages, named `name`. */
-const cardModel = (name = "A thread") => ({
-  key: "card-presentation",
-  id: "card-presentation",
-  name,
-  surface: "margin",
-  messages: [],
-  summaries: [],
-  todos: [],
-  working: null,
-  news: null,
-  settlement: { kind: "resolve", label: "Resolve", word: "Resolve" },
-  source: {
-    id: "card-presentation",
-    anchor: null,
-    root: {},
-    msgs: [],
-    obligations: [],
+// The acts a card drawn alone takes (`ThreadActions`): none the cases below press.
+const cardCommands = {
+  read: {
+    observeMessage: () => () => {},
+    observeFeedback: () => () => {},
+    observeSummary: () => () => {},
+    firstUnread: () => Promise.resolve(),
+    afterPass() {},
   },
+  reply: { wireInput, actions: {} },
+  reaction: { actions: {} },
+  settlement: {},
+};
+// The user's comment `text` opening the thread `id` about the element `section` names.
+const opening = (id, section, text = "Why this?") => ({
+  id,
+  kind: "comment",
+  author: "user",
+  text,
+  anchor: { section },
+  seq: 1,
+  ts: "2026-12-02T12:00:00+00:00",
 });
+// The page's part `id`, under the heading `heading`, holding `words`.
+const pagePart = (id, heading = "Part", words = "Words") => {
+  document.body.innerHTML = `<main><section id="${id}"><h2>${heading}</h2><p>${words}</p></section></main>`;
+};
 
-test("a thread card's output updates its commands without invalidating its presenter", async () => {
-  // About a datum, whose label the quote reads from the data the page drew.
-  const model = {
-    ...cardModel(),
-    source: {
-      id: "card-presentation",
-      anchor: { section: "card-data", datum: "row" },
-      root: {},
-      msgs: [],
-      obligations: [],
-    },
-  };
-  const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
-  view.present(model);
-  document.body.append(view.node);
-  await drawn();
-  const button = view.node.querySelector(".lf-resolve, .lf-reopen");
-  button.focus();
+test("a thread card keeps the user on its settlement as the thread resolves and reopens", async () => {
+  pagePart("card-settle");
+  const [thread] = serveThreads("card-settle", [
+    { messages: [opening("settle", "card-settle")] },
+  ]);
+  const card = mountCard(thread.key, cardCommands);
   try {
-    view.present({
-      ...model,
-      resolved: true,
-      settlement: { kind: "unresolve", label: "Reopen" },
-    });
-    await drawn();
-    assert.equal(view.node.querySelector(".lf-resolve, .lf-reopen"), button);
+    await turns();
+    const button = card.host.querySelector(".lf-resolve");
+    assert.ok(button, "an open thread offers Resolve");
+    button.focus();
+    serveThreads("card-settle", [
+      { messages: [opening("settle", "card-settle")], resolved: true },
+    ]);
+    await turns();
+    assert.equal(card.host.querySelector(".lf-resolve, .lf-reopen"), button);
     assert.equal(document.activeElement, button);
     assert.equal(button.getAttribute("aria-label"), "Reopen");
+    serveThreads("card-settle", [{ messages: [opening("settle", "card-settle")] }]);
+    await turns();
+    assert.equal(card.host.querySelector(".lf-resolve, .lf-reopen"), button);
+    assert.equal(document.activeElement, button);
+    assert.equal(button.getAttribute("aria-label"), "Resolve thread");
   } finally {
-    view.dispose();
-    view.node.remove();
+    card.end();
+    document.body.replaceChildren();
   }
 });
 
-test("a thread card names its thread by the opening of its name, not its whole first message", () => {
+test("a thread card names its thread by the opening of its name, not its whole first message", async () => {
   // An untitled thread's name is its first message, which the card reads next.
-  const opening =
+  const words =
     "The CLI exiting does not mean its background children have stopped. They could " +
     "still replace an output while we read it. Make an empty sandbox a precondition.";
-  for (const [name, said] of [
-    ["Sandbox export", "Thread, Sandbox export"],
-    [opening, "Thread, The CLI exiting does not mean its background children have…"],
+  pagePart("card-name");
+  for (const [fields, said] of [
+    [{ title: "Sandbox export" }, "Thread, Sandbox export"],
+    [{}, "Thread, The CLI exiting does not mean its background children have…"],
   ]) {
-    const view = new ThreadView(
-      { reply: { wireInput }, reaction: {} },
-      cardModel(name),
-    );
+    const [thread] = serveThreads("card-name", [
+      { messages: [opening("named", "card-name", words)], ...fields },
+    ]);
+    const card = mountCard(thread.key, cardCommands);
     try {
-      view.present(cardModel(name));
-      assert.equal(view.node.getAttribute("role"), "group");
-      assert.equal(view.node.getAttribute("aria-label"), said);
+      await turns();
+      const node = card.host.querySelector(".lf-page-thread");
+      assert.equal(node.getAttribute("role"), "group");
+      assert.equal(node.getAttribute("aria-label"), said);
     } finally {
-      view.dispose();
+      card.end();
     }
   }
+  document.body.replaceChildren();
 });
 
 // The quote names where its words stand by reading the page, which can change with
@@ -109,97 +113,120 @@ test("a thread card names its thread by the opening of its name, not its whole f
 // The card follows the page as it is presented, without a paint of its own.
 test("a thread card's quote follows a renamed heading once the document is presented", async () => {
   const { presentDocument } = await import("/runtime/state/semantic-state.js");
-  document.body.innerHTML =
-    '<main><section id="quoted-part"><h2>First</h2><p>Words</p></section></main>';
+  pagePart("quoted-part", "First");
   const heading = document.querySelector("#quoted-part h2");
-  const model = {
-    ...cardModel(),
-    source: {
-      id: "card-presentation",
-      anchor: { section: "quoted-part" },
-      root: {},
-      msgs: [],
-      obligations: [],
-    },
-  };
-  const view = new ThreadView({ reply: { wireInput }, reaction: {} }, model);
-  const label = () => view.node.querySelector(".lf-quote-label")?.textContent ?? "";
-  view.present(model);
-  document.body.append(view.node);
+  const [thread] = serveThreads("quoted-part", [
+    { messages: [opening("renamed", "quoted-part")] },
+  ]);
+  const card = mountCard(thread.key, cardCommands);
+  const label = () => card.host.querySelector(".lf-quote-label")?.textContent ?? "";
   try {
-    await drawn();
+    await turns();
     assert.match(label(), /First/);
     heading.textContent = "Second";
     await presentDocument();
-    await drawn();
+    await turns();
     assert.match(label(), /Second/);
   } finally {
-    view.dispose();
+    card.end();
     document.body.replaceChildren();
   }
 });
 
-// A card first presented with nothing to quote, as a thread whose anchor the reading
-// hasn't given yet, quotes the words once a later presentation names them, and follows
-// where placement puts them from then on.
-test("a thread card's quote follows placement once a later presentation anchors it", async () => {
+// The card quotes the words its thread is about where placement puts them, and follows
+// placement as the words leave the page, without the page being presented again.
+test("a thread card's quote follows placement as the quoted words leave the page", async () => {
   const { presentDocument } = await import("/runtime/state/semantic-state.js");
-  const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { placeThreads } = await import("/runtime/records/thread/anchor-placement.js");
-  const { setAnchoringReady } = await import("/runtime/readings/anchor-resolution.js");
-  const { servedState, servedThread } = await import("../served.mjs");
-  document.body.innerHTML =
-    '<main><section id="quoted-part"><h2>Part</h2><p>Alpha words</p></section></main>';
-  const anchor = { section: "quoted-part", quote: "Alpha" };
-  const said = {
-    id: "card-placement",
-    seq: 1,
-    ts: "2026-12-02T12:00:00+00:00",
-    author: "user",
-    revision: 1,
-    kind: "comment",
-    text: "Why Alpha?",
-    attention: true,
-    content_version: "card-placement",
-  };
-  applicationState.identify(1);
-  applicationState.adopt(
-    servedState({
-      browser: {
-        views: { 1: { thread: { threads: [servedThread([said], { anchor })] } } },
-      },
-    }),
-  );
-  setAnchoringReady(true);
-  const { threadStateAtom } = await import("/runtime/records/thread/state.js");
-  placeThreads({
-    threads: readAtom(threadStateAtom).collection.threads,
-    draft: { open: false, anchor: null },
-    actionAnchor: null,
-    saved: [],
-  });
-  const source = { id: "card-placement", anchor, root: {}, msgs: [], obligations: [] };
-  const unanchored = { ...cardModel(), source: { ...source, anchor: null } };
-  const view = new ThreadView({ reply: { wireInput }, reaction: {} }, unanchored);
-  const status = () => view.node.querySelector(".lf-anchor-status")?.textContent ?? "";
-  view.present(unanchored);
-  document.body.append(view.node);
+  pagePart("quoted-words", "Part", "Alpha words");
+  const [thread] = serveThreads("quoted-words", [
+    {
+      messages: [opening("placed", "quoted-words", "Why Alpha?")],
+      anchor: { section: "quoted-words", quote: "Alpha" },
+    },
+  ]);
+  const card = mountCard(thread.key, cardCommands);
+  const status = () => card.host.querySelector(".lf-anchor-status")?.textContent ?? "";
   try {
     await presentDocument();
-    await drawn();
-    view.present({ ...cardModel(), source });
-    await drawn();
-    assert.equal(view.node.querySelector(".lf-thread-quote")?.textContent, "Alpha");
+    await turns();
+    assert.equal(card.host.querySelector(".lf-thread-quote")?.textContent, "Alpha");
     assert.equal(status(), "");
-    // The quoted words leave the page, and placement places the thread again as the
-    // walk tells it, without the page being presented again.
-    document.querySelector("#quoted-part p").textContent = "Other words";
-    await drawn();
+    document.querySelector("#quoted-words p").textContent = "Other words";
+    await turns();
     assert.notEqual(status(), "");
   } finally {
-    view.dispose();
-    setAnchoringReady(false);
-    applicationState.adopt(servedState());
+    card.end();
+    document.body.replaceChildren();
+  }
+});
+
+// A summary folds the messages it covers until the user opens it, by its press or by a
+// find reaching a covered message's words, or by a rewrite of a covered message of
+// theirs. The choice is the thread's, so the thread's next card shows the fold as the
+// user left it.
+test("a fold the user opens or closes stays as they left it, and a find or a rewrite inside opens it", async () => {
+  const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
+  pagePart("card-folds");
+  const said = (id, seq, author, text) => ({
+    id,
+    seq,
+    kind: seq === 1 ? "comment" : "reply",
+    author,
+    text,
+    ts: "2026-12-02T12:00:00+00:00",
+    ...(seq === 1 ? { anchor: { section: "card-folds" } } : { parent: "f1" }),
+  });
+  const [thread] = serveThreads("card-folds", [
+    {
+      messages: [
+        said("f1", 1, "user", "Which option?"),
+        said("f2", 2, "agent", "The first."),
+        said("f3", 3, "user", "Why?"),
+      ],
+      summaries: [
+        {
+          id: "s1",
+          seq: 4,
+          from: "f2",
+          through: "f3",
+          covers: ["f2", "f3"],
+          text: "Settled on the first option.",
+        },
+      ],
+    },
+  ]);
+  let card = mountCard(thread.key, cardCommands);
+  const toggle = () => card.host.querySelector('[data-lf-summary-toggle="s1"]');
+  const open = () => toggle().getAttribute("aria-expanded") === "true";
+  const covered = () => card.host.querySelector('[data-lf-message="f2"]');
+  try {
+    await turns();
+    assert.equal(open(), false, "a summary starts folded");
+    assert.equal(covered().getAttribute("hidden"), "until-found");
+    toggle().click();
+    await turns();
+    assert.equal(open(), true);
+    assert.equal(covered().hasAttribute("hidden"), false);
+    assert.equal(document.activeElement, toggle(), "the press lands on the toggle");
+    // The thread's next card shows the fold as the user left it.
+    card.end();
+    card = mountCard(thread.key, cardCommands);
+    await turns();
+    assert.equal(open(), true);
+    toggle().click();
+    await turns();
+    assert.equal(open(), false);
+    covered().dispatchEvent(new Event("beforematch"));
+    await turns();
+    assert.equal(open(), true, "a find reaching a covered message opens its fold");
+    toggle().click();
+    await turns();
+    assert.equal(open(), false);
+    void openMessageEditIn(card.host, "f3");
+    await turns();
+    assert.equal(open(), true, "a rewrite of a covered message opens its fold");
+  } finally {
+    card.end();
     document.body.replaceChildren();
   }
 });
@@ -238,7 +265,7 @@ const previewCommands = {
     firstUnread: () => Promise.resolve(),
     afterPass: () => {},
   },
-  reaction: { registerSurface: () => () => {} },
+  reaction: { actions: {} },
   settlement: {},
   openThread() {},
   showTodo() {},
@@ -369,6 +396,84 @@ test("thread preview shownThreadAtom tracks open, switch without transient null,
 
 // A key asking whether the user is on the entry the card hangs from reads what the card
 // shows through `get` (`onOpener`), so it follows the card onto another control.
+// New reply's wait is the thread's, for the answer to the user's last turn
+// (answers.ts, `answerWaitAtom`): a turn the user sends from any surface, as a primary
+// reader's reply part, which no card hears, takes it away.
+test("New reply's wait ends once the turn it answers is no longer the user's last", async () => {
+  const { answerWaitAtom } = await import("/runtime/records/thread/answers.js");
+  const { threadReadingAtom } = await import("/runtime/records/thread/thread-card.js");
+  const { registry } = documentRuntime;
+  pagePart("wait-turn");
+  const said = (id, seq, author, text) => ({
+    id,
+    kind: "reply",
+    author,
+    parent: "wait",
+    text,
+    seq,
+    ts: "2026-12-02T12:00:00+00:00",
+  });
+  const asked = [opening("wait", "wait-turn"), said("answer", 2, "agent", "Because.")];
+  const [thread] = serveThreads("wait-turn", [{ messages: asked }]);
+  const lastTurn = () =>
+    registry
+      .get(threadReadingAtom(thread.key))
+      ?.messages.findLast((message) => message.author === "user")?.key;
+  const answer = registry
+    .get(threadReadingAtom(thread.key))
+    ?.messages.find((message) => message.author === "agent")?.key;
+  const turn = lastTurn();
+  assert.ok(turn && answer);
+  const wait = answerWaitAtom(thread.key);
+  registry.set(wait, { message: answer, label: "New reply", turn });
+  assert.equal(registry.get(wait)?.message, answer);
+  serveThreads("wait-turn", [
+    { messages: [...asked, said("next", 3, "user", "And?")] },
+  ]);
+  assert.notEqual(lastTurn(), turn);
+  assert.equal(registry.get(wait), null);
+});
+
+// An answer is only a box's to place (answers.ts, `answering`): a card no box scrolls,
+// as a seat, keeps its landings standing (reply-landing.ts, `keepThreadLanding`) while
+// another surface's New reply waits for the thread's answer.
+test("a card no box scrolls places no answer while another surface's New reply waits", async () => {
+  const { answerWaitAtom, threadAnswers } =
+    await import("/runtime/records/thread/answers.js");
+  const { registry } = documentRuntime;
+  pagePart("wait-seat");
+  const said = {
+    id: "answer",
+    kind: "reply",
+    author: "agent",
+    parent: "seat",
+    text: "Because.",
+    seq: 2,
+    ts: "2026-12-02T12:00:00+00:00",
+  };
+  const [thread] = serveThreads("wait-seat", [
+    { messages: [opening("seat", "wait-seat"), said] },
+  ]);
+  const node = document.createElement("div");
+  const answers = (box) =>
+    threadAnswers({
+      node: () => node,
+      transcript: () => node,
+      box: () => box,
+      redraw: () => {},
+      reply: () => null,
+      wait: answerWaitAtom(thread.key),
+      registry,
+    });
+  registry.set(answerWaitAtom(thread.key), {
+    message: "answer",
+    label: "New reply",
+    turn: "seat",
+  });
+  assert.equal(answers(null).answering(), false, "a seat places no answer");
+  assert.equal(answers(node).answering(), true, "a box places the answer it waits for");
+});
+
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");
@@ -683,10 +788,7 @@ test("the page presents a thread message once its code is dressed, and again aft
   const commands = {
     read: { observeMessage: () => () => {} },
     reply: { wireInput },
-    reaction: {
-      registerSurface: () => ({ close() {}, toggle() {} }),
-      actions: { setReaction: () => {} },
-    },
+    reaction: { actions: { setReaction: () => {} } },
     edit: {
       land: () => {},
       saved: () => {},

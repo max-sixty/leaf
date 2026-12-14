@@ -53,7 +53,7 @@
    the sent turn, where a card beside its subject grows down past the box. Nothing else
    chooses the line, whatever the user pressed, and the card remembers no press or send
    (`keptLine`). News at the thread's end shows at once where that line keeps still what
-   the user is on, and waits otherwise (`endNewsMoves`; thread-card.js, `newsMoves`). A
+   the user is on, and waits otherwise (`endNewsMoves`; held-news.js, `holds`). A
    pointer resting on Resolve or a message's control is not where the user is, so that
    news may carry the control from under it, as the floating panel's growth does
    (panel/floating-panel.js, the user's choice).
@@ -234,6 +234,7 @@ import {
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
+import { draftIn } from "../../records/draft-editors.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
 import {
   resolveCard,
@@ -1071,7 +1072,7 @@ export function createThreadPreview({
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
-      !errorOver(readAtom, words);
+      !errorOver(readAtom, words, words && draftIn(words));
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);

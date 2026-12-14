@@ -13,8 +13,8 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { inputs } from "../base/inputs.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { isNativeLayer } from "../lib/shadow-tree.js";
@@ -91,6 +91,7 @@ function targetValue(target: EventTarget | undefined) {
 function describe(
   root: string,
   event: Event & Partial<Pick<TouchEvent, "changedTouches">>,
+  secret: (node: EventTarget | undefined) => boolean,
 ) {
   const path = event.composedPath();
   const elements = path.filter((node) => node instanceof Element).slice(0, 8);
@@ -193,7 +194,7 @@ function describe(
   // A password field's characters stay out, whatever else the trace keeps, and stay
   // out after a show-password toggle makes it a text field. Capture at the document
   // sees a field in a closed shadow root only as its host, so its keys are recorded.
-  if (inputs.secret(target))
+  if (secret(target))
     for (const field of ["key", "code", "data", "clipboard", "value", "selection"])
       delete entry[field];
   return entry;
@@ -210,6 +211,7 @@ export class InteractionLog extends Context.Service<
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const http = yield* HttpClient.HttpClient;
+      const { secret } = yield* UserInputs;
       // A document with no declared root has no server to record to: an interactive
       // export, or a file opened on its own.
       if (config.pageRoot === null) return { record: noopRecord };
@@ -355,7 +357,7 @@ export class InteractionLog extends Context.Service<
         enqueue({ type, ...detail });
       };
 
-      const onCapture = (event: Event) => enqueue(describe(root, event));
+      const onCapture = (event: Event) => enqueue(describe(root, event, secret));
       const onCommandInvoked = (event: CustomEvent<Record<string, unknown>>) =>
         enqueue({ ...event.detail, type: "command" });
       const onPageHide = () => {

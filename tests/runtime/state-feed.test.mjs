@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
 const canonical = document.createElement("link");
@@ -130,7 +130,6 @@ test("a return stays interrupted until its refreshed reading is actually present
         return Response.json(state(reads === 1 ? "first" : "second"));
       });
 
-      let applying = false;
       const preparation = Promise.withResolvers();
       const paint = Promise.withResolvers();
       const painted = [];
@@ -146,15 +145,14 @@ test("a return stays interrupted until its refreshed reading is actually present
           return;
         }
         applicationState.adopt(answer);
-        applying = true;
+        stateApplying.set(true);
         await paint.promise;
         painted.push(readingIsContinuous());
-        applying = false;
+        stateApplying.set(false);
       };
       startFeed(
         t,
         {
-          stateApplying: () => applying,
           stateInHand: () => runtime.state,
           invalidateDom: async () => {},
           receiveState,
@@ -247,7 +245,6 @@ test("the page asks for no reading it already has in hand", async (t) => {
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => inHand ?? runtime.state,
       invalidateDom: async () => {},
       receiveState,
@@ -379,7 +376,6 @@ test("a read waits while the news answers and ends when a look does not", async 
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => runtime.state,
       invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
@@ -444,7 +440,6 @@ test("another page's change reads the list of pages, never this page's state", a
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => runtime.state,
       invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
@@ -541,7 +536,6 @@ test("a read of the list still out ends when the news names another or hears not
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => runtime.state,
       invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
@@ -853,7 +847,6 @@ test("stalled state and news response bodies abort on cancellation and free the 
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => runtime.state,
       invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),
@@ -960,7 +953,6 @@ test("stalled /api/pages response body aborts when superseded or closed", async 
   startFeed(
     t,
     {
-      stateApplying: () => false,
       stateInHand: () => runtime.state,
       invalidateDom: async () => {},
       receiveState: async (answer) => applicationState.adopt(answer),

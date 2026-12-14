@@ -82,11 +82,7 @@ const surfaceView = {
   composition: {
     active: () => null,
     outlet: () => null,
-    node: () => null,
     open: () => {},
-    seat: () => false,
-    restore() {},
-    finishPlacement() {},
   },
   read: {
     observeMessage: () => () => {},
@@ -105,24 +101,16 @@ const surfaceView = {
 // pass, once drawn, asked the primary reader to give its last-resort threads back.
 function threadPresenter({
   readDraft = () => CLOSED_DRAFT,
-  finishPlacement,
+  pageShifted = () => {},
   marginCommitted = () => Promise.resolve(),
 } = {}) {
   const counts = { passes: 0, returns: 0 };
   const presenter = createThreadPresentation({
-    surfaceView: {
-      ...surfaceView,
-      composition: {
-        ...surfaceView.composition,
-        ...(finishPlacement && { finishPlacement }),
-      },
-    },
-    anchorPaint: { paint() {} },
+    surfaceView,
     anchorControls: { render() {}, withholdVisualActions() {} },
     drawingPaint: { paint() {} },
-    pageGeometry: { pageShifted() {} },
+    pageGeometry: { pageShifted },
     readDraft,
-    activeActionAnchor: () => null,
     openThread: async () => null,
     continueThread: async () => null,
     returnToPage: async () => {
@@ -361,7 +349,7 @@ test("a pass superseded by a write in its own commit leaves continuity to the ne
   const { presenter, counts } = threadPresenter({
     readDraft: (get) => get(draft.atom),
     // The first commit writes what the reading holds, as a draw's write would.
-    finishPlacement() {
+    pageShifted() {
       if (written) return;
       written = true;
       draft.set({ ...CLOSED_DRAFT, about: "written in the commit" });

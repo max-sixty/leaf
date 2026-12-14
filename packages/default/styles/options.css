@@ -224,11 +224,12 @@ lf-options:has(> lf-option:where([label])) {
     margin: 0;
   }
 }
-/* A pick stands on the user's green wash (`--lf-ok-wash`, tokens.css) in every form,
- * edged in `--lf-ok`: a card standing alone by the border it has, a row standing alone
- * and a live cell, joined or apart, by a 1.5px ring inside its edge (below). The user
- * chose sage green with a 1.5px `--lf-ok` contour over neutral grey, ink blue, and
- * monochrome alternatives. */
+/* A pick stands on the user's green wash (`--lf-ok-wash`, tokens.css) in every form.
+ * Titled cards and single-pick bare-label rows also wear a `--lf-ok` contour (a card's
+ * border, or a 1.5px inset ring on a live cell or standalone row, below), chosen over
+ * neutral grey, ink blue, and monochrome alternatives. Bare-label `multiple` rows omit
+ * the inset contour so adjacent ticked rows keep calm 1px seams instead of stacking
+ * double-thick green bars across dense lists. */
 @scope (lf-options) {
   :scope:where(lf-options):has(> lf-option:where([label])) {
     & > lf-option[selected] {
@@ -581,6 +582,12 @@ lf-option > [part~="mark"]:focus-visible {
        * are joined for the rules that dress an option standing alone. */
       --lf-block-frame: 1;
       --lf-joined: 1;
+      /* Multiple-choice bare-label rows can be ticked side by side, so ringing every
+       * ticked cell stacks into double-thick green seams; the green check and
+       * `--lf-ok-wash` carry selection calmly across short and long lists alike. */
+      &[multiple] {
+        --lf-option-pick-edge: 0px;
+      }
       /* Done joins as a cell: square and edgeless in it (controls.css,
        * `data-lf-joined`), its cell wearing its ring, as a row wears its mark's
        * (below). */
@@ -605,8 +612,9 @@ lf-option > [part~="mark"]:focus-visible {
    * start corner and the last cell the foot's end corner. A cell filling its row takes
    * both corners at that end of the group, as every cell does in a stack and Add and
    * Done always do. Options laid across (`--lf-option-in-row`) share the head: the last
-   * takes its end corner and, where no cell follows them, the first takes the foot's
-   * start corner. Each selector names its cell, an
+   * of the author's takes its end corner (an option the user adds spans a row below
+   * them) and, where no cell follows them, the first takes the foot's start corner.
+   * Each selector names its cell, an
    * option, Add or Done, since a subject after the group's `:has()` names an element,
    * one key per selector (`leaf-css/has-typed-subject`). Options come
    * first, so the first option is the first cell, though not always the first child:
@@ -629,11 +637,14 @@ lf-option > [part~="mark"]:focus-visible {
           border-end-end-radius: var(--lf-r-in);
         }
       }
-      & > lf-option:last-of-type:not(:first-of-type) {
+      &
+        > lf-option:nth-last-child(1 of lf-option:not([data-lf-added])):not(
+          :first-of-type
+        ) {
         border-start-end-radius: calc(var(--lf-r-in) * var(--lf-option-in-row));
       }
       &:not([multiple]):is([closed], :where(.lf-chrome *)):not(
-          :has(> lf-option:last-of-type ~ *)
+          :has(> lf-option:nth-last-child(1 of lf-option:not([data-lf-added])) ~ *)
         ) {
         & > lf-option:first-of-type:not(:last-child) {
           border-end-start-radius: calc(var(--lf-r-in) * var(--lf-option-in-row));
@@ -691,7 +702,16 @@ lf-option > [part~="mark"]:focus-visible {
    * row; otherwise it is the whole width, so each takes a row. The clamp's middle term
    * multiplies the width's shortfall from that row by 999, which pushes it past one bound
    * or the other. `auto-fit` keeps a column the spanning Add and Done cells stand in, so
-   * the count, not the cells, sets the floor. */
+   * the count, not the cells, sets the floor.
+   *
+   * The row holds the author's options. An option the user adds spans a row below
+   * them, as the Add field it was typed in does, so it keeps that field's box and the
+   * author's options keep their row. Rejected: counting it among the row's columns,
+   * which sets the sentence a user types in a third of the row, five lines tall beside
+   * one-line labels, and can stack a row of cards the author laid across. The view
+   * draws the user's options after the author's, so a group holds at least k of the
+   * author's options exactly where its k-th option is one; each count below replaces
+   * the one before it. */
   @scope (lf-options) {
     :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
       --lf-option-count: 99;
@@ -703,23 +723,29 @@ lf-option > [part~="mark"]:focus-visible {
         var(--lf-option-count) * (var(--lf-options-cell-min) + var(--lf-cell-gap)) -
           var(--lf-cell-gap)
       );
-      &:has(> lf-option:nth-of-type(1):last-of-type) {
+      &:has(> lf-option:nth-of-type(1):not([data-lf-added])) {
         --lf-option-count: 1;
       }
-      &:has(> lf-option:nth-of-type(2):last-of-type) {
+      &:has(> lf-option:nth-of-type(2):not([data-lf-added])) {
         --lf-option-count: 2;
       }
-      &:has(> lf-option:nth-of-type(3):last-of-type) {
+      &:has(> lf-option:nth-of-type(3):not([data-lf-added])) {
         --lf-option-count: 3;
       }
-      &:has(> lf-option:nth-of-type(4):last-of-type) {
+      &:has(> lf-option:nth-of-type(4):not([data-lf-added])) {
         --lf-option-count: 4;
       }
-      &:has(> lf-option:nth-of-type(5):last-of-type) {
+      &:has(> lf-option:nth-of-type(5):not([data-lf-added])) {
         --lf-option-count: 5;
       }
-      &:has(> lf-option:nth-of-type(6):last-of-type) {
+      &:has(> lf-option:nth-of-type(6):not([data-lf-added])) {
         --lf-option-count: 6;
+      }
+      &:has(> lf-option:nth-of-type(7):not([data-lf-added])) {
+        --lf-option-count: 99;
+      }
+      & > lf-option[data-lf-added] {
+        grid-column: 1 / -1;
       }
       grid-template-columns: repeat(
         auto-fit,
@@ -735,11 +761,13 @@ lf-option > [part~="mark"]:focus-visible {
       max-inline-size: none;
     }
   }
-  /* Whether each option sits in an `across` row rather than stacked, read by corner
-   * rounding and card chip alignment. */
+  /* Whether each of the author's options sits in an `across` row rather than stacked,
+   * read by corner rounding and card chip alignment. */
   @scope (lf-options) {
-    :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *) {
-      & > lf-option:not(:only-of-type) {
+    :scope[across]:not([settled]):not(:where([data-lf-exhibit]) *):has(
+        > lf-option:nth-of-type(2):not([data-lf-added])
+      ) {
+      & > lf-option:not([data-lf-added]) {
         --lf-option-in-row: clamp(0, sign(100cqi - var(--lf-options-row-width)) + 1, 1);
       }
     }
@@ -888,8 +916,8 @@ lf-option > [part~="mark"]:focus-visible {
     }
   }
 }
-/* A row standing alone rounds its corners and takes its pick's ground and ring (above);
- * a joined row is a cell and takes the cell's. */
+/* A row standing alone rounds its corners and takes its pick's ground — plus a single
+ * pick's ring (above); a joined row is a cell and takes the cell's. */
 @container style(--lf-joined: 0) {
   @scope (lf-options) {
     :scope:where(lf-options):not(:has(> lf-option:where([label]))) {
@@ -899,6 +927,8 @@ lf-option > [part~="mark"]:focus-visible {
       & > lf-option[selected] {
         --lf-ground: var(--lf-ok-wash);
         background: var(--lf-ground);
+      }
+      &:not([multiple]) > lf-option[selected] {
         box-shadow: inset 0 0 0 1.5px var(--lf-ok);
       }
     }

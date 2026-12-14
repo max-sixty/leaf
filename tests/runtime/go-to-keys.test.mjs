@@ -7,24 +7,17 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
 import {
-  Atom,
-  BrowserHost,
-  Component,
-  Effect,
-  Equal,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
+  GoToKeys,
+  createGoToSequence,
+  goToLayer,
+} from "/runtime/panel/page-keys/go-to-sequence.js";
+import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { sayRan } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN } from "/runtime/dom/keyboard/key-reading.js";
 import {
@@ -35,6 +28,7 @@ import {
 import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 after(
   provideDocumentLayer(
@@ -43,28 +37,17 @@ after(
   ),
 );
 applicationState.setPhase("ready");
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// The keyboard the document's root hosts.
-const Root = Html.component({
-  name: "Root",
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
-});
-{
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  after(() => Effect.runPromise(Fiber.interrupt(root)));
-}
+// The keyboard, with Go-to's keys as the chrome draws them, which press the sequence
+// made below.
+await hostKeyboard(
+  { after },
+  GoToKeys,
+  goToLayer(() => goTo).pipe(
+    Layer.provide(Notifications.layer),
+    Layer.provide(documentRuntime.layer),
+  ),
+);
 
 // The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a
 // visible control names as its command, so the control wears `/` while Go-to stands.
@@ -131,13 +114,16 @@ declareKeys(
       ],
     },
   ]).pipe(Atom.withEquality(Equal.equals)),
-  ({ command }, _scope, binding) => void ran.push(`${command} ${binding}`),
+  // An owner runs its row and says it ran, as every owner of a declared scope does.
+  (row, _scope, binding) => {
+    ran.push(`${row.command} ${binding}`);
+    sayRan(row, binding);
+  },
 );
 const goTo = createGoToSequence({
   heldByStance: () => false,
   openPageMap: () => {},
   marginEntries: null,
-  stepReading: () => {},
   commentBox: () => null,
 });
 
@@ -205,13 +191,21 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
 });
 
 // Go-to passes the press on to the row's owner, by the key that completed the sequence.
-test("a destination's key runs its owner's row, and Go-to rests", async () => {
+test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
+  // The interaction log hears the destination's command once: the press the keyboard
+  // runs through the destination's door is Go-to's to report (keyboard.js, `PressedKeys`).
+  const invoked = [];
+  const heard = (event) => invoked.push(event.detail.id);
+  document.addEventListener("lf-command-invoked", heard);
+  t.after(() => document.removeEventListener("lf-command-invoked", heard));
   await press("g");
+  invoked.splice(0);
   assert.deepEqual(await press("H", { shiftKey: true }), {
     handled: true,
     prevented: true,
   });
   assert.deepEqual(ran.splice(0), ["annotations.toggle Shift+h"]);
+  assert.deepEqual(invoked, ["annotations.toggle"]);
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(notice(), null);
   // The letter a destination completes leaves the generated alphabet.

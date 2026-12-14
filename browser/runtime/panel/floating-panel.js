@@ -192,7 +192,10 @@
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
-import { Atom, Component } from "/vendor/effect-ui.js";
+import { Atom, Component, Layer } from "/vendor/effect-ui.js";
+
+import { panelDrawnAtom, PanelThread } from "../records/thread/card.js";
+import { settlementProps,                     } from "../records/thread/thread-card.js";
 import { ChromeOutlets } from "../records/thread/outlets.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -261,7 +264,7 @@ import { threadQuestion } from "../records/thread/thread-keys.js";
 
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 
-import { syncInput } from "../annotations/composing/input.js";
+import { syncInput } from "../records/composition-input.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -288,7 +291,7 @@ import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { chromeRest } from "../state/storage.js";
+import {                  chromeRest } from "../state/storage.js";
 import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
 
 // What the status says before the page has one (page-status.js, `statusEntryAtom`).
@@ -377,6 +380,9 @@ const initialPanelProps = (callbacks                )                     => ({
 
 
 
+
+
+
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
 
 export function createFloatingPanel({
@@ -385,12 +391,14 @@ export function createFloatingPanel({
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread, observeFeedback },
+  settlement,
   queueActions,
   onMe,
   withdraw,
   openThreadSubject,
   showsOnPage,
   resumeDraft,
+  commentBox,
 }                      ) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -436,6 +444,18 @@ export function createFloatingPanel({
         return;
       case "PressedNextUnread":
         void firstUnread(event.thread);
+        return;
+      case "PressedNews":
+        showNews(event.thread);
+        return;
+      case "PressedSettlement":
+        settle(event.thread, event.key, event.reopen);
+        return;
+      case "PressedJoined":
+        showJoined();
+        return;
+      case "OfferedUnread":
+        store.dispatch({ _tag: "OfferUnread", openingId: getOpening().id });
         return;
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
@@ -563,7 +583,7 @@ export function createFloatingPanel({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = expandedNow(top, words, state, get);
-    const threadState = top?.thread ? get(threadStateAtom) : null;
+    const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     return {
       rest: folded ? "mark" : "row",
       // The row's More room mark stands while the draft runs long or while the non-thread
@@ -574,12 +594,9 @@ export function createFloatingPanel({
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
       corner: get(pointerState.atom) === "corner",
-      resolved: Boolean(
-        top?.thread &&
-        (state.threadHead?.resolved ??
-          (threadState && threadOf(top, threadState)?.resolved)),
-      ),
-      head: top ? headProps(top, closeAtFoot, search, state, get) : null,
+      // Whether the open thread stands resolved as its cards draw it (`headProps`).
+      resolved: Boolean(head?.threadHead?.resolved),
+      head,
       joinedNotice: joinedNoticeProps(get),
       stage: top ? stageProps(top, state, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
@@ -675,6 +692,12 @@ export function createFloatingPanel({
   };
   mountPoint.addEventListener("mousedown", runOfClicks, { capture: true });
   mountPoint.addEventListener("click", runOfClicks, { capture: true });
+  // Where a click on an open thread's head line or in its view stood, read before the
+  // views' handlers draw what it changes (box-motion-controller.ts, `beforeClick`).
+  let beforeClick                                  = null;
+  mountPoint.addEventListener("click", (event) => beforeClick?.(event), {
+    capture: true,
+  });
   // Effect UI delivers the views' handlers from its own capture listeners on `mountPoint`,
   // and listeners on one node run in the order they were added, so the judge of a run
   // of clicks listens before `mountChrome` mounts: a press it refuses reaches no
@@ -682,17 +705,29 @@ export function createFloatingPanel({
   let committedOpeningId = 0;
   let pendingLeaveReply                    = null;
   // The panel's root collects the outlets its views draw for Leaf's reader
-  // (records/thread/outlets.js, `ChromeOutlets`).
-  const chrome = mountChrome(PanelWithOutlets, mountPoint, panelPropsAtom, {
-    onEmit: heardPanel,
-    keep: {
-      key: "data-lf-key",
-      standIns: [
-        () => (store.peek().openingId === committedOpeningId ? shownView() : null),
-      ],
-    },
-    latest: afterCommit,
+  // (records/thread/outlets.js, `ChromeOutlets`), and gives the open thread's card the
+  // field's place for its reply box and the view's landing (records/thread/card.js,
+  // `PanelThread`), both made once the panel's host stands.
+  const panelThread = Layer.succeed(PanelThread, {
+    replyOutlet: () => replyOutlet,
+    replyOptions: (key) => replyOptionsFor(key),
+    drawn: (key) => threadDrawn(key),
   });
+  const chrome = mountChrome(
+    Component.provide(PanelWithOutlets, Layer.mergeAll(panelThread, commentBox)),
+    mountPoint,
+    panelPropsAtom,
+    {
+      onEmit: heardPanel,
+      keep: {
+        key: "data-lf-key",
+        standIns: [
+          () => (store.peek().openingId === committedOpeningId ? shownView() : null),
+        ],
+      },
+      latest: afterCommit,
+    },
+  );
   const whenCommitted = chrome.committed;
   const rawHost = mountPoint.firstElementChild;
   if (!(rawHost instanceof HTMLElement))
@@ -790,18 +825,6 @@ export function createFloatingPanel({
     );
   };
   lengthWatch.observe(field);
-  // The anchored comment box's home on a page that draws its own annotations
-  // (`data-annotations="page"`), where the page gives the box no seat of its own
-  // (annotations/composing/surface.js, `responseHome`). While its composer is open it stands in the
-  // field's place, as each destination's own editor does there: its words go to a new
-  // thread on the passage it quotes, which the box says. The field comes back when the
-  // box closes, while a view is open above the row, whose field it is, and while the
-  // field quotes words selected on the page, which a press there comments on. Which of
-  // the two shows is the stylesheet's reading of the composer's own open state and the
-  // row's `data-lf-offers` (floating-panel.css), so the box seated in the page, or put
-  // away, moves nothing here. Rejected: a view of its own above the row, which stood a
-  // second field over the panel's own.
-  const responseSeat = shell("response");
 
   const status = (get           = readAtom) =>
     get(statusEntryAtom)?.model ?? CONNECTING;
@@ -835,7 +858,7 @@ export function createFloatingPanel({
   const comboboxLanding = (view                     = shownView()) =>
     !coarsePointer.matches ? searchInput : view;
   const isFolded = (state               = store.peek(), get           = readAtom) =>
-    chromeRest.read(get) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
+    get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
   // The search field survives a change of scope. Focus it after the new name and
   // prompt are drawn, so a reader hearing the focus event learns which search opened.
   function focusSearch() {
@@ -944,8 +967,8 @@ export function createFloatingPanel({
   // What each route the panel shows is, by its `view`, so the panel asks this table
   // rather than a route's name, and a new view is one entry here. A route names its
   // view and what that view shows. One that names a `thread` is that thread's view,
-  // which Leaf's reader draws and whose height follows its messages, as the
-  // header's "Opened" says (`answersAtOnce`, `holdThread`); every other view fits what
+  // which draws the thread's card and whose height follows its messages, as the
+  // header's "Opened" says (`holdThread`); every other view fits what
   // the user chose it to show and holds that (`refit`, `holdRoom`).
   // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
   //   `quiet` where something in view already says it, so the heading names it to
@@ -1123,7 +1146,7 @@ export function createFloatingPanel({
   function clearRow() {
     const before = getTrail().at(-1);
     Atom.batch(() => {
-      chromeRest.setRest("row");
+      registry.set(chromeRest, "row");
       store.dispatch({ _tag: "ClearRow" });
     });
     transition(before, { focus: false });
@@ -1262,6 +1285,7 @@ export function createFloatingPanel({
   // ---------- motion: CSS container transitions and leaf gestures ----------
   let deferHeightCount = 0;
   const {
+    beforeClick: heardBeforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,
@@ -1287,9 +1311,9 @@ export function createFloatingPanel({
     openView: () => openView(),
     shownView: () => shownView(),
     readCorner,
-    onNewsPress: (route, view) => setNewsLanding(route.thread, view),
     onRoomHeld: () => fitOpened(),
   });
+  beforeClick = heardBeforeClick;
   function transition(
     before                               ,
     {
@@ -1433,12 +1457,14 @@ export function createFloatingPanel({
     openView,
     viewParts,
     mountView,
+    drawn: threadDrawn,
+    showNews,
+    settle,
     present,
     hasPrimaryReader,
     isPackageReader,
     arriveAt,
     setReplyLanding,
-    setNewsLanding,
     openInPackage,
     openRow,
     showForSample,
@@ -1454,9 +1480,9 @@ export function createFloatingPanel({
     field,
     replyOutlet,
     threadActions,
+    settlement,
     registerChromeThreadPresentation,
     replyInput,
-    replyOptionsFor,
     fieldInput,
     holdThread,
     holdRoom,
@@ -1464,9 +1490,6 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail,
     getOpening,
-    setThreadHead: (openingId, head) => {
-      store.dispatch({ _tag: "SetThreadHead", openingId, head });
-    },
     open,
     back,
     close,
@@ -1513,25 +1536,26 @@ export function createFloatingPanel({
     refit();
     store.dispatch({ _tag: "ToggleFoldGroup", key });
   }
-  const { joinedNoticeProps, threadsProps, heardThreads } = createThreadsController({
-    stateAtom: store.atom,
-    toggleFoldGroup,
-    settleThreads: (keys, unfoldResolved) => {
-      store.dispatch({ _tag: "SettleThreads", keys, unfoldResolved });
-    },
-    resumeDraft,
-    refit,
-    whenCommitted,
-    openRow,
-    putAwayThen,
-    inList: () =>
-      !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
-    landJoined: (row) => {
-      const target = isListSearch() ? comboboxLanding() : row;
-      if (target) focusDestination(target, "move");
-    },
-    threadRows: () => threadRows(),
-  });
+  const { joinedNoticeProps, showJoined, threadsProps, heardThreads } =
+    createThreadsController({
+      stateAtom: store.atom,
+      toggleFoldGroup,
+      settleThreads: (keys, unfoldResolved) => {
+        store.dispatch({ _tag: "SettleThreads", keys, unfoldResolved });
+      },
+      resumeDraft,
+      refit,
+      whenCommitted,
+      openRow,
+      putAwayThen,
+      inList: () =>
+        !isListSearch() && isInPanelList(readAtom, host, () => listRows().length > 0),
+      landJoined: (row) => {
+        const target = isListSearch() ? comboboxLanding() : row;
+        if (target) focusDestination(target, "move");
+      },
+      threadRows: () => threadRows(),
+    });
 
   // The view standing open.
   const shownView = ()                     =>
@@ -1681,10 +1705,17 @@ export function createFloatingPanel({
             !inMessage && wouldChoose(false) ? `${BESIDE_PASSAGES} from now on` : null,
         };
     }
+    // The thread's controls as the view's card draws it, held news included (card.ts).
+    const shown = thread ? get(panelDrawnAtom(thread.key)) : null;
     return {
       threadId: thread?.id ?? null,
       question: threadQuestion(get, thread),
-      threadHead: state.threadHead,
+      threadHead: shown && {
+        resolved: shown.resolved,
+        news: shown.news,
+        settlement: settlementProps(shown),
+        unread: state.unreadSeat ? shown.source.unread.length > 0 : null,
+      },
       backLabel: parent ? `Back to ${titleOf(parent, get)}` : null,
       title: titleOf(top, get),
       threadHeading: thread ? threadHeadingWords(get, thread) : null,
@@ -1766,13 +1797,13 @@ export function createFloatingPanel({
   }
 
   // ---------- reactive commit lifecycle ----------
-  function setRest(rest                                          ) {
+  function setRest(rest            ) {
     const before = getTrail().at(-1);
     // Folding takes away whatever the user was on in the panel but the leaf, so it
     // keeps them on the leaf it folds to; from the page they stay where they are.
     const inside = currentLocationIn(readAtom, host);
     Atom.batch(() => {
-      chromeRest.setRest(rest);
+      registry.set(chromeRest, rest);
       store.dispatch({ _tag: "SetRest", rest });
       transition(before, { focus: false });
     });
@@ -1802,7 +1833,7 @@ export function createFloatingPanel({
   // first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
     if (isFolded()) {
-      chromeRest.setRest("row");
+      registry.set(chromeRest, "row");
       return;
     }
     if (onViewStands()) {
@@ -2098,14 +2129,13 @@ export function createFloatingPanel({
         ...place,
       };
     },
-    // The anchored comment box opening in its home (`responseSeat`) clears the row for
-    // it, where the composer then takes the caret (annotations/composing/surface.js,
-    // `finishPlacement`).
-    responseHome: responseSeat,
+    // The anchored comment box opening in its home in the row (panel-view.js) clears
+    // the row for it, where the composer then takes the caret
+    // (annotations/composing/surface.js, `fabPositioned`).
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and
     // the row Threads draws for a thread, through which hover links a row and its
-    // passage both ways (annotations/anchor-paint.js, `markRow`). Each asks the rows' own markup, so
+    // passage both ways (annotations/comment-marks.js, `row`). Each asks the rows' own markup, so
     // a pointer move costs the same however many threads Threads lists.
     hoveredThread: (under                ) => {
       const row = showing({ view: "threads" })

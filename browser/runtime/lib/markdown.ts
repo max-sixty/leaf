@@ -75,6 +75,8 @@ export const renderMarkdown = (
   links: MarkdownLinks,
   message: boolean = true,
 ) => dialect(message).render(text, { links });
+/** `text` as HTML that shows it as written, as the renderer escapes a text token. */
+export const escapeMarkup = (text: string) => dialect(true).utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
 // so it is for markup its caller has already checked. Every other reading shows a tag

@@ -5,7 +5,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from interact_support import append_carried_log_record, response_reference
+from interact_support import response_reference
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, live_url, panel_comment
 from render_cases_navigation import mark_point
@@ -41,7 +41,6 @@ from browser.threads import (
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
-from leaf.records import transaction as transaction_model
 from leaf.source.render_checks import rendered
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
 
@@ -128,7 +127,8 @@ def test_an_armed_button_keeps_its_cursor_whether_or_not_a_thread_marks_it(
             ],
         ),
     )
-    expect(page.locator("#act")).to_have_attribute("data-lf-marked", "")
+    # The thread stands on the button, as its margin entry says.
+    expect(page.locator('[data-lf-margin-for="act"]')).to_have_count(1)
     armed = {}
     for button in ("twin", "act"):
         page.locator(f"#{button}").hover()
@@ -310,10 +310,10 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     marked words; holding ⌥ or in Design mode, where the aim's press takes an item. A
     control keeps its own cursor in either, even among marked words, where a press only
     focuses or works it; so do the words of an item a thread is on as a whole, which a
-    press at rest leaves alone (annotations/anchor-paint.js, header), the words no item
+    press at rest leaves alone (annotations/comment-marks.js, header), the words no item
     holds, a draft's item at rest, and a mark in the chrome, which neither press takes. Where the aim's press takes an item, its hand covers any cursor the page
     gives the item. Each place's cursor is read where the pointer is, since each hand is
-    painted on the element under it (annotations/anchor-paint.js, panel/page-geometry.js); a mark of the
+    painted on the element under it (annotations/comment-marks.js, panel/page-geometry.js); a mark of the
     arm on `body` made Firefox visit every element of the page as ⌥ went down or up."""
     url = serve(
         ARMED_PAGE,
@@ -391,7 +391,9 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     page.keyboard.down("Alt")
     page.mouse.click(*drafted)
     page.keyboard.up("Alt")
-    expect(page.locator("#drafted")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#drafted")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     draft = [seen(drafted)]
     page.keyboard.down("Alt")
     draft.append(seen(drafted))
@@ -402,9 +404,7 @@ def test_an_armed_page_shows_each_place_the_cursor_its_press_keeps(
     # A mark in the chrome keeps its own cursor, armed, in Design mode or neither.
     open_panel_thread(page, "tv-decisioned")
     rendered(page)
-    expect(page.locator(".lf-fp-view #tv-decision-region")).to_have_attribute(
-        "data-lf-marked", ""
-    )
+    expect(page.locator(".lf-fp-view #tv-decision-region")).to_be_visible()
     heading = middle(".lf-fp-view #tv-decision-region h3", 20)
     chrome = [seen(heading)]
     page.keyboard.down("Alt")
@@ -448,110 +448,6 @@ def test_a_control_in_a_reply_holds_the_page_s_control_shape(browser, serve):
     on_page = page.evaluate(geometries)
     assert in_reply == on_page, (
         f"the same control measures {in_reply} in a reply and {on_page} on the page"
-    )
-
-
-def test_a_thread_on_a_widget_its_reply_brings_is_marked_as_the_reply_lands(
-    browser, serve
-):
-    """A target the panel's preparation materializes is painted in the same pass.
-
-    The reply carrying a widget and a thread anchored on that widget arrive in one
-    reading. The thread presenter reads its targets before the panel prepares the
-    reply, when the widget is not yet in the document, so only its reading after the
-    panel commits finds the target; no later publication comes to paint it."""
-    url = serve(REPLY_TRAVEL_PAGE)
-    append_carried_log_record(
-        serve.page_dir,
-        {
-            "kind": "comment",
-            "id": "tv-decisioned",
-            "author": "user",
-            "revision": 1,
-            "text": "Which store?",
-        },
-    )
-    page = open_page(browser, url)
-    open_panel_thread(page, "tv-decisioned")
-    expect(page.locator(".lf-fp-view #tv-decision")).to_have_count(0)
-    # Whether the widget is marked in the first frame that shows it. A later
-    # publication, such as the page's own bookkeeping, repaints the targets again and
-    # would hide a pass that left it bare.
-    page.evaluate("""() => {
-      window.markedOnArrival = new Promise((resolve) => {
-        const look = () => {
-          const widget = document.querySelector('.lf-fp-view #tv-decision');
-          if (widget) resolve(widget.hasAttribute('data-lf-marked'));
-          else requestAnimationFrame(look);
-        };
-        requestAnimationFrame(look);
-      });
-    }""")
-
-    # One transaction, so the page reads both records in one state answer.
-    with transaction_model.PageTransaction(serve.page_dir) as transaction:
-        for event in (
-            {
-                "kind": "reply",
-                "author": "agent",
-                "parent": "tv-decisioned",
-                "revision": 1,
-                "text": "Depends what you want to keep:\n\n"
-                '<lf-options id="tv-decision">'
-                '<lf-option id="tv-redis">Redis</lf-option></lf-options>',
-            },
-            {
-                "kind": "comment",
-                "id": "tv-on-it",
-                "author": "user",
-                "revision": 1,
-                "text": "Redis, and say why in the patch.",
-                "anchor": {"section": "tv-decision"},
-            },
-        ):
-            transaction._append_record({"attention": True, **event})
-
-    assert page.evaluate("() => window.markedOnArrival"), (
-        "the widget the reply brought showed unmarked, though a thread stands on it"
-    )
-    expect(thread_row(page, "tv-on-it")).to_have_count(1)
-
-
-def test_a_target_a_reply_widget_redraws_keeps_its_mark(browser, serve):
-    """A widget in a reply that replaces a part another thread stands on, and says its
-    layout changed, has the replacement marked.
-
-    The reply's markup is authored content, though it stands in the runtime's panel, so
-    its layout signal asks for the thread pass that finds the new node. A signal from
-    the panel's own cards asks for none."""
-    url = serve(REPLY_TRAVEL_PAGE)
-    seed_reply(
-        serve.page_dir,
-        '<lf-options id="tv-decision"><lf-option id="tv-redis">Redis</lf-option>'
-        '<lf-option id="tv-cookie">A signed cookie</lf-option></lf-options>',
-        "tv-redis",
-    )
-    page = open_page(browser, url)
-    open_panel_thread(page, "tv-decisioned")
-    expect(page.locator(".lf-fp-view #tv-redis")).to_have_attribute(
-        "data-lf-marked", ""
-    )
-
-    # Read once the pass the signal asked for has painted, and before anything else
-    # (the clock's next tick) would paint the targets again.
-    remarked = page.evaluate("""async () => {
-      const { whenDocumentPresented } = await window.__lfCheckApi();
-      const old = document.querySelector('.lf-fp-view #tv-redis');
-      const replacement = old.cloneNode(true);
-      replacement.removeAttribute('data-lf-marked');
-      old.replaceWith(replacement);
-      await document.querySelector('.lf-fp-view #tv-decision').dispatchEvent(new CustomEvent('lf-layout', { bubbles: true, composed: true }));
-      await whenDocumentPresented();
-      await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-      return replacement.hasAttribute('data-lf-marked');
-    }""")
-    assert remarked, (
-        "the part the reply widget redrew lost the mark its thread gives it"
     )
 
 

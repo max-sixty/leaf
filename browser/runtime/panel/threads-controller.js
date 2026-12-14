@@ -114,8 +114,9 @@ export function createThreadsController({
 
   // A row joining Threads while the list stands, a thread the agent starts, or a row
   // changing section or place, one a reply reopens or moves up, or one resolved
-  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "News
-  // moves what the reader reads only in the thread they are in"). So the standing list
+  // elsewhere, would move the rows the user reads there (`browser/AGENTS.md`, "Incoming
+  // thread updates move visible content only in the thread the user is in"). So the
+  // standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a thread's held
   // news uses (records/thread/held-news.js, `NewsNotice`) until the user presses it,
@@ -205,7 +206,7 @@ export function createThreadsController({
             ? "Thread gone"
             : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
-        said: draftWords(draft),
+        said: draftWords(draft, get),
         listed: draft,
         thread,
         anchor,
@@ -326,7 +327,6 @@ export function createThreadsController({
       scrollIntoView(row, { block: "nearest" });
       if (carried) landJoined(row);
     });
-    return null;
   };
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
@@ -339,11 +339,7 @@ export function createThreadsController({
       ...joinedFacts(joined),
     ];
     if (!facts.length) return null;
-    return {
-      text: newsCount(joined.length + drafts),
-      label: facts.join(" · "),
-      open: showJoined,
-    };
+    return { text: newsCount(joined.length + drafts), label: facts.join(" · ") };
   }
 
   function threadsProps(get           = readAtom)                   {
@@ -411,6 +407,7 @@ export function createThreadsController({
 
   return {
     joinedNoticeProps,
+    showJoined,
     threadsProps,
     heardThreads,
   };

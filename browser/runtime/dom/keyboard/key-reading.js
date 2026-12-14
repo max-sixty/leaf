@@ -78,8 +78,12 @@ export const KeyRow = Schema.Struct({
       retains: Schema.optional(Schema.Boolean),
     }),
   ),
-  // The command whose press opens the scope where `binding` runs this one, as `g` opens
-  // Go-to's for `g T`, for a command no key of its own reaches.
+  // A door: the command whose press opens the scope where `binding` runs this one, as `g`
+  // opens Go-to's for `g T`. On a row with no key of its own, it says how the command is
+  // reached, which `?` writes before the command (`g T`). On a row with a key, it marks
+  // the copy the door's scope offers of such a row, as Go-to offers `T`: the copy's owner
+  // passes its press on to the row it copies, which says it ran (keyboard.ts,
+  // `PressedKeys`), so the copy says nothing and `?` lists it by its own key.
   through: Schema.optional(
     Schema.Struct({ command: Schema.String, binding: Schema.String }),
   ),
@@ -89,6 +93,11 @@ export const KeyRow = Schema.Struct({
 /** Go-to's way in, which a destination the page reaches through it names as its door
  *  (`through`), so `?` writes `g T` for Threads. */
 export const GO_TO_OPEN = "navigation.go-to.open";
+
+/** The places beside the user a thread's messages' copy keys stand at, each with one
+ *  owner, nearer first: the message the user is in, then the latest message's Copy and
+ *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
+export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"]         ;
 
 /** The scopes no element around the user decides the order of, innermost first: the modes
  *  that stand over whatever the user is in, then what stands beside them, ending with the
@@ -105,8 +114,10 @@ const PLACES = [
   "page search",
   "target picker",
   "region capture",
-  // Beside them.
+  // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
+  // messages' copy keys each in one of their own.
   "card",
+  ...MESSAGE_PLACES,
   "composer",
   "selection",
   "change card",
@@ -433,6 +444,17 @@ const touchRows = (steps                 ) => {
   );
 };
 
+// Where a command lists in `?` (`commands`): what isn't at the page's own place keeps its
+// place ahead; at the page's place, a scope about what the user is on before the page's
+// untitled one, and in each a row Leaf runs before one the browser answers.
+const listingRank = ({
+  offer: { from, row },
+  side,
+}
+
+
+ ) => (side ? 1 + (from.title === null ? 2 : 0) + (row.does === "browser" ? 1 : 0) : 0);
+
 /** What each key does, read from where the user is and the scopes reported, with the
  *  printed keys on or off (`quick`, bindings.ts, `QuickShortcuts`). */
 export function readKeys(input          , quick         )             {
@@ -440,7 +462,9 @@ export function readKeys(input          , quick         )             {
   // The command each key runs, and each key a nearer scope keeps from outer ones.
   const runs = new Map               ();
   const kept = new Set        ();
-  const offered                                              = [];
+  // Each command a key of it reaches, innermost first, and whether the page offers it at
+  // its own place (`side`).
+  const offered                                                             = [];
   // The focused control, once the steps have passed it: the scopes outside it read past
   // the keys it keeps.
   let control                                = null;
@@ -478,7 +502,7 @@ export function readKeys(input          , quick         )             {
           keeps.push(binding);
       }
       if (row.does === "runs" || row.does === "browser")
-        offered.push({ offer, keys: reaches });
+        offered.push({ offer, keys: reaches, side: step.side });
     }
     for (const binding of keeps) kept.add(binding);
     if (step.claims && !claimed) {
@@ -514,30 +538,36 @@ export function readKeys(input          , quick         )             {
       ...(closes ? [bound("Escape", closes)] : []),
     ],
     // A command is listed where a key of it works, where the printed keys are off or it
-    // has none, and only for the innermost scope that offers it.
-    commands: offered.flatMap(({ offer, keys }, at) => {
-      const { row, from } = offer;
-      if (row.listed === "never") return [];
-      const works = [...keys, ...(escape?.row === row ? ["Escape"] : [])];
-      const unkeyed = row.keys.every((key) => !bindingEnabledFor(key, quick));
-      if (!works.length && !unkeyed) return [];
-      const prior = offered
-        .slice(0, at)
-        .some(({ offer }) => offer.row.command === row.command);
-      if (prior) return [];
-      return [
-        {
-          at: addressOf(offer),
-          section: from.title,
-          title: row.title,
-          description: row.description ?? "",
-          keys: works,
-          through: row.keys.length ? [] : through(row),
-          label: works.length === row.keys.length ? (row.label ?? null) : null,
-          runs: row.does === "runs" && row.listed !== "keys",
-        },
-      ];
-    }),
+    // has none, and only for the innermost scope that offers it. At the page's own place,
+    // a scope about what the user is on lists before the page's untitled one, and a row the
+    // browser answers after one Leaf runs (`listingRank`); rows Leaf runs there list in the
+    // order their owners report them.
+    commands: offered
+      .map((entry, at) => ({ ...entry, at }))
+      .toSorted((a, b) => listingRank(a) - listingRank(b))
+      .flatMap(({ offer, keys, at }) => {
+        const { row, from } = offer;
+        if (row.listed === "never") return [];
+        const works = [...keys, ...(escape?.row === row ? ["Escape"] : [])];
+        const unkeyed = row.keys.every((key) => !bindingEnabledFor(key, quick));
+        if (!works.length && !unkeyed) return [];
+        const prior = offered
+          .slice(0, at)
+          .some(({ offer }) => offer.row.command === row.command);
+        if (prior) return [];
+        return [
+          {
+            at: addressOf(offer),
+            section: from.title,
+            title: row.title,
+            description: row.description ?? "",
+            keys: works,
+            through: row.keys.length ? [] : through(row),
+            label: works.length === row.keys.length ? (row.label ?? null) : null,
+            runs: row.does === "runs" && row.listed !== "keys",
+          },
+        ];
+      }),
     closes: closes && addressOf(closes),
     misses: misses && addressOf(misses),
     stance:

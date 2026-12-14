@@ -56,7 +56,7 @@ lf-text-document pre {
   white-space: pre-wrap;
   text-indent: 0;
 }
-/* The listing (lf-text-document.js, `fill`) takes the type and paper of Leaf's code
+/* The listing (lf-text-document.js, `RunView`) takes the type and paper of Leaf's code
    blocks. Each row is one line, wrapped under its own start, with its number in the
    gutter before it: generated content counted from its run's first line, which
    selecting or copying never takes. Every number takes the width of the text's widest
@@ -96,7 +96,7 @@ lf-text-document .lf-text-document-run > * {
   counter-increment: lf-line;
 }
 /* A run counts on from the lines before it, which its first row holds
-   (lf-text-document.js, `number`). The count starts on that row: a skipped run's style
+   (lf-text-document.js, `RunView`). The count starts on that row: a skipped run's style
    containment keeps a count its own box starts from its rows, and every run after the
    first numbered its rows from 1. */
 lf-text-document .lf-text-document-run > :first-child {
@@ -140,7 +140,7 @@ lf-text-document .lf-text-document-run > *::highlight(lf-token-ok-ink) {
 lf-text-document .lf-text-document-run > *::highlight(lf-token-danger-ink) {
   color: var(--lf-danger-ink);
 }
-/* A run of rows (lf-text-document.js, `run`) is drawn only while it is in view. */
+/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view. */
 lf-text-document .lf-text-document-run {
   content-visibility: auto;
 }
@@ -279,6 +279,24 @@ lf-text-document .lf-text-document-listing > pre {
 }
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
+}
+/* The listing's Copy, a toolbar of one mark just inside its top-right corner, over the
+   lines and the ring, which the listing shows while a pointer is over it or the user is
+   in it (integration.css seats the mark). Hidden, it takes no presses, so the words
+   beneath it take them. */
+lf-text-document .lf-text-document-bar {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--lf-block-control-inset);
+  inset-inline-end: var(--lf-block-control-inset);
+  opacity: 0;
+  pointer-events: none;
+}
+lf-text-document
+  .lf-text-document-listing:is(:hover, :focus-within)
+  > .lf-text-document-bar {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets

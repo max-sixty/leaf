@@ -2,10 +2,12 @@
  * target reading shared by its direct presses, pointer promise, and keyboard picker. */
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { shownBox } from "../dom/geometry.js";
-import { layoutPx } from "../lib/keeps.js";
-import { paintSet } from "../readings/target-paint-geometry.js";
+import { keepsText, layoutPx } from "../lib/keeps.js";
+import { paintSet, paintStand } from "../readings/target-paint-geometry.js";
+import { labelAim } from "../readings/target-paint.js";
+import { choosingTarget } from "./composing/target-picker.js";
 import { el } from "../lib/elements.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabEntry } from "../state/storage.js";
 import {
   isAddressable,
   ADDRESSABLE,
@@ -18,30 +20,38 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { tagsDeclaring } from "../state/registry.js";
 import { designName, DESIGN_MODE_KEY } from "../base/design-readings.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { sayRan } from "../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
-import type { KeyScope } from "../dom/keyboard/key-reading.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import {
+  Atom,
+  AtomRegistry,
+  Command,
+  Component,
+  Context,
+  Effect,
+  Html,
+  Layer,
+  Mount,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import { repaint } from "../dom/repaint.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  invalidate,
+  invalidation,
+  readAtom,
+  stateOf,
+  type AtomRead,
+} from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
+import { contents } from "../lib/effect-helpers.js";
 import { inChrome } from "../base/ui-marks.js";
 import type { createResponseSurface } from "./composing/surface.js";
 import type { AimOptions, AimTarget } from "../readings/anchor-resolution.js";
-
-// The name of what the pointer is over in design mode, floated at its corner. Chrome
-// nothing presses (pointer-events none, in the stylesheet); refreshAim is its one
-// writer (paintInspect), in the aim's planes beside the box it names.
-export const inspectEl = el("div", "lf-ui lf-inspect");
-inspectEl.setAttribute("aria-hidden", "true");
-// Design mode's legend: a box for every addressable element on the page while the mode stands, drawn
-// here in the chrome's layer (paintLegend, its one writer). Paint about the page, so it
-// says nothing to a screen reader — the mode's announcement and the names under the
-// pointer are the spoken copy.
-export const legendRoot = el("div", "lf-ui lf-legend");
-legendRoot.setAttribute("aria-hidden", "true");
 
 /* The user marking presentation or interaction intent: what a widget looks like or
  * does, a control on the page. A mode rather than a sequence, because it is entered for
@@ -54,54 +64,122 @@ legendRoot.setAttribute("aria-hidden", "true");
  * picker: a remark on it has no reader who can act on it, and a mode that took it
  * would take the way out of whatever the mode's own send opened. Prose keeps the
  * browser's selection — words are still the way to point at words — and a plain click on
- * prose comments on the block it is in. `designMode.peek()` is the state; the legend, the toggle's
- * pressed face and the name under the pointer are its renderings,
- * written by the one setter, and every comment opened while it stands carries
- * `about: "design"`, which is how the agent tells design intent from a remark about
- * the page's words. The mode owns that state and supplies `active` to every
- * renderer or command that needs the reading. */
+ * prose comments on the block it is in. `designMode` is the state, written by the one
+ * setter; the mode's keys, its legend and the name under the pointer are views the
+ * chrome draws from it (document-root.js), and every comment opened while it stands
+ * carries `about: "design"`, which is how the agent tells design intent from a remark
+ * about the page's words. The mode supplies `active` to every renderer or command
+ * outside the tree that needs the reading. */
 
-export function createDesignMode({
-  refreshAim,
-  pageShifted,
-  syncGeneral,
-  composer,
-  marginTargetAt,
-}: {
-  refreshAim: () => unknown;
-  pageShifted: () => unknown;
-  syncGeneral: () => unknown;
-  composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
-  marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
-}) {
-  // Live activation belongs to this controller. Historical travel restores it through
-  // DESIGN_MODE_KEY; commands and renderers receive `active` rather than sharing mutable state.
-  // Whether the user is in Design mode, which the mode's scope and its door read through
-  // `get`, so their keys follow it.
-  const designMode = createStateAtom(false);
+// Whether the user is in Design mode. `createDesignMode`'s setter writes it; the mode's
+// keys, its legend and the aim read it through `get`, so they follow it.
+const designMode = createStateAtom(false);
+// Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
+// returns to it (`restore`).
+const designModeKept = tabEntry({
+  key: DESIGN_MODE_KEY,
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+const DesignMode = UiAtom.share(designMode.atom, { name: "DesignMode" });
+// The name of what the aim marks while Design mode stands, which the aim writes at each
+// refresh (composing/aim.js, `refreshAim`): the aim's edge until the aim is a view.
+// `placed` counts the aim's placements, so the label stands again at the aim's corner
+// when the aim moves under an unchanged name.
+export const inspected = createStateAtom<{
+  readonly name: string;
+  readonly placed: number;
+} | null>(null);
+const Inspected = UiAtom.share(inspected.atom, { name: "Inspected" });
 
-  function setDesignMode(on: boolean, { spoken = true }: { spoken?: boolean } = {}) {
-    if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
-    else leavePageMode("design");
-    designMode.set(on);
-    tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
-    // The renderings above are the eye's copy; the mode change is spoken, or it is silent
-    // to exactly the user who can't see them. Restoring after a reload changes nothing
-    // the user did, so it says nothing. The words say what the mode does, and the reading
-    // the keys that leave it.
-    if (spoken)
-      getService(Notifications).announce(
-        on
-          ? (get) =>
-              `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys(get, [DESIGN_EXIT])}`
-          : "Design mode off",
-      );
-    syncGeneral(); // the general box's hint says which of the two it posts
-    refreshAim(); // the box and name follow the mode, not only the pointer
-    paintLegend(); // and so does the legend — with the class, not a frame behind it
-    repaint();
-  }
+// A page mode the user is in for a batch of design remarks. The press the mode is made
+// of is not a key at all, so that row binds nothing and says nothing on the line, the
+// way the ⌥ aim's row does. A mode is the stance the whole page is in rather than
+// something standing on part of it, so it stands at its place beside the page
+// (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
+// inside it and Escape takes it off last, before the page itself. A composer opened in
+// the mode closes first, its own scope being nearer, then a panel the mode's own send
+// opened, then the mode. The way in is the page's; the mode's own scope takes the
+// letter back out, nearer than the page.
+const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" } as const;
+const designScopes = (on: boolean): readonly KeyScope[] => {
+  const door: KeyScope = {
+    scope: "page",
+    stands: "page",
+    title: null,
+    rows: [
+      {
+        command: "design.mode.enter",
+        title: "design mode",
+        description: "Comment on how the page looks and works",
+        keys: ["l"],
+        touch: { words: "Design mode", group: "annotate" },
+        does: on ? "unavailable" : "runs",
+      },
+    ],
+  };
+  if (!on) return [door];
+  return [
+    door,
+    {
+      scope: DESIGN_EXIT.scope,
+      stands: "page",
+      title: "In Design mode",
+      stance: { says: "Design", exit: DESIGN_EXIT.command },
+      rows: [
+        {
+          command: "design.mode.comment",
+          title: "Comment on appearance",
+          description:
+            "Click a widget, control or picture. Text still selects as usual",
+          keys: [],
+          label: "click",
+          does: "browser",
+        },
+        {
+          command: DESIGN_EXIT.command,
+          title: "exit Design mode",
+          keys: ["l", "Escape"],
+          does: "runs",
+        },
+      ],
+    },
+  ];
+};
 
+/** A press of Design mode's way in or out: the mode set `on`, and said. */
+class SetDesignMode extends Command.Service<SetDesignMode>()("leaf/SetDesignMode", {
+  args: { on: Schema.Boolean },
+}) {}
+const DesignKeysMessage = UiSchema.TaggedEnum({ Pressed: { on: Schema.Boolean } });
+/** Design mode's keys, reported while the chrome draws them (document-root.js). */
+export const DesignKeys = Html.component({
+  name: "DesignKeys",
+  model: Schema.Null,
+  message: DesignKeysMessage,
+  reads: { on: DesignMode },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { on }) => $.run(SetDesignMode.make({ on })) },
+  view: (h) =>
+    contents(
+      h,
+      designScopes(h.reads.on).map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.scope,
+          props: { scope },
+          onEmit: {
+            Pressed: ({ command }) =>
+              DesignKeysMessage.Pressed({ on: command === "design.mode.enter" }),
+          },
+        }),
+      ),
+    ),
+});
+
+// The legend's painting, in `root`, the box the chrome draws while Design mode stands
+// (`DesignLegend`), for as long as that box stands.
+function legendPainter(root: HTMLElement, pageShifted: () => unknown) {
   // The legend: what is on the page, shown while the mode stands rather than found by
   // hovering. One box per addressable element in the chrome's layer (the stylesheet's
   // .lf-legend-box says what it looks like and why), and on every addressable but a
@@ -117,8 +195,8 @@ export function createDesignMode({
   // draw, a details opening, a card dragged), and a size changing with no mutation to
   // say so (legendSizes — an image landing inside an element, a font swapping in). The
   // shell observer in page-geometry hears the body's own size and margin motion and sends
-  // them through pageShifted too. Coalesced to a frame off those
-  // doors; the mode change paints in place, so the class and the legend land together.
+  // them through pageShifted too. Coalesced to a frame off those doors; the draw that
+  // enters the mode paints the legend as it mounts, so the two land together.
   //
   // A scroll is none of these. Each box stands in the frames of the boxes that clip
   // what it names, anchored to what it names (readings/target-paint-geometry.js, `paintSet`), so
@@ -146,7 +224,7 @@ export function createDesignMode({
   // The addressables in document order, as the last pass found them.
   let legendOrder: LegendEntry[] = [];
   const legendSizes = sizeObserver(() => pageShifted());
-  const legend = paintSet(legendRoot, { onNear: () => placeTags() });
+  const legend = paintSet(root, { onNear: () => placeTags() });
   // The legend's own writes are mutations too, inside the chrome, and so is the runtime's
   // paint on page elements: a mark rewrites its classes, in the runtime's namespace, on
   // every repaint, which a shift starts, and the aim, the trace, the rings and the
@@ -201,22 +279,13 @@ export function createDesignMode({
   // the tag sits inside.
   let legendTagH = 0;
   function queueLegend() {
-    if (!designMode.peek() || legendFrame) return;
+    if (legendFrame) return;
     legendFrame = nextRender(() => {
       legendFrame = 0;
       paintLegend();
     });
   }
   function paintLegend() {
-    if (!designMode.peek()) {
-      legend.clear();
-      legendRoot.replaceChildren();
-      legendBoxes.clear();
-      legendOrder = [];
-      legendSizes.disconnect();
-      legendMoves.disconnect();
-      return;
-    }
     legendMoves.observe(document.body, {
       subtree: true,
       childList: true,
@@ -352,8 +421,153 @@ export function createDesignMode({
     }
   }
   const legendScrolled = () => {
-    if (designMode.peek() && legendBoxes.size) placeTags(true);
+    if (legendBoxes.size) placeTags(true);
   };
+  paintLegend();
+  return {
+    queue: queueLegend,
+    scrolled: legendScrolled,
+    destroy() {
+      if (legendFrame) cancelRender(legendFrame);
+      legendFrame = 0;
+      legendSizes.disconnect();
+      legendMoves.disconnect();
+      legend.clear();
+      legendBoxes.clear();
+    },
+  };
+}
+
+// What the legend's own observers say moved the page, so everything over it follows
+// (panel/page-geometry.js, `pageShifted`).
+class LegendShifts extends Context.Service<LegendShifts, () => unknown>()(
+  "leaf/LegendShifts",
+) {}
+
+// What moves the legend and what scrolls its tags, which the page's geometry says
+// (panel/page-geometry.js, `queueLegend`, `legendScrolled`) and the standing legend
+// follows; with no legend standing, nothing follows them and they cost nothing.
+const legendMoved = invalidation();
+const legendScrollEnded = invalidation();
+export const queueLegend = () => invalidate(legendMoved);
+export const legendScrolled = () => invalidate(legendScrollEnded);
+
+// The legend paints in the box it stands on, from the first draw, and follows what moves
+// it until the box goes with the mode.
+const PaintLegend = Mount.make("Design.legend", {}, (root: HTMLElement) =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const painter = legendPainter(root, yield* LegendShifts);
+    const stop = [
+      registry.subscribe(legendMoved, () => painter.queue()),
+      registry.subscribe(legendScrollEnded, () => painter.scrolled()),
+    ];
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        for (const end of stop) end();
+        painter.destroy();
+      }),
+    );
+    return Component.noop;
+  }),
+);
+// The design name under the pointer stands at the aim box's corner, in the aim's
+// planes (readings/target-paint.js, `labelAim`), in a stand of its own in the box it
+// stands on, for as long as that box stands. Paint about the page, like the legend.
+const LabelAim = Mount.make(
+  "Design.inspect",
+  { args: { name: Schema.NullOr(Schema.String), placed: Schema.Number } },
+  (host: HTMLElement, _args, changes) =>
+    Effect.gen(function* () {
+      const stand = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const made = paintStand();
+          host.append(made.root);
+          return made;
+        }),
+        (made) => Effect.sync(() => made.root.remove()),
+      );
+      const label = el("div", "lf-ui lf-inspect");
+      stand.carrier.append(label);
+      const show = ({ name }: { readonly name: string | null }) =>
+        Effect.sync(() => {
+          label.classList.toggle("lf-shown", name !== null);
+          if (name === null) return;
+          keepsText(label, name);
+          labelAim(stand, label);
+        });
+      // `changes` starts with the args the view drew first.
+      yield* Stream.runForEach(changes, show).pipe(Effect.forkScoped);
+      return Component.noop;
+    }),
+);
+const Choosing = UiAtom.share(
+  Atom.make((get) => choosingTarget(get)),
+  { name: "ChoosingTarget" },
+);
+/** Design mode's legend: a box for every addressable element near the window while the
+ *  mode stands, in the chrome's layer. Paint about the page, so it says nothing to a
+ *  screen reader; the mode's announcement and the names under the pointer are the
+ *  spoken copy. While the target picker stands, its keys name the boxes' corners, so the
+ *  tags step aside (chrome.css, `.lf-picking`). */
+export const DesignLegend = Html.component({
+  name: "DesignLegend",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: { on: DesignMode, picking: Choosing, inspected: Inspected },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    contents(
+      h,
+      h.reads.on
+        ? [
+            h.div
+              .class("lf-ui lf-legend")
+              .class(h.reads.picking && "lf-picking")
+              .attr("aria-hidden", "true")
+              .onMount(PaintLegend({})),
+            h.div
+              .class("lf-ui")
+              .attr("aria-hidden", "true")
+              .onMount(
+                LabelAim({
+                  name: h.reads.inspected?.name ?? null,
+                  placed: h.reads.inspected?.placed ?? 0,
+                }),
+              ),
+          ]
+        : [],
+    ),
+});
+
+export function createDesignMode({
+  refreshAim,
+  pageShifted,
+  syncGeneral,
+  composer,
+  marginTargetAt,
+}: {
+  refreshAim: () => unknown;
+  pageShifted: () => unknown;
+  syncGeneral: () => unknown;
+  composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
+  marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
+}) {
+  // Live activation belongs to this controller, which a reload restores from what the tab
+  // kept (`restore`). Another page mode entering takes Design mode off through the page-mode
+  // slot's exit (dom/page-modes.js), the slot's own edge until the slot is the root's.
+  const kept = stateOf(designModeKept);
+  function setDesignMode(on: boolean) {
+    if (on) enterPageMode("design", () => setDesignMode(false));
+    else leavePageMode("design");
+    designMode.set(on);
+    kept.set(on);
+    syncGeneral(); // the general box's hint says which of the two it posts
+    refreshAim(); // the box and name follow the mode, not only the pointer
+    repaint();
+  }
 
   const targetOptions = { design: true, marginTargetAt };
   const designTarget = (node: Node | null) => aimTargetAt(node, targetOptions);
@@ -378,88 +592,34 @@ export function createDesignMode({
     composer.openComposer(anchor, "");
   }
 
-  function destroy() {
-    if (legendFrame) cancelRender(legendFrame);
-    legendFrame = 0;
-    legendSizes.disconnect();
-    legendMoves.disconnect();
-    legend.clear();
-    legendBoxes.clear();
-    legendRoot.replaceChildren();
-    leavePageMode("design");
-    designMode.set(false);
-  }
-
-  // A page mode the user is in for a batch of design remarks. The press the mode is made
-  // of is not a key at all, so that row binds nothing and says nothing on the line, the
-  // way the ⌥ aim's row does. A mode is the stance the whole page is in rather than
-  // something standing on part of it, so it stands at its place beside the page
-  // (key-reading.ts, `PLACES`): everything the user puts up while it holds is put up
-  // inside it and Escape takes it off last, before the page itself. A composer opened in
-  // the mode closes first, its own scope being nearer, then a panel the mode's own send
-  // opened, then the mode. The way in is the page's; the mode's own scope takes the
-  // letter back out, nearer than the page.
-  const DESIGN_EXIT = { scope: "design mode", command: "design.mode.exit" } as const;
-  const designKeys = Atom.make((get): readonly KeyScope[] => {
-    const on = get(designMode.atom);
-    const door: KeyScope = {
-      scope: "page",
-      stands: "page",
-      title: null,
-      rows: [
-        {
-          command: "design.mode.enter",
-          title: "design mode",
-          description: "Comment on how the page looks and works",
-          keys: ["l"],
-          touch: { words: "Design mode", group: "annotate" },
-          does: on ? "unavailable" : "runs",
-        },
-      ],
-    };
-    if (!on) return [door];
-    return [
-      door,
-      {
-        scope: DESIGN_EXIT.scope,
-        stands: "page",
-        title: "In Design mode",
-        stance: { says: "Design", exit: DESIGN_EXIT.command },
-        rows: [
-          {
-            command: "design.mode.comment",
-            title: "Comment on appearance",
-            description:
-              "Click a widget, control or picture. Text still selects as usual",
-            keys: [],
-            label: "click",
-            does: "browser",
-          },
-          {
-            command: DESIGN_EXIT.command,
-            title: "exit Design mode",
-            keys: ["l", "Escape"],
-            does: "runs",
-          },
-        ],
-      },
-    ];
-  }).pipe(Atom.withEquality(Equal.equals));
-  declareKeys(designKeys, (row, _scope, binding) => {
-    if (row.does !== "runs") return;
-    if (row.command === "design.mode.enter") setDesignMode(true);
-    else if (row.command === DESIGN_EXIT.command) setDesignMode(false);
-    else return;
-    sayRan(row, binding);
-  });
-
   return {
-    destroy,
     active: (get: AtomRead = readAtom) => get(designMode.atom),
-    setActive: setDesignMode,
-    queueLegend,
-    legendScrolled,
-    paintLegend,
+    // The tab's kept mode, restored without a word as the page starts.
+    restore: () => {
+      if (kept.peek()) setDesignMode(true);
+    },
+    // The renderings are the eye's copy; a press of the mode's key says the change, or it
+    // is silent to exactly the user who can't see them. Another mode taking it off, or a
+    // restore after a reload, changes nothing the user asked for here, so it says nothing.
+    // The words say what the mode does, and the reading the keys that leave it.
+    layer: Layer.merge(
+      Layer.succeed(LegendShifts, pageShifted),
+      SetDesignMode.toLayer(
+        Effect.gen(function* () {
+          const notifications = yield* Notifications;
+          return ({ on }) =>
+            Effect.sync(() => {
+              setDesignMode(on);
+              notifications.announce(
+                on
+                  ? (get) =>
+                      `Design mode: a click comments on what it lands on — a widget, a control, a picture. ${sayKeys(get, [DESIGN_EXIT])}`
+                  : "Design mode off",
+              );
+            });
+        }),
+      ),
+    ),
     target: designTarget,
     targets: () => aimTargets(targetOptions),
     press: designPress,

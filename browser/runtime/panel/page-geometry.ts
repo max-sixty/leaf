@@ -32,26 +32,18 @@ import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import type { Anchor } from "../../types/domain.js";
-import type { createDesignMode } from "../annotations/design.js";
-
-type DesignMode = ReturnType<typeof createDesignMode>;
+import { legendScrolled, queueLegend } from "../annotations/design.js";
 
 export function createPageGeometry({
-  refreshAnchorHover,
   refreshAim,
   shiftDrawings,
-  queueLegend,
-  legendScrolled,
   activeActionAnchor,
   refreshActionBar,
   scheduleThreadPreviewPosition,
   syncReactLayout,
 }: {
-  refreshAnchorHover?: (() => unknown) | undefined;
   refreshAim?: (() => unknown) | undefined;
   shiftDrawings: () => unknown;
-  queueLegend: DesignMode["queueLegend"];
-  legendScrolled: DesignMode["legendScrolled"];
   activeActionAnchor: () => Anchor | null;
   refreshActionBar: () => unknown;
   scheduleThreadPreviewPosition?: (() => unknown) | undefined;
@@ -85,7 +77,6 @@ export function createPageGeometry({
   // A scroll moves what stands under the pointer and which paint its cuts show; the
   // design legend stands in the planes that carry it, so it steps only its tags.
   function pageScrolled(skipActionPlacement = false) {
-    refreshAnchorHover?.();
     refreshAim?.();
     geometryChanged();
     shiftDrawings();

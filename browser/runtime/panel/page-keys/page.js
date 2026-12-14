@@ -15,9 +15,21 @@
    selection, a native layer, closes first by the order the keyboard reads every Escape
    in, so this step reads none of them.
 
-   Boot reports them (`declarePageKeys`, leaf.ts). */
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { inSample, sendToHost } from "../../base/sample-port.js";
+   The chrome draws `PageKeys` (document-root.ts), which reports them from the state that
+   says where the user is and hears each press as a view does. */
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Equal,
+  Html,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { inSample } from "../../base/sample-port.js";
+import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
@@ -29,9 +41,9 @@ import { nativePress } from "../../dom/keyboard/bindings.js";
 import { DISCLOSE } from "./disclosure.js";
 import { followsLink } from "../../dom/keyboard/text-entry.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
-
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { KeyScope,             } from "../../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
+import { contents } from "../../lib/effect-helpers.js";
 
 // Every walk, Go-to and link that moves the page leaves a history entry where the user
 // stood (features/anchor-travel.js), so the browser's own Back is the way back to it. Leaf
@@ -131,34 +143,75 @@ const onPart = (get          )                      => {
   ];
 };
 
-/** Report the page's own keys. */
-export function declarePageKeys() {
-  declareKeys(
-    Atom.make((get)                      => {
-      const escape = escapeAt(get);
-      return [
-        ...onPart(get),
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: [...BROWSER, ...(escape ? [escape] : [])],
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      sayRan(row, binding);
-      switch (row.command) {
+// What the page offers where the user is now.
+const pageScopes = Atom.make((get)                      => {
+  const escape = escapeAt(get);
+  return [
+    ...onPart(get),
+    {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: [...BROWSER, ...(escape ? [escape] : [])],
+    },
+  ];
+}).pipe(Atom.withEquality(Equal.equals));
+const PageScopes = UiAtom.share(pageScopes, {
+  name: "PageScopes",
+  schema: Schema.Array(KeyScope),
+});
+
+// What a press of one of the page's commands does, as Escape's step and the disclosure's
+// arrow do it at the moment of the press.
+const PressPage = Command.make(
+  "PageKeys.press",
+  { args: { command: Schema.String } },
+  ({ command }) =>
+    Effect.sync(() => {
+      switch (command) {
         case LET_GO:
-          return release();
+          release();
+          break;
         case BACK_TO_PAGE:
-          return letGo();
-        case SAMPLE_RETURN:
-          return sendToHost({ type: "return" });
+          letGo();
+          break;
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
-          return nativePress(focused(readAtom))?.();
+          nativePress(focused(readAtom))?.();
+          break;
       }
-    },
-  );
-}
+      return Component.noop;
+    }),
+);
+
+const PageKeysMessage = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
+/** The page's own keys, reported while the chrome draws them. */
+export const PageKeys = Html.component({
+  name: "PageKeys",
+  model: Schema.Null,
+  message: PageKeysMessage,
+  reads: { scopes: PageScopes },
+}).make({
+  init: () => null,
+  update: {
+    // A sample's return is a message to its host, which the sample's other Commands
+    // send through the same port.
+    Pressed: ($, { command }) =>
+      $.run(
+        command === SAMPLE_RETURN
+          ? TellHost.make({ message: { type: "return" } })
+          : PressPage.make({ command }),
+      ),
+  },
+  view: (h) =>
+    contents(
+      h,
+      h.reads.scopes.map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.title ?? scope.scope,
+          props: { scope },
+          onEmit: { Pressed: ({ command }) => PageKeysMessage.Pressed({ command }) },
+        }),
+      ),
+    ),
+});

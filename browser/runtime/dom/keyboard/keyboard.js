@@ -14,6 +14,7 @@
    user last moved, and the owner that hears it acts as it would for its button. */
 import {
   AtomRegistry,
+  Command,
   Component,
   Effect,
   Html,
@@ -52,6 +53,7 @@ import {
 import {
   AskedOutside,
   OutsideScopes,
+  askKey,
   RelayedScopes,
   TellOutside,
 } from "./outside-keys.js";
@@ -110,6 +112,18 @@ export const Keyboard = Component.define({
   shares: { value: ({ reads }) => readingOf(reads) },
 }).make({ init: () => null, update: {} });
 
+/** A press of a row that passes it on (`passes`, key-reading.ts) asks for the row it
+ *  names in its place, with the same key, as a finger asks from the page's controls. */
+const PassOn = Command.make(
+  "Keyboard.passOn",
+  { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
+  ({ to, binding }) =>
+    Effect.sync(() => {
+      askKey(to, binding);
+      return Component.noop;
+    }),
+);
+
 /** The last command asked for. */
 const PressedKeys = Component.define({
   name: "KeyPresses",
@@ -139,6 +153,7 @@ const PressedKeys = Component.define({
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
       const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
       const told = $.set(press).run(TellOutside.make({ press }));
+      if (row?.passes) return told.run(PassOn.make({ to: row.passes, binding }));
       return row ? told.run(SayRan.make({ row, binding })) : told;
     },
   },

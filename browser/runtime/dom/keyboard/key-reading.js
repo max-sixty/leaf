@@ -39,6 +39,14 @@ import { CARET_KEYS } from "../control-selectors.js";
 import { PageControlGroup } from "../../base/page-controls.js";
 
 /** One command as its scope offers it now. */
+const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
+/** Which scope, and what its commands act on. */
+export const KeyScopeAddress = Schema.Struct(scopeAddress);
+
+/** Which command of which scope: what a press or a pick sends its owner. */
+export const KeyAddress = Schema.Struct({ ...scopeAddress, command: Schema.String });
+
+
 export const KeyRow = Schema.Struct({
   command: Schema.String,
   title: Schema.String,
@@ -83,6 +91,9 @@ export const KeyRow = Schema.Struct({
   through: Schema.optional(
     Schema.Struct({ command: Schema.String, binding: Schema.String }),
   ),
+  // The row a press of this one is, as Go-to offers each destination its door names
+  // (`through`): the keyboard presses that row in its place, and that row says it ran.
+  passes: Schema.optional(KeyAddress),
 });
 
 
@@ -229,13 +240,6 @@ export const KeyInput = Schema.Struct({
   scopes: Schema.Array(KeyScope),
 });
 
-
-const scopeAddress = { scope: Schema.String, of: Schema.optional(Schema.String) };
-/** Which scope, and what its commands act on. */
-export const KeyScopeAddress = Schema.Struct(scopeAddress);
-
-/** Which command of which scope: what a press or a pick sends its owner. */
-export const KeyAddress = Schema.Struct({ ...scopeAddress, command: Schema.String });
 
 export const sameAddress = (a            , b            ) =>
   a.scope === b.scope && a.of === b.of && a.command === b.command;

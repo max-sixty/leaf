@@ -24,7 +24,10 @@
  * - The view writes each field on `<lf-playground>` (`data-lf-playground-field-*` and
  *   `--lf-playground-field-*`) and the sample share carries them into child pages.
  *   `Show`, the Mount on `<lf-playground>`, syncs native fields, output slots and
- *   authored submit/reset buttons, and hears the user's edits and presses. */
+ *   authored submit/reset buttons, and hears the user's edits and presses.
+ * - While the pointer rests on a preset or the keyboard reaches it, the view marks each
+ *   control the preset would change (`data-lf-playground-aimed`), which defaults.css
+ *   draws with the face the pointer gives an option. */
 import {
   Command,
   Component,
@@ -599,6 +602,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   Left: {},
   ReadTune: {},
   PressedPreset: { index: Schema.Number },
+  AimedPreset: { index: Schema.NullOr(Schema.Number) },
   Chose: {},
   Reset: {},
   CollectedReports: { reports: Schema.Array(PlaygroundReport) },
@@ -691,6 +695,8 @@ const Model = Schema.Struct({
   focusedSample: Schema.Boolean,
   restoreSampleFocus: Schema.Number,
   settled: Schema.Boolean,
+  // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
+  aimed: Schema.NullOr(Schema.Number),
 });
 type Model = typeof Model.Type;
 
@@ -1483,6 +1489,43 @@ const Popover = Mount.make(
 
 // ---------- declarative drawing of presets and output ----------
 
+/** Whether the aimed preset would change one authored control: select this option, or
+ *  give this field a value it doesn't hold. */
+function aimedChanges(
+  node: SourceElement,
+  fields: readonly Field[],
+  values: Configuration,
+  aimed: Configuration | undefined,
+) {
+  const field = fields.find((each) => each.name === node.attrs.name);
+  if (!aimed || !field || !Object.hasOwn(aimed, field.name)) return false;
+  const set = aimed[field.name]!;
+  if (same(values[field.name] ?? null, set)) return false;
+  return field.kind !== "radios" || node.attrs.value === set;
+}
+
+/** One authored node as `drawSource` draws it, each control the aimed preset would change
+ *  marked. The words inside an element stay bare text, as `drawSource` draws them, so
+ *  aiming a preset keeps the text nodes a selection or range holds. */
+const drawAimed = (
+  h: Html.H<Msg>,
+  node: SourceNode,
+  changes: (node: SourceElement) => boolean,
+): never => {
+  const holds = (node: SourceNode): boolean =>
+    typeof node !== "string" &&
+    !isOwnedStop(node) &&
+    (changes(node) || node.children.some(holds));
+  return typeof node === "string" || !holds(node)
+    ? drawSource(h, node)
+    : drawSource(h, node, {
+        attrs: { "data-lf-playground-aimed": changes(node) ? "" : undefined },
+        children: node.children.map((child) =>
+          typeof child === "string" ? child : drawAimed(h, child, changes),
+        ),
+      });
+};
+
 const drawPreset = (
   h: Html.H<Msg>,
   preset: ParsedPreset,
@@ -1506,6 +1549,14 @@ const drawPreset = (
           press
             .attr("aria-pressed", pressed ? "true" : "false")
             .on("click", Message.PressedPreset({ index }))
+            .on("pointerenter", ({ pointerType }) =>
+              pointerType === "touch" ? undefined : Message.AimedPreset({ index }),
+            )
+            .on("pointerleave", Message.AimedPreset({ index: null }))
+            .on("focus", ({ focusVisible }) =>
+              focusVisible ? Message.AimedPreset({ index }) : undefined,
+            )
+            .on("blur", Message.AimedPreset({ index: null }))
             .children(preset.label),
       ),
     ],
@@ -1571,6 +1622,7 @@ export const Playground = Html.component({
         focusedSample: false,
         restoreSampleFocus: 0,
         settled: false,
+        aimed: null,
       },
       parsed.fields,
       props.state,
@@ -1635,6 +1687,7 @@ export const Playground = Html.component({
       };
       return $.set(next).run(...keepUnsent($.props, next));
     },
+    AimedPreset: ($, { index }) => $.evolve({ aimed: index }),
     Reset: ($) => {
       const next = {
         ...$.model,
@@ -1834,6 +1887,10 @@ export const Playground = Html.component({
             }
 
             const railAsideItems = toolbar ? asides : [...lenses, ...asides];
+            const aimed =
+              model.aimed === null ? undefined : presets[model.aimed]?.settings;
+            const changes = (node: SourceElement) =>
+              aimedChanges(node, fields, model.values, aimed);
             const presetsLabelId = `${id}-presets-label`;
             // With no asides, the presets scroll the controls' region.
             const presetsBar = !presets.length
@@ -1886,7 +1943,9 @@ export const Playground = Html.component({
                       .class("lf-playground-asides")
                       .attr("data-lf-authored", "")
                       .pipe(asReadingRegion({ name: "controls" }))
-                      .children(drawSource(h, railAsideItems))
+                      .children(
+                        railAsideItems.map((node) => drawAimed(h, node, changes)),
+                      )
                   : null,
               );
             const controlsPane = toolbar
@@ -2019,7 +2078,7 @@ export const Playground = Html.component({
                   .class("lf-playground-stage")
                   .attr("data-lf-authored", "")
                   .pipe(asReadingRegion({ name: "preview" }))
-                  .children(drawSource(h, stage)),
+                  .children(stage.map((node) => drawAimed(h, node, changes))),
               );
 
             const railHasControls =

@@ -180,7 +180,6 @@ def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(
     assert not service_model.claim_is_active(service_model.page_claim(claimed))
     capsys.readouterr()
     work = tmp_path / "work"
-    work.mkdir()
     monkeypatch.chdir(tmp_path)
 
     prompt(cwd=str(work))

@@ -523,15 +523,20 @@ def test_the_module_runs_leaf_hook_at_each_event_its_delivery_reads(
     on marked as a running module's: with `--if-claimed` at a prompt, a tool batch, a
     Stop and the start after a compaction but no other start; the PreToolUse hook
     before a `leaf` command alone, which names the prompt the session is on; and
-    `leaf session-end` as the session ends."""
+    `leaf session-end` as the session ends. It starts Leaf in its own copy, so the
+    hooks run after the agent removed the session's directory, as merging a worktree
+    from inside it does, where a start in that directory would fail."""
     context = json.dumps(
         {"hookSpecificOutput": {"hookEventName": "E", "additionalContext": "from Leaf"}}
     )
     recording_launcher(
         tmp_path, f"case \"$*\" in *--if-claimed*) echo '{context}';; esac\n"
     )
+    removed = tmp_path / "merged-worktree"
     driven = ClaudeCode(
-        spawn, "cc-hooks", {"pluginRoot": str(tmp_path), "promptId": "p1"}
+        spawn,
+        "cc-hooks",
+        {"pluginRoot": str(tmp_path), "promptId": "p1", "cwd": str(removed)},
     )
     for event in ("UserPromptSubmit", "PostToolBatch", "Stop"):
         # The driver's bottom of the chain answers with the input it reached, so
@@ -697,29 +702,6 @@ def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
     assert [args for args, _payload in launches(tmp_path)] == [HOOK] * 2
     driven.settle()
     assert driven.bands.empty()
-    driven.quit()
-
-
-def test_hooks_still_run_once_the_sessions_directory_is_gone(
-    spawn, sessionless, tmp_path
-):
-    """Claude Code starts a module's processes in the session's directory, which the
-    agent can remove under the session, as merging a worktree from inside it does.
-    Leaf's hooks start from the module's own copy instead, so they go on delivering
-    rather than failing to start and pausing Leaf until the user reloads."""
-    recording_launcher(tmp_path)
-    removed = tmp_path / "merged-worktree"
-    driven = ClaudeCode(
-        spawn, "cc-removed-cwd", {"pluginRoot": str(tmp_path), "cwd": str(removed)}
-    )
-    batch = {"hook_event_name": "PostToolBatch", "session_id": driven.session}
-    assert driven.emit("classic.PostToolBatch", batch)["result"] == {
-        **batch,
-        "leaf_module": True,
-    }
-    assert launches(tmp_path) == [(HOOK, batch)]
-    driven.settle()
-    assert driven.diagnostics.empty()
     driven.quit()
 
 

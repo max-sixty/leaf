@@ -31,9 +31,9 @@
  * in the session's directory, where Claude Code would start it. The agent can remove
  * that directory under the session, as merging a worktree from inside it does, and a
  * process started there fails as if its launcher were missing, which would pause
- * Leaf. A hook then moves into the session's directory where it still exists
- * (`hooks.cmd_hook`). The first hook or pages follower that fails (`hook` says how) pauses every launch the
- * module makes, until the user retries with `/reload-plugins`, which raises
+ * Leaf. Leaf reads the session's directory from the payload instead (`hooks.py`).
+ * The first hook or pages follower that fails (`hook` says how) pauses every launch
+ * the module makes, until the user retries with `/reload-plugins`, which raises
  * `command.run` even where Claude Code keeps the same module (measured at 2.1.332),
  * or the session ends: its diagnostic goes to the transcript (`pause`) and the
  * band says Leaf paused. A report of an instruction that fails is that

@@ -18,18 +18,6 @@ globalThis.fetch = async (url) =>
   String(url).endsWith("/api/drafts")
     ? Response.json(served)
     : new Response(null, { status: 204 });
-const tabMemory = new Map();
-window.lfStorage.tabStore = {
-  read: (key) => ({ available: true, value: tabMemory.get(key) ?? null }),
-  get: (key) => tabMemory.get(key) ?? null,
-  set: (key, value) => {
-    if (value === null) tabMemory.delete(key);
-    else tabMemory.set(key, value);
-    return true;
-  },
-  where: (key) => ({ store: "session", key }),
-  keys: () => [...tabMemory.keys()],
-};
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =

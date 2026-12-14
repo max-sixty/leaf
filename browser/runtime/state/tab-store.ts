@@ -1,8 +1,9 @@
-/* What this window keeps for the page until the tab closes. storage.js says what belongs
-   here rather than in the page's other stores; the prepaint opens it, scoped to the page.
+/* What a widget keeps for the page until the tab closes, in the tab's store
+   (state/storage.js, `tabValue`), which says what belongs there rather than in the page's
+   other stores.
 
    A widget keeps its choices here under its own identity (`widgetKey` / `Kept`): `Kept`
-   is a `UiAtom.family` backed by `tabStore`, so `Seat` reads declared kept keys into
+   is a `UiAtom.family` over the tab's entries, so `Seat` reads declared kept keys into
    `props.kept` and widgets update them via `$.run(Kept.set({ id, name }, value))`, both
    by the widget's id and scope.
 
@@ -15,9 +16,8 @@ import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { PAGE_OUTPUT_SCOPE } from "./page-source.js";
+import { tabValue } from "./storage.js";
 import { scopeKeyOf } from "./widget-output.js";
-
-export const tabStore: LeafStore = window.lfStorage.tabStore;
 
 // The tab's key for what the widget at `id` keeps under `names`: its scope where that
 // is a message's, its id and the names, as a JSON array, so a name need be unique only
@@ -54,29 +54,31 @@ const entriesOf = (value: unknown): Entries | undefined =>
 const keptKey = (id: string, scope: string, ...names: string[]) =>
   keyFor(id, scope, "kept", ...names);
 
-const readStored = (id: string, name: string, scope: string): unknown => {
+// A kept member's main entry: its value whole, or which entries hold its record.
+type Stored = { value?: unknown; entries?: readonly string[] };
+
+const readStored = (
+  get: AtomRead,
+  id: string,
+  name: string,
+  scope: string,
+): unknown => {
   const key = keptKey(id, scope, name);
-  const stored = key === null ? null : tabStore.get(key);
-  if (stored === null) return undefined;
-  try {
-    const { value, entries } = JSON.parse(stored) as {
-      value?: unknown;
-      entries?: readonly string[];
-    };
-    return entries
-      ? Object.fromEntries(
-          entries.flatMap((entry) => {
-            const each = tabStore.get(keptKey(id, scope, name, entry)!);
-            return each === null ? [] : [[entry, JSON.parse(each) as unknown]];
-          }),
-        )
-      : value;
-  } catch {
-    return undefined;
-  }
+  const stored = key === null ? undefined : (get(tabValue(key)) as Stored | undefined);
+  if (stored === null || typeof stored !== "object") return undefined;
+  const { value, entries } = stored;
+  return Array.isArray(entries)
+    ? Object.fromEntries(
+        entries.flatMap((entry: string) => {
+          const each = get(tabValue(keptKey(id, scope, name, entry)!));
+          return each === undefined ? [] : [[entry, each]];
+        }),
+      )
+    : value;
 };
 
 const writeStored = (
+  keep: (key: string, value: unknown) => void,
   id: string,
   name: string,
   held: unknown,
@@ -88,19 +90,18 @@ const writeStored = (
   const [before, after] = [entriesOf(held), entriesOf(now)];
   const at = (entry: string) => keptKey(id, scope, name, entry)!;
   for (const entry of Object.keys(before ?? {}))
-    if (!after || after[entry] === undefined) tabStore.set(at(entry), null);
+    if (!after || after[entry] === undefined) keep(at(entry), undefined);
   if (!after) {
-    tabStore.set(key, now === undefined ? null : JSON.stringify({ value: now }));
+    keep(key, now === undefined ? undefined : { value: now });
     return;
   }
   const entries = Object.keys(after).filter((entry) => after[entry] !== undefined);
   for (const entry of entries)
-    if (!Equal.equals(after[entry], before?.[entry]))
-      tabStore.set(at(entry), JSON.stringify(after[entry]));
+    if (!Equal.equals(after[entry], before?.[entry])) keep(at(entry), after[entry]);
   const had =
     before && Object.keys(before).filter((each) => before[each] !== undefined);
   if (had?.length !== entries.length || entries.some((entry, i) => entry !== had[i]))
-    tabStore.set(key, JSON.stringify({ entries }));
+    keep(key, { entries });
 };
 
 export type KeptArg = Readonly<{
@@ -119,19 +120,23 @@ const stripUndefined = (value: unknown): unknown => {
 
 type KeptMemberKey = Readonly<{ id: string; name: string; scope: string }>;
 
-// A kept member: the stored value as a reader first reads it, and the one last set while
-// readers stand, so a member nobody reads lets go and reads the store again. A widget's
-// new value is stored, entry by entry where it is a record, unless it equals the one
-// kept.
+// A kept member: what the tab's entries hold for it. A widget's new value is stored,
+// entry by entry where it is a record, unless it equals the one kept.
 const keptMember = Atom.family(({ id, name, scope }: KeptMemberKey) => {
   const member: Atom.Writable<unknown> = Atom.writable(
-    () => readStored(id, name, scope),
+    (get) => readStored(get, id, name, scope),
     (ctx, next: unknown) => {
       const prev = ctx.get(member);
       const cleaned = stripUndefined(next);
       if (Equal.equals(prev, cleaned)) return;
-      writeStored(id, name, prev, cleaned, scope);
-      ctx.setSelf(cleaned);
+      writeStored(
+        (key, value) => ctx.set(tabValue(key), value),
+        id,
+        name,
+        prev,
+        cleaned,
+        scope,
+      );
     },
   );
   return member;

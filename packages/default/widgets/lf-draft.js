@@ -71,7 +71,7 @@ import {
   COPY_KEY,
   copyMark,
   copyRow,
-  PressCopy,
+  pressCopy,
 } from "./copy-mark.js";
 import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
@@ -784,7 +784,7 @@ export const Draft = Html.component({
         ),
       ),
     CompletedSave: ($) => $.evolve({ submitted: null }),
-    PressedCopy: ($) => $.run(PressCopy.make()),
+    PressedCopy: ($) => $.run(pressCopy()),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
   view: (h, model) => {

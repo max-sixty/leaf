@@ -147,7 +147,7 @@ import {
   COPY_KEY,
   copyMark,
   copyRow,
-  PressCopy,
+  pressCopy,
 } from "./copy-mark.js";
 import type { DataTextDocument as DocumentValue } from "../../../browser/types/contract.js";
 
@@ -1840,7 +1840,7 @@ export const TextDocument = Html.component({
       value === $.model.settled ? $ : $.evolve({ settled: value }),
     Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
-    PressedCopy: ($) => $.run(PressCopy.make()),
+    PressedCopy: ($) => $.run(pressCopy()),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
     Overflowed: ($, { overflows }) =>

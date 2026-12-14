@@ -59,6 +59,7 @@ import {
   READER,
   showHeld,
   shownIn,
+  standingPlaces,
   threadChange,
 
 
@@ -106,18 +107,31 @@ import { turns } from "../../state/thread/model.js";
    message part's head, in room every such head keeps for it, so news arriving moves
    none of the head's words, else in the reply part. */
 
+// What the reader's card and its parts hold of the thread `key` names, else null for
+// each, which a decision of another place drawing the thread leaves as it was.
+const readerHeldAtom = Atom.family((key        ) =>
+  Atom.make((get) => {
+    const { places } = standingPlaces(get, key);
+    const held = (place        ) => {
+      const shown = places[place]?.shown;
+      return shown?.held ? shown : null;
+    };
+    return [held(READER), held(PARTS)]         ;
+  }).pipe(
+    Atom.withEquality(
+      (was                    , now                    ) =>
+        was[0] === now[0] && was[1] === now[1],
+    ),
+  ),
+);
 /** What the primary reader's card and parts hold of each thread on the page, read
  *  through `get` (held-news.ts, `READER` and `PARTS`): the reading each holds back, else
  *  null. Each change, a decision of the reader's card or a gesture's release, draws the
  *  reader's parts again and tells its presentation (`held`). */
 export const readerHoldsAtom = Atom.make((get) =>
-  get(threadCollectionAtom).threads.flatMap((thread) => {
-    const { places } = get(placesAtom(threadKey(thread)));
-    return [READER, PARTS].map((place) => {
-      const shown = places[place]?.shown;
-      return shown?.held ? shown : null;
-    });
-  }),
+  get(threadCollectionAtom).threads.flatMap((thread) =>
+    get(readerHeldAtom(threadKey(thread))),
+  ),
 ).pipe(
   Atom.withEquality(
     (a                    , b                    ) =>

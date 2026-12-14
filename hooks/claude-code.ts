@@ -144,8 +144,12 @@
  * must change. The module renames the session to it through `/rename`, which
  * Claude Code runs at once while the session waits and holds to the end of a
  * running turn, starting no turn either way, so a session that asked the user
- * something stays in Needs input. Each rename shows as a `/rename` row in the
- * session and tells the model at its next turn that the user named the session.
+ * something stays in Needs input. Since a held rename takes effect only as the turn
+ * ends anyway, the module asks for none while a main-loop turn runs: it keeps the
+ * name the follower last listed and asks for that one as the turn ends, so a count
+ * that changed and came back during the turn leaves no row. Each rename shows as a
+ * `/rename` row in the session and tells the model at its next turn that the user
+ * named the session.
  * A plugin's `sessionTitle` starts no turn either, but takes only as a turn
  * starts, so the question a turn ends on would stay out of the name until the
  * user answered it, and the user chose the rename's note over that (measured at
@@ -269,11 +273,14 @@ let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
 // Whether the user has the session's name carry how much is On them (the plugin
-// option `on_me_in_title`), and the name the module last renamed the session to,
-// which the follower lists again until Claude Code holds it, kept until the follower
-// lists none or the session ends.
+// option `on_me_in_title`); the name the follower last listed for the session to
+// take, none where its name needs no change; the name the module last renamed the
+// session to, which the follower lists again until Claude Code holds it; and whether
+// a main-loop turn runs, during which the module asks for no name.
 let onMeInTitle = false;
+let wanted: string | undefined;
 let named: string | undefined;
+let turning = false;
 let following: { stop: () => unknown } | undefined;
 let followAgain = false;
 
@@ -501,6 +508,14 @@ async function settleLimit($: EngineInterface) {
   }
 }
 
+/** Rename the session to the name the follower last listed for it, unless the
+ * module already asked for that name. */
+function rename($: EngineInterface) {
+  if (!onMeInTitle || wanted === undefined || wanted === named) return;
+  named = wanted;
+  void $.command.run({ command: "rename", args: named });
+}
+
 /** Start the follower of the session's pages, or once the running one exits. */
 function follow($: EngineInterface, session: string) {
   if (paused) return;
@@ -547,10 +562,9 @@ function follow($: EngineInterface, session: string) {
         const last = lines.at(-1);
         if (last === undefined || following !== current) continue;
         const listed: Listing = JSON.parse(last);
-        if (onMeInTitle && listed.title !== named) {
-          named = listed.title;
-          if (named) void $.command.run({ command: "rename", args: named });
-        }
+        wanted = listed.title;
+        if (wanted === undefined) named = undefined;
+        if (!turning) rename($);
         show($, listed.pages, since);
         void carry($, session, listed.do);
       }
@@ -916,7 +930,7 @@ export const register: Register = (on, options) => {
     e.source === "compact" ? delivered($, e, next) : next(e),
   );
   on("classic.SessionEnd", async ($, e, next) => {
-    named = undefined;
+    named = wanted = undefined;
     const [, ended] = await Promise.all([
       hook($, ["session-end"], e, next.signal, SESSION_END_TIMEOUT_MS),
       next(e),
@@ -992,6 +1006,7 @@ export const register: Register = (on, options) => {
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
+    turning = true;
     void sessionOf($).then((session) => follow($, session));
     return next(e);
   });
@@ -1008,6 +1023,8 @@ export const register: Register = (on, options) => {
       spawned.delete(e.agentId);
       return completed;
     }
+    turning = false;
+    rename($);
     const session = await sessionOf($);
     follow($, session);
     // Only a turn the model answered: an interrupted one has no reply to read.

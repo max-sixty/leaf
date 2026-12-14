@@ -371,8 +371,10 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
     """Where the user turns the plugin option on, the module renames the session
     through `/rename` to the name the follower lists, which `claude agents` shows,
     once however often the follower lists it before Claude Code holds it, and again
-    once the name loses the count after Claude Code held it; off, it leaves the
-    name alone."""
+    once the name loses the count after Claude Code held it. While a turn runs it
+    keeps the name the follower last listed and asks for it as the turn ends, so a
+    count that comes back during the turn renames nothing; off, it leaves the name
+    alone."""
     launcher = tmp_path / "bin" / "leaf"
     launcher.parent.mkdir()
     page = {
@@ -389,16 +391,25 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
             "detail": "",
         },
     }
-    title = "🍃2 Release notes"
+    bare, title = "Release notes", "🍃2 Release notes"
     # Each listing as the follower prints it, the page titled for the band to tell
-    # them apart: the name to take, again before Claude Code holds it, none once it
-    # does, and the name again once the user takes the count off by hand.
-    listings = [
+    # them apart, with the turn events between: the name to take, none once Claude
+    # Code holds it; in a turn, the count dropped and back; in the next, the count
+    # dropped; then, the turn over, the count again.
+    steps = [
         ("Release one", title),
-        ("Release two", title),
-        ("Release three", None),
-        ("Release four", title),
+        ("Release two", None),
+        "turn.start",
+        ("Release three", bare),
+        ("Release four", None),
+        "turn.complete",
+        "turn.start",
+        ("Release five", bare),
+        "turn.complete",
+        ("Release six", None),
+        ("Release seven", title),
     ]
+    listings = [step for step in steps if isinstance(step, tuple)]
     script = ["#!/bin/sh", 'case "$*" in *--pages*)']
     for n, (shown, name) in enumerate(listings):
         listed = {"pages": [{**page, "title": shown}], "do": []}
@@ -418,7 +429,15 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     renames = []
-    for n, (shown, _) in enumerate(listings):
+    for step in steps:
+        if isinstance(step, str):
+            driven.emit(step, {"reason": "aborted"} if step == "turn.complete" else {})
+            driven.settle()
+            while not driven.commands.empty():
+                renames.append((step, driven.commands.get()))
+            continue
+        shown, _ = step
+        n = listings.index(step)
         if n:
             (tmp_path / str(n)).touch()
         wait_for(
@@ -432,9 +451,14 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         driven.settle()
         while not driven.commands.empty():
             renames.append((shown, driven.commands.get()))
-    rename = {"command": "rename", "args": title}
     assert renames == (
-        [("Release one", rename), ("Release four", rename)] if option else []
+        [
+            ("Release one", {"command": "rename", "args": title}),
+            ("turn.complete", {"command": "rename", "args": bare}),
+            ("Release seven", {"command": "rename", "args": title}),
+        ]
+        if option
+        else []
     )
     driven.quit()
 

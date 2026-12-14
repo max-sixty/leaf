@@ -422,9 +422,8 @@ lines is no bar (the maintainer).
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend and inspect label, the writing beacon and
-    the surface grip, block controls (`records/block-controls.ts`, `code-copy.ts`,
-    `heading-links.ts`), reactions (`annotations/reactions.ts`, whose palette item 2
-    moves onto the kit's `Popover`), margin bars, floating placement
+    the surface grip, reactions (`annotations/reactions.ts`, whose palette item 2 moves
+    onto the kit's `Popover`), margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,
@@ -441,11 +440,16 @@ lines is no bar (the maintainer).
     their own (#9606; `readings/key-badges/hints.ts`'s header). Area capture, target
     picking and Draw move with the panel and composer they draw into, and the writing
     beacon and the surface grip with the comment box and the thread card that draw them.
-    The view that draws an author's code block draws its Copy, and `code-copy.ts`'s
-    page-wide discovery goes once item 15's widgets draw their own;
-    `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
-    window resize places chrome in the same frame; badge and legend work stays near the
-    window; bars follow their block as it scrolls.
+    Block controls moved: the view that draws a Source supplies its blocks, drawing on
+    each an attribute holding its anchor name, which one rule names it by; Copy and a
+    heading's link are drawn by a view the chrome draws while they show, and a heading's
+    link also, unshown, while its address holds focus, so Enter there copies it; each
+    control's Mount reports its geometry, naming a sticky header's anchor through the
+    frame code margin rows share (`cutFrameStyle`); a message's Copy is drawn by the
+    message's view; the page-wide discovery and `keepParts` are gone (#9614;
+    `records/block-controls.ts`'s header). _Test first:_ a window resize places chrome
+    in the same frame; badge and legend work stays near the window; bars follow their
+    block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer. Done so far
     (#9391, #9395): a widget still drawing reports it through Effect UI's collects
     (`Busy`), and its seat draws `aria-busy` on the widget's element;
@@ -537,16 +541,20 @@ lines is no bar (the maintainer).
     place only into a field with an `id` or into Leaf's own editors; other words move
     once to the page's draft, recorded with their line breaks as the reader types. A
     revision that would overwrite active writing waits (`records/leaf-root.ts`'s
-    `retains`); other revisions apply at once. Leaf names no field by `name` across
-    documents, replays no rich markup and keeps no caret encoding of its own. The carry
-    of typed words, revision admission (`annotations/composing/engagement.ts`) and the
-    interaction log read which controls the user changed and which fields held a
-    password from `UserInputs`, which the document's core provides (item 20 A). The
-    rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
-    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
-    with it what only the handoff keeps: an inner scroller's or bounded region's place,
-    an open popover, the version comparison, the pointer's place and a resolved thread's
-    reply session, which a reload Leaf forces then loses as the reader's own does. _Test
+    `retains`); other revisions apply at once. Revision admission
+    (`annotations/composing/engagement.ts`) moves with the version owner, as a reading
+    through `get` that the owner's switch waits on, once item 6 makes the drafts it reads
+    (`draftOf`, the reply drafts) atoms and `UserInputs.edited` is something a reading
+    can follow. The state feed's recheck of a waiting revision on each heartbeat and the
+    deferred reload's `whenNotTyping` go with it, so a waiting revision applies as the
+    writing ends rather than at the next heartbeat, up to 2 s later. Leaf names no
+    field by `name` across documents, replays no rich markup and keeps no caret
+    encoding of its own. The rest of the handoff goes (`version-continuity.ts`'s
+    `captureHandoff` and `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`,
+    `restorePointer`), and with it what only the handoff keeps: an inner scroller's or
+    bounded region's place, an open popover, the version comparison, the pointer's place
+    and a resolved thread's reply session, which a reload Leaf forces then loses as the
+    reader's own does. _Test
     first:_ views in holders without an `id`, and each part of the place a reader's own
     reload keeps (line, open thread, a reply at its caret, focus, selection) that no
     test covers yet.

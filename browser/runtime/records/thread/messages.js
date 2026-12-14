@@ -13,6 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
+import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -141,6 +142,9 @@ export function drawWords(
 
 
 
+
+
+
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
 // with admission or edits; clock and receipt paint reuse the same HTML without
 // retaining generated DOM.
@@ -157,7 +161,12 @@ function proseReading(message                                   )               
     reading.text !== text
   ) {
     const pasted = readAttachedMedia(text);
-    const html = renderMarkdown(pasted.text, pageLinks);
+    const codeBlocks           = [];
+    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+      const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
+      codeBlocks.push(anchor);
+      return codeAttributes(anchor);
+    });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
     const parsed = document.createElement("template");
     parsed.innerHTML = html;
@@ -166,6 +175,7 @@ function proseReading(message                                   )               
       edited,
       text,
       html,
+      codeBlocks,
       mediaHtml,
       links: [...parsed.content.querySelectorAll("a[href]")].flatMap((link) => {
         const href = link.getAttribute("href");
@@ -707,6 +717,7 @@ export function messageReading(
       text: message.text ?? "",
       html: prose?.html ?? "",
       links: prose?.links ?? [],
+      codeBlocks: prose?.codeBlocks ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
         ? message.body.text

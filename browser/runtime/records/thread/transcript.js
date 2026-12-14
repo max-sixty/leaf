@@ -89,6 +89,7 @@ import { counted } from "../../lib/words.js";
 import { focusDestination } from "../../dom/focus.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
+import { MessageCopies, codeBlocks } from "../block-controls.js";
 import { dressEach } from "../../readings/code-dressing.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
@@ -1071,6 +1072,9 @@ function wordsView(
       .onMount(
         MarkdownWords({ markup: body.html, missing: body.links.filter(missing) }),
       ),
+    body.codeBlocks.length
+      ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
+      : null,
     body.mediaHtml
       ? h.div.key("media").class("lf-msg-media").prop("innerHTML", body.mediaHtml)
       : null,
@@ -1327,6 +1331,10 @@ const ThreadMessageNoDeps = Html.component({
                         drawing
                           .body(h.div.class("lf-msg-text"))
                           .children(drawNodes(h, authoredNodes)),
+                    }),
+                    MessageCopies(h, {
+                      key: "copies",
+                      props: { ids: codeBlocks(authoredNodes) },
                     }),
                   ]
                 : wordsView(h, message, h.reads.missing)),

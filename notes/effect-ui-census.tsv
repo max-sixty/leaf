@@ -1144,7 +1144,6 @@ named	browser/runtime/state/context.ts	offlineInteractive	1
 named	browser/runtime/state/registry.ts	adoptRegistry	1
 named	browser/runtime/state/semantic-application.ts	createSemanticApplication.publishFold	1
 named	browser/runtime/state/semantic-state.ts	documentPassAtom	1
-named	browser/runtime/transport/copy-control.ts	copyControl	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
 service-bridge	browser/leaf.ts	boot	2
 service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1

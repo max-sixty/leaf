@@ -188,12 +188,27 @@ export function startPressTracking(hooks                     ) {
     hooks.onCancel();
     endPress(event, false);
   });
+  // A tap that stands the user on a block reveals its control before the tap's click
+  // is aimed, so the click lands on a control the press never touched. So a toolbar of
+  // marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`) or a block's
+  // control (`data-lf-control-for`, records/block-controls.js) that a tap reveals under
+  // the finger takes only a click whose press began on it; Enter's click carries no
+  // press. A mouse press that began elsewhere clicks no mark, so a toolbar always shown
+  // loses no press to it.
   document.addEventListener(
     "click",
     (event) => {
-      if (!press?.clickClaimed || !event.isTrusted || pressIsKeyboardActivation(event))
-        return;
-      press.clickClaimed = false;
+      if (pressIsKeyboardActivation(event)) return;
+      const revealed = event
+        .composedPath()
+        .find(
+          (node)                  =>
+            node instanceof Element &&
+            node.matches(".lf-mark-bar, [data-lf-bar], [data-lf-control-for]"),
+        );
+      const claimed = press?.clickClaimed && event.isTrusted;
+      if (!claimed && !(revealed && !press?.path.includes(revealed))) return;
+      if (claimed) press .clickClaimed = false;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -265,33 +280,3 @@ export function startPressTracking(hooks                     ) {
     { capture: true, passive: true },
   );
 }
-
-// A tap that stands the user on a block reveals its control before the tap's click is
-// aimed, so the click lands on a control the press never touched. Only a press that
-// began on a shown control presses it, as the press's own path says until the task
-// after its click; Enter's click carries no press (`pressIsKeyboardActivation`).
-// Whether a click on `control` comes from a press that began elsewhere.
-const pressedElsewhere = (event            , control         ) =>
-  !pressIsKeyboardActivation(event) && !pressing()?.path.includes(control);
-// So a toolbar of marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`)
-// a tap reveals under the finger, as a block's Copy and its other marks are, takes only
-// a press that began on it. The guard hears the click on the document, ahead of every
-// handler of a mark: a mark a widget's view draws hears its own press, and Effect UI
-// hears clicks on the root element. A mouse press that began elsewhere clicks no mark,
-// so a toolbar always shown loses no press to it.
-addEventListener(
-  "click",
-  (event) => {
-    const bar = event
-      .composedPath()
-      .find(
-        (node)                  =>
-          node instanceof Element && node.matches(".lf-mark-bar, [data-lf-bar]"),
-      );
-    if (bar && pressedElsewhere(event, bar)) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  },
-  { capture: true },
-);

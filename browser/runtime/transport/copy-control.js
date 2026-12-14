@@ -6,7 +6,6 @@
  * panel's About rows look and answer alike.
  * A control wired onto a button an Effect UI view drew keeps that press's face.
  * A failed copy remains an error after the control's transient face changes again. */
-import { offerAction } from "../lib/controls.js";
 import { actionIcon, setIcon } from "../lib/icon-paths.js";
 import { keeps } from "../lib/keeps.js";
 import { Notifications } from "./notifications.js";
@@ -179,25 +178,6 @@ function wireCopy(
     button.removeEventListener("click", onClick);
     clearReset();
   };
-}
-
-
-
-
-
-
-
-
-
-/** Build a native copy button for retained DOM, such as a code block or heading.
- *  It wears the face of `role` and shows `action`'s symbol. */
-export function copyControl(
-  className        ,
-  { label, success, error, action = "copy", role }             ,
-)                    {
-  const button = offerAction(role, className, label, { action });
-  wireCopy(button, () => ({ success, error, action }));
-  return button;
 }
 
 const BeforeCopy = strictRef              (

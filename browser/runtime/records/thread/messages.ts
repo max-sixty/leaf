@@ -13,7 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
-import { blockId, codeAttributes } from "../../readings/block-anchors.js";
+import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
 import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
@@ -147,10 +147,10 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
   ) {
     const pasted = readAttachedMedia(text);
     const codeBlocks: string[] = [];
-    const html = renderMarkdown(pasted.text, pageLinks, true, (index) => {
-      const id = blockId(`${key}#${index}`);
-      codeBlocks.push(id);
-      return codeAttributes(id);
+    const html = renderMarkdown(pasted.text, pageLinks, true, () => {
+      const anchor = blockAnchor(`${key}#${codeBlocks.length}`);
+      codeBlocks.push(anchor);
+      return codeAttributes(anchor);
     });
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
     reading = Object.freeze({

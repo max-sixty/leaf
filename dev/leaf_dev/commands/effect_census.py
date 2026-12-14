@@ -288,7 +288,6 @@ NAMED = (
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
-    ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     (
         "readings/key-badges/hints.ts",

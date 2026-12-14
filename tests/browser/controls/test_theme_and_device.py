@@ -1011,7 +1011,7 @@ CODE_CONTRAST = """() => {
     // Each block's Copy: the hovered document block's, which its hover shows in chrome,
     // out of the block, and the one on lf-code's toolbar, beside its source.
     const copies = Object.fromEntries([
-        ['hovered', document.querySelector('.lf-block-controls .lf-code-copy-hover')],
+        ['hovered', document.querySelector('.lf-block-controls .lf-code-copy')],
         ['lf-code', code.querySelector('.lf-code-bar [aria-label="Copy code"]')],
     ].map(([name, element]) => [name, luminance(paint(grounds(element)))]));
     return {

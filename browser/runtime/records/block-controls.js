@@ -1,37 +1,40 @@
-/* Compiled from block-controls.ts by build/typescript.mjs; edit that file. */ /* The controls the runtime stands over the page's blocks: Copy at an authored code
-   block's top-right corner, and the link at the start of a heading the page gives an
-   address, whose press copies the page's URL ending in that address's fragment. A block
-   a widget draws, such as a code listing or a draft's Markdown, draws its own Copy with
-   it (`actionPress` with `PresentCopy`).
+/* Compiled from block-controls.ts by build/typescript.mjs; edit that file. */ /* The controls the runtime stands over the page's blocks: Copy at a code block's
+   top-right corner, and the link at the start of a heading the page gives an address,
+   whose press copies the page's URL ending in that address's fragment. A block a widget
+   draws as its own notation, such as a code listing or a draft's toolbar, draws its own
+   Copy with it (`actionPress` with `PresentCopy`).
 
-   Which blocks have one is read from the page's Source (`blocks`): every `pre` holding
-   `code` but a widget's data body, and every heading but those of a live sample, whose
-   addresses would open another page. A block a page script writes has none, since Leaf
-   serves what its views draw. Each such block's own view draws the attribute its
-   control finds it by and the name the control anchors to (readings/block-anchors.js).
-   The controls are one view the chrome draws (`BlockControls`, document-root.js),
-   outside the blocks, so the page's own sibling and child selectors keep matching what
-   the page wrote, and its headings' names keep theirs.
+   The view that draws a Source supplies its blocks: it draws, on every `pre` holding
+   code and every heading but those of a live sample, the attribute that names the
+   block's anchor, from a key unique to that view (readings/block-anchors.js). So the
+   page's blocks have controls, and so do the blocks a draft draws from its saved
+   Markdown, and a block a page script writes has none, since Leaf serves what its views
+   draw. The controls of blocks in the page are one view the chrome draws
+   (`BlockControls`, document-root.js), outside the blocks, so the page's own sibling and
+   child selectors keep matching what the page wrote, and its headings' names keep
+   theirs. A thread message's code stands in Leaf's own surface, whose view draws its
+   Copy beside its words (`MessageCopies`).
 
    A control is drawn while it shows: while a pointer is over its block or the control,
-   or while the user is on the block. For a heading that is the heading itself, or after
-   Enter on its address copied the link, until they move; while the user is on its
-   address the link is drawn unshown, so Enter there copies it. A finger has no hover, so
-   a tap on the block stands the user on it, the touch form of the same reveal, and only
-   a press that began on the shown control presses it (dom/press.js, `pressedElsewhere`).
-   Copy covers the first line's last words only while it shows. A heading's link stands
-   in the gutter before the heading's first line, or right after its last line of words
-   where the gutter has no room for it, as on a phone, leaving the top-right corner free
-   for standing margin pins.
+   or while the user is on the block or in the control. For a heading that is the heading
+   itself, or after Enter on its address copied the link, until they move; while the user
+   is on its address the link is drawn unshown, so Enter there copies it. A finger has no
+   hover, so a tap on the block stands the user on it, the touch form of the same reveal,
+   and only a press that began on the shown control presses it (dom/press.js). Copy covers
+   the first line's last words only while it shows. A heading's link stands in the gutter
+   before the heading's first line, or right after its last line of words where the
+   gutter has no room for it, as on a phone, leaving the top-right corner free for
+   standing margin pins.
 
-   Where a control stands is measured as it is drawn and as the window resizes, by the
-   Mount on its stand (`MeasureBlock`): the block's colour scheme, the frames the page's
-   sticky headers cut it in (dom/css-anchors.js, `headerLevels`), its anchor's insets,
-   and a heading's line. The view draws the control and its frames from that
-   measurement, hidden until the first one arrives. The control passes under the sticky
-   headers the page declares over its block, as the block's own words do, so a block
-   scrolled under a stuck toolbar offers no control over the toolbar's; it takes its
-   block's scheme, so Copy over code a page draws dark is dark from its first showing.
+   Where a control stands is measured as it is drawn and in the frame a window resize
+   draws, by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
+   colour scheme, the frames the page's sticky headers cut it in (dom/css-anchors.js,
+   `headerLevels`), its anchor's insets, and a heading's line. Each control keeps its own
+   measurement, and draws itself and its frames from it once it arrives. The control
+   passes under the sticky headers the page declares over its block, as the block's own
+   words do, so a block scrolled under a stuck toolbar offers no control over the
+   toolbar's; it takes its block's scheme, so Copy over code a page draws dark is dark
+   from its first showing.
 
    Enter on a block the user is on copies it, through a scope that stands with the
    document around the user only while they are on one, so a link inside a code block
@@ -46,11 +49,8 @@ import {
   Effect,
   Equal,
   Html,
-  HtmlSubscription,
   Mount,
-  Queue,
   Schema,
-  Stream,
   Subscription,
   UiAtom,
   UiSchema,
@@ -59,75 +59,49 @@ import { anchorBox, cutFrameStyle, headerLevels } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, Press } from "../lib/effect-helpers.js";
-import { nextRender } from "../lib/frame-pass.js";
+import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
+import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
-import { inSample } from "../base/sample-port.js";
-import {
-  pageSourceAtom,
-
-
-} from "../state/page-source.js";
-import { bodyIsData, registry } from "../state/registry.js";
-import { isElementName } from "../state/registry-contract.js";
+import { inChrome } from "../base/ui-marks.js";
 import { DATA_BODY } from "../readings/syntax.js";
 import { HEADING } from "../readings/passages.js";
 import { isAddressable } from "../readings/anchor-resolution.js";
 import { titledElement, titlingHeading } from "../readings/addressable-names.js";
 import {
   BLOCK,
-  anchorOf,
-  anchorRules,
-  blockId,
-  kindOf,
+  blockAnchor,
+  blockKind,
+  codeOf,
 
 } from "../readings/block-anchors.js";
+
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 
 
-// ---------- which blocks ----------
-
-// A widget whose body is data draws that body itself.
-const dataBody = (parent                      ) =>
-  parent !== null && isElementName(parent.tag) && bodyIsData(registry[parent.tag]);
-
-// Each block of the page's Source that carries a control, by id, with its place in the
-// document's order, which the controls are drawn in.
-
-const blocks = Atom.make((get)         => {
-  const found = new Map                                            ();
-  const walk = (nodes                       , parent                      ) => {
-    for (const node of nodes) {
-      if (typeof node === "string") continue;
-      const kind = kindOf(node);
-      if ((kind === "code" && !dataBody(parent)) || (kind === "heading" && !inSample))
-        found.set(blockId(node.key), { kind, order: found.size });
-      if (node.markup === undefined) walk(node.children, node);
-    }
-  };
-  walk(get(pageSourceAtom), null);
-  return found;
-}).pipe(
-  Atom.withEquality(
-    (a        , b        ) =>
-      a.size === b.size &&
-      [...a].every(([id, { kind, order }]) => {
-        const other = b.get(id);
-        return other?.kind === kind && other.order === order;
-      }),
-  ),
-);
-const Blocks = UiAtom.share(blocks, { name: "Blocks" });
-
-/** The block element of `id` as it stands now. */
+/** The block element of `id`, the anchor name its view drew, as it stands now. */
 const blockElement = (id        ) => document.querySelector(`[${BLOCK}="${id}"]`);
 // The attribute a control carries with its block's id.
 const CONTROL_FOR = "data-lf-control-for";
+const kindOf = (block         )            =>
+  block.localName === "pre" ? "code" : "heading";
+// A block the page's controls stand over: one the page draws, not one in Leaf's chrome.
+const inPage = (block                            )                   =>
+  !!block && !inChrome(block);
+
+const Target = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.Literals(["code", "heading"]),
+});
+
+const targetOf = (block         )         => ({
+  id: block.getAttribute(BLOCK) ,
+  kind: kindOf(block),
+});
 
 // ---------- headings ----------
 
@@ -152,17 +126,25 @@ function headingOn(at         ) {
   return title?.hasAttribute(BLOCK) && headingAddress(title) === at ? title : null;
 }
 
-// Where the user stands among the blocks: the code block they are on, the heading they
-// are on and whether on the heading itself, and the block whose control they are in.
+// Where the user stands among the page's blocks: the code block they are on, the
+// heading they are on and whether on the heading itself, and the control they are in.
 const standing = Atom.make((get) => {
   const raw = focused(get);
   const at = raw instanceof Element ? raw : null;
-  const heading = at && headingOn(at);
+  const heading = inPage(at) ? headingOn(at) : null;
+  const control = at?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
   return {
-    code: at?.matches(`pre[${BLOCK}]`) ? at.getAttribute(BLOCK) : null,
+    code: inPage(at) && at.matches(`pre[${BLOCK}]`) ? at.getAttribute(BLOCK) : null,
     heading: heading?.getAttribute(BLOCK) ?? null,
     onHeading: !!heading && heading === at,
-    control: at?.closest(`[${CONTROL_FOR}]`)?.getAttribute(CONTROL_FOR) ?? null,
+    control: control
+      ? {
+          id: control.getAttribute(CONTROL_FOR) ,
+          kind: control.matches(".lf-code-copy")
+            ? ("code"         )
+            : ("heading"         ),
+        }
+      : null,
   };
 }).pipe(Atom.withEquality(Equal.equals));
 const Standing = UiAtom.share(standing, { name: "BlockStanding" });
@@ -173,7 +155,6 @@ const Insets = Schema.Struct({
   dx: Schema.Number,
   dy: Schema.Number,
   dw: Schema.Number,
-  dh: Schema.Number,
 });
 const Line = Schema.Struct({
   top: Schema.Number,
@@ -185,24 +166,20 @@ const Measure = Schema.Struct({
   anchor: Schema.String,
   addressed: Schema.Boolean,
   scheme: Schema.String,
-  frames: Schema.Array(Schema.Record(Schema.String, Schema.String)),
+  // Each frame's style, outermost first (`cutFrameStyle`).
+  frames: Schema.Array(Schema.String),
   insets: Insets,
   line: Schema.NullOr(Line),
 });
 
 
 // How far `anchor()` reads the block's corner from where it shows, and `anchor-size()`
-// its size, which only an engine that leaves transforms out makes other than nothing
+// its width, which only an engine that leaves transforms out makes other than nothing
 // (dom/css-anchors.js, `anchorBox`), such as Firefox on a block in a scaled slide.
 function readInsets(block         ) {
   const box = block.getBoundingClientRect();
   const at = anchorBox(block);
-  return {
-    dx: box.left - at.left,
-    dy: box.top - at.top,
-    dw: box.width - at.width,
-    dh: box.height - at.height,
-  };
+  return { dx: box.left - at.left, dy: box.top - at.top, dw: box.width - at.width };
 }
 // The line of a heading its link is level with: its first, or where the gutter has no
 // room for the link, its last, which an anchor can't offer, since it gives the box.
@@ -232,257 +209,94 @@ function headingLine(heading         ) {
     endGap: box.right - line.right,
   };
 }
-
-// The name a block's control anchors to: Leaf's (`anchorRules`), or where the page names
-// the block itself, which outranks Leaf's, the page's first.
-function anchorIn(block         , id        ) {
+// The name a block's control anchors to: the one its view drew, or where the page names
+// the block itself, which outranks the view's (marks.css), the page's first. A name the
+// page gives several blocks anchors the control to the last of them.
+function anchorIn(block         ) {
+  const own = block.getAttribute(BLOCK) ;
   const names = getComputedStyle(block)
     .anchorName.split(",")
     .map((name) => name.trim());
-  const own = anchorOf(id);
   return names.includes(own) || !names[0]?.startsWith("--") ? own : names[0];
 }
 
 // Everything a control's stand reads of its block, before the frames' anchor names are
 // written (`cutFrameStyle`).
-function measure(block         , id        , kind           )          {
+function measure(block         , kind           )          {
   const levels = headerLevels(block);
   const style = getComputedStyle(block);
   const insets = readInsets(block);
   const line = kind === "heading" ? headingLine(block) : null;
   return {
-    anchor: anchorIn(block, id),
+    anchor: anchorIn(block),
     addressed: kind === "code" || headingAddress(block) !== null,
     scheme: style.colorScheme,
     insets,
     line,
-    frames: levels.map((level) => cutFrameStyle(level)                          ),
+    frames: levels.map((level) => {
+      const frame = document.createElement("div");
+      Object.assign(frame.style, cutFrameStyle(level));
+      return frame.style.cssText;
+    }),
   };
 }
 
 /** The Mount on a control's stand, which measures where the control stands over its
- *  block as it is drawn and in the frame a window resize draws. */
+ *  block as it is drawn and in the frame a window resize draws, and finds no block to
+ *  stand over once a revision draws the block as no longer one, as code taken out of
+ *  its `pre`, while the user stays on it. */
 const MeasureBlock = Mount.makeStream(
   "BlockControls.measure",
-  { args: { id: Schema.String, kind: Schema.Literals(["code", "heading"]) } },
+  { args: Target.fields },
   (_stand             , { id, kind }) =>
-    Stream.callback         ((queue) =>
-      Effect.gen(function* () {
-        const report = () => {
-          const block = blockElement(id);
-          if (block && drawn(block)) Queue.offerUnsafe(queue, measure(block, id, kind));
-        };
-        report();
-        let resizing = 0;
-        const resized = () => {
-          resizing ||= nextRender(() => {
-            resizing = 0;
+    listenEvents                ((send, signal) => {
+      const report = () => {
+        const block = blockElement(id);
+        if (block && drawn(block)) send(measure(block, kind));
+      };
+      report();
+      const block = blockElement(id);
+      const redrawn = new MutationObserver(() => {
+        if (block?.getAttribute(BLOCK) !== id) send(null);
+      });
+      if (block) redrawn.observe(block, { attributes: true, attributeFilter: [BLOCK] });
+      let frame = 0;
+      window.addEventListener(
+        "resize",
+        () => {
+          frame ||= nextRender(() => {
+            frame = 0;
             report();
           });
-        };
-        window.addEventListener("resize", resized, { passive: true });
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => window.removeEventListener("resize", resized)),
-        );
-      }),
-    ),
-);
-
-// ---------- the view ----------
-
-const Message = UiSchema.TaggedEnum({
-  Pointed: { id: Schema.NullOr(Schema.String) },
-  Measured: { id: Schema.String, measure: Measure },
-  Moved: { control: Schema.NullOr(Schema.String) },
-  Pressed: { id: Schema.String, command: Schema.String },
-  TabbedOut: {},
-});
-const Model = Schema.Struct({
-  pointed: Schema.NullOr(Schema.String),
-  // The block whose control the user is in, whose Tab goes back to its block.
-  control: Schema.NullOr(Schema.String),
-  measures: Schema.Record(Schema.String, Measure),
-  // The heading whose link Enter on its address copied, shown until the user moves.
-  copiedOn: Schema.NullOr(Schema.String),
-});
-// The control of the block the user is on, which Enter presses as a pointer would.
-const EnteredControl = Html.ref("BlockControls.entered", "button");
-
-// The block a pointer is over, by its own or its control's id; and a finger standing
-// the user on a block.
-const pointing = Subscription.make("block-controls/pointer", null, () =>
-  Stream.callback                     ((queue) =>
-    Effect.gen(function* () {
-      const point = (id               ) =>
-        Queue.offerUnsafe(queue, Message.Pointed({ id }));
-      const over = (event              ) => {
-        if (event.pointerType === "touch") return;
-        const target = event.target instanceof Element ? event.target : null;
-        const at = target?.closest(`[${BLOCK}], [${CONTROL_FOR}]`);
-        // A heading the page gave no address has no link to show.
-        const linked = !at?.matches(HEADING) || headingAddress(at) !== null;
-        point(
-          (linked && (at?.getAttribute(BLOCK) ?? at?.getAttribute(CONTROL_FOR))) ||
-            null,
-        );
-      };
-      const out = (event              ) => {
-        if (!event.relatedTarget) point(null);
-      };
-      const down = (event              ) => {
-        if (event.pointerType !== "touch") return;
-        const target = event.target instanceof Element ? event.target : null;
-        const block = target?.closest(`[${BLOCK}]`);
-        if (block && (block.matches("pre") || headingAddress(block)))
-          focusDestination(block, "move");
-      };
-      window.addEventListener("pointerover", over, { capture: true });
-      window.addEventListener("pointerout", out, { capture: true });
-      window.addEventListener("pointerdown", down, { capture: true });
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          window.removeEventListener("pointerover", over, { capture: true });
-          window.removeEventListener("pointerout", out, { capture: true });
-          window.removeEventListener("pointerdown", down, { capture: true });
-        }),
+        },
+        { passive: true, signal },
       );
+      return () => {
+        cancelRender(frame);
+        redrawn.disconnect();
+      };
     }),
-  ),
 );
 
-// Tab or Shift+Tab from a control, which stands in chrome, goes back to its block, so
-// the next Tab goes on from the block's place in the document rather than the chrome's.
-// Its own default never runs, so nothing races the step.
-const tabbing = HtmlSubscription.onDocument(
-  "keydown",
-  ({ key, ctrl, alt, meta }) =>
-    key === "Tab" && !ctrl && !alt && !meta ? Message.TabbedOut() : undefined,
-  { preventDefault: true, capture: true },
-);
-const StepBack = Command.make(
-  "BlockControls.stepBack",
-  { args: { id: Schema.String } },
-  ({ id }) =>
+// ---------- what a control does ----------
+
+/** Stand the user on block `id`: as a finger's tap on it (`move`), or back from its
+ *  control as Tab or Shift+Tab, from where the next Tab goes on (`step`). */
+const PlaceOnBlock = Command.make(
+  "BlockControls.place",
+  { args: { id: Schema.String, cause: Schema.Literals(["move", "step"]) } },
+  ({ id, cause }) =>
     Effect.sync(() => {
       const block = blockElement(id);
-      if (block) focusDestination(block, "step");
+      if (block) focusDestination(block, cause);
       return Component.noop;
     }),
 );
 
-const keyScope = (kind           , of        )           => ({
-  scope: DOCUMENT,
-  of,
-  title: kind === "code" ? "On a code block" : "On a section heading",
-  stands: "around",
-  rows: [
-    kind === "code"
-      ? { command: "code.copy", title: "copy code", keys: ["Enter"], does: "runs" }
-      : {
-          command: "heading.link.copy",
-          title: "copy link to section",
-          keys: ["Enter"],
-          does: "runs",
-        },
-  ],
-});
-
-/** The controls over the page's blocks, which the chrome draws (document-root.js). */
-export const BlockControls = Html.component({
-  name: "BlockControls",
-  model: Model,
-  message: Message,
-  reads: {
-    blocks: Blocks,
-    standing: {
-      provider: Standing,
-      onChange: ({ control }) => Message.Moved({ control }),
-    },
-  },
-}).make({
-  init: () => ({ pointed: null, control: null, measures: {}, copiedOn: null }),
-  update: {
-    Pointed: ($, { id }) =>
-      $.model.pointed === id ? $.model : $.evolve({ pointed: () => id }),
-    Measured: ($, { id, measure }) =>
-      Equal.equals($.model.measures[id], measure)
-        ? $.model
-        : $.evolve({ measures: (all) => ({ ...all, [id]: measure }) }),
-    Moved: ($, { control }) =>
-      $.model.copiedOn === null && $.model.control === control
-        ? $.model
-        : $.evolve({ copiedOn: () => null, control: () => control }),
-    TabbedOut: ($) =>
-      $.model.control === null
-        ? $.model
-        : $.run(StepBack.make({ id: $.model.control })),
-    Pressed: ($, { id, command }) =>
-      (command === "heading.link.copy" ? $.evolve({ copiedOn: () => id }) : $).run(
-        Press.make({ ref: EnteredControl }),
-      ),
-  },
-  subscriptions: ({ model }) => [pointing, model.control !== null && tabbing],
-  view: (h, model) => {
-    const { blocks: kinds, standing: on } = h.reads;
-    // The block the user's Enter copies, and every block whose control shows.
-    const entered = on.code ?? on.heading;
-    const shown = new Set([
-      model.pointed,
-      on.code,
-      on.control,
-      model.copiedOn,
-      on.onHeading ? on.heading : null,
-    ]);
-    const drawn = [...new Set([...shown, entered])]
-      .flatMap((id) => {
-        const block = id === null ? undefined : kinds.get(id);
-        return id === null || !block ? [] : [{ id, ...block }];
-      })
-      .sort((a, b) => a.order - b.order);
-    const enteredKind = entered === null ? undefined : kinds.get(entered)?.kind;
-    return h.div.class("lf-block-controls").children([
-      h.el("style").key("names").children(anchorRules(kinds.keys())),
-      ...(entered !== null && enteredKind
-        ? [
-            KeyScopeRows(h, {
-              key: `keys:${entered}`,
-              props: { scope: keyScope(enteredKind, entered) },
-              onEmit: {
-                Pressed: ({ command }) => Message.Pressed({ id: entered, command }),
-              },
-            }),
-          ]
-        : []),
-      ...drawn.map(({ id, kind }) =>
-        control(h, id, kind, model.measures[id], {
-          shown: shown.has(id),
-          hovered: model.pointed === id,
-          entered: entered === id,
-        }),
-      ),
-    ]);
-  },
-});
-
-const insetStyle = ({ dx, dy, dw, dh }                    ) => ({
-  "--lf-block-control-dx": dx ? layoutPx(dx) : undefined,
-  "--lf-block-control-dy": dy ? layoutPx(dy) : undefined,
-  "--lf-block-control-dw": dw ? layoutPx(dw) : undefined,
-  "--lf-block-control-dh": dh ? layoutPx(dh) : undefined,
-});
-const lineStyle = (line                                     ) =>
-  line
-    ? {
-        "--lf-heading-link-top": layoutPx(line.top),
-        "--lf-heading-link-line": layoutPx(line.height),
-        "--lf-heading-link-end-gap": layoutPx(line.endGap),
-      }
-    : {};
-
 // What a press copies, read from the block as it stands when pressed.
 const copied = (id        , kind           ) => () => {
   const block = blockElement(id);
-  if (kind === "code") return block?.querySelector(":scope > code")?.textContent ?? "";
+  if (kind === "code") return (block && codeOf(block)?.textContent) ?? "";
   const address = block && headingAddress(block);
   return address ? fragmentUrl(address) : "";
 };
@@ -502,75 +316,278 @@ const WORDS = {
     error: "Unable to copy link",
   },
 }         ;
-
-// A control's stand, which its measurement mounts on and which takes no box, holding the
-// control in the frames its block's headers cut, each nested in the one before
-// (dom/css-anchors.js, `cutFrameStyle`). The control is drawn once the stand has measured
-// where it stands, and a heading's only where the heading has an address.
-function control     (
-  h             ,
-  id        ,
-  kind           ,
-  measured                     ,
-  { shown, hovered, entered }                                                        ,
-) {
-  const stand = h.div
-    .key(`stand:${id}`)
-    .class("lf-block-control")
-    .onMount(
-      MeasureBlock({ id, kind }).pipe(
-        Mount.map((measure) => Message.Measured({ id, measure })         ),
-      ),
-    );
-  if (!measured?.addressed) return stand;
-  const words = WORDS[kind];
-  const face = actionPress(
-    h,
-    words.role,
+const keyScope = (kind           , of        )           => ({
+  scope: DOCUMENT,
+  of,
+  title: kind === "code" ? "On a code block" : "On a section heading",
+  stands: "around",
+  rows: [
     kind === "code"
-      ? Html.classNames(
-          "lf-code-copy",
-          hovered && "lf-code-copy-hover",
-          shown && "lf-code-copy-focused",
-        )
-      : Html.classNames(
-          "lf-heading-link",
-          shown && "lf-heading-link-shown",
-          measured.line?.end && "lf-heading-link-end",
+      ? { command: "code.copy", title: "copy code", keys: ["Enter"], does: "runs" }
+      : {
+          command: "heading.link.copy",
+          title: "copy link to section",
+          keys: ["Enter"],
+          does: "runs",
+        },
+  ],
+});
+// Tab or Shift+Tab, and no other key, from a control the user is in.
+const tabbing =
+       (message     ) =>
+  ({
+    key,
+    ctrl,
+    alt,
+    meta,
+  }
+
+
+
+
+   ) =>
+    key === "Tab" && !ctrl && !alt && !meta ? message : undefined;
+
+// ---------- one control ----------
+
+const ControlMessage = UiSchema.TaggedEnum({
+  Measured: { measure: Schema.NullOr(Measure) },
+  Pressed: {},
+  TabbedOut: {},
+});
+const ControlEvents = UiSchema.TaggedEnum({ Copied: {} });
+// The control Enter presses as a pointer would.
+const Face = Html.ref("BlockControl.face", "button");
+
+/** One block's control, drawn while it shows or while its block's Enter stands, with
+ *  the measurement it stands by. */
+const BlockControl = Html.component({
+  name: "BlockControl",
+  props: Schema.Struct({
+    ...Target.fields,
+    shown: Schema.Boolean,
+    entered: Schema.Boolean,
+  }),
+  model: Schema.Struct({ measure: Schema.NullOr(Measure) }),
+  message: ControlMessage,
+  events: ControlEvents,
+}).make({
+  init: () => ({ measure: null }),
+  update: {
+    Measured: ($, { measure }) =>
+      Equal.equals($.model.measure, measure)
+        ? $.model
+        : $.evolve({ measure: () => measure }),
+    Pressed: ($) => {
+      const press = Press.make({ ref: Face });
+      return $.props.kind === "heading"
+        ? $.emit(ControlEvents.Copied()).run(press)
+        : $.run(press);
+    },
+    TabbedOut: ($) => $.run(PlaceOnBlock.make({ id: $.props.id, cause: "step" })),
+  },
+  view: (h, { measure }) => {
+    const { id, kind, shown, entered } = h.props;
+    const stand = h.div
+      .class("lf-block-control")
+      .onMount(
+        MeasureBlock({ id, kind }).pipe(
+          Mount.map((measure) => ControlMessage.Measured({ measure })),
         ),
-    words.label,
-    { key: `${kind}:${id}`, action: words.action },
-    (press) =>
-      (entered ? press.ref(EnteredControl) : press)
-        .attr("data-lf-bar", kind === "code" ? "" : undefined)
-        .attr(CONTROL_FOR, id)
-        .attr("tabindex", "-1")
-        .style({
-          positionAnchor: measured.anchor,
-          colorScheme: measured.scheme || undefined,
-          ...insetStyle(measured.insets),
-          ...lineStyle(measured.line),
+      );
+    const keys = entered
+      ? KeyScopeRows(h, {
+          key: "keys",
+          props: { scope: keyScope(kind, id) },
+          onEmit: { Pressed: () => ControlMessage.Pressed() },
         })
-        .onMount(
-          PresentCopy({
-            success: words.success,
-            error: words.error,
-            action: words.action,
-            beforeCopy: copied(id, kind),
+      : null;
+    if (!measure?.addressed) return stand.children([keys]);
+    const words = WORDS[kind];
+    const face = actionPress(
+      h,
+      words.role,
+      kind === "code"
+        ? Html.classNames("lf-code-copy", shown && "lf-code-copy-focused")
+        : Html.classNames(
+            "lf-heading-link",
+            shown && "lf-heading-link-shown",
+            measure.line?.end && "lf-heading-link-end",
+          ),
+      words.label,
+      { key: "face", action: words.action },
+      (press) =>
+        press
+          .ref(Face)
+          .attr("data-lf-bar", kind === "code" ? "" : undefined)
+          .attr(CONTROL_FOR, id)
+          .attr("tabindex", "-1")
+          .on("keydown", tabbing(ControlMessage.TabbedOut()), { preventDefault: true })
+          .style({
+            positionAnchor: measure.anchor,
+            colorScheme: measure.scheme || undefined,
+            "--lf-block-control-dx": measure.insets.dx
+              ? layoutPx(measure.insets.dx)
+              : undefined,
+            "--lf-block-control-dy": measure.insets.dy
+              ? layoutPx(measure.insets.dy)
+              : undefined,
+            "--lf-block-control-dw": measure.insets.dw
+              ? layoutPx(measure.insets.dw)
+              : undefined,
+            ...(measure.line && {
+              "--lf-heading-link-top": layoutPx(measure.line.top),
+              "--lf-heading-link-line": layoutPx(measure.line.height),
+              "--lf-heading-link-end-gap": layoutPx(measure.line.endGap),
+            }),
+          })
+          .onMount(
+            PresentCopy({
+              success: words.success,
+              error: words.error,
+              action: words.action,
+              beforeCopy: copied(id, kind),
+            }),
+          ),
+    );
+    // The control stands in the frames its block's headers cut, each nested in the one
+    // before (dom/css-anchors.js, `cutFrameStyle`).
+    const framed = (at        )                                                =>
+      at === measure.frames.length
+        ? face
+        : h.div
+            .key(`frame:${at}`)
+            .class("lf-block-control-cut")
+            .attr("style", measure.frames[at])
+            .children(framed(at + 1));
+    return stand.children([keys, framed(0)]);
+  },
+});
+
+// ---------- the page's controls ----------
+
+const Message = UiSchema.TaggedEnum({
+  Pointed: { target: Schema.NullOr(Target) },
+  Touched: { id: Schema.String },
+  Moved: {},
+  Copied: { id: Schema.String },
+});
+const Model = Schema.Struct({
+  pointed: Schema.NullOr(Target),
+  // The heading whose link Enter on its address copied, shown until the user moves.
+  copiedOn: Schema.NullOr(Schema.String),
+});
+
+// The block a pointer is over, by its own or its control's id; and a finger landing on a
+// block, which stands the user on it.
+const pointing = Subscription.make("block-controls/pointer", null, () =>
+  listenEvents                     ((send, signal) => {
+    const options = { capture: true, passive: true, signal };
+    window.addEventListener(
+      "pointerover",
+      (event) => {
+        if (event.pointerType === "touch") return;
+        const target = event.target instanceof Element ? event.target : null;
+        const control = target?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
+        const block = target?.closest(`[${BLOCK}]`);
+        // A heading the page gave no address has no link to show.
+        const linked =
+          inPage(block) && (block.localName === "pre" || headingAddress(block));
+        send(
+          Message.Pointed({
+            target: control
+              ? {
+                  id: control.getAttribute(CONTROL_FOR) ,
+                  kind: control.matches(".lf-code-copy") ? "code" : "heading",
+                }
+              : linked
+                ? targetOf(block)
+                : null,
+          }),
+        );
+      },
+      options,
+    );
+    window.addEventListener(
+      "pointerout",
+      (event) => {
+        if (!event.relatedTarget) send(Message.Pointed({ target: null }));
+      },
+      options,
+    );
+    window.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.pointerType !== "touch") return;
+        const target = event.target instanceof Element ? event.target : null;
+        const block = target?.closest(`[${BLOCK}]`);
+        if (inPage(block) && (block.localName === "pre" || headingAddress(block)))
+          send(Message.Touched({ id: block.getAttribute(BLOCK)  }));
+      },
+      options,
+    );
+  }),
+);
+
+/** The controls over the page's blocks, which the chrome draws (document-root.js). */
+export const BlockControls = Html.component({
+  name: "BlockControls",
+  model: Model,
+  message: Message,
+  reads: { standing: { provider: Standing, onChange: () => Message.Moved() } },
+}).make({
+  init: () => ({ pointed: null, copiedOn: null }),
+  update: {
+    Pointed: ($, { target }) =>
+      Equal.equals($.model.pointed, target)
+        ? $.model
+        : $.evolve({ pointed: () => target }),
+    Touched: ($, { id }) => $.run(PlaceOnBlock.make({ id, cause: "move" })),
+    Moved: ($) =>
+      $.model.copiedOn === null ? $.model : $.evolve({ copiedOn: () => null }),
+    Copied: ($, { id }) => $.evolve({ copiedOn: () => id }),
+  },
+  subscriptions: () => [pointing],
+  view: (h, model) => {
+    const on = h.reads.standing;
+    const code                = on.code ? { id: on.code, kind: "code" } : null;
+    const heading                = on.heading
+      ? { id: on.heading, kind: "heading" }
+      : null;
+    const copiedOn                = model.copiedOn
+      ? { id: model.copiedOn, kind: "heading" }
+      : null;
+    // The blocks whose controls show, and the block the user's Enter copies, whose
+    // control is drawn unshown where it doesn't show, in one order however they came.
+    const shown = [
+      model.pointed,
+      code,
+      on.control,
+      copiedOn,
+      on.onHeading ? heading : null,
+    ];
+    const entered = code ?? heading;
+    const drawn = new Map(
+      [...shown, entered].flatMap((target) => (target ? [[target.id, target]] : [])),
+    );
+    return h.div.class("lf-block-controls").children(
+      [...drawn.values()]
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map(({ id, kind }) =>
+          BlockControl(h, {
+            key: id,
+            props: {
+              id,
+              kind,
+              shown: shown.some((target) => target?.id === id),
+              entered: entered?.id === id,
+            },
+            onEmit: { Copied: () => Message.Copied({ id }) },
           }),
         ),
-  );
-  const framed = measured.frames.reduceRight                      (
-    (inner, frame, at) =>
-      h.div
-        .key(`frame:${at}`)
-        .class("lf-block-control-cut")
-        .style(frame              )
-        .children(inner         ),
-    face,
-  );
-  return stand.children(framed         );
-}
+    );
+  },
+});
 
 /** Where each document Copy stands over its block once shown, so a margin pin keeps off
  *  it (pin-seating.js, `coverIn`) and takes no press meant for it: at the block's
@@ -585,7 +602,7 @@ export function blockControlBoxes() {
   const size = Number.parseFloat(root.getPropertyValue("--lf-code-copy-box"));
   return [...document.querySelectorAll(`pre[${BLOCK}]:not(${DATA_BODY})`)].flatMap(
     (block) => {
-      if (!drawn(block)) return [];
+      if (!inPage(block) || !drawn(block)) return [];
       const { top, right } = block.getBoundingClientRect();
       return [new DOMRect(right - inset - size, top + inset, size, size)];
     },
@@ -594,41 +611,54 @@ export function blockControlBoxes() {
 
 // ---------- code in a message ----------
 
-/** The id of each code block among `nodes`, which a message's view draws
+/** The anchor name of each code block among `nodes`, which a message's view draws
  *  (`MessageCopies`). */
 export function codeBlocks(nodes                       )                    {
   return nodes.flatMap((node) =>
     typeof node === "string"
       ? []
-      : kindOf(node) === "code"
-        ? [blockId(node.key)]
+      : blockKind(node) === "code"
+        ? [blockAnchor(node.key)]
         : node.markup === undefined
           ? codeBlocks(node.children)
           : [],
   );
 }
 
-const MessageCopyMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const Focused = UiAtom.share(
+  Atom.make((get) => focused(get)),
+  { name: "MessageCopies.focused" },
+);
+const MessageCopyMessage = UiSchema.TaggedEnum({
+  Pressed: {},
+  TabbedOut: { id: Schema.String },
+});
 const EnteredCopy = Html.ref("MessageCopies.entered", "button");
 
-/** Copy for each code block of a message, which the message's view draws after the
- *  message's words (records/thread/transcript.js, `codeBlocks`): inside the surface
- *  showing the message, so a press on it neither dismisses the surface nor falls behind
- *  it. It stands at its block's top-right corner and shows while the words are under the
- *  pointer or hold focus (integration.css), and Enter on a block copies it. */
+/** Copy for each code block of a message, which the message's view draws beside the
+ *  message's words (records/thread/transcript.js): inside the surface showing the
+ *  message, so a press on it neither dismisses the surface nor falls behind it. It stands
+ *  at its block's top-right corner and shows while the words are under the pointer or
+ *  hold focus (integration.css), and Enter on a block copies it. */
 export const MessageCopies = Html.component({
   name: "MessageCopies",
   props: Schema.Struct({ ids: Schema.Array(Schema.String) }),
   model: Schema.Null,
   message: MessageCopyMessage,
-  reads: { standing: Standing },
+  reads: { focused: Focused },
 }).make({
   init: () => null,
-  update: { Pressed: ($) => $.run(Press.make({ ref: EnteredCopy })) },
+  update: {
+    Pressed: ($) => $.run(Press.make({ ref: EnteredCopy })),
+    TabbedOut: ($, { id }) => $.run(PlaceOnBlock.make({ id, cause: "step" })),
+  },
   view: (h) => {
-    const on = h.reads.standing.code;
+    const at = h.reads.focused;
+    const on =
+      at instanceof Element && at.matches(`pre[${BLOCK}]`)
+        ? at.getAttribute(BLOCK)
+        : null;
     return contents(h, [
-      h.el("style").key("names").children(anchorRules(h.props.ids)),
       ...(on !== null && h.props.ids.includes(on)
         ? [
             KeyScopeRows(h, {
@@ -650,7 +680,10 @@ export const MessageCopies = Html.component({
               .attr("data-lf-bar", "")
               .attr(CONTROL_FOR, id)
               .attr("tabindex", "-1")
-              .style({ positionAnchor: anchorOf(id) })
+              .on("keydown", tabbing(MessageCopyMessage.TabbedOut({ id })), {
+                preventDefault: true,
+              })
+              .style({ positionAnchor: id })
               .onMount(
                 PresentCopy({
                   success: WORDS.code.success,

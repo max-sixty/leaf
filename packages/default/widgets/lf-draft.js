@@ -587,15 +587,17 @@ const Mark = Html.ref("Draft.mark", "button");
 const BodyRef = Html.ref("Draft.body", "div");
 
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
-// when the words change (`h.lazy`), so the draft's other redraws leave it alone.
-const drawBody = (h                  , saved        ) =>
+// when the words change (`h.lazy`), so the draft's other redraws leave it alone. Its
+// Source's keys start from the draft's id, so a code block's Copy finds this draft's
+// block and no other draft's (readings/block-anchors.js, `blockAnchor`).
+const drawBody = (h                  , saved        , id        ) =>
   h.div
     .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
     .children(
-      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), "md")),
+      drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), `md:${id}`)),
     );
 
 // The editor on its own box, fed Leaf's reading and the Model, and reporting what the
@@ -789,7 +791,7 @@ export const Draft = Html.component({
   },
   view: (h, model) => {
     const { saved, available } = readingOf(h.props.state);
-    const body = h.lazy(drawBody, saved);
+    const body = h.lazy(drawBody, saved, h.props.id ?? "");
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.

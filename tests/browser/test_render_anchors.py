@@ -7706,25 +7706,36 @@ def test_copy_follows_its_block_each_frame_of_a_scroll(browser, serve):
     page = open_page(browser, serve(BLOCK_CONTROLS_PAGE))
     resized(page, 1280, 600)
     page.locator("#code").scroll_into_view_if_needed()
-    page.locator("#code").hover()
+    # The user stays on the block, so its Copy shows through the scroll.
+    page.locator("#code").focus()
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
     rendered(page)
     offsets = page.evaluate(
         """async () => {
+          const block = document.getElementById('code');
           const gap = () => {
             const c = document.querySelector('.lf-chrome .lf-code-copy').getBoundingClientRect();
-            const p = document.getElementById('code').getBoundingClientRect();
+            const p = block.getBoundingClientRect();
             return [Math.round(p.right - c.right), Math.round(c.top - p.top)];
           };
           const before = gap();
+          const top = block.getBoundingClientRect().top;
+          const ended = new Promise((done) =>
+            addEventListener('scrollend', done, { once: true }));
+          let scrolling = true;
+          ended.then(() => { scrolling = false; });
           document.scrollingElement.scrollBy({ top: 200, behavior: 'smooth' });
           const seen = [];
-          for (let frame = 0; frame < 8; frame++) {
+          while (scrolling) {
             await new Promise((painted) =>
               requestAnimationFrame(() => setTimeout(painted, 0)));
             seen.push(gap());
           }
-          return { before, seen };
+          await new Promise((painted) => requestAnimationFrame(painted));
+          seen.push(gap());
+          return { before, seen, moved: top - block.getBoundingClientRect().top };
         }"""
     )
+    assert offsets["moved"] > 100, offsets
+    assert len(offsets["seen"]) > 2, offsets
     assert all(gap == offsets["before"] for gap in offsets["seen"]), offsets

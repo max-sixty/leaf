@@ -109,10 +109,16 @@ def test_a_tap_shows_a_headings_link_and_a_second_tap_copies_it(browser, serve):
     page = open_page(browser, url, context=context)
     page.evaluate("navigator.clipboard.writeText('')")
     heading = page.locator("section[id] > h2")
-    box = heading.bounding_box()
-    # The tap lands where the link will show: the heading's far end, since a phone's
-    # gutter has no room for it. Showing the link copies nothing.
-    page.touchscreen.tap(box["x"] + box["width"] - 8, box["y"] + box["height"] / 2)
+    # Where the link shows: right after the heading's last words, since a phone's
+    # gutter has no room for it. Read once while the user is on the heading, then left.
+    heading.evaluate("h => { h.tabIndex = -1; h.focus(); }")
+    expect(page.locator(LINK)).to_have_count(1)
+    link = page.locator(LINK).bounding_box()
+    assert link
+    page.evaluate("document.activeElement.blur()")
+    expect(page.locator(LINK)).to_have_count(0)
+    # The tap lands where the link will show. Showing the link copies nothing.
+    page.touchscreen.tap(link["x"] + link["width"] / 2, link["y"] + link["height"] / 2)
     expect(page.locator(LINK)).to_have_count(1)
     assert shown(page) == 1
     assert copied(page) == ""

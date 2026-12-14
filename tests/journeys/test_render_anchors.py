@@ -350,7 +350,9 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     anchors = {}
     for block in ("colored", "plain"):
         page.locator(f"#{block}").hover()
-        hovered = page.locator(".lf-chrome .lf-code-copy-hover")
+        hovered = page.locator(
+            f'.lf-chrome .lf-code-copy[data-lf-control-for="{page.locator(f"#{block}").get_attribute("data-lf-block")}"]'
+        )
         expect(hovered).to_have_count(1)
         anchors[block] = hovered.evaluate(
             """(copy, selector) => {

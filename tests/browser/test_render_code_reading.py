@@ -60,6 +60,32 @@ def open_keyboard_shortcuts(page):
     panel_menu(page, touch=True).locator('.lf-fp-item[data-lf-row="keyboard"]').tap()
 
 
+def test_tab_from_a_message_s_pressed_copy_goes_back_to_its_code(browser, serve):
+    """A press focuses a message's Copy. Tab or Shift+Tab from it goes back to the code
+    block it copies, and the next Tab goes on from there, rather than from where Copy
+    stands after the message's words."""
+    from render_cases_interaction import PANEL_PAGE, panel_comment
+
+    from browser.threads import append_agent_reply, open_panel_thread
+
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Which command?", {"section": "lede"})
+    append_agent_reply(
+        serve.page_dir, root, "Run this:\n\n```sh\necho hello\n```\n\nThen continue."
+    )
+    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    page = open_page(browser, url, context=context)
+    thread = open_panel_thread(page, root)
+    block = thread.locator("pre")
+    copy = thread.locator(".lf-code-copy")
+    for key in ("Tab", "Shift+Tab"):
+        block.hover()
+        copy.click()
+        expect(copy).to_be_focused()
+        page.keyboard.press(key)
+        expect(block).to_be_focused()
+
+
 @pytest.mark.parametrize("surface", ["panel", "margin"])
 def test_thread_code_block_copies_just_its_source(browser, serve, surface):
     from render_cases_interaction import PANEL_PAGE, panel_comment

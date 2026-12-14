@@ -18,7 +18,8 @@ import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import { MAC } from "../../lib/keys.js";
+import { MAC, rowArrows } from "../../lib/keys.js";
+import { focusDestination, focused } from "../focus.js";
 
 // How a key is spelled, in one column. The line said "esc" where the overlay said "Esc"
 // for the same binding, and lf-options declared one pair of arrows twice, as "↑ / ↓" and
@@ -245,6 +246,17 @@ export function cycledRow<T>(rows: readonly T[], current: unknown, dir: Step) {
   const at = rows.findIndex((row) => row === current);
   const next = at < 0 ? (dir > 0 ? 0 : rows.length - 1) : at + dir;
   return rows[(next + rows.length) % rows.length];
+}
+
+/** Moves focus one control on through a row of choices that stands whole around its
+ *  ring, as a list of reactions does, from the one focus is on (`cycledRow`): back for
+ *  the arrow against the row's reading direction, ArrowUp and Shift+Tab, else on. */
+export function stepFocus(controls: readonly Element[], binding: string) {
+  if (!hasRows(controls)) return;
+  const backward = [rowArrows(controls[0])[0], "ArrowUp", "Shift+Tab"].includes(
+    binding,
+  );
+  focusDestination(cycledRow(controls, focused(readAtom), backward ? -1 : 1), "move");
 }
 
 /** Native activation belongs to an HTML control; explicit command actions can name any Element. */

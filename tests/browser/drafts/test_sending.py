@@ -1047,8 +1047,9 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     )
     page.keyboard.type(target_code)
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#p2")).to_have_attribute("data-lf-marked", "")
-    expect(page.locator("#p2")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#p2")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
@@ -1064,8 +1065,9 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
         if event["kind"] == "comment"
     ] == ["The first remark."]
     expect(page.locator(".lf-fab-input")).to_be_focused()
-    expect(page.locator("#p2")).to_have_attribute("data-lf-marked", "")
-    expect(page.locator("#p2")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#p2")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )

@@ -115,7 +115,7 @@
    so every thread key reaches it from there (`threadHere`); when focus returns to the
    body, a visible accompanying preview remains the current conversation. Canonical page targets always come from anchor
    placement, independently of whichever view draws a Thread. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
 import { aborted } from "../../base/abort.js";
 import { replyContext, rewriteContext, threadDraft } from "../drafts.js";
 import { registerDraftHost } from "../draft-editors.js";
@@ -135,12 +135,12 @@ import { openMessageEditIn } from "./message-edit.js";
 import { elementById } from "../../readings/passages.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { placedThread } from "./placement.js";
-import { createStateAtom, type AtomRead, readAtom } from "../../base/state-atom.js";
+import { type AtomRead, readAtom, stateOf } from "../../base/state-atom.js";
 import { getService } from "../../base/document-context.js";
 import { LayerClient } from "../../transport/layer-client.js";
 import { prepareNavigationStep } from "../history.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
-import { tabStore } from "../../state/tab-store.js";
+import { tabEntry } from "../../state/storage.js";
 import { leavePageModes } from "../../dom/page-modes.js";
 import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
@@ -154,8 +154,12 @@ import type { ThreadPlacements } from "./placement.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 // The tab's keys for the last two threads the user was in (`lastIn`, `before`).
-const LAST_THREAD = "lf-thread-last";
-const THREAD_BEFORE = "lf-thread-before";
+// The thread the user was last in, and the one before it, which the tab keeps, since a
+// revision reloads the page (`lastIn`).
+const keptThread = (key: string) =>
+  tabEntry({ key, schema: Schema.NullOr(Schema.String), defaultValue: () => null });
+const LAST_THREAD = keptThread("lf-thread-last");
+const THREAD_BEFORE = keptThread("lf-thread-before");
 export type ThreadPart = "thread" | "reply" | "message" | null;
 /** Where the comment box stood as Send was pressed, which the card Send opens grows from
  * (annotations/annotation-overlay/composing/floating-response.js, `frame`): its box, its
@@ -296,13 +300,11 @@ export function createThreadDestinations({
   // is the held thread's where what it opens (`threadFocusTarget`) is drawn under the
   // held thread's name (`names`).
   // The tab keeps both, since a revision reloads the page.
-  const lastIn = createStateAtom(tabStore.get(LAST_THREAD));
-  const before = createStateAtom(tabStore.get(THREAD_BEFORE));
+  const lastIn = stateOf(LAST_THREAD);
+  const before = stateOf(THREAD_BEFORE);
   const keep = (last: string, earlier: string | null) => {
     lastIn.set(last);
-    tabStore.set(LAST_THREAD, last);
     before.set(earlier);
-    tabStore.set(THREAD_BEFORE, earlier);
   };
   onCurrentLocation((node) => {
     const here = drawnThreadId(threadIn(node));

@@ -125,17 +125,16 @@ import {
 import { arrivedControls, pendingRestoration, retarget } from "../records/history.js";
 
 import { heldThread, replyDestination } from "../records/thread/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, stateOf } from "../base/state-atom.js";
 import { restoreReplyEditing } from "../records/thread/replies.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { runtime } from "../state/context.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
-const VIEW_KEY = "lf-view";
 
 
 
@@ -157,6 +156,9 @@ export function createVersionContinuity({
 
 
  ) {
+  // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
+  const savedViews = stateOf(tabValue("lf-view"));
+
   // What a departure carries of the page's controls beside what the page holds
   // (`installArrival`), which an arrival that still owes the page part of what it
   // carried adds to.
@@ -982,16 +984,10 @@ export function createVersionContinuity({
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
     const currentRevision = runtime.currentRevision;
-    // Unreadable saved JSON means no saved view; it must not prevent page startup.
+    // What the tab can't read is no saved view.
     const savedView = offline
       ? null
-      : (() => {
-          try {
-            return JSON.parse(tabStore.get(VIEW_KEY) || "null");
-          } catch {
-            return null;
-          }
-        })();
+      : ((savedViews.peek() ?? null)                       );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
@@ -1105,7 +1101,7 @@ export function createVersionContinuity({
     installReadingContinuity();
     addEventListener("pagehide", () => {
       if (anchoringIsReady() && !pendingRestoration()?.owes())
-        tabStore.set(VIEW_KEY, JSON.stringify(captureView()));
+        savedViews.set(captureView());
     });
     // The values typed into the page's form and its disclosures come back as the
     // document arrives, under the arrival's one intent (records/history.js,

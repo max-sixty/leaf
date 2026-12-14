@@ -90,6 +90,11 @@ export type KeyRow = typeof KeyRow.Type;
  *  (`through`), so `?` writes `g T` for Threads. */
 export const GO_TO_OPEN = "navigation.go-to.open";
 
+/** The places beside the user a thread's messages' copy keys stand at, each with one
+ *  owner, nearer first: the message the user is in, then the latest message's Copy and
+ *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
+export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"] as const;
+
 /** The scopes no element around the user decides the order of, innermost first: the modes
  *  that stand over whatever the user is in, then what stands beside them, ending with the
  *  page's own. This is the one order of what closes next and of which mode answers a key:
@@ -105,8 +110,10 @@ const PLACES = [
   "page search",
   "target picker",
   "region capture",
-  // Beside them.
+  // Beside them. A thread drawn beside the user answers in its own scope (`card`), and its
+  // messages' copy keys each in one of their own.
   "card",
+  ...MESSAGE_PLACES,
   "composer",
   "selection",
   "change card",

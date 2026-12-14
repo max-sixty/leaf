@@ -14,6 +14,7 @@ from render_harness import (
     PANEL,
     RELEASE_FOCUS,
     await_browser_errors,
+    command_reference_rows,
     consume_browser_errors,
     expect_preview_words,
     is_problem,
@@ -685,6 +686,31 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     rendered(page)
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
     expect(line).to_be_focused()
+
+
+def test_the_reference_beside_a_seated_thread_lists_its_copy_keys_in_order(
+    browser, serve
+):
+    """On the diff line a thread is seated under, `?` lists the thread's copy keys as
+    its messages' controls stand: the latest message's Copy as Markdown, then the
+    opening one's Copy link."""
+    url, _root = seated_thread(serve, "diff", 2, line='["app.py","old",1]')
+    page = open_page(browser, url)
+    page.evaluate(RELEASE_FOCUS)
+    page.keyboard.press("Tab")  # The file's comment control.
+    page.keyboard.press("Tab")  # Its disclosure, also on a single-file diff.
+    expect(page.locator("lf-diff summary")).to_be_focused()
+    page.keyboard.press("]")
+    expect(
+        page.locator('lf-diff div[data-lf-line=\'["app.py","old",1]\']')
+    ).to_be_focused()
+    page.keyboard.press("?")
+    listed = (
+        command_reference_rows(page, "In a thread")
+        .locator("[data-lf-command]")
+        .evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
+    )
+    assert listed.index("message.copy") < listed.index("message.link"), listed
 
 
 @pytest.mark.parametrize("kind", ["diff", "bounded-short"])

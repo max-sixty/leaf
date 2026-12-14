@@ -14,7 +14,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom, stateOf, type AtomRead } from "../base/state-atom.js";
 import {
   claimViewExit,
   emitViewReveal,
@@ -30,11 +30,15 @@ import { under } from "../lib/shadow-tree.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { capturePlace, restorePlace } from "../readings/reading-place.js";
+import {
+  capturePlace,
+  restorePlace,
+  type ReadingPlace,
+} from "../readings/reading-place.js";
 import { preserveReadingRegions } from "../readings/reading-regions.js";
 import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { isWidgetHost } from "../base/ui-marks.js";
 import {
@@ -46,7 +50,13 @@ import { readNavigationKind } from "./document-arrival.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
-const PLACE_KEY = "lf-view-place:";
+
+// What the tab keeps of each holder by its `id`: the member it showed, and where in each
+// member the reader was. This module writes both and reads them with `peek`, as the
+// seat reads the first through `get` (`activeViewId`).
+const openedIn = (holderId: string) => tabValue(`lf-open:${holderId}`);
+const placeIn = (holder: Element, member: Element) =>
+  stateOf(tabValue(`lf-view-place:${holder.id}:${member.id}`));
 
 // The id of the member each holder, by its `id`, last showed on this page: null before it
 // showed one, or where that member has no id. Unlike `shown`, it outlasts a revision that
@@ -83,8 +93,8 @@ const decoded = (raw: string) => {
 
 // The ids that may name the member a holder opens on, in the order they count: the URL
 // fragment (whole, then its part before a `:`), then the member the tab saved for the
-// holder, which a reload counts first.
-const namingIds = (holderId: string): string[] => {
+// holder (`openedIn`), which a reload counts first.
+const namingIds = (saved: unknown): string[] => {
   const raw = location.hash.slice(1);
   const at = raw.indexOf(":");
   const fragment = !raw
@@ -92,8 +102,7 @@ const namingIds = (holderId: string): string[] => {
     : at > 0
       ? [decoded(raw), decoded(raw.slice(0, at))]
       : [decoded(raw)];
-  const saved = holderId ? tabStore.get("lf-open:" + holderId) : null;
-  if (!saved) return fragment;
+  if (typeof saved !== "string") return fragment;
   return readNavigationKind() === "reload"
     ? [saved, ...fragment]
     : [...fragment, saved];
@@ -106,13 +115,14 @@ const namingIds = (holderId: string): string[] => {
 // member holds an id, as itself or a descendant.
 function openingOf<M>(
   last: string | null,
-  holderId: string,
+  saved: unknown,
   members: readonly M[],
   holds: (member: M, id: string) => boolean,
   live: M | null = null,
 ): M | null {
   if (live !== null && members.includes(live)) return live;
-  for (const id of last ? [last, ...namingIds(holderId)] : namingIds(holderId)) {
+  const ids = namingIds(saved);
+  for (const id of last ? [last, ...ids] : ids) {
     const member = members.find((each) => holds(each, id));
     if (member) return member;
   }
@@ -123,7 +133,7 @@ function openingOf<M>(
 export const openingView = (holder: Element): Element | null =>
   openingOf(
     lastShownIds.get(holder.id) ?? null,
-    holder.id,
+    holder.id ? stateOf(openedIn(holder.id)).peek() : undefined,
     viewMembers(holder),
     (member, id) =>
       member.id === id || member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
@@ -162,7 +172,7 @@ const keepView = (
   const memberId = member.id || member.querySelector("[id]")?.id || null;
   documentRuntime.registry.set(lastShownAtom(holder.id), memberId);
   lastShownIds.set(holder.id, memberId);
-  tabStore.set("lf-open:" + holder.id, memberId);
+  stateOf(openedIn(holder.id)).set(memberId ?? undefined);
 };
 
 /** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks (effect-widget.js). */
@@ -261,7 +271,8 @@ export function activeViewId(
     )
     .map((entry) => indexSourceById([entry]));
   const last = holderId ? get(lastShownAtom(holderId)) : null;
-  const member = openingOf(last, holderId, members, (ids, id) => ids.has(id));
+  const saved = holderId ? get(openedIn(holderId)) : undefined;
+  const member = openingOf(last, saved, members, (ids, id) => ids.has(id));
   return member && firstSourceId(member);
 }
 
@@ -335,27 +346,15 @@ const inPageFlow = (holder: Element) =>
   (holder.parentElement?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "views" &&
     isPageViews(holder));
 
-const placeKey = (holder: Element, member: Element) =>
-  `${PLACE_KEY}${holder.id}:${member.id}`;
-
 const pastStart = (member: Element) =>
   (visibleBand(pageScroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
 
 function leave(holder: Element, member: Element) {
-  tabStore.set(
-    placeKey(holder, member),
-    pastStart(member) > 0.5 ? JSON.stringify(capturePlace()) : null,
-  );
+  placeIn(holder, member).set(pastStart(member) > 0.5 ? capturePlace() : undefined);
 }
 
 function open(holder: Element, member: Element, from: number) {
-  let place = null;
-  try {
-    const stored = tabStore.get(placeKey(holder, member));
-    if (stored !== null) place = JSON.parse(stored);
-  } catch {
-    // An unreadable place is no place.
-  }
+  const place = placeIn(holder, member).peek() as ReadingPlace | undefined;
   const start = pageScroller.scrollTop - pastStart(member);
   setScroll(pageScroller, {
     top: place ? start : Math.min(from, start),

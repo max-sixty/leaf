@@ -8,18 +8,28 @@ import test from "node:test";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { createTargetPicker } from "/runtime/annotations/composing/target-picker.js";
+import {
+  PickerKeys,
+  createTargetPicker,
+  pickerLayer,
+} from "/runtime/annotations/composing/target-picker.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 applicationState.setPhase("ready");
 
 test("the target picker's way out says where it goes as search opens over the hints", async (t) => {
-  // The keyboard as the document's root hosts it.
-  const keys = await hostKeyboard(t);
+  // The keyboard as the document's root hosts it, with the picker's keys as the chrome
+  // draws them.
+  let picker;
+  const keys = await hostKeyboard(
+    t,
+    PickerKeys,
+    pickerLayer(() => picker),
+  );
   setAnchoringReady(true);
   const control = () => document.createElement("button");
-  const picker = createTargetPicker({
+  picker = createTargetPicker({
     commentOnTarget: () => {},
     updateFab: () => {},
     readTargets: () => [],

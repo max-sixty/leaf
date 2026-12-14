@@ -291,12 +291,10 @@ NAMED = (
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
-    (
-        "readings/key-badges/hints.ts",
-        "createHintSession.typed createHintSession.walkAt createHintSession.unread "
-        "createHintSession.mapped createHintSession.miss createHintSession.offeredAtom",
-    ),
-    ("panel/page-keys/go-to-sequence.ts", "goToJumps"),
+    # Each hint map's state, which its session writes from outside the tree
+    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree.
+    ("panel/page-keys/go-to-sequence.ts", "goToHints goToJumps"),
+    ("annotations/composing/target-picker.ts", "pickerHints"),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
     (
         "panel/floating-panel.ts",

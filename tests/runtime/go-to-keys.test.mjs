@@ -7,7 +7,11 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
-import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
+import {
+  GoToKeys,
+  createGoToSequence,
+  goToLayer,
+} from "/runtime/panel/page-keys/go-to-sequence.js";
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -34,7 +38,13 @@ after(
 applicationState.setPhase("ready");
 
 // The keyboard the document's root hosts.
-await hostKeyboard({ after });
+// The keyboard, with Go-to's keys as the chrome draws them, which press the sequence
+// made below.
+await hostKeyboard(
+  { after },
+  GoToKeys,
+  goToLayer(() => goTo).pipe(Layer.provide(documentRuntime.layer)),
+);
 
 // The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a
 // visible control names as its command, so the control wears `/` while Go-to stands.

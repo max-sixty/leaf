@@ -17,7 +17,6 @@ atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
 atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
-atom-pump	browser/runtime/readings/key-badges/hints.ts	createHintSession	1
 atom-pump	browser/runtime/records/code-copy.ts	watchCodeBlocks	1
 atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	1
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
@@ -100,7 +99,7 @@ atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
 atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	2
-atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	10
+atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	9
 atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	place	1
@@ -568,7 +567,10 @@ module-state	browser/runtime/annotations/composing/selection.ts	fabSuggest	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAbout	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	matches	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	pending	1
 module-state	browser/runtime/annotations/composing/target-picker.ts	pickerMode	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	searchReturnsToHints	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
 module-state	browser/runtime/annotations/design.ts	designMode	1
@@ -823,6 +825,9 @@ module-state	browser/runtime/lib/syntax-tokens.ts	preLanguageCache	1
 module-state	browser/runtime/lib/syntax-tokens.ts	tokenizerReady	1
 module-state	browser/runtime/lib/text-width.ts	measuring	1
 module-state	browser/runtime/panel/page-about.ts	openings	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	armed	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	pageCodes	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	targetFilter	1
 module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	registered	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	stanceRegistered	1
@@ -856,7 +861,6 @@ module-state	browser/runtime/readings/formulas.ts	temmlReady	1
 module-state	browser/runtime/readings/formulas.ts	typeset	1
 module-state	browser/runtime/readings/key-badges/chip-seats.ts	chipLevel	1
 module-state	browser/runtime/readings/key-badges/command-hints.ts	seats	1
-module-state	browser/runtime/readings/key-badges/hints.ts	chipMarks	1
 module-state	browser/runtime/readings/key-badges/key-badge-placement.ts	seatedCorner	1
 module-state	browser/runtime/readings/landing-scroll.ts	arrival	1
 module-state	browser/runtime/readings/off-flow.ts	surfaces	1
@@ -1071,6 +1075,7 @@ named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.fab
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.moveFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.restoreFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.seatFab	1
+named	browser/runtime/annotations/composing/target-picker.ts	pickerHints	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
@@ -1118,6 +1123,7 @@ named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.placeOf	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.places	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.rowKey	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.stageProps.landingGen	1
+named	browser/runtime/panel/page-keys/go-to-sequence.ts	goToHints	1
 named	browser/runtime/panel/page-keys/go-to-sequence.ts	goToJumps	1
 named	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 named	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
@@ -1125,12 +1131,6 @@ named	browser/runtime/panel/panel-state.ts	createPanelStore	1
 named	browser/runtime/panel/panel-view.ts	PresentView	1
 named	browser/runtime/panel/queue-view.ts	HoldCardSeat	1
 named	browser/runtime/panel/threads-controller.ts	createThreadsController.settleKeyAtom	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.mapped	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.miss	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.offeredAtom	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.typed	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.unread	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.walkAt	1
 named	browser/runtime/readings/passages.ts	elementById	1
 named	browser/runtime/readings/presentation.ts	afterArrival	1
 named	browser/runtime/readings/presentation.ts	deferredArrival	1

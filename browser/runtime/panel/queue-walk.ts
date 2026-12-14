@@ -99,7 +99,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { PageNavigation } from "../host/app-services.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
@@ -294,20 +293,24 @@ const QueueWalkScope = UiAtom.share(
 class WalkOnMe extends Command.Service<WalkOnMe>()("leaf/WalkOnMe", {
   args: { dir: Schema.Literals([1, -1]) },
 }) {}
-/** The On Me walk's Command, which the application provides beside `PageNavigation`. */
-export const walkOnMeLayer = WalkOnMe.toLayer(
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const navigation = yield* PageNavigation;
-    const notifications = yield* Notifications;
-    return ({ dir }) =>
-      Effect.sync(() => {
-        const reading = registry.get(queuesAtom);
-        if (reading.on_user.length) void navigation.walkOnMe(dir);
-        else notifications.notice(emptyOnList(reading.phase, "me"));
-      });
-  }),
-);
+/** The On Me walk's Command, which the application provides. The walk is the chrome's
+ *  (`createQueueWalk`), which the application makes once the document's root has
+ *  mounted, after the root's layers are built, so the Command asks for it at the press. */
+export const walkOnMeLayer = (
+  walks: () => Pick<ReturnType<typeof createQueueWalk>, "walk">,
+) =>
+  WalkOnMe.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const notifications = yield* Notifications;
+      return ({ dir }) =>
+        Effect.sync(() => {
+          const reading = registry.get(queuesAtom);
+          if (reading.on_user.length) void walks().walk(dir);
+          else notifications.notice(emptyOnList(reading.phase, "me"));
+        });
+    }),
+  );
 const QueueWalkKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String },
 });

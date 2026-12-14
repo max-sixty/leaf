@@ -1049,22 +1049,18 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
-    walkOnMeLayer.pipe(
-      Layer.provideMerge(
-        Layer.succeed(PageNavigation, {
-          navigateToDatum: anchorTravel.navigateToDatum,
-          openObligation,
-          nextObligation: (within, caller) => {
-            const drawing = drawingOf(caller.scope);
-            const region = drawing && elementNamed(readAtom, within, drawing);
-            return region
-              ? queueWalk.nextWithin({ within: region })
-              : Promise.resolve(false);
-          },
-          walkOnMe: (dir) => queueWalk.walk(dir),
-        }),
-      ),
-    ),
+    walkOnMeLayer(() => queueWalk),
+    Layer.succeed(PageNavigation, {
+      navigateToDatum: anchorTravel.navigateToDatum,
+      openObligation,
+      nextObligation: (within, caller) => {
+        const drawing = drawingOf(caller.scope);
+        const region = drawing && elementNamed(readAtom, within, drawing);
+        return region
+          ? queueWalk.nextWithin({ within: region })
+          : Promise.resolve(false);
+      },
+    }),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );
 

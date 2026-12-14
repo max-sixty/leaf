@@ -29,9 +29,6 @@ export class PageNavigation extends Context.Service<
     // The walk within the element the address `within` names, read from where `caller`
     // is drawn as `elementById` reads it; an address that names nothing walks nowhere.
     nextObligation: (within: string, caller: WidgetIdentity) => Promise<boolean>;
-    // One step of the On Me walk through the page's whole list, resolving whether it
-    // arrived (panel/queue-walk.js).
-    walkOnMe: (dir: 1 | -1) => Promise<boolean>;
   }>
 >()("leaf/PageNavigation") {}
 

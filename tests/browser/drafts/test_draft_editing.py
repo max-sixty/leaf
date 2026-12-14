@@ -27,6 +27,7 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    let_window_focus_go,
     moved_glyphs,
     open_page,
     panel_says,
@@ -1483,50 +1484,37 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
 
 
 def test_switching_tabs_while_typing_leaves_the_toolbar_away(
-    _playwright, request, serve
+    window_focus_browser, serve
 ):
     """The window losing focus, as a switch to another tab does, isn't the user leaving
     the editor: the toolbar typing put away stays away when they come back, so a press
-    where it stands still lands in the words. Playwright's headless shell keeps every
-    page focused, so this runs full Chromium with focus emulation off, where a second
-    page takes the window's focus."""
-    from render_harness import WatchedBrowser, clean_browser
-
+    where it stands still lands in the words."""
     url = serve(
         leaf_page(
             "Draft toolbar",
             '<h1>Release note</h1><lf-draft id="note"><pre>Keep this source editable.</pre></lf-draft>',
         )
     )
-    chromium = _playwright.chromium.launch(channel="chromium")
-    try:
-        with clean_browser(request.node):
-            context = WatchedBrowser(chromium).new_context()
-            page = context.new_page()
-            page.goto(url)
-            wait_until_ready(page)
-            # Navigation turns the emulation back on, so it goes off once the page stands.
-            context.new_cdp_session(page).send(
-                "Emulation.setFocusEmulationEnabled", {"enabled": False}
-            )
-            page.bring_to_front()
-            tools = page.locator("#note .lf-draft-tools")
-            editor = page.locator("#note leaf-text")
-            draft_control(page, "edit", "note").click()
-            expect(editor).to_be_focused()
-            page.keyboard.type(" Now")
-            expect(tools).to_have_css("opacity", "0")
-            other = context.new_page()
-            other.bring_to_front()
-            page.wait_for_function("() => !document.hasFocus()")
-            page.bring_to_front()
-            page.wait_for_function("() => document.hasFocus()")
-            expect(editor).to_be_focused()
-            rendered(page)
-            assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
-            assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
-    finally:
-        chromium.close()
+    context = window_focus_browser.new_context()
+    page = context.new_page()
+    page.goto(url)
+    wait_until_ready(page)
+    let_window_focus_go(page)
+    tools = page.locator("#note .lf-draft-tools")
+    editor = page.locator("#note leaf-text")
+    draft_control(page, "edit", "note").click()
+    expect(editor).to_be_focused()
+    page.keyboard.type(" Now")
+    expect(tools).to_have_css("opacity", "0")
+    other = context.new_page()
+    other.bring_to_front()
+    page.wait_for_function("() => !document.hasFocus()", polling=50)
+    page.bring_to_front()
+    page.wait_for_function("() => document.hasFocus()")
+    expect(editor).to_be_focused()
+    rendered(page)
+    assert tools.evaluate("el => getComputedStyle(el).opacity") == "0"
+    assert tools.evaluate("el => getComputedStyle(el).pointerEvents") == "none"
 
 
 def test_typing_puts_the_toolbar_away_until_the_pointer_comes_to_it(browser, serve):

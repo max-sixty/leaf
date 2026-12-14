@@ -75,12 +75,7 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
         # The cached Codex schema helper in conftest.py closes its output
         # directory with a context manager before returning the schemas.
         "TemporaryDirectory": ("socket_dir", {"interact_support.py", "conftest.py"}),
-        # A draft test that switches tabs launches full Chromium: Playwright's headless
-        # shell keeps every page focused, so no other page takes the window's focus.
-        "launch": (
-            "browser, iphone",
-            {"conftest.py", "browser/drafts/test_draft_editing.py"},
-        ),
+        "launch": ("browser, iphone", {"conftest.py"}),
     }
     tree, named = _read(path)
     bypassed = []

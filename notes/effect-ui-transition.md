@@ -646,9 +646,12 @@ lines is no bar (the maintainer).
         view draws `leaf-text` through a binding that declares its `edit` event, and
         each Mount stands on the node it works on. Left: the trace's and the trace
         comparison's source image and viewport;
-      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
-        of the widgets with no generated sibling (`lf-options`, `lf-board`,
-        `lf-suggestion`);
+      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`: done (#9633). The
+        deck's and the playground's presses keep `.closest`, the kit's own form for
+        telling a nested copy's events apart; the file editor's moved to its
+        controls' handlers; the filter's is deleted; the motion study's recordings and
+        the playground's membership are queries. The widgets with no generated sibling
+        draw their children in their own `<tag>` since step D;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
         emphasis, the deck's swipe, stepping by key, search counts, options, counter
         ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs

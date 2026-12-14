@@ -930,7 +930,13 @@ export type EndKeeper = {
 // leaves the end where it stood asks nothing, and one that leaves the reader at the new
 // end writes nothing, since no scroll write that moves nothing is made (arrivals.js,
 // `setScroll`): in Firefox, a card that put its transcript back at an end it already
-// stood at flattened the rubber band of every flick into it. Whenever the end moves
+// stood at flattened the rubber band of every flick into it. The keeper follows what is
+// drawn at the end, not what is shown there: content that loses its `hidden`, or a
+// disclosure that opens, was there already and moves no end the reader waits on, so a
+// reading that finds some shown since the last one leaves the reader where they stand.
+// A summary's fold opens so in a card's transcript, by its press, by travel to a
+// message it holds, or by the browser's find, and following its growth carried the
+// reader past the press or the message they had gone to. Whenever the end moves
 // under a reader who stood at it, the box first asks `yields`, with how it stood before
 // the change (its scroll height and end), whether another placer places this end, as
 // the thread places an answer to the user's turn (thread-card.js, `placesEnd`); a
@@ -995,15 +1001,31 @@ export function followEnd(
     (heads === "across" ||
       box.scrollTop === top ||
       Math.abs(scrollLimit(box) - box.scrollTop - fromEnd) < 1);
+  // Whether content in the box was shown since the last reading (the header).
+  let shown = false;
+  const showing = new MutationObserver((records) => {
+    for (const { target, attributeName } of records)
+      if (
+        target instanceof Element &&
+        (attributeName === "open"
+          ? target.hasAttribute("open")
+          : !target.hasAttribute("hidden"))
+      )
+        shown = true;
+  });
+  showing.observe(box, { subtree: true, attributeFilter: ["hidden", "open"] });
   const check = () => {
+    const opened = shown;
+    shown = false;
     if (!drawn()) return;
     if (!holds()) {
       const scroll = held;
       held = null;
       if (scroll && stood) {
-        if (stayed(scroll) && !yields(stood)) scrollToEnd(box);
+        if (stayed(scroll) && !opened && !yields(stood)) scrollToEnd(box);
       } else if (
         stood &&
+        !opened &&
         scrollLimit(box) !== stood.limit &&
         atStoodEnd() &&
         !yields(stood)
@@ -1028,6 +1050,7 @@ export function followEnd(
     stop: () => {
       stopWatching();
       stopEnds();
+      showing.disconnect();
       box.removeEventListener("scroll", scrolled);
     },
     check,

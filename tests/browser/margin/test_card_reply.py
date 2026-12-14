@@ -487,6 +487,54 @@ def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(browser, 
     assert_shown_in_transcript(transcript, press)
 
 
+def test_a_short_fold_pressed_in_a_full_card_stays_under_the_pointer(browser, serve):
+    """A summary's fold that folds one short message, pressed in a card whose
+    transcript stands at its end, opens below its press with the press where it was,
+    so a second press closes it again. The transcript followed the opened message's
+    growth as news at its end and moved the press up by the message's height."""
+    folded = LONG_THREAD[-1]
+    later = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": folded["id"],
+            "responds": folded["id"],
+            "revision": 1,
+            "text": "The first two close to the page now.",
+            "id": "d" * 32,
+        },
+        {
+            "kind": "summary",
+            "author": "agent",
+            "agent": "Claude",
+            "session": "s",
+            "thread": LONG_THREAD_ROOT["id"],
+            "from": folded["id"],
+            "through": folded["id"],
+            "text": "You asked for the first two.",
+        },
+    ]
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[*LONG_THREAD, *later]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    press = transcript.locator(".lf-summary-expand")
+    was = press.evaluate("node => node.getBoundingClientRect().top")
+    press.click()
+    expect(press).to_have_attribute("aria-expanded", "true")
+    opened = transcript.locator(f'.lf-msg[data-lf-event="{folded["id"]}"]')
+    expect(opened).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    now = press.evaluate("node => node.getBoundingClientRect().top")
+    assert abs(now - was) <= 1, f"the press moved from {was} to {now}"
+
+
 def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
     """Replies that arrive while the user stays on the options Next On Me reached show at
     the card's end, with the options still in view. The landing on the options held the

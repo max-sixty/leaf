@@ -93,7 +93,7 @@ import {
 import { ThreadCardView,                                     } from "./thread-view.js";
 import { answerWaitAtom, threadAnswers } from "./answers.js";
 import { followEnd } from "../../dom/scrolling.js";
-import { keepThreadLanding, landingPlaces } from "./reply-landing.js";
+import { keepThreadLanding } from "./reply-landing.js";
 import {
   FLOATING,
   keptOpenSummaries,
@@ -554,8 +554,7 @@ const CardWork = Mount.makeStream(
               if (end || !scroller) return;
               end = followEnd(
                 scroller,
-                (before) =>
-                  !stood || answers.placesEnd(before) || landingPlaces(node, scroller),
+                (before) => !stood || answers.placesEnd(before),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.

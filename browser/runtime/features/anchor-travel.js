@@ -86,7 +86,6 @@ import { reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
-import { keepLanding } from "../records/thread/reply-landing.js";
 import { restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import {
   targetElement,
@@ -339,10 +338,6 @@ export function createAnchorTravel({
           selectEnds(backward ? tail : head, backward ? head : tail);
         }
         for (const placement of current.scroll) placeScroll(placement, replacedView);
-        // What the arrival focuses inside a thread is the thread's landing too, kept
-        // through the thread's later fits (records/thread/reply-landing.js, `keepLanding`).
-        const control = current.focus && focusElement(current.focus);
-        if (complete && control) keepLanding(control, intent);
         completed = true;
       });
       return completed;

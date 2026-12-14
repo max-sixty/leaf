@@ -15,15 +15,6 @@
   content: "";
   anchor-name: attr(data-lf-content-start type(<custom-ident>));
 }
-/* The heading a link shows for, named for the link to stand by (records/heading-links.js): one
-   of two names, since links show for two headings at most, the one under the pointer
-   and the one the user is on. */
-[data-lf-heading-link="1"] {
-  anchor-name: --lf-heading-link-1;
-}
-[data-lf-heading-link="2"] {
-  anchor-name: --lf-heading-link-2;
-}
 /* The target of an action takes a press, on the box its mark is drawn on
    (`data-lf-mark`, annotations/visual-mark-paint.js, surfaces.css). */
 [data-lf-mark~="action"] {
@@ -164,6 +155,14 @@
    Leaf draws takes the same `min()`. It is here because this sheet reaches every root
    that draws such a line, and in lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
+  /* A block a control stands over, named by the attribute its view draws
+     (readings/block-anchors.js), in this layer so that a name the page gives the block
+     outranks it. Where the page's name does, or the engine reads no typed `attr()`, the
+     control of a block in the page writes the block's name into its style
+     (records/block-controls.js, `nameBlock`). */
+  [data-lf-block] {
+    anchor-name: attr(data-lf-block type(<custom-ident>));
+  }
   [data-lf-pre-line] {
     display: block;
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;

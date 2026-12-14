@@ -678,10 +678,15 @@ lines is no bar (the maintainer).
         controls' handlers; the filter's is deleted; the motion study's recordings and
         the playground's membership are queries. The widgets with no generated sibling
         draw their children in their own `<tag>` since step D;
+      - the trace's settling: done (#9678); `lf-trace.ts`'s `settle` and
+        `ComparisonPicks` hold the contract. A delivery settles the recording
+        (`Delivered`, from `onPropsChange`), a move of the playhead keeps what follows
+        from the point it lands on (`standing`), and a comparison's picks reach its
+        recordings as messages on a channel each comparison provides, so its share
+        holds no counter;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
-        emphasis, the deck's swipe, stepping by key, search counts, options, counter
-        ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs
-        in `onPropsChange`;
+        emphasis, the deck's swipe, stepping by key, search counts, options and counter
+        ids, which `h.id` replaces;
       - visual parts (`lfParts`, in the chart, diagram, timeline and trace), whose
         successor this plan settles before they move: what a widget tells Leaf depends
         on no element (step A), and Leaf asks the widget to reveal, find or focus a

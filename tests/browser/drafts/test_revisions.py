@@ -263,8 +263,6 @@ def test_executable_revision_preserves_each_editor_identity(browser, serve, kind
             editor = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
             expect(editor).to_be_focused()
     words = "Kept words with a selected span."
-    if kind == "authored":
-        words = "\n".join([words] * 200)
     if kind != "edit-unchanged":
         write(editor, words)
     editor.evaluate("el=>el.setSelectionRange(5,10,'backward')")

@@ -450,14 +450,12 @@ export const standsOnPage = (
   !thread.resolved || repliesTo(replies, threadKey(thread)) || drafted.has(thread.id);
 
 // A live revision carries an actual editing session, under its draft subscription's
-// exact generation. A fresh document has not materialized its native owner yet: the
-// session stands through that route's awaited landing, then either has an owner or
-// retires. Ordinary reload carries no editing capability and never enters this path.
+// exact generation: the session stands through `land`, the route's awaited landing,
+// then either has an owner or retires.
 export async function restoreReplyEditing(
-  editing                                        ,
+  editing                                                     ,
   land                               ,
 ) {
-  if (!editing?.mirrored || !draftEditingStands(editing)) return land();
   const context = editing.context;
   const openedHere = !isSessionOpen(context);
   if (openedHere) setSessionOpen(context, true);

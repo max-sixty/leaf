@@ -684,10 +684,11 @@ export function retarget() {
   write("replaceState", state, location.href);
 }
 
-/** Rename the entry the user is on to `url` and reload it as Leaf's own reload
- * (transport/layer-client.js, `reloadDocument`), without waiting for a navigation under way. */
+/** Rename the entry the user is on to `url`, which names the thread its view shows as the
+ * caller read it, and reload it as Leaf's own reload (transport/layer-client.js,
+ * `reloadDocument`), without waiting for a navigation under way. */
 export function reloadAt(url: URL) {
-  write("replaceState", history.state, named(url));
+  write("replaceState", history.state, url);
   getService(LayerClient).reloadDocument();
 }
 
@@ -784,7 +785,6 @@ let draftReturn:
       intent: ReturnType<typeof retainUserIntent>,
     ) => unknown)
   | null = null;
-let readControls: (() => readonly (CarryRecord | TypedWords)[] | null) | null = null;
 
 export type Restoration = {
   record: EntryRecord | null;
@@ -953,7 +953,7 @@ export function mountHistory({
     key: NonNullable<ReturnType<typeof draftFocus>>,
     intent: ReturnType<typeof retainUserIntent>,
   ) => unknown;
-  controls?: () => readonly (CarryRecord | TypedWords)[] | null;
+  controls: () => readonly (CarryRecord | TypedWords)[];
 }) {
   if (mounted) return;
   mounted = true;
@@ -963,7 +963,6 @@ export function mountHistory({
   threadClaim = thread.claim;
   listShown = list;
   draftReturn = draft;
-  readControls = controls ?? null;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
   if (!window.navigation.currentEntry) return;
@@ -974,9 +973,9 @@ export function mountHistory({
   // page's words are anchored yet, since a reload Leaf asks for can come before then.
   const keep = () => {
     const record = readRecord();
-    const controls = readControls?.();
+    const held = controls();
     window.navigation.updateCurrentEntry({
-      state: controls?.length ? { ...record, controls } : record,
+      state: held.length ? { ...record, controls: held } : record,
     });
   };
   addEventListener("beforeunload", keep);

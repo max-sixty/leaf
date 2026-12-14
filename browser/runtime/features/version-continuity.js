@@ -145,6 +145,8 @@ const savedViews = stateOf(tabValue("lf-view"));
 
 
 
+
+
 export function createVersionContinuity({
   openThread,
   refreshThread,
@@ -156,6 +158,11 @@ export function createVersionContinuity({
 
 
  ) {
+  // What a departure carries of the page's controls beside what the page holds
+  // (`installArrival`), which an arrival that still owes the page part of what it
+  // carried adds to.
+  let departing = (held          )           => held;
+
   // Patch against the authored baselines. Retained nodes keep their live state;
   // replacement nodes recover eligible state through carry and obligation restoration.
   function captureEditingContinuity() {
@@ -1121,8 +1128,27 @@ export function createVersionContinuity({
             (node) => node && edited(node),
           ),
       );
-    if (initialCarry)
-      restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+    const restoreArrived = () => {
+      if (initialCarry)
+        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+    };
+    restoreArrived();
+    // What the arrival still owes the page of what it carried: the words until they have
+    // joined a field or the page's draft (`landArrival`), and the values until the
+    // page's own scripts have drawn the controls they name (`reapplyCarry`). A departure
+    // before then carries them on beside what the page holds, but for a control the
+    // user has changed since (`departing`).
+    let owesWords = true;
+    let owesValues = true;
+    departing = (held) => {
+      const ids = new Set(
+        held.flatMap((record) => ("words" in record ? [] : [record.id])),
+      );
+      const owed = unchanged(initialCarry ?? []).filter((record) =>
+        "words" in record ? owesWords : owesValues && !ids.has(record.id),
+      );
+      return [...held, ...owed];
+    };
     // The arrival in order, returning to the entry's record where it calls for it
     // (`returnToRecord`, records/history.js `arrive`).
     const landArrival = (returnToRecord                     ) =>
@@ -1141,6 +1167,7 @@ export function createVersionContinuity({
               ),
           ),
         );
+        owesWords = false;
         if (!currentIntent()) return;
         await returnToRecord();
         // A URL aimed somewhere has already landed there (`landFragment`).
@@ -1156,13 +1183,14 @@ export function createVersionContinuity({
       landFragment,
       landArrival,
       reapplyCarry: () => {
-        if (initialCarry)
-          restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff);
+        restoreArrived();
+        owesValues = false;
       },
     };
   }
 
   return {
+    departing: (held          ) => departing(held),
     captureView,
     restoreView,
     releaseHolds,

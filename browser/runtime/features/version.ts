@@ -71,12 +71,7 @@ import {
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { settleDocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
-import {
-  captureCarry,
-  carriedAcross,
-  documentState,
-  restoreCarry,
-} from "../records/carry.js";
+import { captureCarry, pageState, restoreCarry } from "../records/carry.js";
 import { keepSelectionAcross, reloadAt } from "../records/history.js";
 import { buildPageSource, retains, planRevision } from "../records/leaf-root.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
@@ -952,7 +947,7 @@ export function createVersionController({
         install: () => {
           cancelReloadWait?.();
           cancelReloadWait = null;
-          return reloadInto(target)();
+          return reloadInto(target);
         },
       };
     let doc: Document;
@@ -995,7 +990,7 @@ export function createVersionController({
   }
 
   // Changed executable identity requires a fresh document.
-  const reloadInto = (target: ServedRevision) => () => {
+  const reloadInto = (target: ServedRevision) => {
     forceActivation = false;
     const marked = new URL(location.href);
     marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
@@ -1027,7 +1022,8 @@ export function createVersionController({
   return {
     prepareActivation,
     installArrival: continuity.installArrival,
-    captureControls: () => documentState(carriedAcross(pageDocument(), authoredSource)),
+    captureControls: () =>
+      continuity.departing(pageState(pageDocument(), authoredSource)),
     mount,
   };
 }

@@ -1057,6 +1057,90 @@ def test_a_reload_puts_back_a_named_field_and_moves_other_words_to_the_draft_onc
     expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_keys_pressed_while_a_reload_leaf_asked_for_loads_lose_no_words(
+    request, serve, engine
+):
+    """Once a reload Leaf asks for has begun, the page it leaves takes no typing, so the
+    words a field holds as the next document arrives are the ones that document puts
+    back, in either engine: nothing typed while it loads is lost."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", NAME_AND_TOWN))),
+    )
+    who = page.locator("#who")
+    who.fill("Ada")
+    page.evaluate("document.activeElement.blur()")
+    box = who.bounding_box()
+    # What the field holds as the page goes, which the next document reads back.
+    page.evaluate(
+        """() => addEventListener('pagehide', () => sessionStorage.setItem(
+          'lf-test-left', document.getElementById('who').value))"""
+    )
+    answer_as_another_runtime(page)
+    documents = []
+
+    def hold(route):
+        if (
+            route.request.is_navigation_request()
+            and route.request.frame == page.main_frame
+        ):
+            documents.append(route)
+        else:
+            route.fallback()
+
+    page.route("**/*", hold)
+    append_carried_log_record(
+        serve.page_dir,
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+    )
+    holding(page, documents, 1, "the reload's document")
+    # The page as it stands while its next document loads, which Playwright's locators
+    # and evaluations wait out, as its mouse and keyboard don't.
+    page.mouse.click(box["x"] + box["width"] - 2, box["y"] + box["height"] / 2)
+    page.keyboard.type(" Lovelace")
+    page.unroute("**/*")
+    documents.pop().continue_()
+    wait_until_ready(page)
+    page.unroute("**/api/**")
+    page.unroute("**/registry.json")
+    left = page.evaluate("sessionStorage.getItem('lf-test-left')")
+    assert left is not None
+    expect(who).to_have_value(left)
+
+
+def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(browser, serve):
+    """The user's reload of a document a reload Leaf asked for brought, while that
+    document still waits on a page script and so hasn't put back what it carried, carries
+    those words on: the next document puts the named field's back and moves the rest to
+    the page's own draft."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Restarted", EVERY_EDITABLE + '<script src="page/held.js"></script>'
+                ),
+                page_files={"held.js": ""},
+            )
+        ),
+    )
+    type_everywhere(page)
+    answer_as_another_runtime(page)
+    with hold_routes(page, "**/held.js") as held:
+        with page.expect_navigation(wait_until="commit"):
+            append_carried_log_record(
+                serve.page_dir,
+                {"kind": "comment", "author": "user", "revision": 1, "text": "Wake."},
+            )
+        holding(page, held, 1, "the page's script")
+        page.reload(wait_until="commit")
+        holding(page, held, 2, "the next document's script")
+    wait_until_ready(page)
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+
+
 def test_carried_words_reach_the_draft_though_the_arrival_fails(browser, serve):
     """Words a reload carries join the page's own draft though a later step of the
     arrival fails, as putting the caret back does here."""

@@ -158,7 +158,7 @@ export function hearFrameNotice(
   publish();
 }
 // A persisted pagehide is the containing page's, and its page cache brings this
-// document back still standing where it stood (base/sample-port.js).
+// document back still standing where it stood (bootstrap.js).
 addEventListener("pagehide", (event) => {
   if (!event.persisted) for (const owner of owners) owner.stop();
 });

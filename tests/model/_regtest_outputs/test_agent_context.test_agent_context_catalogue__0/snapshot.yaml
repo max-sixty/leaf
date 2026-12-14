@@ -18,17 +18,17 @@ budget_summary:
       threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1550
-      handling_bytes: 365
+      total_bytes: 1540
+      handling_bytes: 355
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 32
-  delivery_clauses_distinct_total_chars: 11091
+  delivery_clauses_distinct_total_chars: 11081
   typical_event_clause_chars:
     comment_untitled: 1782
     reply_titled: 1890
     reaction_on_reply: 2493
-    action_page_obligation: 854
+    action_page_obligation: 844
     action_in_thread: 1941
     resolve: 476
     edit_rewrite: 2187
@@ -198,7 +198,7 @@ delivery_clauses_index:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c21:
-    chars: 161
+    chars: 151
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}

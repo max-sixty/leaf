@@ -216,7 +216,6 @@ atom-read	browser/runtime/state/page-search.ts	publishPageSearch	1
 atom-read	browser/runtime/state/queue-api.ts	createQueueActions	1
 atom-read	browser/runtime/state/semantic-application.ts	createSemanticApplication	4
 atom-read	browser/runtime/state/semantic-state.ts	documentStage	1
-atom-read	browser/runtime/state/storage.ts	chromeRest	1
 atom-read	browser/runtime/state/widget-output.ts	dropSourceIndex	1
 atom-read	browser/runtime/state/widget-output.ts	setSourceIndex	1
 atom-read	browser/runtime/transport/copy-control.ts	copyThroughSelection	1
@@ -234,18 +233,19 @@ atom-write	browser/runtime/base/reading-continuity.ts	setReturn	1
 atom-write	browser/runtime/base/snapshot.ts	createApplicationPublisher	1
 atom-write	browser/runtime/base/state-atom.ts	createStateAtom	1
 atom-write	browser/runtime/base/state-atom.ts	invalidate	1
-atom-write	browser/runtime/dom/keyboard/bindings.ts	setQuickShortcuts	1
 atom-write	browser/runtime/features/margin-bars.ts	outlineChange	1
 atom-write	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 atom-write	browser/runtime/features/version.ts	comparing	1
 atom-write	browser/runtime/features/version.ts	createVersionController	2
 atom-write	browser/runtime/host/widget-seat.ts	refuseData	1
 atom-write	browser/runtime/host/widget-seat.ts	replayWidgets	1
+atom-write	browser/runtime/panel/floating-panel.ts	createFloatingPanel	3
 atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
+atom-write	browser/runtime/panel/queue-controller.ts	createQueueController	3
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
@@ -263,7 +263,6 @@ bus	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMa
 bus	browser/runtime/annotations/composing/text-field.ts	LeafText	2
 bus	browser/runtime/dom/geometry.ts	announceRoom	1
 bus	browser/runtime/host/sample.ts	SampleRuntime	1
-bus	browser/runtime/prepaint.ts	stored	1
 bus	browser/runtime/readings/presentation.ts	markPageUpgraded	1
 bus	browser/runtime/records/thread/message-edit.ts	openMessageEditIn	1
 bus	browser/runtime/records/thread/message-edit.ts	openWalkedRewrite	1
@@ -304,7 +303,7 @@ dom-read	packages/default/widgets/lf-code.ts	wraps	1
 dom-read	packages/default/widgets/lf-draft.ts	DraftEditing	5
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	2
-dom-read	packages/default/widgets/lf-gloss.ts	Card	1
+dom-read	packages/default/widgets/lf-gloss.ts	Card	4
 dom-read	packages/default/widgets/lf-gloss.ts	cardOf	1
 dom-read	packages/default/widgets/lf-gloss.ts	openCard	1
 dom-read	packages/default/widgets/lf-options.ts	GroupLight	3
@@ -387,6 +386,7 @@ dom-read	packages/playground/widgets/lf-playground.ts	tipOf	3
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
+dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
 dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
@@ -984,7 +984,6 @@ module-state	browser/runtime/state/root-state.ts	runtimeAttributes	1
 module-state	browser/runtime/state/root-state.ts	runtimeStyles	1
 module-state	browser/runtime/state/semantic-state.ts	activePresentation	1
 module-state	browser/runtime/state/semantic-state.ts	registeredStages	1
-module-state	browser/runtime/state/storage.ts	userStore	1
 module-state	browser/runtime/state/tab-store.ts	tabStore	1
 module-state	browser/runtime/state/visual-parts.ts	isVisual	1
 module-state	browser/runtime/state/widget-output.ts	outputObservers	1

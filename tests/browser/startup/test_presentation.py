@@ -116,13 +116,10 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
     )
     url = serve(leaf_page("Folded host", content))
     context = browser.new_context(viewport={"width": 1600, "height": 900})
-    priming = context.new_page()
-    priming.goto(url, wait_until="load")
-    priming.evaluate(
-        "async () => (await import(new URL('runtime/state/storage.js',"
-        " new URL(document.querySelector('script[data-lf-entry]').dataset.lfEntry, location.href)).href"
-        ")).userStore.set('lf-chrome-rest', 'mark')"
-    )
+    priming = open_page(browser, url, context=context)
+    priming.locator("body").focus()
+    priming.keyboard.press(".")
+    expect(priming.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     priming.close()
 
     host = context.new_page()
@@ -131,6 +128,26 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
     expect(host.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     child = host.frame_locator("#practice iframe")
     expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+
+
+def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
+    """The panel's rest is the reader's chrome preference for every page on the
+    origin, so folding the panel to the leaf in one tab folds it in another tab already
+    open, which the browser tells of the write, and unfolding it there unfolds it in
+    the first tab again."""
+    url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
+    context = browser.new_context(viewport={"width": 1200, "height": 900})
+    here = open_page(browser, url, context=context)
+    there = open_page(browser, url, context=context)
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    here.locator("body").focus()
+    here.keyboard.press(".")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    there.locator("body").focus()
+    there.keyboard.press(".")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 
 def test_workspace_starts_folded_while_document_starts_as_row_until_chosen(

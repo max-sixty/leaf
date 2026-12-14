@@ -144,11 +144,13 @@ form it would have to take apart.
   ordinary use; a rarer fault gets a line, and a cut no user would notice goes in before
   landing. A recheck asks only whether each fix does what its finding asked and whether
   it broke something (the maintainer). The builder opens its PR as a draft and tells the
-  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, while
-  the reviews run, since a run takes most of an hour. The watch marks the PR ready once
-  it has cleared the head and the bench shows no new `!`, and the builder converts it
-  back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another
-  author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
+  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, on the
+  generated pages and inputs the change can reach, while the reviews run. A run beside a
+  base reads counts only, which a busy host scarcely changes (`bench.py`'s header), so
+  up to three run at once rather than waiting for each other. The watch marks the PR
+  ready once it has cleared the head and the bench shows no new `!`, and the builder
+  converts it back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to
+  another author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
   whose inventory diff retires entries, says for each whether the code was deleted or
   only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page. Each
@@ -235,18 +237,37 @@ lines is no bar (the maintainer).
    with the last such root, along with what copies its shape: `dom/tooltip-keys.ts`'
    `standing` and `roots`, and `records/obligations/offered.ts`' `pressed`.
 
-   _After item 8_, the rest, since running it beside item 8 would build on thread code
-   item 8 is replacing. Leaf's own popovers (the reaction palette and the response and
-   selection options, in `annotations/reactions.ts` and
-   `annotations/composing/selection.ts`) move onto the kit's `Popover`, dismissed
-   through the fold, which retires `dom/layer-stack.ts`'s `pressing` and `reported`.
-   Like all of Leaf's chrome outside a page's open modal, they are inert while it is
-   open; no page in the corpus opens one. The owners with no later item leave the
-   adapter: `panel/page-keys/page.ts` with the `key-events.ts` listener set that
-   `panel/page-keys/controller.ts` feeds, `panel/navigation.ts`, `panel/queue-walk.ts`,
-   `records/undo.ts` and `records/media.ts`. Go-to keeps a Model of its own with its
-   current rows (`go-to-sequence.ts`), since a timed key sequence would change how it
-   works. `dom/focus-layers.ts`'s suppression counters go with this step.
+   The rest, in four steps:
+
+   - The owners with no later item leave the adapter, one PR each:
+     `panel/page-keys/page.ts`, `records/media.ts`, `panel/navigation.ts`,
+     `panel/queue-walk.ts` and `records/undo.ts`. Each owner's scopes are a module-level
+     atom that a component the chrome draws reports with `KeyScopeRows`, and each press
+     runs as a Command. Where an owner's act is a closure in its instance, the Command
+     reaches it through a service `application.ts` provides; `PageNavigation` holds the
+     page's walks. Undo's state becomes module-level atoms, which item 18 later derives
+     from the patched reading. Go-to keeps a Model of its own with its current rows
+     (`go-to-sequence.ts`), since a timed key sequence would change how it works.
+   - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
+     popovers (the reaction palette and the response and selection options, in
+     `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
+     kit's `Popover`, dismissed through the fold, which retires `dom/layer-stack.ts`'s
+     `pressing` and `reported`. Like all of Leaf's chrome outside a page's open modal,
+     they are inert while it is open; no page in the corpus opens one.
+   - _After the popovers_: the `key-events.ts` listener set that
+     `panel/page-keys/controller.ts` feeds becomes a `GlobalEvents` Layer the root
+     provides to `Keys`. It waits for the popovers because the controller disarms Go-to
+     and the reaction palette on a key they don't take, and once the palette is a
+     `Popover` the fold dismisses it. The step starts by weighing Effect's default
+     source, which hears keys on `document`, against each place Leaf hears a key today:
+     the root in bubble, the chrome, capture for a let-go or for `body`, and a field's
+     edges. It names what each place gives a user, and builds the default where no user
+     would notice the difference in ordinary use.
+   - Last, `dom/focus-layers.ts`' and `dom/focus.ts`' suppression counters (`closing`,
+     `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`) go with
+     their last caller. Their callers are spread over several items, so each item that
+     moves a layer's closer lands the user by the fold's close order or the native
+     dialog's own focus return, never by placing focus itself.
 
    _Stop and return to the maintainer_ if the rest needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -335,9 +356,7 @@ lines is no bar (the maintainer).
     `panel/page-keys/touch-controls.ts`' `registered`, and `host/sample-child.ts`'s
     `commands` as a root Subscription on the sample port's messages
     (`07_browser/20_document-events.ts`) once item 8 opens a thread from state. The
-    panel's stored choices (`state/storage.ts`'s `userChoice`) become shared atoms over
-    the root's `KeyValueStore` Layer that their writer sets, which retires the
-    `lf-stored` event. The panel's field hands selected words to the comment box as a
+    panel's field hands selected words to the comment box as a
     press is released. From a document listener its own Mount holds, it cancels the
     click the browser may send after a touch tap (`claimReleaseClick`, `dom/press.ts`),
     so that click doesn't press the control now under the finger. A click that continues
@@ -355,7 +374,8 @@ lines is no bar (the maintainer).
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`), margin bars, floating placement
+    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
+    margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,
@@ -573,12 +593,12 @@ lines is no bar (the maintainer).
       - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
-        Command, the only place the kit looks one up. Left: the timeline's scroller, the
-        shot's root and toolbar, the draft's root, body and tools, the motion study's
-        controls, the code's bar and playhead row, the sample's root, the file tree's
-        root (for focus to its search), the table of contents, the tabs' strip, the
-        gloss card, and the trace's and trace comparison's source image, viewport and
-        gestures;
+        Command, the only place the kit looks one up. Done: the motion study's controls
+        (#9564) and the gloss card (#9566). Left: the timeline's scroller, the shot's
+        root and toolbar, the draft's root, body and tools, the code's bar and playhead
+        row, the sample's root, the file tree's root (for focus to its search), the table
+        of contents, the tabs' strip, and the trace's and trace comparison's source
+        image, viewport and gestures;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);
@@ -659,21 +679,20 @@ lines is no bar (the maintainer).
       startup fault; the host retires a failed sample's frame and says what failed in
       its own status. `host/sample-child.ts`'s `commands` ride the Subscription with
       item 10.
-    - **C. Storage.** Each store `state/storage.ts` names becomes a `KeyValueStore` the
-      root provides, prefixed by its scope (`effect/persistence`'s `layerStorage` and
-      `prefix`, `layerMemory` in a sample), and moves with all its readers at once: the
-      preferences whenever a builder is free, the tab store with its synchronous
-      readers. The backing is chosen as the Layer is acquired, so storage the browser
-      refuses falls back to memory and the page still starts, and a preference still
-      follows another tab's writes, which the browser announces with `storage`.
+    - **C. Storage.** The user's preferences are done (#9560); `state/storage.ts`'s
+      header holds the contract. Each is an atom (`preference`) over a `KeyValueStore`
+      that its own `Atom.runtime` acquires, in memory on a sample page or where the
+      browser refuses storage, so the page still starts, and it reads its key again when
+      another tab writes it, which retired the `lf-stored` event. Left: the tab store and
+      the writing store, which prepaint chooses today, each becoming a `KeyValueStore`
+      held the same way and prefixed by its scope (`effect/persistence`'s `prefix`), and
+      moving with all its synchronous readers at once.
     - **D. Root attributes.** Each runtime writer of root attributes moves with its
       item (`readings/presentation.ts` and `host/data.ts` with item 12,
       `dom/root-headers.ts` and `readings/content-layout.ts` with item 14,
       `transport/traffic.ts` with item 18), and the registry revision activation reads
       to tell the runtime's attributes from the author's goes with the last, with its
       census exemption.
-
-    _Test first:_ with storage refused the page starts.
 
 ## Open maintainer decisions
 
@@ -685,5 +704,9 @@ lines is no bar (the maintainer).
 Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x),
-and `HtmlSubscription.keySequences` giving two nested components' key to the inner one
-whichever had focus.
+`HtmlSubscription.keySequences` giving two nested components' key to the inner one
+whichever had focus, `Atom.kvs` reading its key only once and storing its default
+under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
+non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
+load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
+`open` attribute instead).

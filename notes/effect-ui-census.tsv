@@ -1046,13 +1046,7 @@ named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendin
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.seated	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.visualActionGroups	1
 named	browser/runtime/annotations/anchor-note-view.ts	createAnchorNoteProjection.claims	1
-named	browser/runtime/annotations/anchor-paint.ts	ACTION_TARGET_ATTR	1
-named	browser/runtime/annotations/anchor-paint.ts	HERE_ATTR	1
-named	browser/runtime/annotations/anchor-paint.ts	HOVER_ATTR	1
-named	browser/runtime/annotations/anchor-paint.ts	MARKED_ATTR	1
-named	browser/runtime/annotations/anchor-paint.ts	PENDING_ATTR	1
 named	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint.paintHand	1
-named	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint.paintOutlines	1
 named	browser/runtime/annotations/annotation-overlay/floating.ts	floatingPlacement	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.contributionNotices	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.spills	1

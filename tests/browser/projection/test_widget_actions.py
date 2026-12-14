@@ -25,6 +25,7 @@ from render_cases_navigation import actions, composer_quote, painted
 from render_harness import (
     EXAMPLE_PACKAGES,
     consume_browser_errors,
+    expect_comment_notes,
     leaf_page,
     navigate,
     open_page,
@@ -732,13 +733,13 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
     )
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    # Pending, the outline hangs on a box the user can see, and it is read as a box
-    # rather than as a class: a class on a wrapper that was display: contents would
-    # paint no outline, so the half of this docstring about drawing nothing would be
-    # true of the attached case too. The wrapper draws its own box, so the mark is the
-    # wrapper itself rather than the slot.
-    shown = page.locator("#sug-thistle[data-lf-marked]")
-    expect(shown).to_have_count(1)
+    # Attached, the thread stands on a box the user can see, and it is read as a box:
+    # a wrapper that was display: contents would draw no outline, so the half of this
+    # docstring about drawing nothing would be true of the attached case too. The
+    # wrapper draws its own box, so the thread's note is the wrapper's itself rather
+    # than the slot's.
+    expect_comment_notes(page, "#sug-thistle", 1)
+    shown = page.locator("#sug-thistle")
     box = shown.evaluate("el => el.getBoundingClientRect().toJSON()")
     assert box["width"] > 0 and box["height"] > 0, (
         f"the attached thread's outline hangs on a box of no size: {box}"
@@ -747,7 +748,7 @@ def test_a_decision_takes_the_threads_off_what_it_took_off_the_page(browser, ser
         suggestion_control(page, "sug-thistle", "reject", visible=False)
     ).click()
     expect(thread_head(page, serve.page_dir)).to_have_attribute("data-lf-detached", "")
-    expect(page.locator("#sug-thistle[data-lf-marked]")).to_have_count(0)
+    expect_comment_notes(page, "#sug-thistle", 0)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     # Beside its passage again, where the comment's box becomes its card on Send.

@@ -405,6 +405,33 @@ def blurs(box):
     return box.evaluate("box => box.lfBlurs")
 
 
+def watch_handover(box):
+    """Whether the user, once the field `box` they write in goes, is in the comment box
+    drawn afresh before the task that took the field away ends, so no key they type
+    meanwhile lands anywhere else (`handed_over`). It hears the field go by the blur
+    Chromium fires as it removes a focused node, and reads where focus stands at each
+    turn of that task's microtasks."""
+    box.evaluate(
+        """field => {
+          window.lfHandover = null;
+          field.addEventListener("blur", () => {
+            let turns = 0;
+            const look = () => {
+              const now = document.activeElement;
+              if (now !== field && now?.matches(".lf-fab-input")) window.lfHandover = true;
+              else if (++turns < 100000) queueMicrotask(look);
+              else window.lfHandover = false;
+            };
+            look();
+          }, { once: true });
+        }"""
+    )
+
+
+def handed_over(page):
+    return page.evaluate("window.lfHandover")
+
+
 def seated_thread(
     serve,
     kind,
@@ -1353,8 +1380,8 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
 ):
     """The same drop one surface over: the comment box a diff seats on a line goes
     with the rebuilt diff. The draft stays about the patch it was written on, so the
-    box beside the diff, drawn afresh, takes up its words and caret with the user in it,
-    and the user goes on typing at the same caret. That holds wherever the line goes:
+    box beside the diff, drawn afresh, takes up its words and caret, and the user with
+    them in the task that took the line away, so they go on typing at the same caret. That holds wherever the line goes:
     drawn anew, dropped with its file, behind its file's or the whole patch's failure,
     or with a source cleared. The field the box leaves blurs in Chromium as it goes, which
     changes nothing the user sees: the box stays open, and nothing is saved, sent or
@@ -1386,6 +1413,7 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
     box.evaluate("box => box.setSelectionRange(4, 4)")
     drafts = stored_drafts(page)
     writes = watch_writes(page)
+    watch_handover(box)
     if callable(change):
         change(serve, page)
     else:
@@ -1393,6 +1421,7 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
     told(page)
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(0)
     expect(box).to_be_focused()
+    assert handed_over(page)
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Half a thought")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
@@ -1423,7 +1452,8 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     A diff's file is pinned to the patch it shows, as its lines are (it marks no
     `data-lf-identity`), so a new patch that moves the file keeps the box in its seat,
     the same editor, which never blurs; one that drops the file or clears the source
-    draws the box afresh beside the diff, which takes the user with it. Either way the
+    draws the box afresh beside the diff, which takes the user in the task that took
+    the file away. Either way the
     user keeps their words, selection and focus, their undo history, and their next
     keys land there."""
     url = serve(
@@ -1447,6 +1477,7 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     page.keyboard.press("Shift+ArrowLeft")
     selection = box.evaluate("node => [node.selectionStart, node.selectionEnd]")
     watch_blurs(box)
+    watch_handover(box)
     kept = box.element_handle()
     drafts = stored_drafts(page)
     writes = watch_writes(page)
@@ -1472,6 +1503,8 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     if change == "files-reordered":
         assert box.evaluate("(node, kept) => node === kept", kept)
         assert blurs(box) == 0
+    else:
+        assert handed_over(page)
     # The field a move leaves blurs in Chromium, which changes nothing the user sees.
     expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
     assert writes == []

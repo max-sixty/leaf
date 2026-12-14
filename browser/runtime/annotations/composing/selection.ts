@@ -166,7 +166,7 @@ export type ComposerOptions = {
     handoff: FabFocusHandoff,
     anchor: Anchor | null,
     stands: () => boolean,
-  ) => unknown;
+  ) => Promise<unknown>;
   showFab: (
     anchor: Anchor | null,
     options?: { point?: Element | null | undefined; reveal?: boolean },
@@ -662,7 +662,11 @@ export function createSelectionComposer({
     // after the surface is shown rather than against the previous anchor's placement.
     if (handoff) {
       const focusEpoch = composerEpoch;
-      landFabFocus(handoff, pendingAnchor.peek(), () => focusEpoch === composerEpoch);
+      void landFabFocus(
+        handoff,
+        pendingAnchor.peek(),
+        () => focusEpoch === composerEpoch,
+      );
     }
     watchComposer();
     // An automatically opened empty field has no draft to save; its first edit does.
@@ -1026,14 +1030,19 @@ export function createSelectionComposer({
     // find them in this field now.
     if (composerWatch) watchComposer();
     // The user writing in the last box goes on writing in this one, once it stands where
-    // they can.
+    // they can. A handoff that leaves them elsewhere, as one does once they act before it
+    // lands, ends their writing here, so a later box takes no focus from where they went.
     if (writing && composerOpen.peek()) {
       const epoch = composerEpoch;
-      landFabFocus(
+      void landFabFocus(
         beginFabFocus(),
         pendingAnchor.peek(),
         () => epoch === composerEpoch,
-      );
+      ).then(() => {
+        const now = session.peek();
+        if (now.box === made && now.writing && !input.matches(":focus-within"))
+          session.set({ ...now, writing: false });
+      });
     }
     return {
       box: made,

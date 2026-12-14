@@ -705,7 +705,7 @@ export function createResponseSurface({
     const bar = fabBar();
     if (bar) bringBackSurfaceOf(bar);
     showFab(anchor, { reveal: true });
-    landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
+    void landFabFocus(handoff, anchor, () => sameAnchor(anchor, fabAnchor.peek()));
   }
   const fabOptionsAvailable = (get          ) => composer.optionsAvailable(get);
   const showFabOptions = ({ reaction = false } = {}) =>
@@ -941,7 +941,7 @@ export function createResponseSurface({
       () =>
         readAtom(composerOpen.atom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
     );
-    void fabPositioned().then((positioned) => {
+    return fabPositioned().then((positioned) => {
       if (handoff !== fabFocusHandoff) return;
       const taken = pageSelection();
       const words = taken ? selectionAnchor(taken) : null;

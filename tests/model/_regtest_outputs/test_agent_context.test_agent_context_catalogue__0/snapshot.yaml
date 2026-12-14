@@ -77,7 +77,7 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
-    summary_fork: 2494
+    summary_fork: 2484
     turn_end_check_static_without_page_text: 7415
 
 delivery_clauses_index:
@@ -483,9 +483,9 @@ fork_prompts:
     Leaf suggests folding the messages from m1 through m4, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
     > Fold what compresses most: settled detail and finished exchanges whose outcome a few
     > sentences carry. Keep in full messages whose exact wording still matters to the current
-    > exchange (such as a question a kept answer replies to, or a framing opener). Folded
-    > messages that still ask the user something stay on On Me and unfold when navigated to;
-    > keep them in full or state what they ask in the summary if needed. Include any earlier
+    > exchange (such as a question a kept answer replies to, or a framing opener), and every
+    > message that still asks the user something. Where a question no longer applies, retire it
+    > (`authoring-on-me.md`) before folding its message. Include any earlier
     > summaries in the new range so it replaces them into one unified account rather than a row
     > of summaries (`leaf thread summarize` notes when multiple active summaries remain).
 

@@ -387,7 +387,7 @@ dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
-dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	18
+dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
 dom-read	packages/timeline/widgets/lf-timeline.ts	fromDom	1
 dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
@@ -482,7 +482,7 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
-impure-component	packages/playwright/widgets/lf-trace.ts	Trace	35
+impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1

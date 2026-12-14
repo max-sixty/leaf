@@ -187,13 +187,18 @@ its own failure. Each piece names what a reader would lose without it:
 - **Words carried across a failed reload.** The failed page shows the words the reload
   before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
   That takes one checkpoint the reload reads, not a general store: an entry in the tab's
-  session storage that the page writes at `pagehide`, after the reader's last keystroke,
-  kept in the tab's store beside its other entries (item 20 C). Where a browser refuses
-  session storage, a reload carries nothing (the watch's call, which the maintainer may
-  reverse). The history entry's state would carry the checkpoint there too, but Firefox
-  keeps no write to it made once the page has started to leave, so words typed during a
-  slow reload would be lost. Nor does either browser report a reload the reader
-  stopped, so the page can't refuse typing while it leaves.
+  session storage that the page writes at `pagehide`, after the reader's last keystroke.
+  The failed page reads the entry before any runtime starts, and prepaint is a classic
+  script inlined into the page's head that imports no module, so prepaint owns the entry:
+  its key under the page prefix it sets on the root (`data-lf-page-scope`, which the tab
+  store reads too), its encoding and its writer. The runtime keeps and reads the
+  checkpoint through prepaint (`lfCheckpoint`), not through the tab store (item 20 C).
+  Where a browser refuses session storage, a reload carries nothing
+  (the watch's call, which the maintainer may reverse). The history entry's state would
+  carry the checkpoint there too, but Firefox keeps no write to it made once the page has
+  started to leave, so words typed during a slow reload would be lost. Nor does Chromium
+  or Firefox report a reload the reader stopped, so the page can't refuse typing while it
+  leaves.
 - **A sample's handshake.** A sample's host can't see into its frame, so bootstrap
   connects the port and sends a startup failure, which the host would otherwise wait on
   forever. That failure includes an entry module that fails to load, which prepaint
@@ -382,7 +387,8 @@ lines is no bar (the maintainer).
     - the card stands its reply box in the panel's field by hand
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
-    `region-selector.ts`), the design legend, beacon and grip, block controls
+    `region-selector.ts`), the design legend and inspect label, the writing beacon and
+    the surface grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
     margin bars, floating placement
@@ -394,7 +400,12 @@ lines is no bar (the maintainer).
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
     to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The view that draws an author's code block draws its Copy, and
+    surfaces. The provider is the item's last step: the entries it retires are the yields
+    that the panel, the margin card and the comment box hear, so it follows items 10, 9
+    and 6 moving those into the tree. Design mode moves first and whole, since its legend
+    and inspect label are its own surfaces, then key badges; area capture, target picking
+    and Draw move with the panel and composer they draw into, and the writing beacon and
+    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
     `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the

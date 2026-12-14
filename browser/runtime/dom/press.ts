@@ -270,8 +270,8 @@ export function startPressTracking(hooks: PressLifecycleHooks) {
 // aimed, so the click lands on a control the press never touched. Only a press that
 // began on a shown control presses it, as the press's own path says until the task
 // after its click; Enter's click carries no press (`pressIsKeyboardActivation`).
-/** Whether a click on `control` comes from a press that began elsewhere. */
-export const pressedElsewhere = (event: MouseEvent, control: Element) =>
+// Whether a click on `control` comes from a press that began elsewhere.
+const pressedElsewhere = (event: MouseEvent, control: Element) =>
   !pressIsKeyboardActivation(event) && !pressing()?.path.includes(control);
 // So a toolbar of marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`)
 // a tap reveals under the finger, as a block's Copy and its other marks are, takes only

@@ -514,8 +514,8 @@ export function anchorAt(
 ) {
   Object.assign(node.style, anchorStyle(anchor, box, at, visibility));
 }
-/** The style `anchorAt` writes, for a view that draws the box itself. */
-export function anchorStyle(
+// The style `anchorAt` writes, which a cut frame a view draws takes too (`cutFrameStyle`).
+function anchorStyle(
   anchor: Anchor | null,
   box: PaintBox,
   at: Box | null = anchor && anchorBox(anchor),

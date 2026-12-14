@@ -55,7 +55,7 @@ import { anchorBox, cutFrameStyle, headerLevels } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress } from "../lib/controls.js";
-import { contents } from "../lib/effect-helpers.js";
+import { contents, Press } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
@@ -281,11 +281,11 @@ const MeasureBlock = Mount.makeStream(
           const block = blockElement(id);
           if (event.key === "Tab" && block) focusDestination(block, "step");
         };
-        addEventListener("resize", resized, { passive: true });
+        window.addEventListener("resize", resized, { passive: true });
         stand.addEventListener("keydown", tab);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            removeEventListener("resize", resized);
+            window.removeEventListener("resize", resized);
             stand.removeEventListener("keydown", tab);
           }),
         );
@@ -304,12 +304,11 @@ const Message = UiSchema.TaggedEnum({
 const Model = Schema.Struct({
   pointed: Schema.NullOr(Schema.String),
   measures: Schema.Record(Schema.String, Measure),
-  // Each control's count of presses a key asked for (transport/copy-control.js,
-  // `PresentCopy`'s `asked`).
-  asked: Schema.Record(Schema.String, Schema.Number),
   // The heading whose link Enter on its address copied, shown until the user moves.
   copiedOn: Schema.NullOr(Schema.String),
 });
+// The control of the block the user is on, which Enter presses as a pointer would.
+const EnteredControl = Html.ref("BlockControls.entered", "button");
 
 // The block a pointer is over, by its own or its control's id; and a finger standing
 // the user on a block.
@@ -339,14 +338,14 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
         if (block && (block.matches("pre") || headingAddress(block)))
           focusDestination(block, "move");
       };
-      addEventListener("pointerover", over, { capture: true });
-      addEventListener("pointerout", out, { capture: true });
-      addEventListener("pointerdown", down, { capture: true });
+      window.addEventListener("pointerover", over, { capture: true });
+      window.addEventListener("pointerout", out, { capture: true });
+      window.addEventListener("pointerdown", down, { capture: true });
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
-          removeEventListener("pointerover", over, { capture: true });
-          removeEventListener("pointerout", out, { capture: true });
-          removeEventListener("pointerdown", down, { capture: true });
+          window.removeEventListener("pointerover", over, { capture: true });
+          window.removeEventListener("pointerout", out, { capture: true });
+          window.removeEventListener("pointerdown", down, { capture: true });
         }),
       );
     }),
@@ -380,7 +379,7 @@ export const BlockControls = Html.component({
     standing: { provider: Standing, onChange: () => Message.Moved() },
   },
 }).make({
-  init: () => ({ pointed: null, measures: {}, asked: {}, copiedOn: null }),
+  init: () => ({ pointed: null, measures: {}, copiedOn: null }),
   update: {
     Pointed: ($, { id }) =>
       $.model.pointed === id ? $.model : $.evolve({ pointed: () => id }),
@@ -391,10 +390,9 @@ export const BlockControls = Html.component({
     Moved: ($) =>
       $.model.copiedOn === null ? $.model : $.evolve({ copiedOn: () => null }),
     Pressed: ($, { id, command }) =>
-      $.evolve({
-        asked: (all) => ({ ...all, [id]: (all[id] ?? 0) + 1 }),
-        copiedOn: (was) => (command === "heading.link.copy" ? id : was),
-      }),
+      (command === "heading.link.copy" ? $.evolve({ copiedOn: () => id }) : $).run(
+        Press.make({ ref: EnteredControl }),
+      ),
   },
   subscriptions: () => [pointing],
   view: (h, model) => {
@@ -415,7 +413,7 @@ export const BlockControls = Html.component({
       })
       .sort((a, b) => a.order - b.order);
     const enteredKind = entered === null ? undefined : kinds.get(entered)?.kind;
-    return h.div.class("lf-block-controls").children(
+    return h.div.class("lf-block-controls").children([
       h.el("style").key("names").children(anchorRules(kinds.keys())),
       ...(entered !== null && enteredKind
         ? [
@@ -432,10 +430,10 @@ export const BlockControls = Html.component({
         control(h, id, kind, model.measures[id], {
           shown: shown.has(id),
           hovered: model.pointed === id,
-          asked: model.asked[id] ?? 0,
+          entered: entered === id,
         }),
       ),
-    );
+    ]);
   },
 });
 
@@ -487,7 +485,7 @@ function control     (
   id        ,
   kind           ,
   measured                     ,
-  { shown, hovered, asked }                                                     ,
+  { shown, hovered, entered }                                                        ,
 ) {
   const stand = h.div
     .key(`stand:${id}`)
@@ -516,7 +514,7 @@ function control     (
     words.label,
     { key: `${kind}:${id}`, action: words.action },
     (press) =>
-      press
+      (entered ? press.ref(EnteredControl) : press)
         .attr("data-lf-bar", kind === "code" ? "" : undefined)
         .attr(CONTROL_FOR, id)
         .attr("tabindex", "-1")
@@ -531,7 +529,6 @@ function control     (
             success: words.success,
             error: words.error,
             action: words.action,
-            asked,
             beforeCopy: copied(id, kind),
           }),
         ),
@@ -584,7 +581,8 @@ export function codeBlocks(nodes                       )                    {
   );
 }
 
-const MessageCopyMessage = UiSchema.TaggedEnum({ Pressed: { id: Schema.String } });
+const MessageCopyMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const EnteredCopy = Html.ref("MessageCopies.entered", "button");
 
 /** Copy for each code block of a message, which the message's view draws after the
  *  message's words (records/thread/transcript.js, `codeBlocks`): inside the surface
@@ -594,16 +592,13 @@ const MessageCopyMessage = UiSchema.TaggedEnum({ Pressed: { id: Schema.String } 
 export const MessageCopies = Html.component({
   name: "MessageCopies",
   props: Schema.Struct({ ids: Schema.Array(Schema.String) }),
-  model: Schema.Struct({ asked: Schema.Record(Schema.String, Schema.Number) }),
+  model: Schema.Null,
   message: MessageCopyMessage,
   reads: { standing: Standing },
 }).make({
-  init: () => ({ asked: {} }),
-  update: {
-    Pressed: ($, { id }) =>
-      $.evolve({ asked: (all) => ({ ...all, [id]: (all[id] ?? 0) + 1 }) }),
-  },
-  view: (h, model) => {
+  init: () => null,
+  update: { Pressed: ($) => $.run(Press.make({ ref: EnteredCopy })) },
+  view: (h) => {
     const on = h.reads.standing.code;
     return contents(h, [
       h.el("style").key("names").children(anchorRules(h.props.ids)),
@@ -612,7 +607,7 @@ export const MessageCopies = Html.component({
             KeyScopeRows(h, {
               key: `keys:${on}`,
               props: { scope: keyScope("code", on) },
-              onEmit: { Pressed: () => MessageCopyMessage.Pressed({ id: on }) },
+              onEmit: { Pressed: () => MessageCopyMessage.Pressed() },
             }),
           ]
         : []),
@@ -624,7 +619,7 @@ export const MessageCopies = Html.component({
           WORDS.code.label,
           { key: `code:${id}`, action: WORDS.code.action },
           (press) =>
-            press
+            (on === id ? press.ref(EnteredCopy) : press)
               .attr("data-lf-bar", "")
               .attr(CONTROL_FOR, id)
               .attr("tabindex", "-1")
@@ -634,7 +629,6 @@ export const MessageCopies = Html.component({
                   success: WORDS.code.success,
                   error: WORDS.code.error,
                   action: WORDS.code.action,
-                  asked: model.asked[id] ?? 0,
                   beforeCopy: copied(id, "code"),
                 }),
               ),

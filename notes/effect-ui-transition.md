@@ -370,11 +370,13 @@ lines is no bar (the maintainer).
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
    `anchor-paint.ts`, `anchor-controls.ts`, `anchor-note-view.ts`,
-   `features/contribution-controls.ts`, `inline-contributions.ts`). The Page Map then
-   reads the margin's entries and runs their acts from state, in place of the entries
-   the annotations' pass writes for it (`presentPageMapEntries`) and the acts
-   `application.ts` passes it (`pageMapActions`). Comment highlights paint from a Mount,
-   as `lf-suggestion`'s and `lf-text-document`'s already do. _Test first:_ More's
+   `features/contribution-controls.ts`, `inline-contributions.ts`). The inventory is a
+   reading the margin and the Page Map take through `get`, each item carrying its act as
+   data (#9605; `features/annotation-inventory.ts`'s header holds the contract). Left:
+   comment highlights paint from a Mount, as `lf-suggestion`'s and
+   `lf-text-document`'s already do; the anchor marks and contribution controls; and the
+   margin rail, a view of its own that reads the inventory rather than keeping what it
+   last painted. _Test first:_ More's
    `aria-controls` names a labelled group; marks on shadow hosts; a contribution control
    inside a message.
 10. **Floating panel and status** (`panel/floating-panel.ts`, `panel/*-controller.ts`,

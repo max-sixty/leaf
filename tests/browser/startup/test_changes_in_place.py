@@ -610,6 +610,29 @@ def test_a_change_s_card_reads_it_in_order(browser, serve):
     expect(page.locator(".lf-change-bar")).to_have_count(0)
 
 
+def test_a_change_entry_a_revision_keeps_opens_the_change_as_compared_now(
+    browser, serve
+):
+    """A revision elsewhere, as the agent's while the user compares, reads the
+    comparison again. An entry whose change it leaves as it was opens that change's
+    card as the comparison now holds it, so the entry says the card stands open."""
+    url = live_url(serve(PAGE))
+    revise(serve.page_dir, BETA)
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    entry = page.locator('[data-lf-margin-for="b"] [data-lf-kinds~="change"]')
+    expect(entry).to_have_attribute("aria-expanded", "false")
+
+    revise(serve.page_dir, DELTA)
+    wait_for_revision(page, 3)
+    expect(
+        page.locator('[data-lf-margin-for="d"] [data-lf-kinds~="change"]')
+    ).to_have_count(1)
+    entry.click()
+    expect(page.get_by_role("group", name="1 paragraph edited")).to_be_visible()
+    expect(entry).to_have_attribute("aria-expanded", "true")
+
+
 def _comment_on(d, section, words, revision=1, text="Say which way?"):
     return append_command(
         d,

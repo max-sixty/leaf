@@ -291,7 +291,7 @@ import { overlaps } from "../lib/rect.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { renderedUnder, closestAcross } from "../lib/shadow-tree.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
-import { chromeRest } from "../state/storage.js";
+import {                  chromeRest } from "../state/storage.js";
 import { leavePageModes, onPageModeEnter } from "../dom/page-modes.js";
 
 // What the status says before the page has one (page-status.js, `statusEntryAtom`).
@@ -858,7 +858,7 @@ export function createFloatingPanel({
   const comboboxLanding = (view                     = shownView()) =>
     !coarsePointer.matches ? searchInput : view;
   const isFolded = (state               = store.peek(), get           = readAtom) =>
-    chromeRest.read(get) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
+    get(chromeRest) === "mark" && !state.trail.at(-1) && !activeSearch(state, get);
   // The search field survives a change of scope. Focus it after the new name and
   // prompt are drawn, so a reader hearing the focus event learns which search opened.
   function focusSearch() {
@@ -1146,7 +1146,7 @@ export function createFloatingPanel({
   function clearRow() {
     const before = getTrail().at(-1);
     Atom.batch(() => {
-      chromeRest.setRest("row");
+      registry.set(chromeRest, "row");
       store.dispatch({ _tag: "ClearRow" });
     });
     transition(before, { focus: false });
@@ -1797,13 +1797,13 @@ export function createFloatingPanel({
   }
 
   // ---------- reactive commit lifecycle ----------
-  function setRest(rest                                          ) {
+  function setRest(rest            ) {
     const before = getTrail().at(-1);
     // Folding takes away whatever the user was on in the panel but the leaf, so it
     // keeps them on the leaf it folds to; from the page they stay where they are.
     const inside = currentLocationIn(readAtom, host);
     Atom.batch(() => {
-      chromeRest.setRest(rest);
+      registry.set(chromeRest, rest);
       store.dispatch({ _tag: "SetRest", rest });
       transition(before, { focus: false });
     });
@@ -1833,7 +1833,7 @@ export function createFloatingPanel({
   // first, as it reads a thread before the keyboard rises (`focusView`).
   function pressLeaf() {
     if (isFolded()) {
-      chromeRest.setRest("row");
+      registry.set(chromeRest, "row");
       return;
     }
     if (onViewStands()) {

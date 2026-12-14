@@ -20,3 +20,7 @@ variants:
     metadata:
       scenario: summary-long
       purpose: A thread of the agent's long replies, a correction among them, folds into a summary much shorter than the replies it replaces.
+  open-ask:
+    metadata:
+      scenario: summary-open-ask
+      purpose: A thread whose agent asked the user a pick they never answered keeps that ask out of the summary's fold.

@@ -8,22 +8,10 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { createGoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
-import {
-  Atom,
-  BrowserHost,
-  Component,
-  Effect,
-  Equal,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
+import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN } from "/runtime/dom/keyboard/key-reading.js";
@@ -35,6 +23,7 @@ import {
 import { wordsText } from "/runtime/base/voice.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 after(
   provideDocumentLayer(
@@ -43,28 +32,9 @@ after(
   ),
 );
 applicationState.setPhase("ready");
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // The keyboard the document's root hosts.
-const Root = Html.component({
-  name: "Root",
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
-});
-{
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  after(() => Effect.runPromise(Fiber.interrupt(root)));
-}
+await hostKeyboard({ after });
 
 // The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a
 // visible control names as its command, so the control wears `/` while Go-to stands.

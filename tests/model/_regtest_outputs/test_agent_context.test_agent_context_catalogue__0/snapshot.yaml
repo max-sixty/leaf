@@ -18,17 +18,17 @@ budget_summary:
       threads_bytes: 456
       events_bytes: 287
     action_page_obligation:
-      total_bytes: 1550
-      handling_bytes: 365
+      total_bytes: 1540
+      handling_bytes: 355
       threads_bytes: 2
       events_bytes: 668
   delivery_clauses_distinct_count: 32
-  delivery_clauses_distinct_total_chars: 11091
+  delivery_clauses_distinct_total_chars: 11081
   typical_event_clause_chars:
     comment_untitled: 1782
     reply_titled: 1890
     reaction_on_reply: 2493
-    action_page_obligation: 854
+    action_page_obligation: 844
     action_in_thread: 1941
     resolve: 476
     edit_rewrite: 2187
@@ -77,7 +77,7 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 985
     line_fork_running: 1046
-    summary_fork: 2494
+    summary_fork: 2484
     turn_end_check_static_without_page_text: 7415
 
 delivery_clauses_index:
@@ -198,7 +198,7 @@ delivery_clauses_index:
       - {"required": ["action"], "properties": {"action": {"const": "decide"}}}
     opening: The user decided a suggestion; `detail.outcome` says
   c21:
-    chars: 161
+    chars: 151
     applies_to: [handling.action]
     when:
       - {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
@@ -483,9 +483,9 @@ fork_prompts:
     Leaf suggests folding the messages from m1 through m4, a range that takes in every summary in force among them, which yours replaces. Choose the range yourself, as the session's guidance has it:
     > Fold what compresses most: settled detail and finished exchanges whose outcome a few
     > sentences carry. Keep in full messages whose exact wording still matters to the current
-    > exchange (such as a question a kept answer replies to, or a framing opener). Folded
-    > messages that still ask the user something stay on On Me and unfold when navigated to;
-    > keep them in full or state what they ask in the summary if needed. Include any earlier
+    > exchange (such as a question a kept answer replies to, or a framing opener), and every
+    > message that still asks the user something. Where a question no longer applies, retire it
+    > (`authoring-on-me.md`) before folding its message. Include any earlier
     > summaries in the new range so it replaces them into one unified account rather than a row
     > of summaries (`leaf thread summarize` notes when multiple active summaries remain).
 

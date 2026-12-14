@@ -548,7 +548,10 @@ def test_on_agent_s_summary_waits_for_its_list(browser, serve):
     )
     page = open_page(browser, url)
     page.evaluate(
-        "async () => (await window.__lfCheckApi()).userStore.set('lf-on-agent-layout', 'summary')"
+        """async () => {
+          const {documentRuntime, agentLayout} = await window.__lfCheckApi();
+          documentRuntime.registry.set(agentLayout, 'summary');
+        }"""
     )
     held = []
     page.route("**/api/state*", lambda route: held.append(route))

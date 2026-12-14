@@ -194,10 +194,16 @@ export function settleStep<TKey, TNode, TPlace>(
   return { state: IDLE, active: true, closeLeft };
 }
 
+// A step in flight has already left its stop, so a let-go then is the step's own
+// departure, as the card the user stood in closes while the arrival opens a comment's
+// box: the step goes on, its arrival's intent deciding whether it lands, and the place
+// let go of is where the walk resumes if it doesn't (`fallback`, `settleStep`).
 export function onLetGoEvent<TKey, TNode, TPlace>(
   state: WalkCursor<TKey, TNode, TPlace>,
   input: LetGoInput<TNode, TPlace>,
 ): WalkCursor<TKey, TNode, TPlace> {
+  if (state.tag === "stepping" && input.kind !== "chrome")
+    return { ...state, fallback: input.kind === "clear" ? null : input };
   switch (input.kind) {
     case "placed":
     case "placeless":

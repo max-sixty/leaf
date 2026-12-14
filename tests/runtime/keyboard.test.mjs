@@ -25,7 +25,7 @@ import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { askKey, declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { sayKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
-import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const Pressed = UiSchema.TaggedEnum({ Pressed: { command: Schema.String } });
@@ -207,8 +207,8 @@ test("a printed key no row binds is a miss only while printed keys are Leaf's", 
   assert.equal(hearKey(taken), true);
   assert.equal(taken.defaultPrevented, true);
   // With quick shortcuts off, a letter is the page's, as every printed binding is.
-  setQuickShortcuts(false);
-  after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await settled();
   const left = pressed("x");
   hearKey(left);

@@ -420,7 +420,7 @@ test("a reading of a thread's placement hears a thread placement read after it",
 });
 
 // Those who hear which threads placement placed again hear only threads: a saved draft
-// placed again, which a later read no longer holds by the time they are told, is none.
+// placed again when the page's words change is none.
 test("placement's hearers never hear a saved draft as a thread", async () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';
@@ -444,7 +444,6 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     words.data = "The nightly export keeps nothing.";
     drainReading();
     assert.equal(placement.savedAt(readAtom, "kept")?.status, "fallback");
-    read([]);
     await new Promise((done) => setTimeout(done, 0));
     assert.deepEqual(heard, []);
   } finally {

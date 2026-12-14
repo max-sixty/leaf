@@ -6,41 +6,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import {
-  BrowserHost,
-  Component,
-  Effect,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { createTargetPicker } from "/runtime/annotations/composing/target-picker.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
-import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 applicationState.setPhase("ready");
-const { registry } = documentRuntime;
 
 test("the target picker's way out says where it goes as search opens over the hints", async (t) => {
   // The keyboard as the document's root hosts it.
-  const Root = Html.component({
-    name: "Root",
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({ init: () => null, update: {}, view: (h) => Keys(h, { key: "keys" }) });
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const keys = await hostKeyboard(t);
   setAnchoringReady(true);
   const control = () => document.createElement("button");
   const picker = createTargetPicker({
@@ -53,13 +29,11 @@ test("the target picker's way out says where it goes as search opens over the hi
   t.after(async () => {
     picker.closeTargetPicker();
     setAnchoringReady(false);
-    await Effect.runPromise(Fiber.interrupt(root));
-    at.remove();
   });
   await settled();
   // What Escape does next, as the reading names it.
   const wayOut = () => {
-    const reading = keyReading((atom) => registry.get(atom))?.reading;
+    const reading = keys();
     const closes = reading?.closes;
     return closes
       ? reading.commands.find(

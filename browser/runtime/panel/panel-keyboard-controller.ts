@@ -59,7 +59,7 @@ import {
 } from "./panel-routes.js";
 import { tabLabel } from "./queue-controller.js";
 import type { createQueueWalk } from "./queue-walk.js";
-import { chromeRest } from "../state/storage.js";
+import { type ChromeRest, chromeRest } from "../state/storage.js";
 import { threadStateAtom } from "../records/thread/state.js";
 
 type QueueWalk = ReturnType<typeof createQueueWalk>;
@@ -84,7 +84,7 @@ export interface PanelKeyboardControllerOptions {
   openDoor: (door: PanelDoor) => void;
   back: () => void;
   close: () => void;
-  setRest: (rest: Parameters<typeof chromeRest.setRest>[0]) => void;
+  setRest: (rest: ChromeRest) => void;
   foldItem: (key: string) => void;
   closeThreadSearch: () => void;
   leafOpensNow: (get: AtomRead) => keyof typeof LEAF_PRESSES;
@@ -224,7 +224,7 @@ export function createPanelKeyboardController({
   // Folding to the leaf is the page's command, so it has a key and a row in the menu. A
   // listener hears the panel go, or come back, which nothing else says to them.
   const foldPanel = () => {
-    const folding = chromeRest.read(readAtom) !== "mark";
+    const folding = readAtom(chromeRest) !== "mark";
     setRest(folding ? "mark" : "row");
     getService(Notifications).announce(folding ? "Folded to the leaf" : "Unfolded");
   };
@@ -322,7 +322,7 @@ export function createPanelKeyboardController({
   // open each list by name.
   declareKeys(
     Atom.make((get): readonly KeyScope[] => {
-      const folded = chromeRest.read(get) === "mark";
+      const folded = get(chromeRest) === "mark";
       return [
         {
           scope: "page",
@@ -441,8 +441,7 @@ export function createPanelKeyboardController({
   function giveWay() {
     const node = reached;
     reached = null;
-    if (!node || node !== focused(readAtom) || chromeRest.read(readAtom) === "mark")
-      return;
+    if (!node || node !== focused(readAtom) || readAtom(chromeRest) === "mark") return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setRest("mark");

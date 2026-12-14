@@ -80,13 +80,10 @@ test("replacing or removing a gloss popover updates what its button names", asyn
   const host = () => /** @type {HTMLElement} */ (container.querySelector("lf-gloss"));
   try {
     await flush();
-    const mark = /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-      host().querySelector("button.lf-gloss-mark")
-    );
-    const first = host().querySelector("[popover]");
+    const mark = host().querySelector("button.lf-gloss-mark");
     assert.ok(mark);
-    assert.ok(first);
-    assert.deepEqual(mark.ariaControlsElements, [first]);
+    assert.ok(host().querySelector("#p1[popover]"));
+    assert.equal(mark.getAttribute("aria-controls"), "p1");
     assert.equal(mark.getAttribute("aria-describedby"), "p1");
 
     // Replace the popover child via a Source revision while lf-gloss stays mounted.
@@ -96,14 +93,10 @@ test("replacing or removing a gloss popover updates what its button names", asyn
       ),
     );
     await flush();
-    const afterSwap =
-      /** @type {HTMLButtonElement & {ariaControlsElements?: Element[]}} */ (
-        host().querySelector("button.lf-gloss-mark")
-      );
-    const second = host().querySelector("[popover]");
+    const afterSwap = host().querySelector("button.lf-gloss-mark");
     assert.ok(afterSwap);
-    assert.ok(second);
-    assert.deepEqual(afterSwap.ariaControlsElements, [second]);
+    assert.ok(host().querySelector("#p2[popover]"));
+    assert.equal(afterSwap.getAttribute("aria-controls"), "p2");
     assert.equal(afterSwap.getAttribute("aria-describedby"), "p2");
 
     // Remove the popover child: button disappears.

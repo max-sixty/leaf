@@ -243,11 +243,16 @@ lines is no bar (the maintainer).
      `panel/page-keys/page.ts`, `records/media.ts`, `panel/navigation.ts`,
      `panel/queue-walk.ts` and `records/undo.ts`. Each owner's scopes are a module-level
      atom that a component the chrome draws reports with `KeyScopeRows`, and each press
-     runs as a Command. Where an owner's act is a closure in its instance, the Command
-     reaches it through a service `application.ts` provides; `PageNavigation` holds the
-     page's walks. Undo's state becomes module-level atoms, which item 18 later derives
-     from the patched reading. Go-to keeps a Model of its own with its current rows
-     (`go-to-sequence.ts`), since a timed key sequence would change how it works.
+     runs as a Command. Where a Command needs only a method of the owner's instance, the
+     owner's create function returns the Command's layer built from it (`X.toLayer(fn)`),
+     which `application.ts` provides; one that also needs a service, as On Me's walk
+     needs the registry, builds its layer with an Effect that captures it. Undo's state
+     becomes module-level atoms, which item 18 later derives from the patched reading.
+     Go-to keeps a Model of its own with its current rows (`go-to-sequence.ts`), since a
+     timed key sequence would change how it works. Until the last owner leaves the
+     adapter, `?` lists the moved owners' rows first; Enter there runs only a row the
+     user chose or the first match for words they typed, so that order decides no
+     press.
    - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
      popovers (the reaction palette and the response and selection options, in
      `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
@@ -594,11 +599,11 @@ lines is no bar (the maintainer).
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
         Command, the only place the kit looks one up. Done: the motion study's controls
-        (#9564) and the gloss card (#9566). Left: the timeline's scroller, the shot's
-        root and toolbar, the draft's root, body and tools, the code's bar and playhead
-        row, the sample's root, the file tree's root (for focus to its search), the table
-        of contents, the tabs' strip, and the trace's and trace comparison's source
-        image, viewport and gestures;
+        (#9564), the gloss card (#9566) and the trace's review gestures (#9565). Left:
+        the timeline's scroller, the shot's root and toolbar, the draft's root, body and
+        tools, the code's bar and playhead row, the sample's root, the file tree's root
+        (for focus to its search), the table of contents, the tabs' strip, and the
+        trace's and trace comparison's source image and viewport;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

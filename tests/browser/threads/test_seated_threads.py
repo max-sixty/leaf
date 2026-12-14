@@ -1551,6 +1551,40 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     )
 
 
+def test_a_comment_resumed_where_its_outlet_is_hidden_stands_at_its_home(
+    browser, serve
+):
+    """A comment kept on a diff's file comes back by Resume writing while the page hides
+    the file's outlet, as a folded or inactive part would. The outlet still offers the
+    box a place, but nobody would see it there, so the box stands at its home with the
+    user in it and their words."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    expect(page.locator("lf-diff .lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep this draft")
+    page.keyboard.press("Escape")
+    page.add_style_tag(
+        content=".lf-diff-file-thread-outlet { display: none !important; }"
+    )
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Keep this draft")
+    expect(page.locator("lf-diff .lf-fab-input")).to_have_count(0)
+
+
 def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user_writes(
     browser, serve
 ):

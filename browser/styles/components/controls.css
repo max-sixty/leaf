@@ -1724,10 +1724,11 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* The response face (control-faces.js, `ACTION_FACES`): a choice of the response bar,
    which wears the frame, height and lift the bar's field wears too (above) and lays
-   out its symbol or glyph with its word (dom/widget-elements.js, `responseAction`). A reaction among them, a toggle
-   (`aria-pressed`), wears a reaction's states (above) on the frame's opaque ground
-   while not in force; the others, Comment and Suggest, take the frame's accent edge
-   under the pointer and decline the wash every generated press takes there. */
+   out its symbol or glyph with its word (annotations/composing/comment-bar.js,
+   `responsePress`). A reaction among them, a toggle (`aria-pressed`), wears a
+   reaction's states (above) on the frame's opaque ground while not in force; the
+   others, Comment and Suggest, take the frame's accent edge under the pointer and
+   decline the wash every generated press takes there. */
 .lf-response-face {
   min-width: max(30px, var(--lf-aim-floor));
   padding-inline: 9px;

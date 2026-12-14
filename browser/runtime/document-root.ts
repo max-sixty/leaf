@@ -70,6 +70,8 @@ import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
@@ -80,7 +82,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
-import { reloadAt } from "./records/history.js";
+import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
@@ -328,6 +330,10 @@ export const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QueueWalkKeys(h, {}),
         HintKeys(h, {}),
+        GoToKeys(h, {}),
+        GoToHints(h, {}),
+        PickerKeys(h, {}),
+        PickerHints(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
       ),
@@ -592,7 +598,10 @@ export async function mountDocument<A>(
       mountRoot(LeafRoot, props, document.body, {
         key: "document",
         head: true,
+        // The fallback draws over the page, its editors included, so the reload's
+        // checkpoint is read first, while the words the user typed still stand.
         fallback: (_failure, h) => {
+          holdCheckpoint();
           queueMicrotask(() => reloadAt(new URL(location.href)));
           return h.span;
         },

@@ -327,5 +327,5 @@
   // A document that starts hidden, as Leaf's reload of a background tab brings, may be
   // discarded before it shows.
   if (document.visibilityState === "hidden") passOn();
-  window.lfCheckpoint = { arrived: checkpoint, keep };
+  window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
 })();

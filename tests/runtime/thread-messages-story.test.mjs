@@ -16,10 +16,7 @@ import {
 const commands = {
   read: { observeMessage: () => () => {} },
   reply: { wireInput: () => {}, actions: { edit: () => {} } },
-  reaction: {
-    registerSurface: () => ({ close() {}, toggle() {} }),
-    actions: { setReaction: () => {} },
-  },
+  reaction: { actions: { setReaction: () => {} } },
   edit: {
     land: () => {},
     saved: () => {},

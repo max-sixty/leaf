@@ -500,11 +500,7 @@ function createApplication({
     actions: threadActions,
     undo,
   };
-  const reactionView = {
-    registerSurface: (...args: Parameters<typeof reactions.registerReactSurface>) =>
-      reactions.registerReactSurface(...args),
-    actions: threadActions,
-  };
+  const reactionView = { actions: threadActions };
   const inlineView = {
     reply: replyView,
     settlement: settlementView,

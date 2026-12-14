@@ -28,7 +28,11 @@
    a newer word, so holds nest; a function stand-in is the owner's own act, and wherever
    it moves focus is a placement to every other hold.
 
-   A hold keeps its place across a closing layer's hand-back to its opener.
+   A hold keeps its place across a closing layer's hand-back to its opener, and leaves
+   the user to a layer in the top layer that made the held node inert as it closes, as
+   the kit's popover does with its popup before it hands focus back to its trigger. A
+   box out of the top layer that goes inert as it closes, as a card fading out does, hands
+   nobody back, so the hold lands the user on its stand-ins.
 
    A change can also run before the owner that hands the user on: a widget rebuilding
    its tree drops the box a later pass draws again elsewhere, and focus is on the body
@@ -46,7 +50,9 @@
    for every hold, and a hold compares the count it began at. */
 import {
   eachRenderedElement,
+  excludedByInert,
   isElement,
+  nativeLayerHolding,
   renderedParent,
   renderedUnder,
   shadowHost,
@@ -231,6 +237,10 @@ function holdOn(held         )               {
   const began = getPlacements();
   return (...standIns) => {
     if (getPlacements() !== began) return false;
+    // A layer in the top layer that made the held node inert as it closes, as the
+    // kit's popover does with its popup, hands the user back itself once its close has
+    // drawn.
+    if (excludedByInert(held) && nativeLayerHolding(held)) return false;
     for (const standIn of [held, ...standIns]) {
       // A reader of a restore before, or a function stand-in, that moved the user said
       // a newer word, and no later stand-in lands over it.

@@ -6,7 +6,8 @@
    (`threadRows`: Enter to its reply, `r` and `R` to its settlement, `p` to its move, and
    its held news), and its messages', which its transcript reports (`MessageKeys`): the
    platform's copy key and `y`, on the message the user is in by focus or by the caret
-   (`messageHere`), else on the thread's latest message and its opening one. A surface
+   (`messageHere`), else on the thread's latest message and its opening one, and `e` on
+   the agent's latest reply, which opens its reactions (`reactsScope`). A surface
    that draws the thread's head and reply apart, as the floating panel does, reports the
    thread's own commands itself and names the messages' scope on its own elements
    (card.ts, `PANEL_MESSAGES_SCOPE`).
@@ -266,9 +267,15 @@ type MessagePlace = (typeof MESSAGE_PLACES)[number];
 // messages. Each scope has one owner (key-location.ts), in `MESSAGE_PLACES`' order.
 const aroundName = (messages: string, place: MessagePlace) =>
   place === "card.messages" ? messages : `${messages}.${place.slice("card.".length)}`;
+/** The scope around a drawing in which `e` opens the reactions of the agent's latest
+ *  reply there, which that reply reports (transcript.ts). */
+export const reactsScope = (messages: string) => `${messages}.reacts`;
 /** The names the element standing for a drawing's messages carries, nearer first. */
 export const messageScopes = (messages: string) =>
-  MESSAGE_PLACES.map((place) => aroundName(messages, place)).join(" ");
+  [
+    ...MESSAGE_PLACES.map((place) => aroundName(messages, place)),
+    reactsScope(messages),
+  ].join(" ");
 
 // Each drawn message's element, by its logged id and the scope its drawing's messages
 // report under (transcript.ts, `MessageNode`).

@@ -1115,7 +1115,7 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
     box = start.bounding_box()
     start.click(position={"x": 4, "y": box["height"] / 2}, modifiers=["Alt"])
     expect(bar).to_be_visible()
-    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     first = bar.bounding_box()
 
     start.click(
@@ -1145,8 +1145,8 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
 
     result = page.locator('#flow g[data-id="U"]')
     result.click(modifiers=["Alt"])
-    expect(result).to_have_attribute("data-lf-pending", "")
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(result.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
     moved = bar.bounding_box()
     assert (
         abs(moved["x"] - after_reactivation["x"]) > 1
@@ -1154,12 +1154,14 @@ def test_a_visual_target_places_the_bar_from_the_target_and_keeps_it_through_ref
     ), (after_reactivation, moved)
 
     start.click(modifiers=["Alt"])
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(page.locator("#flow")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
 
     page.locator("h1").click()
     expect(bar).to_be_hidden()
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
 
 
 def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve):
@@ -1180,9 +1182,15 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     start = page.locator('#flow g[data-id="S"]')
 
     page.locator("#caption").click(modifiers=["Alt"])
-    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
-    expect(page.locator("#frame")).not_to_have_attribute("data-lf-pending")
+    expect(page.locator("#caption")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
+    expect(page.locator("#flow")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
+    expect(page.locator("#frame")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     anchors = page.locator(".lf-visual-action").evaluate_all(
         "controls => controls.map(control => control.lfAnchor)"
     )
@@ -1197,12 +1205,16 @@ def test_a_declared_visual_and_its_figure_keep_their_own_targets(browser, serve)
     )
     page.keyboard.press("Escape")
     page.keyboard.type(hint_code(page, "#caption", 7))
-    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#caption")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     page.keyboard.press("Escape")
-    expect(page.locator("#caption")).not_to_have_attribute("data-lf-pending")
+    expect(page.locator("#caption")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
 
     start.click(modifiers=["Alt"])
-    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile("Start request")
     )
@@ -1258,8 +1270,10 @@ graph LR
     expect(field).to_have_attribute("aria-label", re.compile(r"Start request"))
     # The part's own draft opens; the figure's words stay with the figure.
     expect(field).to_have_js_property("value", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#flow")).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(page.locator("#flow")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     page.keyboard.press("Escape")
     expect(start).to_be_focused()
 
@@ -1318,13 +1332,21 @@ def test_a_visual_fallback_yields_to_stable_targets_inside_the_picture(browser, 
     ).to_have_id("outer")
     page.keyboard.up("Alt")
     nested_picture.click(modifiers=["Alt"])
-    expect(page.locator("#outer")).to_have_attribute("data-lf-pending", "")
-    expect(nested_picture.locator("xpath=..")).not_to_have_attribute("data-lf-pending")
+    expect(page.locator("#outer")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
+    expect(nested_picture.locator("xpath=..")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     page.keyboard.press("Escape")
 
     page.locator("#caption").click(modifiers=["Alt"])
-    expect(page.locator("#caption")).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#figure")).not_to_have_attribute("data-lf-pending")
+    expect(page.locator("#caption")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
+    expect(page.locator("#figure")).not_to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     page.keyboard.press("Escape")
 
     page.locator('[data-lf-datum="document"] pre').click(modifiers=["Alt"])
@@ -1451,7 +1473,9 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     whole_control.focus()
     expect(page.locator("#flow")).to_be_in_viewport()
     page.keyboard.press("Enter")
-    expect(page.locator("#flow")).to_have_attribute("data-lf-pending", "")
+    expect(page.locator("#flow")).to_have_attribute(
+        "data-lf-mark", re.compile(r"\bpending\b")
+    )
     assert page.evaluate("() => getSelection().toString().trim()") == ""
     whole_bar = page.locator(".lf-fab-bar").bounding_box()
     row = page.locator(".lf-fp-row").bounding_box()
@@ -1467,7 +1491,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     control.focus()
     page.keyboard.press("Enter")
     expect(page.locator(".lf-fab-bar")).to_be_visible()
-    expect(start).to_have_attribute("data-lf-pending", "")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
     assert page.evaluate("() => getSelection().toString().trim()") == ""
     expect(page.locator(".lf-fab-input")).to_be_focused()
 
@@ -1475,7 +1499,7 @@ def test_a_declared_visual_part_can_raise_the_same_bar_from_the_keyboard(
     # shows nothing of its own.
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fab-bar")).to_be_hidden()
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
     expect(start).to_be_focused()
 
 
@@ -1891,7 +1915,7 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
     selected = " ".join(page.evaluate("() => getSelection().toString()").split())
     assert selected
     assert selected in pending_text(page)
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
     expect(page.locator(".lf-fab-bar")).to_have_attribute(
         "aria-label", re.compile(re.escape(selected))
     )
@@ -1910,14 +1934,14 @@ def test_dragging_a_diagram_label_keeps_the_passage_and_plain_click_dismisses_it
         arg=selected,
     )
     assert selected in pending_text(page)
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
 
     # Plain click keeps its native meaning: it collapses the selection and the response
     # surface stands down instead of retargeting to the visual.
     start.click()
     assert page.evaluate("() => getSelection().toString()") == ""
     expect(page.locator(".lf-fab-bar")).to_be_hidden()
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
 
 
 def test_the_response_surface_preserves_a_backward_drag(browser, serve):
@@ -2036,7 +2060,7 @@ def test_a_selection_change_offers_a_visual_target_without_replacing_an_open_com
     page.locator("h1").select_text()
     selection_field(page).click()
     expect(bar).to_have_attribute("aria-label", re.compile("Request path"))
-    expect(start).not_to_have_attribute("data-lf-pending")
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(0)
 
 
 def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
@@ -2115,9 +2139,8 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
             == "0"
         )
     expect(strip(quiet_latest).locator(".lf-react:visible")).to_have_count(0)
-    # The row is built either way; an older empty one takes no room at rest.
-    expect(strip(quiet_first).locator(".lf-react")).to_have_count(6)
-    expect(strip(quiet_first).locator(".lf-react:visible")).to_have_count(0)
+    # A strip with no mark in force holds no reaction until its list opens.
+    expect(strip(quiet_first).locator(".lf-react")).to_have_count(0)
 
     # The pointer offers the control only on the message it is over, without opening it.
     # The offered control fades in, so its full opacity is the state it settles at.
@@ -2145,7 +2168,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
     # older reply.
     open_panel_thread(page, root).focus()
     page.keyboard.press("e")
-    expect(strip(latest).locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip(latest).locator(".lf-react-palette")).to_have_count(1)
     expect(strip(latest).locator(".lf-react:visible")).to_have_count(6)
     assert strip(latest).evaluate(
         """s => { const row = s.getBoundingClientRect();
@@ -2169,8 +2192,7 @@ def test_a_thread_at_rest_shows_only_the_marks_that_stand_in_it(browser, serve):
         mark.press("Enter")
     withdrawn = events_model.read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo", withdrawn
-    expect(mark).to_have_attribute("aria-pressed", "false")
-    expect(mark).to_be_hidden()
+    expect(mark).to_have_count(0)
     expect(message(first).locator(".lf-react-trigger")).to_be_focused()
     message(first).locator(".lf-react-trigger").click()
     with sending(page, "the reaction again"):
@@ -2274,9 +2296,9 @@ def test_a_message_reaction_trigger_meets_its_header_and_covers_no_words(
             "resolveHit": True,
         }
         activate(trigger)
-        expect(message.locator(".lf-react-palette:popover-open")).to_be_visible()
+        expect(message.locator(".lf-react-palette")).to_be_visible()
         page.keyboard.press("Escape")
-        expect(message.locator(".lf-react-palette:popover-open")).to_have_count(0)
+        expect(message.locator(".lf-react-palette")).to_have_count(0)
 
     with sending(page, "resolve beside the agent-root reaction"):
         activate(page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)"))
@@ -2305,7 +2327,7 @@ def test_a_margin_card_offers_a_reply_s_reactions(browser, serve):
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     message = card.locator(f'.lf-msg[data-lf-message="{reply}"]')
     strip = message.locator(":scope > .lf-react-strip")
-    palette = strip.locator(".lf-react-palette:popover-open")
+    palette = strip.locator(".lf-react-palette")
     expect(card.locator("leaf-text")).to_be_focused()
     rendered(page)
     resting_height = card.bounding_box()["height"]
@@ -2359,7 +2381,7 @@ def test_a_held_reaction_reads_nothing_its_emoji_does_not_and_a_tap_reacts(
     strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.tap()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     cdp = context.new_cdp_session(page)
 
     def centre(emoji):
@@ -2577,8 +2599,7 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     expect(trigger).to_have_count(1)
     assert strip.evaluate("s => s.getBoundingClientRect().height") == 0
-    expect(strip.locator(".lf-react")).to_have_count(6)
-    expect(strip.locator(".lf-react:visible")).to_have_count(0)
+    expect(strip.locator(".lf-react")).to_have_count(0)
     # The user's own message wears no strip: a reaction is on what the agent said.
     expect(
         view.locator(f'.lf-msg[data-lf-message="{root}"] .lf-react-strip')
@@ -2600,9 +2621,41 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     withdrawn = events_model.read_events(serve.page_dir)[-1]
     assert withdrawn["kind"] == "undo" and withdrawn["undoes"] == sent["id"]
     expect_on_me(page, 1)
-    expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_attribute(
-        "aria-pressed", "false"
-    )
+    expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_count(0)
+
+
+def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
+    """A reaction focused in a reply's open list is a button: Space and Enter press it,
+    as a pointer would, while a printed key the list doesn't take puts the list away."""
+    url = serve(PANEL_PAGE)
+    root, reply = _thread(serve.page_dir)
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
+    trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
+    trigger.click()
+    choices = strip.locator(".lf-react-palette > .lf-react")
+    expect(choices.nth(0)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(choices.nth(1)).to_be_focused()
+    with sending(page, "the reaction Space pressed"):
+        page.keyboard.press(" ")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "❌")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+
+    trigger.click()
+    expect(choices.nth(0)).to_be_focused()
+    with sending(page, "the reaction Enter pressed"):
+        page.keyboard.press("Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "👍")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+
+    trigger.click()
+    expect(choices.nth(0)).to_be_focused()
+    page.keyboard.press("q")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
 
 
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
@@ -2618,20 +2671,20 @@ def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
     trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
     trigger.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
 
     thread_model.cmd_resolve(serve.page_dir, root)
     told(page)
     news = page.locator(".lf-fp-head .lf-thread-news")
     expect(news).to_have_text("1 new")
     expect_preview_words(news, "Resolved")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     count = len(
         [e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"]
     )
     with sending(page, "the reaction on the remotely resolved thread"):
         page.keyboard.press("1")
-    expect(page.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(page.locator(".lf-react-strip .lf-react-palette")).to_have_count(0)
     expect(view).to_be_visible()
     expect(view.locator(".lf-page-thread")).to_have_attribute("data-lf-resolved", "")
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
@@ -2681,12 +2734,12 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
         e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
     ]
     assert (non_read[-1]["kind"], non_read[-1]["undoes"]) == ("undo", liked["id"])
-    expect(thumb).to_have_attribute("aria-pressed", "false")
+    expect(thumb).to_have_count(0)
     expect(thread).to_have_attribute("data-lf-resolved", "")
 
     # Adding a reaction through the header trigger keeps the thread resolved.
     trigger.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     with sending(page, "adding a reaction on the resolved thread"):
         strip.locator('.lf-react[data-lf-emoji="👍"]').click()
     events = events_model.read_events(serve.page_dir)
@@ -2700,14 +2753,14 @@ def test_reacting_on_a_resolved_thread_keeps_it_resolved(browser, serve):
     # The `e` keyboard shortcut opens the latest agent reply's strip on a resolved thread.
     view.focus()
     page.keyboard.press("e")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     with sending(page, "taking back the reaction by keyboard"):
         page.keyboard.press("1")
     undone = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] != "read"
     ][-1]
     assert (undone["kind"], undone["undoes"]) == ("undo", added["id"])
-    expect(thumb).to_have_attribute("aria-pressed", "false")
+    expect(thumb).to_have_count(0)
     expect(thread).to_have_attribute("data-lf-resolved", "")
     expect_open_threads(page, 0)
 
@@ -2842,9 +2895,9 @@ def test_a_reply_s_reactions_keep_their_keys_in_a_covering_thread_view(browser, 
     expect(choices.nth(0)).to_be_focused()
     page.keyboard.press("ArrowRight")
     expect(choices.nth(1)).to_be_focused()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(1)
+    expect(strip.locator(".lf-react-palette")).to_have_count(1)
     page.keyboard.press("ArrowLeft")
     expect(choices.nth(0)).to_be_focused()
     page.keyboard.press("Escape")
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     expect(trigger).to_be_focused()

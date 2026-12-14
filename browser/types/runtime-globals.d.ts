@@ -110,16 +110,9 @@ interface WindowEventMap {
     error?: unknown;
     page?: boolean;
   } | null>;
-  /** A widget's words for a listener, which Leaf says in its live region
-   * (`lib/widget-events.js`, `ANNOUNCE`): the words, or the words and the element whose
-   * keys Leaf names after them (`transport/notifications.js`). */
-  "lf-announce": CustomEvent<
-    | import("../runtime/base/voice.js").Words
-    | {
-        words: string;
-        element: Element | null;
-      }
-  >;
+  /** A page script's words for a listener, which Leaf says in its live region
+   * (`lib/widget-events.js`, `ANNOUNCE`). */
+  "lf-announce": CustomEvent<import("../runtime/base/voice.js").Words>;
   /** A widget's words for something the user did that has not taken, which Leaf keeps
    * in its Errors list (`transport/errors.js`). */
   "lf-error": CustomEvent<string>;

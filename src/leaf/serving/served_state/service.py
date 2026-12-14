@@ -274,7 +274,10 @@ class PageStateService:
         The user's counts are the active view's, as the Leaf panel's marks count
         them: its On Me list, and its threads by `thread_counts`. Beside On Me's
         count it carries the names of its rows (`_on_user_names`), which Leaf's
-        Claude Code band shows.
+        Claude Code band shows. A developer preview (`preview`) counts no On Me
+        here: what its On Me holds, such as its fixture's questions or ones its author
+        asks while trying it, is test material that waits on nobody. Its own panel
+        still lists them.
         """
         with self.source.state_read() as (context, reading, _source_error):
             work = context.work
@@ -290,12 +293,13 @@ class PageStateService:
                 if context.active is not None
                 else ""
             )
+            on_me = view if self.preview is None else None
             row = {
                 "title": title or self.page_dir.name,
                 "session_cwd": context.presence["session_cwd"],
                 "activity": compact_activity(work.activity),
-                "on_user": len(view["queues"]["on_user"]) if view is not None else 0,
-                "on_user_names": _on_user_names(view) if view is not None else [],
+                "on_user": len(on_me["queues"]["on_user"]) if on_me is not None else 0,
+                "on_user_names": _on_user_names(on_me) if on_me is not None else [],
                 "threads": thread_counts(threads),
             }
             live = {key: context.presence[key] for key in presence_model.LIVE_FACTS}

@@ -138,6 +138,43 @@ def test_pages_follower_reads_its_pages_on_its_timer(claimed, monkeypatch, capsy
     assert last == {"pages": [], "do": []}
 
 
+@pytest.mark.parametrize("preview", [False, True], ids=["page", "preview"])
+def test_a_rows_on_me_leaves_out_a_developer_previews_asks(claimed, preview):
+    """A page's row counts the asks On Me holds, which the session's name, its
+    Claude Code band and `leaf page list` read. A developer preview's row counts
+    none, since its asks are test material, while its own On Me still lists them."""
+    publish(claimed)
+    append_carried_log_record(
+        claimed,
+        {
+            "kind": "comment",
+            "author": "agent",
+            "revision": 1,
+            "title": "Runner image",
+            "text": "Should the runner image pin its Node version?",
+            "obligation": True,
+        },
+    )
+    if preview:
+        service_model.PREVIEW.write(
+            claimed / schema_model.PREVIEW_FILE,
+            {
+                "example": "review-a-plan",
+                "checkout": "leaf",
+                "interaction": "user",
+                "started": "2026-12-13T00:00:00+00:00",
+                "input": {"source": "s", "authored": "a"},
+            },
+        )
+    serving(claimed, 1)
+    server_rows_model.RowPublisher(claimed, "fixture-server").refresh()
+    [(_, row)] = presence_model.live_leaves({claimed.resolve()})
+    assert (row["on_user"], row["on_user_names"]) == (
+        (0, []) if preview else (1, ["Runner image"])
+    )
+    assert len(page_state(claimed)["browser"]["views"]["1"]["queues"]["on_user"]) == 1
+
+
 @pytest.mark.parametrize(
     ("name", "on_me", "restarting", "first", "last"),
     [

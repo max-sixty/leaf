@@ -104,7 +104,9 @@ is removed by whichever Leaf of its shape next lists it (`state.retire_if_gone`)
 
 - `preview.json` — the preview identity `leaf-dev preview` writes and the browser chrome
   labels (`service.PREVIEW`, `service.is_preview`). Its presence exempts the page from
-  the Stop hook's watcher guard, prompt reconnect and hook-driven protocol renewal.
+  the Stop hook's watcher guard, prompt reconnect and hook-driven protocol renewal, and
+  keeps its On Me out of its row (`PageStateService.activity_row`), so no session's
+  name, Claude Code band or `leaf page list` counts it.
 
 - `service.json` — the desired server address, enabled state, lifetime, runtime
   provenance and current serving incarnation (`server_id`) (`server.SERVICE`). `hosting.py`

@@ -736,7 +736,8 @@ def page_list() -> dict:
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
     (`session_cwd`), and whether it still runs (`session_alive`). A serving
-    page also carries how many rows On Me holds (`on_user`) and its open and
+    page also carries how many rows On Me holds (`on_user`, none on a developer
+    preview, whose asks are test material) and its open and
     unread thread counts (`threads`). `page state PAGE` reads one page whole."""
     from leaf.agents.presence import page_list as listing
 

@@ -46,6 +46,7 @@ export {
   HtmlSubscription,
 } from "effect/ui/html";
 export {
+  ListNavigation,
   Popover,
   PopoverTrigger,
   Positioning,

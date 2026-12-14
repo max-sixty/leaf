@@ -30,6 +30,7 @@ import {
   Effect,
   FiberHandle,
   Html,
+  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -593,7 +594,14 @@ export const Chart = Html.component({
       }
       const { series, n } = from;
       if (move === "previous-series" || move === "next-series") {
-        const next = series + (move === "previous-series" ? -1 : 1);
+        // A step past either end finds no series (`escape`), and the point stays put.
+        const direction = move === "previous-series" ? -1 : 1;
+        const next = ListNavigation.step(
+          series,
+          info.lengths.length - 1,
+          direction,
+          "escape",
+        );
         return info.lengths[next]
           ? $.evolve({ crossing: { from, series: next }, walk: null })
           : land($, from);
@@ -604,7 +612,7 @@ export const Chart = Html.component({
           ? 0
           : move === "last"
             ? last
-            : Math.max(0, Math.min(last, n + (move === "previous" ? -1 : 1)));
+            : ListNavigation.step(n, last, move === "previous" ? -1 : 1, "none");
       return land($, { series, n: index });
     },
     Landed: ($, { crossing, point }) =>

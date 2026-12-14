@@ -56,11 +56,18 @@
    the place standing while focus stays on the stop. A chart keeps focus while its
    reading moves, so such a place could stand wrong for as long as the user stayed.
    The moment bounds it. */
-import { Atom, Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  Component,
+  Effect,
+  ListNavigation,
+  Mount,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { capitalized } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
-import { clampedRow } from "../dom/keyboard/bindings.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 
 import {
@@ -391,15 +398,22 @@ const STEPS = [
   ["Home", "first"],
   ["End", "last"],
 ]         ;
-// The row a walk's key lands on from `current`: the row beside it for ArrowUp and
-// ArrowDown, entering at the first where `current` is none of them, and the ends for
-// Home and End.
-export const walkTarget =    (rows              , current         , binding        ) =>
-  binding === "Home"
-    ? rows[0]
-    : binding === "End"
-      ? rows.at(-1)
-      : clampedRow(rows, current, binding === "ArrowDown" ? 1 : -1, 0);
+// The row a key of `walkKeys` lands on from `current` (`ListNavigation.target`): the
+// row beside it for ArrowUp and ArrowDown, staying put at the ends, and the first or
+// last row for Home and End. Where `current` is none of the rows, either arrow lands on
+// the first row, which is where these walks start; ListNavigation's own step would
+// start ArrowUp at the last. `rowWalk`, Page Map and the panel's lists all start there,
+// so they share this function rather than each repeating that start around the step.
+export const walkTarget =    (
+  rows              ,
+  current         ,
+  binding        ,
+) => {
+  const at = rows.indexOf(current     );
+  if (at < 0 && binding.startsWith("Arrow")) return rows[0];
+  const last = rows.length - 1;
+  return rows[ListNavigation.target(binding, { at, last, loop: "none" }) ?? -1];
+};
 
 // Put the user on `row`, a landing of the walk `id`, and say where it stands among the
 // rows `position` reads, as `rowWalk` describes.
@@ -462,8 +476,8 @@ export const walkKeys = ({ id, noun }                              )           =
 // `landed(row)` runs after a press that moved focus to another row. `scroll: false`
 // holds the page still for a list read off what is in view, such as the margin's
 // visible markers, where scrolling to the landed row would change the list the walk
-// is over. A walk that comes round at its ends steps with `cycledRow`
-// (dom/keyboard/bindings.js); the page's queue walk steps by document position.
+// is over. A walk that comes round at its ends steps with `ListNavigation.step` and
+// `"wrap"`; the page's queue walk steps by document position.
 export function rowWalk({
   id,
   noun,

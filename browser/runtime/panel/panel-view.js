@@ -32,6 +32,7 @@ import {
   Equal,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -51,7 +52,7 @@ import {
 } from "../dom/focus.js";
 import { drawn, focusLost } from "../dom/focus-targets.js";
 import { readAtom,               } from "../base/state-atom.js";
-import { ariaKeys, cycledRow } from "../dom/keyboard/bindings.js";
+import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
   ScopeBindings,
   ScopeKeys,
@@ -1499,7 +1500,7 @@ export const FloatingPanelView = Html.component({
       const ids = tabs.map((tab) => tab.id);
       const from = fromTab ?? tabs.find((tab) => tab.current)?.id ?? null;
       if (from === null) return $.model;
-      const to = cycledRow(ids, from, direction);
+      const to = ids[ListNavigation.step(ids.indexOf(from), ids.length - 1, direction)];
       if (to === undefined) return $.model;
       const emitted = $.emit(
         FloatingPanelEvents.TurnedTab({ tab: to, fromStrip: fromTab !== null }),
@@ -1513,12 +1514,8 @@ export const FloatingPanelView = Html.component({
       const stops = searchOptionKeys($.props.stage, $.props.searchMode);
       if (!stops.length) return $.model;
       const current = activeSearchKey($.props, $.model, stops);
-      const next =
-        current !== null
-          ? cycledRow(stops, current, direction)
-          : direction > 0
-            ? stops[0]
-            : stops.at(-1);
+      const at = current === null ? -1 : stops.indexOf(current);
+      const next = stops[ListNavigation.step(at, stops.length - 1, direction)];
       if (next === undefined) return $.model;
       return $.evolve({
         searchSelection: {

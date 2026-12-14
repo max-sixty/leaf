@@ -30,6 +30,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Queue,
   Schema,
@@ -400,6 +401,8 @@ const timelineKeys = (
   current        ,
 )                             => {
   const last = reading.steps.length - 1;
+  const previous = ListNavigation.step(current, last, -1, "none");
+  const next = ListNavigation.step(current, last, 1, "none");
   return {
     title: "On a timeline",
     at: "host",
@@ -410,7 +413,7 @@ const timelineKeys = (
         keys: ["ArrowLeft"],
         repeat: true,
         when: current > 0,
-        message: TimelineMessage.PressedStepControl({ step: current - 1 }),
+        message: TimelineMessage.PressedStepControl({ step: previous }),
       },
       {
         id: "timeline.next",
@@ -418,7 +421,7 @@ const timelineKeys = (
         keys: ["ArrowRight"],
         repeat: true,
         when: current < last,
-        message: TimelineMessage.PressedStepControl({ step: current + 1 }),
+        message: TimelineMessage.PressedStepControl({ step: next }),
       },
       {
         id: "timeline.first",
@@ -590,6 +593,9 @@ export const Timeline = Html.component({
     const reading = readingOf(h.props);
     const label = h.props.attrs?.["aria-label"] ?? "Timeline";
     const current = clamp(model.current, reading);
+    const last = reading.steps.length - 1;
+    const previous = ListNavigation.step(current, last, -1, "none");
+    const next = ListNavigation.step(current, last, 1, "none");
     const now = reading.steps[current]?.time ?? 0;
     const along = (ms        ) => String(ms / reading.duration);
     const layout = model.ruler
@@ -669,13 +675,8 @@ export const Timeline = Html.component({
               .attr("role", "group")
               .attr("aria-label", label)
               .children(
-                stepButton(keys, "previous", current - 1, current > 0),
-                stepButton(
-                  keys,
-                  "next",
-                  current + 1,
-                  current < reading.steps.length - 1,
-                ),
+                stepButton(keys, "previous", previous, current > 0),
+                stepButton(keys, "next", next, current < last),
                 h.span
                   .attrs(offerAttributes("span", "lf-timeline-position"))
                   .children(position),

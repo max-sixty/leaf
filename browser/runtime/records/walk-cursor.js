@@ -2,7 +2,7 @@
    (while an arrival is still in flight) and `parked` (after letting go of a stop). In
    `idle`, DOM focus and selection are the sole source of truth. The origin and
    retirement rules live in `records/current-target.js`. */
-import { cycledRow } from "../dom/keyboard/bindings.js";
+import { ListNavigation } from "/vendor/effect-ui.js";
 
 
 
@@ -106,7 +106,8 @@ export function beginStep                     (
     state.walk === walk &&
     stops.includes(state.target)
   ) {
-    const next = cycledRow(stops, state.target, dir) ;
+    const at = stops.indexOf(state.target);
+    const next = stops[ListNavigation.step(at, stops.length - 1, dir)] ;
     if (next === state.target) {
       return {
         state,

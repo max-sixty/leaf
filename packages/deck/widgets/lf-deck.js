@@ -32,6 +32,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  ListNavigation,
   Mount,
   Option,
   Queue,
@@ -296,14 +297,18 @@ function cardSettled(
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 
+// The deck's stops are its `length` cards followed by the Summary, which `open` names
+// as null. `stepped` returns the stop one step from `open`, staying put at either end.
+const stepped = (open               , length        , direction        ) => {
+  const to = ListNavigation.step(open ?? length, length, direction, "none");
+  return to < length ? to : null;
+};
 function nextWaiting(open        , length        , reading                  ) {
   const readings = reading?.cards;
-  if (!readings) return open + 1 < length ? open + 1 : null;
+  if (!readings) return stepped(open, length, 1);
   const next = readings.findIndex((card, index) => index > open && card.waiting);
   return next < 0 ? null : next;
 }
-const nextStep = (open        , length        ) =>
-  open + 1 < length ? open + 1 : null;
 
 const MoveReason = Schema.Literals(["step", "back", "answer"]);
 const Gesture = Schema.Struct({
@@ -1052,14 +1057,15 @@ export const Deck = Html.component({
     },
     Back: ($) => {
       const cards = cardNodesOf($.props.children);
-      const previous = (indexOfKey(cards, $.model.open) ?? cards.length) - 1;
-      return previous < 0 ? $ : requestMove($, cards, previous, "back");
+      const open = indexOfKey(cards, $.model.open);
+      const previous = stepped(open, cards.length, -1);
+      return previous === open ? $ : requestMove($, cards, previous, "back");
     },
     Forward: ($) => {
       const cards = cardNodesOf($.props.children);
       const open = indexOfKey(cards, $.model.open);
       if (open === null) return $;
-      return requestMove($, cards, nextStep(open, cards.length), "step");
+      return requestMove($, cards, stepped(open, cards.length, 1), "step");
     },
     Review: ($) =>
       requestMove(
@@ -1170,7 +1176,7 @@ export const Deck = Html.component({
           Math.sign(speed) === Math.sign(drag.dx) &&
           Math.abs(speed) > FLICK);
       if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
-        const destination = nextStep(open, cards.length);
+        const destination = stepped(open, cards.length, 1);
         if (destination !== open) return requestMove($, cards, destination);
       }
       return endDrag($, cards, reading);

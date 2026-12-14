@@ -35,7 +35,7 @@ const cardCommands = {
     afterPass() {},
   },
   reply: { wireInput, actions: {} },
-  reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+  reaction: { actions: {} },
   settlement: {},
 };
 // The user's comment `text` opening the thread `id` about the element `section` names.
@@ -265,7 +265,7 @@ const previewCommands = {
     firstUnread: () => Promise.resolve(),
     afterPass: () => {},
   },
-  reaction: { registerSurface: () => () => {} },
+  reaction: { actions: {} },
   settlement: {},
   openThread() {},
   showTodo() {},
@@ -788,10 +788,7 @@ test("the page presents a thread message once its code is dressed, and again aft
   const commands = {
     read: { observeMessage: () => () => {} },
     reply: { wireInput },
-    reaction: {
-      registerSurface: () => ({ close() {}, toggle() {} }),
-      actions: { setReaction: () => {} },
-    },
+    reaction: { actions: { setReaction: () => {} } },
     edit: {
       land: () => {},
       saved: () => {},

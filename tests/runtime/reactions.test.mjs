@@ -1,7 +1,4 @@
-/* Where putting a reply's reaction choices away hands the user back.
-
-   The close names its candidates, the bar's field, the control the press stood the user
-   on, and the list's trigger, and hands the user to the first the close leaves in place.
+/* The reactions `e` raises in the margin: a raise that fails leaves nothing behind.
    Asked over happy-dom's focus and inline `display`, since it lays nothing out, gives
    `hidden` no style and draws no popover. */
 
@@ -9,12 +6,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
 const { marginRaise } = await import("/runtime/annotations/composing/comment-bar.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { focusDestination, focused } = await import("/runtime/dom/focus.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 
 // `createReactionController` registers page-wide reaction commands once per document.
@@ -44,38 +39,6 @@ const reactions = createReactionController({
 reactions.buildReactBar({
   withdrawReaction: () => Promise.resolve(true),
   postReaction: () => Promise.resolve(true),
-});
-
-test("closing the choices hands the user to a trigger the close itself shows", () => {
-  applicationState.setPhase("ready");
-  document.body.replaceChildren();
-  const opener = document.createElement("button");
-  const trigger = document.createElement("button");
-  [opener.id, trigger.id] = ["opener", "trigger"];
-  const surface = document.createElement("div");
-  const palette = document.createElement("span");
-  // happy-dom has no popovers; the list's showing and hiding is the platform's.
-  palette.showPopover = palette.hidePopover = () => {};
-  surface.append(trigger, palette);
-  document.body.append(opener, surface);
-  hooks = {
-    openMarginEntryOptions: () => null,
-    fabAnchorAt: () => ({}),
-    fabTargetAt: () => null,
-    // Putting the bar back as the choices go takes the opener away and shows the trigger.
-    showFab: () => {
-      opener.style.display = "none";
-      trigger.style.display = "";
-    },
-  };
-  const list = reactions.registerReactSurface(surface, { palette, trigger });
-  focusDestination(opener, "move");
-  list.toggle();
-  trigger.style.display = "none";
-  focused(readAtom)?.blur();
-  list.close();
-  // By id: a failing comparison of happy-dom nodes never finishes printing them.
-  assert.equal(focused(readAtom)?.id || focused(readAtom)?.localName, "trigger");
 });
 
 test("failing to open margin reaction options neither leaks the bar's raise nor marks it again", async () => {

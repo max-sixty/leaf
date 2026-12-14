@@ -3080,7 +3080,7 @@ def test_two_comments_on_one_element_both_stay_anchored(browser, serve):
     # The contour an open thread raises puts no paint over the figure's contents: the
     # figure draws it as its outline, outside itself at the region's gap.
     figure = page.locator("#fig")
-    expect(figure).to_have_attribute("data-lf-marked", "")
+    expect(page.locator('[data-lf-margin-for="fig"]')).to_have_count(1)
     figure.scroll_into_view_if_needed()
     page.locator('[data-lf-margin-for="fig"] .lf-margin-marker').first.click()
     expect(figure).to_have_attribute("data-lf-projected-mark", "")
@@ -4737,7 +4737,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
         '[data-lf-datum=\'["app.py","new",1]\']'
     )
     expect(added).to_be_in_viewport()
-    expect(added).to_have_attribute("data-lf-mark-here", "")
+    expect(added).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
 
 
 # Two files in one manifest, each rendered only when it is opened.
@@ -4931,7 +4931,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
         # Its file now seats the thread, so the thread's row opens it there.
         thread_row(page, thread).click()
     landed()
-    expect(second).to_have_attribute("data-lf-mark-here", "")
+    expect(second).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     expect(page.locator('.lf-margin-marker[data-lf-kinds~="comment"]')).to_have_count(0)
 
     # Closing an already-loaded file removes its outlet too. Both return gestures
@@ -5014,7 +5014,7 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
         page.locator(marker.format("pressed")).click()
         drawn = page.locator(f"#pressed [data-lf-datum='{line}']")
         expect(drawn).to_be_in_viewport()
-        expect(drawn).to_have_attribute("data-lf-mark-here", "")
+        expect(drawn).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
         page.wait_for_function(in_seat, arg="pressed")
         page.go_back()
         expect(page.locator("#pressed .lf-diff-file summary")).to_be_in_viewport()
@@ -5490,7 +5490,6 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         },
     )
     told(page)
-    expect(row).to_have_attribute("data-lf-marked", "")
     notes = """(count) => {
         const row = document.getElementById('late').shadowRoot.getElementById('row');
         return (row.ariaDetailsElements ?? []).length === count;
@@ -5504,7 +5503,6 @@ def test_an_id_staged_into_a_shadow_tree_is_still_the_pages_id(browser, serve):
         d, {"kind": "resolve", "author": "user", "parent": "c-staged"}
     )
     told(page)
-    expect(row).not_to_have_attribute("data-lf-marked")
     page.wait_for_function(notes, arg=0)
 
 

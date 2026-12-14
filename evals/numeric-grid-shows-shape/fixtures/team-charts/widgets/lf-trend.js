@@ -6,6 +6,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawAuthored,
+  drawRoot,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -68,58 +69,62 @@ const Trend = Html.component({
     const children = h.props.children ?? [];
     const label = h.props.attrs?.label ?? "";
     const { axisLabels, series } = chartOf(children);
-    return h.div.style({ display: "contents" }).children(
-      h.figure
-        .attr("data-lf-gen", "1")
-        .style({ margin: "0" })
-        .children(
-          h.svg
-            .attrs({
-              viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
-              role: "img",
-              "aria-label": label,
-            })
-            .style({ width: "100%", height: `${HEIGHT}px`, display: "block" })
-            .children(
-              axisLabels.map(({ text, x }, i) =>
-                h.svgText
-                  .key(`x-${i}`)
-                  .attrs({
-                    x: String(x),
-                    y: String(HEIGHT - 8),
-                    "font-size": "12",
-                    "text-anchor": "middle",
-                    fill: "currentColor",
-                  })
-                  .children(text),
-              ),
-              series.map(({ name, color, points, labelY }, s) =>
-                h.g.key(`s-${s}`).children(
-                  h.polyline.attrs({
-                    fill: "none",
-                    stroke: color,
-                    "stroke-width": "2.5",
-                    points,
-                  }),
+    return drawRoot(h, (root) =>
+      root.children(
+        h.figure
+          .attr("data-lf-gen", "1")
+          .style({ margin: "0" })
+          .children(
+            h.svg
+              .attrs({
+                viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
+                role: "img",
+                "aria-label": label,
+              })
+              .style({ width: "100%", height: `${HEIGHT}px`, display: "block" })
+              .children(
+                axisLabels.map(({ text, x }, i) =>
                   h.svgText
+                    .key(`x-${i}`)
                     .attrs({
-                      x: String(WIDTH - NAMES + 8),
-                      y: String(labelY),
+                      x: String(x),
+                      y: String(HEIGHT - 8),
                       "font-size": "12",
-                      fill: color,
+                      "text-anchor": "middle",
+                      fill: "currentColor",
                     })
-                    .children(name),
+                    .children(text),
+                ),
+                series.map(({ name, color, points, labelY }, s) =>
+                  h.g.key(`s-${s}`).children(
+                    h.polyline.attrs({
+                      fill: "none",
+                      stroke: color,
+                      "stroke-width": "2.5",
+                      points,
+                    }),
+                    h.svgText
+                      .attrs({
+                        x: String(WIDTH - NAMES + 8),
+                        y: String(labelY),
+                        "font-size": "12",
+                        fill: color,
+                      })
+                      .children(name),
+                  ),
                 ),
               ),
-            ),
-          h.figcaption.style({ height: "20px", "line-height": "20px" }).children(label),
+            h.figcaption
+              .style({ height: "20px", "line-height": "20px" })
+              .children(label),
+          ),
+        h.details.children(
+          h.summary
+            .attr("data-lf-gen", "1")
+            .style({ height: "24px", "line-height": "24px" })
+            .children("Values"),
+          drawAuthored(h, children),
         ),
-      h.details.children(
-        h.summary
-          .attr("data-lf-gen", "1")
-          .style({ height: "24px", "line-height": "24px" })
-          .children("Values"),
-        drawAuthored(h, children),
       ),
     );
   },

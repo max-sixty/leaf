@@ -46,6 +46,8 @@ export {
   HtmlSubscription,
 } from "effect/ui/html";
 export {
+  Popover,
+  PopoverTrigger,
   Positioning,
   PreviewCard,
   PreviewCardTrigger,

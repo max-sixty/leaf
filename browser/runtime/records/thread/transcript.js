@@ -103,7 +103,7 @@ import { voicedNodes } from "../../base/voice.js";
 import { clockWords } from "../../state/clock-words.js";
 import { Said, namesMoment } from "../../state/presence.js";
 import { PresentCopy } from "../../transport/copy-control.js";
-import { callbackRef, Press, strictRef } from "../../lib/effect-helpers.js";
+import { callbackRef, contents, Press, strictRef } from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
   OPEN_MESSAGE_EDIT,
@@ -127,16 +127,24 @@ import {
   drawWords,
   editedWords,
 } from "./messages.js";
-import { reactionStrip, reactionTrigger } from "./reaction-strips.js";
+import {
+  RevealReactions,
+  StepReaction,
+  reactionKeys,
+  reactionStrip,
+  reactionTrigger,
+} from "./reaction-strips.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import {
   MessageIn,
   MessageKeys,
   ThreadKeys,
   nameMessage,
+  reactsScope,
   threadRows,
 
 } from "./thread-keys.js";
+import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 
@@ -477,6 +485,13 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   ClickedTodo: { todo: Schema.String },
   ClickedReaction: { emoji: Schema.String },
+  // The kit asking to open or close the reply's reactions, or their trigger leaving
+  // view.
+  AskedReactions: { open: Schema.Boolean },
+  // `e`, which opens the reply's reactions from anywhere in its drawing.
+  PressedReact: {},
+  // A key of the open reactions (reaction-strips.ts, `reactionKeys`).
+  PressedReactionKey: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
   MatchedFold: { id: Schema.String },
   // A standalone part's keys: a thread command, or a message's copy.
   PressedKey: { command: Schema.String },
@@ -576,6 +591,8 @@ const ShowTodo = Command.make(
     }),
 );
 
+// Puts a reaction on or takes it back, then shows what the thread holds back
+// (thread-card.ts), as acting in the thread does.
 const PickReaction = Command.make(
   "ThreadMessage.PickReaction",
   {
@@ -585,14 +602,35 @@ const PickReaction = Command.make(
       emoji: Schema.String,
       active: Schema.Boolean,
       setReaction: callbackRef                                                       (),
+      pressed: Schema.NullOr(callbackRef            ()),
     },
   },
-  ({ thread, message, emoji, active, setReaction }) =>
+  ({ thread, message, emoji, active, setReaction, pressed }) =>
     Effect.sync(() => {
       void setReaction(thread, message, emoji, active);
+      pressed?.();
       return Component.noop;
     }),
 );
+
+// The press of `emoji` on the reply: the reaction put on, or taken back where the user's
+// stands, or null where the reply offers no such reaction.
+const reactionPick = ({ message, commands }                    , emoji        ) => {
+  const choice = message.reactions?.choices.find((each) => each.emoji === emoji);
+  return message.reactions && choice
+    ? PickReaction.make({
+        thread: message.reactions.thread,
+        message: message.reactions.message,
+        emoji,
+        active: !choice.inForce,
+        setReaction: commands.reaction.actions.setReaction,
+        pressed: commands.reaction.pressed ?? null,
+      })
+    : null;
+};
+
+// The id of the reactions list a drawing of a message names (reaction-strips.ts).
+const paletteOf = (surface        ) => `lf-reactions-${surface}`;
 
 // A message's own element while it stands: double-clicking the user's own words or
 // dispatching `OPEN_MESSAGE_EDIT` opens a rewrite; `beforematch` opens a closed fold;
@@ -794,7 +832,7 @@ function controlsView(
   h          ,
   message                ,
   editing         ,
-  palette        ,
+  { palette, reacting }                                        ,
   editScope        ,
 ) {
   const { markdown } = message;
@@ -830,7 +868,7 @@ function controlsView(
                 .on("click", ThreadMessageMessage.RequestedEdit({ walked: false })),
           )
         : null,
-      message.reactions ? reactionTrigger(h, palette) : null,
+      message.reactions ? reactionTrigger(h, palette, reacting) : null,
       message.linkable
         ? actionPress(
             h,
@@ -911,6 +949,51 @@ const copyKeys = (
       })
     : null;
 
+// The reply's reactions' keys: `e`, which opens them from anywhere in the drawing
+// where the reply is the agent's latest (thread-keys.ts, `reactsScope`), and, while they
+// stand open, theirs (reaction-strips.ts, `reactionKeys`).
+const reactKeys = (
+  h          ,
+  { reactions }                ,
+  copying                               ,
+  { palette, reacting }                                        ,
+) =>
+  contents(h, [
+    reactions?.latest && copying
+      ? KeyScopeHere(h, {
+          key: "reacts",
+          props: {
+            scope: {
+              scope: reactsScope(copying.scope),
+              of: copying.of,
+              title: "In a thread",
+              stands: "around",
+              rows: [
+                {
+                  command: "reaction.open",
+                  keys: ["e"],
+                  title: "reactions",
+                  description: "On the agent's latest reply",
+                  does: "runs",
+                },
+              ],
+            },
+          },
+          onEmit: { Pressed: () => ThreadMessageMessage.PressedReact() },
+        })
+      : null,
+    reactions && reacting
+      ? KeyScopeRows(h, {
+          key: "reacting",
+          props: { scope: reactionKeys(palette, reactions.choices.length) },
+          onEmit: {
+            Pressed: ({ command, binding }) =>
+              ThreadMessageMessage.PressedReactionKey({ command, binding }),
+          },
+        })
+      : null,
+  ]);
+
 // A standalone part's keys: Enter to its thread's reply where its reader draws one, and
 // its held news.
 const partKeys = (
@@ -981,6 +1064,8 @@ export const ThreadMessage = Html.component({
   model: Schema.Struct({
     surface: Schema.String,
     entering: Schema.NullOr(EnteringEditSchema),
+    // Whether the reply's reactions stand open over the thread (reaction-strips.ts).
+    reacting: Schema.Boolean,
   }),
   message: ThreadMessageMessage,
   events: ThreadMessageEvent,
@@ -991,7 +1076,11 @@ export const ThreadMessage = Html.component({
     here: { provider: MessageIn, select: (_model, { message }) => message.id },
   },
 }).make({
-  init: () => ({ surface: `lf-msg-s-${++nextSurface}`, entering: null }),
+  init: () => ({
+    surface: `lf-msg-s-${++nextSurface}`,
+    entering: null,
+    reacting: false,
+  }),
   update: {
     PressedKey: ($, { command }) => {
       // A copy key presses the message's own control, as a pointer would.
@@ -1044,19 +1133,31 @@ export const ThreadMessage = Html.component({
       ),
     ClickedTodo: ($, { todo }) =>
       $.run(ShowTodo.make({ todo, showTodo: $.props.commands.showTodo })),
+    // A press closes the list it stood in.
     ClickedReaction: ($, { emoji }) => {
-      const reactions = $.props.message.reactions;
-      const choice = reactions?.choices.find((each) => each.emoji === emoji);
-      if (!reactions || !choice) return $.model;
-      return $.run(
-        PickReaction.make({
-          thread: reactions.thread,
-          message: reactions.message,
-          emoji,
-          active: !choice.inForce,
-          setReaction: $.props.commands.reaction.actions.setReaction,
-        }),
-      );
+      const pick = reactionPick($.props, emoji);
+      return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
+    },
+    AskedReactions: ($, { open }) =>
+      $.props.message.reactions || !open ? $.evolve({ reacting: open }) : $.model,
+    PressedReact: ($) =>
+      $.props.message.reactions
+        ? $.evolve({ reacting: true }).run(
+            RevealReactions.make({ palette: paletteOf($.model.surface) }),
+          )
+        : $.model,
+    // A digit presses its reaction as a pointer would, and an arrow steps on.
+    PressedReactionKey: ($, { command, binding }) => {
+      const choices = $.props.message.reactions?.choices ?? [];
+      if (command === "reaction.cancel" || command === "reaction.dismiss")
+        return $.evolve({ reacting: false });
+      if (command === "reaction.move" && binding)
+        return $.run(
+          StepReaction.make({ palette: paletteOf($.model.surface), binding }),
+        );
+      const chosen = command === "reaction.choose" && choices[Number(binding) - 1];
+      const pick = chosen && reactionPick($.props, chosen.emoji);
+      return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
   },
@@ -1067,7 +1168,7 @@ export const ThreadMessage = Html.component({
     const kept = message.editable && h.reads.kept;
     const authoredNodes =
       !editing && message.body.authored ? authoredMessage(message).sourceNodes : null;
-    const palette = `lf-reactions-${model.surface}`;
+    const palette = paletteOf(model.surface);
     const meta = h.span.class("lf-msg-meta").children(
       saidTime(h, message.timestamp, message.key),
       message.unread
@@ -1129,7 +1230,13 @@ export const ThreadMessage = Html.component({
         h.span
           .class("lf-msg-control-room")
           .children(
-            controlsView(h, message, editing, palette, editScope(model.surface)),
+            controlsView(
+              h,
+              message,
+              editing,
+              { palette, reacting: model.reacting },
+              editScope(model.surface),
+            ),
           ),
       );
     const body = h.div
@@ -1229,10 +1336,12 @@ export const ThreadMessage = Html.component({
         copyKeys(h, copying, message, h.reads.here),
         head,
         body,
+        reactKeys(h, message, copying, { palette, reacting: model.reacting }),
         message.reactions
           ? reactionStrip(h, message.reactions, palette, {
+              open: model.reacting,
               picked: (emoji) => ThreadMessageMessage.ClickedReaction({ emoji }),
-              commands: commands.reaction,
+              asked: (open) => ThreadMessageMessage.AskedReactions({ open }),
             })
           : null,
       );

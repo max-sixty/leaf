@@ -25,6 +25,7 @@ from render_harness import (
     expect_panel_offers,
     hold_routes,
     holding,
+    is_problem,
     leaf_page,
     open_page,
     open_threads,
@@ -1030,6 +1031,62 @@ def test_words_a_reload_carries_into_a_page_that_can_t_start_stay_copyable(
     else:
         expect(page.locator("#town")).to_have_value("Paris")
         expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
+
+
+def test_words_typed_before_the_root_fails_come_back_after_its_reload(browser, serve):
+    """Leaf's root reloads the page when it fails to draw, here a revision it can't
+    draw. The words the user typed into the page before then come back after the
+    reload, as after any reload Leaf asks for: a field's with an id in place, the rest
+    in the page's own draft."""
+    context = browser.new_context()
+
+    # A root that throws as it draws once the page asks it to, as a defect would.
+    def failing_root(route):
+        body = route.fetch().text()
+        failing = body.replace(
+            "...drawNodes(h, h.reads.nodes),",
+            "...(globalThis.lfFailRoot"
+            ' ? (() => { throw new Error("the root fails"); })()'
+            " : drawNodes(h, h.reads.nodes)),",
+            1,
+        )
+        assert failing != body
+        route.fulfill(
+            body=failing, headers={"content-type": "text/javascript; charset=utf-8"}
+        )
+
+    context.route("**/runtime/document-root.js*", failing_root)
+    page = open_page(
+        browser,
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+        context=context,
+    )
+    type_everywhere(page)
+    page.evaluate("globalThis.lfFailRoot = true")
+    with page.expect_navigation():
+        _publish(
+            serve.page_dir,
+            2,
+            leaf_page("Restarted", EVERY_EDITABLE.replace("Inside.", "Revised.")),
+            "Revise",
+        )
+    wait_until_ready(page)
+    # The fallback stands over the page, editors and all, until the reload leaves, and
+    # the reload carries the words. Where a frame painted the fallback first, the words
+    # watch reported each field's words off the screen for that moment; what the old
+    # document reported has arrived by the time the new one is ready.
+    covered = [
+        {"code": "words-left-screen", "words": words}
+        for words in ("Paris", "Grace", "Notes for MondayTwo")
+    ]
+    reported = take_browser_errors(page)
+    assert all(
+        any(is_problem(problem, field) for field in covered) for problem in reported
+    ), reported
+    expect(page.locator("details p")).to_have_text("Revised.")
+    expect(page.locator("#town")).to_have_value("Paris")
+    expect(page.locator('[name="who"]')).to_have_value("")
+    expect(panel_field(page)).to_have_js_property("value", TYPED_KEPT)
 
 
 @pytest.mark.parametrize("reload", ["the user's", "Leaf's"])

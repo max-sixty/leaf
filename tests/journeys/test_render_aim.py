@@ -213,10 +213,10 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             f"holding ⌥ over {label} in {case_name} promised {promised} and pointed "
             f"a {armed['cursor']} cursor at it, expecting one of {expected}"
         )
-        # An element an existing thread already marks, read before the press marks it
-        # as the draft's too.
+        # An element an existing thread already stands on, by its margin entry, read
+        # before the press makes it the draft's too.
         already_marked = bool(
-            promised and page.locator(f"#{promised}[data-lf-marked]").count()
+            promised and page.locator(f'[data-lf-margin-for="{promised}"]').count()
         )
         page.mouse.click(*point)
         page.keyboard.up("Alt")
@@ -253,7 +253,7 @@ def test_an_aimed_press_does_only_what_the_outline_promised(
             # composer places itself off this same record, so it would go to the top of
             # the window along with it, beside a passage it is no longer beside.
             unshown = page.evaluate(
-                """() => [...document.querySelectorAll('[data-lf-marked][data-lf-pending]')]
+                """() => [...document.querySelectorAll('[data-lf-mark~=pending]')]
                    .filter(e => { const b = e.getBoundingClientRect();
                                   return !(b.width && b.height); })
                    .map(e => e.tagName.toLowerCase())"""
@@ -434,31 +434,45 @@ def test_a_declared_box_takes_its_comment_on_every_type_that_carries_an_id(
         {"section": "exchange", "visual": "node:User"},
         {"section": "model", "visual": "node:Job"},
     ]
-    expect(state).to_have_attribute("data-lf-marked", "")
-    expect(entity).to_have_attribute("data-lf-marked", "")
-    expect(page.locator("#life")).not_to_have_attribute("data-lf-marked")
+    # Each thread stands on its node: its margin entry is the node's, and the diagram
+    # has none of its own.
+    queued = page.locator('[data-lf-margin-for="life"][aria-label*="Queued"]')
+    expect(queued).to_have_count(1)
+    expect(
+        page.locator('[data-lf-margin-for="shape"][aria-label*="RUNNER"]')
+    ).to_have_count(1)
+    expect(page.locator('[data-lf-margin-for="life"]')).to_have_count(1)
 
-    # v2 rebuilds the SVG around an inserted state. The mark follows the authored token
-    # to the replacement box rather than retaining a detached renderer node.
+    # v2 rebuilds the SVG around an inserted state. The thread follows the authored
+    # token to the replacement box rather than retaining a detached renderer node: its
+    # margin entry, pointed at, traces the new box.
     state.evaluate("el => { window.lfOldQueued = el; }")
     stamp_page(serve.page_dir, TYPED_PARTS_V2, "one state earlier")
     told(page)
     wait_for_revision(page, 2)
-    assert page.evaluate("() => !window.lfOldQueued.isConnected")
-    expect(state).to_have_attribute("data-lf-marked", "")
+    # The diagram draws v2 after the revision lands, so the old box goes then.
+    page.wait_for_function("() => !window.lfOldQueued.isConnected")
+    queued.locator(".lf-margin-marker").hover()
+    expect(
+        page.locator(
+            '#life g[data-id="Queued"][data-lf-traced], #life g[data-id="Queued"] [data-lf-traced]'
+        )
+    ).to_have_count(1)
+    page.mouse.move(0, 0)
 
     page.reload()
     wait_until_ready(page)
-    for diagram, name in (
+    # Each thread's margin entry names its node by the words the box shows.
+    for diagram, words in (
         ("life", "Queued"),
         ("shape", "RUNNER"),
-        ("path", "A"),
+        ("path", "Bold and plain"),
         ("exchange", "User"),
         ("model", "Job"),
     ):
         expect(
-            page.locator(f'#{diagram} g[data-id="{name}"]:not(.pele-actor-footer)')
-        ).to_have_attribute("data-lf-marked", "")
+            page.locator(f'[data-lf-margin-for="{diagram}"][aria-label*="{words}"]')
+        ).to_have_count(1)
         expect_comment_notes(page, f"#{diagram}", 1)
 
 

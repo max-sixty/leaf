@@ -740,14 +740,16 @@ def test_focus_in_a_component_s_manual_popover_keeps_it_the_user_s_layer(
 def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
     request, serve, engine
 ):
-    """A control that opens a popover with `popovertarget` holds the user as it opens, so
-    Escape hands them back to it. A script that opens a popover naming a control as its
-    source moves no one. Either way the control's `aria-expanded` follows the popover,
-    also where a press opens its popover over another that the opening closes.
+    """Where a control that opens a popover with `popovertarget` holds the user as it
+    opens, Escape hands them back to it, the platform's return. A script that opens a
+    popover naming a control as its source moves no one. Either way the control's
+    `aria-expanded` follows the popover, also where a press opens its popover over
+    another that the opening closes.
 
-    Safari and Firefox on macOS leave a pressed button unfocused, so the platform's
-    return goes wherever focus stood before the press. `click()` presses the control
-    without focusing it, as those browsers do."""
+    Safari and Firefox on macOS leave a pressed button unfocused, and there the
+    platform's return goes wherever focus stood before the press, which Leaf leaves to
+    the browser. `click()` presses the control without focusing it, as those browsers
+    do, so the control is focused first, as a press in Chromium focuses it."""
     page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
     page.evaluate("""() => {
       const control = document.createElement('button');
@@ -771,6 +773,7 @@ def test_a_popover_its_control_opens_hands_the_user_back_to_the_control(
       outside.id = 'outside';
       outside.textContent = 'Elsewhere';
       document.querySelector('main').append(control, menu, opener, list, outside);
+      control.focus();
       control.click();
     }""")
     control = page.locator("#menu-control")

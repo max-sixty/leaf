@@ -6,15 +6,15 @@
    where the walk stands, the stops that bound a list on screen (`list`), for a list of
    Leaf's own the fact where the user stands whose list it walks (`about`), as a
    comparison's changes are the comparison's, and, where its stops have a standing, as
-   the thread walk's threads and drafts do, each stop's mark (`marks`, `StopMark`),
-   which the panel draws as a pip per stop. Leaf's panel then says only what the
-   screen doesn't, each surface by the words it already shows (`walkWords`), and a
-   listener hears the whole position, which the owner announces, since a listener sees
-   no list. The user asked for this over each owner choosing what the panel shows, which
-   no owner could choose right where the panel's own words already named the list. A
-   position names its list wherever it says one, a list on screen's included, "Tab 2 of
-   14": the panel stands apart from the list, beside words of the page's own such as "1
-   of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
+   the thread walk's threads and drafts and On Me's items do, each stop's mark (`marks`,
+   `StopMark`), which the panel draws as a pip per stop. Leaf's panel then says only
+   what the screen doesn't, each surface by the words it already shows (`walkWords`),
+   and a listener hears the whole position, which the owner announces, since a listener
+   sees no list. The user asked for this over each owner choosing what the panel shows,
+   which no owner could choose right where the panel's own words already named the list.
+   A position names its list wherever it says one, a list on screen's included, "Tab 2
+   of 14": the panel stands apart from the list, beside words of the page's own such as
+   "1 of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
 
    A walk of Leaf's own gives a reader of its live position (`beginWalk`), which stays
    authoritative as its list changes, and a different current target retires it. So

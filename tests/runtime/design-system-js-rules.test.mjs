@@ -323,18 +323,25 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
     [],
   );
 
-  // A module still waiting on the pull request that moves its helpers' I/O is read
-  // without them.
-  const waiting = `const draw = (h) => h.div.attr("data-focus", document.hasFocus() ? "" : undefined);
-    Html.component({ name: "Waits" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`;
+  // A phase may build a detached built-in element to ask the platform a question, as a
+  // value's sanitization; a custom element's constructor can do anything.
   assert.deepEqual(
-    ruleReports(effectPurityRule, waiting, {
-      filename: pkgTsFile,
-      globals,
-      options: [{ helpersPending: ["packages/example/widgets/lf-example.js"] }],
-    }),
+    reports(`
+      const sanitized = (value) => { const input = document.createElement("input"); input.value = value; return input.value; };
+      Html.component({ name: "Asks" }).make({ init: () => sanitized("1"), update: {}, view: (h, m) => h.div(m) });
+    `),
     [],
   );
+  for (const tag of ['"lf-example"', "tag"])
+    assert.equal(
+      reports(`
+        const tag = "p";
+        const build = () => document.createElement(${tag});
+        Html.component({ name: "Builds" }).make({ init: () => build(), update: {}, view: (h) => h.div() });
+      `).length,
+      1,
+      tag,
+    );
 
   // Recursion, direct and mutual, ends: each helper is read once.
   const recursive = reports(`

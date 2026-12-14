@@ -926,7 +926,7 @@ function calledHelper(node, sourceCode) {
 /** Calls `visit` on every node a pure phase runs, `root`, and every function of the
  *  module it calls, followed transitively, each once, with the names of the helpers the
  *  phase reached it through. Deferred code (`isDeferred`) is no part of the phase. */
-function walkPhase(root, sourceCode, visit, follow = true) {
+function walkPhase(root, sourceCode, visit) {
   const { visitorKeys } = sourceCode;
   const walked = [root];
   const inWalked = (fn) =>
@@ -939,7 +939,7 @@ function walkPhase(root, sourceCode, visit, follow = true) {
       visitorKeys,
       (inner) => {
         visit(inner, via);
-        const helper = follow && calledHelper(inner, sourceCode);
+        const helper = calledHelper(inner, sourceCode);
         if (!helper || inWalked(helper.fn)) return;
         walked.push(helper.fn);
         queue.push({ node: helper.fn, via: [...via, helper.name] });
@@ -1010,6 +1010,30 @@ const EFFECT_RUN_ESCAPES = new Set([
   "runCallback",
 ]);
 
+// `document.createElement("input")`: a built-in element, detached, reads nothing the page
+// holds and writes nothing until something attaches it, so a phase may build one to ask
+// the platform a question, as a value's sanitization, the way it calls `CSS.supports`.
+// A custom element's tag (one with a hyphen) or a computed one runs a constructor, which
+// can do anything, so those stay host I/O.
+const createsBuiltIn = (node) => {
+  const member = node.parent;
+  const call = member?.parent;
+  const [tag] = call?.arguments ?? [];
+  return (
+    node.name === "document" &&
+    member.type === "MemberExpression" &&
+    member.object === node &&
+    !member.computed &&
+    member.property.name === "createElement" &&
+    call.type === "CallExpression" &&
+    call.callee === member &&
+    call.arguments.length === 1 &&
+    tag.type === "Literal" &&
+    typeof tag.value === "string" &&
+    !tag.value.includes("-")
+  );
+};
+
 function isHostIoNode(node, sourceCode) {
   if (node.type === "Identifier" && HOST_IO_GLOBALS.has(node.name)) {
     const parent = node.parent;
@@ -1027,6 +1051,7 @@ function isHostIoNode(node, sourceCode) {
     }
     // Only flag unresolved or configured globals (not shadowed locals or parameters).
     if (resolveVariable(node.name, node, sourceCode)) return null;
+    if (createsBuiltIn(node)) return null;
     return node.name;
   }
   if (
@@ -1069,22 +1094,10 @@ const isEffectRunCall = (node) =>
 export const effectPurityRule = {
   meta: {
     type: "problem",
-    // `helpersPending`: modules whose phases are read without the functions they call,
-    // each until the open pull request that moves its helpers' I/O lands.
-    schema: [
-      {
-        type: "object",
-        properties: { helpersPending: { type: "array", items: { type: "string" } } },
-        additionalProperties: false,
-      },
-    ],
   },
   create(context) {
     const { sourceCode } = context;
     const { visitorKeys } = sourceCode;
-    const follow = !(context.options[0]?.helpersPending ?? []).includes(
-      relPosix(context.filename),
-    );
     return {
       CallExpression(node) {
         if (isHtmlComponentMake(node)) {
@@ -1099,27 +1112,22 @@ export const effectPurityRule = {
               continue;
             }
             const phase = prop.key.name;
-            walkPhase(
-              prop.value,
-              sourceCode,
-              (inner, via) => {
-                const io = isHostIoNode(inner, sourceCode);
-                if (io) {
-                  context.report({
-                    node: inner,
-                    message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`${through(via)}; move it into a Command, Mount, Subscription, Query, or Layer.`,
-                  });
-                }
-                const escape = isEffectRunCall(inner);
-                if (escape) {
-                  context.report({
-                    node: inner,
-                    message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`${through(via)}; return a Command, Subscription, or Mount instead.`,
-                  });
-                }
-              },
-              follow,
-            );
+            walkPhase(prop.value, sourceCode, (inner, via) => {
+              const io = isHostIoNode(inner, sourceCode);
+              if (io) {
+                context.report({
+                  node: inner,
+                  message: `Keep host I/O (\`${io}\`) out of Effect UI \`${phase}\`${through(via)}; move it into a Command, Mount, Subscription, Query, or Layer.`,
+                });
+              }
+              const escape = isEffectRunCall(inner);
+              if (escape) {
+                context.report({
+                  node: inner,
+                  message: `Do not call \`${escape}\` inside Effect UI \`${phase}\`${through(via)}; return a Command, Subscription, or Mount instead.`,
+                });
+              }
+            });
           }
           return;
         }

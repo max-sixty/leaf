@@ -1611,17 +1611,7 @@ export default [
         },
       ],
       "architecture/effect-component-hardening": "error",
-      "architecture/effect-purity": [
-        "error",
-        {
-          helpersPending: [
-            // #9633 changes both modules; their builder moves the focus read
-            // (`focusOnStatus`) and the detached input (`probe`) out of the phases.
-            "packages/file-editor/widgets/lf-file-editor.js",
-            "packages/playground/widgets/lf-playground.js",
-          ],
-        },
-      ],
+      "architecture/effect-purity": "error",
     },
   },
   {

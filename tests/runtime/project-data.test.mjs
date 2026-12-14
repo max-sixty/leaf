@@ -39,7 +39,6 @@ const { markdownSource } = await import("/runtime/records/page-markdown.js");
 const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
-// Leaf's own shadow stages, which the page's walk watches as the page does.
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>

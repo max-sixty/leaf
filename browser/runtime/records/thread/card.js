@@ -555,9 +555,7 @@ const CardWork = Mount.makeStream(
               end = followEnd(
                 scroller,
                 (before) =>
-                  !stood ||
-                  answers.placesEnd(before) ||
-                  landingPlaces(node, scroller),
+                  !stood || answers.placesEnd(before) || landingPlaces(node, scroller),
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.

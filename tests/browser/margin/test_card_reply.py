@@ -409,7 +409,8 @@ ASKING_REPLY = {
     '<lf-options id="first">'
     '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
     '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
-    "</lf-options>\n\n" + LONG_THREAD[1]["text"],
+    "</lf-options>\n\n"
+    f"{LONG_THREAD[1]['text']}",
     "id": "b" * 32,
 }
 FOLDED_ASK = [
@@ -466,9 +467,7 @@ def test_next_on_me_shows_options_a_summary_folds_in_a_card(browser, serve):
     assert_shown_in_transcript(transcript, options)
 
 
-def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(
-    browser, serve
-):
+def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(browser, serve):
     """A summary's fold the user opens by its press, in a card standing at its end,
     keeps the press in view with the messages it folded below it. The transcript
     followed the opened messages' growth as news at its end, carrying the press and

@@ -1160,7 +1160,7 @@ service-bridge	browser/runtime/check-api.ts	raiseError	1
 service-bridge	browser/runtime/check-api.ts	recordInteraction	1
 service-bridge	browser/runtime/dom/widget-elements.ts	reveal	1
 service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
-service-bridge	browser/runtime/effect-widget.ts	viewsOf	3
+service-bridge	browser/runtime/effect-widget.ts	viewsOf	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
@@ -1251,7 +1251,7 @@ stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	6
 stateful-mount	packages/default/widgets/lf-text-document.ts	ListingMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
-stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	2
+stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1
 stateful-mount	packages/default/widgets/lf-toc.ts	FitMap	2
 stateful-mount	packages/default/widgets/lf-toc.ts	FollowPosture	2
 stateful-mount	packages/default/widgets/lf-toc.ts	FollowReading	2

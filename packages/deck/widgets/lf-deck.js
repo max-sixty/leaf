@@ -501,7 +501,7 @@ const Motion = Mount.makeStream(
                 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
                 const canLeave = Boolean(previous && !rapid && !reduced);
                 const leaveTop = canLeave && previous ? previous.offsetTop : null;
-                yield* viewsOf(host).show(next, previous);
+                yield* viewsOf(host).show(next);
                 Queue.offerUnsafe(
                   queue,
                   Msg.SwitchedCard({

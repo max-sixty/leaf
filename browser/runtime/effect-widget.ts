@@ -606,16 +606,15 @@ export type HolderViews = {
 };
 
 export function viewsOf(holder: Element): HolderViews {
+  const views = getService(Views);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening: () => Effect.sync(() => getService(Views).opening(holder)),
+    opening: () => Effect.sync(() => views.opening(holder)),
     show: (member: Element | null, from: Element | null = null) =>
-      Effect.suspend(() => getService(Views).show(holder, member, from)),
-    get reveals() {
-      return Stream.suspend(() => getService(Views).reveals(holder));
-    },
+      views.show(holder, member, from),
+    reveals: views.reveals(holder),
   };
 }
 

@@ -606,16 +606,15 @@ export const Busy = Component.define({
 
 
 export function viewsOf(holder         )              {
+  const views = getService(Views);
   return {
     get members() {
       return viewMembers(holder);
     },
-    opening: () => Effect.sync(() => getService(Views).opening(holder)),
+    opening: () => Effect.sync(() => views.opening(holder)),
     show: (member                , from                 = null) =>
-      Effect.suspend(() => getService(Views).show(holder, member, from)),
-    get reveals() {
-      return Stream.suspend(() => getService(Views).reveals(holder));
-    },
+      views.show(holder, member, from),
+    reveals: views.reveals(holder),
   };
 }
 

@@ -25,6 +25,7 @@ import {
   Layer,
   PubSub,
   Renderer,
+  Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -219,7 +220,7 @@ const firstSourceId = (ids: ReadonlyMap<string, SourceElement>): string | null =
   ids.keys().next().value ?? null;
 
 /** The canonical id of a `SourceElement` view member: its own `id`, else the first
- *  descendant `id` inside its subtree (as `keepView` saves it). */
+ *  descendant `id` inside its subtree, as the store keeps it (`memberIdOf`). */
 export const sourceViewMemberId = (node: SourceElement): string | null =>
   node.attrs.id || firstSourceId(indexSourceById([node]));
 
@@ -250,6 +251,8 @@ export const viewsLayer = Layer.effect(
   Views,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    // The document's scope, which owns each wait for a widget to draw a member.
+    const owner = yield* Scope.Scope;
     const hub = yield* PubSub.unbounded<{ holder: Element; member: Element }>();
     yield* Effect.addFinalizer(() => PubSub.shutdown(hub));
 
@@ -262,37 +265,35 @@ export const viewsLayer = Layer.effect(
       stateOf(openedIn(holder.id)).set(memberId ?? undefined);
     };
 
-    // Whether showing `member` changes the member `holder` shows, and the member it
-    // leaves where the reader's place moves with the switch, on a page-flow holder.
+    // Whether showing `member` changes the member `holder` shows, whether that moves
+    // the holder off `from`, and the member whose place the reader leaves, on a
+    // page-flow holder.
     const plan = (holder: Element, member: Element | null, from: Element | null) => {
       const shown = holder.id ? registry.get(lastShownAtom(holder.id)) : undefined;
       const changes =
         member !== null && (shown === undefined || shown !== memberIdOf(member));
       const switched = changes && from !== null && member !== from;
       const left = switched && from.id && member.id && inPageFlow(holder) ? from : null;
-      return { switched, left };
+      return { changes, switched, left };
     };
 
-    // Name `member` in the address, keep it as the member last shown, and save the
-    // reader's place in the member the switch leaves, which is still drawn.
+    // Name `member` in the address and keep it as the member last shown. A switch that
+    // leaves a place saves the reader's place in the member it leaves, which is still
+    // drawn, and holds the holder's reading regions until `restored` settles.
     const begin = (
       holder: Element,
       member: Element | null,
       { switched, left }: ReturnType<typeof plan>,
       revealed: boolean,
-      settled: Promise<void>,
+      restored?: Promise<void>,
     ) => {
       if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
-      const change = () => {
-        if (left) leave(holder, left);
+      if (!left) return keep(holder, member);
+      void preserveReadingRegions(holder, () => {
+        leave(holder, left);
         keep(holder, member);
-      };
-      if (left)
-        void preserveReadingRegions(holder, () => {
-          change();
-          return settled;
-        });
-      else change();
+        return restored;
+      });
     };
 
     return Views.of({
@@ -308,50 +309,40 @@ export const viewsLayer = Layer.effect(
       show: (holder, member, from) =>
         Effect.gen(function* () {
           const switching = plan(holder, member, from);
-          const settled = Promise.withResolvers<void>();
+          if (!switching.left || !member)
+            return begin(holder, member, switching, false);
           const top = pageScroller.scrollTop;
-          const arrive = () => {
-            settled.resolve();
+          const restore = () => {
             if (
-              member &&
               holder.isConnected &&
               member.isConnected &&
               !member.hasAttribute("hidden")
             )
               open(holder, member, top);
           };
-          // A widget host draws `member` in a flush of its tree that this write sets
-          // going, as its `activeView` changes: the place in it is restored once that
-          // flush commits. The wait runs beside the widget's Command, which goes on, so
-          // what it does next, such as focusing a tab, comes before the restore, and
-          // its scope ends the flush's registration.
-          if (
-            switching.left &&
-            member &&
-            isWidgetHost(holder) &&
-            member.hasAttribute("hidden")
-          ) {
-            yield* Effect.scoped(
-              Effect.gen(function* () {
-                const drawn = Promise.withResolvers<void>();
-                yield* Renderer.onFlush({
-                  after: () => {
-                    if (!member.hasAttribute("hidden") || !member.isConnected)
-                      drawn.resolve();
-                  },
-                });
-                yield* Effect.promise(() => drawn.promise);
-              }),
-            ).pipe(
-              Effect.andThen(Effect.sync(arrive)),
-              Effect.forkDetach({ startImmediately: true }),
-            );
-            begin(holder, member, switching, false, settled.promise);
-          } else {
-            begin(holder, member, switching, false, settled.promise);
-            if (switching.left) arrive();
-            else settled.resolve();
+          if (!isWidgetHost(holder) || !member.hasAttribute("hidden")) {
+            begin(holder, member, switching, false);
+            return restore();
           }
+          // The widget draws `member` in a flush of its tree that this write sets
+          // going, as its `activeView` changes: the place in it is restored once that
+          // flush commits. The wait belongs to the document, beside the widget's
+          // Command, which goes on, so what it does next, such as focusing a tab, comes
+          // before the restore; its scope ends the flush's registration.
+          const restored = Promise.withResolvers<void>();
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* Renderer.onFlush({
+                after: () => {
+                  if (member.hasAttribute("hidden") && member.isConnected) return;
+                  restore();
+                  restored.resolve();
+                },
+              });
+              yield* Effect.promise(() => restored.promise);
+            }),
+          ).pipe(Effect.forkIn(owner, { startImmediately: true }));
+          begin(holder, member, switching, false, restored.promise);
         }),
       reveal: (holder, member) => {
         const from =
@@ -359,7 +350,11 @@ export const viewsLayer = Layer.effect(
             (each) => each !== member && !each.hasAttribute("hidden"),
           ) ?? null;
         if (!from && !member.hasAttribute("hidden")) return;
-        begin(holder, member, plan(holder, member, from), true, Promise.resolve());
+        const switching = plan(holder, member, from);
+        // A reveal of the member the holder already keeps, which its widget hasn't
+        // drawn yet while another still shows, as one link's travel asks twice.
+        if (from && !switching.changes) return;
+        begin(holder, member, switching, true);
         PubSub.publishUnsafe(hub, { holder, member });
       },
       reveals: (holder) =>

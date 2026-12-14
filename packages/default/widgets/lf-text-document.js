@@ -1684,7 +1684,6 @@ const SyncPreviewTabs = Mount.makeStream(
           opening && sourcePanel && opening === sourcePanel ? "source" : "preview";
         const panel = panelFor(initialTab);
         if (panel) yield* views.show(panel);
-        let shownTab = initialTab;
         if (initialTab !== initial.activeTab) {
           revealedTab = initialTab;
           Queue.offerUnsafe(
@@ -1703,15 +1702,13 @@ const SyncPreviewTabs = Mount.makeStream(
         );
         yield* Stream.runForEach(Stream.drop(changes, 1), ({ activeTab }) =>
           Effect.gen(function* () {
-            const from = panelFor(shownTab);
-            shownTab = activeTab;
             if (revealedTab === activeTab) {
               revealedTab = null;
               return;
             }
             revealedTab = null;
             const panel = panelFor(activeTab);
-            if (panel) yield* views.show(panel, from);
+            if (panel) yield* views.show(panel);
           }),
         );
       }),

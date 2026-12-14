@@ -409,7 +409,8 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
 ):
     """On a narrow viewport where the only open anchored thread stands in the floating
     panel, pressing `t` stays put: the panel view is neither torn down nor re-animated,
-    no duplicate history entry is pushed, and the panel still reports `1 of 1`."""
+    no duplicate history entry is pushed, and the panel's pips still show the one
+    thread."""
     url = serve(
         leaf_page(
             "Single thread",
@@ -458,9 +459,9 @@ def test_t_on_a_single_panel_thread_stays_put_without_remounting_or_pushing_hist
     rendered(page)
 
     expect(view).to_be_focused()
-    expect(page.locator(".lf-fp-field .lf-compose-placeholder-lead")).to_contain_text(
-        "1 of 1"
-    )
+    expect(
+        page.locator(".lf-fp-field .lf-compose-placeholder-lead .lf-stops")
+    ).to_have_attribute("aria-label", "Thread 1 of 1")
     result = page.evaluate(
         """() => ({
         sameNode: document.querySelector(".lf-fp-view") === window.__beforeView,

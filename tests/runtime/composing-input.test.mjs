@@ -6,16 +6,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import {
-  Atom,
-  BrowserHost,
-  Component,
-  Effect,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import {
   coveredBox,
   holdsDraftWith,
@@ -31,9 +22,7 @@ import { installMoveSelection } from "/runtime/dom/dom-move.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
-import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
+import { hostKeyboard } from "./keyboard-host.mjs";
 
 const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -41,29 +30,9 @@ const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 // its own root (dom/keyboard/outside-keys.js, `relayedKeyboard`), and the keys that run
 // `command` where the user is now.
 async function keyboard(t) {
-  const Page = Html.component({
-    name: "Page",
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) => contents(h, [Keys(h, { key: "keys" })]),
-  });
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Page.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  t.after(async () => {
-    await Effect.runPromise(Fiber.interrupt(root));
-    at.remove();
-  });
-  await drawn();
+  const reading = await hostKeyboard(t);
   return (command) =>
-    (keyReading(readAtom)?.reading.bindings ?? [])
+    (reading()?.bindings ?? [])
       .filter(({ to }) => to.command === command)
       .map(({ binding }) => binding);
 }

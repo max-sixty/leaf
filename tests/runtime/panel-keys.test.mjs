@@ -5,45 +5,14 @@
    goes down. */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import {
-  BrowserHost,
-  Component,
-  Effect,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
 import { FloatingPanelView } from "/runtime/panel/panel-view.js";
-
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 // The keyboard the document's root hosts, which the panel's own root reports to.
-const Root = Html.component({
-  name: "Root",
-  model: Schema.Null,
-  message: Schema.Never,
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => contents(h, [Keys(h, { key: "keys" })]),
-});
-{
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  after(() => Effect.runPromise(Fiber.interrupt(root)));
-}
+await hostKeyboard({ after });
 
 /** @param {object} [overrides] */
 const baseProps = (overrides = {}) => ({

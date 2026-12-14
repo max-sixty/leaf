@@ -151,11 +151,7 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { counted, labelWords } from "../../lib/words.js";
 import { closestAcross, drawn } from "../../lib/shadow-tree.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import {
-  type createNavigation,
-  placeThreadEdge,
-  readingStepAt,
-} from "../navigation.js";
+import { placeThreadEdge, readingStepAt, stepReading } from "../navigation.js";
 
 // The eye's copy of the go-to map. The layer is aria-hidden because the live region and
 // Tab walk provide the same map without asking a screen reader to traverse paint chrome.
@@ -206,7 +202,6 @@ type GoToOptions = {
     activateMarginEntry: (element: HTMLElement) => unknown;
     marginEntryKind: (element: Element) => string | null;
   } | null;
-  stepReading: ReturnType<typeof createNavigation>["stepReading"];
   // The box `c` enters from where the user is (annotations/composing/surface.ts,
   // `commentBadge`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
@@ -216,7 +211,6 @@ export function createGoToSequence({
   heldByStance,
   openPageMap,
   marginEntries,
-  stepReading,
   commentBox,
 }: GoToOptions) {
   // ---------- the g sequence: visible targets ----------

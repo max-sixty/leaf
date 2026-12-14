@@ -107,7 +107,6 @@ const goTo = createGoToSequence({
   heldByStance: () => false,
   openPageMap: () => {},
   marginEntries: null,
-  stepReading: () => {},
   commentBox: () => null,
 });
 

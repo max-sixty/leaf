@@ -65,6 +65,7 @@ import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js"
 import { keyReading } from "./dom/keyboard/shown-keys.js";
 import { scopesAround } from "./dom/keyboard/key-location.js";
 import { HintKeys, TooltipDismissal } from "./dom/tooltip-keys.js";
+import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
@@ -303,6 +304,7 @@ export const ChromeRoot = Html.component({
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
+        NavigationKeys(h, {}),
         MediaKeys(h, {}),
         PageKeys(h, {}),
         QueueWalkKeys(h, {}),

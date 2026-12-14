@@ -37,7 +37,7 @@ atom-read	browser/runtime/annotations/composing/input.ts	makeDictationAtom	1
 atom-read	browser/runtime/annotations/composing/input.ts	wireInput	30
 atom-read	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
 atom-read	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	1
-atom-read	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	8
+atom-read	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	7
 atom-read	browser/runtime/annotations/composing/surface.ts	createResponseSurface	28
 atom-read	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	16
 atom-read	browser/runtime/annotations/design.ts	createDesignMode	1
@@ -47,7 +47,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	placeName	1
 atom-read	browser/runtime/annotations/place-preview.ts	question	1
 atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
-atom-read	browser/runtime/annotations/reactions.ts	createReactionController	15
+atom-read	browser/runtime/annotations/reactions.ts	createReactionController	14
 atom-read	browser/runtime/application.ts	createApplication	8
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
@@ -63,6 +63,7 @@ atom-read	browser/runtime/dom/focus.ts	<module>	1
 atom-read	browser/runtime/dom/focus.ts	isTyping	1
 atom-read	browser/runtime/dom/focus.ts	visibleFocus	1
 atom-read	browser/runtime/dom/keyboard/bindings.ts	bindingEnabled	1
+atom-read	browser/runtime/dom/keyboard/bindings.ts	stepFocus	1
 atom-read	browser/runtime/dom/keyboard/outside-keys.ts	declareKeys	1
 atom-read	browser/runtime/dom/layer-stack.ts	nativeLayers	1
 atom-read	browser/runtime/dom/user-inputs.ts	counted	1
@@ -697,7 +698,6 @@ module-state	browser/runtime/dom/keyboard/outside-keys.ts	pressed	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	relayed	1
 module-state	browser/runtime/dom/keyboard/outside-keys.ts	roots	1
 module-state	browser/runtime/dom/layer-stack.ts	changeListeners	1
-module-state	browser/runtime/dom/layer-stack.ts	pressing	1
 module-state	browser/runtime/dom/layer-stack.ts	reported	1
 module-state	browser/runtime/dom/motion.ts	active	1
 module-state	browser/runtime/dom/native-selection.ts	unselected	1

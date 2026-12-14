@@ -942,39 +942,23 @@ leaf-text.lf-fab-input {
 .lf-fab-bar:not([data-lf-rest]) > .lf-fab-rest {
   display: none;
 }
-/* The picker stands over the ⋯ that opened it, or over the field once words have taken
-   the ⋯ away and Tab or `e` opens it. */
-.lf-response-trigger,
-.lf-fab-bar .lf-compose-field[data-lf-words] {
-  anchor-name: --lf-response-options;
-}
-/* The native top layer keeps this picker out of each composer's layout and clipping.
-   CSS anchors follow its trigger across floating, panel and widget seats. The row has
-   no backing box: each choice's own button face stands on the page, as the field
-   does. The user rejected a box, a bordered, shadowed card behind the row, as
-   unneeded. The padding stays, clear, as room for each choice's
-   focus ring inside the popover's scrollport. */
+/* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
+   stands, or the words that took its place, in the top layer so it stays out of each
+   composer's layout and clipping on every seat (annotations/composing/comment-bar.ts).
+   The row has no backing box: each choice's own button face stands on the page, as the
+   field does. The user rejected a box, a bordered, shadowed card behind the row, as
+   unneeded. The padding stays, clear, as room for each choice's focus ring inside the
+   popup. */
 .lf-response-options {
-  position: fixed;
-  position-anchor: --lf-response-options;
-  position-visibility: var(--lf-anchor-visible);
-  position-area: block-start span-all;
-  position-try-fallbacks: flip-block;
-  justify-self: anchor-center;
-  inset: auto;
-  width: max-content;
-  max-width: calc(100vw - 16px);
-  margin: 4px 8px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--lf-ink);
-}
-.lf-response-options:popover-open {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  color: var(--lf-ink);
 }
 .lf-response-options .lf-response-action {
   min-height: var(--lf-response-height);

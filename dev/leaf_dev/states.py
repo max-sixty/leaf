@@ -738,7 +738,7 @@ def reaction_palette(page: Page) -> None:
     message = page.locator(f"{panel_view('thread')} .lf-msg:has(.lf-react-strip)")
     message.first.hover()
     message.first.locator(".lf-react-trigger").click()
-    expect(message.first.locator(".lf-react-palette:popover-open")).to_be_visible()
+    expect(message.first.locator(".lf-react-palette")).to_be_visible()
 
 
 def reaction_pressed(page: Page) -> None:
@@ -750,7 +750,7 @@ def reaction_pressed(page: Page) -> None:
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     # A press beside the palette puts it away, as any popover is.
     page.locator(f"{panel_view('thread')} .lf-msg-body").first.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     settle(page)
 
 

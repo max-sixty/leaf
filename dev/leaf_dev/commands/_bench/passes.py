@@ -12,6 +12,9 @@ from functools import partial
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import click
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
+
 from leaf_dev.arms import Arm, arm_source
 from leaf_dev.browser import load, tab
 from leaf_dev.commands._bench.clock import ContentClock, main_thread_clock
@@ -194,11 +197,18 @@ def per_input(tab: Tab, name: str, read) -> dict[str, float]:
         else:
             each.act(tab)
         for fact, arg in goals.values():
-            if fact != "delivered":
+            if fact == "delivered":
+                continue
+            try:
                 page.wait_for_function(
                     "([fact, arg]) => window.__leafBench.met(fact, arg)",
                     arg=[fact, arg],
                 )
+            except PlaywrightTimeout as error:
+                raise click.ClickException(
+                    f"{page.url}: {name} never met its goal {fact} "
+                    f"{json.dumps(arg)} within the deadline"
+                ) from error
         tab.quiet(each.after)
         tab.sample += 1
 

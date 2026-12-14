@@ -4905,6 +4905,44 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     assert moved == [["p3", -1, -1]], moved
 
 
+def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves every element the legend names, and the first
+    frame drawn at the new size shows each box on what it names, with no frame of boxes
+    left where the elements stood."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 800)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    resized(page, 720, 800)
+    # The first frame drawn after the resize, read once it has painted.
+    placed = page.evaluate(
+        f"""() => new Promise((resolve) =>
+          requestAnimationFrame(() => setTimeout(() => resolve(({LEGEND_TRUE})()), 0)))"""
+    )
+    assert placed
+
+
+def test_the_legend_keeps_boxes_only_near_the_window(browser, serve):
+    """On a page far taller than the window, the legend draws boxes for what stands near
+    the window rather than for everything the page holds, so its work follows the window
+    and not the page's length; a scroll brings the next boxes in."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 600)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    counts = """() => ({
+      standing: [...document.querySelectorAll('.lf-legend-box')].filter(
+        (box) => box.isConnected).length,
+      named: document.querySelectorAll('main [id]').length,
+    })"""
+    first = page.evaluate(counts)
+    assert 0 < first["standing"] < first["named"], first
+    page.evaluate("() => { document.scrollingElement.scrollTop = 3000; }")
+    expect(page.locator('.lf-legend-box[data-lf-for="p30"]')).to_be_visible()
+    later = page.evaluate(counts)
+    assert later["standing"] < later["named"], later
+
+
 def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serve):
     """Capture grows to the semantic boundary, rather than another correctness cap: the
     words telling these copies apart stand far beyond any cap a capture could hold."""

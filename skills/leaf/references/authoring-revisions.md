@@ -67,15 +67,14 @@ heading. Remove those marks in the next version you hand over.
 ## Keep the current page current
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It leads with
-where the work stands and what waits on the user, keeps open only what that reader
-needs for the current work, however true the rest remains, and shows each result on
-something that still exists. The rest goes, such as a concluded run, a superseded
-section or material about something since removed, or is collapsed where the current
-work still rests on it. Restructuring the page is an ordinary revision. Threads and
-user state follow ids (`page-authoring.md`, "Stable anchors"), so a passage you keep
-keeps its id wherever it moves, and moving it needs neither a suggestion nor
-`restated`.
+goal: the page is the one you would write now for a reader arriving now. It keeps open
+only what that reader needs for the current work, however true the rest remains, and
+shows each result on something that still exists. The rest goes, such as a concluded
+run, a superseded section or material about something since removed, or is collapsed
+where the current work still rests on it. Restructuring the page is an ordinary
+revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
+so a passage you keep keeps its id wherever it moves, and moving it needs neither a
+suggestion nor `restated`.
 
 When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
 anchors", says where the thread goes and how to move it onto the passage's replacement.

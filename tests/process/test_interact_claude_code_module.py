@@ -393,21 +393,22 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
     }
     bare, title = "Release notes", "🍃2 Release notes"
     # Each listing as the follower prints it, the page titled for the band to tell
-    # them apart, with the turn events between: the name to take, none once Claude
-    # Code holds it; in a turn, the count dropped and back; in the next, the count
-    # dropped; then, the turn over, the count again.
+    # them apart, with the turn events between: the name to take, again before
+    # Claude Code holds it, none once it does; in a turn, the count dropped and back;
+    # in the next, the count dropped; then, the turn over, the count again.
     steps = [
         ("Release one", title),
-        ("Release two", None),
+        ("Release two", title),
+        ("Release three", None),
         "turn.start",
-        ("Release three", bare),
-        ("Release four", None),
+        ("Release four", bare),
+        ("Release five", None),
         "turn.complete",
         "turn.start",
-        ("Release five", bare),
+        ("Release six", bare),
         "turn.complete",
-        ("Release six", None),
-        ("Release seven", title),
+        ("Release seven", None),
+        ("Release eight", title),
     ]
     listings = [step for step in steps if isinstance(step, tuple)]
     script = ["#!/bin/sh", 'case "$*" in *--pages*)']
@@ -455,7 +456,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         [
             ("Release one", {"command": "rename", "args": title}),
             ("turn.complete", {"command": "rename", "args": bare}),
-            ("Release seven", {"command": "rename", "args": title}),
+            ("Release eight", {"command": "rename", "args": title}),
         ]
         if option
         else []

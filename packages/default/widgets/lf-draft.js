@@ -577,7 +577,6 @@ const TOOLS                   = [
 // the authored body box.
 const DraftRoot = Renderer.ref             ("Draft.root");
 const Tools = Html.ref("Draft.tools", "div");
-const Copy = Html.ref("Draft.copy", "button");
 const Mark = Html.ref("Draft.mark", "button");
 const BodyRef = Html.ref("Draft.body", "div");
 
@@ -787,7 +786,7 @@ export const Draft = Html.component({
         ),
       ),
     CompletedSave: ($) => $.evolve({ submitted: null }),
-    PressedCopy: ($) => $.run(PressCopy.make({ ref: Copy })),
+    PressedCopy: ($) => $.run(PressCopy.make()),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
   view: (h, model) => {
@@ -890,11 +889,7 @@ export const Draft = Html.component({
                   // Copy stands last, so Tab from the editor reaches Save first. It
                   // copies the words the box shows, the open editor's as of its typing's
                   // last rest, which leaving the editor settles.
-                  copyMark(h, {
-                    noun: "Markdown",
-                    value: model.held ?? saved,
-                    ref: Copy,
-                  }),
+                  copyMark(h, { noun: "Markdown", value: model.held ?? saved }),
                 ),
             ),
         ),

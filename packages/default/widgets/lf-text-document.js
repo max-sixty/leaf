@@ -1593,7 +1593,6 @@ class Readings {
 const DocumentRoot = Renderer.ref             ("TextDocument.root");
 const ListingRef = Html.ref("TextDocument.listingBox", "div");
 const ListingPre = Html.ref("TextDocument.listing", "pre");
-const ListingCopy = Html.ref("TextDocument.copy", "button");
 const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewDivRef = Html.ref("TextDocument.previewDiv", "div");
 const PreviewFrameRef = Html.ref("TextDocument.previewFrame", "iframe");
@@ -1835,7 +1834,7 @@ export const TextDocument = Html.component({
       value === $.model.settled ? $ : $.evolve({ settled: value }),
     Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
-    PressedCopy: ($) => $.run(PressCopy.make({ ref: ListingCopy })),
+    PressedCopy: ($) => $.run(PressCopy.make()),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
     Overflowed: ($, { overflows }) =>
@@ -1953,7 +1952,7 @@ export const TextDocument = Html.component({
             h.div
               .attrs(offerAttributes("div", "lf-text-document-bar lf-mark-bar"))
               .attr("data-lf-joined", "")
-              .children(copyMark(h, { noun: "code", value: source, ref: ListingCopy })),
+              .children(copyMark(h, { noun: "code", value: source })),
           ),
     );
     // The press under the readings, which shows the whole document in each and goes.

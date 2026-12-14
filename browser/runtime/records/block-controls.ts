@@ -34,6 +34,7 @@ import {
 import { chromeRoot } from "../base/chrome.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { focusDestination } from "../dom/focus.js";
+import { pressing } from "../dom/press.js";
 import { move } from "../dom/dom-move.js";
 import { keepsHidden, layoutPx } from "../lib/keeps.js";
 import { nextRender } from "../lib/frame-pass.js";
@@ -226,19 +227,12 @@ export function tabFromBlock(
 
 // A tap that stands the user on a block reveals its control before the tap's click is
 // aimed, so the click lands on a control the press never touched. Only a press that
-// began on a shown control presses it; Enter's click carries no press
+// began on a shown control presses it, as the press's own path says until the task
+// after its click (dom/press.ts); Enter's click carries no press
 // (`pressIsKeyboardActivation`).
-// The last press may have been on markup a revision removes before another press, so
-// the path is held weakly.
-let pressedPath = new WeakSet();
-addEventListener(
-  "pointerdown",
-  (event) => (pressedPath = new WeakSet(event.composedPath())),
-  { capture: true },
-);
 /** Whether a click on `control` comes from a press that began elsewhere. */
 export const pressedElsewhere = (event: MouseEvent, control: Element) =>
-  !pressIsKeyboardActivation(event) && !pressedPath.has(control);
+  !pressIsKeyboardActivation(event) && !pressing()?.path.includes(control);
 // So a toolbar of marks (`.lf-mark-bar`, or a lone mark that is its own, `data-lf-bar`)
 // a tap reveals under the finger, as a block's Copy and its other marks are, takes only
 // a press that began on it. The guard hears the click on the document, ahead of every

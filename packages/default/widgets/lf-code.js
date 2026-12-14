@@ -212,7 +212,6 @@ const Message = UiSchema.TaggedEnum({
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
-const Copy = Html.ref("code-copy", "button");
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service           ()("lf-code/ColorCode", {
@@ -423,7 +422,7 @@ export const Code = Html.component({
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
-    PressedCopy: ($) => $.run(PressCopy.make({ ref: Copy })),
+    PressedCopy: ($) => $.run(PressCopy.make()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;
@@ -583,7 +582,7 @@ export const Code = Html.component({
                               .on("click", Message.PressedNotes()),
                         )
                       : null,
-                    copyMark(h, { noun: "code", value: source, ref: Copy }),
+                    copyMark(h, { noun: "code", value: source }),
                   )
               : null,
           ],

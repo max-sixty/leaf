@@ -12,17 +12,17 @@ import {
   Renderer,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { capitalized } from "/runtime/lib/words.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 
-/** The mark that copies `value`, named for `noun`, what the block holds; `ref` names it
- *  for a key that presses it (`PressCopy`). */
+// One name for every widget's Copy: a ref resolves within the component that issued the
+// Command, so two widgets' Copies never meet.
+const Copy = Html.ref("copy", "button");
+
+/** The mark that copies `value`, named for `noun`, what the block holds. */
 export const copyMark = <Msg>(
   h: Html.H<Msg>,
-  {
-    noun,
-    value,
-    ref,
-  }: { noun: string; value: string; ref?: Renderer.Ref<HTMLButtonElement> },
+  { noun, value }: { noun: string; value: string },
 ) =>
   actionPress(
     h,
@@ -31,24 +31,21 @@ export const copyMark = <Msg>(
     `Copy ${noun}`,
     { key: "copy", action: "copy" },
     (press) =>
-      (ref ? press.ref(ref) : press).onMount(
+      press.ref(Copy).onMount(
         PresentCopy({
           value,
-          success: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} copied`,
+          success: `${capitalized(noun)} copied`,
           error: `Unable to copy ${noun}`,
         }),
       ),
   );
 
-/** Presses the Copy `ref` names, for a key that copies the block. */
-export const PressCopy = Command.make(
-  "PressCopy",
-  { args: { ref: Renderer.Ref } },
-  ({ ref }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const copy = Option.getOrNull(yield* refs.lookup(ref));
-      if (copy instanceof HTMLElement) copy.click();
-      return Component.noop;
-    }),
+/** Presses the widget's Copy, for a key that copies its block. */
+export const PressCopy = Command.make("PressCopy", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const copy = Option.getOrNull(yield* refs.lookup(Copy));
+    copy?.click();
+    return Component.noop;
+  }),
 );

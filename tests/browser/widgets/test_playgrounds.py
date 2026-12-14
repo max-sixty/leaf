@@ -1514,7 +1514,8 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
     """While the pointer rests on a preset, or Tab reaches it, each control it would
     change wears the face the pointer gives an option, and what it would keep or drop
     stays as it is. The marks go when the pointer or focus leaves, and a press still
-    applies the preset at once."""
+    applies the preset at once. Words the user selected beside a control stay selected
+    while a preset is aimed and after."""
     toolbar = ' controls="toolbar"' if controls == "toolbar" else ""
     source = leaf_page(
         "Preset marks",
@@ -1548,10 +1549,19 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
         )
 
     washed([], "on arrival")
+    playground.evaluate(
+        """playground => {
+          const words = [...playground.querySelectorAll('aside label')]
+            .find(label => label.textContent.trim() === 'Large').lastChild;
+          getSelection().setBaseAndExtent(words, 1, words, 6);
+        }"""
+    )
     preset.hover()
     washed(["Large", "Capitals"], "with the pointer on Loud")
+    assert page.evaluate("getSelection().toString()") == "Large"
     page.mouse.move(0, 0)
     washed([], "once the pointer left")
+    assert page.evaluate("getSelection().toString()") == "Large"
     preset.focus()
     page.keyboard.press("Shift+Tab")
     page.keyboard.press("Tab")

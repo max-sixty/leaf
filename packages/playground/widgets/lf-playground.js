@@ -1504,26 +1504,26 @@ function aimedChanges(
   return field.kind !== "radios" || node.attrs.value === set;
 }
 
-/** The authored nodes, each control the aimed preset would change drawn marked. */
+/** One authored node as `drawSource` draws it, each control the aimed preset would change
+ *  marked. The words inside an element stay bare text, as `drawSource` draws them, so
+ *  aiming a preset keeps the text nodes a selection or range holds. */
 const drawAimed = (
   h             ,
-  nodes                       ,
+  node            ,
   changes                                  ,
-)                     => {
+)        => {
   const holds = (node            )          =>
     typeof node !== "string" &&
     !isOwnedStop(node) &&
     (changes(node) || node.children.some(holds));
-  return nodes.flatMap((node) =>
-    typeof node === "string" || !holds(node)
-      ? (drawSource(h, [node])             )
-      : [
-          drawSource(h, node, {
-            attrs: { "data-lf-playground-aimed": changes(node) ? "" : undefined },
-            children: drawAimed(h, node.children, changes),
-          }),
-        ],
-  )                                 ;
+  return typeof node === "string" || !holds(node)
+    ? drawSource(h, node)
+    : drawSource(h, node, {
+        attrs: { "data-lf-playground-aimed": changes(node) ? "" : undefined },
+        children: node.children.map((child) =>
+          typeof child === "string" ? child : drawAimed(h, child, changes),
+        ),
+      });
 };
 
 const drawPreset = (
@@ -1943,7 +1943,9 @@ export const Playground = Html.component({
                       .class("lf-playground-asides")
                       .attr("data-lf-authored", "")
                       .pipe(asReadingRegion({ name: "controls" }))
-                      .children(drawAimed(h, railAsideItems, changes))
+                      .children(
+                        railAsideItems.map((node) => drawAimed(h, node, changes)),
+                      )
                   : null,
               );
             const controlsPane = toolbar
@@ -2076,7 +2078,7 @@ export const Playground = Html.component({
                   .class("lf-playground-stage")
                   .attr("data-lf-authored", "")
                   .pipe(asReadingRegion({ name: "preview" }))
-                  .children(drawAimed(h, stage, changes)),
+                  .children(stage.map((node) => drawAimed(h, node, changes))),
               );
 
             const railHasControls =

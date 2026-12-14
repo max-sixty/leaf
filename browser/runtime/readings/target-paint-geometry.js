@@ -94,8 +94,6 @@ import { keeps, layoutPx } from "../lib/keeps.js";
 
 
 
-
-
 // A stand holds paint boxes over their targets in the planes of what carries the
 // targets, through the anchored cut frames every box that follows scrolled content
 // stands in (dom/css-anchors.js). Each box that clips a target (`paintClips`) gets a frame
@@ -114,21 +112,14 @@ import { keeps, layoutPx } from "../lib/keeps.js";
 // stands where the window holds it as measured, and the pass a scroll brings places them
 // again. The stand, not the box, carries the paint's stacking (`data-lf-paint-plane`),
 // since the frames it holds stack what they hold.
-
-
-
-
-export function paintStand(
-  box                                           = null,
-)                                                       {
+export function paintStand()             {
   const root = document.createElement("div");
   root.className = "lf-ui lf-target-paint lf-paint-stand";
   root.style.position = "fixed";
   const carrier = document.createElement("div");
   carrier.className = "lf-paint-carrier";
-  if (box) carrier.append(box);
   root.append(carrier);
-  return { root, carrier, box, anchored: false, frames: [] };
+  return { root, carrier, frames: [] };
 }
 
 // The box an anchor carries `el` by for a stand at `root`: its anchor box
@@ -185,13 +176,12 @@ function anchorLevels                 (
 // corner stands at. It reads neither style nor layout, so a pass can stand many stands
 // after its writes begin.
 function standIn(
-  stand                                                      ,
+  stand            ,
   placed                                     ,
   anchored         ,
 )        {
   const { levels } = placed;
   anchored &&= levels.every(({ holder, anchor }) => !holder || anchor !== null);
-  stand.anchored = anchored;
   stand.frames = cutFrames(
     levels.map(({ anchor, at, reading, band, axes }) => ({
       anchor: anchored ? anchor : null,
@@ -246,10 +236,7 @@ export function standBox(
 // Stands `stand`'s frames over `placed`, anchored to its surface where the anchor
 // reaches, and answers how a box in it stands (`standBox`) with the anchor and where it
 // was read.
-export function standAt(
-  stand                                                      ,
-  placed           ,
-) {
+export function standAt(stand            , placed           ) {
   const anchor = anchoredBy(placed.surface, stand.root);
   const at = anchor && anchorBox(anchor);
   const levels = anchorLevels(placed.levels, stand.root);
@@ -528,7 +515,7 @@ export function paintSet(
 
 // A stand whose box is put away keeps no frames, which would hold the scrollers they are
 // anchored to after a revision removed them.
-function dropStand(stand                                                      ) {
+function dropStand(stand            ) {
   stand.frames = cutFrames(
     [],
     stand.frames.map(({ frame }) => frame),

@@ -4905,6 +4905,46 @@ def test_each_legend_box_stays_on_what_it_names_without_a_pass(browser, serve):
     assert moved == [["p3", -1, -1]], moved
 
 
+def test_a_window_resize_places_the_legend_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves every element the legend names, and the first
+    frame drawn at the new size shows each box on what it names, with no frame of boxes
+    left where the elements stood."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 800)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    # Read in the first frame the resize draws, after the frame's own callbacks and
+    # before it paints.
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({LEGEND_TRUE})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": 720, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    assert page.evaluate("() => window.lfPlaced")
+
+
+def test_the_legend_attaches_boxes_only_near_the_window(browser, serve):
+    """On a page far taller than the window, the legend's boxes stand in the document only
+    for what stands near the window: a scroll brings a distant paragraph's box in and
+    takes out the box of one it leaves far behind."""
+    page = open_page(browser, serve(LONG_PAGE))
+    resized(page, 1280, 600)
+    _design_mode(page)
+    page.wait_for_function(LEGEND_TRUE)
+    near = page.locator('.lf-legend-box[data-lf-for="p1"]')
+    far = page.locator('.lf-legend-box[data-lf-for="p55"]')
+    expect(near).to_be_attached()
+    expect(far).not_to_be_attached()
+    page.evaluate("() => document.getElementById('p55').scrollIntoView()")
+    expect(far).to_be_attached()
+    expect(near).not_to_be_attached()
+
+
 def test_selected_words_grow_context_until_the_exact_span_resolves(browser, serve):
     """Capture grows to the semantic boundary, rather than another correctness cap: the
     words telling these copies apart stand far beyond any cap a capture could hold."""

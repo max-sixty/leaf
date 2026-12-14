@@ -130,24 +130,23 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     <a href="#opt-4">Jump to Delta</a>
     <lf-group id="pick-group" label="Choose packages">
       <lf-filter id="pick-filter" by="reason kind">
-        <div class="table-wrap">
-          <header class="cols"><span>Name</span><span>Reason</span></header>
-          <lf-options id="pick-list" multiple closed>
-            <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
-            <lf-option id="opt-2" data-reason="installed" data-kind="app">Beta</lf-option>
-            <lf-option id="opt-3" selected data-reason="unused" data-kind="cli">Gamma</lf-option>
-            <lf-option id="opt-4" data-reason="borderline" data-kind="cli">Delta</lf-option>
-          </lf-options>
-        </div>
+        <header class="cols"><span>Name</span><span>Reason</span></header>
+        <lf-options id="pick-list" multiple closed>
+          <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
+          <lf-option id="opt-2" data-reason="installed" data-kind="app">Beta</lf-option>
+          <lf-option id="opt-3" selected data-reason="unused" data-kind="cli">Gamma</lf-option>
+          <lf-option id="opt-4" data-reason="borderline" data-kind="cli">Delta</lf-option>
+        </lf-options>
       </lf-filter>
     </lf-group>
     """
     page = open_page(browser, serve(leaf_page("Selectable filter", options_html)))
     flt = page.locator("#pick-filter")
 
-    # Wrapped <lf-options> is filtered directly (wrapper div / header stay visible and uncounted),
+    # Direct <lf-options> is filtered via FilterShare (sibling header stays visible and uncounted),
     # and Selected/Unselected toggles avoid placing a second "All" beside the first-field pills.
     expect(flt.get_by_text("4 of 4 · 2 selected")).to_be_visible()
+    expect(flt.locator("header.cols")).to_be_visible()
     expect(flt.get_by_role("radio", name="All", exact=True)).to_have_count(1)
     unselected = flt.get_by_role("button", name="Unselected")
     expect(unselected).to_be_visible()
@@ -188,11 +187,60 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     page.get_by_role("link", name="Jump to Delta").click()
     expect(page.locator("#opt-4")).to_be_visible()
 
+    # Reloading with kept filter criteria keeps sibling header visible from first render.
+    page.reload()
+    expect(flt.locator("header.cols")).to_be_visible()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#opt-4")).to_be_hidden()
+
     # Done still records the group's selection normally.
     page.get_by_role("button", name=re.compile(r"Done")).click()
     expect(
         page.get_by_role("button", name=re.compile(r"Take back Done"))
     ).to_be_visible()
+
+
+def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
+    nested_html = """
+    <lf-filter id="f-details" by="status">
+      <details data-status="Open"><summary>First row</summary>
+        <lf-group id="g1" label="Ship it?"><lf-options id="q1">
+          <lf-option id="a1">Yes</lf-option><lf-option id="b1">No</lf-option>
+        </lf-options></lf-group>
+      </details>
+      <details data-status="Done"><summary>Second row</summary><p>plain</p></details>
+    </lf-filter>
+    <lf-filter id="f-groups" by="status">
+      <lf-group id="g2" data-status="Open">
+        <h3>First decision</h3>
+        <lf-options id="q2"><lf-option id="a2">Ship</lf-option><lf-option id="b2">Hold</lf-option></lf-options>
+      </lf-group>
+      <lf-group id="g3" data-status="Done">
+        <h3>Second decision</h3>
+        <lf-options id="q3"><lf-option id="a3">Keep</lf-option></lf-options>
+      </lf-group>
+    </lf-filter>
+    """
+    page = open_page(browser, serve(leaf_page("Nested questions", nested_html)))
+
+    fd = page.locator("#f-details")
+    expect(fd.get_by_role("status")).to_have_text("2 of 2")
+    expect(fd.get_by_role("radio", name="Open")).to_be_visible()
+    expect(fd.get_by_role("radio", name="Done")).to_be_visible()
+    expect(fd.get_by_role("button", name="Selected")).to_have_count(0)
+    fd.get_by_role("searchbox", name="Search").fill("second")
+    expect(fd.get_by_role("status")).to_have_text("1 of 2")
+    expect(fd.locator("details").nth(0)).to_be_hidden()
+    expect(fd.locator("details").nth(1)).to_be_visible()
+
+    fg = page.locator("#f-groups")
+    expect(fg.get_by_role("status")).to_have_text("2 of 2")
+    expect(fg.get_by_role("radio", name="Open")).to_be_visible()
+    expect(fg.get_by_role("button", name="Selected")).to_have_count(0)
+    fg.get_by_role("radio", name="Done").click()
+    expect(fg.get_by_role("status")).to_have_text("1 of 2")
+    expect(page.locator("#g2")).to_be_hidden()
+    expect(page.locator("#g3")).to_be_visible()
 
 
 def test_custom_runtime_filter_widget_composes_with_lf_options_via_filter_share(

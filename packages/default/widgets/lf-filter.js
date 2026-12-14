@@ -1,17 +1,20 @@
-/* Compiled from lf-filter.ts by build/typescript.mjs; edit that file. */ /* Search and filter rows or descendant widgets participating in `FilterShare` (such as
- * `lf-options`). Rows stay in the authored tree while hidden so open disclosures,
- * selections and links remain intact, and Find / in-page travel reveal filtered rows
- * until the next edit without erasing the reader's query.
+/* Compiled from lf-filter.ts by build/typescript.mjs; edit that file. */ /* Search and filter rows or direct `<lf-options>` children participating in `FilterShare`.
+ * Rows stay in the authored tree while hidden so open disclosures, selections and links
+ * remain intact, and Find / in-page travel reveal filtered rows until the next edit
+ * without erasing the reader's query.
  *
- * Exports `FilterShare` so custom filter widgets or custom filterable children can
- * coordinate without coupling to `lf-filter`'s UI:
+ * Exports `FilterShare` so custom filter widgets and filterable children such as
+ * `lf-options` can coordinate without coupling to `lf-filter`'s UI:
  * - A filterable child reads `FilterShare` (`optional: true`), reports
  *   `Array<{ key, selected?, attrs, text }>`, marks hidden items with
  *   `hidden="until-found"` and `data-lf-filter-hidden="<key>"`, and relies on bubbling
  *   `beforematch` for reveal.
  * - A custom filter host provides `FilterShare` (`name: "Filter"`, value `string[] | null`
  *   of visible item keys, `collects` the child reports) and listens for `beforematch` on
- *   its host element. */
+ *   its host element.
+ * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
+ *   statically on first render, so sibling headers stay untouched and questions nested
+ *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
 import {
   Component,
   Effect,
@@ -98,7 +101,7 @@ const Message = UiSchema.TaggedEnum({
   ToggleValue: { field: Schema.String, value: Schema.String },
   ClearField: { field: Schema.String },
   Found: { key: Schema.String },
-  Reported: { reports: Schema.Array(FilterReport) },
+  Reported: { key: Schema.String, reports: Schema.Array(FilterReport) },
 });
 
 
@@ -264,13 +267,16 @@ const keptCriteria = (
   criteria          ,
 ) => Kept.set({ id: props.id ?? "", name: "filter", scope: props.scope }, criteria);
 
+const isOptions = (node            )                        =>
+  typeof node !== "string" && node.tag === "lf-options";
+
 const Filter = Html.component({
   name: "FilterWidget",
   props: Schema.Struct(widgetProps),
   model: Schema.Struct({
     criteria: Criteria,
     revealed: Schema.Array(Schema.String),
-    reports: Schema.Array(FilterReport),
+    reports: Schema.Record(Schema.String, Schema.Array(FilterReport)),
     heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
   }),
   message: Message,
@@ -278,12 +284,15 @@ const Filter = Html.component({
   init: ({ props }) => ({
     criteria: Option.getOrElse(read(props.kept?.filter), () => empty),
     revealed: [],
-    reports: [],
+    reports: {},
     heldHidden: null,
   }),
   update: {
     Changed: ($, { criteria }) => {
-      const heldHidden = snapshotHidden($.model.reports, criteria.state);
+      const heldHidden = snapshotHidden(
+        Object.values($.model.reports).flat(),
+        criteria.state,
+      );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
         keptCriteria($.props, criteria),
       );
@@ -299,7 +308,10 @@ const Filter = Html.component({
       };
       if (!nextVals.length) delete nextFields[field];
       const criteria           = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = snapshotHidden($.model.reports, criteria.state);
+      const heldHidden = snapshotHidden(
+        Object.values($.model.reports).flat(),
+        criteria.state,
+      );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
         keptCriteria($.props, criteria),
       );
@@ -311,7 +323,10 @@ const Filter = Html.component({
       };
       delete nextFields[field];
       const criteria           = { ...$.model.criteria, fields: nextFields };
-      const heldHidden = snapshotHidden($.model.reports, criteria.state);
+      const heldHidden = snapshotHidden(
+        Object.values($.model.reports).flat(),
+        criteria.state,
+      );
       return $.evolve({ criteria, revealed: [], heldHidden }).run(
         keptCriteria($.props, criteria),
       );
@@ -320,13 +335,15 @@ const Filter = Html.component({
       $.model.revealed.includes(key)
         ? $.model
         : $.evolve({ revealed: [...$.model.revealed, key] }),
-    Reported: ($, { reports }) => {
-      if (JSON.stringify($.model.reports) === JSON.stringify(reports)) return $.model;
+    Reported: ($, { key, reports }) => {
+      if (JSON.stringify($.model.reports[key] ?? []) === JSON.stringify(reports))
+        return $.model;
+      const nextReports = { ...$.model.reports, [key]: reports };
       const heldHidden =
         $.model.criteria.state !== "all" && $.model.heldHidden === null
-          ? snapshotHidden(reports, $.model.criteria.state)
+          ? snapshotHidden(Object.values(nextReports).flat(), $.model.criteria.state)
           : $.model.heldHidden;
-      return $.evolve({ reports, heldHidden });
+      return $.evolve({ reports: nextReports, heldHidden });
     },
   },
   view: (h, { criteria, revealed, reports, heldHidden }) => {
@@ -334,10 +351,16 @@ const Filter = Html.component({
     const fields = [
       ...new Set((h.props.attrs?.by?.trim().split(/\s+/u) ?? []).filter(Boolean)),
     ];
-    const sharedItems = reports.flat();
-    // When any descendant widget reports items via `FilterShare`, filter only those
-    // items and leave surrounding markup (headers, wrappers) untouched.
-    const directRows = sharedItems.length ? null : inventory(nodes, fields);
+    // Delegate via `FilterShare` only when `<lf-filter>` directly wraps `<lf-options>`.
+    // Deciding statically from authored children avoids a first-render mode flip and
+    // leaves `<lf-options>` questions nested inside filtered rows untouched.
+    const delegatedKeys = new Set(nodes.filter(isOptions).map((node) => node.key));
+    const delegated = delegatedKeys.size > 0;
+    const sharedReports = delegated
+      ? [...delegatedKeys].flatMap((key) => reports[key] ?? [])
+      : [];
+    const sharedItems = sharedReports.flat();
+    const directRows = delegated ? null : inventory(nodes, fields);
 
 
 
@@ -454,7 +477,10 @@ const Filter = Html.component({
             Message.Changed({
               criteria: {
                 ...criteria,
-                fields: { ...criteria.fields, [firstFacet.field]: value ? [value] : [] },
+                fields: {
+                  ...criteria.fields,
+                  [firstFacet.field]: value ? [value] : [],
+                },
               },
             }),
           render: (button, value) => button.children(value || "All"),
@@ -494,11 +520,14 @@ const Filter = Html.component({
 
     const search = (query        ) =>
       Message.Changed({ criteria: { ...criteria, query } });
-    const statusText = shown
-      ? hasSelection
-        ? `${shown} of ${entries.length} · ${selectedCount} selected`
-        : `${shown} of ${entries.length}`
-      : "No matches";
+    const statusText =
+      delegated && sharedReports.length === 0
+        ? ""
+        : shown
+          ? hasSelection
+            ? `${shown} of ${entries.length} · ${selectedCount} selected`
+            : `${shown} of ${entries.length}`
+          : "No matches";
 
     const tools = h.div
       .class("lf-filter-tools")
@@ -535,31 +564,33 @@ const Filter = Html.component({
         ? drawSource(h, node)
         : drawSource(h, node, { attrs: attrs(node) });
 
+    const renderedChildren = nodes.map((node) => {
+      if (delegated) {
+        return isOptions(node)
+          ? FilterScope(h, {
+              key: `filter-scope-${node.key}`,
+              props: {
+                visible: filterActive && sharedItems.length > 0 ? visibleShared : null,
+              },
+              onEmit: {
+                Collected: ({ reports: next }) =>
+                  Message.Reported({ key: node.key, reports: next }),
+              },
+              view: () => drawSource(h, node),
+            })
+          : drawSource(h, node);
+      }
+      if (typeof node !== "string" && node.tag === "section") {
+        return drawSource(h, node, {
+          attrs: attrs(node),
+          children: node.children.map(drawRow),
+        });
+      }
+      return drawRow(node);
+    });
+
     return drawRoot(h, (root) =>
-      root.onMount(Watch()).children(
-        tools,
-        FilterScope(h, {
-          key: "filter-scope",
-          props: {
-            visible: filterActive && sharedItems.length > 0 ? visibleShared : null,
-          },
-          onEmit: {
-            Collected: ({ reports: next }) => Message.Reported({ reports: next }),
-          },
-          view: () =>
-            contents(
-              h,
-              nodes.map((node) =>
-                directRows && typeof node !== "string" && node.tag === "section"
-                  ? drawSource(h, node, {
-                      attrs: attrs(node),
-                      children: node.children.map(drawRow),
-                    })
-                  : drawRow(node),
-              ),
-            ),
-        }),
-      ),
+      root.onMount(Watch()).children(tools, contents(h, renderedChildren)),
     );
   },
 });

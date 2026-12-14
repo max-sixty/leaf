@@ -3,13 +3,12 @@
  * without `<lf-filter>` never evaluates `lf-filter.js` or calls `defineWidget("lf-filter")`. */
 import { Component, Schema } from "/vendor/effect-ui.js";
 
-export const FilterItem = Schema.Struct({
+const FilterItem = Schema.Struct({
   key: Schema.String,
   selected: Schema.optional(Schema.Boolean),
   attrs: Schema.Record(Schema.String, Schema.String),
   text: Schema.String,
 });
-
 
 export const FilterReport = Schema.Array(FilterItem);
 

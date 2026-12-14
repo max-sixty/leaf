@@ -58,7 +58,7 @@ lf-filter {
   color: var(--lf-muted);
 }
 .lf-filter-menu-clear {
-  font-size: var(--lf-t-6);
+  font: var(--lf-font-small);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -109,7 +109,6 @@ lf-filter {
 .lf-filter-menu-cnt {
   flex: none;
   color: var(--lf-muted);
-  font-size: var(--lf-t-6);
   font-variant-numeric: tabular-nums;
 }
 .lf-filter-results {

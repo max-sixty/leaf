@@ -31,8 +31,8 @@
    takes images, and a box that takes none says so over its words (`refusesMedia`). The
    upload holds the editor read-only and keeps Send and the microphone, and the picture
    lands in the shelf once decoded, so its tile draws at its size; completion leaves
-   wherever the user has gone since. The upload belongs to the rendering of the gesture
-   that attached it (base/rendering.js, `holdRendering`).
+   wherever the user has gone since. The page's rendering waits on the upload until the
+   draw that lands the picture (field-frame.js, `HoldsUpload`).
 
    An error about the box's draft (transport/errors.js), such as a refused send's whose
    words came back to it or an image it would not take, stands over the words and
@@ -901,6 +901,7 @@ const CommentFieldNoDeps = Html.component({
           send,
           words: hasWords,
           sentMedia: false,
+          uploading: model.uploading,
           dictation: dictates(props)
             ? {
                 phase,

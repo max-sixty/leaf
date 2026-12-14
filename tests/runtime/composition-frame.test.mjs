@@ -9,6 +9,7 @@ import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { BrowserHost, Component, Effect, Html, Layer } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
+import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
@@ -16,6 +17,7 @@ import {
   attachedPicture,
   BoxHint,
   CompositionFrame,
+  HoldsUpload,
 } from "/runtime/annotations/composing/field-frame.js";
 
 const editor = document.createElement("textarea");
@@ -46,6 +48,7 @@ const props = {
   alternate: null,
   drawing: null,
   media: [],
+  uploading: false,
   keys: boxKeys,
 };
 
@@ -59,6 +62,7 @@ const story = (steps) =>
 const scene = (given, read) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
+    s.expectMount(HoldsUpload({ uploading: false }));
     s.expectMount(Adopt({ nodes: [editor] }));
     // A composer's shelf of attachments scrolls sideways.
     s.expectMount(ReadingRegion({ name: "" }));
@@ -218,6 +222,38 @@ test("a picture attached to a sent message comes into view in the draw that hold
     ),
     ["View image", "Remove image"],
   );
+});
+
+test("an upload holds the page's rendering until the draw that lands its picture", async (t) => {
+  const box = document.createElement("div");
+  document.body.append(box);
+  const frameProps = createStateAtom(props);
+  const view = mountChrome(CompositionFrame, box, frameProps.atom, {
+    onEmit: () => {},
+  });
+  /** @type {[string, number][]} */
+  const phases = [];
+  const stop = observePreparations((phase) =>
+    phases.push([phase, box.querySelectorAll(".lf-composer-media-item").length]),
+  );
+  t.after(() => {
+    stop();
+    view.close();
+    frameProps.dispose();
+    box.remove();
+  });
+  const drawn = () => new Promise((resolve) => setTimeout(resolve));
+  frameProps.set({ ...props, uploading: true });
+  await drawn();
+  assert.equal(renderingState().preparationsSettled, false);
+  frameProps.set({ ...props, media: ["/media/first.png"] });
+  await drawn();
+  // The hold ends once the shelf holds the picture.
+  assert.deepEqual(phases, [
+    ["begin", 0],
+    ["settle", 1],
+  ]);
+  assert.equal(renderingState().preparationsSettled, true);
 });
 
 /** @param {object} given @param {(s: any) => void} read */

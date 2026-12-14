@@ -355,9 +355,9 @@ export const coveredBox = (
 // is about. The panel's dot marks only those that stand nowhere. A box that stops
 // showing the words passes its own errors, so a standing one is always on screen.
 export const standsAtItsBox = (get          , error             ) => {
-  const box                                                               =
+  const box =
     error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
-  return Boolean(box?.[INPUT_DRAFT]?.composition().field) && !error.passed;
+  return Boolean(box?.closest(".lf-compose-field")) && !error.passed;
 };
 // Contextual destinations include geometry the application reads in its repaint.
 // Publish those two values; each field reads them with its other reactive inputs.

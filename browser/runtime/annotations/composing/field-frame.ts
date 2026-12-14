@@ -483,6 +483,9 @@ export const CompositionFrame = Html.component({
   model: FrameModel,
   message: FrameMessage,
   events: FrameEvent,
+  // The box's editor and its owner's nodes beside the words, which the field holds
+  // first, where the box draws them itself rather than giving them as `nodes`.
+  slots: ["words"],
 }).make({
   init: () => ({ send: "away" as const }),
   update: {
@@ -556,6 +559,9 @@ export const CompositionFrame = Html.component({
         .attr("data-lf-send-armed", model.send === "armed" ? "" : undefined)
         .onMount(Adopt({ nodes: props.nodes }))
         .children(
+          // A frame mounted alone adopts its owner's nodes and places no slot, which
+          // only a parent can fill (wireInput, until its last caller draws a field).
+          props.nodes.length ? null : h.slots.words,
           props.sentMedia ? shelf(h, props) : null,
           send
             ? actionPress(
@@ -610,7 +616,7 @@ export const hint = <D>(view: HintView<D>, data: D): Hint => ({
   view: view as HintView<unknown>,
   data,
 });
-const HintWordsSchema = Schema.declare<HintWords>(
+export const HintWordsSchema = Schema.declare<HintWords>(
   (value): value is HintWords =>
     typeof value === "string" || (typeof value === "object" && value !== null),
 );

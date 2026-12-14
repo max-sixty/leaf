@@ -89,12 +89,12 @@ history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it.
 
-The page's lede says in a sentence or two what the work is, where it stands and
-whether anything waits on the user, and stays that size as the work goes on; a tab's
-summary is as brief. On a multi-part effort they count the items (9 of 14 done, 3
-being built), so unstarted work stays in view, and each item's state is written once,
-on its card or row. News of what changed goes in your reply or a version note, with
-marks beside the change ("Make changes easy to find").
+A summary you keep on the page, such as its lede or a tab's summary, says in a
+sentence or two where the work stands now, and leaves each detail to the part of the
+page that shows it. Each time the work moves on, rewrite it from the current state
+rather than adding the latest change to it, and remove what no longer holds. The user
+learns what changed from your reply and the marks beside the change ("Make changes
+easy to find"), so a summary need not carry the news.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

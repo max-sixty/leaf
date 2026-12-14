@@ -1274,7 +1274,6 @@ stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1
 stateful-mount	packages/default/widgets/lf-sample.ts	LivePage	6
-stateful-mount	packages/default/widgets/lf-tabs.ts	TrackStrip	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ListingMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	ReadingsMount	1
 stateful-mount	packages/default/widgets/lf-text-document.ts	SyncPreviewTabs	1

@@ -40,6 +40,7 @@ import { radioGroup } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   ImageView,
   TraceCompareInspection,
@@ -182,9 +183,7 @@ const ShowRecording = Command.make(
       if (!host) return Component.noop;
       const views = viewsOf(host).members;
       if (!fromReveal) viewsOf(host).show(views[selected] ?? null);
-      host.dispatchEvent(
-        new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-      );
+      layoutChanged(host);
       return Component.noop;
     }),
 );

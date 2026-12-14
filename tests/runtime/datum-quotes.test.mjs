@@ -1,4 +1,3 @@
-import "/runtime/stage-integration.js";
 /* Which words a quote anchored in a widget's data is captured against and found again
    in: its datum's own (`pageText(datum)`), read alone with the datum's edges as the
    reading's ends. A page grows large through its widgets' data, so finding such a quote
@@ -21,7 +20,7 @@ import {
 } from "/runtime/readings/anchor-resolution.js";
 import { findQuote, pageText, readingPart } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/dom/shadow-stage.js";
+import { shadowStage } from "/runtime/shadow-stage.js";
 
 Object.assign(registry, {
   "lf-w": { inputs: { text: { contract: "text-document", source: "source" } } },

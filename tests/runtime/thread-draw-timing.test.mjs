@@ -1,19 +1,20 @@
-/* What a thread's view keeps of a presentation its draw lands after: `ThreadView`
-   (thread-card.js) draws its messages a microtask after presenting them, however many
-   readings arrive before that draw. */
+/* What a thread's card and its messages keep of a reading their draw lands after: a
+   card (card.ts) draws the thread as the registry reads it, however many readings arrive
+   before that draw, and a message takes a request made before a newer reading's draw
+   reaches it as that reading says. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { servedThread } from "../served.mjs";
+import { mountCard, serveThreads, turns } from "./seated-threads.mjs";
 
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { mountChrome } = await import("/runtime/readings/effect-root.js");
 const { ALONE, ThreadMessage } = await import("/runtime/records/thread/transcript.js");
-const { ThreadView } = await import("/runtime/records/thread/thread-card.js");
 const { openMessageEditIn } = await import("/runtime/records/thread/message-edit.js");
 const { PAGE_PAINT_ATTRIBUTE } = await import("/runtime/base/page-paint.js");
 
@@ -61,42 +62,37 @@ test("a reply read twice before its first draw still arrives in its tint", async
     return { finished: new Promise(() => {}), cancel() {}, effect: null };
   };
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
+  document.body.innerHTML = '<main><section id="tinted"><p>Words</p></section></main>';
+  const question = said("question", {
+    kind: "comment",
+    author: "user",
+    anchor: { section: "tinted" },
+  });
+  const answer = said("answer", { seq: 2, parent: "question" });
+  const [thread] = serveThreads("tinted", [{ messages: [question] }]);
+  const card = mountCard(thread.key, {
+    read: {
+      observeMessage: () => () => {},
+      observeFeedback: () => () => {},
+      observeSummary: () => () => {},
+      afterPass() {},
+    },
+    reply: { wireInput, actions: {} },
+    reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+    settlement: {},
+  });
   t.after(() => {
+    card.end();
     Element.prototype.animate = animate;
     document.body.removeAttribute(PAGE_PAINT_ATTRIBUTE.presented);
+    document.body.replaceChildren();
   });
-  const question = said("question", { kind: "comment", author: "user" });
-  const answer = said("answer", { seq: 2, parent: "question" });
-  const model = (messages) => ({
-    key: "question",
-    id: "question",
-    name: "A thread",
-    surface: "margin",
-    messages,
-    summaries: [],
-    todos: [],
-    working: null,
-    news: null,
-    settlement: null,
-    source: { id: "question", anchor: null, root: {}, msgs: [], obligations: [] },
-  });
-  const view = new ThreadView(
-    {
-      reply: { wireInput },
-      reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
-      read: { observeMessage: () => () => {} },
-    },
-    model(readings(question)),
-  );
-  document.body.replaceChildren(view.node);
-  view.present(model(readings(question)));
-  await drawn();
+  await turns();
   // The agent's reply arrives, and the log reads it again before its draw lands.
-  view.present(model(readings(question, answer)));
-  view.present(model(readings(question, answer)));
-  await drawn();
-  assert.deepEqual(tints, [view.node.querySelector('[data-lf-message="answer"]')]);
-  view.dispose();
+  serveThreads("tinted", [{ messages: [question, answer] }]);
+  serveThreads("tinted", [{ messages: [question, answer] }]);
+  await turns();
+  assert.deepEqual(tints, [card.host.querySelector('[data-lf-message="answer"]')]);
 });
 
 test("Resume writing answers none where the message can no longer be rewritten", async () => {
@@ -147,60 +143,4 @@ test("Resume writing answers none where the message can no longer be rewritten",
   ]);
   assert.equal(settled, null);
   alone.close();
-});
-
-test("a card fits the answer a later reading brings once that reading's draw lands", async () => {
-  const question = said("question", { kind: "comment", author: "user" });
-  const step = said("step", { seq: 2, parent: "question", ephemeral: true });
-  const answer = said("answer", { seq: 3, parent: "question" });
-  // The agent's work in hand while its step stands, which answers the user's turn.
-  const work = {
-    who: "Agent",
-    position: 2,
-    timestamp: null,
-    words: "Reading the files",
-    feedback: null,
-    live: true,
-    condition: null,
-  };
-  const model = (messages, working = null) => ({
-    key: "question",
-    id: "question",
-    name: "A thread",
-    surface: "margin",
-    messages,
-    summaries: [],
-    todos: [],
-    working,
-    news: null,
-    settlement: null,
-    source: { id: "question", anchor: null, root: {}, msgs: [], obligations: [] },
-  });
-  const view = new ThreadView(
-    {
-      reply: { wireInput },
-      reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
-      read: { observeMessage: () => () => {}, afterPass: () => {} },
-    },
-    model(readings(question)),
-  );
-  const scroller = document.createElement("div");
-  view.setOutlets({ scroller: () => scroller });
-  document.body.replaceChildren(view.node, scroller);
-  view.present(model(readings(question)));
-  await drawn();
-  // The agent's first step answers the user's turn and the card stands; its reply
-  // arrives after the step's draw commits and before the card's fit runs.
-  view.present(model(readings(question, step), work));
-  const first = view.committed();
-  void first.then(() => view.present(model(readings(question, step, answer), work)));
-  view.settled();
-  await first;
-  // The reply is still the card's to fit, since its draw has yet to land.
-  assert.equal(view.answering, true);
-  assert.equal(view.node.querySelector('[data-lf-message="answer"]'), null);
-  await drawn();
-  assert.equal(view.answering, false);
-  assert.ok(view.node.querySelector('[data-lf-message="answer"]'));
-  view.dispose();
 });

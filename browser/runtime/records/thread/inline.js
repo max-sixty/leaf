@@ -56,7 +56,7 @@ import { ThreadActions } from "./actions.js";
 
 /** What a surface draws its threads by besides their records: what the page calls its
  * agent, whether the page has read the log, and the threads the user's gestures stand
- * in (held-news.js, `gesturedOn`). */
+ * in (held-news.js, `decide`), whose changes have the reader measure its parts again. */
 
 
 

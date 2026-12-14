@@ -64,10 +64,10 @@ def once_asked(events: list, revision: int | None = None) -> set[str]:
 
     A widget keeps the obligation it made after its `when` stops matching
     (`$keys.awaits`), through versions that drop or retag it, until a version
-    stamped `restated` on it asks afresh (`$restated`): from then on only what it
+    marked `restated` on it asks afresh (`$restated`): from then on only what it
     asked in that version and later counts. The record on the event publishing
     revision k describes the version k replaced, so it counts for a widget unless a
-    stamp at revision k or later restated it."""
+    version at revision k or later restated it."""
     restated = retractions(events, revision)
     return {
         widget

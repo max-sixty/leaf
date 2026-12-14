@@ -643,12 +643,8 @@ export function createThreadDestinations({
         return null;
       if (!mayPresent()) return null;
       // A route to a message is an arrival at it, so a seat holding it back shows it,
-      // and the route finds the message once the seats holding it have drawn it.
-      const showing = part === "message" ? showHeld(id) : null;
-      if (showing) {
-        await showing;
-        if (!mayPresent()) return null;
-      }
+      // which it draws in the flush this starts.
+      if (part === "message") showHeld(id);
       const openSurface = async () => {
         // A passive continuation keeps the reader's chosen file, tab or disclosure.
         // Its hidden outlet cannot be the route without revealing that subject again.

@@ -1,8 +1,7 @@
-/* The owner of the floating panel's view of a whole thread (`ThreadView`), and the
-   reading every surface draws a thread from (`threadReading`): a widget's outlet and the
-   margin card draw theirs as a thread card (card.ts). The thread's view (thread-view.js)
-   draws it, as one Effect UI root in the thread's node, from what this owner sets and
-   what its transcript gives it.
+/* The reading every surface draws a thread from (`threadReading`), and how a thread's
+   card stands on each surface. A widget's outlet, the margin and the floating panel's
+   view each draw a thread card (card.ts), whose view (thread-view.js) draws the thread
+   from that reading and what its transcript gives it.
 
    Every surface uses the same metadata, transcript, message and reply vocabulary.
    Containers own navigation and placement, including whether their transcript scrolls;
@@ -15,8 +14,8 @@
    Where the container gives no head line, the view draws the notice and `.lf-thread-controls`
    as siblings anchored to the first header (surfaces.css, `.lf-thread-controls`).
 
-   Each container places the thread's controls and chooses where a send and a
-   settlement land (`ThreadOutlets`). The panel draws the thread's held news, settlement
+   Each surface places the thread's controls and chooses where a send and a settlement
+   land (card.ts, the header). The panel draws the thread's held news, settlement
    and Next unread on its own head line outside the scroller, using the same controls
    as a margin card (thread-head.js). Its reply box stands in the row's field and its
    messages quote the words the thread is about, since nothing beside it shows them.
@@ -30,23 +29,19 @@
    The passage the card points at already shows the words the thread is about, so the
    card draws no quote.
 
-   Immutable descriptors contain generated presentation only. Retained native editors,
-   a container's places and presses, and widgets in messages keep their mechanical
-   lifetime outside those values. The card draws its messages as every reader of a
-   whole thread does, folds and working message included (transcript.js), around them
-   its head's controls and its reply box. The card owns its native root and generated
-   descendants, and the container can place its reply box apart. A failed candidate is
-   restored by presenting its committed descriptor again. It owns title gesture policy
-   and local draft repaint. Surfaces receive whole-thread geometry
-   readings rather than descendant nodes. It decides nothing by the reading's surface,
-   which read tracking reports (transcript.js) and which ranks where a message's
-   authored widgets stand (`threadReading`).
+   Immutable descriptors contain generated presentation only. Retained native editors
+   and widgets in messages keep their mechanical lifetime outside those values. The card
+   draws its messages as every reader of a whole thread does, folds and working message
+   included (transcript.js), around them its head's controls and its reply box, which
+   the panel stands apart. Surfaces receive whole-thread geometry readings rather than
+   descendant nodes. The reading is one for every surface (`threadReading`); the card
+   names its surface to read tracking (transcript.js).
 
    A container whose head line holds a place for it offers Next unread there, which
    goes to the thread's first reply not yet read, a fold or the scroller's edge perhaps
    hiding it, as `g u` goes to the page's (read.js). Whether this opening of the thread
-   offers it is decided once the container has landed the opening and a pass of read
-   tracking has read what it shows whole (`settled`): it does where a reply still stands
+   offers it is decided once the surface has landed the opening and a pass of read
+   tracking has read what it shows whole: it does where a reply still stands
    unread. Once none is left the press is unoffered and its seat stands, so reading
    moves nothing beside it; a margin card draws nothing instead, since nothing on its
    line moves for the press (annotation-chrome.css). Until then, and where every reply
@@ -55,10 +50,9 @@
    the view first drew, which offered Next unread for the moment before the opening read
    a short reply.
 
-   A container whose box scrolls the thread's messages names that box (`ThreadOutlets`,
-   `scroller`): the floating panel's view, a margin card's capped transcript. It owns
-   the box and the edge it holds still, and says when the box stands at its size
-   (`settled`). The agent's answer to the user's own last turn, work under way
+   A surface whose box scrolls the thread's messages, the floating panel's view or a
+   margin card's capped transcript, owns the box and the edge it holds still, and says
+   when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
    included, may then have arrived past the box's foot. Where the user
    stood at the box's end and their turn and the answer together fit in the box, its end
    glides to follow the answer into sight, so the turns above slide up as it comes, as
@@ -77,8 +71,7 @@
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (thread-preview.js).
 
-   On a surface with its own scroller (`ThreadOutlets`, `scroller`), once `settled()`
-   has fitted any pending answer against the transcript's settled height, a single new
+   On a surface with its own scroller, once the card has fitted any pending answer against the transcript's settled height, a single new
    last row (message or working face) unfolds from collapsed height (`unfoldBlock`,
    dom/motion.js) when the scroller does not overflow (`scrollLimit <= 0.5`), New reply
    is not waiting, the paint is not revealing held news, and reading is continuous
@@ -100,12 +93,10 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom } from "/vendor/effect-ui.js";
-import { focused, currentLocationIn } from "../../dom/focus.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import type { HintWords } from "../composition-input.js";
 import { turns, threadKey } from "../../state/thread/model.js";
+import { agentAtom } from "../../state/semantic-state.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import {
-  LISTED_NAME,
   anchorPlaceWith,
   goneLabel,
   movedOff,
@@ -113,20 +104,8 @@ import {
   threadName,
   threadPassage,
 } from "./messages.js";
-import { generatedElement } from "../../dom/widget-elements.js";
-import { keeps } from "../../lib/keeps.js";
-import { setChildren } from "../../dom/dom-children.js";
-import { createReplyView, dismissReply } from "./replies.js";
-import { threadNamed, threadStateAtom } from "./state.js";
 import { settleThread } from "./folding.js";
 import { answeredInWords } from "../obligations/model.js";
-import {
-  SAY_BOX,
-  THREAD_SAY_ROW,
-  messageWithId,
-  threadPart,
-  wholeThread,
-} from "./selectors.js";
 import {
   threadAttention,
   inHand,
@@ -134,48 +113,19 @@ import {
   workflowWord,
   hasWorkflowLine,
 } from "./workflow.js";
-import { leafSays, REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
-import { documentRuntimeFor } from "../../base/effect-runtime.js";
-import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { growthIsSeen } from "../../dom/geometry.js";
-import { retainUserIntent } from "../../dom/user-intent.js";
-import { scrollThreadIntoView, pinnedReply } from "./reply-landing.js";
-import { landInThread, sayAlreadyResolved } from "./landing.js";
-import { threadRewrites } from "./message-edit.js";
+import { leafSays } from "../../base/voice.js";
+import { type AtomRead } from "../../base/state-atom.js";
 import { authoredTitle } from "../../base/tab-title.js";
-import { readingIsContinuous } from "../../base/reading-continuity.js";
-import { transcriptFoot, transcriptNewsMoves } from "./held-news.js";
-import type { TranscriptCommands, TranscriptProps } from "./transcript.js";
-import { mountChrome, type ChromeView } from "../../readings/effect-root.js";
-import { threadAnswers } from "./answers.js";
-import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import {
-  askedQuestion,
-  drawingScopes,
-  messageKeysIn,
-  nameDrawing,
-  threadScopes,
-} from "./thread-keys.js";
-import {
-  drawThreadHead,
-  type DrawnThreadHead,
-  type SettlementProps,
-} from "./thread-head.js";
-import { ThreadCardView } from "./thread-view.js";
+import type { SettlementProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
 import { addressableLabelWith } from "../../readings/addressable-names.js";
 import { quoteRepeats, standsIn } from "../../readings/anchor-resolution.js";
-import { excerptWords } from "../../lib/words.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
-import type { ThreadChange } from "./held-news.js";
-import type { ThreadCardEvent, ThreadCardProps } from "./thread-view.js";
-import type { NewsNotice } from "./held-news.js";
 import type { MessageCommands } from "./messages.js";
-import type { ReplyCommands, ReplyOptions } from "./replies.js";
+import type { ReplyCommands } from "./replies.js";
 import type { createReadTracking } from "./read.js";
-import type { Landing } from "./folding.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
@@ -198,7 +148,6 @@ export type ThreadReading = {
   name: string;
   id: string;
   attempt: string | null;
-  surface: string;
   resolved: boolean;
   attention: ReturnType<typeof threadAttention>;
   resolvedBy: string;
@@ -207,7 +156,6 @@ export type ThreadReading = {
   messages: readonly MessageReading[];
   working: WorkingMessage | null;
   source: ThreadRecord;
-  reread: (held: ThreadRecord) => ThreadReading;
 };
 
 // What a thread says of the words it is about: where they stand, the words, whether they
@@ -219,9 +167,9 @@ export type ThreadReading = {
 // version took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
 // page, and the thread stands on their section, or in Threads where it names none. A
-// thread draws it where its container asks (`ThreadOutlets`, `quote`), as the floating
-// panel's view does, and wherever the page leaves it unmarked (`unmarked`), since then
-// no container's place beside the words shows them. The status is a word over the
+// thread draws it where its surface stands away from the words, as the floating panel's
+// view does (card.ts), and wherever the page leaves it unmarked (`unmarked`), since then
+// no surface's place beside the words shows them. The status is a word over the
 // quote because a finger never reads a title.
 // Where the words still stand, `trail` names the headings over them (`partTrail`), else
 // the page's title, where no heading stands over them: a label of quoted words with no
@@ -413,13 +361,9 @@ function workingMessage(
   });
 }
 
-// A thread as the surface `surface` draws it, from its record and `agent`, what the page
-// calls its agent.
-export function threadReading(
-  thread: ThreadRecord,
-  surface: string,
-  agent: string,
-): ThreadReading {
+// A thread as every surface draws it, from its record and `agent`, what the page calls its
+// agent.
+export function threadReading(thread: ThreadRecord, agent: string): ThreadReading {
   const resolved = Boolean(thread.resolved);
   // A settlement in flight has already flipped `resolved`, because what the page can
   // draw of a gesture stands in the turn that sends it. The control the user is left
@@ -473,7 +417,6 @@ export function threadReading(
     name: threadName(thread),
     id: thread.id,
     attempt: thread.root.attempt ?? null,
-    surface,
     resolved,
     attention,
     // Where a resolved thread stands already says it is resolved: in a seat's Resolved
@@ -490,18 +433,25 @@ export function threadReading(
     summaries: Object.freeze(thread.summaries),
     messages: Object.freeze(messages),
     working: workingMessage(thread, messages, agent),
-    // The thread this reads, and the same reading of another state of it: the one a
-    // seat holding news draws, the thread as it drew it (held-news.js).
+    // The thread this reads.
     source: thread,
-    reread: (held) => threadReading(held, surface, agent),
   });
 }
 
-export type ThreadViewModel = Omit<ThreadReading, "settlement"> & {
-  settlement: ThreadReading["settlement"] | null;
-  news?: NewsNotice | null;
-  keptOpen?: readonly string[];
-};
+/** The thread `key` names, as the page's state reads it. */
+export const threadRecordAtom = Atom.family((key: string) =>
+  Atom.make((get) => threadNamed(key, get(threadStateAtom))),
+);
+/** The reading every place drawing the thread `key` names draws from, read once as its
+ *  record or the page's agent changes, or null once the thread has left the page. It
+ *  stays one value while neither changes, whether or not a card reads it, since the
+ *  thread's places tell a reading they decided on by it (held-news.ts, `decide`). */
+export const threadReadingAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const record = get(threadRecordAtom(key));
+    return record ? threadReading(record, get(agentAtom)) : null;
+  }).pipe(Atom.keepAlive),
+);
 
 export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
   reply: ReplyCommands & MessageCommands["reply"];
@@ -520,642 +470,16 @@ export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"
   >;
 };
 
-/* Where a container stands the thread's parts, and what it asks the thread to draw and
-   do (the header), each optional.
-   - `drawThreadHead`, which gives the thread's controls to its container to draw on its
-     own head line, and their keys to report. Without it the controls stand inside the
-     card, whose node names the thread's key scopes (thread-keys.ts).
-   - `messageKeysIn`, the scope the container names on its elements standing for the
-     thread, as the floating panel's head and view do, under which the thread's messages
-     report their copy keys; without it they report under a name of the thread's node.
-   - `reply`, the place for the reply box (`outlet`), which otherwise closes the thread,
-     and what its empty box reads and how a send lands (`options`, replies.js,
-     `createReplyView`).
-   - `quote`, whether the thread draws the words it is about over its messages while
-     the page still reads as the quote does; a container standing beside the words, as
-     a margin card does by its bracket, shows them by where it stands. Where the page
-     leaves them unmarked, as once a revision rewrote the quoted words and left the
-     thread on their section, every thread draws them (`quoteReading`, `unmarked`).
-   - `scroller`, given the thread's transcript, the box that scrolls its messages, at
-     whose foot it says New reply (the header); without one it says none.
-   - `landing(resolved)`, given whether the thread stood resolved as the press came, the
-     step that takes the user where Resolve or Reopen leaves them, or null for the
-     thread's own: Reopen in its reply box, Resolve where the user stands (folding.js,
-     `settleThread`).
-   A container placing the reply separately takes the composer's existing row with
-   its editor. The view reads the reply's options once, when it creates the editor.
-   Its placeholder follows the thread actually shown (`DrawnThread`), including held
-   news, so it agrees with the settlement and notice (`#createReply`). */
-/** The thread as a thread draws it, held news included, which its reply box's words
- * read: whether it is resolved and by which agent, and whose turn it is (workflow.js,
- * `threadAttention`). */
-export type DrawnThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "attention">;
-export type ThreadReplyOptions = Omit<
-  ReplyOptions,
-  "hint" | "hintParts" | "hintLead" | "enters"
-> & {
-  hint?: (drawn: DrawnThread) => string;
-  hintParts?: (drawn: DrawnThread) => HintWords | null;
-  hintLead?: (drawn: DrawnThread) => HintWords | null;
-  enters?: (drawn: DrawnThread) => ReturnType<NonNullable<ReplyOptions["enters"]>>;
-};
-export type ThreadOutlets = {
-  [drawThreadHead]?: (head: DrawnThreadHead) => void;
-  [messageKeysIn]?: string;
-  reply?: { outlet?: HTMLElement; options?: ThreadReplyOptions };
-  quote?: boolean;
-  scroller?: (transcript: HTMLElement) => HTMLElement | null;
-  landing?: (resolved: boolean) => Landing | null;
-};
-
-// The container can place this box with the thread's live reply editor in its field.
-const replyBox = () => {
-  const box = document.createElement("div");
-  box.className = "lf-thread-reply-outlet lf-ui";
-  box.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
-  generatedElement(box);
-  return box;
-};
-
 // The settlement as the view draws it: Reopen on a resolved thread, naming who resolved
 // it, and Resolve on an open one.
-export const settlementProps = (
-  model: ThreadViewModel,
-  state: NonNullable<ThreadViewModel["settlement"]>,
-): SettlementProps => {
-  const reopen = state.kind === "unresolve";
+export const settlementProps = ({
+  settlement,
+  resolvedBy,
+}: Pick<ThreadReading, "settlement" | "resolvedBy">): SettlementProps => {
+  const reopen = settlement.kind === "unresolve";
   return {
     reopen,
     label:
-      reopen && model.resolvedBy ? `${model.resolvedBy} · ${state.label}` : state.label,
+      reopen && resolvedBy ? `${resolvedBy} · ${settlement.label}` : settlement.label,
   };
 };
-
-// How many views this document has drawn, which names each view's quote for its Full
-// quote press (`#quoteId`). One thread can stand in two views at once, a margin card and
-// the panel's view, so the name counts views rather than naming the thread, and a load
-// that draws the same views in the same order gives them the same names.
-let drawnViews = 0;
-
-export class ThreadView {
-  declare node: HTMLDivElement;
-
-  #commands;
-  #transcriptCommands: TranscriptCommands;
-  #rewrites;
-  // The model this card shows. Updates sync the reply box directly when its drawn
-  // settlement or turn changes.
-  #latest: ThreadViewModel;
-  get #model() {
-    return this.#latest;
-  }
-  set #model(model) {
-    this.#latest = model;
-    this.#reply?.sync();
-  }
-  #transcriptNode: HTMLElement = document.createElement("div");
-  #reply: ReturnType<typeof createReplyView> | null = null;
-  // The thread's view, drawn in its node (thread-view.js), from what this view last set.
-  #view: ChromeView | null = null;
-  #drawn: Promise<void> = Promise.resolve();
-  #propsAtom: Atom.Writable<ThreadCardProps>;
-  #transcriptProps: TranscriptProps;
-  #viewProps: Omit<ThreadCardProps, "transcript"> | null = null;
-  #received: ThreadViewModel | null = null;
-  #outlets: ThreadOutlets = {};
-  readonly replyOutlet = replyBox();
-  // The words the thread is about, ahead of its messages, as they last read
-  // (`#followQuote`), and the thread they are read from, as it was last presented.
-  #quoteId = `lf-thread-quote-${++drawnViews}`;
-  #quote: ReturnType<typeof quoteReading> = null;
-  #quoteEffect: (() => void) | null = null;
-  #quoted;
-  // What the thread does with the answer to the user's turn and each turn arriving,
-  // where a box scrolls its transcript (answers.js).
-  #answers = threadAnswers({
-    node: () => this.node,
-    transcript: () => this.#transcriptNode,
-    box: () => this.#outlets.scroller?.(this.#transcriptNode) ?? null,
-    redraw: () => {
-      this.repaint();
-      void this.committed().then(() => this.#answers.awaitedDrawn());
-    },
-    reply: () => this.#reply,
-  });
-  // Whether this opening offers Next unread, and whether that has been asked (header).
-  #unreadSeat = false;
-  #unreadAsked = false;
-  // The scopes this drawing names for the thread's keys and its messages'.
-  #keys = threadScopes();
-  // What the settlement's press does, one callback for each way it settles.
-  #settlePress = {
-    resolve: () => this.#settle(false),
-    reopen: () => this.#settle(true),
-  };
-
-  constructor(commands: ThreadCommands, model: ThreadViewModel) {
-    this.#latest = model;
-    this.#quoted = createStateAtom(model.source);
-    this.#commands = commands;
-    this.#rewrites = threadRewrites({
-      messages: () => this.#model.messages.filter((message) => !message.progress),
-      messageNode: (id) => this.node.querySelector(messageWithId(id)),
-      // Its reply box where it stands, in the thread or where its container stands it.
-      box: () => this.#reply?.input ?? null,
-      home: () => this.node,
-      // Opening a rewrite shows what the thread holds (held-news.js).
-      opening: () => this.#showNews(),
-    });
-    // A press on a reply's reactions is the user acting in this thread, so what the
-    // thread holds shows with it (held-news.js).
-    this.#transcriptCommands = {
-      ...commands,
-      reaction: { ...commands.reaction, pressed: () => this.#showNews() },
-      edit: this.#rewrites.edit,
-    };
-    this.node = document.createElement("div");
-    this.#transcriptProps = {
-      messages: [],
-      summaries: [],
-      keptOpen: [],
-      working: null,
-      surface: model.surface,
-      arrived: false,
-      awaited: null,
-      region: null,
-      keys: this.#messageKeys(model.id),
-      commands: this.#transcriptCommands,
-    };
-    this.#propsAtom = Atom.make(this.#props());
-    this.node.tabIndex = -1;
-    this.node.classList.add("lf-page-thread", "lf-ring-overlay", "lf-ui");
-    this.node.dataset.lfRuntime = ""; // readings/passages.js, leafSurface
-    generatedElement(this.node);
-    this.node.dataset.lfOffer = "";
-    nameDrawing(this.node, this.#keys.thread);
-  }
-
-  // What the container asks of the thread and where it stands its parts
-  // (`ThreadOutlets`), given before each presentation.
-  setOutlets(outlets: ThreadOutlets) {
-    this.#outlets = outlets;
-  }
-
-  // Local disclosure and draft changes repaint the complete received descriptor,
-  // never feed a held presentation back into the news owner's input; `placing` where
-  // the caller puts the user where they go itself.
-  repaint({ placing = false }: { placing?: boolean } = {}) {
-    if (this.#received) this.#paint(this.#received, placing);
-  }
-
-  /** Resolves once the draw of the thread's messages this view last started has
-   *  committed, as what reads the view after a presentation waits for (inline.js). */
-  committed() {
-    return this.#drawn;
-  }
-
-  // HeldNews compares readings; this owner decides whether their changed regions
-  // would move visible words. Existing-message changes retain the hold. A pinned reply
-  // can absorb growth at the thread's end, after the last node its transcript shows
-  // (held-news.js, `transcriptFoot`), but cannot absorb changes above it or settlement
-  // replacing the reply itself. A resolved thread's Reopen stands where Resolve did, so
-  // settling grows nothing beside the reply box it swaps.
-  newsMoves({ news, changed, folds, footFold }: ThreadChange) {
-    const pinned = pinnedReply(this.#reply?.node);
-    const followed =
-      pinned && !news.settled ? transcriptFoot(this.#transcriptNode) : null;
-    const settlement = this.node.querySelector(THREAD_SAY_ROW);
-    return (
-      transcriptNewsMoves(
-        this.#transcriptNode,
-        { news, changed, folds, footFold },
-        { followed },
-      ) || Boolean(news.settled && settlement && growthIsSeen(settlement))
-    );
-  }
-
-  // Where a draw that took the user's place hands them on, until that draw commits: the
-  // thread itself after a press that shows what it holds (`#showNews`), else its reply.
-  // None where the paint's caller puts them itself (`repaint`'s `placing`), or where
-  // the container stands the reply apart, since as one rewrite gives way to the next, a
-  // landing in the panel's field would let go of the height its view holds for a
-  // rewrite and take it again in the same press (panel/floating-panel.js, `holdThread`).
-  #handOn: "thread" | "reply" | null = null;
-  // Counts the paints, so only the latest's reading of its draw runs (`#paint`).
-  #paints = 0;
-
-  present(model: ThreadViewModel) {
-    return this.#paint(model, false);
-  }
-
-  // The host attributes of `.lf-page-thread`.
-  #hostAttrs() {
-    return {
-      id: this.#model.id,
-      resolved: this.#model.resolved,
-      attempt: this.#model.attempt || null,
-      ariaLabel: `Thread, ${excerptWords(this.#model.name, LISTED_NAME)}`,
-      // The key scopes the node stands for, unless its container names its own.
-      keyScope: this.#outlets[messageKeysIn]
-        ? null
-        : `${this.#keys.thread} ${this.#keys.messages}`,
-    };
-  }
-
-  // Where the thread's messages report their copy keys, and the thread they act in.
-  #messageKeys(of: string) {
-    const keys = this.#outlets[messageKeysIn];
-    return keys
-      ? { scope: keys, of, at: "" }
-      : { scope: this.#keys.messages, of, at: this.#keys.thread };
-  }
-
-  // Focus stand-in when a redraw retires the focused control inside this thread.
-  #standIn() {
-    return this.#handOn === "thread"
-      ? this.node
-      : this.#handOn === "reply" &&
-          landInThread(this.node.querySelector(SAY_BOX) ?? this.node);
-  }
-
-  #paint(model: ThreadViewModel, placing = false) {
-    const prior = this.#received ? this.#model : null;
-    this.#received = model;
-    // Where the container stands the thread's parts (`ThreadOutlets`).
-    const { [drawThreadHead]: drawHead, reply, scroller } = this.#outlets;
-    const replyApart = Boolean(reply?.outlet);
-    // The view mounts as the thread is first presented, once the container has said
-    // where its parts stand: whether its head line stands in the thread decides where
-    // the transcript stands, and the transcript's element, which the container's box
-    // that scrolls it may be, is drawn once (`ThreadOutlets`, `scroller`).
-    if (!this.#view) {
-      this.#viewProps = {
-        ...this.#emptyView(),
-        scrolls: Boolean(scroller),
-      };
-      // A draw that takes away the control the user is on hands them on (`#handOn`),
-      // which is the card's own act and one the list holding the card defers to.
-      documentRuntimeFor(this.node.ownerDocument).registry.set(
-        this.#propsAtom,
-        this.#props(),
-      );
-      this.#view = mountChrome(ThreadCardView, this.node, this.#propsAtom, {
-        onEmit: (event) => this.#heard(event),
-        keep: { standIns: [() => this.#standIn()] },
-      });
-      // The transcript's element, which the view drew as it mounted.
-      const transcript = this.node.querySelector<HTMLElement>(
-        ":scope > .lf-thread-view .lf-thread-transcript",
-      );
-      if (transcript) this.#transcriptNode = transcript;
-    }
-    if (this.#handOn !== "thread")
-      this.#handOn = prior === null || placing || replyApart ? null : "reply";
-    this.#model = model;
-    this.#answers.drawing(
-      model,
-      !(prior?.news && !model.news) && readingIsContinuous(),
-    );
-    // Where the notice and the settlement stand:
-    // - where the container gives the thread a head line, on that line, with
-    //   the thread's facts after its title: in the floating panel's view, and before a
-    //   margin card's Previous and Next (the user's choices, 16 October).
-    // - elsewhere, the head's controls row, which reserves the room of one icon control
-    //   (shadow.css, `--lf-thread-action-room`) beside the first message's own
-    //   controls, and the notice beside the first message's head. A foot row of its own
-    //   drew resolved threads unlike open ones.
-    // Its id names the surface too (`drawnThreadId`).
-    {
-      const host = this.#hostAttrs();
-      keeps(this.node, "data-lf-thread", host.id);
-      keeps(this.node, "data-lf-resolved", host.resolved ? "" : null);
-      keeps(this.node, "data-lf-attempt", host.attempt);
-      // A card is itself where a send or a walk stands the user, so it carries the
-      // thread's name, cut short: an untitled thread's name is its first message, which
-      // the card reads next, and said whole in the name it was heard twice.
-      keeps(this.node, "role", "group");
-      keeps(this.node, "aria-label", host.ariaLabel);
-      // A thread whose reply stands elsewhere ends with its messages, so it grows only at
-      // its foot, the growing tail of the region holding it, as the panel's view is
-      // (tests/shift_watch.js).
-      keeps(this.node, "data-lf-append-tail", replyApart ? "" : null);
-      keeps(
-        this.node,
-        KEY_SCOPE,
-        host.keyScope &&
-          drawingScopes(host.keyScope, askedQuestion(this.#model.source)),
-      );
-    }
-    const settlement = model.settlement
-      ? settlementProps(model, model.settlement)
-      : null;
-    this.#reply ??= this.#createReply(model);
-    // The words the thread is about, read with the rest of what this paint draws, and
-    // again as the page changes without one (`#followQuote`). The paint reads them once
-    // and follows nothing; the follower then reads the thread this paint drew, so its
-    // reading matches the paint's and draws nothing more.
-    this.#quote = quoteReading(readAtom, model.source);
-    this.#quoted.set(model.source);
-    this.#quoteEffect ??= this.#followQuote();
-    const unread = this.#unreadSeat ? model.source.unread.length > 0 : null;
-    // The panel runs the settlement's press itself, by pointer or key.
-    drawHead?.({
-      resolved: model.resolved,
-      news: model.news ?? null,
-      settlement: settlement && {
-        ...settlement,
-        press: settlement.reopen ? this.#settlePress.reopen : this.#settlePress.resolve,
-      },
-      unread,
-    });
-    this.#viewProps = {
-      line: null,
-      scrolls: Boolean(scroller),
-      ...this.#quoteProps(),
-      news: drawHead ? null : (model.news ?? null),
-      settlement: drawHead ? null : settlement,
-      unread: null,
-      reply: replyApart ? null : this.#reply.node,
-      keys: this.#threadKeys(model, !drawHead),
-    };
-    this.#transcriptProps = {
-      messages: model.messages,
-      summaries: model.summaries,
-      keptOpen: model.keptOpen ?? [],
-      working: model.working,
-      surface: model.surface,
-      arrived: prior !== null,
-      awaited: this.#answers.awaited(),
-      region: null,
-      keys: this.#messageKeys(model.id),
-      commands: this.#transcriptCommands,
-    };
-    this.#rewrites.drawn();
-    this.#drawn = this.#drawView();
-    setChildren(this.replyOutlet, replyApart ? [this.#reply.node] : []);
-    // What runs after the transcript commits waits for its draw, a microtask later.
-    // Only the latest paint's callback runs.
-    const painted = ++this.#paints;
-    void this.#drawn.then(() => {
-      if (painted !== this.#paints || !this.#received) return;
-      this.#handOn = null;
-      // In-flow page seats draw arrivals at settled height immediately so scroll
-      // anchoring and send landings keep the page still; cancel any reply-row shrink too.
-      if (!this.#outlets.scroller) this.#reply?.cancelShrink();
-    });
-    return this.node;
-  }
-
-  // Whether an answer to the user's turn is the thread's to place (answers.js).
-  get answering() {
-    return this.#answers.answering();
-  }
-
-  // The container has stood the thread where it draws it: its scroller at its size, and
-  // a new opening landed where it shows first. What the thread reads of them waits for
-  // this (the header). The promise it gives resolves once the thread has fitted its
-  // answer and started or dropped an arriving turn's unfold, which changes the
-  // thread's height after the container measured it.
-  settled(): Promise<void> {
-    // The transcript stands at its settled height once its latest draw has committed,
-    // so `#fitAnswer` and any container fit read true layout before unfolding a single
-    // fitting tail turn.
-    const settle = (drawn: Promise<unknown>): Promise<void> =>
-      drawn.then(() => {
-        const latest = this.committed();
-        if (drawn !== latest) return settle(latest);
-        this.#answers.settled();
-      });
-    const fitted = settle(this.committed());
-    if (this.#unreadAsked || !this.#outlets[drawThreadHead]) return fitted;
-    this.#unreadAsked = true;
-    this.#commands.read.afterPass(() => {
-      if (!this.#received) return;
-      this.#unreadSeat =
-        (threadNamed(this.#model.key, readAtom(threadStateAtom))?.unread.length ?? 0) >
-        0;
-      if (this.#unreadSeat) this.repaint();
-    });
-    return fitted;
-  }
-
-  // The props the view draws from (thread-view.js): what this view last set, and what
-  // the transcript last gave it.
-  #props(): ThreadCardProps {
-    return {
-      ...(this.#viewProps ?? this.#emptyView()),
-      transcript: this.#transcriptProps,
-    };
-  }
-
-  #emptyView() {
-    return {
-      line: null,
-      scrolls: false,
-      ...this.#quoteProps(),
-      news: null,
-      settlement: null,
-      unread: null,
-      reply: null,
-      keys: this.#threadKeys(this.#model, false),
-    };
-  }
-
-  // The scope the thread's own keys report under, the thread they act on, and whether
-  // Enter there lands in its reply, which a container that draws the head apart offers
-  // itself, as the floating panel does.
-  #threadKeys({ id }: { id: string }, replies: boolean) {
-    return { scope: this.#keys.thread, of: id, replies };
-  }
-
-  // Draws the view again, and gives that draw's promise.
-  #drawView() {
-    if (!this.#view) return Promise.resolve();
-    documentRuntimeFor(this.node.ownerDocument).registry.set(
-      this.#propsAtom,
-      this.#props(),
-    );
-    return this.#view.committed();
-  }
-
-  // What the view tells this one: a press on its parts, and its transcript's events.
-  #heard(event: ThreadCardEvent) {
-    switch (event._tag) {
-      case "PressedNewReply":
-        this.#answers.showAnswer();
-        return;
-      case "RequestedFirstUnread":
-        void this.#commands.read.firstUnread(this.#model.key);
-        return;
-      case "RequestedJump":
-        this.#answers.jump(event.to);
-        return;
-      case "RequestedReply":
-        landInThread(this.#reply?.input ?? null);
-        return;
-      case "RequestedNews":
-        this.#showNews();
-        return;
-      case "RequestedAlreadyResolved":
-        sayAlreadyResolved(this.#model.id);
-        return;
-      case "RequestedSettlement":
-        this.#settle(event.reopen);
-    }
-  }
-
-  // The words the thread is about, over its to-dos and messages, where its container
-  // asks for them or the page leaves them unmarked (`ThreadOutlets`, `quote`), in three
-  // lines: where they still stand on the page, the container's way there goes to
-  // them; where they no longer do, as for a thread a revision detached from its
-  // passage, the quotation the thread kept is all that is left of them, so the label
-  // over them opens the whole of it, standing above the words it grows so the press
-  // never moves itself. The quote's status word leads its words, so the three lines
-  // never cut it. The label takes a press only where three lines cut the words, which
-  // the view measures (thread-view.js, `quoteView`), and the quote stays whole while
-  // the view stands. Where the words stand is read from the page, which the thread's
-  // pass reads again after drawing (presentation.js, `readTargets`) and a data refresh
-  // changes without changing the thread, so the quote follows that reading by an effect
-  // of its own, as well as the thread.
-  // The quote follows the page and where its words stand on it, read again as either
-  // changes without a paint, as a data refresh or the words' removal does. A paint reads
-  // the quote itself (`#paint`), so a reading that says what the paint drew draws
-  // nothing, and a publication draws the view once.
-  #followQuote() {
-    const quoteAtom = Atom.make((get) => quoteReading(get, get(this.#quoted.atom)));
-    return documentRuntime.registry.subscribe(quoteAtom, (quote) => {
-      if (JSON.stringify(quote) === JSON.stringify(this.#quote)) return;
-      this.#quote = quote;
-      if (!this.#viewProps) return;
-      this.#viewProps = { ...this.#viewProps, ...this.#quoteProps() };
-      void this.#drawView();
-    });
-  }
-
-  #quoteProps() {
-    const quote = this.#quote;
-    return {
-      quote,
-      quoteShown: Boolean(quote && (this.#outlets.quote || quote.unmarked)),
-      quoteTrail: Boolean(this.#outlets.quote),
-      quoteId: this.#quoteId,
-    };
-  }
-
-  // What the thread holds, shown by a press on one of its controls. Where showing it
-  // takes the pressed control away, as a held settlement does Resolve, the press leaves
-  // the user on the thread's title.
-  #showNews() {
-    if (!this.#model.news) return;
-    this.#handOn = "thread";
-    this.#model.news.open();
-  }
-
-  // A press means what its control drew, Reopen where it drew the thread `resolved`,
-  // even where a newer reading has yet to draw, and shows what the thread holds; where
-  // the thread already stands as the press means, as one resolved elsewhere whose news
-  // waits, it sends nothing (actions.js, `setResolved`).
-  #settle = (resolved: boolean) => {
-    const model = this.#model;
-    const { landing } = this.#outlets;
-    this.#showNews();
-    if (!resolved) dismissReply(model.key);
-    void settleThread({
-      parent: () => this.#model.id,
-      key: model.key,
-      resolved,
-      // Where the container says a settlement takes the user, as the floating panel
-      // moves on to the next thread and a margin card to the next at its passage, else
-      // closes onto it (`ThreadOutlets`, `landing`), else the thread's own.
-      prepareLanding: () => landing?.(resolved) ?? this.#prepareThreadLanding(),
-      ...this.#commands.settlement,
-    }).catch(() => {});
-  };
-
-  // Reopening lands in the reply on every card, even as the view keeps the pressed
-  // button, wherever the thread stands its reply box and its settlement, as the
-  // floating panel stands them apart. A page thread also moves into or out of its
-  // seat's Resolved disclosure (inline.js), so keep its destination in view.
-  #prepareThreadLanding = () => {
-    const reopening = this.#model.resolved;
-    const head =
-      this.#outlets[drawThreadHead] && threadPart(wholeThread(this.node), "controls");
-    const press =
-      head &&
-      focused(readAtom)?.closest(
-        ".lf-thread-news, .lf-next-unread, .lf-resolve, .lf-reopen",
-      );
-    const apart =
-      press && head?.contains(press) ? [this.replyOutlet, press] : [this.replyOutlet];
-    const mayLand = retainUserIntent({
-      source:
-        [this.node, ...apart].find((at) => currentLocationIn(readAtom, at)) ??
-        this.node,
-      available: () => this.node.isConnected,
-    });
-    return () => {
-      const places = [this.node, ...apart];
-      if (!mayLand() || !places.some((at) => currentLocationIn(readAtom, at)))
-        return false;
-      if (reopening) landInThread(this.#reply?.input ?? this.node);
-      const control = focused(readAtom);
-      if (control) scrollThreadIntoView(this.node, control);
-      return true;
-    };
-  };
-
-  // Every thread keeps its reply box. A resolved thread's says that a reply reopens it
-  // (events.md), as the floating panel's field does.
-  #createReply(model: ThreadViewModel) {
-    const commands = this.#commands.reply;
-    const { hint, hintParts, hintLead, enters, ...options } =
-      this.#outlets.reply?.options ?? {};
-    // The box's empty words say the thread as this view draws it, held news included,
-    // so they change with its settlement and notice, when the user shows the news, and
-    // not before. `set #model` syncs the box with each reading the thread draws.
-    const drawn = (): DrawnThread => {
-      const { resolved, resolvedBy, attention } = this.#latest;
-      return { resolved, resolvedBy, attention };
-    };
-    return createReplyView(
-      model.key,
-      {
-        ...commands,
-        actions: {
-          ...commands.actions,
-          reply: (key, text, options) => {
-            // The user's turn takes New reply away, with the paint it brings.
-            const stood = this.#answers.replied();
-            const flight = commands.actions.reply(key, text, options);
-            if (!flight && stood) this.repaint();
-            return flight;
-          },
-        },
-      },
-      {
-        hint: hint
-          ? () => hint(drawn())
-          : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
-        ...(hintParts && { hintParts: () => hintParts(drawn()) }),
-        ...(hintLead && { hintLead: () => hintLead(drawn()) }),
-        ...(enters && { enters: () => enters(drawn()) }),
-        // A container says what the box reads and how a send lands there, as a margin
-        // card moves with the send it presents (`ThreadOutlets`, `reply`).
-        ...options,
-        editLast: this.#rewrites.editLast,
-      },
-    );
-  }
-
-  dispose() {
-    this.#answers.stop();
-    this.#received = null;
-    this.#quoteEffect?.();
-    this.#quoteEffect = null;
-    this.#quoted.dispose();
-    this.#view?.close();
-    this.#view = null;
-    this.#reply?.dispose();
-    this.#reply = null;
-  }
-}

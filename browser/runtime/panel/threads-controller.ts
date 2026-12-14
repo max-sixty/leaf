@@ -327,7 +327,6 @@ export function createThreadsController({
       scrollIntoView(row, { block: "nearest" });
       if (carried) landJoined(row);
     });
-    return null;
   };
 
   // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts).
@@ -340,11 +339,7 @@ export function createThreadsController({
       ...joinedFacts(joined),
     ];
     if (!facts.length) return null;
-    return {
-      text: newsCount(joined.length + drafts),
-      label: facts.join(" · "),
-      open: showJoined,
-    };
+    return { text: newsCount(joined.length + drafts), label: facts.join(" · ") };
   }
 
   function threadsProps(get: AtomRead = readAtom): ThreadsListProps {
@@ -412,6 +407,7 @@ export function createThreadsController({
 
   return {
     joinedNoticeProps,
+    showJoined,
     threadsProps,
     heardThreads,
   };

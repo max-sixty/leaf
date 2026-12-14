@@ -2688,6 +2688,15 @@ def option_long(page: Page) -> None:
     )
 
 
+def option_added(page: Page) -> None:
+    """A row of cards laid across, under the option the user added to it from words
+    long enough to wrap."""
+    option_long(page)
+    page.keyboard.press("Enter")
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    settle(page)
+
+
 def option_add_hover(page: Page) -> None:
     """A compact alternative's Add face beside its one-line draft, under a resting
     pointer whose preview names the press and its key."""
@@ -3755,6 +3764,13 @@ def playground_explanation(page: Page) -> None:
     settle(page)
 
 
+def playground_option_tip(page: Page) -> None:
+    """A toolbar option's tip: the pointer at rest on High shows what the option means
+    and costs, under it."""
+    page.locator("#priority-high").hover()
+    rest_past_dwell(page)
+
+
 def playground_instruction(page: Page) -> None:
     """The playground's instruction opened over the page, with its copy."""
     page.get_by_role("button", name="Show instruction").click()
@@ -4412,6 +4428,7 @@ STATES = (
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
+    State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(
@@ -4831,6 +4848,9 @@ STATES = (
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
+    State(
+        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+    ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
     State(

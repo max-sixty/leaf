@@ -5,24 +5,39 @@
 
    What must outlive one card lives in the registry, keyed by the thread, so a card drawn
    on another surface takes it up: the reply's words, caret and undo history (replies.ts,
-   which the card's scope hands back as it ends), and what the thread's cards show
-   (held-news.ts, `shownAtom`), so a hold survives a move. A release, by a press on the
-   notice or a reply's reactions, its key, opening a rewrite or settling, has the card
-   show the thread as it stands, with the summaries it brings open over the message the
-   reader is on, which only the drawn card says; a route clears what the cards show
-   (`showHeld`). Either way every card of the thread draws it as it stands. Each is
-   dropped once its thread leaves the page. What dies with the node stays in the
-   card's Model: its helpers.
+   which the card's scope hands back as it ends); the summaries the user opened or closed
+   (transcript.ts, `foldsAtom`); New reply's wait for an answer past the foot of the box
+   that scrolls the thread (answers.ts, `answerWaitAtom`), which a card drawn on a
+   surface that scrolls the thread takes up; and what each place drawing the thread
+   shows (held-news.ts, `placesAtom`), a card being the place its surface names. A card
+   drawn anew starts from a hold the card it takes over from left, so a hold survives a
+   move. What dies with the node stays in the card's Model: its helpers.
 
-   A seat (inline.ts) passes no head line, no scroller and no reply place, so the card
-   draws its notice and settlement in its body, Next unread nowhere, and its reply box
-   in the thread, where Enter on the thread lands.
+   Each surface arranges the card its own way, by the name it gives (`surface`):
+   - a seat (inline.ts, `outlet`) draws its notice and settlement in its body, Next
+     unread nowhere, and its reply box in the thread, where Enter on the thread lands;
+   - the margin's card (`margin`) floats over the page and places itself
+     (`FloatingThread`): it draws the margin's head line, and its transcript scrolls
+     itself (`region`);
+   - the floating panel's view (`panel`) scrolls the card in its own box, draws the
+     thread's notice, settlement and Next unread on its head line from what its card
+     shows (`panelDrawnAtom`), settling it through the card's one settlement
+     (`settleThreadAt`), stands the reply box in its field and reports the thread's
+     keys under its own scopes (`PanelThread`). An answer to the user's last turn shows at once
+     there, since the view makes room for it itself;
+   - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
+     in a box of the reader's.
 
-   A card decides whether to show or hold a reading once it has drawn the one before,
-   since only its drawn transcript says whether the news would move what the reader sees
-   (`CardWork`): the view draws what the cards show, and the decision follows in the
-   next flush, before the frame. The user arriving at the card from outside it releases
-   what it holds; a press into it decides again, as for a user in the thread. */
+   The card's Mount measures each reading against what the card draws once its view has
+   drawn it, since only the drawn transcript says whether the news would move what the
+   reader sees: the news, whether growth where it lands is seen, where the user stands,
+   and the summaries arriving over the message they are on (`Measured`). The thread's
+   places owner decides from that what the card shows (held-news.ts, `decide`), and the
+   view draws it in the next flush, before the frame. The card measures again as it
+   leaves the reader's sight or the reading breaks, which ends its own hold alone, and as
+   a press puts the user in it. The user arriving at the card from outside it, a press on
+   its notice or settlement, a reply's reactions and opening a rewrite show what every
+   place of the thread holds (`ShowHeld`). */
 import {
   Atom,
   AtomRegistry,
@@ -42,6 +57,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
+import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import { contents, noop, strictRef } from "../../lib/effect-helpers.js";
 import { excerptWords } from "../../lib/words.js";
@@ -56,13 +72,12 @@ import {
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { focusPlace } from "../../readings/user-place.js";
+import { scrollerFor } from "../../readings/reading-regions.js";
 import {
   readingIsContinuous,
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
-import { agentAtom } from "../../state/semantic-state.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
-import { runtimeAtoms } from "../../state/context.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
 import type { TranscriptCommands } from "./transcript.js";
@@ -70,79 +85,90 @@ import { LISTED_NAME } from "./messages.js";
 import {
   quoteReading,
   settlementProps,
-  threadReading,
+  threadReadingAtom,
+  threadRecordAtom,
+  type ThreadCommands,
   type ThreadReading,
 } from "./thread-card.js";
 import { ThreadCardView, type HeadLine, type ThreadCardEvent } from "./thread-view.js";
-import { threadAnswers } from "./answers.js";
+import { answerWaitAtom, threadAnswers } from "./answers.js";
 import { followEnd } from "../../dom/scrolling.js";
 import { keepThreadLanding } from "./reply-landing.js";
 import {
+  FLOATING,
   keptOpenSummaries,
-  said,
-  shownAtom,
+  PANEL,
+  plain,
+  placesAtom,
+  SEAT,
+  ShowHeld,
+  shownIn,
   threadChange,
+  ThreadPlaces,
   transcriptFoot,
   transcriptNewsMoves,
-  withheld,
-  type HeldThread,
+  type ShownThread,
   type ThreadChange,
 } from "./held-news.js";
 import { createReplyView, dismissReply } from "./replies.js";
 import { threadRewrites } from "./message-edit.js";
-import { settleThread } from "./folding.js";
-import { landInThread, sayAlreadyResolved } from "./landing.js";
+import { settleThread, type Landing } from "./folding.js";
+import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import { pinnedReply, scrollThreadIntoView } from "./reply-landing.js";
-import { messageWithId, SAY_BOX, THREAD_SAY_ROW } from "./selectors.js";
+import {
+  messageWithId,
+  SAY_BOX,
+  THREAD_SAY_ROW,
+  threadPart,
+  wholeThread,
+} from "./selectors.js";
+import { threadReplyInput } from "./focus.js";
 import {
   askedQuestion,
   drawingScopes,
   nameDrawing,
   threadQuestion,
 } from "./thread-keys.js";
+import type { HintWords } from "../composition-input.js";
+import type { ReplyOptions } from "./replies.js";
 
 // ---------------------------------------------------------------------------
 // The thread as the registry reads it, one member for each thread
 // ---------------------------------------------------------------------------
 
-const recordAtom = Atom.family((key: string) =>
-  Atom.make((get) => threadNamed(key, get(threadStateAtom))),
-);
-// The thread's reading, which every card of it draws from, read once as its record or
-// the page's agent changes. Each card names its own surface to its transcript.
-const readingAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const record = get(recordAtom(key));
-    return record ? threadReading(record, "card", get(agentAtom)) : null;
-  }),
-);
 const sameQuote = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // The words the thread is about, which follow the page and where placement puts them
 // as well as the thread.
 const quoteAtom = Atom.family((key: string) =>
   Atom.make((get) => {
-    const record = get(recordAtom(key));
+    const record = get(threadRecordAtom(key));
     return record ? quoteReading(get, record) : null;
   }).pipe(Atom.withEquality(sameQuote)),
 );
-// What a card draws its thread from: its reading and quote, whether the page has read
-// the log, and whether a gesture of the user's stands in the thread.
+// What a card draws its thread from: its reading and quote.
 const sourceAtom = Atom.family((key: string) =>
   Atom.make((get) => {
-    const record = get(recordAtom(key));
+    const record = get(threadRecordAtom(key));
     return {
-      reading: get(readingAtom(key)),
+      reading: get(threadReadingAtom(key)),
       quote: get(quoteAtom(key)),
       // The question the user in a card standing apart from the words is in: the one
       // the thread asks, else the one holding the place it is about (thread-keys.ts).
       held: threadQuestion(get, record),
-      ready: get(runtimeAtoms.phase) === "ready",
-      gestured: Boolean(record && get(threadStateAtom).gestured.includes(record.id)),
     };
   }).pipe(Atom.withEquality(sameFields)),
 );
+/** What the floating panel's card draws of the thread `key` names, held news included,
+ *  else the thread as it stands, as the card draws it before it first measures; the
+ *  panel's head line reads it (floating-panel.ts, `headProps`). */
+export const panelDrawnAtom = Atom.family((key: string) =>
+  Atom.make((get): ShownThread | null => {
+    const reading = get(threadReadingAtom(key));
+    return reading && (shownIn(get(placesAtom(key)), PANEL) ?? plain(reading));
+  }),
+);
 const CardSource = UiAtom.family(sourceAtom, { name: "ThreadCardSource" });
-const CardShown = UiAtom.family(shownAtom, { name: "ThreadCardShown" });
+const CardAwaited = UiAtom.family(answerWaitAtom, { name: "ThreadCardAwaited" });
 
 /** Moves as a card's node comes onto the page or leaves it, and as its view first draws
  *  the thread there, so a reading of the node a surface draws for a thread
@@ -163,10 +189,41 @@ export class FloatingThread extends Context.Service<
   }>
 >()("leaf/FloatingThread") {}
 
-// The surface whose card floats over the page and places itself (`FloatingThread`):
-// news at its end shows where the edge it keeps still allows, and no landing scrolls
-// the page to it.
-const FLOATING = "margin";
+/** The thread as a card draws it, held news included, which its reply box's words read:
+ *  whether it is resolved and by which agent, and whose turn it is (workflow.js,
+ *  `threadAttention`). */
+export type DrawnThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "attention">;
+/** What a surface that stands a card's reply box apart says of the box (`PanelThread`):
+ *  the box's options, its words read from the thread as the card draws it. */
+export type ThreadReplyOptions = Omit<
+  ReplyOptions,
+  "hint" | "hintParts" | "hintLead" | "enters"
+> & {
+  hint?: (drawn: DrawnThread) => string;
+  hintParts?: (drawn: DrawnThread) => HintWords | null;
+  hintLead?: (drawn: DrawnThread) => HintWords | null;
+  enters?: (drawn: DrawnThread) => ReturnType<NonNullable<ReplyOptions["enters"]>>;
+};
+
+/** What a card the floating panel's view draws reads of the panel
+ *  (panel/panel-thread-controller.ts): the field's element its reply box stands in and
+ *  what the box says there (`replyOutlet`, `replyOptions`), and what the view does each
+ *  time the card has drawn the thread, before the card fits its answer: it lands the
+ *  reader where its opening, a send or a press on its news asked (`drawn`). */
+export class PanelThread extends Context.Service<
+  PanelThread,
+  Readonly<{
+    replyOutlet: () => HTMLElement;
+    replyOptions: (key: string) => ThreadReplyOptions;
+    drawn: (key: string) => void;
+  }>
+>()("leaf/PanelThread") {}
+
+// The surfaces a card stands on (held-news.ts): the margin's card floats over the page
+// and places itself (`FloatingThread`), so no landing scrolls the page to it; a widget's
+// seat (inline.ts) lets its thread go on to the next surface as it stops drawing the
+// card; and the floating panel's view scrolls the card in its own box and draws the
+// thread's head and reply box apart (`PanelThread`).
 
 // ---------------------------------------------------------------------------
 // What the card shows
@@ -174,15 +231,8 @@ const FLOATING = "margin";
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null;
-const ShownSchema = strictRef((value): value is HeldThread => isObject(value));
-// The reading as it stands, with nothing held, its summaries kept open as `kept` says.
-const plain = (reading: ThreadReading, keptOpen: readonly string[] = []): HeldThread =>
-  Object.freeze({
-    ...reading,
-    held: false,
-    news: null,
-    keptOpen: Object.freeze([...keptOpen]),
-  });
+const ShownSchema = strictRef((value): value is ShownThread => isObject(value));
+const ChangeSchema = strictRef((value): value is ThreadChange => isObject(value));
 
 /** What the card acts by beside its view (`CardWork`): its reply box, its rewrites of
  *  the user's own messages, and what its transcript acts by. */
@@ -192,28 +242,44 @@ type Helpers = Readonly<{
   transcript: TranscriptCommands;
 }>;
 // A press the card's Mount answers (`asked`): New reply, a jump to the messages' start
-// or end, Next unread, or showing what the card holds, numbered so a repeated press asks
-// again.
+// or end, or Next unread, numbered so a repeated press asks again.
 const Asked = Schema.Struct({
-  act: Schema.Literals(["answer", "start", "end", "unread", "news"]),
+  act: Schema.Literals(["answer", "start", "end", "unread"]),
   n: Schema.Number,
 });
 const HelpersSchema = strictRef((value): value is Helpers => isObject(value));
 
 const CardRef = Html.ref("ThreadCard.node", "div");
 
+const ReadingSchema = strictRef((value): value is ThreadReading => isObject(value));
 const ThreadCardMessage = UiSchema.TaggedEnum({
-  // The card decided what the thread's cards show (`CardWork`), and whether the user
-  // stood in it and saw it as it decided.
-  Decided: { shown: ShownSchema, seen: Schema.Boolean },
+  // What the card's Mount `by` measured of `reading` against what the card draws,
+  // `against` (held-news.ts, `Measured`), and whether the user stands in the card and
+  // sees it.
+  Measured: {
+    by: Schema.String,
+    reading: ReadingSchema,
+    against: Schema.NullOr(ShownSchema),
+    change: Schema.NullOr(ChangeSchema),
+    measure: Schema.Struct({
+      moves: Schema.Boolean,
+      settlement: Schema.Boolean,
+      inside: Schema.Boolean,
+      folded: Schema.Boolean,
+      kept: Schema.Array(Schema.String),
+    }),
+    seen: Schema.Boolean,
+  },
+  // The user acted in the card or arrived at it, which shows what the thread holds.
+  Released: {},
+  // What the thread's places show changed.
+  PlacesChanged: {},
   // What the card acts by stands (`CardWork`).
   Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
   Heard: {
     event: Schema.declare((value): value is ThreadCardEvent => isObject(value)),
   },
-  // New reply waits at the box's foot with these words, or none does (answers.ts).
-  Awaited: { label: Schema.NullOr(Schema.String) },
   // Whether this opening offers Next unread, read once its first placement stands.
   UnreadSeat: { offered: Schema.Boolean },
   // The words in its reply box changed, which moves a floating card's frame.
@@ -236,41 +302,35 @@ export const ThreadCardEvents = UiSchema.TaggedEnum({
   OpenedInPanel: { id: Schema.String },
   Dismissed: {},
   ReplyChanged: {},
+  // This opening offers Next unread on the head line its surface draws apart, read once
+  // its first placement stands, as the panel's view draws it.
+  OfferedUnread: {},
 });
 
 export type ThreadCardEvents = (typeof ThreadCardEvents)["Type"];
 
 // ---------------------------------------------------------------------------
-// The card's decisions, on its own nodes
+// What the card measures, on its own nodes
 // ---------------------------------------------------------------------------
 
-type NewsArgs = {
-  readonly reading: ThreadReading;
-  readonly drawn: HeldThread;
-  readonly ready: boolean;
-  readonly gestured: boolean;
-  readonly folded: boolean;
-};
 // What a floating card reads of where it stands (`FloatingThread`), and whether its
 // transcript's end follower holds the reader at the end.
 type Floating = Readonly<{ endNewsMoves: () => boolean; standsAtEnd: () => boolean }>;
 
-// Whether `change` would move what the reader sees of the floating card `node`, which
-// grows at one of its own edges: the one it does not hold (thread-preview.ts,
-// `keptLine`). News shows at once only where it changes the thread's end and the
-// surface says growth there moves nothing the user is on (`endNewsMoves`). A change to
-// the last message is such news where the transcript, at its cap, follows it there, as
-// its end follower does for a reader it says stands at the end. Anything else would
-// move the messages being read, so it waits. A settlement shows at once, keeping the
-// editor it interrupts, as every thread keeps its reply box.
-function floatingNewsMoves(
+// Whether growth where `change` lands would move what the reader sees of the floating
+// card `node`, drawn as `drawn`, which grows at one of its own edges: the one it does not
+// hold (thread-preview.ts, `keptLine`). Growth at the thread's end moves nothing where
+// the surface says growth there moves nothing the user is on (`endNewsMoves`). A change
+// to the last message is such growth where the transcript, at its cap, follows it
+// there, as its end follower does for a reader it says stands at the end. Any other
+// growth moves the messages being read.
+function floatingMoves(
   node: Element,
   change: ThreadChange,
-  drawn: HeldThread,
+  drawn: ShownThread,
   floating: Floating,
 ) {
   const { news, changed, folds, appendedAtEnd, footFold } = change;
-  if (news.settled) return false;
   const last = drawn.messages.at(-1)?.key;
   const list = node.querySelector(".lf-thread-transcript");
   const follows = Boolean(
@@ -286,22 +346,15 @@ function floatingNewsMoves(
   return growthIsSeen(node) && (!atEnd || floating.endNewsMoves());
 }
 
-// Whether `change` would move what the reader sees of the card `node` (held-news.ts, the
-// header): nothing while it stands folded in a closed disclosure, and for a reader in it
-// only its settling, which moves it between a seat's open threads and its Resolved
-// disclosure. A reply pinned to its scrollport takes growth at the thread's end.
-function newsMoves(node: Element, change: ThreadChange, folded: boolean) {
-  if (folded) return false;
-  if (!change.news.settled && currentLocationIn(readAtom, node)) return false;
+// Whether growth where `change` lands would move what the reader sees of the card
+// `node`'s transcript (held-news.ts, `transcriptNewsMoves`): a reply `reply` pinned to its
+// scrollport takes growth at the thread's end.
+function transcriptMoves(node: Element, reply: Element, change: ThreadChange) {
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
-  const pinned = pinnedReply(node.querySelector(".lf-thread-reply"));
+  const pinned = pinnedReply(reply);
   const followed = pinned && !change.news.settled ? transcriptFoot(transcript) : null;
-  const settlement = node.querySelector(THREAD_SAY_ROW);
-  return (
-    transcriptNewsMoves(transcript, change, { followed }) ||
-    Boolean(change.news.settled && settlement && growthIsSeen(settlement))
-  );
+  return transcriptNewsMoves(transcript, change, { followed });
 }
 
 // The summaries the card `node`, drawn as `drawn`, keeps open as it shows `base`: those
@@ -309,8 +362,8 @@ function newsMoves(node: Element, change: ThreadChange, folded: boolean) {
 // reading (held-news.ts, `keptOpenSummaries`).
 function keptOpen(
   node: Element,
-  drawn: HeldThread,
-  base: Pick<HeldThread, "summaries" | "messages">,
+  drawn: ShownThread,
+  base: Pick<ShownThread, "summaries" | "messages">,
 ) {
   const kept = new Set(drawn.keptOpen);
   const known = new Set(drawn.summaries.map(({ id }) => id));
@@ -320,69 +373,31 @@ function keptOpen(
   return [...kept].filter((id) => present.has(id));
 }
 
-// The reading the card shows next: the thread as it stands, unless its news would move
-// what the reader reads, when it stands as drawn with a notice of what waits, whose
-// press shows it (`release`).
-function decide(
-  node: Element,
-  args: NewsArgs,
-  release: () => void,
-  floating: Floating | null,
-): HeldThread {
-  const { reading, drawn } = args;
-  const keep = (base: Pick<HeldThread, "summaries" | "messages">) =>
-    keptOpen(node, drawn, base);
-  const change =
-    args.ready && readingIsContinuous() && !args.gestured
-      ? threadChange(drawn, reading)
-      : null;
-  const moves =
-    change &&
-    (floating
-      ? floatingNewsMoves(node, change, drawn, floating)
-      : newsMoves(node, change, args.folded));
-  if (!change || !moves) return plain(reading, keep(reading));
-  const notice = said(change.news);
-  const held = reading.reread(withheld(drawn.source, reading.source));
-  return Object.freeze({
-    ...held,
-    // The working message keeps its drawn presence while its arrival or departure is
-    // held.
-    working: change.news.working ? drawn.working : reading.working,
-    held: true,
-    news: notice
-      ? {
-          ...notice,
-          // A press on the notice shows what the thread holds and lands a keyboard on
-          // the card, since the notice goes with what it held.
-          open: () => {
-            release();
-            return node;
-          },
-        }
-      : null,
-    keptOpen: Object.freeze(keep(held)),
-  });
-}
+// Whether a box scrolls the card's transcript: its own, a reading region of its own
+// (`region`), or the panel's view.
+const boxed = (args: { readonly region: string | null; readonly surface: string }) =>
+  args.region !== null || args.surface === PANEL;
 
 /* The card's work on its own node, as it stands:
    - it names the key scopes its node stands for, which the thread's keys and its
-     messages' report under (thread-keys.ts);
+     messages' report under (thread-keys.ts), where its surface names none of its own;
    - it holds its reply box and its rewrites of the user's own messages, with the page's
      thread acts (`ThreadActions`). The reply's words, caret and history go back to the
-     thread's reply record as the card ends (replies.ts), and its thread, leaving this
-     surface, goes on being written where it stands next. The box's empty words say the
-     thread as the card draws it, held news included;
-   - it decides what the thread's cards show of each reading (the header): a new card
-     starts from a hold another card left, else from the thread as it stands, and while
-     it holds news it shows it once growth of the card would move nothing the reader
-     sees, the reading the hold protects ends, or the user arrives at the card;
-   - where its transcript scrolls itself (`region`), it keeps the reader at the
-     transcript's end as it grows and places the answer to the user's turn
-     (answers.ts), each time the surface that floats it has stood it at its size
-     (`FloatingThread`, `placements`), and asks once, as the first placement stands,
-     whether this opening offers Next unread. A floating card reads the surface's growth
-     rule as it decides.
+     thread's reply record as the card ends (replies.ts), and its thread, leaving a seat,
+     goes on being written where it stands next. The box's empty words say the thread as
+     the card draws it, held news included. In the panel's view the box stands in the
+     field and says what the field says (`PanelThread`);
+   - it measures each reading against what the card draws (the header), once its view
+     has drawn the thread, and again while it holds news as growth of the card comes to
+     move nothing the reader sees, the reading the hold protects ends, or a press puts
+     the user in the card; and it tells the thread's places as it ends (`Left`);
+   - where a box scrolls its transcript (`boxed`), it places the answer to the user's
+     turn (answers.ts) each time the surface has stood the card at its size: the margin
+     as it says (`FloatingThread`, `placements`), where the card also keeps the reader at
+     the transcript's end as it grows and asks once, as the first placement stands,
+     whether this opening offers Next unread; the panel's view once the card has drawn a
+     reading and the view has landed it (`PanelThread`, `drawn`). A floating card reads
+     the surface's growth rule as it measures.
    One Mount does all four, since an element takes one Mount. */
 const CardWork = Mount.makeStream(
   "ThreadCard",
@@ -390,10 +405,9 @@ const CardWork = Mount.makeStream(
     args: {
       key: Schema.String,
       scope: Schema.String,
-      reading: strictRef((value): value is ThreadReading => isObject(value)),
+      reading: ReadingSchema,
       shown: Schema.NullOr(ShownSchema),
-      ready: Schema.Boolean,
-      gestured: Schema.Boolean,
+      standing: Schema.NullOr(ReadingSchema),
       folded: Schema.Boolean,
       surface: Schema.String,
       lined: Schema.Boolean,
@@ -408,26 +422,41 @@ const CardWork = Mount.makeStream(
       Effect.gen(function* () {
         const { commands } = yield* ThreadActions;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
+        const panel =
+          args.surface === PANEL
+            ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
+            : null;
         const registry = yield* AtomRegistry.AtomRegistry;
         return Stream.callback<Msg>((queue) =>
           Effect.gen(function* () {
             let current = args;
             const { key } = args;
             const offer = (message: Msg) => Queue.offerUnsafe(queue, message);
+            // The user acting in the thread shows what it holds.
+            const release = () => offer(ThreadCardMessage.Released());
             nameDrawing(node, args.scope);
             invalidate(cardsDrawnAtom);
-            // A thread gone from the page takes what its cards showed with it, the node
-            // its notice's press lands on included (`decide`), as its last card ends.
+            // The card's own name among the drawings of its thread, which signs what it
+            // tells the thread's places, so its leaving drops only a place it measured
+            // at last (held-news.ts, `decide`).
+            const by = randomId();
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
                 invalidate(cardsDrawnAtom);
-                if (!threadNamed(key, registry.get(threadStateAtom)))
-                  registry.set(shownAtom(key), null);
+                registry.set(placesAtom(key), {
+                  _tag: "Left",
+                  place: args.surface,
+                  by,
+                });
               }),
             );
             const helpers = yield* Effect.acquireRelease(
               Effect.sync((): Helpers => {
                 const drawn = () => current.shown ?? plain(current.reading);
+                const drawnThread = (): DrawnThread => {
+                  const { resolved, resolvedBy, attention } = drawn();
+                  return { resolved, resolvedBy, attention };
+                };
                 const rewrites = threadRewrites({
                   messages: () =>
                     drawn().messages.filter((message) => !message.progress),
@@ -435,69 +464,76 @@ const CardWork = Mount.makeStream(
                   box: () => reply.input,
                   home: () => node,
                   // Opening a rewrite shows what the thread holds.
-                  opening: () => release(),
+                  opening: release,
                 });
-                // The user's turn takes New reply away (answers.ts, `replied`).
-                const actions = commands.reply.actions;
-                const replyCommands = {
-                  ...commands.reply,
-                  actions: {
-                    ...actions,
-                    reply: (...turn: Parameters<typeof actions.reply>) => {
-                      if (answers.replied())
-                        offer(ThreadCardMessage.Awaited({ label: null }));
-                      return actions.reply(...turn);
-                    },
-                  },
-                };
-                const reply = createReplyView(key, replyCommands, {
-                  hint: () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
+                // What the panel's field says of the box, else the thread's own words.
+                const { hint, hintParts, hintLead, enters, ...options } =
+                  panel?.replyOptions(key) ?? {};
+                const reply = createReplyView(key, commands.reply, {
+                  hint: hint
+                    ? () => hint(drawnThread())
+                    : () => (drawn().resolved ? REOPEN_HINT : REPLY_HINT),
+                  ...(hintParts && { hintParts: () => hintParts(drawnThread()) }),
+                  ...(hintLead && { hintLead: () => hintLead(drawnThread()) }),
+                  ...(enters && { enters: () => enters(drawnThread()) }),
+                  ...options,
                   editLast: rewrites.editLast,
                   // A floating card's frame follows what its reply box holds.
                   ...(args.surface === FLOATING && {
                     onChange: () => offer(ThreadCardMessage.ReplyChanged()),
                   }),
                 });
+                // The panel's field holds the box, which no view of Leaf's draws yet.
+                panel?.replyOutlet().replaceChildren(reply.node);
                 // A press on a reply's reactions is the user acting in the thread, so what
                 // it holds shows with it.
                 const transcript = {
                   ...commands,
-                  reaction: { ...commands.reaction, pressed: () => release() },
+                  reaction: { ...commands.reaction, pressed: release },
                   edit: rewrites.edit,
                 };
                 return { reply, rewrites, transcript };
               }),
               // A seat that stops drawing the card lets its thread go on to the next
-              // surface (replies.ts, `release`); a floating card that closes puts its
-              // reply away, for the next card of its thread to take up.
+              // surface (replies.ts, `release`); a card that closes elsewhere puts its
+              // reply away, for the next card of its thread to take up, and the panel
+              // hands it on itself where the page takes its thread
+              // (panel-thread-controller.ts, `reveal`).
               ({ reply }) =>
                 Effect.sync(() => {
-                  if (args.surface !== FLOATING) reply.release();
+                  if (args.surface === SEAT) reply.release();
+                  if (panel) reply.node.remove();
                   reply.dispose();
                 }),
             );
             offer(ThreadCardMessage.Acquired({ helpers }));
 
-            // The transcript the view draws once the card's acts stand, and what the card
-            // does with the answers arriving in it, where it scrolls itself.
+            // The transcript the view draws once the card's acts stand, and the box that
+            // scrolls it, where one does (`boxed`): its own, or the panel's view.
             let list: HTMLElement | null = null;
             const transcript = () =>
               (list ??= node.querySelector<HTMLElement>(
                 ":scope > .lf-thread-view .lf-thread-transcript",
               ));
-            const box = () => (current.region === null ? null : transcript());
-            // New reply's words as `answers` says them now: the Model's target, which
-            // the view draws, and which the card acts on once it has drawn (`run`).
-            const awaited = () => answers.awaited()?.label ?? null;
+            const box = (): HTMLElement | null =>
+              current.region !== null
+                ? transcript()
+                : panel
+                  ? (scrollerFor(node) as HTMLElement)
+                  : null;
+            // New reply's words as the thread's wait says them, which the view draws, and
+            // which the card acts on once it has drawn them (`run`).
+            const awaited = () => registry.get(answerWaitAtom(key))?.label ?? null;
             const answers = threadAnswers({
               node: () => node,
               transcript: () => transcript() ?? node,
               box,
               redraw: () => {
                 if (awaited() === current.awaited) answers.awaitedDrawn();
-                else offer(ThreadCardMessage.Awaited({ label: awaited() }));
               },
               reply: () => helpers.reply,
+              wait: answerWaitAtom(key),
+              registry,
             });
             yield* Effect.addFinalizer(() => Effect.sync(() => answers.stop()));
             // A floating card's growth rule, with its end follower's reading.
@@ -510,11 +546,11 @@ const CardWork = Mount.makeStream(
                     standsAtEnd: () => Boolean(end?.standsAtEnd()),
                   }
                 : null;
-            // The box follows its end; until the surface first stands the card, the
-            // thread places it.
+            // A transcript scrolling itself follows its end; until the surface first
+            // stands the card, the thread places it.
             let stood = false;
             const follow = () => {
-              const scroller = box();
+              const scroller = current.region === null ? null : box();
               if (end || !scroller) return;
               end = followEnd(
                 scroller,
@@ -522,7 +558,7 @@ const CardWork = Mount.makeStream(
               );
             };
             // How the box stood as each draw began, which `drawing` reads after it.
-            if (args.region !== null)
+            if (boxed(args))
               yield* Renderer.onFlush({
                 before: () => {
                   if (box()) answers.measure();
@@ -531,6 +567,7 @@ const CardWork = Mount.makeStream(
             let drawnFrom: object | null = null;
             let drawnHeld = false;
 
+            // The reading the card last measured.
             let decided: ThreadReading | null = null;
             let watching: (() => void) | null = null;
             const stopWatching = () => {
@@ -538,9 +575,9 @@ const CardWork = Mount.makeStream(
               watching = null;
             };
             const watch = () => {
-              const unwatch = whenNone([node], growthIsSeen, release);
+              const unwatch = whenNone([node], growthIsSeen, remeasure);
               const uninterrupt = watchReadingContinuity((continuous) => {
-                if (!continuous) release();
+                if (!continuous) remeasure();
               });
               return () => {
                 unwatch();
@@ -553,34 +590,51 @@ const CardWork = Mount.makeStream(
               const place = focusPlace();
               return Boolean(place && node.contains(place));
             };
-            // Show the thread as it stands over what the card drew, keeping open the
-            // summaries it kept and those arriving over the message the reader is on.
-            const pin = (next: typeof args, drawn: HeldThread) => {
+            // Reports what the card measures of `next.reading` against what it draws.
+            const report = (next: typeof args) => {
               decided = next.reading;
+              const drawn = next.shown;
+              const change = drawn ? threadChange(drawn, next.reading) : null;
+              const settlement = node.querySelector(THREAD_SAY_ROW);
               offer(
-                ThreadCardMessage.Decided({
-                  shown: plain(next.reading, keptOpen(node, drawn, next.reading)),
+                ThreadCardMessage.Measured({
+                  by,
+                  reading: next.reading,
+                  against: drawn,
+                  change,
+                  measure: {
+                    moves: Boolean(
+                      drawn &&
+                      change &&
+                      (floating
+                        ? floatingMoves(node, change, drawn, floating)
+                        : transcriptMoves(node, helpers.reply.node, change)),
+                    ),
+                    settlement: Boolean(
+                      change?.news.settled && settlement && growthIsSeen(settlement),
+                    ),
+                    inside: currentLocationIn(readAtom, node),
+                    folded: next.folded,
+                    kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
+                  },
                   seen: seen(),
                 }),
               );
             };
-            // A release shows what the card holds.
-            const release = () => {
-              if (current.shown?.held) pin(current, current.shown);
-            };
-            const decideFor = (next: typeof args, drawn: HeldThread | null) => {
+            // The card measures once its view has drawn the thread: each new reading, and
+            // the reading as it stands where the thread's places hold no measure of it
+            // from this card, as a card drawn anew takes up a hold from elsewhere. While
+            // it holds news it watches for that hold's end.
+            const decideFor = (next: typeof args) => {
               if (next.shown?.held) watching ??= watch();
               else stopWatching();
-              if (!next.shown) return pin(next, drawn ?? plain(next.reading));
-              if (decided === next.reading) return;
-              decided = next.reading;
-              const shown = decide(
-                node,
-                { ...next, drawn: next.shown },
-                release,
-                floating,
-              );
-              offer(ThreadCardMessage.Decided({ shown, seen: seen() }));
+              if (!transcript()) return;
+              if (decided !== next.reading || next.standing !== next.reading)
+                report(next);
+            };
+            const remeasure = () => {
+              decided = null;
+              decideFor(current);
             };
             const run = (next: typeof args) => {
               const was = current;
@@ -591,9 +645,10 @@ const CardWork = Mount.makeStream(
                 helpers.rewrites.drawn();
                 // In-flow seats draw arrivals at their settled height at once, so scroll
                 // anchoring and a send's landing hold the page still.
-                if (next.region === null) helpers.reply.cancelShrink();
+                if (!boxed(next)) helpers.reply.cancelShrink();
               }
-              // What the view drew, read after its draw (answers.ts, `drawing`).
+              // What the view drew, read after its draw (answers.ts, `drawing`). The
+              // panel's view lands it, and the card then fits its answer (`settle`).
               const from = next.shown ?? next.reading;
               if (from !== drawnFrom && transcript()) {
                 const model = next.shown ?? plain(next.reading);
@@ -603,6 +658,10 @@ const CardWork = Mount.makeStream(
                 );
                 drawnFrom = from;
                 drawnHeld = model.held;
+                if (panel) {
+                  panel.drawn(key);
+                  settle();
+                }
               }
               follow();
               if (next.awaited !== was.awaited && next.awaited === awaited())
@@ -611,21 +670,21 @@ const CardWork = Mount.makeStream(
               if (asked && asked.n !== was.asked?.n) {
                 if (asked.act === "answer") answers.showAnswer();
                 else if (asked.act === "unread") void commands.read.firstUnread(key);
-                else if (asked.act === "news") release();
                 else answers.jump(asked.act);
               }
-              decideFor(next, was.shown);
+              decideFor(next);
             };
             // The surface stood the card at its size, in the task its draw ran in and
             // before the frame: the thread fits its answer and unfolds what arrived,
             // keeps a landing standing unless an answer is its to place, and, the first
-            // time, reads whether the opening offers Next unread.
+            // time, reads whether the opening offers Next unread on its head line, its own
+            // or the one the panel's view draws apart.
             const settle = () => {
               answers.settled();
               if (!answers.answering()) keepThreadLanding(node);
               const first = !stood;
               stood = true;
-              if (!first || !current.lined) return;
+              if (!first || !(current.lined || current.surface === PANEL)) return;
               commands.read.afterPass(() =>
                 offer(
                   ThreadCardMessage.UnreadSeat({
@@ -636,11 +695,11 @@ const CardWork = Mount.makeStream(
                 ),
               );
             };
-            // Where the user is: arriving at the card from outside it shows what it holds,
-            // and a press into it decides again, as for a user in the thread. A focus Leaf
-            // restores or drops is no arrival. A head line's row dropping to one thread
-            // takes its steps away, and a user it drops from one goes on to Close, the
-            // line's next control.
+            // Where the user is: arriving at the card from outside it shows what the
+            // thread holds, and a press into it measures again, as for a user in the
+            // thread. A focus Leaf restores or drops is no arrival. A head line's row
+            // dropping to one thread takes its steps away, and a user it drops from one
+            // goes on to Close, the line's next control.
             let inside = currentLocationIn(readAtom, node);
             yield* Effect.acquireRelease(
               Effect.sync(() =>
@@ -658,8 +717,7 @@ const CardWork = Mount.makeStream(
                   }
                   if (!inside || was || cause === "drop" || cause === "return") return;
                   if (cause !== "press") return release();
-                  decided = null;
-                  decideFor(current, current.shown);
+                  remeasure();
                 }),
               ),
               (stop) => Effect.sync(stop),
@@ -669,10 +727,7 @@ const CardWork = Mount.makeStream(
               yield* Stream.runForEach(surface.placements, () =>
                 Effect.sync(settle),
               ).pipe(Effect.forkScoped({ startImmediately: true }));
-            // A new card starts from a hold another card of the thread left, else from the
-            // thread as it stands.
-            if (args.shown?.held) decideFor(args, null);
-            else pin(args, args.shown ?? plain(args.reading));
+            decideFor(args);
             yield* Stream.runForEach(changes, (next) => Effect.sync(() => run(next)));
           }),
         );
@@ -707,68 +762,117 @@ const AlreadyResolved = Command.make(
   { args: { id: Schema.String } },
   ({ id }) => Effect.sync(() => (sayAlreadyResolved(id), Component.noop)),
 );
-/* A press of the settlement means what it drew, Reopen where it drew the thread
-   resolved, even where a newer reading has yet to draw, and shows what the thread
-   holds; where the thread already stands as the press means, it sends nothing
-   (actions.js, `setResolved`). Reopening lands in the reply box; resolving leaves the
-   user where they stand, and a seat whose closed Resolved disclosure the thread folds
-   into puts them on its summary and brings it into view (inline.ts, `FoldOnto`). */
+/** Settles the thread `id` (its key `key`) as a press of the settlement drawn for it
+ *  means, Reopen where `reopen`: it means what it drew, even where a newer reading has
+ *  yet to draw, and where the thread already stands as the press means it sends nothing
+ *  (actions.js, `setResolved`). Reopening lands in the thread's reply box; resolving
+ *  leaves the user where they stand, and a seat whose closed Resolved disclosure the
+ *  thread folds into puts them on its summary and brings it into view (inline.ts,
+ *  `FoldOnto`). `node` is the thread's card on the surface `surface`, and `landing`
+ *  where the surface takes the user itself, as the floating panel's view does
+ *  (panel-thread-controller.ts), else the card's own landing. Every press of a
+ *  settlement settles through this, a card's own and the panel's head line's. */
+export function settleThreadAt({
+  node,
+  key,
+  id,
+  reopen,
+  surface,
+  commands,
+  landing = null,
+}: {
+  node: HTMLElement | null;
+  key: string;
+  id: string;
+  reopen: boolean;
+  surface: string;
+  commands: ThreadCommands["settlement"];
+  landing?: Landing | null;
+}) {
+  const floats = surface === FLOATING;
+  if (!reopen) dismissReply(key);
+  const ownLanding = () => {
+    // A floating card's surface places it as it resolves; the landing stands only so a
+    // refusal still takes the user back.
+    if (floats && !reopen) return () => true;
+    if (!node) return null;
+    // The user stands in the thread in its card, or in the controls and the reply box
+    // it declares apart, as the panel's view draws them on its head line and in its
+    // field (selectors.ts, `threadPart`).
+    const places = [
+      node,
+      threadPart(wholeThread(node), "controls"),
+      threadPart(node, "reply"),
+    ].filter((place) => place !== null);
+    const within = () => places.find((at) => currentLocationIn(readAtom, at));
+    const mayLand = retainUserIntent({
+      source: within() ?? node,
+      available: () => node.isConnected,
+    });
+    return () => {
+      if (!mayLand() || !within()) return false;
+      if (reopen) landInThread(threadReplyInput(node) ?? node);
+      // A floating card stands itself, so landing in it scrolls nothing.
+      const control = focused(readAtom);
+      if (control && !floats) scrollThreadIntoView(node, control);
+      return true;
+    };
+  };
+  void settleThread({
+    parent: () => id,
+    key,
+    resolved: reopen,
+    prepareLanding: () => landing ?? ownLanding(),
+    ...commands,
+  }).catch(() => {});
+}
+// A card's press of its settlement (`settleThreadAt`).
 class SettleThread extends Command.Service<SettleThread>()("ThreadCard.settle", {
   args: {
     key: Schema.String,
     id: Schema.String,
     reopen: Schema.Boolean,
-    floats: Schema.Boolean,
+    surface: Schema.String,
   },
 }) {}
 const settleLayer = SettleThread.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
-    return ({ key, id, reopen, floats }) =>
+    return ({ key, id, reopen, surface }) =>
       Effect.gen(function* () {
         const node = yield* cardNode;
-        if (!reopen) dismissReply(key);
-        const prepareLanding = () => {
-          // A floating card's surface places it as it resolves; the landing stands
-          // only so a refusal still takes the user back.
-          if (floats && !reopen) return () => true;
-          if (!node) return null;
-          const mayLand = retainUserIntent({
-            source: node,
-            available: () => node.isConnected,
-          });
-          return () => {
-            if (!mayLand() || !currentLocationIn(readAtom, node)) return false;
-            if (reopen) landInThread(node.querySelector(SAY_BOX) ?? node);
-            // A floating card stands itself, so landing in it scrolls nothing.
-            const control = focused(readAtom);
-            if (control && !floats) scrollThreadIntoView(node, control);
-            return true;
-          };
-        };
-        void settleThread({
-          parent: () => id,
+        settleThreadAt({
+          node,
           key,
-          resolved: reopen,
-          prepareLanding,
-          ...commands.settlement,
-        }).catch(() => {});
+          id,
+          reopen,
+          surface,
+          commands: commands.settlement,
+        });
       });
   }),
 );
+
+// A press of the thread's settlement on the surface `surface`, Reopen where `reopen`.
+const settling = (thread: ThreadReading, reopen: boolean, surface: string) =>
+  SettleThread.make({ key: thread.key, id: thread.id, reopen, surface });
 
 // ---------------------------------------------------------------------------
 // The card
 // ---------------------------------------------------------------------------
 
+// A target a surface counts up for the card of the thread `thread` names (`focus`).
+const SurfaceAsk = Schema.Struct({ thread: Schema.String, n: Schema.Number });
+type SurfaceAsk = typeof SurfaceAsk.Type;
+
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
  *  surface, folded, line?, region?, focus? } })`, `thread` naming it by key, `surface`
- *  the surface drawing it, to its transcript's read tracking, where `margin` floats over
- *  the page and places itself (`FloatingThread`), and `folded` whether it stands in a
- *  closed disclosure, where nothing it changes moves what the reader sees. A floating
- *  card draws the surface's head line (`line`), and its transcript scrolls itself as the
- *  reading region `region`. `focus` is a target the surface counts up: a `focus` naming
- *  the card's thread puts the user on the card as it is drawn or asked anew. */
+ *  the surface drawing it (the header), to its transcript's read tracking and rewrites
+ *  too, and `folded` whether it stands in a closed disclosure, where nothing it changes
+ *  moves what the reader sees. A floating card draws the surface's head line (`line`),
+ *  and its transcript scrolls itself as the reading region `region`. `focus` is a
+ *  target the surface counts up: a `focus` naming the card's thread puts the user on the
+ *  card as it is drawn or asked anew. */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
   props: Schema.Struct({
@@ -779,17 +883,15 @@ const ThreadCardNoDeps = Html.component({
       Schema.NullOr(Schema.declare((value): value is HeadLine => isObject(value))),
     ),
     region: Schema.optional(Schema.NullOr(Schema.String)),
-    focus: Schema.optional(
-      Schema.NullOr(Schema.Struct({ thread: Schema.String, n: Schema.Number })),
-    ),
+    focus: Schema.optional(Schema.NullOr(SurfaceAsk)),
   }),
   model: Schema.Struct({
     helpers: Schema.NullOr(HelpersSchema),
     // Whether the thread stood resolved as the card last told its surface, null
-    // before it first shows the thread.
+    // before it first shows the thread, and whether the user stood in the card and saw
+    // it as it last measured.
     told: Schema.NullOr(Schema.Boolean),
-    // New reply's words while it waits at the transcript's foot (answers.ts).
-    awaited: Schema.NullOr(Schema.String),
+    seen: Schema.Boolean,
     // Whether this opening offers Next unread, in a head line (`CardWork`).
     unreadSeat: Schema.Boolean,
     // The latest press the card's Mount answers (`Asked`).
@@ -801,7 +903,12 @@ const ThreadCardNoDeps = Html.component({
   events: ThreadCardEvents,
   reads: {
     source: { provider: CardSource, select: (_model, props) => props.thread },
-    shown: { provider: CardShown, select: (_model, props) => props.thread },
+    places: {
+      provider: ThreadPlaces,
+      select: (_model, props) => props.thread,
+      onChange: () => ThreadCardMessage.PlacesChanged(),
+    },
+    awaited: { provider: CardAwaited, select: (_model, props) => props.thread },
   },
 }).make({
   // A card drawn as the surface asks to put the user on its thread takes them, and so
@@ -810,7 +917,7 @@ const ThreadCardNoDeps = Html.component({
     const step = $.set({
       helpers: null,
       told: null,
-      awaited: null,
+      seen: false,
       unreadSeat: false,
       asked: null,
       arrived: false,
@@ -819,22 +926,38 @@ const ThreadCardNoDeps = Html.component({
       ? step.run(HtmlCommand.focus(CardRef, noop))
       : step;
   },
-  onPropsChange: (props, previous) =>
-    props.focus &&
-    props.focus.thread === props.thread &&
-    props.focus.n !== previous.focus?.n
-      ? ThreadCardMessage.FocusAsked()
-      : undefined,
+  onPropsChange: (props, previous) => {
+    const asked = (now?: SurfaceAsk | null, was?: SurfaceAsk | null) =>
+      Boolean(now && now.thread === props.thread && now.n !== was?.n);
+    if (asked(props.focus, previous.focus)) return ThreadCardMessage.FocusAsked();
+    return undefined;
+  },
   update: {
-    // A route clears what the cards show before the card decides again, so the card
-    // compares with what it last told, not with the registry.
-    Decided: ($, { shown, seen }) => {
-      const store = CardShown.set($.props.thread, shown);
-      return $.model.told === shown.resolved
-        ? $.run(store)
-        : $.evolve({ told: () => shown.resolved })
-            .run(store)
-            .emit(ThreadCardEvents.Shown({ resolved: shown.resolved, seen }));
+    // What the Mount measured goes to the thread's places, which decide what the card
+    // shows (held-news.ts, `decide`).
+    Measured: ($, { by, reading, against, change, measure, seen }) =>
+      $.evolve({ seen: () => seen }).run(
+        ThreadPlaces.set($.props.thread, {
+          _tag: "Measured",
+          place: $.props.surface,
+          by,
+          reading,
+          against,
+          change,
+          measure,
+        }),
+      ),
+    Released: ($) => $.run(ShowHeld.make({ thread: $.props.thread })),
+    // The card tells its surface whether the thread it shows stands resolved.
+    PlacesChanged: ($) => {
+      const live = $.reads.source.reading;
+      if (!live) return $.model;
+      const { resolved } = shownIn($.reads.places, $.props.surface) ?? live;
+      return $.model.told === resolved
+        ? $.model
+        : $.evolve({ told: () => resolved }).emit(
+            ThreadCardEvents.Shown({ resolved, seen: $.model.seen }),
+          );
     },
     // The view first draws the thread in the draw this update starts; once that draw
     // has committed, what the view draws next arrives (`arrived`).
@@ -846,12 +969,12 @@ const ThreadCardNoDeps = Html.component({
       $.model.arrived
         ? $.model
         : $.evolve({ arrived: () => true }).run(ViewDrawn.make({})),
-    Awaited: ($, { label }) =>
-      label === $.model.awaited ? $.model : $.evolve({ awaited: () => label }),
     UnreadSeat: ($, { offered }) =>
       offered === $.model.unreadSeat
         ? $.model
-        : $.evolve({ unreadSeat: () => offered }),
+        : $.evolve({ unreadSeat: () => offered }).emit(
+            ThreadCardEvents.OfferedUnread(),
+          ),
     ReplyChanged: ($) => $.emit(ThreadCardEvents.ReplyChanged()),
     FocusAsked: ($) => $.run(HtmlCommand.focus(CardRef, noop)),
     Heard: ($, { event }) => {
@@ -875,17 +998,12 @@ const ThreadCardNoDeps = Html.component({
         case "RequestedReply":
           return $.run(LandInReply.make({}));
         case "RequestedNews":
-          return ask("news");
+          return $.run(ShowHeld.make({ thread: thread.key }));
         case "RequestedAlreadyResolved":
           return $.run(AlreadyResolved.make({ id: thread.id }));
         case "RequestedSettlement":
-          return ask("news").run(
-            SettleThread.make({
-              key: thread.key,
-              id: thread.id,
-              reopen: event.reopen,
-              floats: $.props.surface === FLOATING,
-            }),
+          return $.run(ShowHeld.make({ thread: thread.key })).run(
+            settling(thread, event.reopen, $.props.surface),
           );
         default:
           return $.model;
@@ -897,16 +1015,24 @@ const ThreadCardNoDeps = Html.component({
     const live = source.reading;
     // A thread gone from the log leaves its card as its surface lets it go.
     if (!live) return contents(h, []);
-    const drawn = h.reads.shown ?? plain(live);
+    const { surface } = h.props;
+    const places = h.reads.places;
+    const shown = shownIn(places, surface);
+    const drawn = shown ?? plain(live);
+    const standing = places.places[surface]?.standing ?? null;
+    // The panel's view draws the thread's head and its reply box apart, and its keys and
+    // its messages' report under the view's scopes (panel-view.ts).
+    const apart = surface === PANEL;
     const scope = `thread.${h.id("keys")}`;
-    const messages = `${scope}.messages`;
+    const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
     const helpers = model.helpers;
     const quote = source.quote;
-    const settlement = drawn.settlement
-      ? settlementProps(drawn, drawn.settlement)
-      : null;
+    const settlement = apart ? null : settlementProps(drawn);
     const line = h.props.line ?? null;
     const region = h.props.region ?? null;
+    const scrolls = boxed({ region, surface });
+    // New reply, where a box scrolls the transcript.
+    const awaited = scrolls ? h.reads.awaited : null;
     return (
       h.div
         .key(drawn.key)
@@ -924,27 +1050,31 @@ const ThreadCardNoDeps = Html.component({
         // which the card reads next, and said whole in the name it was heard twice.
         .attr("role", "group")
         .attr("aria-label", `Thread, ${excerptWords(drawn.name, LISTED_NAME)}`)
+        // A thread whose reply stands apart ends with its messages, so it grows only at
+        // its foot, the growing tail of the region holding it (tests/shift_watch.js).
+        .attr("data-lf-append-tail", apart ? "" : undefined)
         .attr(
           KEY_SCOPE,
-          drawingScopes(
-            `${scope} ${messages}`,
-            h.props.surface === FLOATING ? source.held : askedQuestion(drawn.source),
-          ),
+          apart
+            ? undefined
+            : drawingScopes(
+                `${scope} ${messages}`,
+                surface === FLOATING ? source.held : askedQuestion(drawn.source),
+              ),
         )
         .onMount(
           CardWork({
             key: drawn.key,
             scope,
             reading: live,
-            shown: h.reads.shown,
-            ready: source.ready,
-            gestured: source.gestured,
+            shown,
+            standing,
             folded: h.props.folded,
-            surface: h.props.surface,
+            surface,
             lined: Boolean(line),
             region,
             arrived: model.arrived,
-            awaited: model.awaited,
+            awaited: awaited?.label ?? null,
             asked: model.asked,
           }),
         )
@@ -955,27 +1085,30 @@ const ThreadCardNoDeps = Html.component({
               key: "view",
               props: {
                 line,
-                scrolls: region !== null,
+                scrolls,
                 quote,
-                quoteShown: Boolean(quote?.unmarked),
-                quoteTrail: false,
+                // The panel's view stands away from the words the thread is about, so it
+                // quotes them over the messages.
+                quoteShown: Boolean(quote && (apart || quote.unmarked)),
+                quoteTrail: apart,
                 quoteId: h.id("quote"),
-                news: drawn.news,
+                news: apart ? null : drawn.news,
                 settlement,
                 unread:
                   line && model.unreadSeat ? drawn.source.unread.length > 0 : null,
-                reply: helpers.reply.node,
-                keys: { scope, of: drawn.id, replies: true },
+                reply: apart ? null : helpers.reply.node,
+                keys: { scope, of: drawn.id, replies: !apart },
                 transcript: {
+                  thread: drawn.key,
                   messages: drawn.messages,
                   summaries: drawn.summaries,
                   keptOpen: drawn.keptOpen,
                   working: drawn.working,
-                  surface: h.props.surface,
+                  surface,
                   arrived: model.arrived,
-                  awaited: model.awaited === null ? null : { label: model.awaited },
+                  awaited: awaited ? { label: awaited.label } : null,
                   region,
-                  keys: { scope: messages, of: drawn.id, at: scope },
+                  keys: { scope: messages, of: drawn.id, at: apart ? "" : scope },
                   commands: helpers.transcript,
                 },
               },

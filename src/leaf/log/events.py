@@ -397,7 +397,7 @@ def build_threads(events: list, within: dict, *, withdrawn: set | None = None) -
         elif kind == "action":
             changes = [in_force.admit(e)]
         else:
-            changes = in_force.restate(e) if kind == "note" else []
+            changes = in_force.restate(e) if "restated" in e else []
         moved(changes, put, out)
         # An action on a widget a message in the thread sent joins the thread's
         # history wherever it comes into force: where it is made, and where an undo
@@ -921,11 +921,12 @@ def seat_root(thread: dict) -> str | None:
 
 
 def retractions(events: list, upto=None) -> dict:
-    """id → the greatest revision whose stamped transition took it back."""
+    """id → the greatest revision that took it back, read from the `restated` of the
+    event publishing it (`revision_publication.replacement`)."""
     at = {}
     for event in events:
-        if event["kind"] == "note" and (upto is None or event["revision"] <= upto):
-            for named in event.get("restated", []):
+        if "restated" in event and (upto is None or event["revision"] <= upto):
+            for named in event["restated"]:
                 at[named] = max(at.get(named, 0), event["revision"])
     return at
 
@@ -1038,9 +1039,10 @@ class InForce:
     again.
 
     Each reader walks the log in order, handing actions to `admit`, undos to
-    `withdraw` and version notes to `restate` where they fall. An action stands from
+    `withdraw` and each event publishing a version that restates ids to `restate`
+    where they fall. An action stands from
     its admission until an undo withdraws it, and the latest action in force wins, one
-    answering nothing included. A note that restates an id reaches each action made on
+    answering nothing included. A version that restates an id reaches each action made on
     an earlier version that rests on it, and each stands as the version
     reads it (`restated_reading`): a set of members without the rewritten ones, or
     nowhere. The version takes back only what it rewrote, so a coordinate never falls
@@ -1117,18 +1119,20 @@ class InForce:
         after = self.winner(coordinate)
         return Change(coordinate, before, after) if after is not before else None
 
-    def restate(self, note: dict) -> list[Change]:
-        """Read every action made on an earlier version that rests on what a version
-        note restates as that version does, and raise its floors for actions admitted
-        after it."""
-        restated = note.get("restated", [])
+    def restate(self, published: dict) -> list[Change]:
+        """Read every action made on an earlier version that rests on what the
+        version `published` names restates as that version does, and raise its
+        floors for actions admitted after it."""
+        restated = published.get("restated", [])
         # Coordinate → each action reached there → the restated ids it rests on.
         hit: dict[tuple, dict[str, set]] = {}
         for identity in restated:
-            self.floors[identity] = max(self.floors.get(identity, 0), note["revision"])
+            self.floors[identity] = max(
+                self.floors.get(identity, 0), published["revision"]
+            )
             for action_id in self._resting.get(identity, {}):
                 coordinate = self._coordinate[action_id]
-                if self._at[coordinate][action_id]["revision"] < note["revision"]:
+                if self._at[coordinate][action_id]["revision"] < published["revision"]:
                     hit.setdefault(coordinate, {}).setdefault(action_id, set()).add(
                         identity
                     )

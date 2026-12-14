@@ -1,6 +1,6 @@
-/* A thread's messages as every reader draws them: a card on the page or in the margin,
-   the floating panel's view of a thread (thread-card.js), and standalone message parts
-   in a package's primary reader (primary-reader.js). The thread around it draws its head,
+/* A thread's messages as every reader draws them: a card on the page, in the margin or
+   in the floating panel's view (card.ts), and standalone message parts in a primary
+   reader (primary-reader.js). The thread around it draws its head,
    controls and reply box; this owner draws only the messages and transcript.
 
    - Each turn is one `ThreadMessage` component, which shows whether its version is unread,
@@ -63,13 +63,15 @@
      since no box contains them. Rejected: moving the covered messages into a container
      inside the checkpoint, which unloads a frame among them in an engine without
      `moveBefore` and loses a selection inside them in every engine.
-   - `ThreadMessages` owns local fold overrides in its Model, opened by fold presses,
-     `beforematch`, and covered rewrites. An explicit summary that arrives over a message
+   - The user's fold choices are the thread's (`foldsAtom`), set by fold presses,
+     `beforematch`, and covered rewrites, so a move between surfaces keeps them. An
+     explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
      held-news.js).
    - A message that leaves the thread, as a refused or undone reply does, goes in the
      same frame. */
 import {
+  Atom,
   Command,
   Component,
   Effect,
@@ -80,6 +82,7 @@ import {
   Renderer,
   Schema,
   Stream,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { counted } from "../../lib/words.js";
@@ -113,8 +116,9 @@ import {
 } from "./message-edit.js";
 import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
+import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { newsNoticeView, type NewsNotice } from "./held-news.js";
+import { newsNoticeView, ShowHeld } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
@@ -218,9 +222,6 @@ const MessageReadingSchema = Schema.declare((value): value is MessageReading =>
   isObject(value),
 );
 const PlaceSchema = Schema.declare((value): value is Place => isObject(value));
-const NewsNoticeSchema = Schema.declare((value): value is NewsNotice =>
-  isObject(value),
-);
 const MessageCommandsSchema = strictRef<MessageCommands>(
   (value): value is MessageCommands => isObject(value),
 );
@@ -441,7 +442,9 @@ const ThreadMessagePropsSchema = Schema.Struct({
   place: PlaceSchema,
   folded: Schema.Boolean,
   arrived: Schema.Boolean,
-  news: Schema.NullOr(NewsNoticeSchema),
+  // The notice of what a standalone part's reader holds of its thread, which the first
+  // message part draws in its head (primary-reader.ts).
+  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
   asked: AskedSchema,
   // A standalone part's key scopes, which its node names, the thread its keys act in,
   // and whether Enter there lands in a reply the reader draws (primary-reader.ts).
@@ -470,6 +473,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   MatchedFold: { id: Schema.String },
   // A standalone part's keys: a thread command, or a message's copy.
   PressedKey: { command: Schema.String },
+  // A press on a standalone part's notice.
+  ClickedNews: {},
   Asked: { id: Schema.String, command: Schema.Literals(["copy", "link"]) },
 });
 type MessageMsg = (typeof ThreadMessageMessage)["Type"];
@@ -913,16 +918,6 @@ const partKeys = (
   }),
 ];
 
-const OpenNews = Command.make(
-  "ThreadMessage.openNews",
-  { args: { open: callbackRef<() => unknown>() } },
-  ({ open }) =>
-    Effect.sync(() => {
-      open();
-      return Component.noop;
-    }),
-);
-
 function wordsView(h: MessageH, message: MessageReading) {
   const { body, edited } = message;
   if (body.kind === "deleted")
@@ -980,10 +975,14 @@ export const ThreadMessage = Html.component({
     PressedKey: ($, { command }) => {
       if (command === "thread.primary")
         return $.emit(ThreadMessageEvent.RequestedReply());
-      const news = $.props.news;
-      return command === "thread.news" && news
-        ? $.run(OpenNews.make({ open: news.open }))
+      const { news, keys } = $.props;
+      return command === "thread.news" && news && keys
+        ? $.run(ShowHeld.make({ thread: keys.of }))
         : $.model;
+    },
+    ClickedNews: ($) => {
+      const { news, keys } = $.props;
+      return news && keys ? $.run(ShowHeld.make({ thread: keys.of })) : $.model;
     },
     Asked: ($, { command }) =>
       $.evolve({
@@ -1099,7 +1098,14 @@ export const ThreadMessage = Html.component({
         h.b.children(message.by),
         meta,
         " ",
-        news ? newsNoticeView(h, { news, primary: true, reflows: false }) : null,
+        news
+          ? newsNoticeView(h, {
+              news,
+              pressed: ThreadMessageMessage.ClickedNews(),
+              primary: true,
+              reflows: false,
+            })
+          : null,
         h.span
           .class("lf-msg-control-room")
           .children(
@@ -1219,6 +1225,8 @@ export const ThreadMessage = Html.component({
 // ---------------------------------------------------------------------------
 
 const ThreadMessagesPropsSchema = Schema.Struct({
+  // The thread's key, which its folds are kept under (`foldsAtom`).
+  thread: Schema.String,
   messages: MessageListSchema,
   summaries: SummaryListSchema,
   keptOpen: Schema.Array(Schema.String),
@@ -1258,7 +1266,7 @@ const ToggleRef = Html.ref("ThreadMessages.fold", "button");
 
 // A fold's press puts the user on it again once the fold has opened or closed, and keeps
 // it in view in its thread as the fold grows or shrinks (reply-landing.js).
-export const LandOnFoldToggle = Command.make(
+const LandOnFoldToggle = Command.make(
   "ThreadMessages.LandOnFoldToggle",
   { args: { id: Schema.String } },
   ({ id }) =>
@@ -1389,12 +1397,32 @@ function summaryView(
 
 let nextTranscript = 0;
 
+type Folds = Readonly<Record<string, boolean>>;
+const NO_FOLDS: Folds = Object.freeze({});
+// The summaries the user opened or closed in a thread, by the thread's key. They are the
+// thread's, not one transcript's, so the thread drawn on another surface shows them as
+// the user left them (card.ts, the header); they read as none once the thread has left
+// the page.
+const foldsValue = Atom.family((_key: string) =>
+  Atom.make<Folds>(NO_FOLDS).pipe(Atom.keepAlive),
+);
+const foldsAtom = Atom.family((key: string) =>
+  Atom.writable(
+    (get): Folds =>
+      threadNamed(key, get(threadStateAtom)) ? get(foldsValue(key)) : NO_FOLDS,
+    (ctx, folds: Folds) => ctx.set(foldsValue(key), folds),
+  ),
+);
+const ThreadFolds = UiAtom.family(foldsAtom, { name: "ThreadFolds" });
+// Opens or closes the summary `id` among the thread's folds.
+const fold = (thread: string, folds: Folds, id: string, open: boolean) =>
+  ThreadFolds.set(thread, { ...folds, [id]: open });
+
 export const ThreadMessages = Html.component({
   name: "ThreadMessages",
   props: ThreadMessagesPropsSchema,
   model: Schema.Struct({
     id: Schema.Number,
-    folds: Schema.Record(Schema.String, Schema.Boolean),
     // The message whose copy a key last asked for, and which.
     asked: Schema.NullOr(
       Schema.Struct({
@@ -1406,22 +1434,24 @@ export const ThreadMessages = Html.component({
   }),
   message: ThreadMessagesMessage,
   events: ThreadMessagesEvent,
+  reads: {
+    folds: { provider: ThreadFolds, select: (_model, props) => props.thread },
+  },
 }).make({
-  init: () => ({ id: ++nextTranscript, folds: {}, asked: null }),
+  init: () => ({ id: ++nextTranscript, asked: null }),
   update: {
     Asked: ($, { id, command }) =>
       $.evolve({
         asked: (asked) => ({ id, command, count: (asked?.count ?? 0) + 1 }),
       }),
     ClickedFoldToggle: ($, { id, open }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [id]: open }) }).run(
+      $.run(fold($.props.thread, $.reads.folds, id, open)).run(
         LandOnFoldToggle.make({ id }),
       ),
     ClickedNewReply: ($) => $.emit(ThreadMessagesEvent.PressedNewReply()),
-    MatchedFold: ($, { id }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [id]: true }) }),
+    MatchedFold: ($, { id }) => $.run(fold($.props.thread, $.reads.folds, id, true)),
     OpenedCoveredRewrite: ($, { summary }) =>
-      $.evolve({ folds: (folds) => ({ ...folds, [summary]: true }) }),
+      $.run(fold($.props.thread, $.reads.folds, summary, true)),
   },
   view: (h, model) => {
     const {
@@ -1442,7 +1472,7 @@ export const ThreadMessages = Html.component({
     const foldAnchor = (id: string) => `--lf-fold-${model.id}-${CSS.escape(id)}`;
     const expanded = new Set<string>();
     for (const row of rows)
-      if (row.kind === "summary" && (model.folds[row.id] ?? kept.has(row.id)))
+      if (row.kind === "summary" && (h.reads.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
     const transcript = h.div.class("lf-thread-transcript");
     // A transcript that scrolls alone is the region the thread's news appends in, and

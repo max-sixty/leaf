@@ -23,7 +23,6 @@ atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	1
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
 atom-pump	browser/runtime/records/thread/address.ts	createThreadAddress	1
 atom-pump	browser/runtime/records/thread/read.ts	createReadTracking	1
-atom-pump	browser/runtime/records/thread/thread-card.ts	ThreadView	1
 atom-pump	browser/runtime/state/semantic-state.ts	<module>	1
 atom-pump	browser/runtime/state/semantic-state.ts	watchSemantic	1
 atom-read	browser/leaf.ts	boot	2
@@ -110,7 +109,7 @@ atom-read	browser/runtime/panel/page-keys/touch-controls.ts	placeStanceExit	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapActions	1
 atom-read	browser/runtime/panel/page-map-dialog.ts	pageMapDialogContains	1
 atom-read	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	9
-atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	21
+atom-read	browser/runtime/panel/panel-thread-controller.ts	createPanelThreadController	22
 atom-read	browser/runtime/panel/queue-controller.ts	ageProps	1
 atom-read	browser/runtime/panel/queue-controller.ts	answerGesture	1
 atom-read	browser/runtime/panel/queue-controller.ts	createQueueController	12
@@ -165,8 +164,7 @@ atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
 atom-read	browser/runtime/records/thread/answers.ts	threadAnswers	1
-atom-read	browser/runtime/records/thread/card.ts	newsMoves	1
-atom-read	browser/runtime/records/thread/card.ts	settleLayer	2
+atom-read	browser/runtime/records/thread/card.ts	settleThreadAt	2
 atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	21
 atom-read	browser/runtime/records/thread/focus.ts	heldThreadId	1
 atom-read	browser/runtime/records/thread/focus.ts	holdThreadPlace	1
@@ -177,9 +175,7 @@ atom-read	browser/runtime/records/thread/focus.ts	standsOpen	1
 atom-read	browser/runtime/records/thread/focus.ts	threadDestination	2
 atom-read	browser/runtime/records/thread/folding.ts	nextStep	1
 atom-read	browser/runtime/records/thread/folding.ts	settleThread	3
-atom-read	browser/runtime/records/thread/held-news.ts	HeldNews	1
 atom-read	browser/runtime/records/thread/held-news.ts	keptOpenSummaries	1
-atom-read	browser/runtime/records/thread/held-news.ts	pressNews	1
 atom-read	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-read	browser/runtime/records/thread/landing.ts	leaveBox	1
 atom-read	browser/runtime/records/thread/landing.ts	sayAlreadyResolved	1
@@ -190,6 +186,7 @@ atom-read	browser/runtime/records/thread/message-edit.ts	releaseRewrite	2
 atom-read	browser/runtime/records/thread/messages.ts	anchorLabel	1
 atom-read	browser/runtime/records/thread/placement.ts	threadDestination	1
 atom-read	browser/runtime/records/thread/presentation.ts	createThreadPresentation	3
+atom-read	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	3
 atom-read	browser/runtime/records/thread/read.ts	createReadTracking	4
 atom-read	browser/runtime/records/thread/replies.ts	adopt	1
 atom-read	browser/runtime/records/thread/replies.ts	createReplyView	3
@@ -201,7 +198,6 @@ atom-read	browser/runtime/records/thread/replies.ts	remember	1
 atom-read	browser/runtime/records/thread/replies.ts	replyDraftsHold	1
 atom-read	browser/runtime/records/thread/replies.ts	restoreReplyEditing	1
 atom-read	browser/runtime/records/thread/replies.ts	setSessionOpen	1
-atom-read	browser/runtime/records/thread/thread-card.ts	ThreadView	6
 atom-read	browser/runtime/records/undo.ts	createUndo	15
 atom-read	browser/runtime/records/undo.ts	gestureWords	2
 atom-read	browser/runtime/records/undo.ts	placeOf	1
@@ -254,8 +250,8 @@ atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
-atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
-atom-write	browser/runtime/records/thread/thread-card.ts	ThreadView	2
+atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
+atom-write	browser/runtime/records/thread/primary-reader.ts	partView	1
 atom-write	browser/runtime/records/views.ts	keepView	1
 atom-write	browser/runtime/state/page-search.ts	publishPageSearch	1
 atom-write	browser/runtime/state/widget-output.ts	dropSourceIndex	2
@@ -278,8 +274,7 @@ chrome-root	browser/leaf.ts	boot	2
 chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
-chrome-root	browser/runtime/records/thread/thread-card.ts	ThreadView	1
+chrome-root	browser/runtime/records/thread/primary-reader.ts	partView	1
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9
 dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	4
 dom-read	packages/deck/widgets/lf-deck.ts	focused	5
@@ -301,8 +296,8 @@ dom-read	packages/default/widgets/lf-card.ts	boardColumnsOf	1
 dom-read	packages/default/widgets/lf-card.ts	cardHolding	1
 dom-read	packages/default/widgets/lf-card.ts	gripOf	1
 dom-read	packages/default/widgets/lf-card.ts	stacked	2
-dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	2
-dom-read	packages/default/widgets/lf-chart.ts	followFocus	1
+dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	3
+dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
@@ -368,7 +363,7 @@ dom-read	packages/diff/widgets/prose-diff.ts	isMathPre	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
-dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	6
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	3
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
@@ -388,9 +383,9 @@ dom-read	packages/playground/widgets/lf-playground.ts	showing	4
 dom-read	packages/playground/widgets/lf-playground.ts	slotsOf	2
 dom-read	packages/playground/widgets/lf-playground.ts	splitOf	1
 dom-read	packages/playground/widgets/lf-playground.ts	stageOf	1
+dom-read	packages/playground/widgets/lf-playground.ts	tipOf	3
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
-dom-read	packages/playwright/widgets/lf-trace.ts	ViewPicture	1
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
 dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	18
@@ -401,7 +396,6 @@ dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
-dom-write	packages/default/widgets/lf-chart.ts	ChartSurface	1
 dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-sample.ts	SampleElement	1
@@ -417,7 +411,7 @@ dom-write	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	1
 dom-write	packages/diff/widgets/lf-diff.ts	pathSizes	2
 dom-write	packages/diff/widgets/pierre.ts	markSyntax	1
 dom-write	packages/diff/widgets/prose-diff.ts	markBlock	1
-dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	4
+dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
 dom-write	packages/playground/widgets/lf-playground.ts	showing	23
@@ -453,12 +447,10 @@ draw-wait	browser/runtime/records/leaf-root.ts	runHeadScripts	2
 draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	2
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
-draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
-draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
+draw-wait	browser/runtime/records/thread/primary-reader.ts	partView	1
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
 draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
-draw-wait	browser/runtime/records/thread/thread-card.ts	ThreadView	4
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
 draw-wait	browser/runtime/records/views.ts	show	1
 draw-wait	browser/runtime/records/widget-loader.ts	upgradeWidgets	2
@@ -749,7 +741,6 @@ module-state	browser/runtime/dom/scrolling.ts	started	1
 module-state	browser/runtime/dom/scrolling.ts	starts	1
 module-state	browser/runtime/dom/scrolling.ts	travel	1
 module-state	browser/runtime/dom/scrolling.ts	waiting	1
-module-state	browser/runtime/dom/shadow-stage.ts	integration	1
 module-state	browser/runtime/dom/shadow.ts	loading	1
 module-state	browser/runtime/dom/shadow.ts	refusedRoots	1
 module-state	browser/runtime/dom/shadow.ts	shadowRules	1
@@ -956,10 +947,7 @@ module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
-module-state	browser/runtime/records/thread/held-news.ts	HeldNews	7
 module-state	browser/runtime/records/thread/held-news.ts	HeldReading	2
-module-state	browser/runtime/records/thread/held-news.ts	currentLocation	1
-module-state	browser/runtime/records/thread/held-news.ts	holders	1
 module-state	browser/runtime/records/thread/message-edit.ts	entering	1
 module-state	browser/runtime/records/thread/message-edit.ts	lastInputs	1
 module-state	browser/runtime/records/thread/message-edit.ts	liveEditors	1
@@ -975,8 +963,6 @@ module-state	browser/runtime/records/thread/reply-landing.ts	landings	1
 module-state	browser/runtime/records/thread/reply-landing.ts	rowHeights	1
 module-state	browser/runtime/records/thread/selectors.ts	declaredParts	1
 module-state	browser/runtime/records/thread/selectors.ts	keptMessageElements	1
-module-state	browser/runtime/records/thread/thread-card.ts	ThreadView	17
-module-state	browser/runtime/records/thread/thread-card.ts	drawnViews	1
 module-state	browser/runtime/records/thread/thread-keys.ts	drawn	1
 module-state	browser/runtime/records/thread/thread-keys.ts	drawnMessages	1
 module-state	browser/runtime/records/thread/thread-keys.ts	threadAtPlace	1
@@ -988,7 +974,7 @@ module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
-module-state	browser/runtime/stage-integration.ts	styles	1
+module-state	browser/runtime/shadow-stage.ts	styles	1
 module-state	browser/runtime/state/page-source.ts	indexKeys	1
 module-state	browser/runtime/state/page-source.ts	indexLabels	1
 module-state	browser/runtime/state/page-source.ts	indexParents	1
@@ -1129,7 +1115,6 @@ named	browser/runtime/panel/box-motion-controller.ts	createBoxMotionController	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.afterCommit	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.heardPanel	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.listRows	1
-named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.openView.setThreadHead.openingId	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.panelProps	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.placeOf	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.places	1
@@ -1165,7 +1150,6 @@ named	browser/runtime/records/history.ts	reloadAt	1
 named	browser/runtime/records/history.ts	replaceEntry	1
 named	browser/runtime/records/native-content.ts	watchNativeContent	1
 named	browser/runtime/records/thread/address.ts	createThreadAddress.followOpenThread.last	1
-named	browser/runtime/records/thread/held-news.ts	newsNotice	1
 named	browser/runtime/records/thread/replies.ts	replyStateAtom	1
 named	browser/runtime/records/views.ts	lastShownAtom	1
 named	browser/runtime/records/views.ts	viewMembers	1
@@ -1264,7 +1248,6 @@ setter	browser/runtime/dom/focus-layers.ts	declareReading	1
 setter	browser/runtime/dom/focus-layers.ts	declareRelease	1
 setter	browser/runtime/dom/focus.ts	declareFocusPlace	1
 setter	browser/runtime/dom/repaint.ts	mountRepaint	1
-setter	browser/runtime/dom/shadow-stage.ts	installStageIntegration	1
 setter	browser/runtime/features/version-picker.ts	bindComparisonSelection	1
 setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
@@ -1308,6 +1291,7 @@ stateful-mount	packages/diff/widgets/lf-diff.ts	Tell	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
+stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	MeasureHeader	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2
@@ -1353,3 +1337,4 @@ mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	namedParts	1
+mount-box	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	8

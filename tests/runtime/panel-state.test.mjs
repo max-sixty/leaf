@@ -248,38 +248,32 @@ test("queryEdit advances on each change to the query, including a change back to
   assert.equal(reducePanel(menuQuery, { _tag: "OpenThreadsSearch" }).queryEdit, 2);
 });
 
-test("opening-scoped threadHead and openItem stay guarded and reset on opening or queue-tab transitions", () => {
-  // SetThreadHead ignores stale openingId, shares structurally equal readings, and resets on route change.
+test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or queue-tab transitions", () => {
+  // OfferUnread ignores a stale openingId, holds once offered, and resets as the
+  // opening changes.
   const t1 = reducePanel(INITIAL_PANEL_STATE, {
     _tag: "Open",
     route: { view: "thread", thread: "t-1" },
   });
-  const head = { resolved: false, news: 0, settlement: null, unread: 1 };
+  assert.equal(t1.unreadSeat, false);
   assert.equal(
-    reducePanel(t1, { _tag: "SetThreadHead", openingId: t1.openingId - 1, head }),
+    reducePanel(t1, { _tag: "OfferUnread", openingId: t1.openingId - 1 }),
     t1,
   );
-  const t2 = reducePanel(t1, { _tag: "SetThreadHead", openingId: t1.openingId, head });
-  assert.deepEqual(t2.threadHead, head);
-  assert.equal(
-    reducePanel(t2, {
-      _tag: "SetThreadHead",
-      openingId: t2.openingId,
-      head: { ...head },
-    }),
-    t2,
-  );
-  assert.equal(
-    reducePanel(t2, { _tag: "SetThreadHead", openingId: t2.openingId, head: null })
-      .threadHead,
-    null,
-  );
+  const t2 = reducePanel(t1, { _tag: "OfferUnread", openingId: t1.openingId });
+  assert.equal(t2.unreadSeat, true);
+  assert.equal(reducePanel(t2, { _tag: "OfferUnread", openingId: t2.openingId }), t2);
   const tNext = reducePanel(t2, {
     _tag: "Open",
     route: { view: "thread", thread: "t-2" },
     replace: true,
   });
-  assert.equal(tNext.threadHead, null);
+  assert.equal(tNext.unreadSeat, false);
+  assert.equal(
+    reducePanel(tNext, { _tag: "OfferUnread", openingId: t2.openingId }),
+    tNext,
+    "an offer for the opening left behind is ignored",
+  );
 
   // openItem only writes while queue is on top, toggles/sets idempotently, clears on
   // queue tab switch, and resets when openingId advances.
@@ -354,13 +348,63 @@ test("createPanelStore backs state in documentRuntime.registry and keeps trailAt
   }
 });
 
-// The reader draws a thread only in an outlet the panel's committed view draws for it:
-// a view the panel has left offers nothing, so a pass that runs before the next view
-// commits draws in no outlet of the view going.
-test("the panel's committed thread view offers its outlet to the reader, and leaves with it", async (t) => {
+// The reader draws a message On Me asks only in an outlet the panel's committed view
+// draws for it: a view the panel has left offers nothing, so a pass that runs before the
+// next view commits draws in no outlet of the view going. A thread's own view draws the
+// thread's card itself, and offers no outlet.
+test("the panel's committed On Me view offers its asked message's outlet to the reader, and leaves with it", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-  const props = Atom.make({
+  const asked = {
+    key: "item-1",
+    list: "you",
+    card: true,
+    opened: false,
+    obligationId: null,
+    walked: false,
+    where: "",
+    kind: "question",
+    heading: { kind: "text", text: "Which one?" },
+    name: { kind: "text", text: "Which one?" },
+    title: "",
+    prompt: "",
+    message: { threadKey: "tA", messageKey: "mA" },
+    carried: [],
+    canShow: false,
+    answered: false,
+    answers: { kind: "none" },
+    discussThreadKey: null,
+    end: { kind: "none" },
+    runningLine: null,
+    previewAt: null,
+  };
+  const onMe = {
+    openingKey: "7",
+    route: "queue",
+    threadId: null,
+    question: null,
+    rises: true,
+    body: {
+      kind: "queue",
+      props: {
+        kind: "list",
+        plans: [],
+        loading: false,
+        empty: null,
+        groups: [
+          {
+            key: "you",
+            title: "On me",
+            items: [asked],
+            count: 1,
+            folds: false,
+            open: true,
+          },
+        ],
+      },
+    },
+  };
+  const panel = {
     rest: "row",
     long: false,
     offers: false,
@@ -369,14 +413,7 @@ test("the panel's committed thread view offers its outlet to the reader, and lea
     resolved: false,
     head: null,
     joinedNotice: null,
-    stage: {
-      openingKey: "7",
-      route: "thread",
-      threadId: "id-A",
-      question: null,
-      rises: true,
-      body: { kind: "thread", threadKey: "tA" },
-    },
+    stage: onMe,
     controls: null,
     expanded: false,
     activeEditor: null,
@@ -393,7 +430,8 @@ test("the panel's committed thread view offers its outlet to the reader, and lea
     badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
     peek: null,
     callbacks: null,
-  });
+  };
+  const props = Atom.make(panel);
   const view = mountChrome(
     Component.provide(FloatingPanelView, [ChromeOutlets]),
     host,
@@ -404,10 +442,16 @@ test("the panel's committed thread view offers its outlet to the reader, and lea
   const [offer] = chromeParts(readAtom);
   assert.deepEqual(
     { ...offer, outlet: undefined },
-    { outlet: undefined, part: "thread", thread: "tA", message: null },
+    { outlet: undefined, part: "message", thread: "tA", message: "mA" },
   );
   const outlet = document.getElementById(offer.outlet);
-  assert.ok(outlet?.matches(".lf-fp-view .lf-fp-messages.lf-fp-outlet"));
+  assert.ok(outlet?.matches(".lf-fp-view .lf-fp-asked.lf-fp-outlet"));
+  documentRuntimeFor(document).registry.set(props, { ...panel, stage: null });
+  await view.committed();
+  assert.deepEqual(chromeParts(readAtom), [], "a view the panel left offers no outlet");
+  documentRuntimeFor(document).registry.set(props, panel);
+  await view.committed();
+  assert.equal(chromeParts(readAtom).length, 1);
   view.close();
   assert.deepEqual(chromeParts(readAtom), [], "a closed panel offers no outlet");
 });

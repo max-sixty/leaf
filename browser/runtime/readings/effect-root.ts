@@ -222,7 +222,7 @@ export type ChromeView<Msg = never> = {
   close(): void;
 };
 
-type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
+export type ChromeComponent<Props, Model, Msg, Events> = Component.Component<
   string,
   Props,
   Model,

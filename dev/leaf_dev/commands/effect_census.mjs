@@ -1073,11 +1073,11 @@ for (const file of modules) {
   };
 
   // Where a DOM site's receiver comes from: the element a Mount stands on (`box@` and
-  // the Mount's place), a node inside a box whose whole content its Mount writes, where
-  // the view can't draw too (FILLED), the platform's parse of markup or a node down
-  // from it (PARSED), or null where syntax can't tell, as for a node the view drew. A
-  // value is followed through a function's own bindings, each assigned whole, and a
-  // parameter every call fills alike.
+  // the Mount's place), a node inside a box whose whole content its Mount writes, or in
+  // the stage `shadowStage` gives the box, where the view can't draw too (FILLED), the
+  // platform's parse of markup or a node down from it (PARSED), or null where syntax
+  // can't tell, as for a node the view drew. A value is followed through a function's
+  // own bindings, each assigned whole, and a parameter every call fills alike.
   const owned = new Set();
   const same = (origins) =>
     origins.length && origins.every((origin) => origin && origin === origins[0])
@@ -1126,6 +1126,9 @@ for (const file of modules) {
               : null,
         );
       case "CallExpression": {
+        // The stage Leaf builds on a box for a library to draw in (`shadowStage`).
+        if (node.callee.type === "Identifier" && nameOf(node.callee) === "shadowStage")
+          return originOf(node.arguments[0])?.startsWith("box@") ? FILLED : null;
         const callee = node.callee.type === "MemberExpression" ? node.callee : null;
         const name = callee?.computed ? null : callee?.property.name;
         if (

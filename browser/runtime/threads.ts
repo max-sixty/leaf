@@ -145,8 +145,9 @@ export const ThreadCards = Component.provide(
 /** An outlet in a primary reader's view where Leaf draws one part of a thread:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
  *  message?, class? } })`. Drawing it offers the outlet (records/thread/outlets.js), so a
- *  reader draws one where it shows the part now. `message` names the turn's `key` where
- *  `kind` is `"message"`. */
+ *  reader draws one where it shows the part now: a whole thread as the thread's card
+ *  (records/thread/card.js), a message or the thread's reply box as a part of its own.
+ *  `message` names the turn's `key` where `kind` is `"message"`. */
 export const ThreadPart = Html.component({
   name: "leaf/ThreadPart",
   props: Schema.Struct({

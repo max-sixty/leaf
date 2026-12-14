@@ -2076,7 +2076,7 @@ const ConnectTrace = Mount.makeStream(
     ),
 );
 const partRank = (element         ) =>
-  element.closest(".lf-trace-tree") ? 2 : element.closest(".lf-trace-metadata") ? 0 : 1;
+  element.closest(".lf-trace-tree") ? 2 : element.closest(`.${METADATA}`) ? 0 : 1;
 const isRecording = (value         )                     =>
   typeof value === "object" && value !== null && "archive" in value;
 
@@ -3007,7 +3007,7 @@ function draw(
               .children(
                 h.div
                   .ref(ImageViewportRef)
-                  .class("lf-trace-image-viewport")
+                  .class(IMAGE_VIEWPORT)
                   .attrs({
                     style: extent
                       ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
@@ -3074,7 +3074,7 @@ function draw(
                   ),
               ),
             h.div
-              .class("lf-trace-image-tools")
+              .class(IMAGE_TOOLS)
               .attr("hidden", extent ? undefined : "")
               .children(
                 symbol(
@@ -3198,11 +3198,7 @@ function draw(
           ),
         controls,
         h.div
-          .class(
-            point?.action
-              ? "lf-trace-metadata"
-              : "lf-trace-metadata lf-trace-no-action",
-          )
+          .class(point?.action ? METADATA : `${METADATA} lf-trace-no-action`)
           .attrs({
             hidden: trace ? undefined : "",
             tabindex: "0",

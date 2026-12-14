@@ -130,6 +130,37 @@ test("a press on a package's reading runs its own target's reading", () => {
   }
 });
 
+// The comparison makes its changes afresh each time it is read
+// (features/version-comparison.js, `changeRuns`), and its readers tell one change from
+// another by the object: the open card, the bars and a change entry's relation. An
+// entry the new reading leaves as it was keeps its item, which names its change by its
+// place, so a press on it, and its outline, act on the change the comparison holds now.
+test("a kept change entry acts on the change the comparison holds now", () => {
+  document.body.innerHTML = '<main><p id="b">Beta reads another way.</p></main>';
+  const block = document.getElementById("b");
+  const hunk = () =>
+    Object.freeze({
+      blocks: Object.freeze([block]),
+      removed: Object.freeze([]),
+      at: block,
+      gap: null,
+    });
+  const inventory = inventoryOf();
+  try {
+    const first = hunk();
+    const [entry] = inventory.collect({ changes: [first] });
+    const [item] = entry.items;
+    assert.equal(inventory.changeFor(item), first);
+    const again = hunk();
+    const [kept] = inventory.collect({ changes: [again] });
+    assert.equal(kept, entry, "the entry holds still");
+    assert.equal(kept.items[0], item);
+    assert.equal(inventory.changeFor(item), again);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 // A passage's row is keyed from a reading of its target's words: which copy of its words
 // it is, which a change to another part of the page leaves as it was, as a closed tab's
 // document drawing does, and a change to the words it stands in moves.

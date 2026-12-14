@@ -44,7 +44,6 @@ import type {
 import type { Workflow } from "../../types/domain.js";
 import type { Words } from "../base/voice.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
-import type { Change } from "./version.js";
 
 export type Offer = ContributionModel;
 type RecordEntry = OwnedEntry;
@@ -55,11 +54,13 @@ type UserAttention = { word: Words; reason: string };
  *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
  *  draft, or run its package's reading, each named by the item itself; walk to an
  *  obligation; or bring the entry's target into view with what to say there, a
- *  change's toggling its card first. */
+ *  change's toggling its card first. A change is named by its place among the
+ *  comparison's changes (`index`), which are made afresh each time the comparison is
+ *  read, so a press acts on the change the comparison holds now. */
 export type ItemAct =
   | { readonly kind: "thread" | "draft" | "reading" }
   | { readonly kind: "obligation"; readonly id: string }
-  | { readonly kind: "change"; readonly change: Change; readonly account: string }
+  | { readonly kind: "change"; readonly index: number; readonly account: string }
   | { readonly kind: "reveal"; readonly account: string };
 type AnnotationBase = {
   id: string;

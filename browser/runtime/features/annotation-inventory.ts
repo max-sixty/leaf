@@ -111,6 +111,7 @@ import {
   type Placement,
 } from "../records/thread/placement.js";
 import type { Segment } from "../readings/passages.js";
+import type { Change } from "./version.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
 import type { AnswerableObligation } from "../state/obligations/source.js";
 import type { Said, Words } from "../base/voice.js";
@@ -133,13 +134,15 @@ const inProgressAtom = selectPart(
 ).atom;
 export type InventoryEntry = MarginEntry<ContributionOffer>;
 type EntryGroup = MarginGroup<ContributionOffer>;
-/** A collection: its entries, in the page's reading order, and, by each entry's key,
+/** A collection: its entries, in the page's reading order, the comparison's changes it
+ *  read, which a change's item names by place (`ItemAct`), and, by each entry's key,
  *  the element it is about (`targets`), the row inside it a pointed entry stands by
  *  (`points`), the surface of the part of a picture an entry is about (`parts`), and the
  *  passage a quoting entry stands by (`passages`), with the group each entry was made
  *  from, which the next collection keeps the entry by (`keptEntry`). */
 export type Inventory = Readonly<{
   entries: readonly InventoryEntry[];
+  changes: readonly Change[];
   targets: ReadonlyMap<string, Element>;
   points: ReadonlyMap<string, Element>;
   parts: ReadonlyMap<string, Element>;
@@ -836,7 +839,7 @@ export function createAnnotationInventory({
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
         // whole change (margin-projection.js, `refreshHighlight`).
-        act: { kind: "change", change, account },
+        act: { kind: "change", index, account },
       });
     });
 
@@ -973,7 +976,15 @@ export function createAnnotationInventory({
           return entry;
         }),
     );
-    return Object.freeze({ entries, targets, points, parts, passages, made });
+    return Object.freeze({
+      entries,
+      changes: reading.changes,
+      targets,
+      points,
+      parts,
+      passages,
+      made,
+    });
   }
 
   // The inventory as the page stands, read through `get` by a view or reading, or once by
@@ -1014,6 +1025,9 @@ export function createAnnotationInventory({
   // it (readings/resolved-target.js).
   const entryPassage = (entry: Keyed) =>
     entry ? (read().passages.get(entry.key) ?? null) : null;
+  // The change a change's item names, as the comparison holds it now.
+  const changeFor = (item: AnnotationItem) =>
+    item.act.kind === "change" ? (read().changes[item.act.index] ?? null) : null;
 
   return Object.freeze({
     atom,
@@ -1023,6 +1037,7 @@ export function createAnnotationInventory({
     entryPlace,
     entryPart,
     entryPassage,
+    changeFor,
     workflowReceipt,
     targetPath,
     threadIdsAt,
@@ -1081,7 +1096,8 @@ export function createItemActs({
           ?.source()
           .registration.activateReading(item.id);
       case "change": {
-        const said = toggleChangeCard(act.change);
+        const change = annotationInventory.changeFor(item);
+        const said = change && toggleChangeCard(change);
         return reveal(entry, said ? `${act.account} · ${said}` : act.account);
       }
       case "reveal":

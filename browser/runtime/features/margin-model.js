@@ -50,12 +50,13 @@ import { leafSays, runOf, wordsText } from "../base/voice.js";
 
 
 
-
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
  *  draft, or run its package's reading, each named by the item itself; walk to an
  *  obligation; or bring the entry's target into view with what to say there, a
- *  change's toggling its card first. */
+ *  change's toggling its card first. A change is named by its place among the
+ *  comparison's changes (`index`), which are made afresh each time the comparison is
+ *  read, so a press acts on the change the comparison holds now. */
 
 
 

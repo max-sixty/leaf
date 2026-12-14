@@ -1325,7 +1325,7 @@ export function createMarginProjection({
           (item) => item.act.kind === "change",
         )
       : null;
-    const change = changeItem?.act.kind === "change" ? changeItem.act.change : null;
+    const change = changeItem ? inventory.changeFor(changeItem) : null;
     outlineChange(change && !disclosedBy(changeItem)?.open ? change : null);
     const marked = !(changeItem || drawingOnly || currentLocationShown);
     highlight(

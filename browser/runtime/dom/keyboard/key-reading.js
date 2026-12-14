@@ -93,6 +93,8 @@ export const KeyRow = Schema.Struct({
   ),
   // The row a press of this one is, as Go-to offers each destination its door names
   // (`through`): the keyboard presses that row in its place, and that row says it ran.
+  // The press reaches the scope offering it first, so Go-to rests and marks the chip
+  // that wore the key before its owner runs it.
   passes: Schema.optional(KeyAddress),
 });
 

@@ -146,7 +146,6 @@ atom-read	browser/runtime/records/drafts.ts	latestSavedPageDraft	1
 atom-read	browser/runtime/records/heading-links.ts	watchHeadingLinks	1
 atom-read	browser/runtime/records/history.ts	prepareNavigationStep	2
 atom-read	browser/runtime/records/history.ts	readPlace	1
-atom-read	browser/runtime/records/leaf-root.ts	planRevision	1
 atom-read	browser/runtime/records/native-content.ts	hidesFocus	1
 atom-read	browser/runtime/records/obligations/answer.ts	obligationEnding	1
 atom-read	browser/runtime/records/obligations/answer.ts	widgetAnswered	1

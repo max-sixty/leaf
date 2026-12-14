@@ -60,7 +60,7 @@ import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focused } from "../dom/focus.js";
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -68,15 +68,14 @@ import { drawn } from "../dom/focus-targets.js";
 import { repaint } from "../dom/repaint.js";
 
 import {
-  cycledRow,
-  hasRows,
   nativePress,
   savedReadingSettled,
+  stepFocus,
 } from "../dom/keyboard/bindings.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { Errors } from "../transport/errors.js";
-import { PRESS, rowArrows } from "../lib/keys.js";
+import { PRESS } from "../lib/keys.js";
 
 
 
@@ -365,16 +364,6 @@ export function createReactionController({
     );
   }
 
-  function stepResponse(binding        ) {
-    const choices = marginEntryChoices?.(fabTargetAt()) ?? [];
-    if (!hasRows(choices)) return;
-    const backward = [rowArrows(choices[0])[0], "ArrowUp", "Shift+Tab"].includes(
-      binding,
-    );
-    // The bar stands whole around the ring, so the step says no position.
-    focusDestination(cycledRow(choices, focused(readAtom), backward ? -1 : 1), "move");
-  }
-
   // While the list stands open, it stands over whatever the user is in, and keeps every
   // key but `?` from the scopes around them: digits choose, arrows and Tab move, Escape
   // cancels, and Enter or Space press the choice focus is on.
@@ -443,7 +432,9 @@ export function createReactionController({
   }).pipe(Atom.withEquality(Equal.equals));
   declareKeys(reactionKeys, (row, _scope, binding) => {
     sayRan(row, binding);
-    if (row.command === "reaction.move") return stepResponse(binding ?? "Tab");
+    // The list stands whole around the ring, so the step says no position.
+    if (row.command === "reaction.move")
+      return stepFocus(marginEntryChoices?.(fabTargetAt()) ?? [], binding ?? "Tab");
     if (row.command === "reaction.cancel") return setReact(false);
     // The choice focus is on, where it is one of the open list's.
     if (row.command === "response.activate") {

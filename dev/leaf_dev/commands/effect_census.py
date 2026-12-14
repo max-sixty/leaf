@@ -263,11 +263,7 @@ NAMED = (
         "createMarginRoving.drawnMargin",
     ),
     # Anchor marks and controls.
-    (
-        "annotations/anchor-paint.ts",
-        "createAnchorPaint.paintOutlines createAnchorPaint.paintHand MARKED_ATTR "
-        "PENDING_ATTR ACTION_TARGET_ATTR HOVER_ATTR HERE_ATTR",
-    ),
+    ("annotations/comment-marks.ts", "surfaceLayer.paintHand"),
     (
         "annotations/anchor-controls.ts",
         "createAnchorControls.visualActionGroups createAnchorControls.seated "

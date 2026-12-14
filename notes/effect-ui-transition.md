@@ -529,11 +529,12 @@ lines is no bar (the maintainer).
     deferred reload's `whenNotTyping` go with it, so a waiting revision applies as the
     writing ends rather than at the next heartbeat, up to 2 s later. Leaf names no
     field by `name` across documents, replays no rich markup and keeps no caret
-    encoding of its own. The rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
-    `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
-    with it what only the handoff keeps: an inner scroller's or bounded region's place,
-    an open popover, the version comparison, the pointer's place and a resolved thread's
-    reply session, which a reload Leaf forces then loses as the reader's own does. _Test
+    encoding of its own. The rest of the handoff goes (`version-continuity.ts`'s
+    `captureHandoff` and `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`,
+    `restorePointer`), and with it what only the handoff keeps: an inner scroller's or
+    bounded region's place, an open popover, the version comparison, the pointer's place
+    and a resolved thread's reply session, which a reload Leaf forces then loses as the
+    reader's own does. _Test
     first:_ views in holders without an `id`, and each part of the place a reader's own
     reload keeps (line, open thread, a reply at its caret, focus, selection) that no
     test covers yet.

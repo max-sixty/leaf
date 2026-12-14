@@ -402,7 +402,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "stage-integration.js",
+      "shadow-stage.js",
       "age.js",
       "document-root.js",
     ],

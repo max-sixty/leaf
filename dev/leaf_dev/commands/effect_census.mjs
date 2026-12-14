@@ -1073,8 +1073,8 @@ for (const file of modules) {
   };
 
   // Where a DOM site's receiver comes from: the element a Mount stands on (`box@` and
-  // the Mount's place), a node inside a box whose whole content its Mount writes, where
-  // the view can't draw too (FILLED), the platform's parse of markup or a node down
+  // the Mount's place), a node inside a box whose whole content its Mount writes, or in
+  // its shadow root, where the view can't draw too (FILLED), the platform's parse of markup or a node down
   // from it (PARSED), or null where syntax can't tell, as for a node the view drew. A
   // value is followed through a function's own bindings, each assigned whole, and a
   // parameter every call fills alike.
@@ -1084,12 +1084,13 @@ for (const file of modules) {
       ? origins[0]
       : null;
   // What a read named `name` from a node of `origin` finds: the node's own parts, and
-  // the nodes down from its Mount's drawing or a parse, a list's members among them.
+  // the nodes down from its Mount's drawing or a parse, a list's members among them. A
+  // box's shadow root is its Mount's drawing.
   const reached = (origin, name) =>
     origin?.startsWith("box@")
       ? OWN_PARTS.has(name)
         ? origin
-        : owned.has(origin) && INWARD.has(name)
+        : name === "shadowRoot" || (owned.has(origin) && INWARD.has(name))
           ? FILLED
           : null
       : (origin === FILLED || origin === PARSED) &&
@@ -1126,6 +1127,9 @@ for (const file of modules) {
               : null,
         );
       case "CallExpression": {
+        // Leaf's door to a box's shadow root (`shadowStage`).
+        if (node.callee.type === "Identifier" && nameOf(node.callee) === "shadowStage")
+          return originOf(node.arguments[0])?.startsWith("box@") ? FILLED : null;
         const callee = node.callee.type === "MemberExpression" ? node.callee : null;
         const name = callee?.computed ? null : callee?.property.name;
         if (
@@ -1235,8 +1239,12 @@ for (const file of modules) {
             (/^insertAdjacent/.test(name) &&
               !/^(afterbegin|beforeend)$/.test(first?.value))
           );
+    // A box's shadow root holds only its Mount's drawing.
     const apart =
-      own || (kind === "dom-read" && INWARD.has(name) && (!box || owned.has(origin)));
+      own ||
+      (kind === "dom-read" &&
+        ((INWARD.has(name) && (!box || owned.has(origin))) ||
+          (box && name === "shadowRoot")));
     add(
       !inside(origin) || !apart
         ? kind

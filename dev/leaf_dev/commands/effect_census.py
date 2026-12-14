@@ -96,7 +96,8 @@ enforces them nor reports their growth:
   finds. Where the module writes the box's whole content (`innerHTML =`,
   `textContent =`, `replaceChildren`), the view can't draw there too, so the nodes
   inside are the Mount's drawing, and work on them and reads into them are the box's
-  as well. A read that reaches out of a node (`closest`, `parentElement`, `matches`,
+  as well. So is the box's shadow root, as `shadowRoot` or Leaf's `shadowStage(box, …)`
+  gives it, since a view never draws into a shadow root. A read that reaches out of a node (`closest`, `parentElement`, `matches`,
   whose selector may name ancestors, …) always stays.
 - `detached-parse`: in a widget module, a DOM site on the platform's parse of markup
   (a `<template>` element and its `content`, `DOMParser`'s `parseFromString`,

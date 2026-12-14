@@ -141,6 +141,7 @@ import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
 import { seconds } from "/runtime/lib/time-axis.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
@@ -1603,13 +1604,14 @@ const holdsFocus = (box: Element) => {
 const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
-// One capture's Viewer, on the surface the view draws for it. It prepares once the
-// canvas has room, with a `Busy` holding readiness until the source decodes,
-// Viewer views it, and its pixels decode before the Mount fits or applies the scope's
-// image view and tells `update` they stand, or that they could not. From then it follows
-// the view the args name, tells `update` what the reader's drags and pinches made of
-// it, refits on a resize, and marks Viewer's image as the comment target while it is
-// the one on screen. Its release retires the Viewer.
+// One capture's Viewer, on the canvas the view draws for it, which Viewer draws in
+// beside the capture's image. It prepares once the canvas has room, with a `Busy`
+// holding readiness until the source decodes, Viewer views it, and its pixels decode
+// before the Mount fits or applies the scope's image view and tells `update` they
+// stand, or that they could not. From then it follows the view the args name, tells
+// `update` what the reader's drags and pinches made of it, refits on a resize, and
+// marks Viewer's image as the comment target while it is the one on screen. Its release
+// retires the Viewer.
 const ViewPicture = Mount.makeStream(
   "ViewTracePicture",
   {
@@ -1622,20 +1624,19 @@ const ViewPicture = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (figure: HTMLElement, initial, changes) =>
+  (canvas: HTMLElement, initial, changes) =>
     Stream.callback<Msg, never, Renderer.Refs>((queue) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
         let args = initial;
-        const canvas = Option.getOrNull(yield* refs.lookup(CanvasRef.at(initial.id)));
         const source = Option.getOrNull(
           yield* refs.lookup(SourceImgRef.at(initial.id)),
         );
-        if (!canvas || !source) return;
-        // The recording the surface stands in, whose page waits on the Viewer and hears
-        // its layout move.
-        const host = Option.getOrNull(yield* refs.lookup(TraceRoot));
+        if (!source) return;
+        // The viewport the captures stand in, where focus on the last capture hands to
+        // this one as it stands.
+        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
         let viewer: Viewer | null = null;
         let committed: CompletedViewer | null = null;
         let applying = false;
@@ -1678,9 +1679,7 @@ const ViewPicture = Mount.makeStream(
           const { width: pixels, x, y, ratio } = shown.imageData;
           applied = { width: pixels / width, x: x / width, y: y / width };
           send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
-          host?.dispatchEvent(
-            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-          );
+          layoutChanged(canvas);
         };
         const mark = () => {
           const image = committed?.image;
@@ -1765,7 +1764,7 @@ const ViewPicture = Mount.makeStream(
                     Message.CommittedPicture({
                       id: args.id,
                       viewed: true,
-                      focused: holdsFocus(figure.parentElement ?? figure),
+                      focused: holdsFocus(viewport ?? canvas),
                     }),
                   );
                   fit(made);
@@ -1799,9 +1798,7 @@ const ViewPicture = Mount.makeStream(
             return;
           committed.resize();
           fit(committed);
-          host?.dispatchEvent(
-            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-          );
+          layoutChanged(canvas);
         };
         const sizes = sizeObserver(resized);
         sizes.observe(canvas);
@@ -2591,7 +2588,17 @@ function draw(
         "aria-label":
           "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
         ...(standing && frameMarks ? frameMarks.attrs : {}),
-      });
+      })
+      .onMount(
+        ViewPicture({
+          id: image.id,
+          width: image.width,
+          height: image.height,
+          view: imageView,
+          marks: standing && viewerMarks ? viewerMarks.attrs : null,
+          playing: model.playing,
+        }),
+      );
     // The arrows pan the image the user is on.
     const keyed = withKeys(
       h,
@@ -2654,16 +2661,6 @@ function draw(
         inert: pending ? "" : undefined,
         "aria-hidden": pending ? "true" : undefined,
       })
-      .onMount(
-        ViewPicture({
-          id: image.id,
-          width: image.width,
-          height: image.height,
-          view: imageView,
-          marks: standing && viewerMarks ? viewerMarks.attrs : null,
-          playing: model.playing,
-        }),
-      )
       .children(keyed);
   };
 

@@ -360,6 +360,13 @@ export const Draw = Mount.make("Draw", {}, (box: HTMLElement) => {
   box.parentElement.setAttribute("data-drawn", "");
   return Effect.void;
 });
+export const Stage = Mount.make("Stage", {}, (box: HTMLElement) => {
+  const root = shadowStage(box, []);
+  root.querySelector("input").setAttribute("name", "files");
+  box.shadowRoot.querySelector("ul").setAttribute("aria-label", "Files");
+  shadowStage(document.body, []).querySelector("p").remove();
+  return Effect.void;
+});
 const fill = (node: HTMLElement) => {
   node.innerHTML = "<svg></svg>";
 };
@@ -446,7 +453,8 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
     # helper it alone hands the box to, is the box's; a node it makes, a tree read from
     # the box, the write through it, a write that moves the box, and a helper that is
     # exported, handed on or handed another node too stay, but for a read into a box
-    # whose whole content its Mount writes, though not one out of it. A template's parse
+    # whose whole content its Mount writes or in its shadow root, though not one out of
+    # it, nor into another node's shadow root. A template's parse
     # and the reads down from it are detached, but for a read up from it and a node the
     # code moves out of it. A WeakMap that
     # only fills a missed lookup is a memo, whichever way the function returns the hit,
@@ -462,10 +470,12 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("dom-read", "internal/queue", "label", 1),
             ("dom-read", "lf-rows", "Draw", 1),
             ("dom-read", "lf-rows", "Paint", 1),
+            ("dom-read", "lf-rows", "Stage", 1),
             ("dom-read", "lf-rows", "fragmentOf", 1),
             ("dom-read", "lf-rows", "labelOf", 2),
             ("dom-write", "lf-rows", "Draw", 1),
             ("dom-write", "lf-rows", "Paint", 4),
+            ("dom-write", "lf-rows", "Stage", 1),
             ("dom-write", "lf-rows", "dim", 1),
             ("dom-write", "lf-rows", "fragmentOf", 3),
             ("dom-write", "lf-rows", "hide", 1),
@@ -489,6 +499,7 @@ def test_the_census_reads_widget_modules_and_their_base(tmp_path, monkeypatch):
             ("mount-box", "lf-rows", "Draw", 2),
             ("mount-box", "lf-rows", "Follow", 2),
             ("mount-box", "lf-rows", "Paint", 2),
+            ("mount-box", "lf-rows", "Stage", 5),
             ("mount-box", "lf-rows", "fill", 1),
         ]
     ]

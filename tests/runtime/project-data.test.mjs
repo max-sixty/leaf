@@ -40,12 +40,11 @@ const { PendingTaskEvent } = await import("/runtime/lib/pending-task.js");
 const { datumAimTarget, projectedDatum, resolveAnchor } =
   await import("/runtime/readings/anchor-resolution.js");
 // Leaf's own shadow stages, which the page's walk watches as the page does.
-await import("/runtime/stage-integration.js");
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
   void provideDocumentLayer(document, layer);
-const { shadowStage } = await import("/runtime/dom/shadow-stage.js");
+const { shadowStage } = await import("/runtime/shadow-stage.js");
 const { deferredArrival, whenArrived } =
   await import("/runtime/readings/presentation.js");
 

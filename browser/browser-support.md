@@ -762,7 +762,7 @@ with a shadow root unloaded every iframe in that shadow tree, leaving it
 connected with a null `contentWindow`, even when the host had no children to
 remove; `textContent = ""` did the same when it had some. Removing each child
 with `remove()` kept the frames, as Chromium 153.0.8010.12 and Firefox 155.0
-did for all three. `shadowStage` (`browser/runtime/dom/shadow-stage.ts`) removes a host's
+did for all three. `shadowStage` (`browser/runtime/shadow-stage.ts`) removes a host's
 light children child by child, the one place a widget clears its host, since a thread
 outlet in a stage can hold a frame. Recheck with `test_a_diff_revision_leaves_a_line_thread_where_it_stands`
 in `tests/browser/widgets/test_diffs.py`.
@@ -1524,13 +1524,13 @@ cpu --sizes 64,256 --rounds 3` main-thread CPU at 256 sections from 4,174.3 ms t
 2,426.1 ms on load (exponent 1.44 to 1.11) and from 53.8 ms to 36.6 ms on reply (64
 sections: load 849.4 to 791.2 ms, reply 36.9 to 29.3 ms).
 
-`browser/runtime/stage-integration.ts` therefore inserts the shared theme as a `<style
+`browser/runtime/shadow-stage.ts` therefore inserts the shared theme as a `<style
 data-lf-gen="1">` sibling before each shadow stage's content, keeping `marksSheet` in
 `adoptedStyleSheets`. `<style>` cascades before `adoptedStyleSheets`, so renderer-owned sheets
 still cascade after the theme. Recheck by adopting one constructed `CSSStyleSheet` in
-`browser/runtime/stage-integration.ts` and running a bench page with many declared shadow
+`browser/runtime/shadow-stage.ts` and running a bench page with many declared shadow
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
-no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
+no longer regress at 256 sections, `shadow-stage.ts` can adopt one shared sheet
 again.
 
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium

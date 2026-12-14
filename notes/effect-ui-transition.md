@@ -553,7 +553,8 @@ lines is no bar (the maintainer).
       architecture:
       - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
       - reaching into what `drawSource` drew, which needs a way to reach a node
-        `drawSource` draws, since `DrawOverrides` gives none;
+        `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
+        it and on item 13, since its motion Mounts work on the authored card in view;
       - the text document's listing: done (#9538); `lf-text-document.ts`'s header holds
         the contract. Its rows are keyed children, one element per line, in runs the
         browser draws only in view, so a line a revision leaves alone keeps its node. A
@@ -576,8 +577,8 @@ lines is no bar (the maintainer).
         shot's root and toolbar, the draft's root, body and tools, the motion study's
         controls, the code's bar and playhead row, the sample's root, the file tree's
         root (for focus to its search), the table of contents, the tabs' strip, the
-        deck's swipe, the gloss card, and the trace's and trace comparison's source
-        image, viewport and gestures;
+        gloss card, and the trace's and trace comparison's source image, viewport and
+        gestures;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

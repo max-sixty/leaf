@@ -246,8 +246,8 @@ lines is no bar (the maintainer).
      page's walks. Undo's state becomes module-level atoms, which item 18 later derives
      from the patched reading. Go-to keeps a Model of its own with its current rows
      (`go-to-sequence.ts`), since a timed key sequence would change how it works.
-   - _After item 6's first step_, which rewrites both files: Leaf's own popovers (the
-     reaction palette and the response and selection options, in
+   - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
+     popovers (the reaction palette and the response and selection options, in
      `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
      kit's `Popover`, dismissed through the fold, which retires `dom/layer-stack.ts`'s
      `pressing` and `reported`. Like all of Leaf's chrome outside a page's open modal,
@@ -372,7 +372,8 @@ lines is no bar (the maintainer).
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`), margin bars, floating placement
+    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
+    margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,

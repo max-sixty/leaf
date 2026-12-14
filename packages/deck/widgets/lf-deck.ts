@@ -1,7 +1,9 @@
 /* A pile of authored cards, each answered with the controls it already holds.
  *
  * The deck opens on the card its `activeView` names (the address, the tab or the
- * user's last move), else on the first card that waits. The page's obligations decide
+ * user's last move), else on the first card that waits. A revision that keeps the deck
+ * drawn leaves the reader on their card wherever it now stands, or, where it took that
+ * card away, on the one that came after it (`revise`). The page's obligations decide
  * what still waits. A gesture that answers the open card moves the deck in the same
  * task, including when a draft saves as the gesture leaves it. An answer from another
  * tab moves it too. A comment that leaves the question with the agent, or a question
@@ -44,6 +46,7 @@ import {
   drawSource,
   Navigate,
   type SourceElement,
+  SourceNodes,
   type SourceNode,
   viewsOf,
   type WidgetKeys,
@@ -322,6 +325,7 @@ export const DeckMessage = UiSchema.TaggedEnum({
   ReadingChanged: {},
   MeasuredDirection: { rtl: Schema.Boolean },
   Revealed: { card: Schema.Number },
+  Revised: { before: SourceNodes, named: Schema.NullOr(Schema.String) },
   Aimed: {},
   CheckedAim: { id: Schema.Number, aimed: Schema.Boolean },
   Back: {},
@@ -915,6 +919,42 @@ function followReading($: DeckStep, cards: number, reading: DeckReadingValue) {
   });
 }
 
+// The card the deck shows once a revision that keeps it drawn changes its cards, of
+// those it held before (`before`): where `activeView` named the card it showed (`named`),
+// the card it names now, which is that card or, where the revision took it away, the one
+// after it (records/views.js, `openingOf`); else the card at its place, or the last. The
+// card it showed keeps what it waits on at its new place, and another starts afresh. A
+// revision that moves the deck to another place ends any motion under way, whose
+// positions were the cards' before it.
+function revise(
+  $: DeckStep,
+  cards: readonly SourceElement[],
+  now: string | null,
+  before: readonly SourceNode[],
+  named: string | null,
+) {
+  const { open } = $.model;
+  if (open === null) return $;
+  const shown = cardNodesOf(before)[open];
+  const followed =
+    shown && named && now && sourceContainsId(shown, named)
+      ? cards.findIndex((card) => sourceContainsId(card, now))
+      : -1;
+  const next =
+    followed >= 0 ? followed : cards.length ? Math.min(open, cards.length - 1) : null;
+  if (next === open) return $;
+  return $.evolve({
+    open: next,
+    ...((followed < 0 || now !== named) && { waitedIds: [], answers: "", aim: 0 }),
+    move: null,
+    leaving: null,
+    leavingTop: null,
+    settling: null,
+    returning: null,
+    flying: false,
+  }).run(ShowCards.make({ next, route: "waiting" }));
+}
+
 function endDrag($: DeckStep, cards: number, reading: DeckReadingValue) {
   const { drag, open, serial } = $.model;
   const ended = $.evolve({ drag: null });
@@ -971,9 +1011,25 @@ export const Deck = Html.component({
       serial: 0,
     }).run(ShowCards.make({ next: open, route: "opening" }));
   },
+  // A revision that keeps the deck drawn may reorder or remove its cards.
+  onPropsChange: (props, previous) =>
+    props.children === previous.children
+      ? undefined
+      : Msg.Revised({
+          before: previous.children ?? [],
+          named: previous.activeView ?? null,
+        }),
   update: {
     ReadingChanged: ($) =>
       followReading($, cardNodesOf($.props.children).length, $.reads.reading),
+    Revised: ($, { before, named }) =>
+      revise(
+        $,
+        cardNodesOf($.props.children),
+        $.props.activeView ?? null,
+        before,
+        named,
+      ),
     MeasuredDirection: ($, { rtl }) => ($.model.rtl === rtl ? $ : $.evolve({ rtl })),
     Revealed: ($, { card }) =>
       showCard(

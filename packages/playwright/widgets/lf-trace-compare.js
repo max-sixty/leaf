@@ -4,7 +4,8 @@
  * reaches recordings whose data arrives later. Source switches share the image
  * inspection view and pause hidden recordings without moving their playheads.
  * Each direct authored child is one recording view: a trace or a wrapper holding
- * one, including its caption. The chooser's measured height clears focus and
+ * one, including its caption. A revision that keeps the comparison drawn leaves the
+ * reader on the recording they chose, or the one after it (`revisedSelected`). The chooser's measured height clears focus and
  * navigation in the views through a custom property the widget sets on its own
  * `<lf-trace-compare>`.
  *
@@ -33,6 +34,7 @@ import {
   drawSource,
 
 
+  SourceNodes,
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -111,6 +113,27 @@ function viewsFromProps(props       )              {
   return result;
 }
 
+// The view a comparison shows once a revision that keeps it drawn changes its views, of
+// those it held before (`before`): where `activeView` named the view it showed
+// (`named`), the view it names now, which is that view or, where the revision took it
+// away, the one after it (records/views.js, `openingOf`); else the view at its place, or
+// the last.
+function revisedSelected(
+  props       ,
+  selected        ,
+  before                       ,
+  named               ,
+)         {
+  const { views } = viewsFromProps(props);
+  const shown = viewsFromProps({ children: before }).views[selected];
+  const now = props.activeView ?? null;
+  const followed =
+    shown && named && now && sourceContainsId(shown, named)
+      ? views.findIndex((view) => sourceContainsId(view, now))
+      : -1;
+  return followed >= 0 ? followed : Math.min(selected, views.length - 1);
+}
+
 // The view `activeView` names, else the first.
 function initialSelectedOf(props       , parsed             )         {
   const active = props.activeView;
@@ -123,6 +146,7 @@ function initialSelectedOf(props       , parsed             )         {
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
   RevealedView: { index: Schema.Number },
+  Revised: { before: SourceNodes, named: Schema.NullOr(Schema.String) },
   ChoseMoment: { id: Schema.String, key: Schema.String },
   CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
   MeasuredHeader: { height: Schema.Number },
@@ -265,7 +289,21 @@ export const TraceComparison = Html.component({
       headHeight: null,
     }).run(ShowRecording.make({ selected }));
   },
+  // A revision that keeps the comparison drawn may reorder or remove its views.
+  onPropsChange: (props, previous) =>
+    props.children === previous.children
+      ? undefined
+      : Message.Revised({
+          before: previous.children ?? [],
+          named: previous.activeView ?? null,
+        }),
   update: {
+    Revised: ($, { before, named }) => {
+      const selected = revisedSelected($.props, $.model.selected, before, named);
+      return selected === $.model.selected
+        ? $
+        : $.evolve({ selected }).run(ShowRecording.make({ selected }));
+    },
     ChoseSource: ($, { index }) => {
       const { members } = viewsFromProps($.props);
       const next = members[index];

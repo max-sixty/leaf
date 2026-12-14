@@ -1,11 +1,15 @@
 /* Atom-backed view owner (`Views`): which member a widget (`views`) shows, its name
    in the URL fragment (`data-lf-page-views`), and the user's reading place per member.
 
-   A views widget opens on the member it last showed on this page, else the one the URL
-   fragment or the tab's saved member names (a reload counts the saved member first),
-   else its first: the seat passes the named member as `activeView` (`activeViewId`),
+   A views widget opens on the member it last showed on this page, or the first that
+   followed it there where a revision took it away, else the one the URL fragment or the
+   tab's saved member names (a reload counts the saved member first), else its first:
+   the seat passes the named member as `activeView` (`activeViewId`),
    null where nothing names one, and `viewsOf(holder).opening()` gives it as an element
-   (`openingView`), both by one order (`openingOf`). The member each holder last showed
+   (`openingView`), both by one order (`openingOf`). A widget a revision keeps drawn
+   follows `activeView` through it where `activeView` named the member it showed, to that
+   member's new place or the one after it, and elsewhere keeps the member's place.
+   The member each holder last showed
    is held twice, in `lastShownAtom` for the seat and in `lastShownIds` for the DOM's
    reading, written together by `keepView`, until item 13 moves views onto Effect state
    and the DOM copy goes. Registers its reveal handler with
@@ -48,13 +52,15 @@ import { pushEntry, replaceEntry } from "./history.js";
 const PAGE_VIEWS = "data-lf-page-views";
 const PLACE_KEY = "lf-view-place:";
 
-// The id of the member each holder, by its `id`, last showed on this page: null before it
-// showed one, or where that member has no id. Unlike `shown`, it outlasts a revision that
-// draws the holder anew.
+// The member each holder, by its `id`, last showed on this page, by its id, with the ids
+// of the members that followed it then (`after`): null before it showed one, or where
+// that member has no id. Unlike `shown`, it outlasts a revision that draws the holder
+// anew, and `after` names where a revision that removes the member leaves the reader.
+type LastShown = { readonly id: string; readonly after: readonly string[] };
 const lastShownAtom = Atom.family((_id: string) =>
-  Atom.make<string | null>(null).pipe(Atom.keepAlive),
+  Atom.make<LastShown | null>(null).pipe(Atom.keepAlive),
 );
-const lastShownIds = new Map<string, string | null>();
+const lastShownIds = new Map<string, LastShown | null>();
 
 // The live member each holder shows, or null where it shows none: what the next switch
 // leaves. A holder absent from it has shown nothing through here yet.
@@ -101,18 +107,20 @@ const namingIds = (holderId: string): string[] => {
 
 // The member a holder opens on, of `members`: the one it shows while that is still a
 // member, else the first one an id names in this order: the member the holder last
-// showed on this page (`last`), the URL fragment, the tab's saved member (`namingIds`).
-// Null where none does, and the widget opens its first member. `holds` says whether a
-// member holds an id, as itself or a descendant.
+// showed on this page (`last`), then, where a revision took that one away, the members
+// that followed it then, the URL fragment, the tab's saved member (`namingIds`). Null
+// where none does, and the widget opens its first member. `holds` says whether a member
+// holds an id, as itself or a descendant.
 function openingOf<M>(
-  last: string | null,
+  last: LastShown | null,
   holderId: string,
   members: readonly M[],
   holds: (member: M, id: string) => boolean,
   live: M | null = null,
 ): M | null {
   if (live !== null && members.includes(live)) return live;
-  for (const id of last ? [last, ...namingIds(holderId)] : namingIds(holderId)) {
+  const named = namingIds(holderId);
+  for (const id of last ? [last.id, ...last.after, ...named] : named) {
     const member = members.find((each) => holds(each, id));
     if (member) return member;
   }
@@ -159,9 +167,20 @@ const keepView = (
   // A widget draws its members' `hidden` itself.
   if (!isWidgetHost(holder)) showDomMembers(holder, member, leaving);
   if (!member || !holder.id) return;
-  const memberId = member.id || member.querySelector("[id]")?.id || null;
-  documentRuntime.registry.set(lastShownAtom(holder.id), memberId);
-  lastShownIds.set(holder.id, memberId);
+  const idOf = (each: Element) => each.id || each.querySelector("[id]")?.id || null;
+  const memberId = idOf(member);
+  const members = viewMembers(holder);
+  const last = memberId
+    ? {
+        id: memberId,
+        after: members
+          .slice(members.indexOf(member) + 1)
+          .map(idOf)
+          .filter((id) => id !== null),
+      }
+    : null;
+  documentRuntime.registry.set(lastShownAtom(holder.id), last);
+  lastShownIds.set(holder.id, last);
   tabStore.set("lf-open:" + holder.id, memberId);
 };
 

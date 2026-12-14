@@ -305,6 +305,45 @@ def test_a_revision_that_draws_the_deck_anew_keeps_the_card_the_user_moved_to(
     open_card(page, "notes-ask")
 
 
+def deck_of(*names):
+    """A deck page whose cards are `names`, in order, each asking a question of its own."""
+    return leaf_page(
+        "Deck",
+        "<h1>Before the release</h1>"
+        '<lf-deck id="deck">'
+        + "".join(card(name, f"Decide {name}?") for name in names)
+        + "</lf-deck><p>After the deck.</p>",
+    )
+
+
+@pytest.mark.parametrize(
+    ("on", "revised", "lands"),
+    [
+        ("notes", ["store", "notes", "beta"], "notes"),
+        ("beta", ["store", "docs", "notes"], "notes"),
+        ("docs", ["store", "beta", "notes"], "notes"),
+    ],
+    ids=["reordered", "removed", "removed-last"],
+)
+def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
+    browser, serve, on, revised, lands
+):
+    """A revision that keeps the deck drawn and reorders or removes its cards leaves the
+    reader on the card they were on, or, where it's gone, on the card that came after
+    it, wherever that card now stands, else the one that is now last."""
+    names = ["store", "beta", "notes", "docs"]
+    page = open_page(browser, live_url(serve(deck_of(*names))))
+    open_card(page, "store-ask")
+    page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")
+    pip(page, names.index(on))
+    open_card(page, f"{on}-ask")
+
+    stamp_page(serve.page_dir, deck_of(*revised), "reorder the deck")
+    wait_for_revision(page, 2)
+    assert page.evaluate("() => window.firstDeck.isConnected")
+    open_card(page, f"{lands}-ask")
+
+
 def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve):
     """A card answered in another window moves on in this one too, as it would had
     this window answered it."""

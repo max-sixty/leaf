@@ -127,22 +127,19 @@ const HERE = "lf-mark-here";
 
 
 // The parts an element target shows. One that shows none now, as one on a tab not
-// chosen, shows them once what hides it changes. The walk tells an element of each change
-// at or under it (`followDrawn`), so the reading follows the outermost holder the page
-// doesn't render, which a change revealing the target reaches, and nothing outside it,
-// which a page's other changes reach.
+// chosen, shows them once what hides it changes. The walk doesn't read every such
+// change (a tab's `hidden` is not among the attributes it reads), and it tells each
+// element holding a change it does read (`followDrawn`), so the reading follows every
+// holder of the target while it shows nothing, and reads again on any change the page
+// then makes.
 const shownTargetParts = (
   get          ,
   resolved                                   ,
 ) => {
   const parts = targetParts(resolved);
-  if (parts.length) return parts;
-  let hidden              = targetElement(resolved);
-  for (let at = hidden; at; at = readingParent(at)) {
-    if (at instanceof Element && at.checkVisibility()) break;
-    hidden = at;
-  }
-  if (hidden) followDrawn(get, hidden);
+  if (!parts.length)
+    for (let at              = targetElement(resolved); at; at = readingParent(at))
+      followDrawn(get, at);
   return parts;
 };
 

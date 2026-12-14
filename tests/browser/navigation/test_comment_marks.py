@@ -45,8 +45,10 @@ from render_harness import (
 from browser.navigation import (
     color_cue_markup,
 )
+from browser.threads import thread_row
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1264,3 +1266,34 @@ def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(
     page.mouse.move(x, y, steps=3)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
     expect(page.locator("#host[data-lf-over-mark]")).to_have_count(1)
+
+
+def test_a_thread_on_a_tab_not_chosen_lights_once_the_tab_is_chosen(browser, serve):
+    """A thread on an element in a tab the page didn't open shows nothing there, and
+    once the user chooses the tab, its row in Threads lights the element as any other
+    thread's does. Choosing a tab changes only what hides the element."""
+    url = serve(named_source("root-tabs"))
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "results-thread",
+            "author": "user",
+            "revision": 1,
+            "text": "Which run is this?",
+            "anchor": {"section": "rehearsal-results"},
+        },
+    )
+    page = open_page(browser, url)
+    results = page.locator("#rehearsal-results")
+    expect(results).to_be_hidden()
+    page.get_by_role("tab", name="Evidence").click()
+    expect(results).to_be_visible()
+    thread_row(page, "results-thread").hover()
+    # Read once the hover has drawn: a later reading of the whole page, such as the
+    # state read retried after two minutes, would light it and hide a reading that
+    # never heard the tab open.
+    rendered(page)
+    assert "hover" in (results.get_attribute("data-lf-mark") or "").split(), (
+        "the row lit nothing on the element its thread stands on in the chosen tab"
+    )

@@ -901,8 +901,8 @@ def ask_agent(tab: Tab) -> Goals:
     the user follows the conversation's tail in the floating panel's view of it.
 
     The user asks first because the panel shows at once only news that answers the
-    user's last turn; any other reply waits behind New reply (records/thread/card.js,
-    `newsMoves`). The agent answers as an agent does, through the delivery `leaf
+    user's last turn; any other reply waits behind New reply (records/thread/held-news.js,
+    `holds`). The agent answers as an agent does, through the delivery `leaf
     wait` prints. The thread is a general one, made at the first reply, and long
     enough to scroll, so the panel's pinned reply row takes each arriving turn."""
     if not tab.bench.thread:

@@ -1177,6 +1177,41 @@ def test_holding_enter_on_the_menu_row_opens_the_reference_and_runs_nothing(
     expect(search).to_be_focused()
 
 
+def test_the_reference_lists_what_the_user_is_on_then_the_page_then_the_browser(
+    browser, serve
+):
+    """On a disclosure, `?` lists the disclosure's section before the page's own, and in
+    the page's own, the commands Leaf runs before the browser's caret and history rows,
+    with Escape's step last, whichever owner reported each."""
+    html = leaf_page(
+        "Reference order",
+        """<h1>Reference order</h1><p>Words to read.</p>
+<details id="more"><summary>More</summary><p>Inside.</p></details>""",
+    )
+    page = open_page(browser, serve(html))
+    page.locator("#more > summary").focus()
+    page.keyboard.press("?")
+    reference = page.locator(".lf-command-reference")
+    expect(reference).to_be_visible()
+    order = reference.evaluate(
+        """box => [...box.querySelectorAll('.lf-rows-head, [role=option][data-lf-command]')]
+          .map(node => node.matches('.lf-rows-head')
+            ? `# ${node.textContent}` : node.dataset.lfCommand)"""
+    )
+    heads = [item for item in order if item.startswith("# ")]
+    assert heads.index("# On a disclosure") < heads.index("# On this page"), heads
+    own = order[order.index("# On this page") + 1 :]
+    runs = [
+        "thread.next",
+        "comment.create",
+        "navigation.go-to.open",
+        "command.reference.open",
+    ]
+    browser_rows = ["browser.caret", "browser.history.back", "browser.history.forward"]
+    assert max(map(own.index, runs)) < min(map(own.index, browser_rows)), own
+    assert own[-1] == "navigation.release", own
+
+
 def test_a_keycap_shows_only_the_keys_that_work_where_it_opened(browser, serve):
     """A row whose keys a nearer scope takes in part shows the keys left to it, not its
     label for all of them; a command that stands unavailable isn't listed with its

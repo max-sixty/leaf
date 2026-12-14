@@ -244,43 +244,37 @@
   // Tab memory has one storage policy, including before the module graph starts.
   // Widgets and later controllers read the same values.
   // Samples own disposable browser state in their realm. Choosing the backing here
-  // keeps widget controllers, drafts and chrome on the same store,
+  // keeps widget controllers and drafts on the same store,
   // without ever requesting storage denied to an opaque origin.
   type StorageBacking = Pick<
     Storage,
     "length" | "key" | "getItem" | "setItem" | "removeItem"
   >;
-  const memoryStore = root.hasAttribute("data-lf-sample")
-    ? (() => {
-        const stores = new Map<string, StorageBacking>();
-        return (name: string) => {
-          const held = stores.get(name);
-          if (held) return held;
-          const values = new Map<string, string>();
-          const backing: StorageBacking = {
-            get length() {
-              return values.size;
-            },
-            key(index) {
-              return [...values.keys()][index] ?? null;
-            },
-            getItem(key) {
-              return values.get(key) ?? null;
-            },
-            setItem(key, value) {
-              values.set(key, String(value));
-            },
-            removeItem(key) {
-              values.delete(key);
-            },
-          };
-          stores.set(name, backing);
-          return backing;
-        };
-      })()
-    : null;
+  // A sample's store keeps its values in memory, one backing for each store.
+  const memoryBacking = (): StorageBacking => {
+    const values = new Map<string, string>();
+    return {
+      get length() {
+        return values.size;
+      },
+      key(index) {
+        return [...values.keys()][index] ?? null;
+      },
+      getItem(key) {
+        return values.get(key) ?? null;
+      },
+      setItem(key, value) {
+        values.set(key, String(value));
+      },
+      removeItem(key) {
+        values.delete(key);
+      },
+    };
+  };
+  const inSample = root.hasAttribute("data-lf-sample");
   const stored: Window["lfStorage"]["stored"] = (nativeOpen, name, prefix = "") => {
-    const open = memoryStore ? () => memoryStore(name) : nativeOpen;
+    const memory = inSample ? memoryBacking() : null;
+    const open = memory ? () => memory : nativeOpen;
     return {
       read(key) {
         try {
@@ -292,9 +286,6 @@
       get(key) {
         return this.read(key).value;
       },
-      // A write says so to this document (`lf-stored`), naming where it wrote as `where`
-      // does, since the browser tells only other documents, by a `storage` event, so a
-      // reader here follows every write.
       set(key, value) {
         try {
           if (value === null) open().removeItem(prefix + key);
@@ -302,9 +293,6 @@
         } catch {
           return false;
         }
-        document.dispatchEvent(
-          new CustomEvent("lf-stored", { detail: this.where(key) }),
-        );
         return true;
       },
       where(key) {

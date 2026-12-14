@@ -361,20 +361,26 @@ def test_held_repeated_unavailable_and_page_handled_keys(request, serve, engine)
 
 
 TABS = 40
-MANY_TABS = leaf_page(
-    "Many tab strips",
-    "<h1>Many tab strips</h1>"
-    + "".join(
-        f'<lf-tabs id="tabs-{n}">'
+
+
+def tab_strips(count):
+    return leaf_page(
+        "Many tab strips",
+        "<h1>Many tab strips</h1>"
         + "".join(
-            f'<lf-tab id="s{n}-{part}" label="Part {part}"><p id="p{n}-{part}">'
-            f"Strip {n}, part {part}.</p></lf-tab>"
-            for part in range(3)
-        )
-        + "</lf-tabs>"
-        for n in range(TABS)
-    ),
-)
+            f'<lf-tabs id="tabs-{n}">'
+            + "".join(
+                f'<lf-tab id="s{n}-{part}" label="Part {part}"><p id="p{n}-{part}">'
+                f"Strip {n}, part {part}.</p></lf-tab>"
+                for part in range(3)
+            )
+            + "</lf-tabs>"
+            for n in range(count)
+        ),
+    )
+
+
+MANY_TABS = tab_strips(TABS)
 
 
 POPUP = """() => {
@@ -495,18 +501,23 @@ def test_a_question_s_digits_answer_it_from_its_thread(request, serve, engine):
 
 
 def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
-    """Moving between two of a page's forty tab strips reports the two strips and no
-    other, and draws neither the page's root nor any strip again."""
-    page = open_page(browser, serve(MANY_TABS))
-    page.locator("#tabs-3").get_by_role("tab").first.click()
-    session = page.context.new_cdp_session(page)
-    session.send("Profiler.enable")
-    session.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": True})
+    """Moving between two of a page's forty tab strips reports the strip entered and
+    redraws the two strips, and does no more work than the same move on a page of eight:
+    no other strip reports or draws, and neither does the page's root."""
 
-    def calls(act):
+    def moved(count):
+        page = open_page(browser, serve(tab_strips(count)))
+        page.locator("#tabs-3").get_by_role("tab").first.click()
+        session = page.context.new_cdp_session(page)
+        session.send("Profiler.enable")
+        session.send(
+            "Profiler.startPreciseCoverage", {"callCount": True, "detailed": True}
+        )
         session.send("Profiler.takePreciseCoverage")
-        act()
-        page.evaluate("() => new Promise((done) => setTimeout(done, 100))")
+        page.evaluate(
+            """() => document.querySelector('#tabs-7 [role=tab]')
+              .focus({preventScroll: true})"""
+        )
         counted = {}
         for script in session.send("Profiler.takePreciseCoverage")["result"]:
             module = script["url"].split("/")[-1].split("?")[0]
@@ -516,21 +527,17 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
                     counted[name] = (
                         counted.get(name, 0) + function["ranges"][0]["count"]
                     )
+        page.close()
         return counted
 
-    moved = calls(
-        lambda: page.evaluate(
-            """() => document.querySelector('#tabs-7 [role=tab]')
-              .focus({preventScroll: true})"""
-        )
-    )
-    # The strip entered reports, the one left stops, and each of the two draws itself
-    # again, for the tab focused and for the keys it now names; the page's root and the
-    # other strips draw nothing.
-    assert moved["key-scopes.js:report"] == 1
-    assert moved["key-scopes.js:view"] <= 4
-    assert moved["lf-tabs.js:strip"] <= 4
-    assert "document-root.js:view" not in moved
+    few, many = moved(8), moved(TABS)
+    # Each change to what reports asks every reporter standing for its report again,
+    # the chrome's own among them, and the strips entered and left draw again, for the
+    # tab focused and for the keys it now names.
+    for name in ["key-scopes.js:report", "key-scopes.js:view", "lf-tabs.js:strip"]:
+        assert many[name] == few[name], (name, few[name], many[name])
+    assert many["lf-tabs.js:strip"] <= 4
+    assert "document-root.js:view" not in many
 
 
 def lists(page, prefix):

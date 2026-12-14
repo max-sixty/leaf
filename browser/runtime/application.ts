@@ -115,7 +115,7 @@ import {
   pageMapActions,
   presentPageMapEntries,
 } from "./panel/page-map-dialog.js";
-import { createQueueWalk } from "./panel/queue-walk.js";
+import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
@@ -975,7 +975,6 @@ function createApplication({
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,
-      stepReading: navigation.stepReading,
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
@@ -1049,6 +1048,8 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    navigation.layer,
+    walkOnMeLayer(() => queueWalk),
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

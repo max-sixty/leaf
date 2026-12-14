@@ -83,9 +83,10 @@ function parseGloss(children: readonly SourceNode[] | undefined) {
 const cardOf = (gloss: Element) =>
   gloss.querySelector<HTMLElement>(":scope > [popover]");
 
-// The gloss's own `<lf-gloss>`, and the phrase's proxy.
+// The gloss's own `<lf-gloss>`, and the class of the phrase's proxy, which the view draws
+// as its child.
 const GlossRoot = Renderer.ref<HTMLElement>("Gloss.root");
-const MarkRef = Html.ref("Gloss.mark", "button");
+const MARK = "lf-gloss-mark";
 
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
@@ -107,14 +108,16 @@ const Card = Mount.makeStream(
   "GlossCard",
   { args: { cardKey: Schema.String } },
   (host: HTMLElement, _initial, changes) =>
-    Stream.callback<typeof Message.Type, never, Renderer.Refs>((queue) =>
+    Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const mark = Option.getOrNull(yield* refs.lookup(MarkRef));
-        if (!mark) return;
         let controller: AbortController | null = null;
-        // A gloss before its field in a label with no `for` (the header).
-        if (mark.closest("label")?.control === mark)
+        // The phrase's proxy, which a press may aim at as it aims at the gloss.
+        const isMark = (at: Element | null) =>
+          at?.parentElement === host && at.classList.contains(MARK);
+        // A gloss before its field in a label with no `for` (the header): the label
+        // names the gloss's proxy, the first control inside it.
+        const label = host.closest("label");
+        if (label?.control && host.contains(label.control))
           reportFailure(
             host,
             new TypeError(
@@ -126,13 +129,11 @@ const Card = Mount.makeStream(
         const release = () => {
           controller?.abort();
           controller = null;
-          mark.ariaControlsElements = null;
         };
         yield* Effect.addFinalizer(() => Effect.sync(release));
         const bind = () => {
           const card = cardOf(host);
           if (!card) return release();
-          mark.ariaControlsElements = [card];
           controller?.abort();
           controller = new AbortController();
           const { signal } = controller;
@@ -157,7 +158,7 @@ const Card = Mount.makeStream(
               if (startedOpen) pressedOpen.delete(event.pointerType);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
-              if (at !== host && at !== mark) return;
+              if (at !== host && !isMark(at)) return;
               // A press on the card's own words acts on nothing, not even on the field
               // a label around the gloss names.
               event.preventDefault();
@@ -246,10 +247,10 @@ export const Gloss = Html.component({
           tooltip(
             h,
             h.button
-              .ref(MarkRef)
-              .attrs(pressAttributes("proxy", "lf-gloss-mark"))
+              .attrs(pressAttributes("proxy", MARK))
               .attr("aria-label", `Explain “${phrase}”`)
               .attr("aria-expanded", open ? "true" : "false")
+              .attr("aria-controls", cardId)
               .attr("aria-describedby", cardId),
             // Nothing more to say while its card stands open.
             open

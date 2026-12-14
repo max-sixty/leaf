@@ -1738,11 +1738,14 @@ def test_page_search_highlights_every_match_and_distinguishes_the_active_one(
           const r = [...(CSS.highlights.get('lf-search-active') ?? [])][0];
           return {
             all: CSS.highlights.get('lf-search-match')?.size ?? 0,
-            activeParent: r?.startContainer.parentElement?.localName ?? null,
+            // The part of the suggestion the match lies in; its authored text sits in
+            // drawSource's `display: contents` span beside the part's quiet word.
+            activePart: r?.startContainer.parentElement?.closest('lf-old, lf-new')
+              ?.localName ?? null,
           };
         }"""
     )
-    assert stepped == {"all": 4, "activeParent": "lf-old"}, stepped
+    assert stepped == {"all": 4, "activePart": "lf-old"}, stepped
 
     # A DOM edit under an open search drops stale highlights and element marks on the
     # next repaint.

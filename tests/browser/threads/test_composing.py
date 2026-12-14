@@ -25,6 +25,7 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stored_drafts,
     told,
     write,
 )
@@ -196,6 +197,56 @@ def test_a_refused_reply_leaves_immediately_and_its_words_return_whole(
     expect(sent).to_have_count(0)
     rendered(page)
     assert whole()
+    page.unroute("**/api/event", hold)
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_refused_reply_returns_its_words_without_displacing_the_next(browser, serve):
+    """A reply the log refuses gives its words back without taking the place of words
+    the user has begun since in the same box: the refused words come back ahead of
+    them, the way an undone message's do, and the user goes on typing where they were,
+    so neither is lost (skills/leaf/SOUL.md, "Leaf drops words the user typed only when
+    it knows they no longer want them")."""
+    url, host = seated_page(serve, "verdict")
+    panel_comment(serve.page_dir, "Check the capacity.", {"section": host[1:]})
+    page = open_page(browser, url)
+    card = page.locator(f"{host} {SEAT} > .lf-page-thread")
+    box = card.locator(".lf-thread-reply leaf-text")
+    box.scroll_into_view_if_needed()
+    held = []
+
+    def hold(route):
+        if route.request.post_data_json.get("kind") == "reply":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/api/event", hold)
+    refused = "Hold the release for capacity numbers."
+    write(box, refused)
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the reply")
+    expect(box).to_have_js_property("value", "")
+    box.click()
+    after = "And ask about the fallback."
+    page.keyboard.type(after)
+    route = held.pop()
+    route.fulfill(
+        status=400,
+        json={
+            "ok": False,
+            "attempt": route.request.post_data_json["attempt"],
+            "error": "refused before append",
+            "final": True,
+        },
+    )
+    expect(card.locator('.lf-msg[data-lf-event^="pending:"]')).to_have_count(0)
+    expect(box).to_have_js_property("value", f"{refused}\n\n{after}")
+    page.keyboard.type(" Soon.")
+    expect(box).to_have_js_property("value", f"{refused}\n\n{after} Soon.")
+    assert [draft["text"] for draft in stored_drafts(page).values()] == [
+        f"{refused}\n\n{after} Soon."
+    ]
     page.unroute("**/api/event", hold)
     consume_browser_errors(page, http_error_console(400))
 

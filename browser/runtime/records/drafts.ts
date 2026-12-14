@@ -279,7 +279,8 @@ export function tellDraft(
         reportError(error);
       }
 }
-const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
+// The draft's last generation, settled or not, masked or not.
+export const lastDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
 /** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
  *  as the store would hold them: another tab's write arrives as new objects alike in
  *  content, their members in the order the same code gave them, which JSON keeps. */
@@ -855,12 +856,9 @@ export const maskSentAttempt = (ctx: string, attempt: string) => {
 export const unmaskSentAttempt = (ctx: string, attempt: string) => {
   if (sentAttempts.get(ctx) === attempt) sentAttempts.delete(ctx);
 };
-// The draft this document still masks `attempt` in, if any.
-export const maskedContext = (attempt: string) =>
-  [...sentAttempts].find(([, masked]) => masked === attempt)?.[0];
 
 const unsettledDraftRecord = (ctx: string) => {
-  const record = rawDraftRecord(ctx);
+  const record = lastDraftRecord(ctx);
   return record && !record.settled ? record : null;
 };
 export const activeDraftRecord = (ctx: string) => {
@@ -892,7 +890,7 @@ const keepDraft = (ctx: string, record: DraftRecord) => {
 // the generation this document last knew it held, so a view that missed a newer edit
 // elsewhere hears that edit back rather than settling it.
 export const settleDraft = (ctx: string, attempt: string) => {
-  const current = rawDraftRecord(ctx);
+  const current = lastDraftRecord(ctx);
   if (!current || current.settled || current.attempt !== attempt) return null;
   const record: SettledDraft = {
     attempt,
@@ -908,7 +906,7 @@ const createDraftRecord = (
   payload?: DraftPayload,
   held?: string | null,
 ): ActiveDraft => {
-  const previous = rawDraftRecord(ctx);
+  const previous = lastDraftRecord(ctx);
   const heldAttempt = held === previous?.held ? previous?.heldAttempt : undefined;
   return {
     attempt: randomId(),
@@ -929,7 +927,7 @@ export const saveDraft = (
 // flight has already put its reply in the thread its send opened (`sendMessage`), so an
 // edit made meanwhile starts without it.
 const carriedHeld = (ctx: string) => {
-  const previous = rawDraftRecord(ctx);
+  const previous = lastDraftRecord(ctx);
   return previous && !previous.settled && sentAttempts.get(ctx) !== previous.attempt
     ? previous.held
     : undefined;
@@ -944,7 +942,7 @@ export const holdReply = (ctx: string, held: string, heldAttempt: string) => {
   return true;
 };
 export const clearDraft = (ctx: string) => {
-  const current = rawDraftRecord(ctx);
+  const current = lastDraftRecord(ctx);
   if (!current || current.settled) return false;
   return settleDraft(ctx, current.attempt);
 };

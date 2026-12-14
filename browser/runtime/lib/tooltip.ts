@@ -11,7 +11,8 @@
      chart's point or a radio's label, while the view that knows the place draws it. It
      takes no pointer, which goes on reading what is under it, unless the view lets the
      pointer onto it, and asks to close on Escape and on a press with the message its
-     drawer gives it.
+     drawer gives it. `aims` hears the user aim at such places, as the kit hears a
+     control: resting the pointer, and a step of the keyboard onto one.
    - `titleWhereCut` gives a line that is no button the browser's own tooltip while its box
      cuts it.
    - `placeLink` makes a link to a place on the page open the card that shows the place.
@@ -44,6 +45,7 @@ import {
   PreviewCardTrigger,
   Renderer,
   Schema,
+  Stream,
   Tooltip,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -112,33 +114,133 @@ export const StandingTooltips = Component.sharedKey({
  *  closes once the pointer has left what it stands for, so it can cross onto it. */
 export const REST = 600;
 export const LEAVE = 300;
-/** Tells `rests` once a pointer has rested on `node` for the kit's own wait, and `left`
- *  as it leaves or presses, where the kit's trigger can't hear it: on a thing that is no
- *  button or link. A finger rests on nothing. */
+
+/** What the pointer or the keyboard aims at, where the kit's trigger can't hear it: things
+ *  that are no button or link. They are those under `node` that `things` selects, or
+ *  `node` itself. `shown` says whether a tip of theirs stands. */
+type Aimed = { things?: string | undefined; shown?: (() => boolean) | undefined };
+// The thing under `node` that `target` stands in, if any.
+const thingAt = (
+  node: Element,
+  things: string | undefined,
+  target: EventTarget | null,
+) => {
+  if (!(target instanceof Element) || !node.contains(target)) return null;
+  const thing = things ? target.closest(things) : node;
+  return thing && node.contains(thing) ? thing : null;
+};
+
+/** Tells `rests` the thing the pointer rests on, once it has for the kit's wait, or at
+ *  once while a tip of the things stands, as the pointer moves from one to the next. Tells
+ *  `left` as it presses one, or leaves them and any tip under `node` for the kit's wait,
+ *  so it can cross onto that tip. Focus landing on a thing ends the wait, since the
+ *  keyboard aims there now. A finger rests on nothing. */
 export function hearRest(
   node: Element,
-  { rests, left }: { rests: () => void; left: () => void },
+  {
+    things,
+    shown = () => false,
+    rests,
+    left,
+  }: Aimed & { rests: (thing: Element) => void; left: () => void },
   signal: AbortSignal,
 ) {
   let wait: ReturnType<typeof setTimeout> | undefined;
+  const at = (target: EventTarget | null) => thingAt(node, things, target);
+  const area = (target: EventTarget | null) =>
+    at(target) ??
+    (target instanceof Element && node.contains(target)
+      ? target.closest(".lf-preview")
+      : null);
   const options = { signal, passive: true };
   node.addEventListener(
-    "pointerenter",
+    "pointerover",
     (event) => {
-      if ((event as PointerEvent).pointerType === "touch") return;
+      const { pointerType, target, relatedTarget } = event as PointerEvent;
+      const thing = at(target);
+      if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
       clearTimeout(wait);
-      wait = setTimeout(rests, REST);
+      if (shown()) rests(thing);
+      else wait = setTimeout(() => rests(thing), REST);
     },
     options,
   );
-  const leave = () => {
-    clearTimeout(wait);
-    left();
-  };
-  for (const type of ["pointerleave", "pointerdown"])
-    node.addEventListener(type, leave, options);
+  node.addEventListener(
+    "pointerout",
+    (event) => {
+      const { target, relatedTarget } = event as PointerEvent;
+      if (!area(target) || area(relatedTarget)) return;
+      clearTimeout(wait);
+      wait = setTimeout(() => {
+        const hovered = things
+          ? node.querySelector(`:is(${things}, .lf-preview):hover`)
+          : node.matches(":hover");
+        if (!hovered) left();
+      }, LEAVE);
+    },
+    options,
+  );
+  node.addEventListener(
+    "pointerdown",
+    (event) => {
+      if (!at(event.target)) return;
+      clearTimeout(wait);
+      left();
+    },
+    options,
+  );
+  node.addEventListener("focusin", (event) => at(event.target) && clearTimeout(wait), {
+    signal,
+  });
   signal.addEventListener("abort", () => clearTimeout(wait));
 }
+
+/** The things under `node` the user aims at, each as they aim at it, and null as the aim
+ *  leaves them: the pointer as `hearRest` hears it, and focus that shows its ring landing
+ *  on one, as the kit's tooltip opens on its control. A Tab lands there; focus a command
+ *  placed doesn't (`TooltipReading`), unless it moved there from elsewhere under `node`,
+ *  as an arrow along radios moves it. Focus leaving the things is the aim leaving. */
+export const aims = (node: Element, aimed: Aimed = {}): Stream.Stream<Element | null> =>
+  listenEvents<{ thing: Element; focused?: Element } | null>((send, signal) => {
+    const at = (target: EventTarget | null) => thingAt(node, aimed.things, target);
+    hearRest(
+      node,
+      { ...aimed, rests: (thing) => send({ thing }), left: () => send(null) },
+      signal,
+    );
+    node.addEventListener(
+      "focusin",
+      (event) => {
+        const { target, relatedTarget } = event as FocusEvent;
+        const thing = at(target);
+        if (!thing || !(target as Element).matches(":focus-visible")) return;
+        const along = node.contains(relatedTarget as Node | null);
+        send(along ? { thing } : { thing, focused: target as Element });
+      },
+      { signal },
+    );
+    node.addEventListener(
+      "focusout",
+      (event) => {
+        const { target, relatedTarget } = event as FocusEvent;
+        if (at(target) && !at(relatedTarget)) send(null);
+      },
+      { signal },
+    );
+  }).pipe(
+    Stream.mapEffect((aim) =>
+      Effect.gen(function* () {
+        if (!aim?.focused) return aim?.thing ?? null;
+        const { focused } = aim;
+        const reading = yield* Effect.serviceOption(TooltipReading);
+        const opens =
+          Option.isNone(reading) ||
+          (yield* Effect.promise(() => reading.value.opens(focused)));
+        return opens ? aim.thing : undefined;
+      }),
+    ),
+    Stream.filter((thing) => thing !== undefined),
+  );
 
 /** How far a tooltip or card stands from what it is about, clear of its focus ring. It
  *  stands on the kit's own side unless its view passes another. */
@@ -253,15 +355,8 @@ const RestOnParent = Mount.makeStream("Tooltip.restOnParent", {}, (control: Elem
       if (control.getAttribute("aria-expanded") !== "true")
         send(ControlTooltipMessage.Read({ keys: [], cut: "" }));
     };
-    let wait: ReturnType<typeof setTimeout> | undefined;
-    const close = () => send(ControlTooltipMessage.RequestedClose());
-    const left = () => {
-      clearTimeout(wait);
-      wait = setTimeout(() => parent.matches(":hover") || close(), LEAVE);
-    };
+    const left = () => send(ControlTooltipMessage.RequestedClose());
     hearRest(parent, { rests, left }, signal);
-    parent.addEventListener("pointerdown", close, { signal, passive: true });
-    signal.addEventListener("abort", () => clearTimeout(wait));
   }),
 );
 

@@ -372,8 +372,6 @@ dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	6
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	3
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
-dom-read	packages/playground/widgets/lf-playground.ts	HearOptions	7
-dom-read	packages/playground/widgets/lf-playground.ts	ReadStep	1
 dom-read	packages/playground/widgets/lf-playground.ts	belongsTo	2
 dom-read	packages/playground/widgets/lf-playground.ts	candidate	6
 dom-read	packages/playground/widgets/lf-playground.ts	fieldControls	1
@@ -1311,7 +1309,7 @@ stateful-mount	packages/diff/widgets/lf-diff.ts	Tell	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
-stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	2
+stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	MeasureHeader	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2

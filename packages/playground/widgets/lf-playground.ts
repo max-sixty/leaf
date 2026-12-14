@@ -69,12 +69,11 @@ import {
   says,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { under } from "/runtime/lib/shadow-tree.js";
-import { LEAVE, placedTip, REST, TooltipReading } from "/runtime/lib/tooltip.js";
+import { aims, placedTip } from "/runtime/lib/tooltip.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -1038,11 +1037,8 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane: HTMLElement) 
 /* An option in a toolbar's `<aside>` says what it means and costs in a `<small>` after
  * its name. The track keeps the words out of the option's segment, and a listener hears
  * them in its name (defaults.css). Resting the pointer on the option, or a Tab or arrow
- * onto it, shows them in Leaf's tooltip under it; a press chooses the option and puts
- * them away. The pointer can cross onto the tip, and from one option to another, where
- * the next tip shows at once. The kit's tooltip stands on a button or a link alone, and
- * an option's label is neither, so the choice head hears the aim itself, as a clock
- * time does (state/clock-words.js). */
+ * onto it, shows them in Leaf's tooltip under it (lib/tooltip.js, `aims`); a press
+ * chooses the option and puts them away. */
 const TIPPED = 'aside fieldset > label:has(> input[type="radio"]):has(> small)';
 const Tip = Schema.Struct({
   name: Schema.String,
@@ -1050,13 +1046,7 @@ const Tip = Schema.Struct({
   words: Schema.String,
 });
 type Tip = typeof Tip.Type;
-const TipMessage = UiSchema.TaggedEnum({
-  Opened: Tip.fields,
-  Stepped: Tip.fields,
-  Left: {},
-});
-type TipMsg = typeof TipMessage.Type;
-const ChoiceHeadRef = Renderer.ref<HTMLDivElement>("Playground.choiceHead");
+const TipMessage = UiSchema.TaggedEnum({ Opened: Tip.fields, Left: {} });
 
 const tipOf = (label: Element): Tip => {
   const radio = label.querySelector<HTMLInputElement>(":scope > input")!;
@@ -1066,94 +1056,17 @@ const tipOf = (label: Element): Tip => {
 const radioSelector = ({ name, value }: Tip) =>
   `input[name="${CSS.escape(name)}"]${value === "on" ? ':is([value="on"], :not([value]))' : `[value="${CSS.escape(value)}"]`}`;
 
-// A Tab onto an option shows its tip unless the page says a command put the user there
-// (lib/tooltip.js, `TooltipReading`).
-const ReadStep = Command.make("Playground.readTipStep", { args: Tip.fields }, (tip) =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const radio = Option.getOrNull(yield* refs.lookup(ChoiceHeadRef))?.querySelector(
-      radioSelector(tip),
-    );
-    const reading = yield* Effect.serviceOption(TooltipReading);
-    const opens =
-      radio &&
-      (Option.isNone(reading) ||
-        (yield* Effect.promise(() => reading.value.opens(radio))));
-    return opens ? TipMessage.Opened(tip) : Component.noop;
-  }),
-);
-
 const HearOptions = Mount.makeStream(
   "Playground.hearOptions",
   { args: { shown: Schema.Boolean } },
   (head: HTMLElement, first, changes) => {
     let { shown } = first;
     return Stream.merge(
-      listenEvents<TipMsg>((send, signal) => {
-        let wait: ReturnType<typeof setTimeout> | undefined;
-        const option = (target: EventTarget | null) =>
-          target instanceof Element ? target.closest(TIPPED) : null;
-        const onTip = (target: EventTarget | null) =>
-          target instanceof Element && target.closest(".lf-preview") !== null;
-        const open = (label: Element) => send(TipMessage.Opened(tipOf(label)));
-        const close = () => {
-          clearTimeout(wait);
-          send(TipMessage.Left());
-        };
-        const passive = { signal, passive: true };
-        head.addEventListener(
-          "pointerover",
-          (event) => {
-            const label = option(event.target);
-            if (event.pointerType === "touch" || !label) return;
-            clearTimeout(wait);
-            if (shown) open(label);
-            else wait = setTimeout(() => open(label), REST);
-          },
-          passive,
-        );
-        // Off an option or its tip, the kit's wait lets the pointer cross onto the other.
-        head.addEventListener(
-          "pointerout",
-          (event) => {
-            const from = option(event.target) || onTip(event.target);
-            const to = option(event.relatedTarget) || onTip(event.relatedTarget);
-            if (!from || to) return;
-            clearTimeout(wait);
-            wait = setTimeout(
-              () => head.querySelector(`${TIPPED}:hover, .lf-preview:hover`) || close(),
-              LEAVE,
-            );
-          },
-          passive,
-        );
-        head.addEventListener(
-          "pointerdown",
-          (event) => option(event.target) && close(),
-          passive,
-        );
-        head.addEventListener(
-          "focusin",
-          (event) => {
-            const label = option(event.target);
-            if (!label || !(event.target as Element).matches(":focus-visible")) return;
-            clearTimeout(wait);
-            // An arrow from a sibling is the keyboard pointing along the options.
-            const from = event.relatedTarget;
-            const along =
-              from instanceof Element &&
-              from.closest("label")?.parentElement === label.parentElement;
-            send((along ? TipMessage.Opened : TipMessage.Stepped)(tipOf(label)));
-          },
-          { signal },
-        );
-        head.addEventListener(
-          "focusout",
-          (event) => option(event.target) && !option(event.relatedTarget) && close(),
-          { signal },
-        );
-        signal.addEventListener("abort", () => clearTimeout(wait));
-      }),
+      aims(head, { things: TIPPED, shown: () => shown }).pipe(
+        Stream.map((label) =>
+          label ? TipMessage.Opened(tipOf(label)) : TipMessage.Left(),
+        ),
+      ),
       Stream.drain(
         Stream.mapEffect(changes, (args) => Effect.sync(() => ({ shown } = args))),
       ),
@@ -1173,14 +1086,11 @@ const ChoiceHead = Html.component({
   init: () => ({ tip: null }),
   update: {
     Opened: ($, { name, value, words }) => $.evolve({ tip: { name, value, words } }),
-    Stepped: ($, { name, value, words }) =>
-      $.run(ReadStep.make({ name, value, words })),
     Left: ($) => ($.model.tip ? $.evolve({ tip: null }) : $),
   },
   view: (h, { tip }) => {
     const { id, className } = h.props;
     return h.div
-      .ref(ChoiceHeadRef)
       .class(className)
       .onMount(HearOptions({ shown: tip !== null }))
       .children(

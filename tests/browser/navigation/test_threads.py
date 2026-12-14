@@ -591,6 +591,9 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
     page.keyboard.press("t")
     expect(box).to_be_focused()
     expect(field).to_have_js_property("value", "About the passage.")
+    # Opening the box closed the thread card the walk stepped off, which lets go of
+    # it; the step still lands, so the walk stands at the comment.
+    expect_walk_position(page, "3 of 3 threads and drafts")
     key = box.locator(":scope > .lf-compose-key")
     expect(key).to_have_text("c")
     expect(key).to_be_visible()

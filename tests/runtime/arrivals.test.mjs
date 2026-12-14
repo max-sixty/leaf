@@ -567,7 +567,7 @@ test("a clock render reports its failure once and recovers on the next reading",
     },
     paint: ({ tick }) => {
       if (tick === 1) throw new Error("clock refused");
-      owner.textContent = "Ready";
+      owner.textContent = `Ready at ${tick}`;
     },
   });
   const reports = [];
@@ -576,7 +576,7 @@ test("a clock render reports its failure once and recovers on the next reading",
   try {
     await region.present();
     await whenApplicationPresented();
-    assert.equal(owner.textContent, "Ready");
+    assert.equal(owner.textContent, "Ready at 0");
     clock = 1;
     t.mock.timers.tick(1000);
     await tickClock(reportCarried);
@@ -587,7 +587,7 @@ test("a clock render reports its failure once and recovers on the next reading",
     t.mock.timers.tick(1000);
     await tickClock(reportCarried);
     await whenApplicationPresented();
-    assert.equal(owner.textContent, "Ready");
+    assert.equal(owner.textContent, "Ready at 2");
     assert.equal(reports.length, 1);
   } finally {
     console.error = consoleError;

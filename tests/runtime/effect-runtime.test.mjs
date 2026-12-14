@@ -94,7 +94,7 @@ test("an Effect UI instance that fails is offered to the document's faults, whic
   Effect.runSync(
     mountRoot(Outer, {}, box, { key: "outer" }).pipe(Scope.provide(scope)),
   );
-  await new Promise((resolve) => setTimeout(resolve, 10));
+  await new Promise((resolve) => setTimeout(resolve));
   assert.equal(box.querySelector("span"), null);
   const faults = Effect.runSync(Queue.takeAll(documentRuntimeFor(doc).faults));
   assert.ok(
@@ -343,14 +343,14 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   });
 
   panel.mount(container);
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve));
   panel.host.querySelector(".lf-fp-leaf")?.click();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve));
   assert.match(panel.host.textContent ?? "", /initial-row-value/);
 
   // Updating only the row's createStateAtom must repaint the open menu automatically.
   liveCount.set("updated-row-value");
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await new Promise((resolve) => setTimeout(resolve));
   assert.match(panel.host.textContent ?? "", /updated-row-value/);
 });
 

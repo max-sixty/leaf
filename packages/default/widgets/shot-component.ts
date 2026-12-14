@@ -1090,11 +1090,14 @@ function shotViewport(
       "aria-label": `${labels[side]} — ${alt}`,
     })
     .children(
-      // Only a pair's picture is a link to open; in the slider, the press is the
-      // frame's, which a tooltip's own press would take first.
-      pair
-        ? tooltip(h, open, { key: `open:${side}`, name: `Open ${side} image` })
-        : open,
+      // Only a pair's picture is a link to open; in the slider the tooltip is held
+      // closed, leaving the press to the frame. Every view draws it, so switching
+      // views keeps the picture's element.
+      tooltip(h, open, {
+        key: `open:${side}`,
+        name: `Open ${side} image`,
+        disabled: !pair,
+      }),
     );
 }
 

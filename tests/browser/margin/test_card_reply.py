@@ -395,6 +395,195 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     )
 
 
+# An agent reply that asks with options and runs on long past them, and a summary
+# folding that reply alone: the opened fold reaches past a card's foot, so a card at its
+# end that followed the growth would carry what the user opened it for above its top.
+ASKING_REPLY = {
+    "kind": "reply",
+    "author": "agent",
+    "agent": "Claude",
+    "parent": LONG_THREAD_ROOT["id"],
+    "responds": LONG_THREAD_ROOT["id"],
+    "revision": 1,
+    "text": "Which layer first?\n\n"
+    '<lf-options id="first">'
+    '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+    '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+    "</lf-options>\n\n"
+    f"{LONG_THREAD[1]['text']}",
+    "id": "b" * 32,
+}
+FOLDED_ASK = [
+    LONG_THREAD_ROOT,
+    ASKING_REPLY,
+    {
+        "kind": "summary",
+        "author": "agent",
+        "agent": "Claude",
+        "session": "s",
+        "thread": LONG_THREAD_ROOT["id"],
+        "from": ASKING_REPLY["id"],
+        "through": ASKING_REPLY["id"],
+        "text": "Both layers close to the page. **Still open:** which goes first.",
+    },
+]
+
+# Where a node stands against the transcript's box, and how far the transcript runs on
+# below the node's top.
+STANDS_IN_TRANSCRIPT = """(list, node) => {
+  const box = list.getBoundingClientRect();
+  const at = node.getBoundingClientRect();
+  return { box: [box.top, box.bottom], at: [at.top, at.bottom],
+           after: list.scrollHeight - (at.top - box.top + list.scrollTop),
+           room: list.clientHeight };
+}"""
+
+
+def assert_shown_in_transcript(transcript, node):
+    shown = transcript.evaluate(STANDS_IN_TRANSCRIPT, node.element_handle())
+    # The transcript runs on past what the user went to by more than it shows, so
+    # standing at its end would hide it.
+    assert shown["after"] > shown["room"], f"its end would show it: {shown}"
+    assert shown["box"][0] - 1 <= shown["at"][0], shown
+    assert shown["at"][1] <= shown["box"][1] + 1, shown
+
+
+def test_next_on_me_shows_options_a_summary_folds_in_a_card(browser, serve):
+    """Next On Me lands on the options a summary folds in a card's transcript, and the
+    transcript shows them. The card stood at its end, so a transcript that followed the
+    opened fold's growth as news at that end left the options above its top."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    assert_shown_in_transcript(transcript, options)
+
+
+def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(browser, serve):
+    """A summary's fold the user opens by its press, in a card standing at its end,
+    keeps the press in view with the messages it folded below it. The transcript
+    followed the opened messages' growth as news at its end, carrying the press and
+    everything it opened above the transcript's top."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript).to_be_visible()
+    rendered(page)
+    press = transcript.locator(".lf-summary-expand")
+    press.click()
+    expect(press).to_have_attribute("aria-expanded", "true")
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    assert_shown_in_transcript(transcript, press)
+
+
+def test_a_short_fold_pressed_in_a_full_card_stays_under_the_pointer(browser, serve):
+    """A summary's fold that folds one short message, pressed in a card whose
+    transcript stands at its end, opens below its press with the press where it was,
+    so a second press closes it again. The transcript followed the opened message's
+    growth as news at its end and moved the press up by the message's height."""
+    folded = LONG_THREAD[-1]
+    later = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": folded["id"],
+            "responds": folded["id"],
+            "revision": 1,
+            "text": "The first two close to the page now.",
+            "id": "d" * 32,
+        },
+        {
+            "kind": "summary",
+            "author": "agent",
+            "agent": "Claude",
+            "session": "s",
+            "thread": LONG_THREAD_ROOT["id"],
+            "from": folded["id"],
+            "through": folded["id"],
+            "text": "You asked for the first two.",
+        },
+    ]
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[*LONG_THREAD, *later]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    press = transcript.locator(".lf-summary-expand")
+    was = press.evaluate("node => node.getBoundingClientRect().top")
+    press.click()
+    expect(press).to_have_attribute("aria-expanded", "true")
+    opened = transcript.locator(f'.lf-msg[data-lf-event="{folded["id"]}"]')
+    expect(opened).to_be_visible()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    now = press.evaluate("node => node.getBoundingClientRect().top")
+    assert abs(now - was) <= 1, f"the press moved from {was} to {now}"
+
+
+def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
+    """Replies that arrive while the user stays on the options Next On Me reached show at
+    the card's end, with the options still in view. The landing on the options held the
+    transcript where it stood for as long as the user made no other input, so replies
+    grew out of sight below it."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first?\n\n"
+        '<lf-options id="first">'
+        '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+        '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+        "</lf-options>",
+        "id": "b" * 32,
+    }
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 560)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    last = None
+    for words in (
+        "While you choose: the menu closes on Escape and on a press outside it.",
+        "And the dialog closes on Escape too, returning focus to what opened it.",
+    ):
+        reply = append_agent_reply(serve.page_dir, question["id"], words)
+        told(page)
+        last = transcript.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+        expect(last).to_be_attached()
+    assert last
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    reached = transcript.evaluate(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    )
+    assert reached <= 1, f"the transcript stopped {reached}px short of its end"
+    shown = transcript.evaluate(STANDS_IN_TRANSCRIPT, options.element_handle())
+    assert shown["box"][0] - 1 <= shown["at"][0], shown
+    assert shown["at"][1] <= shown["box"][1] + 1, shown
+
+
 # The long thread's section a window's height and more below the page's top, with the
 # page going on past it, so Next On Me from the top travels to it.
 FAR_THREAD_PAGE = leaf_page(

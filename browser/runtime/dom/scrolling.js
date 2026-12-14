@@ -47,6 +47,7 @@ import {
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
+import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
 
@@ -930,7 +931,15 @@ export function keepFoot(box             )             {
 // leaves the end where it stood asks nothing, and one that leaves the reader at the new
 // end writes nothing, since no scroll write that moves nothing is made (arrivals.js,
 // `setScroll`): in Firefox, a card that put its transcript back at an end it already
-// stood at flattened the rubber band of every flick into it. Whenever the end moves
+// stood at flattened the rubber band of every flick into it. Content the reader opens in
+// the box is no news at its end: a reading that finds content shown since the last one
+// (it lost its `hidden`, or a disclosure opened) after the reader pressed a disclosure
+// in the box (a `<summary>`, or a button with `aria-expanded`), or travelled into hidden content there (`beforematch`, which
+// Leaf's travel and the browser's find fire), leaves the reader where they stand. A
+// summary's fold opens so in a card's transcript, and following its growth carried the
+// reader past the press or the message they had gone to. Content shown otherwise, as
+// news a card releases opens a summary over messages the reader is on, is followed as
+// anything drawn at the end is. Whenever the end moves
 // under a reader who stood at it, the box first asks `yields`, with how it stood before
 // the change (its scroll height and end), whether another placer places this end, as
 // the thread places an answer to the user's turn (thread-card.js, `placesEnd`); a
@@ -995,15 +1004,45 @@ export function followEnd(
     (heads === "across" ||
       box.scrollTop === top ||
       Math.abs(scrollLimit(box) - box.scrollTop - fromEnd) < 1);
+  // Whether the reader's latest input, since the last reading, asked to open content in
+  // the box, and whether content was shown there since the last reading (the header).
+  let asked = false;
+  let shown = false;
+  const stopAsking = onUserInput(() => {
+    asked = false;
+  });
+  const ask = () => {
+    asked = true;
+  };
+  const pressed = ({ target }       ) => {
+    const press = target instanceof Element ? target.closest(DISCLOSURE) : null;
+    if (press && box.contains(press)) ask();
+  };
+  box.addEventListener("beforematch", ask, { capture: true });
+  box.addEventListener("click", pressed, { capture: true });
+  const showing = new MutationObserver((records) => {
+    for (const { target, attributeName } of records)
+      if (
+        target instanceof Element &&
+        (attributeName === "open"
+          ? target.hasAttribute("open")
+          : !target.hasAttribute("hidden"))
+      )
+        shown = true;
+  });
+  showing.observe(box, { subtree: true, attributeFilter: ["hidden", "open"] });
   const check = () => {
+    const opened = asked && shown;
+    asked = shown = false;
     if (!drawn()) return;
     if (!holds()) {
       const scroll = held;
       held = null;
       if (scroll && stood) {
-        if (stayed(scroll) && !yields(stood)) scrollToEnd(box);
+        if (stayed(scroll) && !opened && !yields(stood)) scrollToEnd(box);
       } else if (
         stood &&
+        !opened &&
         scrollLimit(box) !== stood.limit &&
         atStoodEnd() &&
         !yields(stood)
@@ -1028,6 +1067,10 @@ export function followEnd(
     stop: () => {
       stopWatching();
       stopEnds();
+      showing.disconnect();
+      stopAsking();
+      box.removeEventListener("beforematch", ask, { capture: true });
+      box.removeEventListener("click", pressed, { capture: true });
       box.removeEventListener("scroll", scrolled);
     },
     check,

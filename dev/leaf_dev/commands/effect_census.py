@@ -194,9 +194,6 @@ KEPT = frozenset(
         # runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
-        # The checkpoint the arriving document takes before any module runs, which a
-        # page that can't start passes on as it goes.
-        "browser/runtime/prepaint.ts\tcheckpoint",
     }
 )
 

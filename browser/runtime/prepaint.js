@@ -354,16 +354,18 @@
   // the document's, wherever in it the user stands: the runtime reads them here, and a
   // document whose runtime hasn't started passes them on as it goes, with the record of
   // the entry it leaves from, so a reload into a page that couldn't start loses none.
-  const arrivedAt = window.navigation?.currentEntry?.key ?? null;
-  let checkpoint                                              = null;
-  if (arrivedAt !== null) {
+  const take = (at        ) => {
+    const kept = tabStore.get(CHECKPOINT + at);
+    tabStore.set(CHECKPOINT + at, null);
     try {
-      checkpoint = JSON.parse(tabStore.get(CHECKPOINT + arrivedAt) || "null");
+      return JSON.parse(kept || "null")                                               ;
     } catch {
       // What the tab can't read is no checkpoint.
+      return null;
     }
-    tabStore.set(CHECKPOINT + arrivedAt, null);
-  }
+  };
+  const arrivedAt = window.navigation?.currentEntry?.key;
+  const checkpoint = arrivedAt ? take(arrivedAt) : null;
   if (checkpoint) {
     const { controls: _, ...record } = checkpoint;
     window.navigation.updateCurrentEntry({ state: record });

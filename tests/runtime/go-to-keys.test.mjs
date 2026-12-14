@@ -17,6 +17,7 @@ import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
+import { sayRan } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN } from "/runtime/dom/keyboard/key-reading.js";
 import {
@@ -113,7 +114,11 @@ declareKeys(
       ],
     },
   ]).pipe(Atom.withEquality(Equal.equals)),
-  ({ command }, _scope, binding) => void ran.push(`${command} ${binding}`),
+  // An owner runs its row and says it ran, as every owner of a declared scope does.
+  (row, _scope, binding) => {
+    ran.push(`${row.command} ${binding}`);
+    sayRan(row, binding);
+  },
 );
 const goTo = createGoToSequence({
   heldByStance: () => false,
@@ -186,13 +191,21 @@ test("a miss names its keys as their keycaps, through Caps Lock and a filter", a
 });
 
 // Go-to passes the press on to the row's owner, by the key that completed the sequence.
-test("a destination's key runs its owner's row, and Go-to rests", async () => {
+test("a destination's key runs its owner's row, and Go-to rests", async (t) => {
+  // The interaction log hears the destination's command once: the press the keyboard
+  // runs through the destination's door is Go-to's to report (keyboard.js, `PressedKeys`).
+  const invoked = [];
+  const heard = (event) => invoked.push(event.detail.id);
+  document.addEventListener("lf-command-invoked", heard);
+  t.after(() => document.removeEventListener("lf-command-invoked", heard));
   await press("g");
+  invoked.splice(0);
   assert.deepEqual(await press("H", { shiftKey: true }), {
     handled: true,
     prevented: true,
   });
   assert.deepEqual(ran.splice(0), ["annotations.toggle Shift+h"]);
+  assert.deepEqual(invoked, ["annotations.toggle"]);
   assert.equal(goTo.goToSequenceActive(), false);
   assert.equal(notice(), null);
   // The letter a destination completes leaves the generated alphabet.

@@ -226,10 +226,11 @@ NAMED = (
     # Editing and composition session.
     (
         "annotations/composing/input.ts",
-        "INPUT_DRAFT INPUT_MEDIA draftOf writesInWith holdsDraftWith takesNoWords "
+        "INPUT_MEDIA draftOf writesInWith holdsDraftWith "
         "coveredBox standsAtItsBox inputWired wireInput.boxMoved "
         "wireInput.paintSeatedSend",
     ),
+    ("records/composition-input.ts", "INPUT_DRAFT takesNoWords"),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
     (
         "annotations/composing/surface.ts",

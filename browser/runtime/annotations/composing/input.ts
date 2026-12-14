@@ -145,11 +145,12 @@ import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 
-import type {
-  BoxPress,
-  InputField,
-  InputOptions,
-  InputSync,
+import {
+  INPUT_DRAFT,
+  type BoxPress,
+  type InputField,
+  type InputOptions,
+  type InputSync,
 } from "../../records/composition-input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { RaisedError } from "../../transport/errors.js";
@@ -292,7 +293,6 @@ function makeDictationAtom() {
 // a subscription.
 const sharedDictationAtom = Atom.family((_key: string) => makeDictationAtom());
 
-const INPUT_DRAFT = Symbol("composition draft");
 const INPUT_MEDIA = Symbol("composition media");
 // Moves whenever a box is wired, so reactive readers that checked an unwired box
 // re-evaluate once `INPUT_DRAFT` is installed and subscribe to its per-box atoms.
@@ -309,11 +309,6 @@ export const draftOf = (
     | null
     | undefined,
 ) => ta?.[INPUT_DRAFT]?.value() ?? ta?.value ?? "";
-// Ask a wired field to paint again, as its own `sync()` does, where what its hint or
-// name reads has changed and the caller holds the field rather than its wiring.
-export const syncInput = (
-  ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
-) => ta?.[INPUT_DRAFT]?.();
 // Whether the user writes in a wired box (the module header).
 export const writesInWith = (
   get: AtomRead,
@@ -337,13 +332,6 @@ export const holdsDraftWith = (
   if (ta) get(inputWired);
   return Boolean(ta?.value);
 };
-// Whether a wired box takes no words now (`closed`), as the panel's field while a
-// stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
-// also sets on a box that `c` may still move to another passage.
-export const takesNoWords = (
-  get: AtomRead,
-  ta: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined,
-) => Boolean(ta?.[INPUT_DRAFT]?.closed(get));
 // A box shows the key that enters it: in its placeholder while it is empty, and once its words cover the placeholder, as a draft's
 // do, in its own corner before Send, over the words as Send stands (`.lf-compose-key`,
 // response.css). So a box the user isn't in says how to get back into its words, as a

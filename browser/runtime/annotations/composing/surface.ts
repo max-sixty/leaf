@@ -145,7 +145,8 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
-import { coveredBox, syncInput, takesNoWords } from "./input.js";
+import { coveredBox } from "./input.js";
+import { syncInput, takesNoWords } from "../../records/composition-input.js";
 import { repaint } from "../../dom/repaint.js";
 import { drawn, takesLetters } from "../../dom/focus-targets.js";
 import { handBack, layerLanding, letGo, closeLayer } from "../../dom/focus-layers.js";

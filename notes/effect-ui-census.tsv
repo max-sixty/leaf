@@ -1053,14 +1053,12 @@ named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	create
 named	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving.drawnMargin	1
 named	browser/runtime/annotations/annotation-overlay/writing-beacon.ts	createWritingBeacon.drawn	1
 named	browser/runtime/annotations/composing/aim.ts	createAim.paintInspect	1
-named	browser/runtime/annotations/composing/input.ts	INPUT_DRAFT	1
 named	browser/runtime/annotations/composing/input.ts	INPUT_MEDIA	1
 named	browser/runtime/annotations/composing/input.ts	coveredBox	1
 named	browser/runtime/annotations/composing/input.ts	draftOf	1
 named	browser/runtime/annotations/composing/input.ts	holdsDraftWith	1
 named	browser/runtime/annotations/composing/input.ts	inputWired	1
 named	browser/runtime/annotations/composing/input.ts	standsAtItsBox	1
-named	browser/runtime/annotations/composing/input.ts	takesNoWords	1
 named	browser/runtime/annotations/composing/input.ts	wireInput.boxMoved	1
 named	browser/runtime/annotations/composing/input.ts	wireInput.paintSeatedSend	1
 named	browser/runtime/annotations/composing/input.ts	writesInWith	1
@@ -1136,6 +1134,8 @@ named	browser/runtime/readings/presentation.ts	firstAnswer	1
 named	browser/runtime/readings/presentation.ts	presented	1
 named	browser/runtime/readings/presentation.ts	startNearWork	1
 named	browser/runtime/readings/presentation.ts	whenArrived	1
+named	browser/runtime/records/composition-input.ts	INPUT_DRAFT	1
+named	browser/runtime/records/composition-input.ts	takesNoWords	1
 named	browser/runtime/records/draft-editors.ts	editorsByContext	1
 named	browser/runtime/records/draft-editors.ts	editorsByField	1
 named	browser/runtime/records/draft-editors.ts	watchDraft	1

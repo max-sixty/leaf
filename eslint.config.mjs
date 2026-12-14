@@ -54,6 +54,7 @@ const runtimePrimitives = [
   "base/pointer.js",
   "base/rendering.js",
   "base/frame-visibility.js",
+  "base/sample-port.js",
   "dom/repaint.js",
   "dom/arrivals.js",
   "dom/layer-stack.js",

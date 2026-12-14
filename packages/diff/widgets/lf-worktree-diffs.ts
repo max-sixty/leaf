@@ -100,8 +100,8 @@ export const WorktreeDiffs = Html.component({
               .attr("hidden", knownCount ? undefined : "")
               .children(
                 h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-                h.span.class("lf-worktree-additions").children(`+${additions}`),
-                h.span.class("lf-worktree-deletions").children(`−${deletions}`),
+                h.span.class("lf-diff-additions").children(`+${additions}`),
+                h.span.class("lf-diff-deletions").children(`−${deletions}`),
                 h.span
                   .class("lf-worktree-binary")
                   .attr("hidden", binary ? undefined : "")

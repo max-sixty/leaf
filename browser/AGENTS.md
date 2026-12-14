@@ -129,7 +129,8 @@ header lists what it credits.
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
-  the parsed `<body>` (`head: false`), drawing the page and, last, `.lf-chrome`. Each widget
+  the parsed `<body>`, drawing the page and, last, `.lf-chrome`, and writing the
+  document's head (`head: true`, `runtime/document-root.js`). Each widget
   renders inside a `Seat` that loads its module via
   `Component.lazy` (showing its authored children in an inert `<tag>` while the module
   or initial page data loads) and swaps in the widget once ready.

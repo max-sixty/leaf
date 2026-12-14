@@ -424,6 +424,26 @@ def test_the_user_s_own_act_in_an_opened_box_begins_their_reply(browser, serve, 
     expect(box).to_be_focused()
 
 
+def test_a_tab_within_an_empty_reply_begins_no_reply(browser, serve):
+    """Tab and Shift+Tab that move between the box and its row's controls are the user
+    passing through, not answering, unlike a Tab into the row from outside it, so the
+    agent's Resolve closes the solo card the opening left them in."""
+    page, card, box, roots = opened_by_a_click(browser, serve, 1)
+    page.keyboard.press("Tab")
+    expect(box).not_to_be_focused()
+    assert box.evaluate(
+        "box => box.closest('.lf-comment-box').contains(document.activeElement)"
+    )
+    page.keyboard.press("Shift+Tab")
+    expect(box).to_be_focused()
+    events_model.append_event(
+        serve.page_dir,
+        {"kind": "resolve", "author": "agent", "agent": "Codex", "parent": roots[0]},
+    )
+    told(page)
+    expect(card).to_be_hidden()
+
+
 def test_typing_in_the_box_an_opening_left_keeps_its_reply_through_settlement(
     browser, serve
 ):

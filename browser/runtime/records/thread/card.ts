@@ -71,7 +71,7 @@ import {
 } from "../../dom/focus.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { focusPlace } from "../../readings/user-place.js";
+import { focusPlace, holdUserPlace } from "../../readings/user-place.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import {
   readingIsContinuous,
@@ -636,9 +636,17 @@ const CardWork = Mount.makeStream(
               decided = null;
               decideFor(current);
             };
+            // The hold an arrival on a control in the card takes (`onCurrentLocation`
+            // below), kept once the card draws what the thread held.
+            let keepPlace: (() => void) | null = null;
+            yield* Effect.addFinalizer(() => Effect.sync(() => keepPlace?.()));
             const run = (next: typeof args) => {
               const was = current;
               current = next;
+              if (keepPlace && next.shown !== was.shown && !next.shown?.held) {
+                keepPlace();
+                keepPlace = null;
+              }
               if (next.scope !== was.scope) nameDrawing(node, next.scope);
               if (next.shown !== was.shown) {
                 helpers.reply.sync();
@@ -716,6 +724,16 @@ const CardWork = Mount.makeStream(
                     return;
                   }
                   if (!inside || was || cause === "drop" || cause === "return") return;
+                  // No reading brings the draw that shows what the thread held, so an
+                  // arrival on a control in the card, as a press into its reply box or a
+                  // Tab into its reply row, takes the hold a reading takes, which keeps
+                  // that control where it stood (readings/user-place.js,
+                  // `holdUserPlace`). An arrival on the card itself takes none: the hold
+                  // would keep its reply box still, and so move what they arrived on up
+                  // by the news.
+                  keepPlace?.();
+                  keepPlace =
+                    at !== node && current.shown?.held ? holdUserPlace() : null;
                   if (cause !== "press") return release();
                   remeasure();
                 }),

@@ -49,7 +49,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	question	1
 atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
 atom-read	browser/runtime/annotations/reactions.ts	createReactionController	15
-atom-read	browser/runtime/application.ts	createApplication	9
+atom-read	browser/runtime/application.ts	createApplication	8
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
 atom-read	browser/runtime/base/snapshot.ts	createApplicationPublisher	3
@@ -69,7 +69,8 @@ atom-read	browser/runtime/dom/layer-stack.ts	nativeLayers	1
 atom-read	browser/runtime/dom/user-inputs.ts	counted	1
 atom-read	browser/runtime/dom/user-intent.ts	retainUserIntent	3
 atom-read	browser/runtime/features/anchor-travel.ts	createAnchorTravel	6
-atom-read	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	4
+atom-read	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
+atom-read	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 atom-read	browser/runtime/features/contribution-controls.ts	contributionHasCurrentLocation	1
 atom-read	browser/runtime/features/contribution-controls.ts	dropSettledClaims	1
 atom-read	browser/runtime/features/contribution-controls.ts	syncContributionAgentWorkflow	1
@@ -237,7 +238,6 @@ atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
-atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/panel/queue-controller.ts	createQueueController	3
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
@@ -512,7 +512,6 @@ listener-set	browser/runtime/dom/layer-stack.ts	changeListeners	1
 listener-set	browser/runtime/dom/page-modes.ts	leaveYields	1
 listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
 listener-set	browser/runtime/dom/press.ts	pressReaders	1
-listener-set	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 listener-set	browser/runtime/host/sample-child.ts	observers	1
 listener-set	browser/runtime/lib/frame-pass.ts	observers	1
 listener-set	browser/runtime/lib/queued-work.ts	jobObservers	1
@@ -1103,14 +1102,6 @@ named	browser/runtime/dom/repaint.ts	repaint	1
 named	browser/runtime/effect-widget.ts	HoldReading.rememberedBy	1
 named	browser/runtime/effect-widget.ts	declare	1
 named	browser/runtime/effect-widget.ts	viewsOf	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.entries	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.itemSources	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.parts	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.passages	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.points	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.targets	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watch	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watchers	1
 named	browser/runtime/features/contribution-controls.ts	materializeContributionControls	1
 named	browser/runtime/lib/controls.ts	offer	1
 named	browser/runtime/lib/controls.ts	offerAction	1
@@ -1191,7 +1182,7 @@ service-bridge	browser/runtime/check-api.ts	raiseError	1
 service-bridge	browser/runtime/check-api.ts	recordInteraction	1
 service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
-service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
+service-bridge	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
 service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1

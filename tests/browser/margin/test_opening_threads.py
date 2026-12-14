@@ -929,6 +929,53 @@ def test_a_card_opens_on_its_first_unread_reply(browser, serve, direction):
     assert marked == {long_reply["id"], short_reply["id"]}
 
 
+def test_a_link_to_a_message_a_summary_folds_shows_it_in_its_card(browser, serve):
+    """A link naming a message a summary folds opens the thread's card on that message,
+    in view in the card's transcript. Focus on the message rings the whole card, and
+    the landing measured that ring's box, which showed, so it left the message where
+    the card's opening had scrolled the transcript, at the long answer below it."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first, the menu or the dialog?",
+        "id": "b" * 32,
+    }
+    answer = {**LONG_THREAD[1], "parent": question["id"], "id": "c" * 32}
+    summary = {
+        "kind": "summary",
+        "author": "agent",
+        "agent": "Claude",
+        "session": "s",
+        "thread": LONG_THREAD_ROOT["id"],
+        "from": question["id"],
+        "through": answer["id"],
+        "text": "Both layers close to the page.",
+    }
+    url = serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question, answer, summary])
+    context = browser.new_context(
+        viewport={"width": 1440, "height": 900}, reduced_motion="reduce"
+    )
+    page = open_page(browser, f"{url}&thread={question['id']}", context=context)
+    message = page.locator(
+        f'.lf-margin-preview .lf-msg[data-lf-event="{question["id"]}"]'
+    )
+    expect(message).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    shown = message.evaluate(
+        """msg => {
+          const list = msg.closest('.lf-thread-transcript').getBoundingClientRect();
+          const at = msg.getBoundingClientRect();
+          return { list: [list.top, list.bottom], message: [at.top, at.bottom] };
+        }"""
+    )
+    assert shown["list"][0] - 1 <= shown["message"][0], shown
+    assert shown["message"][1] <= shown["list"][1] + 1, shown
+
+
 @pytest.mark.parametrize(
     ("width", "threads_open", "card"),
     [(600, False, False), (760, True, True), (1440, False, True)],

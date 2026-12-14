@@ -40,7 +40,8 @@ import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { inputCount } from "./user-inputs.js";
 import { isWidgetHost } from "../base/ui-marks.js";
-import { revealView } from "../base/view-reveals.js";
+import { Views } from "../base/views.js";
+import { getService } from "../base/document-context.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { onPress, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
@@ -106,10 +107,10 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         );
         if (closing === "view" && a.parentElement) {
           const holder = viewHolder(a) ?? a.parentElement;
-          revealView(holder, a);
+          getService(Views).reveal(holder, a);
           if ("hidden" in a && a.hidden) {
             // Single-tree seated view: the member shows once its holder's Seat draws
-            // again, after revealView returns. The rest of the chain is revealed once
+            // again, after the reveal returns. The rest of the chain is revealed once
             // that draw is presented, since a box the view holds may be closed only
             // while the view shows, as a side list's drawer is a closed popover only
             // once the tab holding it opens.
@@ -135,7 +136,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           swapped.set(a, inputCount());
         }
         for (const owner of chain.slice(0, at + 1)) {
-          // Effect UI widget hosts flush view changes from `beforematch` / `revealView`
+          // Effect UI widget hosts flush view changes from `beforematch` / `Views.reveal`
           // on the next microtask; reporting `pending` makes callers such as
           // `scrollToElement` defer until `afterDraw` instead of scrolling synchronously.
           const wait =

@@ -243,7 +243,6 @@ atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
 atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	2
 atom-write	browser/runtime/records/thread/primary-reader.ts	partView	1
-atom-write	browser/runtime/records/views.ts	keepView	1
 atom-write	browser/runtime/state/page-search.ts	publishPageSearch	1
 atom-write	browser/runtime/state/widget-output.ts	dropSourceIndex	2
 atom-write	browser/runtime/state/widget-output.ts	outputProducer	2
@@ -455,7 +454,6 @@ draw-wait	browser/runtime/records/thread/primary-reader.ts	partView	1
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
 draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
-draw-wait	browser/runtime/records/views.ts	show	1
 draw-wait	browser/runtime/records/widget-loader.ts	upgradeWidgets	2
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresented	1
@@ -613,9 +611,6 @@ module-state	browser/runtime/base/rendering.ts	settling	1
 module-state	browser/runtime/base/rendering.ts	updateChecking	1
 module-state	browser/runtime/base/snapshot.ts	secured	1
 module-state	browser/runtime/base/tab-title.ts	TAB	1
-module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
-module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
-module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1
 module-state	browser/runtime/dom/arrivals.ts	askedPaints	1
 module-state	browser/runtime/dom/arrivals.ts	endListeners	1
 module-state	browser/runtime/dom/arrivals.ts	heardAt	1
@@ -977,8 +972,6 @@ module-state	browser/runtime/records/thread/transcript.ts	nextSurface	1
 module-state	browser/runtime/records/thread/transcript.ts	nextTranscript	1
 module-state	browser/runtime/records/undo.ts	discards	1
 module-state	browser/runtime/records/undo.ts	gestures	1
-module-state	browser/runtime/records/views.ts	lastShownIds	1
-module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
 module-state	browser/runtime/records/widget-descriptors.ts	drawn	1
 module-state	browser/runtime/records/widget-loader.ts	lazyWidgets	1
@@ -1067,8 +1060,6 @@ named	browser/runtime/application.ts	createApplication.queuedInvalidation	1
 named	browser/runtime/base/page-controls.ts	revision	1
 named	browser/runtime/base/rendering.ts	afterScript	1
 named	browser/runtime/base/state-atom.ts	invalidation	1
-named	browser/runtime/base/view-reveals.ts	claimViewExit	1
-named	browser/runtime/base/view-reveals.ts	finishViewExit	1
 named	browser/runtime/dom/arrivals.ts	frameFor	1
 named	browser/runtime/dom/arrivals.ts	watchOwner	1
 named	browser/runtime/dom/arrivals.ts	whileConnected	1
@@ -1162,7 +1153,9 @@ service-bridge	browser/runtime/check-api.ts	notice	1
 service-bridge	browser/runtime/check-api.ts	onClockTick	1
 service-bridge	browser/runtime/check-api.ts	raiseError	1
 service-bridge	browser/runtime/check-api.ts	recordInteraction	1
+service-bridge	browser/runtime/dom/widget-elements.ts	reveal	1
 service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
+service-bridge	browser/runtime/effect-widget.ts	viewsOf	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
@@ -1219,7 +1212,6 @@ service-bridge	browser/runtime/transport/copy-control.ts	wireCopy	2
 service-bridge	browser/runtime/widget-api.ts	holdPlace	1
 service-bridge	browser/runtime/widget-api.ts	mountSample	1
 service-bridge	browser/runtime/widget-api.ts	mountSampleEffect	1
-setter	browser/runtime/base/view-reveals.ts	registerViewReveal	1
 setter	browser/runtime/dom/dom-move.ts	installMoveSelection	1
 setter	browser/runtime/dom/focus-layers.ts	declareReading	1
 setter	browser/runtime/dom/focus-layers.ts	declareRelease	1
@@ -1242,7 +1234,7 @@ stage	browser/runtime/readings/passages.ts	watchPassageRoot	1
 stage	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
 stage	browser/runtime/state/semantic-state.ts	documentStage	1
 stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
-stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3
+stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	2
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
 stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
 stateful-mount	packages/default/widgets/lf-draft.ts	HearProse	1

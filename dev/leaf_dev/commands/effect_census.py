@@ -305,7 +305,6 @@ NAMED = (
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
     ("records/views.ts", "viewMembers lastShownAtom"),
-    ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),

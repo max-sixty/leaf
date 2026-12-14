@@ -672,9 +672,10 @@ const draftKeys = (
     },
   ],
 });
-// Enter on the draft, where Leaf returns the user after a save, copies its Markdown as
-// Copy does, under the name a code block's Enter goes by. The open editor keeps Enter
-// for its lines, so the row stands only while the draft is closed.
+// Enter on the draft itself, where Leaf returns the user after a save, copies its
+// Markdown as Copy does, under the name a code block's Enter goes by; a code block in its
+// words keeps its own Enter. The open editor keeps Enter for its lines, so the row stands
+// only while the draft is closed.
 const copyKeys = (editing: boolean): DrawnKeys<DraftMsg> => ({
   title: "On a code block",
   at: "host",
@@ -686,6 +687,7 @@ const copyKeys = (editing: boolean): DrawnKeys<DraftMsg> => ({
           keys: ["Enter"],
           title: "copy Markdown",
           message: DraftMessage.PressedCopy(),
+          itself: true,
         },
       ],
 });

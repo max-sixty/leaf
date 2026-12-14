@@ -500,8 +500,8 @@ export const Code = Html.component({
             },
           ]
         : []),
-      // Enter copies where the source shows its Copy; a link or button in a note keeps
-      // its own Enter.
+      // Enter on the source copies it; a code block, link or button in a note keeps its
+      // own Enter.
       ...(interactive
         ? [
             {
@@ -509,6 +509,7 @@ export const Code = Html.component({
               keys: ["Enter"],
               title: "copy code",
               message: Message.PressedCopy(),
+              itself: true,
             },
           ]
         : []),
@@ -527,7 +528,7 @@ export const Code = Html.component({
               key: "source",
               view: (regions) =>
                 keys
-                  .control(regions.region(h.pre, { name: "" }), "code.copy")
+                  .control(keys.scope(regions.region(h.pre, { name: "" })), "code.copy")
                   .ref(Source)
                   .class("lf-code-source")
                   .attrs({

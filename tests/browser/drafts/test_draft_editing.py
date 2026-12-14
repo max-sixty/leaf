@@ -1782,6 +1782,31 @@ def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
     )
 
 
+def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
+    """A code block in a draft's words is a block of its own: Enter on it copies its
+    code, not the draft's whole Markdown, which Enter copies only on the draft itself."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft with code",
+                '<h1>Draft with code</h1><lf-draft id="note"><pre>Run this:\n\n'
+                "```\nprint(1)\n```\n</pre></lf-draft>",
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    block = page.locator("#note .lf-draft-body pre")
+    expect(block).to_have_attribute("tabindex", "0")
+    block.focus()
+    page.keyboard.press("Enter")
+    wait_for(
+        lambda: page.evaluate("navigator.clipboard.readText()"),
+        lambda text: text.strip() == "print(1)",
+        failure="Enter on the draft's code block never copied just its code",
+    )
+
+
 def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, serve):
     """A failed first save retains exact source and usable controls without empty history."""
     page = open_page(

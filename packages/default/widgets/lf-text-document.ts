@@ -1924,6 +1924,7 @@ export const TextDocument = Html.component({
             keys: ["Enter"],
             title: "copy code",
             message: TextDocumentMessage.PressedCopy(),
+            itself: true,
           },
         ],
       },

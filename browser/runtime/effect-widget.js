@@ -227,6 +227,10 @@ export function declare(node      , declarations              )             {
 
 
 
+
+
+
+
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
@@ -286,6 +290,7 @@ const keyRow =      (row               , keys                   )         => ({
   ...(row.repeat && { repeat: true }),
   ...(row.native && { native: true }),
   ...(row.travels && { travels: true }),
+  ...(row.itself && { itself: true }),
 });
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand

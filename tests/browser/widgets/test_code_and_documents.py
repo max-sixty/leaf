@@ -5,7 +5,7 @@ import json
 import re
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import source_revision
@@ -2324,6 +2324,7 @@ def bracket(temp):
 </lf-code>
 <lf-text-document id="doc" label="capture.log"><pre>first line
 second line</pre></lf-text-document>
+<p id="away">Words away from both blocks.</p>
 """,
         ),
     )
@@ -2354,7 +2355,8 @@ second line</pre></lf-text-document>
         ("#walk .lf-code-source", bar),
         ("#doc pre", page.locator("#doc .lf-text-document-bar")),
     ):
-        page.locator("#t").tap()
+        # A tap away from the block, where no heading's link can take it, puts it away.
+        page.locator("#away").tap()
         expect(toolbar).to_have_css("opacity", "0")
         page.evaluate("navigator.clipboard.writeText('cleared')")
         copy = toolbar.get_by_role("button", name="Copy code")
@@ -2368,6 +2370,41 @@ second line</pre></lf-text-document>
         page.touchscreen.tap(*at)
         expect(toolbar.get_by_role("button", name="Code copied")).to_have_count(1)
         assert page.evaluate("navigator.clipboard.readText()") != "cleared", block
+
+
+def test_enter_on_a_code_block_in_a_note_copies_that_code(browser, serve):
+    """A code block in a listing's note is a block of its own: Enter on it copies its
+    code, and Enter on the listing's source copies the listing."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Note with code",
+                """
+<h1 id="t">Brackets</h1>
+<lf-code id="walk"><pre><code class="language-python">
+def bracket(temp):
+    return "steel"
+</code></pre>
+<lf-note id="hint" at="2">Try <pre><code>bracket(-1)</code></pre></lf-note>
+</lf-code>
+""",
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
+    def copies(selector, expected):
+        page.locator(selector).focus()
+        page.keyboard.press("Enter")
+        wait_for(
+            lambda: page.evaluate("navigator.clipboard.readText()").strip(),
+            lambda text: text == expected,
+            failure=f"Enter on {selector} never copied {expected!r}",
+        )
+
+    copies("#hint pre", "bracket(-1)")
+    copies("#walk .lf-code-source", 'def bracket(temp):\n    return "steel"')
 
 
 def test_a_reader_hides_a_blocks_notes_to_read_its_code_whole(browser, serve):

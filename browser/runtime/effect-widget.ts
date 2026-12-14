@@ -212,6 +212,10 @@ export type DrawnRow<Msg> = {
   readonly native?: boolean | undefined;
   /** It takes the user somewhere, so its result may move what they pressed it on. */
   readonly travels?: boolean | undefined;
+  /** Only where the user is on an element the view marks with the scope itself, not
+   *  on something within it, as Enter copies a block but leaves a block inside it its
+   *  own Enter. */
+  readonly itself?: boolean | undefined;
   /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
    *  in the question, the widget's thread and On Me's card included
@@ -286,6 +290,7 @@ const keyRow = <Msg>(row: DrawnRow<Msg>, keys: readonly string[]): KeyRow => ({
   ...(row.repeat && { repeat: true }),
   ...(row.native && { native: true }),
   ...(row.travels && { travels: true }),
+  ...(row.itself && { itself: true }),
 });
 
 // The attributes of a field a view's mount creates: the scope's name, so the keys stand

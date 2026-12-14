@@ -565,11 +565,17 @@ lines is no bar (the maintainer).
         than 1,000 lines in all, which the line walk treats as a new text; and, as
         before, one that deletes the first of two identical lines, for a selection on
         the second;
-      - the chart's drawing Mount, which stands on the host and reaches the box it fills
-        through `refs.lookup(DrawingBox)` (`lf-chart.ts`): it moves onto `DrawingBox`,
-        and so does any drawing Mount that reaches its box through a lookup,
-        `shadowStage` (the file tree's Trees) or a callback, since only then does its
-        work leave the old-architecture count (step F);
+      - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
+        contract. The chart's Mount stands on the box Plot draws in and each trace
+        capture's Viewer on the canvas it draws into, and the census counts the stage
+        `shadowStage(box, …)` builds as its Mount's own drawing;
+      - the behaviour Mounts that reach nodes their view drew through a ref, which the
+        census counts until each stands on the node it works on: the timeline's
+        scroller, the shot's root and toolbar, the draft's root, body and tools, the
+        motion study's controls, the code's bar and playhead row, the sample's root, the
+        file tree's root (for focus to its search), the table of contents, the tabs'
+        strip, the deck's swipe, the gloss card, and the trace's and trace comparison's
+        source image, viewport and gestures;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

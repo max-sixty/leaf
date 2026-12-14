@@ -810,13 +810,9 @@ export const MeasureStrip = Mount.makeStream(
 
 export const MeasureBar = Mount.makeStream("MeasureTabBar", {}, (bar             ) =>
   listenEvents             ((send) => {
-    let thin                 = null;
-    const sizes = sizeObserver(() => {
-      const shown = getComputedStyle(bar).display !== "none";
-      if (shown === thin) return;
-      thin = shown;
-      send(TabsMessage.MeasuredBar({ thin }));
-    });
+    const sizes = sizeObserver(() =>
+      send(TabsMessage.MeasuredBar({ thin: getComputedStyle(bar).display !== "none" })),
+    );
     sizes.observe(bar);
     return () => sizes.disconnect();
   }),
@@ -1021,7 +1017,10 @@ export const TabSet = Html.component({
     EndedTravel: ($) => ($.model.travel ? $.evolve({ travel: false }) : $.model),
     ResizedStrip: ($, { vertical, holds, rtl }) =>
       measured($, { vertical, holds, rtl }, $.model.thin),
-    MeasuredBar: ($, { thin }) => measured($, { thin }, thin),
+    // A measure of the bar that leaves the set as thin as it was changes nothing, so a
+    // bar's resize alone doesn't end the underline's travel.
+    MeasuredBar: ($, { thin }) =>
+      thin === $.model.thin ? $.model : measured($, { thin }, thin),
   },
   view: (h, model) => {
     const props = h.props;

@@ -96,8 +96,8 @@ Keep `init`, `update`, and `view` pure over `widgetProps` (`id`, `attrs`, `child
 `state`, `kept`, `activeView`, `exhibit`, `surface`, `scope`, `root` in
 `/runtime/effect-widget.js`), each declared input's reading on `h.props` (under its
 `property`, which none of those names may be), Model, `h.queries`, and Effect UI `reads`.
-Guard interactive controls on `h.props.exhibit` (`true` in quoted exhibits and
-`<lf-sample>`). `h.props.surface` is `"page"` or `"message"`; use it only when
+Guard interactive handlers and controls on `h.props.exhibit` (`true` in quoted exhibits
+and `<lf-sample>`). `h.props.surface` is `"page"` or `"message"`; use it only when
 thread-message context changes behavior (such as omitting a secondary text field above
 the thread's reply box, or skipping document-edge sticky headers in a transcript).
 

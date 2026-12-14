@@ -297,16 +297,8 @@ function cardSettled(
   return waitedIds.every((id) => isAnswered(id, card, reading));
 }
 
-// The deck's stops are its `length` cards followed by the Summary, which `open` names
-// as null. `stepped` returns the stop one step from `open`, staying put at either end.
-const stepped = (open               , length        , direction        ) => {
-  const to = ListNavigation.step(open ?? length, length, direction, "none");
-  return to < length ? to : null;
-};
-function nextWaiting(open        , length        , reading                  ) {
-  const readings = reading?.cards;
-  if (!readings) return stepped(open, length, 1);
-  const next = readings.findIndex((card, index) => index > open && card.waiting);
+function nextWaiting(open        , reading                               ) {
+  const next = reading.cards.findIndex((card, index) => index > open && card.waiting);
   return next < 0 ? null : next;
 }
 
@@ -534,8 +526,8 @@ const Motion = Mount.makeStream(
                 );
                 if (canLeave && !departure) finishLeaving();
                 const arriving = next ?? end;
-                const [backKey, forwardKey] = rowArrows(host);
-                const edge = move.reason === "back" ? backKey : forwardKey;
+                const arrows = rowArrows(host);
+                const edge = move.reason === "back" ? arrows.previous : arrows.next;
                 const sign = edge === "ArrowLeft" ? -1 : 1;
                 play(
                   outgoing,
@@ -914,6 +906,20 @@ function requestMove(
   });
 }
 
+// The move one stop back or on from the open card, through the deck's cards and then
+// the Summary at index `cards.length`, which `keyAt` names as null. A step past either
+// end stays put, and `requestMove` ignores a move to the card already open.
+function stepMove(
+  $          ,
+  cards                          ,
+  direction        ,
+  reason                         = "step",
+) {
+  const at = indexOfKey(cards, $.model.open) ?? cards.length;
+  const to = ListNavigation.step(at, cards.length, direction, "none");
+  return requestMove($, cards, to, reason);
+}
+
 function followReading(
   $          ,
   cards                          ,
@@ -931,7 +937,7 @@ function followReading(
   }
   const nextIds = nextWaited(waitedIds, current, reading);
   if (cardSettled(waitedIds, current, reading))
-    return requestMove($, cards, nextWaiting(open, cards.length, reading), "answer");
+    return requestMove($, cards, nextWaiting(open, reading), "answer");
   const latest = answersOf(current.held);
   const waitingChanged = nextIds !== waitedIds;
   if (!defaulted && !waitingChanged && latest === answers) return $;
@@ -1055,18 +1061,8 @@ export const Deck = Html.component({
         ? $.evolve({ move: { ...move, aimed } })
         : $;
     },
-    Back: ($) => {
-      const cards = cardNodesOf($.props.children);
-      const open = indexOfKey(cards, $.model.open);
-      const previous = stepped(open, cards.length, -1);
-      return previous === open ? $ : requestMove($, cards, previous, "back");
-    },
-    Forward: ($) => {
-      const cards = cardNodesOf($.props.children);
-      const open = indexOfKey(cards, $.model.open);
-      if (open === null) return $;
-      return requestMove($, cards, stepped(open, cards.length, 1), "step");
-    },
+    Back: ($) => stepMove($, cardNodesOf($.props.children), -1, "back"),
+    Forward: ($) => stepMove($, cardNodesOf($.props.children), 1),
     Review: ($) =>
       requestMove(
         $,
@@ -1175,10 +1171,8 @@ export const Deck = Html.component({
         (reach >= SWIPE / 4 &&
           Math.sign(speed) === Math.sign(drag.dx) &&
           Math.abs(speed) > FLICK);
-      if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting)) {
-        const destination = stepped(open, cards.length, 1);
-        if (destination !== open) return requestMove($, cards, destination);
-      }
+      if (sent && (drag.dx < 0 || !reading?.cards[open]?.waiting))
+        return stepMove($, cards, 1);
       return endDrag($, cards, reading);
     },
     Cancelled: ($, { id }) => {
@@ -1192,9 +1186,7 @@ export const Deck = Html.component({
     const cardNodes = cardNodesOf(h.props.children);
     const cards = cardNodes.length;
     const reading = h.reads.reading;
-    const [back, ahead] = model.rtl
-      ? (["ArrowRight", "ArrowLeft"]         )
-      : (["ArrowLeft", "ArrowRight"]         );
+    const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
     const exhibit = Boolean(h.props.exhibit);
     if (!cards) return drawRoot(h, (root) => root);
     const { aim, drag, leavingTop, floor, flying, returning } = model;
@@ -1230,14 +1222,14 @@ export const Deck = Html.component({
       rows: [
         {
           id: "deck.back",
-          keys: [back],
+          keys: [arrows.previous],
           title: "Back",
           when: canBack,
           message: Msg.Back(),
         },
         {
           id: "deck.forward",
-          keys: [ahead],
+          keys: [arrows.next],
           title: word,
           when: canForward,
           message: Msg.Forward(),

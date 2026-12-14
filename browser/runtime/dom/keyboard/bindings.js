@@ -206,7 +206,9 @@ export function answers(binding        , ev               ) {
 export function stepFocus(controls                    , binding        ) {
   const [first] = controls;
   if (!first) return;
-  const backward = [rowArrows(first)[0], "ArrowUp", "Shift+Tab"].includes(binding);
+  const backward = [rowArrows(first).previous, "ArrowUp", "Shift+Tab"].includes(
+    binding,
+  );
   const now = focused(readAtom);
   const at = controls.findIndex((control) => control === now);
   const to = ListNavigation.step(at, controls.length - 1, backward ? -1 : 1);

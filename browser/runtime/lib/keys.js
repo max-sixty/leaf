@@ -2,6 +2,7 @@
    press a control claims for itself, platform modifier detection, passive modifier
    observation, and the arrows that step back and ahead along a row of controls in its
    text direction. */
+import { ListNavigation } from "/vendor/effect-ui.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -24,18 +25,16 @@ export const plainPress = (event            ) =>
   !event.metaKey &&
   !event.shiftKey;
 
-// The arrows that step back and ahead along a row of controls, as `[back, ahead]`. Back
-// is the side the row's words run from: left in left-to-right text and right in
-// right-to-left text, where the first item stands at the right, as the ARIA tabs,
-// toolbar and slider patterns ask. Read from the directionality of the node the row
-// lays out in (`:dir()`), which the `dir` attributes around it decide, as the theme's
-// direction rules read it; a `direction` set in CSS alone moves neither. Reading the
-// computed `direction` instead would recalculate style for whatever other work has
-// written to the document before it.
-export const arrowsFor = (rtl         )                   =>
-  rtl ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
-export const rowArrows = (node         )                   =>
-  arrowsFor(node.matches(":dir(rtl)"));
+// The arrows that step back (`previous`) and ahead (`next`) along a row of controls
+// (`ListNavigation.arrowKeys`). Back is the side the row's words run from: left in
+// left-to-right text and right in right-to-left text, where the first item stands at the
+// right, as the ARIA tabs, toolbar and slider patterns ask. Read from the directionality
+// of the node the row lays out in (`:dir()`), which the `dir` attributes around it
+// decide, as the theme's direction rules read it; a `direction` set in CSS alone moves
+// neither. Reading the computed `direction` instead would recalculate style for whatever
+// other work has written to the document before it.
+export const rowArrows = (node         ) =>
+  ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
 
 // Observe whether a modifier state holds without claiming keys: reads keydown and keyup
 // passively in capture (before a focused field stops keys at its host) and clears when

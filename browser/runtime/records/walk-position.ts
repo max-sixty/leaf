@@ -398,19 +398,16 @@ const STEPS = [
   ["Home", "first"],
   ["End", "last"],
 ] as const;
-// The row a key of `walkKeys` lands on from `current` (`ListNavigation.target`): the
-// row beside it for ArrowUp and ArrowDown, staying put at the ends, and the first or
-// last row for Home and End. Where `current` is none of the rows, either arrow lands on
-// the first row, which is where these walks start; ListNavigation's own step would
-// start ArrowUp at the last. `rowWalk`, Page Map and the panel's lists all start there,
-// so they share this function rather than each repeating that start around the step.
+// The row a key of `walkKeys` lands on from `current`, staying put at the ends
+// (`ListNavigation.target`). Every list with these keys starts at its first row, so from
+// none of the rows ArrowUp enters there rather than at ListNavigation's last.
 export const walkTarget = <T>(
   rows: readonly T[],
   current: unknown,
   binding: string,
 ) => {
   const at = rows.indexOf(current as T);
-  if (at < 0 && binding.startsWith("Arrow")) return rows[0];
+  if (at < 0 && binding === "ArrowUp") return rows[0];
   const last = rows.length - 1;
   return rows[ListNavigation.target(binding, { at, last, loop: "none" }) ?? -1];
 };

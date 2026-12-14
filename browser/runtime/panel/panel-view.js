@@ -73,7 +73,6 @@ import {
 } from "../records/thread/landing.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionSvg, iconSvg } from "../lib/icon-paths.js";
-import { arrowsFor } from "../lib/keys.js";
 import { rove } from "../lib/roving.js";
 import { isHTML, isNode } from "../lib/shadow-tree.js";
 import { Adopt } from "../readings/effect-root.js";
@@ -767,7 +766,7 @@ const panelPressed =
 
 
    )                                   => {
-    const [back, ahead] = arrowsFor(focus.rtl);
+    const arrows = ListNavigation.arrowKeys("horizontal", focus.rtl);
     const walk = WALK_ROWS.find((row) => row.command === command);
     if (walk?.keys[0])
       return FloatingPanelMessage.Walked({ binding: walk.keys[0], from: focus.row });
@@ -777,14 +776,14 @@ const panelPressed =
       case "panel.floating.tabs":
       case "panel.floating.search.tabs":
         return FloatingPanelMessage.SteppedTab({
-          direction: binding === back ? -1 : 1,
+          direction: binding === arrows.previous ? -1 : 1,
           fromTab: command === "panel.floating.tabs" ? focus.tab : null,
         });
       case "panel.floating.versions.column":
         return focus.row === null
           ? undefined
           : FloatingPanelMessage.SwitchedVersionColumn({
-              direction: binding === ahead ? "forward" : "back",
+              direction: binding === arrows.next ? "forward" : "back",
               from: focus.row,
             });
       case "panel.floating.search.step":

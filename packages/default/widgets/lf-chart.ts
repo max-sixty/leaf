@@ -103,6 +103,13 @@ const Move = Schema.Literals([
   "previous-series",
   "next-series",
 ]);
+// The key `ListNavigation.target` takes for each move along a series.
+const POINT_KEYS = {
+  previous: "ArrowUp",
+  next: "ArrowDown",
+  first: "Home",
+  last: "End",
+} as const;
 const CrossTarget = Schema.Struct({ from: PointIndex, series: Schema.Number });
 const WalkTarget = Schema.Struct({
   point: PointIndex,
@@ -588,11 +595,11 @@ export const Chart = Html.component({
       const { info, at, place } = $.model;
       if (!info?.lengths.length) return $;
       const from = at ?? place;
-      if (!from) {
-        const last = (info.lengths[0] ?? 1) - 1;
-        return land($, move === "last" ? { series: 0, n: last } : firstPoint);
-      }
-      const { series, n } = from;
+      // The chart's own start: with no point, every move but `last` enters at the first
+      // point, where ListNavigation would enter ArrowUp at the last.
+      if (!from && move !== "last") return land($, firstPoint);
+      const point = from ?? { series: 0, n: -1 };
+      const { series, n } = point;
       if (move === "previous-series" || move === "next-series") {
         // A step past either end finds no series (`escape`), and the point stays put.
         const direction = move === "previous-series" ? -1 : 1;
@@ -603,17 +610,16 @@ export const Chart = Html.component({
           "escape",
         );
         return info.lengths[next]
-          ? $.evolve({ crossing: { from, series: next }, walk: null })
-          : land($, from);
+          ? $.evolve({ crossing: { from: point, series: next }, walk: null })
+          : land($, point);
       }
       const last = (info.lengths[series] ?? 1) - 1;
-      const index =
-        move === "first"
-          ? 0
-          : move === "last"
-            ? last
-            : ListNavigation.step(n, last, move === "previous" ? -1 : 1, "none");
-      return land($, { series, n: index });
+      const to = ListNavigation.target(POINT_KEYS[move], {
+        at: n,
+        last,
+        loop: "none",
+      })!;
+      return land($, { series, n: to });
     },
     Landed: ($, { crossing, point }) =>
       sameCrossing($.model.crossing, crossing) ? land($, point) : $,

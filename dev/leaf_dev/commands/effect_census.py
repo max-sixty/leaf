@@ -194,13 +194,6 @@ KEPT = frozenset(
         # runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
-        # The handoff prepaint writes as the page leaves, which a page that can't start
-        # passes on.
-        "browser/runtime/prepaint.ts\tgone",
-        "browser/runtime/prepaint.ts\thandingOn",
-        # Whether the user acted on a page that can't start, from prepaint's own
-        # listener.
-        "browser/runtime/prepaint.ts\tacted",
     }
 )
 

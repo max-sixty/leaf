@@ -80,7 +80,7 @@ atom-read	browser/runtime/features/details-shelf.ts	ring	1
 atom-read	browser/runtime/features/margin-bars.ts	createMarginBars	1
 atom-read	browser/runtime/features/version-comparison.ts	changedSince	1
 atom-read	browser/runtime/features/version-continuity.ts	createVersionContinuity	6
-atom-read	browser/runtime/features/version.ts	createVersionController	8
+atom-read	browser/runtime/features/version.ts	createVersionController	7
 atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
@@ -929,7 +929,6 @@ module-state	browser/runtime/records/history.ts	leaving	1
 module-state	browser/runtime/records/history.ts	listShown	1
 module-state	browser/runtime/records/history.ts	mounted	1
 module-state	browser/runtime/records/history.ts	nameThread	1
-module-state	browser/runtime/records/history.ts	readControls	1
 module-state	browser/runtime/records/history.ts	restoring	1
 module-state	browser/runtime/records/history.ts	threadClaim	1
 module-state	browser/runtime/records/history.ts	threadParts	1
@@ -1179,7 +1178,7 @@ service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
-service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	3
+service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
 service-bridge	browser/runtime/features/version.ts	comparisonLoad	2
 service-bridge	browser/runtime/features/version.ts	createVersionController	3
@@ -1244,7 +1243,7 @@ setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
 setter	browser/runtime/records/current-target.ts	holdPagePlace	1
 setter	browser/runtime/records/draft-delivery.ts	keepDiscardsWith	1
-setter	browser/runtime/records/history.ts	mountHistory	7
+setter	browser/runtime/records/history.ts	mountHistory	6
 setter	browser/runtime/records/thread/thread-keys.ts	standThreadsAt	1
 setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
 stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2

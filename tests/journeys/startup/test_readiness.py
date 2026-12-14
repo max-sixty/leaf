@@ -68,11 +68,10 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     browser, serve, view, address
 ):
     """Leaf defers a runtime reload while focus sits inside a reply composer, then
-    reloads once focus leaves and preserves the open thread (card or panel), reply
-    draft, an opened disclosure and a scrolled box's offset via the entry's record and
-    reload handoff. The handoff is spent on that reload, so a manual reload after it
-    keeps only what a reload keeps: the disclosure, which the entry's record carries,
-    and not the box's offset, which only the handoff carried."""
+    reloads once focus leaves and lands from the entry's checkpoint as the user's own
+    reload does: the open thread (card or panel), the reply draft and an opened
+    disclosure come back, and a scrolled box's offset, which no reload keeps, doesn't
+    (the maintainer's pick). A manual reload after it keeps the same."""
     version_url = serve(
         leaf_page(
             "Restarted",
@@ -132,7 +131,7 @@ def test_a_reload_into_another_runtime_keeps_the_user_where_they_were(
     expect(thread).to_be_visible()
     expect(reply).to_have_js_property("value", "Hello there world")
     expect(page.locator("#why")).to_have_js_property("open", True)
-    expect(trace).to_have_js_property("scrollTop", 100)
+    expect(trace).to_have_js_property("scrollTop", 0)
 
     page.reload()
     wait_until_ready(page)

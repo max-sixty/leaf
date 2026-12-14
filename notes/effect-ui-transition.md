@@ -632,7 +632,7 @@ lines is no bar (the maintainer).
         the second;
       - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
         contract. The chart's Mount stands on the box Plot draws in and each trace
-        capture's Viewer on the canvas it draws into, and the census counts the stage
+        capture's Viewer on the stage it draws beside, and the census counts the stage
         `shadowStage(box, …)` builds as its Mount's own drawing;
       - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
         works on a node by standing on it, and tells whether an event came from another
@@ -640,9 +640,10 @@ lines is no bar (the maintainer).
         Command, the only place the kit looks one up. Done: the motion study's controls
         (#9564), the gloss card (#9566), the trace's review gestures (#9565), the table
         of contents (#9579), the tabs' strip (#9570), the shot (#9582), the code's bar
-        and playhead row (#9586) and the sample (#9588); the file tree's and the
-        timeline's lookups are Commands. Left: the trace's and the trace comparison's
-        source image and viewport, after #9612. The draft's Mount reaches its room, body
+        and playhead row (#9586), the sample (#9588) and each trace capture's Viewer,
+        which stands on a stage that holds its source image while the view takes the
+        viewport's focus (#9634); the file tree's and the timeline's lookups are
+        Commands. The draft's Mount reaches its room, body
         and tools because it builds its editor itself, so it goes with "editors a Mount
         builds" below;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening

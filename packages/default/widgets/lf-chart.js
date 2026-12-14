@@ -136,8 +136,8 @@ const Message = UiSchema.TaggedEnum({
 });
 
 
-let plotReady                                 ;
-const loadPlot = () => (plotReady ??= import("/vendor/plot.esm.js"));
+// The browser's module map loads the bundle once and hands every later import the same.
+const loadPlot = ()                      => import("/vendor/plot.esm.js");
 
 // Focus landing on the chart's own element, as Leaf's reading of where the user is
 // tells it.
@@ -421,10 +421,9 @@ const ChartSurface = Mount.makeStream(
         });
 
         let compiled                                                ;
-        let bundle                        ;
         const drawPlot = Stream.runForEach(Stream.fromQueue(redraw), () =>
           Effect.gen(function* () {
-            bundle ??= yield* Effect.promise(loadPlot);
+            const bundle = yield* Effect.promise(loadPlot);
             const { source } = shown;
             if (compiled?.source !== source) {
               compiled = { source, body: compile(source) };

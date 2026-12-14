@@ -39,8 +39,7 @@ import { labelWords } from "/runtime/lib/words.js";
 // classic track consume this same padding, retaining 1px around the marks.
 const drawingPadding = 16;
 
-let rendererReady: Promise<typeof import("/vendor/pele.esm.js")> | undefined;
-const loadRenderer = () => (rendererReady ??= import("/vendor/pele.esm.js"));
+const loadRenderer = () => import("/vendor/pele.esm.js");
 
 // For `maxWidth`, Pele turns a left-to-right flowchart and tightens its spacing, but
 // keeps Mermaid's 120px wrapping width for its labels, so a top-down flowchart with a
@@ -207,8 +206,6 @@ function installDrawing(
   declare(node, { lfParts: { read: () => parts } });
 }
 
-let diagrams = 0;
-
 const DiagramMessage = UiSchema.TaggedEnum({
   Drawn: {},
   ClickedNode: { id: Schema.String },
@@ -237,12 +234,14 @@ const NodeClick = Command.make(
 
 // Pele on the node the view draws: it parses the source once its renderer and the
 // page's fonts are ready, and lays the diagram out at each width `widthToDraw` gives.
+// The renderer names its SVG definitions the same in every drawing unless given a
+// prefix, so each diagram passes the id its view mints (`idPrefix`).
 // The page waits for the first drawing, or for the Mount to end without one. It lays
 // the diagram out for the width of the node, which fills the diagram's box.
 const Paint = Mount.makeStream(
   "PaintDiagram",
-  { args: { source: Schema.String } },
-  (node: HTMLElement, _args, changes) =>
+  { args: { source: Schema.String, idPrefix: Schema.String } },
+  (node: HTMLElement, { idPrefix }, changes) =>
     Stream.callback<DiagramMsg>((queue) =>
       Effect.gen(function* () {
         let reported = false;
@@ -266,7 +265,7 @@ const Paint = Mount.makeStream(
         );
         const style = getComputedStyle(node);
         const options = {
-          idPrefix: `lf-diagram-${++diagrams}`,
+          idPrefix,
           fontFamily: style.getPropertyValue("--lf-sans").trim(),
           fontFamilyMono: style.getPropertyValue("--lf-mono").trim(),
           fontSize: 14,
@@ -343,7 +342,9 @@ export const Diagram = Html.component({
             (model.drawn ? regions.region(h.div, { name: "" }) : h.div)
               .class("lf-diagram-drawing")
               .attr("data-lf-gen", "1")
-              .onMount(Paint({ source: sourceOf(h.props.value) })),
+              .onMount(
+                Paint({ source: sourceOf(h.props.value), idPrefix: h.id("drawing") }),
+              ),
         }),
       ),
     ),

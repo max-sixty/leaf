@@ -833,10 +833,12 @@ test("a file's rows name the text they show, whichever capture is current", () =
         keyed(file, "row:a:1")?.children[1].attrs["data-lf-value"],
       ];
     };
+    // A render is named by the text it draws (`fileKey`, which ends with the path), its
+    // overflow and its expansion.
     const drawing = () =>
-      s.subscriptions.filter((name) => name.startsWith("render::b.txt::"));
+      s.subscriptions.filter((name) => name.split("::")[3] === "b.txt");
     const [key] = drawing();
-    const [, , overflow, , ...expanded] = key.split("::");
+    const [, , , , overflow, ...expanded] = key.split("::");
     const { source } = keyed(Diff.view({ ...s.model }, first), "b.txt", true).props;
     const rendering = {
       ...drawn([1], null),

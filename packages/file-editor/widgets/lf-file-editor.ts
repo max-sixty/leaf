@@ -202,9 +202,7 @@ const Model = Schema.Struct({
   visible: Schema.NullOr(Schema.Boolean),
   menuOpen: Schema.Boolean,
   choice: Schema.Number,
-  choicesId: Schema.String,
 });
-let nextChoicesId = 0;
 type Model = typeof Model.Type;
 const ChoiceKey = Schema.Literals(["ArrowUp", "ArrowDown", "Home", "End"]);
 export const FileEditorMessage = UiSchema.TaggedEnum({
@@ -675,7 +673,6 @@ export const FileEditor = Html.component({
       visible: null,
       menuOpen: false,
       choice: 0,
-      choicesId: `lf-file-choices-${++nextChoicesId}`,
     };
     const commands: FileCommand[] = [];
     for (const file of [
@@ -1079,7 +1076,9 @@ const MENU_CHOICES = [
 ];
 
 function draw(h: Html.H<Msg>, model: Model, props: Props) {
-  const { open, menuOpen, choice, choicesId } = model;
+  const { open, menuOpen, choice } = model;
+  // The status's choices popover, named by an id no other editor gives its own.
+  const choicesId = h.id("choices");
   const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
   const { latest, failure, base, comparing } = open;

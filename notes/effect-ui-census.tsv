@@ -338,7 +338,6 @@ dom-read	packages/default/widgets/option-face.ts	optionsOf	1
 dom-read	packages/default/widgets/search-counts.ts	rangeStartNode	1
 dom-read	packages/default/widgets/shot-component.ts	MeasureToolbar	1
 dom-read	packages/default/widgets/shot-component.ts	ShotSurface	1
-dom-read	packages/default/widgets/shot-component.ts	readAttributes	1
 dom-read	packages/default/widgets/toc-marks.ts	firstWord	1
 dom-read	packages/default/widgets/toc-marks.ts	sourceSectionMarks	2
 dom-read	packages/detail/widgets/dial.ts	DialPage	2
@@ -393,7 +392,6 @@ dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
 dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
-dom-read	packages/timeline/widgets/lf-timeline.ts	fromDom	1
 dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
 dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
@@ -414,7 +412,7 @@ dom-write	packages/diff/widgets/prose-diff.ts	markBlock	1
 dom-write	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
 dom-write	packages/motion/widgets/lf-motion.ts	normalizeVideo	4
 dom-write	packages/playground/widgets/lf-playground.ts	probe	2
-dom-write	packages/playground/widgets/lf-playground.ts	showing	23
+dom-write	packages/playground/widgets/lf-playground.ts	showing	22
 dom-write	packages/playwright/widgets/lf-trace.ts	<module>	3
 dom-write	packages/playwright/widgets/lf-trace.ts	ViewPicture	5
 draw-wait	browser/leaf.ts	boot	2
@@ -473,10 +471,6 @@ hand-runtime	browser/runtime/host/state-feed.ts	beginRead	1
 hand-runtime	browser/runtime/readings/effect-root.ts	mountChrome	3
 hand-runtime	browser/runtime/widget-api.ts	mountSample	1
 hand-runtime	packages/default/widgets/lf-options-addition.ts	OptionAddition	2
-impure-component	packages/default/widgets/lf-tabs.ts	TabSet	1
-impure-component	packages/default/widgets/shot-component.ts	Shot	1
-impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
-impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
 impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
@@ -974,11 +968,9 @@ module-state	browser/widgets/lf-suggestion.ts	leaving	1
 module-state	browser/widgets/lf-suggestion.ts	painted	1
 module-state	packages/deck/widgets/lf-deck.ts	lastStep	1
 module-state	packages/default/widgets/chart-drawing.ts	ChartDrawing	2
-module-state	packages/default/widgets/lf-chart.ts	plotReady	1
 module-state	packages/default/widgets/lf-code.ts	gestures	1
 module-state	packages/default/widgets/lf-code.ts	hands	1
 module-state	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
-module-state	packages/default/widgets/lf-tabs.ts	nextStripId	1
 module-state	packages/default/widgets/lf-tabs.ts	revealFlash	1
 module-state	packages/default/widgets/lf-text-document.ts	ListingDrawing	6
 module-state	packages/default/widgets/lf-text-document.ts	Readings	15
@@ -988,18 +980,11 @@ module-state	packages/default/widgets/lf-text-document.ts	drawingLater	1
 module-state	packages/default/widgets/lf-toc.ts	MapFit	12
 module-state	packages/default/widgets/lf-toc.ts	Reading	7
 module-state	packages/default/widgets/shot-component.ts	comparing	1
-module-state	packages/default/widgets/shot-component.ts	nextOptionsId	1
 module-state	packages/default/widgets/shot-component.ts	turns	1
-module-state	packages/diagram/widgets/lf-diagram.ts	diagrams	1
-module-state	packages/diagram/widgets/lf-diagram.ts	rendererReady	1
-module-state	packages/diff/widgets/lf-diff.ts	parseCount	1
 module-state	packages/diff/widgets/lf-diff.ts	stepIntents	1
-module-state	packages/diff/widgets/pierre.ts	renderer	1
 module-state	packages/file-editor/widgets/editor.ts	hangs	1
 module-state	packages/file-editor/widgets/editor.ts	loaded	1
 module-state	packages/file-editor/widgets/editor.ts	loading	1
-module-state	packages/file-editor/widgets/lf-file-editor.ts	nextChoicesId	1
-module-state	packages/playground/widgets/lf-playground.ts	nextFormId	1
 module-state	packages/playwright/widgets/lf-trace.ts	<module>	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.invalidationQueued	1
 named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendingVisualActions	1
@@ -1213,7 +1198,7 @@ stage	browser/runtime/state/semantic-state.ts	documentStage	1
 stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
 stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	2
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
-stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
+stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	14
 stateful-mount	packages/default/widgets/lf-draft.ts	HearProse	1
 stateful-mount	packages/default/widgets/lf-draft.ts	HostDraft	3
 stateful-mount	packages/default/widgets/lf-draft.ts	RestOnTools	1

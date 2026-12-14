@@ -1,8 +1,8 @@
 /* Diffs draw with Pierre's static renderer and Leaf's syntax theme. Static DOM keeps
  * selection and annotation with Leaf rather than introducing Pierre's interaction
- * manager alongside it. The renderer loads on first use. */
-let renderer: Promise<typeof import("/vendor/pierre-diffs.esm.js")> | undefined;
-export const pierre = () => (renderer ??= import("/vendor/pierre-diffs.esm.js"));
+ * manager alongside it. The renderer loads on first use, once, by the browser's module
+ * map. */
+export const pierre = () => import("/vendor/pierre-diffs.esm.js");
 
 // Keep Shiki styles intact; the marker lets the render gate inspect themed glyphs.
 export function markSyntax(root: ParentNode, foreground: string) {

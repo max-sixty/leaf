@@ -1294,7 +1294,6 @@ stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	MeasureHeader	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2
-stateful-mount	packages/playwright/widgets/lf-trace.ts	HoldTravel	1
 stateful-mount	packages/playwright/widgets/lf-trace.ts	MeasureViewport	1
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ViewPicture	6
 stateful-mount	packages/playwright/widgets/timeline.ts	FollowTimeline	7

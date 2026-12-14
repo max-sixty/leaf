@@ -71,7 +71,7 @@ VISUAL_ACTION_TIMING = """
         ];
         for (const _holder of holders)
           window.__lfVisualActionInsertions.push(
-            document.body?.hasAttribute('data-lf-upgraded') ?? false
+            !document.querySelector('lf-chart:not([data-lf-rendered])')
           );
       }
     }
@@ -458,7 +458,9 @@ def test_a_startup_failure_keeps_authored_page_readable(browser, serve):
 
 
 def test_visual_comments_arrive_with_the_initialized_document(browser, serve):
-    """A visual can accept a new comment while its saved history is loading."""
+    """A visual can accept a new comment while its saved history is loading, and its
+    responses arrive only once every picture has drawn, so none stands for parts the
+    drawn picture won't hold."""
     page = browser.new_page(viewport={"width": 1200, "height": 900})
     watched(page)
     held = []

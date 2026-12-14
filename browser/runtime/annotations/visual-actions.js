@@ -30,6 +30,7 @@ import { sameAnchor } from "../base/anchor-coordinate.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";
 import { relateNote, unrelateNote } from "../features/details-shelf.js";
 import {
+  anchoringIsReady,
   resolveAnchor,
   unclaimedVisualGesture,
   visualAt,
@@ -48,7 +49,6 @@ import { pressAttributes } from "../lib/controls.js";
 import { elementRef } from "../lib/effect-helpers.js";
 import { eventInvalidation } from "../base/state-atom.js";
 import { LAYOUT } from "../lib/widget-events.js";
-import { pageUpgradedWith } from "../readings/presentation.js";
 
 
 
@@ -76,13 +76,11 @@ function seatOf(candidate         ) {
 
 // The pictures the page's reading finds, each with the id it is addressed by, where its
 // group stands and what names it, as the page's filings stand and as a widget says what
-// it holds moved (`lf-layout`), as one that stages pictures in its shadow tree does. They
-// are read once the page's widgets have settled (`pageUpgradedWith`), so no proxy stands
-// for a picture whose parts are still being drawn, or for coordinates the settled page
-// won't hold.
+// it holds moved (`lf-layout`), as one that stages pictures in its shadow tree does. A
+// proxy mints an anchor, so they are read once anchoring is ready (`anchoringIsReady`).
 const pageLaidOut = eventInvalidation(document, LAYOUT);
 const picturesAtom = Atom.make((get) => {
-  if (!pageUpgradedWith(get)) return [];
+  if (!anchoringIsReady(get)) return [];
   followFiling(get);
   get(pageLaidOut);
   return readingElements(visualTags()).flatMap((candidate) => {

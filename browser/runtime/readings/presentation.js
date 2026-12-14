@@ -67,17 +67,11 @@ import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 import { pageControlsChanged } from "../base/page-controls.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
-import {                createStateAtom } from "../base/state-atom.js";
 
 
 export const UPGRADE = "lf-upgraded";
-// Whether the page's widgets and words have settled, which the stamp says to the page's
-// stylesheets and readers outside Leaf, and a reading takes through `get`.
-const upgraded = createStateAtom(false);
-export const pageUpgradedWith = (get          ) => get(upgraded.atom);
 export function markPageUpgraded() {
   setRuntimeRootAttribute(document.body, PAGE_PAINT_ATTRIBUTE.upgraded, "1");
-  upgraded.set(true);
   document.dispatchEvent(new Event(UPGRADE));
 }
 // The stamp is written here and nowhere else, and never taken back, so the promise it

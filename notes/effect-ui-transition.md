@@ -374,7 +374,7 @@ lines is no bar (the maintainer).
 
 9. **Margin rail, anchor marks and contribution controls**, after their inputs
    (`annotation-overlay/margin-*.ts`, `features/annotation-inventory.ts`,
-   `anchor-controls.ts`, `features/contribution-controls.ts`, `inline-contributions.ts`).
+   `features/contribution-controls.ts`, `inline-contributions.ts`).
    The inventory is a reading the margin and the Page Map take through `get`, each item
    carrying its act as data (#9605;
    `features/annotation-inventory.ts`'s header holds the contract). A comment's marks
@@ -384,10 +384,12 @@ lines is no bar (the maintainer).
    (`annotations/comment-marks.ts`'s header holds the contract). A commented block's
    accessible note is drawn by `CommentNotes` on the details shelf from where placement
    stands each thread, read through `get`, and its block names it from a Mount
-   (`annotations/comment-notes.ts`). The press on marked words is the page's plain
-   click, which item 6 moves. Left:
-   - The anchor controls (a picture's "Respond to…" proxies and a message's links to
-     sections) and the contribution controls.
+   (`annotations/comment-notes.ts`). A picture's "Respond to…" proxies are
+   `VisualActions` in the chrome, read from the pictures and their parts through `get`
+   (`annotations/visual-actions.ts`), and a message marks its links to sections the
+   shown version lacks as it draws them (`records/thread/message-links.ts`). The press
+   on marked words is the page's plain click, which item 6 moves. Left:
+   - The contribution controls.
    - The margin rail, a view of its own that reads the inventory rather than keeping
      what it last painted, and the marks through `get` rather than the surface's
      `marksFor`.

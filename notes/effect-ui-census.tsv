@@ -861,7 +861,6 @@ module-state	browser/runtime/readings/presentation.ts	arriving	1
 module-state	browser/runtime/readings/presentation.ts	askingAllNear	1
 module-state	browser/runtime/readings/presentation.ts	landing	1
 module-state	browser/runtime/readings/presentation.ts	nearing	1
-module-state	browser/runtime/readings/presentation.ts	upgraded	1
 module-state	browser/runtime/readings/quote-search.ts	spellings	1
 module-state	browser/runtime/readings/quote-search.ts	unitKinds	1
 module-state	browser/runtime/readings/reading-regions.ts	actedOn	1

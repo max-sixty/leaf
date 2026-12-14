@@ -7722,3 +7722,98 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     dwelt(page)
     expect(hand).to_have_count(0)
     expect(preview).to_be_hidden()
+
+
+BLOCK_CONTROLS_PAGE = leaf_page(
+    "Block controls",
+    '<section id="intro"><h2 id="intro-h">Introduction to the long section</h2>'
+    + "".join(
+        f"<p>Words of paragraph {n}, long enough to wrap on a narrow window.</p>"
+        for n in range(6)
+    )
+    + '<pre id="code"><code>echo one\necho two\necho three</code></pre>'
+    + "".join(f"<p>More words {n}.</p>" for n in range(40))
+    + "</section>",
+)
+# Where each shown block control stands against its block: Copy inside its code block's
+# top-right corner, a heading's link level with its heading's line.
+COPY_ON_BLOCK = """() => {
+  const c = document.querySelector('.lf-chrome .lf-code-copy').getBoundingClientRect();
+  const p = document.getElementById('code').getBoundingClientRect();
+  return c.width > 0 && c.right <= p.right && c.right >= p.right - 2 * c.width
+    && c.top >= p.top && c.top <= p.top + c.height;
+}"""
+LINK_ON_HEADING = """() => {
+  const link = [...document.querySelectorAll('.lf-chrome .lf-heading-link')]
+    .find((node) => getComputedStyle(node).opacity === '1');
+  if (!link) return false;
+  const l = link.getBoundingClientRect();
+  const h = document.getElementById('intro-h').getBoundingClientRect();
+  return l.bottom > h.top - 1 && l.top < h.bottom + 1
+    && l.left < h.right && l.right > h.left - 2 * l.width;
+}"""
+
+
+def _placed_in_first_frame(page, reading, width):
+    """What `reading` says in the first frame drawn after the window takes `width`, read
+    after the frame's own callbacks and before it paints."""
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({reading})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": width, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    return page.evaluate("() => window.lfPlaced")
+
+
+def test_a_window_resize_places_block_controls_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves the blocks the controls stand over, and the first
+    frame drawn at the new size shows Copy at its code block's corner and a heading's link
+    at its heading, the pointer still over each."""
+    page = open_page(browser, serve(BLOCK_CONTROLS_PAGE))
+    resized(page, 1280, 800)
+    code = page.locator("#code").bounding_box()
+    page.mouse.move(code["x"] + 40, code["y"] + code["height"] / 2)
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    rendered(page)
+    assert page.evaluate(COPY_ON_BLOCK)
+    assert _placed_in_first_frame(page, COPY_ON_BLOCK, 1000)
+    heading = page.locator("#intro-h").bounding_box()
+    page.mouse.move(heading["x"] + 30, heading["y"] + heading["height"] / 2)
+    page.wait_for_function(LINK_ON_HEADING)
+    rendered(page)
+    assert _placed_in_first_frame(page, LINK_ON_HEADING, 900)
+
+
+def test_copy_follows_its_block_each_frame_of_a_scroll(browser, serve):
+    """Copy stands at its block's corner through every frame of a smooth scroll, the
+    browser carrying it with the block, rather than catching up after the scroll."""
+    page = open_page(browser, serve(BLOCK_CONTROLS_PAGE))
+    resized(page, 1280, 600)
+    page.locator("#code").scroll_into_view_if_needed()
+    page.locator("#code").hover()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    rendered(page)
+    offsets = page.evaluate(
+        """async () => {
+          const gap = () => {
+            const c = document.querySelector('.lf-chrome .lf-code-copy').getBoundingClientRect();
+            const p = document.getElementById('code').getBoundingClientRect();
+            return [Math.round(p.right - c.right), Math.round(c.top - p.top)];
+          };
+          const before = gap();
+          document.scrollingElement.scrollBy({ top: 200, behavior: 'smooth' });
+          const seen = [];
+          for (let frame = 0; frame < 8; frame++) {
+            await new Promise((painted) =>
+              requestAnimationFrame(() => setTimeout(painted, 0)));
+            seen.push(gap());
+          }
+          return { before, seen };
+        }"""
+    )
+    assert all(gap == offsets["before"] for gap in offsets["seen"]), offsets

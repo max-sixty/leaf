@@ -5,9 +5,10 @@
    and the session begins again when the user comes back to the box or types in it.
    A session is the user writing, so only their own act begins one: words typed, a
    press in the box, a Tab into its row, or a command that takes them there (`c`, Enter
-   on a thread, or Dictate; `beginReplyAt`, landing.js, input.js). A caret alone is not that act: the one an
-   opening places (records/thread/focus.js, `openingPart`) or a pass carries begins nothing, so
-   a thread settled meanwhile leaves the margin as it would for a reader. A caret
+   on a thread, or Dictate; `beginReplyAt`, landing.js, `ReplyBox`). A caret alone is
+   not that act: the one an opening places (records/thread/focus.js, `openingPart`) or a
+   pass carries begins nothing, so a thread settled meanwhile leaves the margin as it
+   would for a reader. A caret
    landing on words the box already holds does begin one, since those words are the
    user's draft. Everything that asks whether the user is writing reads the session
    (`replyIsEditing`), a margin card's news as a margin's entry
@@ -26,10 +27,11 @@
    editing; deliberate Resolve leaves that editing place and closes the editor. Native
    Tab preserves the row's session independently of focus.
 
-   Each surface drawing a thread mounts its own `<leaf-text>`. Per-context state here
-   holds the session's owner surface (whose `<leaf-text>` retains its caret and
-   CodeMirror undo/redo history even after disconnecting) and passes a shared
-   `dictationKey` to `wireInput` so dictation keeps listening across remounts. When a
+   Each surface drawing a thread draws its own `ReplyBox`, a `CommentField`
+   (annotations/composing/comment-field.js) on the thread's reply draft. Per-context
+   state here holds the session's owner surface (whose `<leaf-text>` retains its caret
+   and CodeMirror undo/redo history even after disconnecting); the box's dictation is
+   the draft's, so it keeps listening across remounts. When a
    thread moves from one surface to another — diff seat, margin card, or floating panel —
    the receiving surface restores directly from the previous owner's field on mount or
    adoption and takes focus through the normal thread destination route. A surface its

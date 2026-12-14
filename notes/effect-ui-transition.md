@@ -329,7 +329,7 @@ lines is no bar (the maintainer).
      (`annotations/composing/input.ts`), which stays the old home until the last:
      - A. the options group's Another option field: done (#9659);
      - B. a thread's reply, with its session keyed by comment (`replies.ts`), built on
-       #9628's held replies;
+       #9628's held replies: built (`ReplyBox`), PR to come;
      - C. a message's rewrite, on the same session (`message-edit.ts`'s copies of editor
        state);
      - D. the floating panel's page field (`panel/field-controller.ts`), which leaves

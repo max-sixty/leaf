@@ -1612,7 +1612,7 @@ export function createResponseSurface({
     return { box, label: commentKeys(readAtom).join(" ") };
   };
   /** The box `c` enters from where the user is, and while its words cover its
-   *  placeholder, the corner its key is worn in (input.js, `coveredBox`), for the hints
+   *  placeholder, the corner its key is worn in (comment-field.js, `coveredBox`), for the hints
    *  that show the key on the box. */
   const commentBadge = (get: AtomRead) => {
     const { box, onWords } = commentDestination(get);

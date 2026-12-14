@@ -331,7 +331,9 @@ const FloatingPanelProps = Schema.Struct({
       ),
       closed: Schema.Boolean,
       label: Schema.String,
-      editsLast: Schema.Boolean,
+      // The user's last words in the thread its view draws, which ↑ from the empty
+      // field opens.
+      last: Schema.NullOr(Schema.String),
       attrs: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
     }),
   ),
@@ -371,7 +373,7 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   // and ↑ from its empty field.
   SentReply: { thread: Schema.String },
   PressedReplyRest: { thread: Schema.String },
-  PressedReplyEditLast: { thread: Schema.String },
+  PressedReplyEditLast: { id: Schema.String },
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -487,7 +489,7 @@ const replyBox = (
       closed: reply.closed,
       cornerAtRest: false,
       label: reply.label,
-      editsLast: reply.editsLast,
+      editsLast: reply.last !== null,
       landsItself: true,
       attrs: reply.attrs,
     },
@@ -497,7 +499,9 @@ const replyBox = (
       PressedRest: () =>
         emit(FloatingPanelEvents.PressedReplyRest({ thread: reply.thread })),
       EditLast: () =>
-        emit(FloatingPanelEvents.PressedReplyEditLast({ thread: reply.thread })),
+        reply.last === null
+          ? undefined
+          : emit(FloatingPanelEvents.PressedReplyEditLast({ id: reply.last })),
     },
   });
 

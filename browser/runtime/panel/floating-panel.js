@@ -478,12 +478,7 @@ export function createFloatingPanel({
         );
         return;
       case "PressedReplyEditLast": {
-        const last = lastEditableIn(
-          (shownIn(readAtom(placesAtom(event.thread)), PANEL)?.messages ?? []).filter(
-            (message) => !message.progress,
-          ),
-        );
-        const node = last && openView()?.querySelector(messageWithId(last.id));
+        const node = openView()?.querySelector(messageWithId(event.id));
         if (node) openWalkedRewrite(node);
         return;
       }
@@ -638,12 +633,12 @@ export function createFloatingPanel({
         ? {
             ...replyFace(top.thread, shownIn(get(placesAtom(top.thread)), PANEL), get),
             heading: get(shownThreadAtom),
-            editsLast:
+            last:
               lastEditableIn(
                 (shownIn(get(placesAtom(top.thread)), PANEL)?.messages ?? []).filter(
                   (message) => !message.progress,
                 ),
-              ) !== null,
+              )?.id ?? null,
           }
         : null,
       searchMode: search,

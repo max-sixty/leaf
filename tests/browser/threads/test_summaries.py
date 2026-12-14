@@ -734,6 +734,12 @@ def test_a_root_summary_keeps_thread_actions_outside_its_fold(
     expect(card).to_be_hidden()
 
 
+# A reply long enough that three of them run past a card's transcript.
+LONG_REPLY = " ".join(
+    ["The constraint holds for every store the page measures, and its cost grows."] * 6
+)
+
+
 def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, serve):
     """News a card shows, a summary that now folds the message the user reads at the
     card's end and an answer after it, leaves the transcript at its new end. The
@@ -746,13 +752,13 @@ def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, 
     first = thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
-        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+        LONG_REPLY,
     )
     second = append_user_reply(serve.page_dir, root, "The second constraint.")
     third = append_agent_reply(
         serve.page_dir,
         root,
-        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+        LONG_REPLY,
     )
     summarize_thread(
         serve.page_dir, first["id"], second["id"], "Two constraints were established."
@@ -772,7 +778,7 @@ def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, 
     answer = append_agent_reply(
         serve.page_dir,
         root,
-        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+        LONG_REPLY,
     )
     told(page)
     show_held_news(card)

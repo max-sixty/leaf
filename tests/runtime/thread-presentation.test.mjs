@@ -111,7 +111,6 @@ function threadPresenter({
     drawingPaint: { paint() {} },
     pageGeometry: { pageShifted },
     readDraft,
-    activeActionAnchor: () => null,
     openThread: async () => null,
     continueThread: async () => null,
     returnToPage: async () => {

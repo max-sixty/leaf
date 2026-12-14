@@ -53,7 +53,6 @@ import {
   type ThreadDraft,
 } from "./anchor-placement.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { Anchor } from "../../../types/domain.js";
 import type { ThreadCommands } from "./thread-card.js";
 import type { CompositionSurface } from "./surfaces.js";
 import type {
@@ -101,7 +100,6 @@ export function createThreadPresentation({
   drawingPaint,
   pageGeometry,
   readDraft,
-  activeActionAnchor,
   openThread,
   continueThread,
   returnToPage,
@@ -121,7 +119,6 @@ export function createThreadPresentation({
   drawingPaint: { paint: () => unknown };
   pageGeometry: { pageShifted: () => unknown };
   readDraft: (get: AtomRead) => ThreadDraft;
-  activeActionAnchor: (get: AtomRead) => Anchor | null;
   openThread: ReturnType<typeof createThreadDestinations>["openPageThread"];
   continueThread: Parameters<typeof holdReplyCompositions>[1];
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
@@ -177,8 +174,8 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The comment box's draft, the box where it is open, the bar's target and the saved
-  // comment drafts, which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
+  // The comment box's draft, the box where it is open and the saved comment drafts,
+  // which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
   // script's change to which it places itself (`changes`, below), and the document
   // presented, which moves only in a pass that presents the whole document and so claims
   // every region already (`presentDocument`).
@@ -194,7 +191,6 @@ export function createThreadPresentation({
     ...surfaceContext(get),
     draft: get(draftAtom),
     composing: get(composingAtom),
-    actionAnchor: activeActionAnchor(get),
     saved: get(savedAtom),
   });
   type Reading = ReturnType<typeof readRegion>;
@@ -253,12 +249,7 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({
-          threads,
-          draft,
-          actionAnchor: reading.actionAnchor,
-          saved,
-        });
+        const anchors = placeThreads({ threads, draft, saved });
         if (anchors) anchorControls.render(anchors);
         drawingPaint.paint();
         return anchors;

@@ -1051,7 +1051,6 @@ named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	create
 named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection.walkPlace	1
 named	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving.drawnMargin	1
 named	browser/runtime/annotations/annotation-overlay/writing-beacon.ts	createWritingBeacon.drawn	1
-named	browser/runtime/annotations/comment-marks.ts	surfaceLayer.paintHand	1
 named	browser/runtime/annotations/composing/aim.ts	createAim.paintInspect	1
 named	browser/runtime/annotations/composing/input.ts	INPUT_MEDIA	1
 named	browser/runtime/annotations/composing/input.ts	coveredBox	1

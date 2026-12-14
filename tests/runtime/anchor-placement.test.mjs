@@ -145,7 +145,6 @@ test("placement stands where a fresh resolution does, after every change", async
     placement.read({
       threads,
       draft: { open: true, anchor: drafted, about: null, drawing: null },
-      actionAnchor: null,
       saved: [{ context: "kept", anchor: saved }],
     });
     const texts = () => {
@@ -307,7 +306,6 @@ test("placement keeps a range over a passage's words, a thread's and the draft's
         about: null,
         drawing: null,
       },
-      actionAnchor: null,
       saved: [],
     });
   read();
@@ -351,7 +349,6 @@ test("a saved draft on a part the picture draws later stands on the part at the 
     placement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [{ context: "kept", anchor: { section: "plot", visual: "point:p" } }],
     });
   try {
@@ -400,7 +397,6 @@ test("a reading of a thread's placement hears a thread placement read after it",
     placement.read({
       threads: [thread],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [],
     });
     const first = latest;
@@ -435,7 +431,6 @@ test("placement's hearers never hear a saved draft as a thread", async () => {
     placement.read({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved,
     });
   try {
@@ -482,7 +477,6 @@ test("placement tells a thread whose section moves or comes, wherever it then st
         thread("gone", { section: "late", quote: "Words nowhere", detached: true }),
       ],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [],
     });
     const a = /** @type {Element} */ (document.getElementById("a"));
@@ -567,7 +561,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
   placeThreads({
     threads: [thread],
     draft: { open: false, anchor: null, about: null, drawing: null },
-    actionAnchor: null,
     saved: [],
   });
   const place = Atom.make((get) => resolveThreadPlace(get, thread));
@@ -595,7 +588,6 @@ test("where a thread stands follows a suggestion's decision and its undoing", as
     placeThreads({
       threads: [],
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [],
     });
     delete registry["lf-suggestion"];
@@ -660,7 +652,6 @@ test("placing many threads on one widget reads its data and a datum's words once
       placement.read({
         threads,
         draft: { open: false, anchor: null, about: null, drawing: null },
-        actionAnchor: null,
         saved: [],
       });
     read();
@@ -744,7 +735,6 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
     placement.read({
       threads,
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [],
     });
   read([onProse, onDoc]);
@@ -819,7 +809,6 @@ test("a change places again only the threads under the quote it moved, and reads
   placement.read({
     threads,
     draft: { open: false, anchor: null, about: null, drawing: null },
-    actionAnchor: null,
     saved: [],
   });
   const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
@@ -966,7 +955,6 @@ for (const [what, markup, anchoring, change] of [
       placement.read({
         threads: [thread],
         draft: { open: false, anchor: null, about: null, drawing: null },
-        actionAnchor: null,
         saved: [],
       });
       const status = placement.placedAt(readAtom, "t")?.status;
@@ -1025,7 +1013,6 @@ test("a change away from every quote reads as much of the page whatever its size
         root: {},
       })),
       draft: { open: false, anchor: null, about: null, drawing: null },
-      actionAnchor: null,
       saved: [],
     });
     const counter = /** @type {Text} */ (
@@ -1094,7 +1081,6 @@ for (const [what, change] of [
       placement.read({
         threads: [{ id: "t", key: "t", anchor, msgs: [], resolved: false, root: {} }],
         draft: { open: false, anchor: null, about: null, drawing: null },
-        actionAnchor: null,
         saved: [],
       });
       assert.equal(placement.placedAt(readAtom, "t")?.kind, "element");

@@ -612,7 +612,6 @@ function createApplication({
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
-    activeActionAnchor: barTarget,
     // Where a thread stands now, put up for a user carried there from a box a surface
     // stopped drawing: the surface drawing it, its margin card, or the floating panel.
     openThread: (id, options) =>

@@ -63,7 +63,6 @@ import { readAtom,               } from "../../base/state-atom.js";
 
 
 
-
 const NO_PARTS                       = Object.freeze([]);
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
@@ -101,7 +100,6 @@ export function createThreadPresentation({
   drawingPaint,
   pageGeometry,
   readDraft,
-  activeActionAnchor,
   openThread,
   continueThread,
   returnToPage,
@@ -111,7 +109,6 @@ export function createThreadPresentation({
   read,
   onPrimaryChange,
 }
-
 
 
 
@@ -177,8 +174,8 @@ export function createThreadPresentation({
   // it was, so they claim nothing. A thread the user starts in that window is drawn, and
   // so is its removal, the refusal of the last send included. A caller that asks for the
   // reading directly, through `present`, gets it: every phase owes a reading when asked.
-  // The comment box's draft, the box where it is open, the bar's target and the saved
-  // comment drafts, which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
+  // The comment box's draft, the box where it is open and the saved comment drafts,
+  // which placement reads, claim the region as each moves. Of the page's words, placement reads its nodes, a
   // script's change to which it places itself (`changes`, below), and the document
   // presented, which moves only in a pass that presents the whole document and so claims
   // every region already (`presentDocument`).
@@ -194,7 +191,6 @@ export function createThreadPresentation({
     ...surfaceContext(get),
     draft: get(draftAtom),
     composing: get(composingAtom),
-    actionAnchor: activeActionAnchor(get),
     saved: get(savedAtom),
   });
 
@@ -253,12 +249,7 @@ export function createThreadPresentation({
       // Where each thread, the comment box's draft and the saved drafts stand on the
       // page as it is now, which the seats are placed by.
       const placeTargets = () => {
-        const anchors = placeThreads({
-          threads,
-          draft,
-          actionAnchor: reading.actionAnchor,
-          saved,
-        });
+        const anchors = placeThreads({ threads, draft, saved });
         if (anchors) anchorControls.render(anchors);
         drawingPaint.paint();
         return anchors;

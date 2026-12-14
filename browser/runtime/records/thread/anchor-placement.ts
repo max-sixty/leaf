@@ -119,8 +119,6 @@ export type ThreadDraft = {
 };
 export type PlacementReading = {
   readings: { thread: Thread; placement: Placement }[];
-  draft: ThreadDraft & { resolved: PendingPlacement };
-  action: PendingPlacement;
 };
 export type ThreadPlacements = {
   placedAt: (get: AtomRead, id: string | null | undefined) => Placement | undefined;
@@ -271,12 +269,10 @@ function createAnchorPlacement(
   function read({
     threads: all,
     draft,
-    actionAnchor,
     saved,
   }: {
     threads: readonly Thread[];
     draft: ThreadDraft;
-    actionAnchor: Anchor | null;
     saved: readonly { context: string; anchor: Anchor }[];
   }): PlacementReading | null {
     if (!anchoringIsReady()) return null;
@@ -339,8 +335,6 @@ function createAnchorPlacement(
       resolvedDraft ?? undefined,
     );
     pendingPlaced = resolvedDraft;
-    const active = draft.open ? null : actionAnchor;
-    const action = active && !active.quote ? resolveAnchor(active, pass) : null;
     // This reading placed every anchor, those a change placed again before it included,
     // and the thread pass paints from it: what placement had yet to tell, those reading
     // through `get` hear with the rest.
@@ -350,7 +344,7 @@ function createAnchorPlacement(
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
     moved(again);
-    return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
+    return { readings };
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came

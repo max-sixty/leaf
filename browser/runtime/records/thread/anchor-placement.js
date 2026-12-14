@@ -126,8 +126,6 @@ import { inChrome } from "../../base/ui-marks.js";
 
 
 
-
-
 const samePlacement = (
   a                                ,
   b                                ,
@@ -271,10 +269,8 @@ function createAnchorPlacement(
   function read({
     threads: all,
     draft,
-    actionAnchor,
     saved,
   }
-
 
 
 
@@ -339,8 +335,6 @@ function createAnchorPlacement(
       resolvedDraft ?? undefined,
     );
     pendingPlaced = resolvedDraft;
-    const active = draft.open ? null : actionAnchor;
-    const action = active && !active.quote ? resolveAnchor(active, pass) : null;
     // This reading placed every anchor, those a change placed again before it included,
     // and the thread pass paints from it: what placement had yet to tell, those reading
     // through `get` hear with the rest.
@@ -350,7 +344,7 @@ function createAnchorPlacement(
       if (!samePlacement(before.get(id), placed.get(id))) again.add(id);
     if (pendingChanged) again.add(DRAFT);
     moved(again);
-    return { readings, draft: { ...draft, resolved: resolvedDraft }, action };
+    return { readings };
   }
   // Placement as a change to the page's words leaves it (readings/passages.js,
   // `WordsChange`): the threads filed under a quote it moved or a section whose id came

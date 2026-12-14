@@ -2367,8 +2367,18 @@ const NestReader = Mount.make('NestReader', {beforeCommit: true}, (host) =>
 def test_primary_reading_holds_remote_changes_before_package_layout(
     browser, serve, mode
 ):
-    """A primary reader keeps one shown thread reading until its native notice opens it."""
+    """A primary reader keeps one shown thread reading until its native notice opens it,
+    and tells its package that reading, whether its card or its parts draw it."""
     page = open_page(browser, package_workspace(serve, control_reader=True))
+    page.evaluate("""() => {
+      const held = packageReader.held;
+      packageReader.held = (collection) => {
+        window.toldTurns = collection.threads
+          .find((thread) => thread.id === 'opening')
+          ?.msgs.map((message) => message.id);
+        return held(collection);
+      };
+    }""")
     workspace = page.locator("#workspace")
     workspace.get_by_role("button", name="Keep it concise.", exact=True).click()
     if mode == "Reply only":
@@ -2442,6 +2452,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
         "node => [node.selectionStart, node.selectionEnd, node.selectionDirection]"
     ) == [2, 8, "backward"]
     assert editor.bounding_box() == before
+    assert "later-answer" not in page.evaluate("window.toldTurns")
     workspace.evaluate("() => packageReader.presentation.update()")
     if mode != "Reply only":
         expect(workspace.locator('[data-lf-event="answer"] .lf-msg-text')).to_have_text(
@@ -2463,6 +2474,7 @@ def test_primary_reading_holds_remote_changes_before_package_layout(
             "document.querySelector('#workspace [data-lf-event=answer]') === heldMessage"
         )
     expect(notice).to_have_count(0)
+    page.wait_for_function("() => window.toldTurns.includes('later-answer')")
     expect(editor).to_have_js_property("value", "Keep this draft while updates wait.")
     rendered(page)
 

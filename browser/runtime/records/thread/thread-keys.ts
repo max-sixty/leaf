@@ -6,10 +6,10 @@
    (`threadRows`: Enter to its reply, `r` and `R` to its settlement, `p` to its move, and
    its held news), and its messages', which its transcript reports (`MessageKeys`): the
    platform's copy key and `y`, on the message the user is in by focus or by the caret
-   (`messageHere`), else on the thread's latest message and its opening one. A container
+   (`messageHere`), else on the thread's latest message and its opening one. A surface
    that draws the thread's head and reply apart, as the floating panel does, reports the
    thread's own commands itself and names the messages' scope on its own elements
-   (thread-card.ts, `ThreadOutlets`, `keys`).
+   (card.ts, `PANEL_MESSAGES_SCOPE`).
 
    A drawing also names the question the user in it is in (`threadQuestion`): the one
    the thread asks now (`askedQuestion`), else the one it is about, so the question's
@@ -37,12 +37,6 @@ import type { AtomRead } from "../../base/state-atom.js";
 import type { ThreadRecord } from "./workflow.js";
 
 const TITLE = "In a thread";
-
-/** The outlet a container that draws the thread apart gives it (thread-card.ts,
- *  `ThreadOutlets`): the scope it names on its own elements for the thread, under which
- *  the thread's messages report their copy keys. Only the runtime's panel does, as only it
- *  draws a whole thread's head apart (thread-head.ts, `drawThreadHead`). */
-export const messageKeysIn = Symbol("messageKeysIn");
 
 /** The two scope names a new drawing of a thread gives the element standing for it: the
  *  thread's own, then its messages'. */

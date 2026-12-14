@@ -2,12 +2,12 @@
    panel (`floating-panel.ts`):
 
    - Registers as the page's primary thread presentation
-     (`registerChromeThreadPresentation`), drawing parts of threads in the outlets the
-     panel's views draw, its open thread's view and On Me's asked messages
-     (records/thread/outlets.js, `chromeParts`), and saying what the thread's view asks
-     of its thread (`threadOptions`).
+     (`registerChromeThreadPresentation`), whose reader draws On Me's asked messages in
+     the outlets the panel's views draw (records/thread/outlets.js, `chromeParts`), and
+     finds the open thread's card, which the view draws (records/thread/card.js).
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
-     `declareSide` registration, and post-draw scroll landing (`threadDrawn`).
+     `declareSide` registration, what the view does once the card has drawn (`drawn`),
+     and the head line's settlement (`settle`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
@@ -38,7 +38,9 @@ import { readAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
 import { releaseReplyIn } from "../records/thread/replies.js";
 import { chromeParts } from "../records/thread/outlets.js";
-import type { ThreadOptions } from "../records/thread/primary-reader.js";
+import { showHeld } from "../records/thread/held-news.js";
+import { settleThreadAt } from "../records/thread/card.js";
+import type { ThreadCommands } from "../records/thread/thread-card.js";
 import {
   readingIn,
   showReading,
@@ -49,15 +51,7 @@ import {
   drawnThreadId,
   type ThreadParts,
 } from "../records/thread/selectors.js";
-import {
-  threadCollectionAtom,
-  type ThreadCollection,
-  threadStateAtom,
-} from "../records/thread/state.js";
-import { drawThreadHead, type DrawnThreadHead } from "../records/thread/thread-head.js";
-import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
-import { messageKeysIn } from "../records/thread/thread-keys.js";
-import type { ThreadReplyOptions } from "../records/thread/thread-card.js";
+import { threadCollectionAtom, threadStateAtom } from "../records/thread/state.js";
 import {
   chooseThreadsInPanel,
   threadsInPanel,
@@ -87,9 +81,9 @@ export interface PanelThreadControllerOptions {
   field: HTMLElement;
   replyOutlet: HTMLElement;
   threadActions: ThreadActions;
+  settlement: ThreadCommands["settlement"];
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   replyInput: () => Element | null;
-  replyOptionsFor: (key: string) => ThreadReplyOptions;
   fieldInput: () => Element | null;
   holdThread: (height: number | null, options?: { immediate?: boolean }) => boolean;
   holdRoom: () => boolean;
@@ -97,7 +91,6 @@ export interface PanelThreadControllerOptions {
   observeThreadView: (view: Element, outlet: Element | null) => () => void;
   getTrail: () => readonly PanelRoute[];
   getOpening: () => Opening;
-  setThreadHead: (openingId: number, head: DrawnThreadHead | null) => void;
   open: (
     route: PanelRoute,
     options?: {
@@ -122,9 +115,9 @@ export function createPanelThreadController({
   field,
   replyOutlet,
   threadActions,
+  settlement,
   registerChromeThreadPresentation,
   replyInput,
-  replyOptionsFor,
   fieldInput,
   holdThread,
   holdRoom,
@@ -132,26 +125,26 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
-  setThreadHead,
   open,
   back,
   close,
   clearQuery,
   whenCommitted,
 }: PanelThreadControllerOptions) {
-  // A thread inside the panel is drawn by Leaf's own conversation reader: the panel
-  // registers as the page's primary thread presentation (records/thread/presentation.js,
-  // `registerChromeThreadPresentation`), yielding to one the page's package registers, in
-  // whose reader its threads then open, and gives the open thread an outlet here. Leaf
-  // draws the thread there as a card on the page draws it (records/thread/thread-card.js,
-  // `ThreadView`): the words it is about, its to-dos, and its messages, work under way
+  // A thread inside the panel is drawn as Leaf's own conversation reader presents it: the
+  // panel registers as the page's primary thread presentation
+  // (records/thread/presentation.js, `registerChromeThreadPresentation`), yielding to one
+  // the page's package registers, in whose reader its threads then open, and its view
+  // draws the open thread's card, as a card on the page draws it (records/thread/card.js):
+  // the words it is about, its to-dos, and its messages, work under way
   // as the dim working message and an ended step nowhere, New in each unread reply's
   // head, with their reactions, rewrites and agent-authored widgets. The user chose
   // that over every message at full size, which stands each progress step as a reply
   // and marks nothing unread. The thread stands its
   // notice of the news it holds back and its Resolve on the view's head line, and its
-  // reply box in the field below, where the panel gives them places (`threadOptions`),
-  // so the view and a card share one of each. A thread anchored to a passage stays the
+  // reply box in the field below, where the panel gives them places,
+  // so the view and a card share one of each (records/thread/card.js, `PanelThread`).
+  // A thread anchored to a passage stays the
   // page's where the page draws it: its card opens beside the words it is about, and the
   // panel shows it only where nothing on the page does (`reveal`), or for a message of
   // it the view shows.
@@ -171,7 +164,7 @@ export function createPanelThreadController({
   const viewContents = () => {
     const view = openView();
     if (!view) return null;
-    const outlet = view.querySelector<HTMLElement>(".lf-fp-outlet");
+    const outlet = view.querySelector<HTMLElement>(".lf-fp-messages");
     return outlet ? { view, outlet } : null;
   };
 
@@ -239,35 +232,31 @@ export function createPanelThreadController({
     };
   }
 
-  // Drawing a thread completes only the navigation intent it began with, in the opening
-  // and outlet it drew. The thread reads its own news and its own answer.
-  function threadDrawn(
-    thread: ThreadCollection["threads"][number],
-    view: HTMLElement,
-    outlet: HTMLElement,
-  ): () => void {
+  // The open thread's card has drawn a reading (records/thread/card.js, `PanelThread`):
+  // the view lands the reader where the navigation intent standing for this thread
+  // asks. The thread reads its own news, its own answer and whether this opening offers
+  // Next unread.
+  function drawn(key: string) {
+    const contents = viewContents();
+    const thread = threadOf(getTrail().at(-1), readAtom(threadStateAtom));
+    if (!contents || !thread || thread.key !== key) return;
+    const { view, outlet } = contents;
     const intent = landing;
-    const drawing = getOpening();
-    return () => {
-      if (getOpening() !== drawing || outlet !== viewContents()?.outlet) return;
-      if (intent && landing === intent && thread.key === intent.key) {
-        landing = null;
-        if (intent.end) scrollToEnd(view);
-        else if (intent.reading) showReading(view, intent.reading);
-        else if (intent.shown) {
-          const before = intent.shown;
-          const shown = [
-            ...outlet.querySelectorAll<HTMLElement>(".lf-msg[data-lf-message]"),
-          ].find((message) => !before.has(message.dataset.lfMessage ?? ""));
-          if (shown) scrollIntoView(shown, { block: "nearest", within: view });
-        } else {
-          const transcript = outlet.querySelector(".lf-thread-transcript");
-          if (!transcript)
-            throw new Error("Thread draw completed without its transcript");
-          showReturnTurn(transcript, thread);
-        }
-      }
-    };
+    if (!intent || thread.key !== intent.key) return;
+    landing = null;
+    if (intent.end) scrollToEnd(view);
+    else if (intent.reading) showReading(view, intent.reading);
+    else if (intent.shown) {
+      const before = intent.shown;
+      const shown = [
+        ...outlet.querySelectorAll<HTMLElement>(".lf-msg[data-lf-message]"),
+      ].find((message) => !before.has(message.dataset.lfMessage ?? ""));
+      if (shown) scrollIntoView(shown, { block: "nearest", within: view });
+    } else {
+      const transcript = outlet.querySelector(".lf-thread-transcript");
+      if (!transcript) throw new Error("Thread draw completed without its transcript");
+      showReturnTurn(transcript, thread);
+    }
   }
 
   // The thread's held news is a fact about the thread, so it reads whole on the view's
@@ -279,41 +268,49 @@ export function createPanelThreadController({
   // New reply at the view's foot. Its Resolve ends the thread's presses, before Close.
   // While the thread holds news, its Resolve and the field's words say the thread as
   // its view draws it, held news included, as a card's do, so the three change together
-  // when the user shows the news. Rejected: Resolve and the field saying the thread
-  // as it stands, which shows Reopen and "Reply to reopen" beside a notice still
-  // holding the agent's Resolve.
-  function threadOptions(
-    thread: ThreadCollection["threads"][number],
-    outlet: Element,
-  ): ThreadOptions {
-    const view = outlet.closest<HTMLElement>(".lf-fp-view");
-    if (!view || !(outlet instanceof HTMLElement)) return {};
-    const openingId = getOpening().id;
-    return {
-      [drawThreadHead]: (next) => {
-        setThreadHead(openingId, next);
-      },
-      [messageKeysIn]: PANEL_MESSAGES_SCOPE,
-      reply: { outlet: replyOutlet, options: replyOptionsFor(thread.key) },
-      // The view stands over the row, away from the words the thread is about, so it
-      // quotes them over its messages.
-      quote: true,
-      scroller: () => view,
-      // Resolving moves on to the next thread, and the way back reopens the thread
-      // here (records/thread/folding.js); reopening lands in the reply in the field, as the
-      // thread's own landing does.
-      landing: (resolved) => {
-        // Enter on Resolve runs the thread's command before any click, so the press
-        // holds the view here as a pointer's does on the head line (`head`).
-        holdThread(heightOf(openView()), { immediate: true });
-        return resolved ? null : resolveLanding(thread.key);
-      },
-      drawn: threadDrawn(thread, view, outlet),
-    };
+  // when the user shows the news (floating-panel.js, `headProps`). Rejected: Resolve and
+  // the field saying the thread as it stands, which shows Reopen and "Reply to reopen"
+  // beside a notice still holding the agent's Resolve.
+  // The press holds the view's height and reads the messages drawn before the news shows,
+  // since the card draws what it held in the press's own task: the view lands at the
+  // first message the news showed (`setNewsLanding`), and the presses beside the notice
+  // stay under the pointer (box-motion-controller.ts, `head`).
+  function showNews(id: string) {
+    const top = getTrail().at(-1);
+    const view = openView();
+    if (top?.thread && view) {
+      holdThread(heightOf(view), { immediate: true });
+      setNewsLanding(top.thread, view);
+    }
+    showHeld(id);
+  }
+
+  // The head line's Resolve and Reopen settle the thread as a press of a card's
+  // settlement does, with the one settlement every card runs (records/thread/card.ts,
+  // `settleThreadAt`), after holding the view's height and showing what the thread
+  // holds. Resolving moves on to the next thread, and the way back reopens the thread
+  // here (records/thread/folding.js); reopening lands where the card lands it, in the
+  // reply in the field. Enter on Resolve runs the thread's command before any click, so
+  // the press holds the view here as a pointer's does on the head line (`head`).
+  function settle(id: string, key: string, reopen: boolean) {
+    holdThread(heightOf(openView()), { immediate: true });
+    const landing = reopen ? null : resolveLanding(key);
+    showHeld(id);
+    settleThreadAt({
+      node:
+        viewContents()?.outlet.querySelector<HTMLElement>(":scope > .lf-page-thread") ??
+        null,
+      key,
+      id,
+      reopen,
+      surface: "panel",
+      commands: settlement,
+      landing,
+    });
   }
 
   // A deliberate view change shows the reader the whole current thread once the view
-  // that holds its outlet has committed.
+  // that draws it has committed.
   function present({ release = false } = {}) {
     if (!presentation) return Promise.resolve();
     return whenCommitted()
@@ -364,7 +361,7 @@ export function createPanelThreadController({
     declareView(view);
     const isThread = view.dataset.lfRoute === "thread";
     const stopFoot = isThread ? keepFoot(view) : null;
-    const outlet = isThread ? view.querySelector(".lf-fp-outlet") : null;
+    const outlet = isThread ? view.querySelector(".lf-fp-messages") : null;
     const stopFit = isThread ? observeThreadView(view, outlet) : null;
     return () => {
       stopFoot?.();
@@ -589,10 +586,6 @@ export function createPanelThreadController({
   function mount() {
     presentation = registerChromeThreadPresentation(host, {
       parts: chromeParts,
-      wholeThread: (outlet, thread) => threadOptions(thread, outlet),
-      // The view makes room for the agent's answer to the user's last turn itself
-      // (the growth under **Opened**), so the reader hands it over at once.
-      answersAtOnce: true,
       // A reader the page's package registers later takes the thread open here, and
       // the user's place in it where they were in the panel, read before the panel's
       // reader, and the message they were on, goes. The thread moves where the user
@@ -661,12 +654,14 @@ export function createPanelThreadController({
     openView,
     viewParts,
     mountView,
+    drawn,
+    showNews,
+    settle,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),
     arriveAt,
     setReplyLanding,
-    setNewsLanding,
     openInPackage,
     openRow,
     showForSample,

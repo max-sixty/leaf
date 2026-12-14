@@ -6,7 +6,7 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `queueTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped fields `threadHead` and `openItem` (reset
+   `unfolded`, and the opening-scoped fields `unreadSeat` and `openItem` (reset
    automatically whenever `openingId` advances); and `copyRefused`, whether the clipboard
    refused a copy (`menu-controller.ts`).
 
@@ -18,10 +18,9 @@
    - `createPanelStore(doc)` holds `PanelUiState` in one state atom (`createStateAtom`)
      inside `documentRuntimeFor(doc).registry` (so resetting the registry resets it
      cleanly), exposing `atom`, `trailAtom`, `peek()`, and `dispatch()`. */
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
-import type { DrawnThreadHead } from "../records/thread/thread-head.js";
 import {
   panelRouteKey,
   panelRouteOver,
@@ -40,7 +39,9 @@ export interface PanelUiState {
   readonly threadExpanded: boolean;
   readonly fieldExpanded: boolean;
   readonly unfolded: ReadonlySet<string>;
-  readonly threadHead: DrawnThreadHead | null;
+  // Whether this opening of a thread offers Next unread (panel-thread-controller.ts,
+  // `drawn`).
+  readonly unreadSeat: boolean;
   readonly openItem: string | null;
   readonly copyRefused: boolean;
   readonly threadsSettle: { readonly gen: number; readonly keys: readonly string[] };
@@ -65,11 +66,7 @@ export type PanelAction =
       readonly keys: readonly string[];
       readonly unfoldResolved?: boolean;
     }
-  | {
-      readonly _tag: "SetThreadHead";
-      readonly openingId: number;
-      readonly head: DrawnThreadHead | null;
-    }
+  | { readonly _tag: "OfferUnread"; readonly openingId: number }
   | { readonly _tag: "ToggleOpenItem"; readonly key: string }
   | { readonly _tag: "SetOpenItem"; readonly key: string | null }
   | { readonly _tag: "RefuseCopy" };
@@ -88,7 +85,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
-  threadHead: null,
+  unreadSeat: false,
   openItem: null,
   copyRefused: false,
   threadsSettle: Object.freeze({ gen: 0, keys: EMPTY_KEYS }),
@@ -132,7 +129,7 @@ function withTrail(
         : false;
   const fieldExpanded = overrides.fieldExpanded ?? state.fieldExpanded;
   const unfolded = overrides.unfolded ?? state.unfolded;
-  const threadHead = keyChanged ? null : state.threadHead;
+  const unreadSeat = keyChanged ? false : state.unreadSeat;
   const openItem = keyChanged ? null : state.openItem;
   const threadsSettle =
     keyChanged && state.threadsSettle.keys.length
@@ -146,7 +143,7 @@ function withTrail(
     threadExpanded === state.threadExpanded &&
     fieldExpanded === state.fieldExpanded &&
     unfolded === state.unfolded &&
-    threadHead === state.threadHead &&
+    unreadSeat === state.unreadSeat &&
     openItem === state.openItem &&
     threadsSettle === state.threadsSettle
   ) {
@@ -160,7 +157,7 @@ function withTrail(
     threadExpanded,
     fieldExpanded,
     unfolded,
-    threadHead,
+    unreadSeat,
     openItem,
     threadsSettle,
   };
@@ -254,12 +251,10 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
         threadsSettle: { gen: state.threadsSettle.gen + 1, keys: action.keys },
       };
     }
-    case "SetThreadHead": {
-      if (action.openingId !== state.openingId) return state;
-      return Equal.equals(state.threadHead, action.head)
+    case "OfferUnread":
+      return action.openingId !== state.openingId || state.unreadSeat
         ? state
-        : { ...state, threadHead: action.head };
-    }
+        : { ...state, unreadSeat: true };
     case "ToggleOpenItem":
       if (state.trail.at(-1)?.view !== "queue") return state;
       return {

@@ -55,7 +55,7 @@ from browser.margin import (
 from browser.threads import append_agent_reply
 from leaf.serving import media as media_model
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.rings import NAMED, ring_faults, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -3051,6 +3051,40 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
     rendered(page)
     assert transcript.evaluate("list => [list.scrollTop, list.clientHeight]") == stood
     expect(press).to_have_text("New reply")
+
+
+def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
+    browser, serve
+):
+    """New reply's wait is the thread's, so it goes with the thread from a margin card
+    to the panel's view (answers.ts, `answerWaitAtom`). Where the view, wider than the
+    card, opens with the answer whole in sight, the wait ends there, rather than
+    standing at the view's foot over the answer it says is below."""
+    page, preview, _ = open_long_thread(browser, serve)
+    preview.locator(".lf-thread-reply leaf-text").click()
+    page.keyboard.insert_text("And over the weekend?")
+    with sending(page, "the turn"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    rendered(page)
+    agent_says(
+        page,
+        serve.page_dir,
+        "It would. " + "Someone stays on call through Sunday. " * 45,
+    )
+    expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
+    preview.get_by_role("button", name="Open in panel", exact=True).click()
+    view = page.locator(PANEL_THREAD)
+    answer = view.locator(".lf-msg", has_text="It would.")
+    expect(answer).to_be_visible()
+    rendered(page)
+    frame = page.locator(".lf-fp-view").bounding_box()
+    shown = answer.bounding_box()
+    assert frame["y"] <= shown["y"], (frame, shown)
+    assert shown["y"] + shown["height"] <= frame["y"] + frame["height"] + 1, (
+        frame,
+        shown,
+    )
+    expect(view.locator(".lf-new-reply")).to_have_count(0)
 
 
 @pytest.mark.parametrize("progress", [False, True])

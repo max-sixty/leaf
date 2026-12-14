@@ -160,7 +160,6 @@ const inRewrite = (node             )          =>
 
 
 
-
 export function createBoxMotionController({
   restBox,
   host,
@@ -173,7 +172,6 @@ export function createBoxMotionController({
   openView,
   shownView,
   readCorner,
-  onNewsPress,
   onRoomHeld,
 }                            ) {
   const fadeMs = () => motionTime("--lf-motion-view-in", host);
@@ -510,12 +508,13 @@ export function createBoxMotionController({
   // grows the view to show it, and news they open from the head line shows inside the
   // view the press holds (below).
   //
-  // The agent's answer to the user's own last turn is the one news the reader hands the
-  // view at once (`answersAtOnce`): the user is waiting for it. The view grows to hold
+  // The agent's answer to the user's own last turn is the one news the thread's card
+  // shows in the view at once (records/thread/card.js, `newsMoves`): the user is waiting
+  // for it. The view grows to hold
   // it, work under way included, up to its cap: the field stays put and the view's top
   // edge rises, carrying its head line and the user's own turn up with it. Past its cap
   // the thread follows the answer into sight or says New reply at the view's foot, the
-  // view being the box it names as its scroller (records/thread/thread-card.js). The
+  // view being the box that scrolls it (records/thread/card.js, `CardWork`). The
   // user chose this growth, the one case where news may carry what a view shows without
   // a gesture (`browser/AGENTS.md`, "The page holds still under the user's aim"), over
   // the view holding its height while the user waits, which leaves a short thread's
@@ -531,7 +530,8 @@ export function createBoxMotionController({
   //
   // A thread's view stands on its foot, so what grows in it carries its name, and all
   // the view holds, up the window. That is the growth news and the user's own turns make
-  // (`answersAtOnce`), but a press keeps what it pressed under the pointer. So where
+  // (records/thread/card.js, `newsMoves`), but a press keeps what it pressed under the
+  // pointer. So where
   // what a press in the view grows would carry the pressed control away, as a quote's
   // label opening it, Show on a fold that opens below it, or a rewrite's pencil would,
   // the view holds the height it stood at as the press came (`judgePress`, before the
@@ -579,24 +579,18 @@ export function createBoxMotionController({
   // view refit its height at the new width, moving the panel as the header says.
   // Rejected: the news growing the view, which carried Resolve and Close up from beside
   // the notice.
-  head.addEventListener(
-    "click",
-    (event) => {
-      const press =
-        event.target instanceof Element ? event.target.closest("button") : null;
-      const route = getTop();
-      if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
-        return;
-      const view = openView();
-      // Written once the script that made the press ends, still before the frame: a
-      // press that leaves the thread, as Back does, takes the hold with the view, so
-      // the hold never writes a height the view going away would lose in the same
-      // script.
-      if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
-      if (press.matches(".lf-thread-news") && view) onNewsPress(route, view);
-    },
-    { capture: true },
-  );
+  function headPress(target                    ) {
+    const press = target instanceof Element ? target.closest("button") : null;
+    const route = getTop();
+    if (!press || route?.view !== "thread" || press.matches(".lf-fp-head-expand"))
+      return;
+    const view = openView();
+    // Written once the script that made the press ends, still before the frame: a
+    // press that leaves the thread, as Back does, takes the hold with the view, so
+    // the hold never writes a height the view going away would lose in the same
+    // script.
+    if (holdThread(heightOf(view))) afterScript(() => syncRoom(openView()));
+  }
 
   // The press being judged: the control pressed, where it stood in the view's content,
   // how tall the view and what it holds stood, and its hold on screen
@@ -635,8 +629,15 @@ export function createBoxMotionController({
     }
     press.keep();
   }
-  stage.addEventListener("click", (event) => pressAt(event.target), { capture: true });
   stage.addEventListener("click", judgePress);
+  // Reads where a click on the head line or in the view stood, before the views' own
+  // handlers draw what it changes, which they do in the press's task (`headPress`,
+  // `pressAt`); the panel hears it ahead of those handlers (floating-panel.js).
+  const beforeClick = (event       ) => {
+    const target = event.target;
+    if (target instanceof Node && head.contains(target)) headPress(target);
+    else pressAt(target);
+  };
 
   // A modal over the panel, such as the image viewer opened from a rewrite's attachment,
   // is a layer the user steps into from the panel, which hands them back as it closes:
@@ -726,6 +727,7 @@ export function createBoxMotionController({
   }
 
   return {
+    beforeClick,
     fadeMs,
     gestureLeaf,
     streamSend,

@@ -4,9 +4,10 @@
  * reaches recordings whose data arrives later. Source switches share the image
  * inspection view and pause hidden recordings without moving their playheads.
  * Each direct authored child is one recording view: a trace or a wrapper holding
- * one, including its caption. The comparison holds the view it shows by its key
- * (`viewKey`), so a revision that keeps it drawn leaves the reader on the recording
- * they chose, or, where it took that one away, on the one after it (`Revised`). The chooser's measured height clears focus and
+ * one, including its caption. The comparison holds the recording it shows by the
+ * recording's id, which a recording must have, so a revision that keeps it drawn leaves
+ * the reader on the recording they chose, or, where it took that one away, on the one
+ * after it (lib/held-member.js). The chooser's measured height clears focus and
  * navigation in the views through a custom property the widget sets on its own
  * `<lf-trace-compare>`.
  *
@@ -35,7 +36,6 @@ import {
   drawSource,
 
 
-  SourceNodes,
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -43,6 +43,7 @@ import { radioGroup } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
+import { heldMember } from "/runtime/lib/held-member.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   ImageView,
@@ -114,44 +115,23 @@ function viewsFromProps(props       )              {
   return result;
 }
 
-// A view's key: its recording's id, else its place (`#2`).
-const viewKey = (members                   , index        ) =>
-  members[index]?.id || `#${index}`;
-// Where the view `key` names stands, or -1 where none does.
-const indexOfKey = (members                   , key               ) =>
-  key === null ? -1 : members.findIndex((_member, at) => viewKey(members, at) === key);
+// Where the recording `id` stands, or -1 where none does.
+const indexOfRecording = (members                   , id               ) =>
+  id === null ? -1 : members.findIndex((member) => member.id === id);
 
 // The view `activeView` names, else the first.
-function initialSelectedOf(props       , parsed             )                {
+function initialSelectedOf(props       , parsed             )         {
   const active = props.activeView;
   const named = active
     ? parsed.views.findIndex((view) => sourceContainsId(view, active))
     : -1;
-  const index = named >= 0 ? named : 0;
-  return parsed.members[index] ? viewKey(parsed.members, index) : null;
-}
-
-// The view the comparison shows once a revision that keeps it drawn changes its views,
-// of those it held before (`before`): the one it showed, wherever it now stands, else
-// the one that came after it then that still stands, else the last.
-function revisedSelected(
-  members                   ,
-  before                   ,
-  selected               ,
-)                {
-  if (selected === null || indexOfKey(members, selected) >= 0) return selected;
-  const from = indexOfKey(before, selected);
-  const after = before
-    .slice(from + 1)
-    .map((_member, at) => viewKey(before, from + 1 + at))
-    .find((key) => indexOfKey(members, key) >= 0);
-  return after ?? (members.length ? viewKey(members, members.length - 1) : null);
+  return named >= 0 ? named : parsed.views.length > 0 ? 0 : -1;
 }
 
 const Message = UiSchema.TaggedEnum({
   ChoseSource: { index: Schema.Number },
   RevealedView: { index: Schema.Number },
-  Revised: { before: SourceNodes },
+  Revised: { before: Schema.Array(Schema.String) },
   ChoseMoment: { id: Schema.String, key: Schema.String },
   CollectedTraces: { reports: Schema.Array(TraceCompareReport) },
   MeasuredHeader: { height: Schema.Number },
@@ -283,40 +263,39 @@ export const TraceComparison = Html.component({
   message: Message,
 }).make({
   init: ($) => {
-    const selected = initialSelectedOf($.props, viewsFromProps($.props));
+    const parsed = viewsFromProps($.props);
+    const selected = initialSelectedOf($.props, parsed);
     return $.set({
-      selected,
+      selected: parsed.members[selected]?.id ?? null,
       pairSeq: 0,
       paired: null,
       inspectionSeq: 0,
       inspection: null,
       inspections: {},
       headHeight: null,
-    }).run(
-      ShowRecording.make({
-        selected: indexOfKey(viewsFromProps($.props).members, selected),
-      }),
-    );
+    }).run(ShowRecording.make({ selected }));
   },
   // A revision that keeps the comparison drawn may reorder or remove its views.
   onPropsChange: (props, previous) =>
     props.children === previous.children
       ? undefined
-      : Message.Revised({ before: previous.children ?? [] }),
+      : Message.Revised({
+          before: viewsFromProps(previous).members.map(({ id }) => id),
+        }),
   update: {
     Revised: ($, { before }) => {
-      const { members } = viewsFromProps($.props);
-      const was = viewsFromProps({ children: before }).members;
-      const selected = revisedSelected(members, was, $.model.selected);
-      const at = indexOfKey(members, selected);
-      if (selected === $.model.selected && at === indexOfKey(was, selected)) return $;
+      const ids = viewsFromProps($.props).members.map(({ id }) => id);
+      const selected = heldMember($.model.selected, before, ids);
+      const at = selected === null ? -1 : ids.indexOf(selected);
+      if (selected === $.model.selected && at === before.indexOf(selected ?? ""))
+        return $;
       const shown = $.evolve({ selected });
       return at >= 0 ? shown.run(ShowRecording.make({ selected: at })) : shown;
     },
     ChoseSource: ($, { index }) => {
       const { members } = viewsFromProps($.props);
       const next = members[index];
-      const shown = indexOfKey(members, $.model.selected);
+      const shown = indexOfRecording(members, $.model.selected);
       if (!next || index === shown) return $;
       const previous = members[shown];
       const nextSeq = $.model.inspectionSeq + 1;
@@ -331,14 +310,15 @@ export const TraceComparison = Html.component({
               },
             }
           : {};
-      return $.evolve({ selected: viewKey(members, index), ...transfer }).run(
+      return $.evolve({ selected: next.id, ...transfer }).run(
         ShowRecording.make({ selected: index }),
       );
     },
     RevealedView: ($, { index }) => {
       const { members } = viewsFromProps($.props);
-      if (!members[index] || index === indexOfKey(members, $.model.selected)) return $;
-      return $.evolve({ selected: viewKey(members, index) }).run(
+      const view = members[index];
+      if (!view || index === indexOfRecording(members, $.model.selected)) return $;
+      return $.evolve({ selected: view.id }).run(
         ShowRecording.make({ selected: index, fromReveal: true }),
       );
     },
@@ -361,7 +341,7 @@ export const TraceComparison = Html.component({
   view: (h, { selected: key, paired, inspection, headHeight }) => {
     const { views, members } = viewsFromProps(h.props);
     const exhibit = Boolean(h.props.exhibit);
-    const selected = indexOfKey(members, key);
+    const selected = indexOfRecording(members, key);
     const activeId = members[selected]?.id ?? null;
     return drawRoot(h, (root) =>
       root

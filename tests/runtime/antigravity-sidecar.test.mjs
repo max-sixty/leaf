@@ -212,10 +212,10 @@ EOF
       assert.equal(invocations(), 1);
 
       // A write in rows/ invalidates via fs.watch, so the next poll past cacheMs refreshes.
+      // Poll until the watcher's event arrives; the run's own timeout bounds a lost one.
       writeFileSync(join(rowsDir, "p1.json"), "{}");
-      const deadline = Date.now() + 5000;
-      while (invocations() < 2 && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 20));
+      while (invocations() < 2) {
+        await new Promise((r) => setTimeout(r));
         await readSessionPages("conv-1", opts);
       }
       assert.equal(invocations(), 2);

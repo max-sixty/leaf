@@ -575,9 +575,16 @@ def focus_film(tab: Tab) -> Goals:
     return {}
 
 
+# A recording's timeline where it draws one: a recording with no recorded points hides it.
+SHOWN_RULER = (
+    "lf-trace[data-lf-rendered] .lf-trace-timeline:not([hidden]) .lf-trace-ruler"
+)
+
+
 def aim_at_trace(tab: Tab) -> Goals:
     """Bring the middle recording's timeline into view, where a scrub presses."""
-    timelines = tab.page.locator("lf-trace[data-lf-rendered] .lf-trace-ruler")
+    # A comparison shows one of its recordings; the others stand hidden.
+    timelines = tab.page.locator(f"{SHOWN_RULER} >> visible=true")
     ruler = timelines.nth(timelines.count() // 2)
     ruler.scroll_into_view_if_needed()
     box = ruler.bounding_box()
@@ -1325,7 +1332,7 @@ INPUTS: dict[str, Input] = {
         arrow_step, 16, focus_film, each=False, after=80, needs=FILM_PLAY
     ),
     "scrub": Input(
-        scrub_step, 16, aim_at_trace, each=False, after=80, needs="lf-trace"
+        scrub_step, 16, aim_at_trace, each=False, after=80, needs=SHOWN_RULER
     ),
     "playground-key": Input(
         type_letter,

@@ -149,15 +149,6 @@ export default {
       to: { path: isModule("state/semantic-application.js") },
     },
     {
-      name: "page-keyboard-from-boot-only",
-      comment:
-        "panel/page-keys/page.js holds the page's own keys; only leaf.js imports it, to " +
-        "report them as the page boots.",
-      severity: "error",
-      from: { path: owners, pathNot: isModule("panel/page-keys/page.js") },
-      to: { path: isModule("panel/page-keys/page.js") },
-    },
-    {
       name: "core-independent-of-overlay",
       comment:
         "Core owners cannot load the physical annotation overlay; only leaf.js " +

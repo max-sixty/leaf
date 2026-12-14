@@ -61,8 +61,8 @@
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
  * The props are data: the pair's facts as its attributes state them. The view draws
- * the shot's own element (`ShotRoot`), whose Mount follows its layout; the stage's Mount
- * and a refusal's report (`ReportRefusal`) find it by its ref.
+ * the shot's own element (`ShotRoot`), whose Mount follows its layout, and a refusal's
+ * report (`ReportRefusal`) finds it by its ref.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
@@ -170,6 +170,22 @@ const Room = Schema.Struct({
   labelHeight: Schema.Number,
   gap: Schema.Number,
 });
+// What the stage measures of itself: its inner width, its inner height where it holds
+// one, its block padding, the screen's height and the gap between views (shot.css,
+// which the stage inherits), and the height of a frame's label it holds.
+const StageRoom = Schema.Struct({
+  available: Schema.Number,
+  availableHeight: Schema.UndefinedOr(Schema.Number),
+  padding: Schema.Number,
+  screen: Schema.Number,
+  gap: Schema.Number,
+  label: Schema.NullOr(Schema.Number),
+});
+// What the toolbar measures of itself: its height, and the height of its caption.
+const ToolbarRoom = Schema.Struct({
+  height: Schema.Number,
+  label: Schema.NullOr(Schema.Number),
+});
 const SourceGeometry = Schema.Struct({
   sourceWidth: Schema.Number,
   sourceHeight: Schema.Number,
@@ -177,7 +193,8 @@ const SourceGeometry = Schema.Struct({
 });
 const Message = UiSchema.TaggedEnum({
   EvidenceRefused: { reason: Schema.String },
-  RoomMeasured: { room: Room },
+  MeasuredStage: { room: StageRoom },
+  MeasuredToolbar: { room: ToolbarRoom },
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
@@ -396,9 +413,8 @@ export const shotQueries = Layer.suspend(() => {
   );
 });
 
-// The shot's own element, and its toolbar.
+// The shot's own element.
 const ShotRoot = Renderer.ref             ("shot-root");
-const Toolbar = Html.ref("shot-toolbar", "div");
 
 const ReportRefusal = Command.make(
   "ReportShotRefusal",
@@ -412,34 +428,6 @@ const ReportRefusal = Command.make(
     }),
 );
 
-// One measurement for all of the views. Read after the Effect UI commit and outside
-// ResizeObserver delivery, since applying a fit can change the observed height.
-function measureRoom(
-  host             ,
-  stage             ,
-  toolbar             ,
-  caption             ,
-) {
-  const style = getComputedStyle(stage);
-  const hostStyle = getComputedStyle(host);
-  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-  return {
-    available:
-      stage.clientWidth -
-      parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight),
-    availableHeight:
-      hostStyle.getPropertyValue("--lf-holds-height").trim() === "1"
-        ? stage.clientHeight - padding
-        : undefined,
-    screenHeight:
-      parseFloat(hostStyle.getPropertyValue("--lf-shot-screen")) -
-      toolbar.offsetHeight -
-      padding,
-    labelHeight: parseFloat(getComputedStyle(caption).blockSize),
-    gap: parseFloat(hostStyle.getPropertyValue("--lf-shot-gap")),
-  };
-}
 const WatchLayout = Mount.make(
   "WatchShotLayout",
   {
@@ -461,43 +449,79 @@ const WatchLayout = Mount.make(
     }),
 );
 
-// Measures the room once a frame while the stage stands, as it or the toolbar resizes.
+// The stage and the toolbar each measure themselves once a frame as they resize, and the
+// stage as the window does too, which moves the screen's height; `update` puts the room
+// together from both (`roomOf`). Each reads after the Effect UI commit and outside
+// ResizeObserver delivery, since applying a fit can change the observed height.
+const measuredOnce = (node             , measure            , signal             ) => {
+  let frame = 0;
+  const later = () => {
+    if (frame) return;
+    frame = nextRender(() => {
+      frame = 0;
+      measure();
+    });
+  };
+  const size = sizeObserver(later);
+  size.observe(node);
+  window.addEventListener("resize", later, { passive: true, signal });
+  later();
+  return () => {
+    cancelRender(frame);
+    size.disconnect();
+  };
+};
+const labelOf = (label                    ) =>
+  label ? parseFloat(getComputedStyle(label).blockSize) : null;
+
 const ShotSurface = Mount.makeStream("WatchShotSurface", {}, (stage             ) =>
-  Stream.unwrap(
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(ShotRoot));
-      const toolbar = Option.getOrNull(yield* refs.lookup(Toolbar));
-      if (!host || !toolbar) throw new Error("shot needs its element and toolbar");
-      return listenEvents     ((send, signal) => {
-        const caption =
-          stage.querySelector             (".lf-shot-frame-label") ??
-          toolbar.querySelector             (".lf-shotcap");
-        let frame = 0;
-        const measure = () => {
-          if (frame) return;
-          frame = nextRender(() => {
-            frame = 0;
-            if (caption)
-              send(
-                Message.RoomMeasured({
-                  room: measureRoom(host, stage, toolbar, caption),
-                }),
-              );
-          });
-        };
-        const size = sizeObserver(measure);
-        size.observe(stage);
-        size.observe(toolbar);
-        window.addEventListener("resize", measure, { passive: true, signal });
-        measure();
-        return () => {
-          cancelRender(frame);
-          size.disconnect();
-        };
-      });
+  listenEvents     ((send, signal) => {
+    const label = stage.querySelector             (".lf-shot-frame-label");
+    return measuredOnce(
+      stage,
+      () => {
+        const style = getComputedStyle(stage);
+        const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+        send(
+          Message.MeasuredStage({
+            room: {
+              available:
+                stage.clientWidth -
+                parseFloat(style.paddingLeft) -
+                parseFloat(style.paddingRight),
+              availableHeight:
+                style.getPropertyValue("--lf-holds-height").trim() === "1"
+                  ? stage.clientHeight - padding
+                  : undefined,
+              padding,
+              screen: parseFloat(style.getPropertyValue("--lf-shot-screen")),
+              gap: parseFloat(style.getPropertyValue("--lf-shot-gap")),
+              label: labelOf(label),
+            },
+          }),
+        );
+      },
+      signal,
+    );
+  }),
+);
+const MeasureToolbar = Mount.makeStream(
+  "MeasureShotToolbar",
+  {},
+  (toolbar             ) =>
+    listenEvents     ((send, signal) => {
+      const caption = toolbar.querySelector             (".lf-shotcap");
+      return measuredOnce(
+        toolbar,
+        () =>
+          send(
+            Message.MeasuredToolbar({
+              room: { height: toolbar.offsetHeight, label: labelOf(caption) },
+            }),
+          ),
+        signal,
+      );
     }),
-  ),
 );
 const Viewport = Html.ref("shot-viewport", "div");
 // A second finger must not start a drag or steal focus from the primary contact's
@@ -589,6 +613,10 @@ let nextOptionsId = 0;
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
   room: Schema.NullOr(Room),
+  // What the stage and the toolbar last measured of themselves, which the room is put
+  // together from.
+  stageRoom: Schema.NullOr(StageRoom),
+  toolbarRoom: Schema.NullOr(ToolbarRoom),
   view: View,
   scale: Scale,
   full: Schema.Boolean,
@@ -614,6 +642,24 @@ export function inspectionOf(model       , props       ) {
   );
 }
 const sameRoom = Schema.toEquivalence(Room);
+
+// The room the views are fitted in, from what the stage and the toolbar measured: none
+// until both have, or while neither holds a label.
+const roomOf = (
+  stage                       ,
+  toolbar                         ,
+)                          => {
+  const labelHeight = stage.label ?? toolbar.label;
+  return labelHeight === null
+    ? null
+    : {
+        available: stage.available,
+        availableHeight: stage.availableHeight,
+        screenHeight: stage.screen - toolbar.height - stage.padding,
+        labelHeight,
+        gap: stage.gap,
+      };
+};
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -688,6 +734,33 @@ const ShotFrame = Html.component({
   view: (h) => h.slots.frame,
 });
 
+// A measure of the stage or the toolbar: the Model keeps both, and the room they make
+// replaces the one the views are fitted in where it has room and differs. A measure
+// that finds what the Model holds changes nothing.
+const sameStageRoom = Schema.toEquivalence(Schema.NullOr(StageRoom));
+const sameToolbarRoom = Schema.toEquivalence(Schema.NullOr(ToolbarRoom));
+const measured = (
+  $
+
+
+
+
+   ,
+  stageRoom                              ,
+  toolbarRoom                                ,
+) => {
+  if (
+    sameStageRoom(stageRoom, $.model.stageRoom) &&
+    sameToolbarRoom(toolbarRoom, $.model.toolbarRoom)
+  )
+    return $;
+  const next = $.evolve({ stageRoom, toolbarRoom });
+  const room = stageRoom && toolbarRoom && roomOf(stageRoom, toolbarRoom);
+  return !room || room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
+    ? next
+    : next.evolve({ room });
+};
+
 export const Shot = Html.component({
   name: "Shot",
   props: ShotProps,
@@ -726,6 +799,8 @@ export const Shot = Html.component({
     const inspection = { ...opening(props), ...kept };
     return {
       room: null,
+      stageRoom: null,
+      toolbarRoom: null,
       ...inspection,
       dragged: false,
       pixelsVisited: inspection.view === "pixels",
@@ -734,10 +809,8 @@ export const Shot = Html.component({
   },
   update: {
     EvidenceRefused: ($, { reason }) => $.run(ReportRefusal.make({ reason })),
-    RoomMeasured: ($, { room }) =>
-      room.available <= 0 || ($.model.room && sameRoom(room, $.model.room))
-        ? $
-        : $.evolve({ room }),
+    MeasuredStage: ($, { room }) => measured($, room, $.model.toolbarRoom),
+    MeasuredToolbar: ($, { room }) => measured($, $.model.stageRoom, room),
     ViewChosen: ($, { view }) => {
       if (view === $.model.view) return $;
       const next        = {
@@ -1184,7 +1257,7 @@ function toolbar(
     model.view === "slider" && model.position === position;
   const alt = attributesOf(props).alt;
   return h.div
-    .ref(Toolbar)
+    .onMount(MeasureToolbar())
     .attrs(offer("div", "lf-shot-toolbar lf-ui"))
     .children(
       caption(h, "before", !stacked, alt, end(0)),

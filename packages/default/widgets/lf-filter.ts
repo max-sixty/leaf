@@ -112,15 +112,16 @@ const SearchField = Mount.make("Filter.SearchField", {}, (field: HTMLInputElemen
     return Component.noop;
   }),
 );
-// A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown.
+// A row Find or Leaf travel reveals in the filter's own `<lf-filter>` stays shown. A
+// nested filter's row passes through too, and its key, unique on the page, names no row
+// of this one, so revealing it here changes nothing.
 const Watch = Mount.makeStream("Filter.Watch", {}, (host: HTMLElement) =>
   listenEvents<Msg>((send, signal) => {
     host.addEventListener(
       "beforematch",
       (event) => {
         const target = event.target;
-        if (!(target instanceof Element) || target.closest("lf-filter") !== host)
-          return;
+        if (!(target instanceof Element)) return;
         const key = target.getAttribute("data-lf-filter-hidden");
         if (key) send(Message.Found({ key }));
       },

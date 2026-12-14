@@ -45,6 +45,15 @@ export const listenEvents =      (
     }),
   );
 
+/** Whether `event` is `host`'s own rather than a nested element's of `host`'s tag: the
+ *  nearest element of that tag on its path is `host`, as the kit's `Dismissal` tells
+ *  where an event came from by its path. */
+export const ownEvent = (event       , host         ) =>
+  event
+    .composedPath()
+    .find((node) => node instanceof Element && node.localName === host.localName) ===
+  host;
+
 /** Silent completion mapper for `HtmlCommand` calls that report no message. */
 export const noop = () => Component.noop;
 

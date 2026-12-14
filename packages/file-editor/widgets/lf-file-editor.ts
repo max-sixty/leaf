@@ -197,6 +197,8 @@ const Model = Schema.Struct({
   typing: Schema.Boolean,
   heldText: Schema.NullOr(Schema.String),
   returned: Schema.NullOr(Schema.Number),
+  // The status control focus stands on, as its own focus events tell.
+  on: ReturnFrom,
   visible: Schema.NullOr(Schema.Boolean),
   menuOpen: Schema.Boolean,
   choice: Schema.Number,
@@ -214,13 +216,10 @@ export const FileEditorMessage = UiSchema.TaggedEnum({
   VisibilityChanged: { visible: Schema.Boolean },
   Asked: { id: Schema.Number, key: Schema.String },
   Jumped: { id: Schema.Number },
-  Read: { binding: Schema.String, current: Snapshot, returnFocus: Schema.Boolean },
-  Saved: { binding: Schema.String, saved: SaveResult, returnFocus: Schema.Boolean },
-  RequestFailed: {
-    binding: Schema.String,
-    message: Schema.String,
-    returnFocus: Schema.Boolean,
-  },
+  Read: { binding: Schema.String, current: Snapshot },
+  Saved: { binding: Schema.String, saved: SaveResult },
+  RequestFailed: { binding: Schema.String, message: Schema.String },
+  FocusedStatus: { on: ReturnFrom },
   Waited: { binding: Schema.String, id: Schema.Number },
   MenuChanged: { open: Schema.Boolean },
   ChoiceFocused: { index: Schema.Number },
@@ -380,37 +379,17 @@ export const WaitForFile = Command.make(
   (args) => Effect.as(Effect.sleep(SECOND), Msg.Waited(args)),
 );
 
-// Whether focus stands on the editor's `from` control, read in the file Command's
-// reply, before its message can hide the control. The editor is the one its id names.
-const focusOnStatus = (id: string, from: ReturnFrom) => {
-  if (from === null) return false;
-  let at = document.activeElement;
-  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
-  return Boolean(
-    at?.matches(`.lf-file-editor-${from}`) && at.closest("lf-file-editor")?.id === id,
-  );
-};
-
-const failed = (binding: string, returnFocus: () => boolean) => (error: Error) =>
-  Msg.RequestFailed({
-    binding,
-    message: describeFailure(error),
-    returnFocus: returnFocus(),
-  });
-const readFile = (binding: string, returnFocus: () => boolean) =>
+const failed = (binding: string) => (error: Error) =>
+  Msg.RequestFailed({ binding, message: describeFailure(error) });
+const readFile = (binding: string) =>
   Command.match(ReadFile.make({ binding }), {
-    onSuccess: (current) => Msg.Read({ binding, current, returnFocus: returnFocus() }),
-    onFailure: failed(binding, returnFocus),
+    onSuccess: (current) => Msg.Read({ binding, current }),
+    onFailure: failed(binding),
   });
-const saveFile = (
-  binding: string,
-  revision: string,
-  text: string,
-  returnFocus: () => boolean,
-) =>
+const saveFile = (binding: string, revision: string, text: string) =>
   Command.match(SaveFile.make({ binding, revision, text }), {
-    onSuccess: (saved) => Msg.Saved({ binding, saved, returnFocus: returnFocus() }),
-    onFailure: failed(binding, returnFocus),
+    onSuccess: (saved) => Msg.Saved({ binding, saved }),
+    onFailure: failed(binding),
   });
 type FileCommand = ReturnType<
   typeof announce | typeof WaitForFile.make | typeof readFile | typeof saveFile
@@ -461,11 +440,10 @@ function begin(
     returnFrom,
   };
   const next = { ...file, request, owed: false, sent: saving ? file.text : file.sent };
-  const returnFocus = () => focusOnStatus(props.id ?? "", returnFrom);
   const commands: FileCommand[] =
     saving && against
-      ? [saveFile(binding, against.revision, file.text, returnFocus)]
-      : [readFile(binding, returnFocus)];
+      ? [saveFile(binding, against.revision, file.text)]
+      : [readFile(binding)];
   if (saving ? !file.slow : !file.base)
     commands.push(WaitForFile.make({ binding, id: request.id }));
   return { model: withFile({ ...model, sequence: request.id }, next), commands };
@@ -507,7 +485,6 @@ function ended(
   $: Update,
   file: OpenFile,
   next: OpenFile,
-  returnFocus: boolean,
   adoption?: typeof Adoption.Type,
 ) {
   const { model, props } = $;
@@ -560,9 +537,12 @@ function ended(
       ...updated,
       opening: false,
       heldText: model.typing ? model.heldText : published(settled),
+      // Where focus still stands on the status control the request came from, as the
+      // reply arrives and before its draw can hide the control, the user goes back to
+      // the editor.
       returned:
-        returnFocus &&
-        file.request &&
+        file.request?.returnFrom &&
+        file.request.returnFrom === model.on &&
         (file.request.returnFrom === "retry"
           ? !settled.failure || Boolean(settled.latest)
           : !settled.latest)
@@ -681,6 +661,7 @@ export const FileEditor = Html.component({
         ]),
       ),
       returned: null,
+      on: null,
       visible: null,
       menuOpen: false,
       choice: 0,
@@ -751,6 +732,7 @@ export const FileEditor = Html.component({
       );
     },
     RetryPressed: ($) => retry($, "retry"),
+    FocusedStatus: ($, { on }) => ($.model.on === on ? $.model : $.evolve({ on })),
     FileChanged: ($, { binding }) => {
       const file = $.model.open;
       if (file.binding !== binding) return $;
@@ -804,7 +786,7 @@ export const FileEditor = Html.component({
         CloseChoices.make({ restore: false }),
       );
     },
-    Read: ($, { binding, current, returnFocus }) => {
+    Read: ($, { binding, current }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       let next: OpenFile;
@@ -831,11 +813,10 @@ export const FileEditor = Html.component({
         $,
         file,
         { ...next, recovering: false, sent: null, failure: null },
-        returnFocus,
         adoption,
       );
     },
-    Saved: ($, { binding, saved, returnFocus }) => {
+    Saved: ($, { binding, saved }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       const { replace, lost, owedBefore } = file.request;
@@ -859,22 +840,17 @@ export const FileEditor = Html.component({
           failure: { kind: "save", message: saved.refused, replace },
         };
       }
-      return ended($, file, next, returnFocus, adoption);
+      return ended($, file, next, adoption);
     },
-    RequestFailed: ($, { binding, message, returnFocus }) => {
+    RequestFailed: ($, { binding, message }) => {
       const file = fileFor($.model, binding);
       if (!file?.request) return $;
       const { kind, replace, owedBefore } = file.request;
-      return ended(
-        $,
-        file,
-        {
-          ...file,
-          owed: file.owed || (kind === "save" && owedBefore),
-          failure: { kind, message, replace },
-        },
-        returnFocus,
-      );
+      return ended($, file, {
+        ...file,
+        owed: file.owed || (kind === "save" && owedBefore),
+        failure: { kind, message, replace },
+      });
     },
     Waited: ($, { binding, id }) => {
       const file = fileFor($.model, binding);
@@ -1189,7 +1165,9 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     .attr("hidden", retryable ? undefined : "")
                     .attr("aria-description", failure?.message)
                     .attr("aria-disabled", busy ? "true" : undefined)
-                    .on("click", Msg.RetryPressed()),
+                    .on("click", Msg.RetryPressed())
+                    .on("focusin", Msg.FocusedStatus({ on: "retry" }))
+                    .on("focusout", Msg.FocusedStatus({ on: null })),
               ),
               actionPress(
                 h,
@@ -1208,6 +1186,8 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
                     // Leaf's native layer stack updates this attribute with the popover.
                     .attr("aria-expanded", "false")
                     .attr("tabindex", menuOpen ? "-1" : undefined)
+                    .on("focusin", Msg.FocusedStatus({ on: "conflict" }))
+                    .on("focusout", Msg.FocusedStatus({ on: null }))
                     .children(
                       failure ? "Not saved" : "Changed on disk",
                       iconSvg(h, "down", "lf-file-editor-icon"),

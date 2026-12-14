@@ -72,6 +72,7 @@ import {
   says,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { ownEvent } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -1188,9 +1189,11 @@ const hearing = (host             , args          , changes                     
               if (!(target instanceof Element)) return;
               const pressed = target.closest(ONE_PRESS);
               const stage = stageOf(host);
+              // A press on a nested playground's control is that playground's.
               if (
                 !stage ||
-                pressed?.closest("lf-playground") !== host ||
+                !pressed ||
+                !ownEvent(event, host) ||
                 stage.contains(pressed)
               )
                 return;
@@ -1288,12 +1291,7 @@ function holdRangePreview(
   const range = target.closest('input[type="range"]');
   const pressed = target.closest(ONE_PRESS);
   const stage = stageOf(host);
-  if (
-    !range ||
-    !stage ||
-    pressed?.closest("lf-playground") !== host ||
-    stage.contains(pressed)
-  )
+  if (!range || !stage || !pressed || !ownEvent(start, host) || stage.contains(pressed))
     return;
   const currentLocation = previewLocation(
     host,

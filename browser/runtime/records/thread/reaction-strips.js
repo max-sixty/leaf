@@ -110,10 +110,8 @@ const Departs = Mount.makeStream(
           trigger
             ? Effect.acquireRelease(
                 Effect.sync(() =>
-                  whenNone(
-                    [trigger],
-                    (node) => shownRect(node, new Map()),
-                    () => Queue.offerUnsafe(queue, "departed"),
+                  whenNone([trigger], shownRect, () =>
+                    Queue.offerUnsafe(queue, "departed"),
                   ),
                 ),
                 (stop) => Effect.sync(stop),
@@ -216,7 +214,6 @@ export const reactionStrip =      (
         open,
         id: palette,
         triggerId: triggerOf(palette),
-        side: "bottom",
         align: "end",
         sideOffset: 4,
         collisionPadding: 8,
@@ -227,11 +224,11 @@ export const reactionStrip =      (
         Settled: () => undefined,
       },
       view: (popover) =>
-        popover.portal(h.div.class("lf-react-layer"))?.children(
+        popover.portal(h.div)?.children(
           // The keyboard's place for the list, so its keys stand over a user in a modal
           // it stands within (dom/keyboard/key-location.ts).
           popover
-            .positioner(h.div.class("lf-react-place").attr(KEY_SCOPE, "reactions"))
+            .positioner(h.div.attr(KEY_SCOPE, "reactions"))
             .children(
               popover
                 .popup(

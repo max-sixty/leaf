@@ -489,7 +489,10 @@ export function createFieldController({
     // they keep their place at the field's start while the user steps and while a notice
     // or selected words pass. They stand in for the walk's position in words, which the
     // user found they made redundant, so the field goes on saying what it would without
-    // the walk. An open thread's field draws them in its lead (`turnLead`).
+    // the walk. An open thread's field draws them in its lead (`turnLead`). A stop that
+    // joins or leaves on its own slides the words after them a pip's width, which the
+    // user chose over pips after the words, where they would jump at each step as the
+    // words before them changed length (`BoxHint`, annotations/composing/field-frame.js).
     const { walk } = get(statusContextAtom);
     const pips = page && walk ? walkStops(walk) : null;
     const error = fieldError(get);

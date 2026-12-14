@@ -35,7 +35,7 @@ import {
 } from "../../dom/focus.js";
 import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
-import { cycledRow } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
@@ -51,7 +51,6 @@ import {
   watchRoom,
 } from "../../dom/geometry.js";
 import { alreadyShown } from "../../readings/landing-scroll.js";
-import { rowArrows } from "../../lib/keys.js";
 import { capitalized } from "../../lib/words.js";
 import type { InventoryEntry as Entry } from "../../features/annotation-inventory.js";
 import type { CurrentLocationCause } from "../../dom/focus.js";
@@ -177,12 +176,9 @@ export function createMarginRoving({
   function stepClusterMarginEntries(host: MarginHost | undefined, binding: string) {
     const active = focused(readAtom);
     const buttons = clusterMarginEntries(host);
-    const current = buttons.find((button) => button === active);
-    const [first, ...rest] = buttons;
-    if (!current || !first || !rest.length) return;
-    const direction = binding === rowArrows(current)[1] ? 1 : -1;
     // The cluster's entries stand side by side, so the step says no position.
-    focusDestination(cycledRow([first, ...rest], current, direction), "move");
+    if (buttons.length > 1 && buttons.some((button) => button === active))
+      stepFocus(buttons, binding);
   }
 
   // The rail holds one tab stop: the way in from the page, not the reading position,

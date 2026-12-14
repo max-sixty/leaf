@@ -78,7 +78,7 @@ test("a reply read twice before its first draw still arrives in its tint", async
       afterPass() {},
     },
     reply: { wireInput, actions: {} },
-    reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+    reaction: { actions: {} },
     settlement: {},
   });
   t.after(() => {
@@ -110,7 +110,7 @@ test("Resume writing answers none where the message can no longer be rewritten",
       reveal: () => {},
     },
     showTodo: () => {},
-    reaction: { registerSurface: () => ({ close() {}, toggle() {} }), actions: {} },
+    reaction: { actions: {} },
   };
   const props = Atom.make({
     message: { ...reading, editable: true },

@@ -63,23 +63,11 @@ import { sendMessage } from "../../records/draft-delivery.js";
 import { pageSelection } from "./capture.js";
 import { anchorForRange } from "../../readings/anchor-resolution.js";
 import { THREAD } from "../../records/thread/selectors.js";
-import {
-  cycledRow,
-  hasRows,
-  savedReadingSettled,
-} from "../../dom/keyboard/bindings.js";
-import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
-import { onCurrentLocation, focusDestination, focused } from "../../dom/focus.js";
-import { closeLayer } from "../../dom/focus-layers.js";
+import { onCurrentLocation } from "../../dom/focus.js";
 import { repaint } from "../../dom/repaint.js";
 import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
-
-import { elementById } from "../../readings/passages.js";
 
 import { Notifications } from "../../transport/notifications.js";
 import { sentDrawing } from "./drawing-record.js";
@@ -88,13 +76,10 @@ import { textField } from "./text-field.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { inChrome } from "../../base/ui-marks.js";
 import { landSent } from "../../records/thread/landing.js";
 import { readAttachedMedia } from "../../records/media.js";
-import { reactionAvailable } from "../../records/thread/actions.js";
-import { reactionEmoji } from "../../state/registry.js";
-import { PRESS, rowArrows } from "../../lib/keys.js";
 import type { ComposerDraft } from "../../records/drafts.js";
+import type { OptionsOpen } from "./comment-bar.js";
 import type { EventMap } from "../../../types/contract.js";
 import type {
   SendFrame,
@@ -108,7 +93,7 @@ import type {
 import { wireInput } from "./input.js";
 import {
   barAnchor,
-  barPlane,
+  COMMENT_FIELD,
   COMPOSER_QUOTE,
   composerOpen,
   optionsOpen,
@@ -402,11 +387,6 @@ export function createSelectionComposer({
     syncResponseOptions();
     repaint(); // the submit action says which of the two the box will do
   }
-  // The field the user writes the comment in, where a box stands.
-  const returnToField = () => {
-    const input = commentBox()?.input;
-    if (input) focusDestination(input, "return");
-  };
   function setSuggestionMode(suggest: boolean) {
     suggesting.set(Boolean(suggest));
     if (suggesting.peek() && syncComposer.hasMedia()) {
@@ -415,7 +395,6 @@ export function createSelectionComposer({
       getService(Errors).raiseError(
         "Remove attached images before suggesting replacement text",
       );
-      returnToField();
       return;
     }
     // Entering suggestion mode seeds the box with the passage to edit in place.
@@ -424,77 +403,30 @@ export function createSelectionComposer({
       syncComposer.load((seededQuote = quote));
     syncSuggestMode();
     saveComposerDraft();
-    returnToField();
   }
 
-  // Which of Other responses stand, in their order, the reactions marked, which the bar
-  // draws (comment-bar.js) and the box's keys read through `get`: Suggest, on a
-  // passage's comment, which `syncResponseOptions` publishes, then the reactions, once the
-  // page offers them (reactions.js, `buildReactBar`).
-  const responseOptionsAreOpen = (get: AtomRead = readAtom) => get(optionsOpen.atom);
-  // The options standing, each as the bar standing now draws it, in their order.
-  const optionControls = () => [
-    ...(commentBox()?.bar.querySelectorAll<HTMLButtonElement>(
-      ".lf-response-options .lf-response-action:not([hidden])",
-    ) ?? []),
-  ];
-  const responseReactionButtons = () =>
-    optionControls().filter((control) => control.classList.contains("lf-react"));
-  // The option the user is on, read through `get`.
-  const focusedResponseOption = (get: AtomRead) => {
-    const at = focused(get);
-    return at?.closest(".lf-response-options .lf-response-action") ?? null;
-  };
+  // Whether Other responses stand open, read through `get`.
+  const responseOptionsAreOpen = (get: AtomRead = readAtom) =>
+    get(optionsOpen.atom) !== null;
 
-  // The options stand whole around the ring, so a step says no position.
-  function stepResponseOptions(binding: string) {
-    const choices = optionControls();
-    if (!hasRows(choices)) return;
-    const backward = [rowArrows(choices[0])[0], "ArrowUp"].includes(binding);
-    focusDestination(
-      cycledRow(
-        choices,
-        choices.find((control) => control === focused(readAtom)),
-        backward ? -1 : 1,
-      ),
-      "move",
-    );
-  }
-
-  const focusResponseOption = (focus: "reaction" | "first") => {
-    // The bar may place a frame or more later; a newer input meanwhile keeps the user
-    // where it put them.
-    const mayFocus = retainUserIntent();
-    void fabPositioned().then((positioned) => {
-      if (!positioned || !optionsOpen.peek()) return;
-      const options = optionControls();
-      const destination =
-        focus === "reaction"
-          ? options.find((control) => control.classList.contains("lf-react"))
-          : options[0];
-      if (destination) mayFocus.handoff(() => focusDestination(destination, "move"));
-    });
-  };
-
-  // Other responses opening or closing, which the bar's popover follows
-  // (comment-bar.js, `OptionsLayer`).
+  // Other responses opening on the choice `focus` names, the first that stands or the
+  // first reaction, by the input `method` names, or closing, which the bar's popover
+  // follows (comment-bar.ts). While they stand open, their own `e` moves the user to the
+  // first reaction.
   function setResponseOptions(
     open: boolean,
-    { focus = null }: { focus?: "reaction" | "first" | null } = {},
+    { focus = "first", method = "keyboard" }: Partial<OptionsOpen> = {},
   ) {
     const next = open && responseOffer(readAtom).opens;
-    if (next === optionsOpen.peek()) {
-      if (next && focus) focusResponseOption(focus);
-      return next;
-    }
+    if (next === responseOptionsAreOpen()) return next;
     if (next) setReact(false);
-    optionsOpen.set(next);
-    if (next && focus) focusResponseOption(focus);
+    optionsOpen.set(next ? { focus, method } : null);
     return next;
   }
+  const closeResponseOptions = () => setResponseOptions(false);
 
-  const toggleOptions = () =>
-    setResponseOptions(!optionsOpen.peek(), { focus: "first" });
+  const toggleOptions = (method: OptionsOpen["method"] = "keyboard") =>
+    setResponseOptions(!responseOptionsAreOpen(), { method });
 
   function syncResponseOptions(anchor: Anchor | null = fabAnchorAt(readAtom)) {
     suggestOffered.set(
@@ -504,12 +436,8 @@ export function createSelectionComposer({
         (!composerOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek())),
       ),
     );
-    if (optionsOpen.peek() && !responseOffer(readAtom).stands)
+    if (responseOptionsAreOpen() && !responseOffer(readAtom).stands)
       setResponseOptions(false);
-  }
-
-  function resetResponseOptions() {
-    setResponseOptions(false);
   }
 
   // Whether the composer is up, and the only thing that decides it. The stylesheet renders
@@ -628,9 +556,6 @@ export function createSelectionComposer({
       about: about === undefined ? pendingAbout.peek() : about,
       drawing: previousCtx !== ctx ? storedDrawing : pendingDrawing.peek(),
     });
-    const section = pendingAnchor.peek()?.section;
-    const target = section ? elementById(section) : null;
-    barPlane.set(target && inChrome(target) ? "chrome" : "page");
     // The box takes up the passage's draft as it stands, and its history starts there; a
     // drawing the gesture brings is a change to that draft, which the history holds.
     if (previousCtx !== ctx) syncComposer.arrive();
@@ -960,11 +885,14 @@ export function createSelectionComposer({
       action: "more",
     });
     trigger.setAttribute("data-lf-disc", "");
+    // The kit's popover takes a press on the control naming it as its trigger's, not a
+    // press outside it; the bar keeps `aria-expanded` (comment-bar.ts, `ComposerField`).
     trigger.setAttribute("aria-controls", RESPONSE_OPTIONS);
-    // The layer stack keeps it as the options open and close (dom/layer-stack.js).
     trigger.setAttribute("aria-expanded", "false");
-    const options = bar.querySelector<HTMLElement>(`#${RESPONSE_OPTIONS}`);
-    if (options) trigger.popoverTargetElement = options;
+    // The kit's popover stands Other responses over this field, and hands focus back
+    // here as they close, the field the user writes in (Dialog's `finalFocus`).
+    input.id = COMMENT_FIELD;
+    input.setAttribute("data-final-focus", RESPONSE_OPTIONS);
     const prior = session.peek();
     const from = prior.box;
     const held = from ? from.input.held : prior.held;
@@ -985,7 +913,16 @@ export function createSelectionComposer({
       "click",
       (event) => {
         event.preventDefault();
-        if (responseOffer(readAtom).opens) toggleOptions();
+        // A click with no presses behind it is a key's (`detail`).
+        const kind = (event as PointerEvent).pointerType;
+        if (responseOffer(readAtom).opens)
+          toggleOptions(
+            event.detail === 0
+              ? "keyboard"
+              : kind === "touch" || kind === "pen"
+                ? kind
+                : "mouse",
+          );
       },
       { signal },
     );
@@ -1061,107 +998,22 @@ export function createSelectionComposer({
     setResponseOptions(false);
     setSuggestionMode(!suggesting.peek());
   };
-  const optionsClosed = () => setResponseOptions(false);
 
   function mount() {
-    declareResponseOptionKeys();
     onCurrentLocation((node: Element | null) => {
-      if (node && optionsOpen.peek() && !commentBox()?.bar.contains(node))
+      if (node && responseOptionsAreOpen() && !commentBox()?.bar.contains(node))
         setResponseOptions(false);
     });
   }
-  // The other-responses disclosure, over whatever the user is in while it stands open.
-  // Its choices' keys apply only while focus is on one of them, so they stand ahead of
-  // neither the field's exact send command nor native text entry; from anywhere in the
-  // bar its Escape closes it. Tab is the browser's: it walks the field and the choices in
-  // their order and on out of the bar, which closes them. Enter and Space press the
-  // focused choice, as the browser presses a button.
-  const RESPONSE_OPTIONS_TITLE = "With other responses open";
-  const reactionDigits = () =>
-    reactionEmoji()
-      .slice(0, 9)
-      .map((_, index) => String(index + 1));
-  const responseOptionKeys = Atom.make((get): readonly KeyScope[] => {
-    if (!responseOptionsAreOpen(get)) return [];
-    const onChoice = focusedResponseOption(get) !== null;
-    const { reactions } = responseOffer(get);
-    const rows: KeyRow[] = [
-      ...(onChoice
-        ? [
-            ...(reactions
-              ? [
-                  {
-                    command: "response.reaction.choose",
-                    keys: reactionDigits().slice(0, reactions),
-                    label: reactions > 1 ? `1–${Math.min(reactions, 9)}` : "1",
-                    description: reactionEmoji()
-                      .slice(0, 9)
-                      .map((emoji, index) => `${index + 1} ${emoji}`)
-                      .join(", "),
-                    title: "react",
-                    does: !savedReadingSettled(get)
-                      ? ("pending" as const)
-                      : reactionAvailable(get)
-                        ? ("runs" as const)
-                        : ("unavailable" as const),
-                  },
-                ]
-              : []),
-            {
-              command: "response.move",
-              keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"],
-              title: "move",
-              repeat: true,
-              does: "runs" as const,
-            },
-            {
-              command: "response.activate",
-              keys: PRESS,
-              title: "choose",
-              does: "browser" as const,
-            },
-          ]
-        : []),
-      {
-        command: "response.close",
-        keys: ["Escape"],
-        title: "close",
-        does: "runs",
-      },
-    ];
-    return [
-      {
-        scope: "response options",
-        title: RESPONSE_OPTIONS_TITLE,
-        stands: "over",
-        rows,
-      },
-    ];
-  }).pipe(Atom.withEquality(Equal.equals));
-  function declareResponseOptionKeys() {
-    declareKeys(responseOptionKeys, (row, _scope, binding) => {
-      if (row.command === "response.reaction.choose")
-        responseReactionButtons()[Number(binding) - 1]?.click();
-      else if (row.command === "response.move") stepResponseOptions(binding ?? "");
-      // Closing the other responses hands the user back to the bar they opened them
-      // from.
-      else
-        closeLayer(
-          () => setResponseOptions(false),
-          () => {
-            const bar = commentBox()?.bar;
-            const back = [commentBox()?.input, bar?.querySelector(".lf-fab")].find(
-              (control) => control?.checkVisibility(),
-            );
-            if (back) focusDestination(back, "return");
-          },
-        );
-      sayRan(row, binding);
-    });
-  }
+
+  // An outlet that turned the box away (surface.js, `admits`), which keeps it at its home
+  // for as long as the box stays open on its target.
+  const refuseSeat = (outlet: string) =>
+    refusedSeats.set(new Set([...refusedSeats.peek(), outlet]));
 
   return {
     standBox,
+    refuseSeat,
     // Whether the user writes in the box: in it now, or in the one a draw just took away.
     writing: () => session.peek().writing,
     composition: () => syncComposer.composition(),
@@ -1174,7 +1026,7 @@ export function createSelectionComposer({
     toggleOptions,
     setResponseOptions,
     syncResponseOptions,
-    resetResponseOptions,
+    closeResponseOptions,
     openComposer,
     openComposerWithMedia,
     hideComposer,
@@ -1182,7 +1034,6 @@ export function createSelectionComposer({
     openDraft,
     pressComment,
     pressSuggest,
-    optionsClosed,
     mount,
   };
 }

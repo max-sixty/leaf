@@ -738,7 +738,7 @@ def reaction_palette(page: Page) -> None:
     message = page.locator(f"{panel_view('thread')} .lf-msg:has(.lf-react-strip)")
     message.first.hover()
     message.first.locator(".lf-react-trigger").click()
-    expect(message.first.locator(".lf-react-palette:popover-open")).to_be_visible()
+    expect(message.first.locator(".lf-react-palette")).to_be_visible()
 
 
 def reaction_pressed(page: Page) -> None:
@@ -750,7 +750,7 @@ def reaction_pressed(page: Page) -> None:
     expect(strip.locator('.lf-react[aria-pressed="true"]')).to_have_count(1)
     # A press beside the palette puts it away, as any popover is.
     page.locator(f"{panel_view('thread')} .lf-msg-body").first.click()
-    expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
     settle(page)
 
 
@@ -3898,7 +3898,7 @@ def trace_image_by_keyboard(page: Page) -> None:
     """The recording's captured image focused by keyboard, its ring over the marks."""
     trace_controls(page)
     page.keyboard.press("Tab")
-    page.locator("#release-trace .lf-trace-canvas").first.focus()
+    page.locator("#release-trace .lf-trace-image-viewport").focus()
 
 
 def trace_timeline_by_keyboard(page: Page) -> None:
@@ -4405,7 +4405,7 @@ STATES = (
         "trace-image-keyboard",
         "playwright-trace-gallery",
         trace_image_by_keyboard,
-        region="#release-trace .lf-trace-canvas",
+        region="#release-trace .lf-trace-image-viewport",
     ),
     State("retained-quote", "feature-gallery", retained_quote),
     State("retained-quote-full", "feature-gallery", retained_quote_full),

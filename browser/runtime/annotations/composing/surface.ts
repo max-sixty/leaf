@@ -122,7 +122,6 @@ import {
   composerAbout,
   composerOpen,
   composerStands,
-  refusedSeats,
   responseOffer,
   restingOn,
   commentKeys,
@@ -356,6 +355,10 @@ export function createResponseSurface({
   // outlet that turns the box away does so for as long as the box stays open on its
   // target (comment-bar.js, `refusedSeats`).
   function admits(bar: HTMLElement) {
+    // An outlet the page doesn't draw, as one in a closed disclosure or an inactive tab,
+    // takes no box: the box stays at its home, where the user sees it and the handoff
+    // into it lands (`fabDrawn`).
+    if (!drawn(bar)) return false;
     let seat: Element | null = bar.parentElement;
     while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
     const box = seat && placeBox(seat);
@@ -365,7 +368,7 @@ export function createResponseSurface({
   }
   function refuseSeat(bar: HTMLElement) {
     const outlet = bar.closest("[data-lf-thread-surface]")?.id;
-    if (outlet) refusedSeats.set(new Set([...refusedSeats.peek(), outlet]));
+    if (outlet) composer.refuseSeat(outlet);
   }
   // A bar's box stands (comment-bar.js): once its field stands in its composer, one in
   // flow, as an outlet or the floating panel's row draws it, stands for those waiting on
@@ -533,7 +536,7 @@ export function createResponseSurface({
   // ways it goes, put away and refused room on opening, end here.
   function clearFab() {
     fabTakingFocus.set(false);
-    composer.resetResponseOptions();
+    composer.closeResponseOptions();
     floating()?.release();
     if (readAtom(composerOpen.atom)) composer.hideComposer();
     fabPoint = null;
@@ -559,7 +562,7 @@ export function createResponseSurface({
       const same = sameAnchor(previous, anchor);
       const keptInline = seated() && same;
       if (!same) {
-        if (previous) composer.resetResponseOptions();
+        if (previous) composer.closeResponseOptions();
         floating()?.release();
       }
       // A gesture opening the bar says where in its target the bar stands, `null` for
@@ -571,6 +574,9 @@ export function createResponseSurface({
       if (!same || !place || pointMoved || (!previousFloating && !keptInline))
         stopFabPositioning({ reset: true });
       fabAnchor.set(anchor);
+      // The bar paints in its target's plane: the chrome's for a target in it.
+      const target = anchor.section ? elementById(anchor.section) : null;
+      barPlane.set(target && inChrome(target) ? "chrome" : "page");
       placing = place;
       paintFab();
       // A margin control can name an item whose rendered box is currently off
@@ -1806,7 +1812,7 @@ export function createResponseSurface({
       pressComment: composer.pressComment,
       pressRest,
       pressSuggest: composer.pressSuggest,
-      optionsClosed: composer.optionsClosed,
+      closeOptions: composer.closeResponseOptions,
     },
     mount,
   };

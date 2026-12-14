@@ -381,11 +381,14 @@ export function keepRefusedWords(attempts                   ) {
 // be one the user can't see, as a reply's whose view they closed while it sent.
 // A box holds the words where an editor is registered for their draft: an ordinary
 // editor stands only while its box does, though a view may draw that box a moment
-// later; one that outlives its box (`retained`) holds them only while it shows.
+// later; one that outlives its box (`retained`) holds them only while it shows; and a
+// place Resume writing opens a box at, with no box standing, holds them as its owner
+// opens one for words that come back, as a draft at rest reopens its editor.
 const boxed = (ctx        ) =>
-  [...editorsForContext(ctx)].some(
-    ({ input, retained }) =>
-      input && (!retained || (input.isConnected && input.checkVisibility())),
+  [...editorsForContext(ctx)].some(({ input, retained, resume }) =>
+    input
+      ? !retained || (input.isConnected && input.checkVisibility())
+      : resume !== null,
   );
 function whereRefusedWordsStand(returned                   , held        ) {
   const hidden = returned.filter((ctx) => !boxed(ctx));

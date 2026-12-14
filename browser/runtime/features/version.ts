@@ -44,7 +44,7 @@
  * responses and remains pending after navigation starts until the old document is
  * discarded.
  */
-import { Atom, Effect, Exit } from "/vendor/effect-ui.js";
+import { Atom, Effect, Exit, HtmlHead } from "/vendor/effect-ui.js";
 import { documentRuntime, reportFault } from "../base/effect-runtime.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
@@ -60,6 +60,8 @@ import { counted } from "../lib/words.js";
 import { afterDraw } from "../readings/effect-root.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
+  authoredRootAtom,
+  authoredRootOf,
   pageSourceAtom,
   readPageSource,
   sourceParentsOf,
@@ -253,10 +255,15 @@ function dropRevisionDocument(revision: number) {
 }
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
- *  what they write in `next`, writing only what differs between the two. What a page
- *  script or Leaf set there stands until the author changes that class, attribute or
- *  style. */
-function reviseAttributes(target: HTMLElement, prior: HTMLElement, next: HTMLElement) {
+ *  what they write in `next`, writing only what differs between the two, apart from the
+ *  attributes another owner writes (`elsewhere`). What a page script or Leaf set there
+ *  stands until the author changes that class, attribute or style. */
+function reviseAttributes(
+  target: HTMLElement,
+  prior: HTMLElement,
+  next: HTMLElement,
+  elsewhere: readonly string[] = [],
+) {
   const runtimeState = runtimeRootState(target);
   for (const token of prior.classList)
     if (!next.classList.contains(token)) target.classList.remove(token);
@@ -280,7 +287,7 @@ function reviseAttributes(target: HTMLElement, prior: HTMLElement, next: HTMLEle
     ...next.getAttributeNames(),
   ])) {
     if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
-    if (runtimeState.attributes.has(name)) continue;
+    if (runtimeState.attributes.has(name) || elsewhere.includes(name)) continue;
     const value = next.getAttribute(name);
     if (value !== prior.getAttribute(name)) keeps(target, name, value);
   }
@@ -828,10 +835,17 @@ export function createVersionController({
       draw: async () => {
         dropRevisionDocument(target.revision);
         drawDescriptors(sourceDescriptors);
+        // The document root's head writes `<html>`'s `lang` and `dir` from the values
+        // the revision publishes below (document-root.js), and puts the author's
+        // values back each time it writes, so a value a page script set there stands
+        // only until then. The head's marker (`HtmlHead.marker`), which delivery
+        // writes on every version and the head rewrites with what it holds, is the
+        // head's too, so no revision writes it.
         reviseAttributes(
           document.documentElement,
           outgoing.ownerDocument.documentElement,
           doc.documentElement,
+          ["lang", "dir", HtmlHead.marker],
         );
         reviseAttributes(document.body, outgoing, source);
         keeps(
@@ -843,6 +857,10 @@ export function createVersionController({
         const region = attachApplicationPresentation("document:revision");
         try {
           const ticket = region.present();
+          documentRuntime.registry.set(
+            authoredRootAtom,
+            authoredRootOf(doc.documentElement),
+          );
           documentRuntime.registry.set(pageSourceAtom, plan.nodes);
           await afterDraw(() => {});
           ticket.resolve(undefined);

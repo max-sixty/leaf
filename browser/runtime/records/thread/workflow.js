@@ -185,19 +185,29 @@ export const todoWord = (todo
                 : "Still to do",
         );
 
-// Whose turn a thread is while it isn't resolved, where it stands and its `word`: the
-// reading of the record that speaks for it (`attention`). `workflow` is the one an
-// update's record stands by.
-export function threadAttention(thread              , agent        ) {
+// Whose turn a thread is while it isn't resolved: the user's where the record that
+// speaks for it (`attention`) waits on them, else the agent's, with the record, whose
+// `state` says how the work stands. `threadAttention` gives it its words.
+export function threadTurn(thread              ) {
   const record = thread.resolved ? null : thread.attention;
   if (!record) return null;
+  const turn = record.next_actor === "user" ? ("user"         ) : ("agent"         );
+  return { turn, record };
+}
+
+// Whose turn a thread is while it isn't resolved (`threadTurn`), where it stands and
+// its `word`. `workflow` is the one an update's record stands by.
+export function threadAttention(thread              , agent        ) {
+  const reading = threadTurn(thread);
+  if (!reading) return null;
+  const { turn, record } = reading;
   const workflow =
     record.source.kind === "update"
       ? (thread.workflows.find((candidate) => candidate.id === record.workflow) ?? null)
       : null;
   // The agent hands the turn over with a question, its own act; an update that never
   // reached it is Leaf's to hand back, asking the user to send it again.
-  if (record.next_actor === "user")
+  if (turn === "user")
     return Object.freeze({
       turn: "user"         ,
       state: record.state,

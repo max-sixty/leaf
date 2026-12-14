@@ -22,7 +22,7 @@
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
-import { failureBox, failureMessage, reportFailure } from "../lib/failure.js";
+import { failureBox, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { isElement } from "../lib/shadow-tree.js";
 import { declarationFor } from "../state/registry.js";
@@ -82,7 +82,7 @@ const hearTasks = () => {
     complete.then(end, (reason: unknown) => {
       if (!end()) return;
       if (drawsItself && latest.get(element) === task) {
-        task.box = failureBox(failureMessage(element.localName, reason));
+        task.box = failureBox(element.localName, reason);
         (element.shadowRoot ?? element).append(task.box);
       }
       reportFailure(element, reason);

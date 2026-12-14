@@ -244,12 +244,8 @@ export const Worktree = Html.component({
                       ? []
                       : [
                           h.span.children(`${files} ${files === 1 ? "file" : "files"}`),
-                          h.span
-                            .class("lf-worktree-additions")
-                            .children(`+${additions}`),
-                          h.span
-                            .class("lf-worktree-deletions")
-                            .children(`−${deletions}`),
+                          h.span.class("lf-diff-additions").children(`+${additions}`),
+                          h.span.class("lf-diff-deletions").children(`−${deletions}`),
                           binary
                             ? h.span
                                 .class("lf-worktree-binary")

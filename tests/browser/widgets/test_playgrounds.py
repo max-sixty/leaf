@@ -2197,6 +2197,26 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains
         neighbor_before, abs=0.5
     )
     select_el.select_option("long")
+    # On Chromium/Blink builds supporting `appearance: base-select`, controls.css still
+    # centers the label and hides `::picker-icon` when a host forces `base-select`.
+    base_select = select_el.evaluate(
+        """el => {
+          el.style.appearance = "base-select";
+          try {
+            const s = getComputedStyle(el);
+            return {
+              appearance: s.appearance,
+              alignItems: s.alignItems,
+              pickerIconDisplay: getComputedStyle(el, "::picker-icon").display,
+            };
+          } finally {
+            el.style.appearance = "";
+          }
+        }"""
+    )
+    if base_select["appearance"] == "base-select":
+        assert base_select["alignItems"] == "center", base_select
+        assert base_select["pickerIconDisplay"] == "none", base_select
     page.emulate_media(forced_colors="active")
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")

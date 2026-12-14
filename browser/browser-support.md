@@ -23,9 +23,11 @@ journey in Playwright's Firefox or WebKit, and `--browser ios` runs a probe in
 Safari on an iPhone simulator, whose WebKit can differ from Playwright's desktop
 build. `leaf-dev stills --browser` compares a change's states in any of them.
 
-Minor visual differences are acceptable when content remains readable and
-controls remain usable. Lost drafts, broken actions, inaccessible controls, and
-movement that disrupts a gesture need a fix or an explicit support decision.
+Minor visual differences, and in an older browser minor differences in behavior
+(`skills/leaf/SOUL.md`, "Keep Leaf's code plain"), are acceptable when content
+remains readable and controls remain usable. Lost drafts, broken actions,
+inaccessible controls, and movement that disrupts a gesture need a fix or an
+explicit support decision.
 An unsupported API alone does not justify blocking the whole browser: record
 what fails and what still works.
 
@@ -38,6 +40,23 @@ happened. Where engines differ on a feature and another feature does the job the
 same way in every engine, use the second.
 
 ## Known gaps
+
+### Select width under Antigravity
+
+On 2026-12-13, Antigravity Desktop 2.40.0 (embedded Chrome 152.0.7977.167) injected a
+user-origin `!important` stylesheet (`NON_ELEVATED_POPUP_SUPPRESSION_CSS`) setting
+`appearance: base-select !important` on single-line `<select>` and `::picker(select)`
+while the webview is not elevated. Author CSS cannot restore `appearance: none`, so a
+single-line `<select>` resizes to its picked option's width instead of holding its widest
+option's width, shifting neighboring controls in a row. `browser/styles/components/controls.css`
+centers the button label, hides `::picker-icon`, and styles `::picker(select)` and
+`option` so the control stays aligned and legible; the width change remains an accepted
+difference for native `<select>` inside Antigravity.
+
+Recheck in Antigravity Desktop by opening a page containing a single-line `<select>`
+with options of different widths and checking `getComputedStyle(select).appearance` and
+its `getBoundingClientRect().width` before and after picking a shorter option. The gap
+closes once Antigravity stops injecting user-origin `appearance: base-select !important`.
 
 ### Native select keyboard input in the test engine
 
@@ -1148,7 +1167,7 @@ with no comment mark, and the run was still skipped 1.5 s later. Setting the run
 `content-visibility: visible` drew line 11,000 where it was reported. So travel draws
 the box it lands in for the jump and releases it two frames later (`features/anchor-travel.ts`,
 `drawForLanding`), and the hit-test finds the line because its run is drawn. Runs are
-sized to the lines their rows fill (`lf-text-document.ts`, `sizeRuns`), but long
+sized to the lines their rows fill (`lf-text-document.ts`, `RunView`), but long
 tokens, which Firefox also breaks after a slash, fill more lines than that: with the
 run left skipped, a jump past them stopped 104 px short and a second scroll followed.
 `test_a_long_text_document_draws_the_lines_in_view_and_keeps_the_rest_whole` covers it
@@ -1183,8 +1202,8 @@ read does within the same task. css-sizing-4 ("Last Remembered Size") keeps a
 remembered size only while `contain-intrinsic-size` has `auto`, and removes it at
 ResizeObserver timing once `auto` is gone; no engine does either. On 2026-11-02 a long
 text document narrowed from 718 to 460 px after its last runs were drawn left End
-240 px short in Chromium, 1,700 px in Firefox and 1,834 px in WebKit. So when its line
-length changes, `lf-text-document.ts` (`sizeRuns`) resolves each drawn, skipped run's
+240 px short in Chromium, 1,700 px in Firefox and 1,834 px in WebKit. So when a run's
+size changes, `lf-text-document.ts` (`forget`) resolves each drawn, skipped run's
 style once as `hidden` without `auto`, then takes both back in the same task, and End
 and a drag to the bottom land in all three. The forgetting rests on that uniform but
 unspecified behaviour: should an engine keep the height through that resolution, or
@@ -1206,10 +1225,10 @@ rows after it count from 1, also once the box comes into view. The same move mad
 #5916's reproduction (three such boxes of 40 rows, each drawn once and scrolled back
 out of view, then each box's last row moved to the head of the next with `moveBefore`)
 drew no number on the moved row in the third box and numbered the rows after it from
-1; with `insertBefore`, every row read its line. A text document moves a row only onto
-the end of a run or into a run a split has just made (`lf-text-document.ts`,
-`regroup`). Recheck by running that reproduction: once the moved row reads its line
-number, a text document may move rows to a run's head again.
+1; with `insertBefore`, every row read its line. A text document moves no row: each
+row stays in its run (`lf-text-document.ts`, `relist`), and Effect UI moves a keyed
+row only where a list reorders it, which a text's rows never are. Recheck by running
+that reproduction before a text document moves rows.
 
 ### A style read lays out a size container's contents
 
@@ -1513,15 +1532,6 @@ still cascade after the theme. Recheck by adopting one constructed `CSSStyleShee
 stages — `uv run leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`: once load and interaction CPU
 no longer regress at 256 sections, `stage-integration.ts` can adopt one shared sheet
 again.
-
-### `text-decoration: line-through` on MathML in Firefox
-
-On 2026-12-05, Playwright Firefox 159.0 (build 1572) drew no strikethrough across a
-typeset `<math>` inside `<del>` in `lf-prose-diff` (`packages/diff/styles/prose-diff.css`).
-The red tint, and a display formula's red left border, still mark it as deleted.
-Playwright Chromium 159.0.8154.6 (build 1255) struck through each row of a stacked
-fraction separately. Left as it is. Recheck with `uv run leaf-dev probe … --browser
-firefox` on an `lf-prose-diff` whose after-text drops a display `\frac`.
 
 ### Keyboard-focusable scrollers in Safari and negative-`tabindex` shadow hosts in Chromium
 

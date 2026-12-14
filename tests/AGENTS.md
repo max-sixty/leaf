@@ -49,18 +49,19 @@ tests with `pnpm run test:runtime [file]`.
 A test's directory is its tier, the boundary it crosses (`TIERS` in `conftest.py`), with
 a per-test budget on CI's runner (`BUDGETS` in `leaf_dev/commands/suite/profile.py`):
 
-- `model/` (nothing outside pytest, such as the CLI in process) and `process/` (a real
-  server or subprocess): under 3 s, every run.
+- `model/` and `process/`: one tier, under 3 s, every run, split by subject. `process/`
+  tests what a server or subprocess itself does; `model/` holds the rest, and its tests
+  may still start a subprocess or a server.
 - `smoke/`: the browser journeys both landing gates keep, every run.
 - `browser/`: a browser, its pages and gestures; under 8 s, each push to main.
 - `journeys/`: tests over budget, or needing the external network and marked
   `network`; daily and on dispatch.
 
-Put a new test in the directory of the boundary it crosses, and move one earlier by
-making it cheaper. A subject spanning
-boundaries has a module of the same name in each directory (`model/` and `process/`
-share one), with its helpers in the largest; a subject too large for one module is a
-package, such as `browser/margin/`.
+Put a new test in the directory of the boundary it crosses, choosing between `model/`
+and `process/` by its subject, and move one earlier by making it cheaper. A subject
+spanning boundaries has a module of the same name in each directory (`model/` and
+`process/` share one), with its helpers in the largest; a subject too large for one
+module is a package, such as `browser/margin/`.
 
 Broad discovery runs the first tier, `--run-main` adds `browser/` and `--run-nightly`
 every tier; both landing gates add the later-tier tests whose own source the change

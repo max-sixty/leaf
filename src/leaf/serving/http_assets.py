@@ -190,6 +190,10 @@ def page_delivery(
         import_map=layer_import_map(assets),
         runtime=runtime,
         page_root=page_root,
+        # A served page draws the live chrome, the floating panel, over the page once
+        # the runtime mounts (`html[data-lf-live]`); an export runs the runtime without
+        # it.
+        html_attributes={"data-lf-live": ""},
     )
 
 
@@ -244,7 +248,7 @@ def document_delivery(
     return replace(
         delivery,
         head=delivery.head + drafts,
-        html_attributes={"data-lf-page-scope": scope},
+        html_attributes={**delivery.html_attributes, "data-lf-page-scope": scope},
     )
 
 

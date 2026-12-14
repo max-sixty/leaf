@@ -40,6 +40,7 @@ export {
   BrowserHost,
   Html,
   HtmlCommand,
+  HtmlHead,
   HtmlKeyboard,
   HtmlSubscription,
 } from "effect/ui/html";

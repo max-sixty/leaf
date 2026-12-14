@@ -59,8 +59,7 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
   ".cm-content": { caretColor: "var(--lf-accent)" },
-  // Its wrapped rows' mark stands past this padding (`hangs`).
-  ".cm-line": { padding: "0 .85rem", "--lf-pre-line-inset": ".85rem" },
+  ".cm-line": { padding: "0 .85rem" },
   // A line another writer changed (`written`), tinted and barred in the accent.
   ".cm-line.lf-written": {
     background:
@@ -200,8 +199,8 @@ const loadLanguage = (name: string) => {
   }
   return pending;
 };
-// Each line in view is a line of code whose wrapped rows hang from its indent behind a
-// mark, as a code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
+// Each line in view is a line of code whose wrapped rows hang from its indent, as a
+// code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
 // wraps onto reads as the rest of that line: started at the editor's edge, it read as a
 // line of its own, and in YAML as a new top-level key. The line states its hang
 // (`--lf-code-hang`), which CSS can't count, from its leading spaces and tabs at the

@@ -3453,7 +3453,9 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
     """The track's clearance is already present when a box gains horizontal overflow.
 
     A scroll-state query added it on the next frame, shifting the following control
-    after both the first layout and the layout caused by a resize.
+    after both the first layout and the layout caused by a resize. Each box stands in a
+    plain wrapper, since in a flow a block may grow into the wide room rather than
+    overflow.
     """
     words = "0123456789" * 6
     boxes = {
@@ -3467,8 +3469,8 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
             leaf_page(
                 "Stable scrollbar clearance",
                 "".join(
-                    f'<section id="{name}" style="width:1000px">{box}'
-                    "<button>Following control</button></section>"
+                    f'<div id="{name}" style="width:1000px">{box}'
+                    "<button>Following control</button></div>"
                     for name, box in boxes.items()
                 ),
             )
@@ -4179,7 +4181,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
     advice = [finding for finding in findings if finding.code == "contained-space"]
     assert len(advice) == 5
     assert all(finding.severity == "advice" for finding in advice)
-    assert "as a section, article or details" in str(advice[0])
+    assert "as a section, article, details or figure" in str(advice[0])
     assert "put data-width on the frame" in str(advice[0])
 
 

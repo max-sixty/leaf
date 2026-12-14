@@ -31,6 +31,11 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { const branched = (flag ? h.button.onMount(x) : h.button).attrs(pressAttributes("inline")); }
     { const M = Mount.make("M", {}, (btn) => { offerActionElement(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
     { const mouse = event.button === 0; }
+    { const typedFirst = h.button.disabled(busy).attrs(pressAttributes("word", "lf-go")).children("Go"); }
+    { const roleAfterTyped = h.div.attrs(pressAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }
+    { ref.button.addEventListener("click", go); }
+    { const part = dialog.trigger(h.button).children("Help"); }
+    { const facedPart = dialog.trigger(h.button).class(actionClass("word", "lf-x")); }
   `;
   assert.deepEqual(ruleReports(pressRoleRule, dressed, { filename: pkgFile }), []);
 
@@ -44,7 +49,12 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     `{ let button = document.createElement("button"); offerActionElement(button, "word", "lf-old"); button = document.createElement("button"); }`,
     `{ selectableOffer("button", "own-face"); }`,
     `{ const bare = h.button.class("lf-raw").children("Go"); }`,
+    `{ const typedBare = x.button.disabled(busy).class("lf-raw").children("Go"); }`,
     `{ const bareRole = h.div.attr("role", "button").children("Go"); }`,
+    `{ const bareChild = h.div.children(h.button); }`,
+    `{ const bareShort = h.div(h.button.class("lf-raw")); }`,
+    `{ const tipped = withTip(h.button.class("lf-raw").children("Go")); }`,
+    `{ const maybe = Option.some(h.button.class("lf-raw")); }`,
   ]) {
     assert.ok(
       ruleReports(pressRoleRule, undressed, { filename: pkgFile }).length >= 1,
@@ -169,7 +179,7 @@ test("no-unsafe-cast bans as any everywhere and double casts outside allowDouble
   );
 });
 
-test("effect-component-hardening enforces tag-map updates and bans throw and casts in pure phases", () => {
+test("effect-component-hardening admits the guides' update forms and bans throw and casts in pure phases", () => {
   const valid = `
     const Good = Html.component({ name: "Good" }).make({
       init: () => ({ mode: "idle" as const }),
@@ -182,6 +192,22 @@ test("effect-component-hardening enforces tag-map updates and bans throw and cas
       update: ($, message) => $.emit(message),
       view: (h) => h.div,
     });
+    const Quiet = Html.component({ name: "Quiet" }).make({
+      init: () => ({}),
+      update: ($) => $.model,
+      view: (h) => h.div,
+    });
+    const Matched = Html.component({ name: "Matched" }).make({
+      init: () => null,
+      update: ($, message) => Msg.match(message, { Opened: () => $.model, Closed: () => $.model }),
+      view: (h) => h.div,
+    });
+    const Filtered = Html.component({ name: "Filtered" }).make({
+      init: () => null,
+      update: ($, message) =>
+        message._tag === "Blurred" && $.reads.tips.open !== message.id ? $.model : $.send(Tips, message),
+      view: (h) => h.div,
+    });
   `;
   assert.deepEqual(
     ruleReports(effectComponentHardeningRule, valid, { filename: pkgTsFile }),
@@ -189,8 +215,6 @@ test("effect-component-hardening enforces tag-map updates and bans throw and cas
   );
 
   for (const invalid of [
-    `Html.component({ name: "Fn" }).make({ init: () => null, update: ($, m) => m._tag === "A" ? $ : $.model, view: (h) => h.div });`,
-    `Html.component({ name: "Spread" }).make({ init: () => null, update: { ...handlers, A: ($) => $ }, view: (h) => h.div });`,
     `Html.component({ name: "Throws" }).make({ init: () => { throw new Error("boom"); }, update: {}, view: (h) => h.div });`,
     `Html.component({ name: "Casts" }).make({ init: () => null, update: { A: ($) => { const x = $.props.el as Element; return $; } }, view: (h) => h.div });`,
   ]) {

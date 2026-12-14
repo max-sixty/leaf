@@ -141,11 +141,12 @@ import {
 } from "../../dom/geometry.js";
 import { offerAction, actionPress } from "../../lib/controls.js";
 import { keeps, keepsText } from "../../lib/keeps.js";
-import { Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, Html, Mount, Stream } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
 import { strictRef } from "../../lib/effect-helpers.js";
 import { focusThread } from "./focus.js";
-import { isReaction, messageKey, turns } from "../../state/thread/model.js";
-import { threadIdNamed, threadStateAtom } from "./state.js";
+import { isReaction, messageKey, threadKey, turns } from "../../state/thread/model.js";
+import { threadIdNamed, threadNamed, threadStateAtom } from "./state.js";
 import { drawnThreadId, THREAD } from "./selectors.js";
 import { runtime } from "../../state/context.js";
 import { whenDocumentPresented } from "../../state/semantic-state.js";
@@ -372,7 +373,7 @@ export function threadChange(was: ChangeReading, now: ChangeReading) {
 // derives them: they change the title's status and a message's head row in place, as
 // in a thread that holds nothing, so a resolution held from the card already takes its
 // turn off the title.
-function withheld(was: ThreadRecord, now: ThreadRecord) {
+export function withheld(was: ThreadRecord, now: ThreadRecord) {
   const current = new Map(now.msgs.map((message) => [messageKey(message), message]));
   // How the drawn reading ended each message held from it, by the held message.
   const drawnEnd = new Map<object, string | null | undefined>();
@@ -444,7 +445,7 @@ const NEWS_ROOM = newsCount(99);
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
 // Null where only the working message changed, which waits with no notice (the header).
-const said = (news: ThreadChange["news"]) => {
+export const said = (news: ThreadChange["news"]) => {
   const { settled, replies, messages, edits, reactions, summaries } = news;
   const total = (settled ? 1 : 0) + replies + messages + edits + reactions + summaries;
   return total ? { text: newsCount(total), label: newsParts(news).join(" · ") } : null;
@@ -567,16 +568,35 @@ function pressNews(node: HTMLElement, open: () => Element | null) {
   node.addEventListener("click", show);
 }
 
-// Every live seat's HeldNews, so an arrival can show what any of them holds of its
-// thread.
+// Every live HeldNews, so an arrival can show what any of them holds of its thread.
 const holders = new Set<HeldNews>();
 
-/** Shows what every seat holds of the thread `id` names, a message's id naming its
- *  thread: an arrival at it, or a route whose destination it holds. Each seat draws it
- *  as the presenter that drew the seat draws it again. Gives the draws that show it
- *  (`HeldNews.show`), or null where no seat held anything of it. */
+// What the cards of each thread show (card.ts), by its key: the reading they last drew,
+// held news and all. A card drawn next starts from it, so a hold survives a move; a
+// release or a route sets it anew, and every card of the thread then draws it. Each
+// thread's is an atom of its own, so a card writing its thread's wakes no other
+// thread's cards, and it reads as nothing once its thread has left the page.
+const shownValue = Atom.family((_key: string) =>
+  Atom.make<HeldThread | null>(null).pipe(Atom.keepAlive),
+);
+export const shownAtom = Atom.family((key: string) =>
+  Atom.writable(
+    (get): HeldThread | null =>
+      threadNamed(key, get(threadStateAtom)) ? get(shownValue(key)) : null,
+    (ctx, shown: HeldThread | null) => ctx.set(shownValue(key), shown),
+  ),
+);
+
+/** Shows what every surface holds of the thread `id` names, a message's id naming its
+ *  thread: an arrival at it, or a route whose destination it holds. Its cards show it in
+ *  the flush this starts (`shownAtom`); a HeldNews draws it as the presenter that drew
+ *  its surface draws it again. Gives those draws (`HeldNews.show`), or null where none held
+ *  anything of it. */
 export function showHeld(id: string) {
-  const thread = threadIdNamed(id, readAtom(threadStateAtom));
+  const state = readAtom(threadStateAtom);
+  const record = threadNamed(id, state);
+  if (record) documentRuntime.registry.set(shownAtom(threadKey(record)), null);
+  const thread = threadIdNamed(id, state);
   const draws = [...holders].flatMap((held) => held.show(thread) ?? []);
   return draws.length ? Promise.all(draws) : null;
 }
@@ -667,7 +687,7 @@ export function transcriptNewsMoves(
 
 /** Which newly added summaries cover a message the user currently holds focus in or is
  *  reading on screen inside `container`, querying only the covered message elements. */
-function keptOpenSummaries(
+export function keptOpenSummaries(
   container: Element,
   messages: readonly Pick<MessageReading, "id" | "key">[],
   addedSummaries: readonly ThreadReading["summaries"][number][],
@@ -696,6 +716,9 @@ function keptOpenSummaries(
 type DrawableThread = ThreadReading & { visible?: boolean; folding?: boolean };
 export type HeldThread = Omit<DrawableThread, "settlement"> & {
   settlement: ThreadReading["settlement"] | null;
+  // Whether it stands as drawn, holding news, and the notice of what it holds, which
+  // a hold of the working message alone goes without (`said`).
+  held: boolean;
   news: NewsNotice | null;
   keptOpen: readonly string[];
 };
@@ -802,7 +825,7 @@ export class HeldNews {
       const view = was && shown ? this.#view(thread.key) : null;
       let base: Omit<HeldThread, "keptOpen">;
       if (!was || !shown || this.#released.has(thread.key)) {
-        base = { ...thread, news: null };
+        base = { ...thread, held: false, news: null };
       } else {
         const held = threadChange(was, thread);
         if (
@@ -810,7 +833,7 @@ export class HeldNews {
           gesturedOn(reading.gestured, thread.id) ||
           !view?.newsMoves(held)
         ) {
-          base = { ...thread, news: null };
+          base = { ...thread, held: false, news: null };
         } else {
           this.#holds.add(thread.key);
           const notice = said(held.news);
@@ -821,6 +844,7 @@ export class HeldNews {
             // Workflows and to-dos update in place, but the working message itself
             // keeps its drawn presence while its arrival or departure is held.
             working: held.news.working ? was.working : thread.working,
+            held: true,
             news: notice
               ? {
                   ...notice,

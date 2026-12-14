@@ -56,7 +56,7 @@ lf-text-document pre {
   white-space: pre-wrap;
   text-indent: 0;
 }
-/* The listing (lf-text-document.js, `fill`) takes the type and paper of Leaf's code
+/* The listing (lf-text-document.js, `RunView`) takes the type and paper of Leaf's code
    blocks. Each row is one line, wrapped under its own start, with its number in the
    gutter before it: generated content counted from its run's first line, which
    selecting or copying never takes. Every number takes the width of the text's widest
@@ -96,7 +96,7 @@ lf-text-document .lf-text-document-run > * {
   counter-increment: lf-line;
 }
 /* A run counts on from the lines before it, which its first row holds
-   (lf-text-document.js, `number`). The count starts on that row: a skipped run's style
+   (lf-text-document.js, `RunView`). The count starts on that row: a skipped run's style
    containment keeps a count its own box starts from its rows, and every run after the
    first numbered its rows from 1. */
 lf-text-document .lf-text-document-run > :first-child {
@@ -140,7 +140,7 @@ lf-text-document .lf-text-document-run > *::highlight(lf-token-ok-ink) {
 lf-text-document .lf-text-document-run > *::highlight(lf-token-danger-ink) {
   color: var(--lf-danger-ink);
 }
-/* A run of rows (lf-text-document.js, `run`) is drawn only while it is in view. */
+/* A run of rows (lf-text-document.js, `RunView`) is drawn only while it is in view. */
 lf-text-document .lf-text-document-run {
   content-visibility: auto;
 }

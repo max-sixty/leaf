@@ -116,7 +116,8 @@ atom-read	browser/runtime/panel/queue-controller.ts	createQueueController	12
 atom-read	browser/runtime/panel/queue-controller.ts	emptyListText	1
 atom-read	browser/runtime/panel/queue-controller.ts	planProgress	1
 atom-read	browser/runtime/panel/queue-controller.ts	walkedStop	1
-atom-read	browser/runtime/panel/queue-walk.ts	createQueueWalk	17
+atom-read	browser/runtime/panel/queue-walk.ts	createQueueWalk	16
+atom-read	browser/runtime/panel/queue-walk.ts	walkOnMeLayer	1
 atom-read	browser/runtime/panel/threads-controller.ts	createThreadsController	8
 atom-read	browser/runtime/readings/addressable-names.ts	accessibleName	2
 atom-read	browser/runtime/readings/addressable-names.ts	addressableLabel	1
@@ -1204,7 +1205,7 @@ service-bridge	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSeque
 service-bridge	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 service-bridge	browser/runtime/panel/page-status.ts	paintStatus	3
 service-bridge	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	2
-service-bridge	browser/runtime/panel/queue-walk.ts	createQueueWalk	2
+service-bridge	browser/runtime/panel/queue-walk.ts	createQueueWalk	1
 service-bridge	browser/runtime/readings/effect-root.ts	mountRoot	1
 service-bridge	browser/runtime/readings/formulas.ts	loadFormulas	1
 service-bridge	browser/runtime/readings/formulas.ts	typesetFormulas	1

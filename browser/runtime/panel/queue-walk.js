@@ -86,10 +86,20 @@
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { cycledRow, savedReadingSettled,           } from "../dom/keyboard/bindings.js";
-import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
-
-import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
+import {
+  Atom,
+  Command,
+  Effect,
+  Equal,
+  Html,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { PageNavigation } from "../host/app-services.js";
+import { contents } from "../lib/effect-helpers.js";
 import { onCurrentLocation } from "../dom/focus.js";
 import {
   obligationHolding,
@@ -252,6 +262,85 @@ export const namedIn = (step          )           => [
 ];
 const givesUser = (step          )          =>
   step.item?.kind === "obligation" || step.steps.some(givesUser);
+
+// The whole page's list, which a tally's Next On Me, walking one region, is not. The
+// same shape as the thread walk: it moves the user from item to item rather than down
+// a level, so the current scope lets go of whichever one they end on. An item reached
+// through the panel leaves the panel a level of its own on the way out, whether this
+// walk opened it or the user already had it.
+const QUEUE_WALK = [
+  { command: "queue.next", key: "m", title: "Next On Me", dir: 1 },
+  { command: "queue.previous", key: "Shift+m", title: "Previous On Me", dir: -1 },
+]         ;
+const queueWalkScopes = Atom.make((get)                      => {
+  const does = savedReadingSettled(get) ? "runs" : "pending";
+  return [
+    {
+      scope: "page",
+      stands: "page",
+      title: null,
+      rows: QUEUE_WALK.map(({ command, key, title }) => ({
+        command,
+        title,
+        keys: [key],
+        does,
+        repeat: true,
+        travels: true,
+      })),
+    },
+  ];
+}).pipe(Atom.withEquality(Equal.equals));
+const QueueWalkScopes = UiAtom.share(queueWalkScopes, {
+  name: "QueueWalkScopes",
+  schema: Schema.Array(KeyScope),
+});
+
+/** A press of the On Me walk: a step through On Me's list where it holds something, or
+ *  word that it holds nothing. */
+class WalkOnMe extends Command.Service          ()("leaf/WalkOnMe", {
+  args: { command: Schema.String },
+}) {}
+/** The On Me walk's Command, which the application provides beside `PageNavigation`. */
+export const walkOnMeLayer = WalkOnMe.toLayer(
+  Effect.gen(function* () {
+    const navigation = yield* PageNavigation;
+    const notifications = yield* Notifications;
+    return ({ command }) =>
+      Effect.sync(() => {
+        const dir = QUEUE_WALK.find((walk) => walk.command === command)?.dir;
+        if (dir === undefined) return;
+        const reading = readAtom(queuesAtom);
+        if (reading.on_user.length) void navigation.walkOnMe(dir);
+        else notifications.notice(emptyOnList(reading.phase, "me"));
+      });
+  }),
+);
+const QueueWalkKeysMessage = UiSchema.TaggedEnum({
+  Pressed: { command: Schema.String },
+});
+/** The On Me walk's keys, reported while the chrome draws them (document-root.js). */
+export const QueueWalkKeys = Html.component({
+  name: "QueueWalkKeys",
+  model: Schema.Null,
+  message: QueueWalkKeysMessage,
+  reads: { scopes: QueueWalkScopes },
+}).make({
+  init: () => null,
+  update: { Pressed: ($, { command }) => $.run(WalkOnMe.make({ command })) },
+  view: (h) =>
+    contents(
+      h,
+      h.reads.scopes.map((scope) =>
+        KeyScopeRows(h, {
+          key: scope.scope,
+          props: { scope },
+          onEmit: {
+            Pressed: ({ command }) => QueueWalkKeysMessage.Pressed({ command }),
+          },
+        }),
+      ),
+    ),
+});
 
 export function createQueueWalk({
   arriveAtRecord,
@@ -704,44 +793,6 @@ export function createQueueWalk({
     });
   }
 
-  // The whole page's list, which a tally's Next On Me, walking one region, is not. The
-  // same shape as the thread walk: it moves the user from item to item rather than down
-  // a level, so the current scope lets go of whichever one they end on. An item reached
-  // through the panel leaves the panel a level of its own on the way out, whether this
-  // walk opened it or the user already had it.
-  const QUEUE_WALK = [
-    { command: "queue.next", key: "m", title: "Next On Me", dir: 1 },
-    { command: "queue.previous", key: "Shift+m", title: "Previous On Me", dir: -1 },
-  ]         ;
-  declareKeys(
-    Atom.make((get)                      => {
-      const does = savedReadingSettled(get) ? "runs" : "pending";
-      return [
-        {
-          scope: "page",
-          stands: "page",
-          title: null,
-          rows: QUEUE_WALK.map(({ command, key, title }) => ({
-            command,
-            title,
-            keys: [key],
-            does,
-            repeat: true,
-            travels: true,
-          })),
-        },
-      ];
-    }).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      const dir = QUEUE_WALK.find(({ command }) => command === row.command)?.dir;
-      if (dir === undefined) return;
-      sayRan(row, binding);
-      const reading = readAtom(queuesAtom);
-      if (reading.on_user.length) void walk(dir);
-      else getService(Notifications).notice(emptyOnList(reading.phase, "me"));
-    },
-  );
-
   // An On Me row arrives where the walk would, whichever list its obligation is on.
   const arriveAtItem = (item           ) => arriveAt(stopOf(item));
 
@@ -854,5 +905,5 @@ export function createQueueWalk({
       Boolean(node && currentLocationStop(readAtom(stopsAtom), locationAt(node))),
   });
 
-  return { arriveAtItem, goToObligation, onMe, nextWithin };
+  return { arriveAtItem, goToObligation, onMe, nextWithin, walk };
 }

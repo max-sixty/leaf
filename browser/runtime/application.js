@@ -115,7 +115,7 @@ import {
   pageMapActions,
   presentPageMapEntries,
 } from "./panel/page-map-dialog.js";
-import { createQueueWalk } from "./panel/queue-walk.js";
+import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
@@ -1049,17 +1049,22 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
-    Layer.succeed(PageNavigation, {
-      navigateToDatum: anchorTravel.navigateToDatum,
-      openObligation,
-      nextObligation: (within, caller) => {
-        const drawing = drawingOf(caller.scope);
-        const region = drawing && elementNamed(readAtom, within, drawing);
-        return region
-          ? queueWalk.nextWithin({ within: region })
-          : Promise.resolve(false);
-      },
-    }),
+    walkOnMeLayer.pipe(
+      Layer.provideMerge(
+        Layer.succeed(PageNavigation, {
+          navigateToDatum: anchorTravel.navigateToDatum,
+          openObligation,
+          nextObligation: (within, caller) => {
+            const drawing = drawingOf(caller.scope);
+            const region = drawing && elementNamed(readAtom, within, drawing);
+            return region
+              ? queueWalk.nextWithin({ within: region })
+              : Promise.resolve(false);
+          },
+          walkOnMe: (dir) => queueWalk.walk(dir),
+        }),
+      ),
+    ),
     ...(overlay ? [Layer.succeed(MarginLayout, overlay.flushLayout)] : []),
   );
 

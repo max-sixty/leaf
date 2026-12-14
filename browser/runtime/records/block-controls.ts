@@ -7,20 +7,22 @@
    The view that draws a Source supplies its blocks: it draws, on every `pre` holding
    code and every heading but those of a live sample, an attribute holding the block's
    anchor name, from a key unique to that view, which one rule names the block by
-   (marks.css) and the control finds it by (readings/block-anchors.js). A name the page
-   gives the block itself, in its style or its stylesheet, outranks the rule's; there the
-   control's Mount writes the block's own name beside the page's in its style, so the
-   page keeps its names and the control reaches its block whatever the page calls it.
-   An engine older than typed `attr()` names no block, so its controls draw nothing
-   there and Enter on a block still copies it (integration.css).
-   So the
-   page's blocks have controls, and so do the blocks a draft draws from its saved
-   Markdown, and a block a page script writes has none, since Leaf serves what its views
-   draw. The controls of blocks in the page are one view the chrome draws
-   (`BlockControls`, document-root.js), outside the blocks, so the page's own sibling and
-   child selectors keep matching what the page wrote, and its headings' names keep
-   theirs. A thread message's code stands in Leaf's own surface, whose view draws its
-   Copy beside its words (`MessageCopies`).
+   (marks.css) and the control finds it by (readings/block-anchors.js). So the page's
+   blocks have controls, and so do the blocks a draft draws from its saved Markdown, and
+   a block a page script writes has none, since Leaf serves what its views draw. The
+   controls of blocks in the page are one view the chrome draws (`BlockControls`,
+   document-root.js), outside the blocks, so the page's own sibling and child selectors
+   keep matching what the page wrote, and its headings' names keep theirs. A thread
+   message's code stands in Leaf's own surface, whose view draws its Copy beside its
+   words (`MessageCopies`).
+
+   Where a block in the page doesn't take the rule's name, because a name the page gives
+   it in its style or its stylesheet outranks the rule, or because the engine reads no
+   typed `attr()`, its control's Mount writes the block's name into its style after the
+   page's names (`nameBlock`). So the page keeps its names, and the control reaches its
+   block whatever the page calls it. A message's Copy has no such Mount, so an engine
+   without typed `attr()` stands it outside the window, and Enter on the block still
+   copies it.
 
    A control is drawn while it shows: while a pointer is over its block or the control,
    or while the user is on the block or in the control. For a heading that is the heading
@@ -71,7 +73,7 @@ import {
 } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { PresentCopy } from "../transport/copy-control.js";
-import { actionPress } from "../lib/controls.js";
+import { actionPress, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/keeps.js";
@@ -223,10 +225,11 @@ function headingLine(heading: Element) {
     endGap: box.right - line.right,
   };
 }
-// A name the page gives a block outranks the rule that names the block by its attribute
-// (marks.css). Where one does, this writes the block's own name into its style after the
-// page's names (dom/css-anchors.js, `anchorReading`), so the control reaches its block
-// whatever the page names it, even inside an `anchor-scope` of the page's.
+// Where the rule that names a block by its attribute (marks.css) doesn't, because a name
+// the page gives the block outranks it or the engine reads no typed `attr()`, this
+// writes the block's own name into its style after the page's names (dom/css-anchors.js,
+// `anchorReading`), so the control reaches its block whatever the page names it, even
+// inside an `anchor-scope` of the page's.
 function nameBlock(block: Element) {
   const own = block.getAttribute(BLOCK)!;
   const names = getComputedStyle(block).anchorName.split(",");
@@ -345,21 +348,16 @@ const keyScope = (kind: BlockKind, of: string): KeyScope => ({
         },
   ],
 });
-// Tab or Shift+Tab, and no other key, from a control the user is in.
-const tabbing =
-  <Msg>(message: Msg) =>
-  ({
-    key,
-    ctrl,
-    alt,
-    meta,
-  }: {
-    key: string;
-    ctrl: boolean;
-    alt: boolean;
-    meta: boolean;
-  }) =>
-    key === "Tab" && !ctrl && !alt && !meta ? message : undefined;
+// The one listener on a control, of either kind, that hears Tab or Shift+Tab, and no
+// other key, from the user in it, and sends `message`, which stands them back on its
+// block (`PlaceOnBlock`).
+const handsTabBack = <Msg>(press: PressButton<Msg>, message: Msg) =>
+  press.on(
+    "keydown",
+    ({ key, ctrl, alt, meta }) =>
+      key === "Tab" && !ctrl && !alt && !meta ? message : undefined,
+    { preventDefault: true },
+  );
 
 // ---------- one control ----------
 
@@ -430,12 +428,14 @@ const BlockControl = Html.component({
       words.label,
       { key: "face", action: words.action },
       (press) =>
-        press
-          .ref(Face)
-          .attr("data-lf-bar", kind === "code" ? "" : undefined)
-          .attr(CONTROL_FOR, id)
-          .attr("tabindex", "-1")
-          .on("keydown", tabbing(ControlMessage.TabbedOut()), { preventDefault: true })
+        handsTabBack(
+          press
+            .ref(Face)
+            .attr("data-lf-bar", kind === "code" ? "" : undefined)
+            .attr(CONTROL_FOR, id)
+            .attr("tabindex", "-1"),
+          ControlMessage.TabbedOut(),
+        )
           .style({
             positionAnchor: id,
             colorScheme: measure.scheme || undefined,
@@ -681,13 +681,13 @@ export const MessageCopies = Html.component({
           WORDS.code.label,
           { key: `code:${id}`, action: WORDS.code.action },
           (press) =>
-            (on === id ? press.ref(EnteredCopy) : press)
-              .attr("data-lf-bar", "")
-              .attr(CONTROL_FOR, id)
-              .attr("tabindex", "-1")
-              .on("keydown", tabbing(MessageCopyMessage.TabbedOut({ id })), {
-                preventDefault: true,
-              })
+            handsTabBack(
+              (on === id ? press.ref(EnteredCopy) : press)
+                .attr("data-lf-bar", "")
+                .attr(CONTROL_FOR, id)
+                .attr("tabindex", "-1"),
+              MessageCopyMessage.TabbedOut({ id }),
+            )
               .style({ positionAnchor: id })
               .onMount(
                 PresentCopy({

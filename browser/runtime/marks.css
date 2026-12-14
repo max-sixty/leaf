@@ -157,7 +157,9 @@
 @layer lf-base {
   /* A block a control stands over, named by the attribute its view draws
      (readings/block-anchors.js), in this layer so that a name the page gives the block
-     outranks it, and its control stands by the page's name (records/block-controls.js). */
+     outranks it. Where the page's name does, or the engine reads no typed `attr()`, the
+     control of a block in the page writes the block's name into its style
+     (records/block-controls.js, `nameBlock`). */
   [data-lf-block] {
     anchor-name: attr(data-lf-block type(<custom-ident>));
   }

@@ -1,9 +1,9 @@
 /* Compiled from block-anchors.ts by build/typescript.mjs; edit that file. */ /* Which drawn blocks carry a control Leaf stands over them (records/block-controls.js),
    and what the view drawing such a block draws for its control: the attribute holding
    the block's anchor name, which one rule names the block by (marks.css) and the control
-   finds it by; and for a code block the Enter that copies it and a Tab stop. A name the
-   page gives the block itself outranks the rule's, and the control stands by the page's
-   name then. */
+   finds it by; and for a code block the Enter that copies it and a Tab stop. Where a
+   block in the page doesn't take the rule's name, as where the page names the block
+   itself, the block's control names it (records/block-controls.js, `nameBlock`). */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inSample } from "../base/sample-port.js";
 import { HEADING_TAGS } from "./addressable-names.js";

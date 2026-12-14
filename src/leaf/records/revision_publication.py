@@ -136,11 +136,18 @@ def finish_publications(page: OpenTransaction, publications: list[dict]) -> None
 
 def replacement(events: list, checked: SourceCheck) -> dict:
     """What the event naming `checked`'s revision records of the live revision it
-    replaces (`replaced_versions`), read on `events`; nothing where none is live."""
+    replaces, read on `events`; nothing where none is live: `replaced`
+    (`replaced_versions`), and `restated`, the ids the new version marks rewritten
+    (`$restated`), which take back the decisions resting on them whichever command
+    publishes the revision. A first revision has no decision to take back."""
     if not checked.revision.active:
         return {}
     previous = page_reading(checked.revision.previous, events, checked.revision.active)
-    return {"replaced": replaced(previous, checked.reading)}
+    restated = sorted(checked.reading.document.restated)
+    return {
+        "replaced": replaced(previous, checked.reading),
+        **({"restated": restated} if restated else {}),
+    }
 
 
 def _activation(revision: int, publication: str, history: dict) -> dict:

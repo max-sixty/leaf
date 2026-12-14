@@ -327,15 +327,24 @@ def _module_urls(
 
 
 # The fields an `activation` shares with the reply or note that put a revision live.
-PUT_LIVE = ("id", "seq", "ts", "attention", "revision", "publication", "replaced")
+PUT_LIVE = (
+    "id",
+    "seq",
+    "ts",
+    "attention",
+    "revision",
+    "publication",
+    "replaced",
+    "restated",
+)
 
 
 def _page_log(events: list[dict]) -> list[dict]:
     """The log an export's reading folds (the module header): each action and report on
     a page widget (`verb_writers`), each undo of one, each stamp, which maps a version
-    to its revision and names the decisions it takes back, and what each revision put
+    to its revision, and what each revision put
     live recorded of the one it replaced (`replaced_versions`), such as the ranks it
-    translated moves to.
+    translated moves to, and the decisions it takes back.
 
     A widget in a message belongs to its thread, so the file leaves its actions
     out with the thread. A stamp's changelog is the agent's words to the user, so a
@@ -355,7 +364,7 @@ def _page_log(events: list[dict]) -> list[dict]:
             event = {**event, "text": " "}
         elif "replaced" in event:
             event = {
-                **{key: event[key] for key in PUT_LIVE},
+                **{key: event[key] for key in PUT_LIVE if key in event},
                 "author": "page",
                 "kind": "activation",
             }

@@ -149,7 +149,6 @@ def _stamp_event(
     body: str,
     version: int,
     revision: int,
-    parser,
     settled_reports: list[str],
 ) -> dict:
     event = {
@@ -159,8 +158,6 @@ def _stamp_event(
         "revision": revision,
         "text": body,
     }
-    if parser.restated:
-        event["restated"] = sorted(parser.restated)
     if settled_reports:
         event["settles"] = sorted(settled_reports)
     return event
@@ -190,7 +187,7 @@ def _stamp_locked(page_dir: Path, page, readings, checked, body: str) -> dict:
     settled_reports = _settled_reports(projection, parser, spk, registry)
     notes = [event for event in events if event["kind"] == "note"]
     version = max((event["version"] for event in notes), default=0) + 1
-    event = _stamp_event(body, version, revision, parser, settled_reports)
+    event = _stamp_event(body, version, revision, settled_reports)
     # Stamp-specific refusals precede publication. The publisher admits this
     # note and every anchor move it requires before the revision marker.
     accepted = publish_checked_event(page, checked, event)

@@ -118,7 +118,7 @@
   // Both carriers of the band are read. Most of the layer's rules draw it as an outline;
   // two cast it as a shadow instead, and a reading that knew only the outline would report
   // the response bar and the browsed target hint as boxes with no ring on them at all.
-  // A box drawing the ring for the focused element as its own mark (surfaces.css,
+  // A box drawing the ring for the focused element as its own mark (element-marks.css,
   // "Every mark on a box is drawn by the box itself"): the target painter's focus state,
   // the proxy ring round what a focused stop stands for, or the location ring on a
   // decision that holds focus itself, as an arrival leaves it, and on each box it shows

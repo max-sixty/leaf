@@ -1390,8 +1390,7 @@ pick on the page:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
@@ -1418,8 +1417,7 @@ option the user added:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1445,8 +1443,7 @@ pick on a page with a held to-do:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects
@@ -1482,8 +1479,7 @@ pick before Done:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - when: {"not": {"required": ["answer"]}}
       text: >-
         This action owes no answer of its own.
@@ -1508,8 +1504,7 @@ pick a thread's open question is about:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - when: {"required": ["waiting"]}
       text: >-
         Your questions in `waiting`, asked in a thread about this widget, still
@@ -1546,8 +1541,7 @@ decided suggestion:
     - when: {"not": {"required": ["meaning"], "properties": {"meaning": {"required": ["scope"], "properties": {"scope": {"const": "thread"}}}}}}
       text: >-
         If you need clarification, ask in a thread on the affected element. To take
-        a choice back in a later version, mark it `restated` and say why in the
-        version note.
+        a choice back in a later version, mark it `restated` and tell the user why.
     - text: >-
         It answers the page's obligation, which waits on you until you end it with
         `leaf task status <page> <event-id> done`. Before starting the work it selects

@@ -783,6 +783,32 @@ def test_a_reply_held_by_a_twice_refused_comment_is_the_one_last_written(
     )
 
 
+def test_a_reply_erased_under_a_second_refused_comment_leaves_the_first(
+    held_events, serve
+):
+    """Two page comments sent before either is answered, a reply written under each and
+    the second erased: when the log refuses both, the first reply waits in the page's
+    draft for the thread a resend opens, since the empty one adds nothing to it."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    for comment, child in (("Comment 1.", "Child 1"), ("Comment 2.", "Child 2")):
+        write(page_comment(page), comment)
+        page.locator(FIELD_SEND).click()
+        write(page.locator(PANEL_REPLY), child)
+    write(page.locator(PANEL_REPLY), "")
+    holding(page, held, 1, "the first comment")
+
+    refuse(page, held)
+    holding(page, held, 1, "the second comment")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+    )
+
+
 def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):
     """Two page comments sent before either is answered, a reply written under each:
     when the log refuses both, both comments' words and both replies wait in the page's

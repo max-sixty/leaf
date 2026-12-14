@@ -70,6 +70,8 @@ import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
@@ -328,6 +330,10 @@ export const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QueueWalkKeys(h, {}),
         HintKeys(h, {}),
+        GoToKeys(h, {}),
+        GoToHints(h, {}),
+        PickerKeys(h, {}),
+        PickerHints(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
       ),

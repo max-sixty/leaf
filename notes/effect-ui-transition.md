@@ -527,10 +527,9 @@ lines is no bar (the maintainer).
     (`draftOf`, the reply drafts) atoms and `UserInputs.edited` is something a reading
     can follow. The state feed's recheck of a waiting revision on each heartbeat and the
     deferred reload's `whenNotTyping` go with it, so a waiting revision applies as the
-    writing ends rather than at the next heartbeat, up to 2 s later; the maintainer
-    sees that change before it lands. Leaf names no field by `name` across
-    documents, replays no rich markup and keeps no caret encoding of its own. The
-    rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    writing ends rather than at the next heartbeat, up to 2 s later. Leaf names no
+    field by `name` across documents, replays no rich markup and keeps no caret
+    encoding of its own. The rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
     `keepReplySession`, `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and
     with it what only the handoff keeps: an inner scroller's or bounded region's place,
     an open popover, the version comparison, the pointer's place and a resolved thread's

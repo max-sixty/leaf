@@ -439,8 +439,9 @@ lines is no bar (the maintainer).
     version comparison whole (its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes in
     `panel/change-walk.ts`), as a `Command.Service` the root owns with `mode: "switch"`
-    (`effect/src/ui/Command.ts:215`), once the picker, the return notice
-    (`host/since-seen.ts`) and revision activation share its owner. Its fetches, the
+    (`effect/src/ui/Command.ts:215`), once item 10 draws the picker under the document's
+    root and the picker, the return notice (`host/since-seen.ts`) and revision
+    activation share its owner. Its fetches, the
     comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
     which thread messages also load) then become Effects over the entry's `HttpClient`.
     Views on Effect state end `records/views.ts`'s DOM copy of the last member shown

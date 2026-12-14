@@ -17,7 +17,17 @@ import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { readAtom } from "../base/state-atom.js";
 import { nativeLayerHolding } from "../lib/shadow-tree.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Command,
+  Component,
+  Effect,
+  Mount,
+  Option,
+  Queue,
+  Renderer,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 
 // How long a symbol copy button shows its check or cross before returning to its rest
 // icon, matching Web Awesome's default feedback window.
@@ -103,8 +113,8 @@ function textFrom(button: HTMLElement, from: string) {
 
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
- *  Returns the press as a click makes it (`copy`), and a teardown (`stop`) that removes
- *  the listener and cancels any pending icon reset. */
+ *  Returns a teardown (`stop`) that removes the listener and cancels any pending icon
+ *  reset. */
 function wireCopy(
   button: HTMLButtonElement,
   current: () => WireCopyOptions,
@@ -176,7 +186,6 @@ function wireCopy(
   };
   button.addEventListener("click", onClick);
   return {
-    copy,
     stop: () => {
       active = false;
       button.removeEventListener("click", onClick);
@@ -219,26 +228,36 @@ const CopyMountArgs = {
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
  *  `pressAttributes`): its value (or `from` element id, or `beforeCopy` callback),
- *  outcome messages, and optional `action` symbol to restore after feedback. `asked`, a
- *  count its view raises for a key that asks for the press, makes the press a click
- *  would; the count it mounts with, and an ask it has already made, make none. */
+ *  outcome messages, and optional `action` symbol to restore after feedback. A key that
+ *  copies presses the button with `PressCopy`. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
-  { args: { ...CopyMountArgs, asked: Schema.optional(Schema.Number) } },
+  { args: CopyMountArgs },
   (button: HTMLButtonElement, args, changes) =>
     Effect.gen(function* () {
       let latest: WireCopyOptions = args;
-      let asked = args.asked;
-      const { copy, stop } = wireCopy(button, () => latest);
+      const { stop } = wireCopy(button, () => latest);
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           latest = next;
-          if (next.asked === undefined || next.asked === asked) return;
-          asked = next.asked;
-          void copy();
         }),
       );
+      return Component.noop;
+    }),
+);
+
+/** Presses the copy button `ref` names in the issuing component, as a click would, for a
+ *  key that copies what the button copies: its words, its status line and its own face
+ *  say the result, as a pointer's press does. */
+export const PressCopy = Command.make(
+  "PressCopy",
+  { args: { ref: Renderer.Ref } },
+  ({ ref }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const button = Option.getOrNull(yield* refs.lookup(ref));
+      if (button instanceof HTMLElement) button.click();
       return Component.noop;
     }),
 );

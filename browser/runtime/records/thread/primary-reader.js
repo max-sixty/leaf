@@ -656,7 +656,7 @@ export function createPrimaryReader(
           folded: false,
           arrived: false,
           news,
-          asked: null,
+          copying: null,
           keys: {
             ...scopes,
             of: thread,

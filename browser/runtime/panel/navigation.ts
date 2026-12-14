@@ -66,6 +66,7 @@ import {
   anyOpenThread,
   draftedThreads,
   threadCollectionAtom,
+  threadNamed,
   threadStateAtom,
 } from "../records/thread/state.js";
 import { replySessionsAtom, standsOnPage } from "../records/thread/replies.js";
@@ -79,7 +80,13 @@ import {
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
-import { listWalkPosition, type WalkPosition } from "../records/walk-position.js";
+import {
+  listWalkPosition,
+  type StopMark,
+  type WalkPosition,
+} from "../records/walk-position.js";
+import { threadTurn } from "../records/thread/workflow.js";
+import { isNews } from "../state/thread/model.js";
 import type { Box } from "../base/box.js";
 import type { Anchor } from "../../types/domain.js";
 import type { createThreadDestinations } from "../records/thread/destination.js";
@@ -93,7 +100,14 @@ type Stops = {
   keys: string[];
   placeOf: (key: string) => Element | null;
   drafts: Map<string, Anchor>;
+  marks: () => StopMark[];
 };
+
+const DRAFT_MARK: StopMark = Object.freeze({
+  mark: "draft",
+  unread: false,
+  working: false,
+});
 
 // The walk's stops, in the page's order (records/thread/placement.js,
 // `resolveThreadPlace`, `draftPlace`): each thread standing on the page (`standsOnPage`),
@@ -103,7 +117,12 @@ type Stops = {
 // opens the thread, a resolved one included. A comment whose subject this version no
 // longer shows stands after every placed stop, as a general thread does. Read from the
 // models rather than from any surface that draws them, so every route into the walk steps
-// through the same list.
+// through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
+// from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
+// comment's draft, else whether the thread is settled, waits on the user, or is open
+// with the move the agent's or no one's, as a thread's margin marker is
+// (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
+// the agent works on it now.
 function walkStops(): Stops {
   const places = new Map<string, Element | null>();
   const drafts: Stops["drafts"] = new Map();
@@ -121,7 +140,23 @@ function walkStops(): Stops {
   for (const [context, anchor] of drafts)
     places.set(context, draftPlace(readAtom, { context, anchor }));
   const placeOf = (key: string) => places.get(key) ?? null;
-  return { keys: byRenderedOrder([...places.keys()], placeOf), placeOf, drafts };
+  const keys = byRenderedOrder([...places.keys()], placeOf);
+  const marks = () =>
+    keys.map((key): StopMark => {
+      const thread = drafts.has(key) ? null : threadNamed(key, state);
+      if (!thread) return DRAFT_MARK;
+      const reading = threadTurn(thread);
+      return {
+        mark: thread.resolved
+          ? "settled"
+          : reading?.turn === "user"
+            ? "user"
+            : "thread",
+        unread: isNews(thread),
+        working: reading?.turn === "agent" && reading.record.state === "running",
+      };
+    });
+  return { keys, placeOf, drafts, marks };
 }
 
 // The stop the walk stands on. A thread's is the one the origin's current location is
@@ -205,9 +240,10 @@ function stepThread(
   const { noun, qualifier } = listNames(stops);
   const position = (): WalkPosition | null => {
     const now = walkStops();
-    return listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
+    const at = listWalkPosition(now.keys, currentStop(now, currentLocationOrigin()), {
       qualifier,
     });
+    return at && { ...at, marks: now.marks() };
   };
   return stepWalk({
     walk: "thread",

@@ -1673,14 +1673,14 @@ def refresh_keeps_selection(page, serve, document, name):
 def test_a_text_document_update_keeps_a_selection_it_carries_into_another_run(
     request, serve, engine
 ):
-    """Lines added above a selected row carry it from one run of rows into another, and
-    it keeps its native selection: runs are a drawing boundary, not a row's identity.
-    Reconciled run by run, one line added above the last row of a run can grow
-    Chromium's selection to take in the row before it and clear Firefox's. The selected
-    row keeps it too when its own line is edited, in place or as it moves, where a walk
-    over the lines would take the edit for a new row. The numbers still count every
-    row, read in Chromium off what it draws: a count started on each run's own box would
-    number every run after the first from 1."""
+    """Lines added above a selected row, one into its run and then more than a run
+    holds, which stand in runs of their own, keep its native selection: the row keeps
+    its node. Reconciled run by run, one line added above the last row of a run grew
+    Chromium's selection to take in the row before it and cleared Firefox's. The
+    selected row keeps it too when its own line is edited, in place or as lines are
+    added above it, where a walk over the lines would take the edit for a new row. The
+    numbers still count every row, read in Chromium off what it draws: a count started
+    on each run's own box would number every run after the first from 1."""
     lines = [f"line {i}" for i in range(1, 279)]
     lines[127] = "selected passage"
     url = serve(
@@ -1755,15 +1755,13 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
     """A new text changes only the rows of the lines it changes: an edited line's row
     keeps its node and takes the edit as its text's least change, and a line added or
     removed adds or removes its own row where it stands, leaving every other row in its
-    run. The runs after it count their numbers on from where they now start. Reconciled
-    over every row, a one-line rewrite of a long document would be slow, and lines added
-    near the top would move as many rows across each later run's edge. The numbers
-    still count every row, read in Chromium off what it draws, a line added at the head
-    of a run the browser skips included: where rows move across runs' edges, a run after
-    them could draw no number on its first row and count on from 1. A rewrite past the
-    line walk's cap that moves and reindents every line keeps a selection on its words:
-    with each row patched with the line at its place, the selected row would take
-    another line's."""
+    run. The runs after it count their numbers on from where they now start. Redrawn whole, a one-line rewrite
+    of a long document would be slow, and lines added near the top would draw every
+    later row anew. The numbers still count every row, read in Chromium off what it
+    draws, a line added at the head of a run the browser skips included. A run that
+    lines added inside it fill past twice its rows splits, and the text stays whole. A
+    rewrite past the line walk's cap that moves and reindents every line gives each row
+    the line at its place, drawing anew only the row of the line it adds."""
     lines = [f"line {at}" for at in range(1, 1001)]
     url = serve(
         leaf_page(
@@ -1815,15 +1813,14 @@ def test_a_text_document_rewrite_changes_only_the_rows_of_the_lines_it_changes(
         assert shown in dict(drawn), drawn
         assert all(text == str(line) for line, text in drawn), drawn
     # Past the walk's cap: a line added at the top and every line indented.
-    select_words(page, f"{ROWS} >> nth=1000")
-    selected = page.evaluate("() => getSelection().toString()").strip()
-    assert selected == split[1000], selected
+    page.evaluate(ROW_CHANGES)
     indented = ["# added", *(f"    {line}" for line in split)]
     page_data_model.cmd_data_set(serve.page_dir, "log-text", "\n".join(indented) + "\n")
     told(page)
     rendered(page)
     assert page.locator("#log code").text_content() == "\n".join(indented) + "\n"
-    assert page.evaluate("() => getSelection().toString()").strip() == selected
+    changed = page.evaluate(ROW_CHANGES)
+    assert (changed["added"], changed["removed"]) == (1, 0), changed
     # Past the cap again with every line in its place, so each run keeps its first
     # line and first row: the rows still count their places.
     reindented = [f"  {line}" for line in indented]

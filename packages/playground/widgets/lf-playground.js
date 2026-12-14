@@ -76,6 +76,8 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { under } from "/runtime/lib/shadow-tree.js";
+import { aims, placedTip } from "/runtime/lib/tooltip.js";
+import { labelWords } from "/runtime/lib/words.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -1035,6 +1037,81 @@ const Controls = Mount.makeStream("PlaygroundControls", {}, (pane             ) 
     ),
   ),
 );
+
+// ---------- option tips ----------
+
+/* An option in a toolbar's `<aside>` says what it means and costs in a `<small>` after
+ * its name. The track keeps the words out of the option's segment, and a listener hears
+ * them in its name (defaults.css). Resting the pointer on the option, or a Tab or arrow
+ * onto it, shows them in Leaf's tooltip under it (lib/tooltip.js, `aims`); a press
+ * chooses the option and puts them away. */
+const TIPPED = 'aside fieldset > label:has(> input[type="radio"]):has(> small)';
+const Tip = Schema.Struct({
+  name: Schema.String,
+  value: Schema.String,
+  words: Schema.String,
+});
+
+const TipMessage = UiSchema.TaggedEnum({ Opened: Tip.fields, Left: {} });
+
+const tipOf = (label         )      => {
+  const radio = label.querySelector                  (":scope > input") ;
+  const words = labelWords(label.querySelector(":scope > small") .textContent);
+  return { name: radio.name, value: radio.value, words };
+};
+const radioSelector = ({ name, value }     ) =>
+  `input[name="${CSS.escape(name)}"]${value === "on" ? ':is([value="on"], :not([value]))' : `[value="${CSS.escape(value)}"]`}`;
+
+const HearOptions = Mount.makeStream(
+  "Playground.hearOptions",
+  { args: { shown: Schema.Boolean } },
+  (head             , first, changes) => {
+    let { shown } = first;
+    return Stream.merge(
+      aims(head, { things: TIPPED, shown: () => shown }).pipe(
+        Stream.map((label) =>
+          label ? TipMessage.Opened(tipOf(label)) : TipMessage.Left(),
+        ),
+      ),
+      Stream.drain(
+        Stream.mapEffect(changes, (args) => Effect.sync(() => ({ shown } = args))),
+      ),
+    );
+  },
+);
+
+/** The toolbar's choice head, `content`, with the tip of the option the user aims at. */
+const ChoiceHead = Html.component({
+  name: "PlaygroundChoiceHead",
+  props: Schema.Struct({ id: Schema.String, className: Schema.String }),
+  model: Schema.Struct({ tip: Schema.NullOr(Tip) }),
+  message: TipMessage,
+  slots: ["content"],
+  restore: false,
+}).make({
+  init: () => ({ tip: null }),
+  update: {
+    Opened: ($, { name, value, words }) => $.evolve({ tip: { name, value, words } }),
+    Left: ($) => ($.model.tip ? $.evolve({ tip: null }) : $),
+  },
+  view: (h, { tip }) => {
+    const { id, className } = h.props;
+    return h.div
+      .class(className)
+      .onMount(HearOptions({ shown: tip !== null }))
+      .children(
+        h.slots.content,
+        tip &&
+          placedTip(h, {
+            at: `#${CSS.escape(id)} .lf-playground-choice-head label:has(> ${radioSelector(tip)})`,
+            side: "bottom",
+            hoverable: true,
+            detail: [tip.words],
+            dismissed: TipMessage.Left(),
+          }),
+      );
+  },
+});
 
 // What `Show` shows and hears by: the model's working configuration and decision, and
 // the editors and sample whose focus a press in the controls keeps.
@@ -2087,32 +2164,34 @@ export const Playground = Html.component({
             const lensContent = toolbar && lenses.length ? drawSource(h, lenses) : null;
             const railBase = toolbar
               ? lenses.length > 0 || hasChoiceHead
-                ? h.div
-                    .class("lf-playground-rail")
-                    .children(
-                      lenses.length
-                        ? h.div
-                            .class("lf-playground-lens")
-                            .children(
-                              h.div
-                                .class("lf-playground-lens-fields")
-                                .attr("data-lf-authored", "")
-                                .children(lensContent),
-                            )
-                        : null,
-                      hasChoiceHead
-                        ? h.div
-                            .class(
-                              railHasControls
-                                ? "lf-playground-choice-head"
-                                : "lf-playground-choice-head lf-playground-choice-head-compact",
-                            )
-                            .children(
+                ? h.div.class("lf-playground-rail").children(
+                    lenses.length
+                      ? h.div
+                          .class("lf-playground-lens")
+                          .children(
+                            h.div
+                              .class("lf-playground-lens-fields")
+                              .attr("data-lf-authored", "")
+                              .children(lensContent),
+                          )
+                      : null,
+                    hasChoiceHead
+                      ? ChoiceHead(h, {
+                          props: {
+                            id,
+                            className: railHasControls
+                              ? "lf-playground-choice-head"
+                              : "lf-playground-choice-head lf-playground-choice-head-compact",
+                          },
+                          slots: {
+                            content: [
                               railHasControls ? controlsPane : null,
                               pageSubmit ? null : instructionPane,
-                            )
-                        : null,
-                    )
+                            ],
+                          },
+                        })
+                      : null,
+                  )
                 : null
               : railHasControls || !pageSubmit
                 ? h.div

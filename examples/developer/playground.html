@@ -32,10 +32,13 @@
             <fieldset id="priority">
               <legend>Scheduling priority</legend>
               <label id="priority-normal"
-                ><input type="radio" name="priority" value="normal" checked />
-                Normal</label
+                ><input type="radio" name="priority" value="normal" checked /> Normal
+                <small>Waits for free accelerators, at the base rate.</small></label
               ><label id="priority-high"
-                ><input type="radio" name="priority" value="high" /> High</label
+                ><input type="radio" name="priority" value="high" /> High
+                <small
+                  >Starts ahead of normal jobs, at twice the base rate.</small
+                ></label
               >
             </fieldset>
           </aside>

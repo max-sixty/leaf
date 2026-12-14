@@ -32,11 +32,15 @@ actual size. Give each alternative its own radio and show the selection
 on the design itself with `:has(:checked)`. Clicking the body of a card
 with a single radio selects it. Other controls stay operable.
 Keep a setting separate when the reader might want it with any design.
-A preset can name a combination worth trying. For a subtle distinction,
-write the setting's name in its label or legend as an `lf-gloss`. The
-reader points at the name to read the explanation, or presses it to keep
-it open. A label names the gloss's button unless the field stands first
-or the label's `for` names it.
+A preset can name a combination worth trying. Name each option in a few
+words, and say what it means and costs in a `<small>` after the name, as
+in `<label><input type="radio" name="width" value="wide"> Always wide
+<small>114 characters. Code: one rule.</small></label>`. In a
+`<fieldset>` of a `controls="toolbar"` playground's `<aside>`, the
+option keeps those words out of its track and shows them when the reader
+points at it or reaches it with the keyboard. To explain a setting, write its name in its legend as
+an `lf-gloss`: the reader points at the name to read the explanation, or
+presses it to keep it open.
 
 ## What reaches the agent
 

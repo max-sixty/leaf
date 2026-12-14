@@ -383,6 +383,7 @@ dom-read	packages/playground/widgets/lf-playground.ts	showing	4
 dom-read	packages/playground/widgets/lf-playground.ts	slotsOf	2
 dom-read	packages/playground/widgets/lf-playground.ts	splitOf	1
 dom-read	packages/playground/widgets/lf-playground.ts	stageOf	1
+dom-read	packages/playground/widgets/lf-playground.ts	tipOf	3
 dom-read	packages/playwright/widgets/lf-trace.ts	<module>	1
 dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
 dom-read	packages/playwright/widgets/lf-trace.ts	ViewPicture	1
@@ -1294,6 +1295,7 @@ stateful-mount	packages/diff/widgets/lf-diff.ts	Tell	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
 stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
+stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1
 stateful-mount	packages/playwright/widgets/lf-trace-compare.ts	MeasureHeader	2
 stateful-mount	packages/playwright/widgets/lf-trace.ts	ConnectTrace	2

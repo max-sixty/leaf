@@ -110,8 +110,6 @@ import {
 
 
 
-
-
 export function createPanelThreadController({
   host,
   head,
@@ -120,7 +118,6 @@ export function createPanelThreadController({
   replyOutlet,
   threadActions,
   settlement,
-  afterPass,
   registerChromeThreadPresentation,
   replyInput,
   fieldInput,
@@ -130,7 +127,6 @@ export function createPanelThreadController({
   observeThreadView,
   getTrail,
   getOpening,
-  offerUnread,
   open,
   back,
   close,
@@ -239,26 +235,14 @@ export function createPanelThreadController({
   }
 
   // The open thread's card has drawn a reading (records/thread/card.js, `PanelThread`):
-  // the view lands the reader where the navigation intent standing for this thread asks,
-  // and, the first time in this opening, asks once read tracking has read what the view
-  // shows whole whether a reply still stands unread, for Next unread on its head line
-  // (records/thread/thread-card.js, the header). The thread reads its own news and its
-  // own answer.
-  let unreadAsked                = null;
+  // the view lands the reader where the navigation intent standing for this thread
+  // asks. The thread reads its own news, its own answer and whether this opening offers
+  // Next unread.
   function drawn(key        ) {
     const contents = viewContents();
     const thread = threadOf(getTrail().at(-1), readAtom(threadStateAtom));
     if (!contents || !thread || thread.key !== key) return;
     const { view, outlet } = contents;
-    const opening = getOpening();
-    if (unreadAsked !== opening.id) {
-      unreadAsked = opening.id;
-      afterPass(() => {
-        if (getOpening() !== opening) return;
-        const record = threadByKey(key, readAtom(threadStateAtom));
-        if (record?.unread.length) offerUnread(opening.id);
-      });
-    }
     const intent = landing;
     if (!intent || thread.key !== intent.key) return;
     landing = null;

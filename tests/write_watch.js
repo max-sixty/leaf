@@ -331,17 +331,6 @@
     // PhotoSwipe reasserts its root's zoom and pointer classes while handling
     // gestures and viewport changes, including when those classes already stand.
     (what, node) => what === "class" && is(node, "div.pswp"),
-    // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
-    // rewrite's start) drops focus to the body between one rewrite's editor leaving and
-    // the next one's taking it, and the panel's root hears the keyboard's reading one
-    // flush late through `KeyboardMirror` (dom/keyboard/shown-keys.ts), so the panel's
-    // Escape, and the keys it names on itself and its leaf, can come and go within one
-    // task. Effect UI item 6, where the next rewrite takes focus in the task the last one
-    // leaves, or item 10, where the panel draws under the document's root and reads
-    // `Keyboard` itself, removes this, whichever lands first.
-    (what, node) =>
-      what === "aria-keyshortcuts" &&
-      is(node, "leaf-floating-panel, button.lf-fp-leaf"),
   ];
   const reported = new Set();
   // `what` is the attribute written, `text`, or `children`, and `node` the node written.
@@ -447,6 +436,27 @@
       through.every((value) => withoutShift(value) === before)
     );
   };
+  // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
+  // rewrite's start) drops focus to the body between one rewrite's editor leaving and
+  // the next one's taking it, and the panel's root hears the keyboard's reading one
+  // flush late through `KeyboardMirror` (dom/keyboard/shown-keys.ts), so the keys that
+  // run from the body come and go within one task in what the panel names on itself
+  // (Escape) and on its leaf (`o`). Only those keys are credited. Effect UI item 6,
+  // where the next rewrite takes focus in the task the last one leaves, or item 10,
+  // where the panel draws under the document's root and reads `Keyboard` itself,
+  // removes this, whichever lands first.
+  const bodyKeys = [
+    ["leaf-floating-panel", "Escape"],
+    ["button.lf-fp-leaf", "o"],
+  ];
+  const panelBodyKeyFlip = ({ record, through }) => {
+    if (record.attributeName !== "aria-keyshortcuts") return false;
+    const flip = bodyKeys.find(([selector]) => record.target.matches(selector))?.[1];
+    if (!flip) return false;
+    const keys = (value) =>
+      new Set((value ?? "").split(" ").filter((key) => key && key !== flip));
+    return through.every((value) => sameTokens(keys(value), keys(record.oldValue)));
+  };
   const putBack = ({ record, through }) =>
     (record.attributeName === "tabindex" &&
       record.oldValue === null &&
@@ -455,7 +465,8 @@
       record.target.matches(".lf-margin-cluster") &&
       through.every((value) => sameTokens(tokens(value), tokens(record.oldValue)))) ||
     columnProbe({ record, through }) ||
-    nativeFocusGuard({ record, through });
+    nativeFocusGuard({ record, through }) ||
+    panelBodyKeyFlip({ record, through });
   // An element reference set through reflection (`ariaDetailsElements`, and the rest of
   // the aria-*Elements family) writes an empty attribute whatever the elements are, so
   // an empty value that stays empty says nothing about whether the relation changed.

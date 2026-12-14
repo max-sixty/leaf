@@ -372,10 +372,7 @@ export type FloatingPanelOptions = {
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   queueActions: ReturnType<typeof createQueueActions>;
   withdraw: ReturnType<typeof createUndo>["withdraw"];
-  read: Pick<
-    ReturnType<typeof createReadTracking>,
-    "firstUnread" | "observeFeedback" | "afterPass"
-  >;
+  read: Pick<ReturnType<typeof createReadTracking>, "firstUnread" | "observeFeedback">;
   settlement: ThreadCommands["settlement"];
   onMe: QueueWalk["onMe"];
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
@@ -390,7 +387,7 @@ export function createFloatingPanel({
   searchPageText,
   threadActions,
   registerChromeThreadPresentation,
-  read: { firstUnread, observeFeedback, afterPass },
+  read: { firstUnread, observeFeedback },
   settlement,
   queueActions,
   onMe,
@@ -452,6 +449,9 @@ export function createFloatingPanel({
         return;
       case "PressedJoined":
         showJoined();
+        return;
+      case "OfferedUnread":
+        store.dispatch({ _tag: "OfferUnread", openingId: getOpening().id });
         return;
       case "PressedShowOnPage": {
         const top = getTrail().at(-1);
@@ -579,7 +579,7 @@ export function createFloatingPanel({
           ? { kind: "text", text: "Selection" }
           : null;
     const expanded = expandedNow(top, words, state, get);
-    const threadState = top?.thread ? get(threadStateAtom) : null;
+    const head = top ? headProps(top, closeAtFoot, search, state, get) : null;
     return {
       rest: folded ? "mark" : "row",
       // The row's More room mark stands while the draft runs long or while the non-thread
@@ -590,12 +590,9 @@ export function createFloatingPanel({
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
       corner: get(pointerState.atom) === "corner",
-      resolved: Boolean(
-        top?.thread &&
-        (get(drawnAtom(top.thread))?.resolved ??
-          (threadState && threadOf(top, threadState)?.resolved)),
-      ),
-      head: top ? headProps(top, closeAtFoot, search, state, get) : null,
+      // Whether the open thread stands resolved as its cards draw it (`headProps`).
+      resolved: Boolean(head?.threadHead?.resolved),
+      head,
       joinedNotice: joinedNoticeProps(get),
       stage: top ? stageProps(top, state, get) : null,
       controls: top && closeAtFoot ? controlsProps(top, search, state, get) : null,
@@ -1492,7 +1489,6 @@ export function createFloatingPanel({
     replyOutlet,
     threadActions,
     settlement,
-    afterPass,
     registerChromeThreadPresentation,
     replyInput,
     fieldInput,
@@ -1502,9 +1498,6 @@ export function createFloatingPanel({
     observeThreadView,
     getTrail,
     getOpening,
-    offerUnread: (openingId) => {
-      store.dispatch({ _tag: "OfferUnread", openingId });
-    },
     open,
     back,
     close,

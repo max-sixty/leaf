@@ -16,7 +16,7 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. Native comment editors retain their caret, words
    and undo history in an `Adopt` seat. */
-import { ThreadCard } from "../records/thread/card.js";
+import { ThreadCard, type ThreadCardEvents } from "../records/thread/card.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Settlement,
@@ -339,6 +339,8 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   },
   // The notice of the threads Threads holds back.
   PressedJoined: {},
+  // This opening of the open thread offers Next unread on the head line.
+  OfferedUnread: {},
   ToggledExpand: {},
   UpdatedQuery: { value: Schema.String },
   PressedExit: {},
@@ -410,6 +412,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   AskedOfThread: { command: Schema.String },
   // A press on the notice of the threads Threads holds back.
   PressedJoined: {},
+  // The open thread's card says this opening offers Next unread.
+  OfferedUnread: {},
   // Where the user is in the panel (`PanelFocus`).
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
@@ -1288,6 +1292,10 @@ const stageView = (
         ThreadCard(h, {
           key: body.threadKey,
           props: { thread: body.threadKey, surface: "panel", folded: false },
+          onEmit: (event: ThreadCardEvents) =>
+            event._tag === "OfferedUnread"
+              ? FloatingPanelMessage.OfferedUnread()
+              : undefined,
         }),
       ),
   );
@@ -1560,6 +1568,7 @@ export const FloatingPanelView = Html.component({
         : $.run(OpenMatch.make({ key: active }));
     },
     PressedJoined: ($) => $.emit(FloatingPanelEvents.PressedJoined()),
+    OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),
     AskedOfThread: ($, { command }) => {
       const {
         threadHead = null,

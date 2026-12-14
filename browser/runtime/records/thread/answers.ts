@@ -324,11 +324,6 @@ export function threadAnswers({
   }
 
   return {
-    /** New reply's words while it waits at the box's foot, else null. */
-    awaited: () => {
-      const drawn = registry.get(wait);
-      return drawn ? { label: drawn.label } : null;
-    },
     /** The owner's committed draw shows New reply as `awaited` says: the user's turn
      *  glides into sight above it, where its placement asked. */
     awaitedDrawn() {
@@ -376,8 +371,12 @@ export function threadAnswers({
     settled() {
       fit();
       const scroller = box();
-      // A wait the thread brought from another surface is heard in this one's box.
-      if (scroller && waiting()) listen(scroller);
+      // A wait the thread brought from another surface is heard in this one's box, and
+      // ends where what it waits for is gone, as a step's face is once its answer came
+      // while no box drew the thread.
+      const stood = waiting();
+      if (stood && !answerNode(stood.message)) stopWaiting();
+      else if (scroller && stood) listen(scroller);
       if (scroller && !waiting() && scrollLimit(scroller) <= 0.5) {
         unfoldArrival();
         reply()?.playShrink();
@@ -420,12 +419,8 @@ export function threadAnswers({
       if (to === "end") scrollToEnd(scroller, "smooth");
       else glideTo(scroller, 0);
     },
-    /** The user sent a turn, which takes New reply away; whether New reply stood. */
-    replied() {
-      const stood = waiting() !== null;
-      stopWaiting();
-      return stood;
-    },
+    /** The user sent a turn, which takes New reply away. */
+    replied: stopWaiting,
     /** Stops hearing the box and the arriving turn's unfold, as the thread's view ends;
      *  New reply's wait stays the thread's. */
     stop() {

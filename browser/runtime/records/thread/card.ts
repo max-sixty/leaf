@@ -307,6 +307,9 @@ export const ThreadCardEvents = UiSchema.TaggedEnum({
   OpenedInPanel: { id: Schema.String },
   Dismissed: {},
   ReplyChanged: {},
+  // This opening offers Next unread on the head line its surface draws apart, read once
+  // its first placement stands, as the panel's view draws it.
+  OfferedUnread: {},
 });
 
 export type ThreadCardEvents = (typeof ThreadCardEvents)["Type"];
@@ -606,7 +609,7 @@ const CardWork = Mount.makeStream(
                   : null;
             // New reply's words as the thread's wait says them, which the view draws, and
             // which the card acts on once it has drawn them (`run`).
-            const awaited = () => answers.awaited()?.label ?? null;
+            const awaited = () => registry.get(answerWaitAtom(key))?.label ?? null;
             const answers = threadAnswers({
               node: () => node,
               transcript: () => transcript() ?? node,
@@ -748,13 +751,14 @@ const CardWork = Mount.makeStream(
             // The surface stood the card at its size, in the task its draw ran in and
             // before the frame: the thread fits its answer and unfolds what arrived,
             // keeps a landing standing unless an answer is its to place, and, the first
-            // time, reads whether the opening offers Next unread on its head line.
+            // time, reads whether the opening offers Next unread on its head line, its own
+            // or the one the panel's view draws apart.
             const settle = () => {
               answers.settled();
               if (!answers.answering()) keepThreadLanding(node);
               const first = !stood;
               stood = true;
-              if (!first || !current.lined) return;
+              if (!first || !(current.lined || current.surface === PANEL)) return;
               commands.read.afterPass(() =>
                 offer(
                   ThreadCardMessage.UnreadSeat({
@@ -978,7 +982,9 @@ const ThreadCardNoDeps = Html.component({
     UnreadSeat: ($, { offered }) =>
       offered === $.model.unreadSeat
         ? $.model
-        : $.evolve({ unreadSeat: () => offered }),
+        : $.evolve({ unreadSeat: () => offered }).emit(
+            ThreadCardEvents.OfferedUnread(),
+          ),
     ReplyChanged: ($) => $.emit(ThreadCardEvents.ReplyChanged()),
     FocusAsked: ($) => $.run(HtmlCommand.focus(CardRef, noop)),
     Heard: ($, { event }) => {

@@ -970,7 +970,6 @@ function createApplication({
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,
-      stepReading: navigation.stepReading,
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
@@ -1040,6 +1039,7 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    navigation.layer,
     walkOnMeLayer(() => queueWalk),
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,

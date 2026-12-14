@@ -329,10 +329,11 @@ test("the reference draws once it has read, the chosen command the results' one 
         ]);
     const empty = () =>
       s.get(Locator.className("lf-rows-empty")).attrs.hidden === undefined;
+    // A row the browser answers lists after the page's rows Leaf runs.
     assert.deepEqual(rows(), [
       ["page.next", "0"],
-      ["browser.caret", null],
       ["page.align", "-1"],
+      ["browser.caret", null],
     ]);
     assert.equal(empty(), false);
     // The chosen command takes the stop, and the search names it.
@@ -351,8 +352,8 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "-1"],
-      ["browser.caret", null],
       ["page.align", "0"],
+      ["browser.caret", null],
     ]);
     // Words that filter it away give the stop to the first command shown.
     s.given({ ...model, query: "next" });

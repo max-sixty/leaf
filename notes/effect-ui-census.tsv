@@ -315,6 +315,7 @@ dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
 dom-read	packages/default/widgets/lf-draft.ts	DraftEditing	5
+dom-read	packages/default/widgets/lf-draft.ts	partOf	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	2
 dom-read	packages/default/widgets/lf-gloss.ts	Card	4

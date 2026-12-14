@@ -211,14 +211,19 @@ function selectionIn(body             , source        )               {
 
 
 
+// One of the draft's own parts, a child of its element the view draws: the saved words'
+// `body`, the `room` the editor opens in and the `tools`.
+const partOf = (host             , part                           ) => {
+  const node = host.querySelector             (`:scope > .lf-draft-${part}`);
+  if (!node) throw new Error(`a draft draws its ${part}`);
+  return node;
+};
+
 /* The editor and everything that reaches it synchronously, for one draft element while
- * its root stands. It reports to the component what the user does, and reads the Model
- * from its args. */
+ * its root stands. It works on that element (`host`) and its own parts (`partOf`),
+ * reports to the component what the user does, and reads the Model from its args. */
 class DraftEditing {
            #host             ;
-           #room             ;
-           #tools             ;
-           #body             ;
            #edit                          ;
            #send                             ;
   #args          ;
@@ -235,22 +240,14 @@ class DraftEditing {
   // takes presses once the pointer has rested there.
            #arming                               ;
 
-  constructor(
-    room             ,
-    { host, body, tools }                                                              ,
-    args          ,
-    send                             ,
-  ) {
-    this.#room = room;
-    this.#body = body;
+  constructor(host             , args          , send                             ) {
     this.#args = args;
     this.#send = send;
     this.#host = host;
-    this.#tools = tools;
     // The unsent edit. Deleting every character is an unsent edit too, so only a
     // missing record means none is pending.
     this.#edit = draft(args.id, "edit");
-    this.#arming = restArming(() => this.#tools, {
+    this.#arming = restArming(() => partOf(this.#host, "tools"), {
       point: () => send(DraftMessage.PointedAtTools()),
       arm: () => this.#keepTools(),
       unpoint: () => send(DraftMessage.LeftTools()),
@@ -331,7 +328,7 @@ class DraftEditing {
       if (this.#waitsForSave()) return;
       this.#open(
         undefined,
-        caretAt(this.#body, this.#args.saved, event.clientX, event.clientY),
+        caretAt(partOf(host, "body"), this.#args.saved, event.clientX, event.clientY),
       );
     };
     // Desktop ⌘-click (Ctrl-click off a Mac) opens on `mousedown` so the editor border
@@ -383,7 +380,10 @@ class DraftEditing {
     this.#args = args;
     // A mark's press, which its key makes too: the view drew it live (`Draft`).
     if (pressed && asked.tool === "edit")
-      this.#open(undefined, selectionIn(this.#body, args.saved) ?? undefined);
+      this.#open(
+        undefined,
+        selectionIn(partOf(this.#host, "body"), args.saved) ?? undefined,
+      );
     else if (pressed && asked.tool === "save") this.#save();
     // Discard by pointer folds the draft back from the room the editor took.
     else if (pressed && asked.tool === "cancel")
@@ -442,7 +442,7 @@ class DraftEditing {
     });
     this.#editor = editor;
     this.#watch();
-    this.#room.append(editor);
+    partOf(this.#host, "room").append(editor);
     this.#send(DraftMessage.OpenedEditor({ text: editor.value }));
     // Its toolbar stands inside the draft, so Discard and Copy are no press away.
     this.#stopPressAway = onPressAway(
@@ -532,7 +532,8 @@ class DraftEditing {
     this.#editor = null;
     if (before !== null && this.#returnMotion && !native) {
       const style = getComputedStyle(this.#host);
-      const bodyStyle = getComputedStyle(this.#body);
+      const body = partOf(this.#host, "body");
+      const bodyStyle = getComputedStyle(body);
       const chrome =
         style.boxSizing === "border-box"
           ? parseFloat(style.paddingBlockStart) +
@@ -541,7 +542,7 @@ class DraftEditing {
             parseFloat(style.borderBlockEndWidth)
           : 0;
       const bodyHeight =
-        this.#body.getBoundingClientRect().height +
+        body.getBoundingClientRect().height +
         parseFloat(bodyStyle.marginBlockStart) +
         parseFloat(bodyStyle.marginBlockEnd);
       const min = parseFloat(style.minBlockSize);
@@ -579,18 +580,15 @@ const TOOLS                   = [
   ["save", "save"],
   ["cancel", "discard"],
 ];
-// The draft's own element, the toolbar, its marks (`Mark.at(key)` for each `Tool`) and
-// the authored body box.
+// The draft's own element, and its marks (`Mark.at(key)` for each `Tool`), which its
+// Commands focus.
 const DraftRoot = Renderer.ref             ("Draft.root");
-const Tools = Html.ref("Draft.tools", "div");
 const Mark = Html.ref("Draft.mark", "button");
-const BodyRef = Html.ref("Draft.body", "div");
 
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
 // when the words change (`h.lazy`), so the draft's other redraws leave it alone.
 const drawBody = (h                  , saved        ) =>
   h.div
-    .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
@@ -598,8 +596,8 @@ const drawBody = (h                  , saved        ) =>
       drawSource(h, markdownSource(markdownBodyFragment(saved, pageLinks), "md")),
     );
 
-// The editor on its own box, fed Leaf's reading and the Model, and reporting what the
-// user does.
+// The editor on the draft's own element, fed Leaf's reading and the Model, and
+// reporting what the user does.
 const EditDraft = Mount.makeStream(
   "EditDraft",
   {
@@ -615,16 +613,10 @@ const EditDraft = Mount.makeStream(
       field: Schema.Record(Schema.String, Schema.String),
     },
   },
-  (room             , args, changes) =>
-    Stream.callback                                ((queue) =>
+  (host             , args, changes) =>
+    Stream.callback          ((queue) =>
       Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
-        const body = Option.getOrNull(yield* refs.lookup(BodyRef));
-        const tools = Option.getOrNull(yield* refs.lookup(Tools));
-        if (!host || !body || !tools)
-          throw new Error("draft needs its box, body and toolbar");
-        const editing = new DraftEditing(room, { host, body, tools }, args, (message) =>
+        const editing = new DraftEditing(host, args, (message) =>
           Queue.offerUnsafe(queue, message),
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => editing.close()));
@@ -811,25 +803,25 @@ export const Draft = Html.component({
               "data-lf-armed",
               armed && !editing && available && submitted === null ? "" : undefined,
             )
+            .onMount(
+              EditDraft({
+                saved,
+                available,
+                id,
+                editing,
+                submitted,
+                failed,
+                typing,
+                asked,
+                field: keys.field,
+              }),
+            )
             .children(
               body,
-              h.div.class("lf-draft-room").onMount(
-                EditDraft({
-                  saved,
-                  available,
-                  id,
-                  editing,
-                  submitted,
-                  failed,
-                  typing,
-                  asked,
-                  field: keys.field,
-                }),
-              ),
+              h.div.class("lf-draft-room"),
               // A refused save's status stands in the toolbar, before its marks, so saying
               // it moves no words either.
               h.div
-                .ref(Tools)
                 .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
                 .attr("data-lf-runtime", "")
                 .attr("data-lf-joined", "")

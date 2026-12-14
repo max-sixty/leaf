@@ -461,6 +461,87 @@ def test_a_revision_keeps_a_field_being_typed_in_where_it_stood(request, serve, 
     assert abs(note.evaluate("el => el.getBoundingClientRect().top") - top) <= 2
 
 
+def test_a_reload_keeps_the_line_read_by_its_words_where_the_window_narrowed(
+    serve, browser
+):
+    """A reload returns the reader to the line they read by the words on it, not by how
+    far down the page they were: a window narrowed while the reload loads wraps every
+    paragraph above onto more lines, and the paragraph that led the window leads it
+    again."""
+    page = open_page(browser, serve(LONG_PAGE))
+    lead = page.locator("#p30")
+    lead.evaluate("el => el.scrollIntoView({block: 'start', behavior: 'instant'})")
+    scroll_settled(page)
+    top = lead.evaluate("el => el.getBoundingClientRect().top")
+    held = []
+    page.route("**/api/state*", lambda route: held.append(route))
+    try:
+        page.wait_for_function("navigation.transition === null")
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the reload's first reading")
+        size = page.viewport_size
+        page.set_viewport_size({"width": size["width"] // 2, "height": size["height"]})
+        release(page, held)
+        wait_until_ready(page)
+        scroll_settled(page)
+    finally:
+        release(page, held)
+    # A raw offset would land hundreds of pixels away once the paragraphs above wrap
+    # onto twice the lines; the words come back within a line of where they stood.
+    assert abs(lead.evaluate("el => el.getBoundingClientRect().top") - top) <= 40
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_reload_keeps_focus_and_the_caret_in_a_field_the_author_named(
+    request, serve, engine
+):
+    """Focus in a field the author gave an `id` comes back after a reload with the words
+    typed there and the words selected in it, so typing goes on where it stopped."""
+    page = open_page(request.getfixturevalue(engine), serve(ARRIVAL_PAGE))
+    note = page.locator("#note")
+    note.fill("kept words")
+    note.evaluate("el => el.setSelectionRange(2, 6)")
+    expect(note).to_be_focused()
+    reload(page)
+    expect(note).to_be_focused()
+    assert note.evaluate("el => [el.value, el.selectionStart, el.selectionEnd]") == [
+        "kept words",
+        2,
+        6,
+    ]
+
+
+def test_a_reload_keeps_words_selected_in_a_thread_message(serve, browser):
+    """Words selected in a message of the open thread's card are selected again after a
+    reload, in that message, as words selected on the page are."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Why here at all?", {"section": "p1", "quote": "Paragraph 1."}
+    )
+    page = open_page(browser, url)
+    page.keyboard.press("t")
+    card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
+    expect(card).to_be_focused()
+    card.locator(f'.lf-msg[data-lf-message="{root}"] .lf-msg-text').evaluate(
+        """box => {
+          const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode();
+          const at = words.data.indexOf('here at');
+          getSelection().setBaseAndExtent(words, at, words, at + 'here at'.length);
+        }"""
+    )
+    reload(page)
+    expect(card).to_be_visible()
+    page.wait_for_function(
+        """(root) => {
+          const selection = getSelection();
+          const turn = selection.anchorNode?.parentElement?.closest('[data-lf-message]');
+          return selection.toString() === 'here at'
+            && turn?.getAttribute('data-lf-message') === root;
+        }""",
+        arg=root,
+    )
+
+
 @pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
 def test_a_key_pressed_before_a_reload_draws_leaves_the_reader_their_place(
     request, serve, engine

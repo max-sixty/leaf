@@ -438,13 +438,13 @@
   };
   // Walking an open thread's rewrites in the floating panel (↑ from an unchanged
   // rewrite's start) drops focus to the body between one rewrite's editor leaving and
-  // the next one's taking it, and the panel's root hears the keyboard's reading one
-  // flush late through `KeyboardMirror` (dom/keyboard/shown-keys.ts), so the keys that
-  // run from the body come and go within one task in what the panel names on itself
-  // (Escape) and on its leaf (`o`). Only those keys are credited. Effect UI item 6,
-  // where the next rewrite takes focus in the task the last one leaves, or item 10,
-  // where the panel draws under the document's root and reads `Keyboard` itself,
-  // removes this, whichever lands first.
+  // the next one's taking it. The panel's chrome root hears the keyboard through a relay
+  // (dom/keyboard/keyboard.ts, `Keys`, which sets `KeyboardMirror` once for each reading
+  // `Keyboard` passes through), so it can draw two readings in one task: the keys that
+  // run from the body, Escape on the panel and `o` on its leaf, come and go. A user sees
+  // nothing, since both writes land in one task. Only those keys are credited. Effect
+  // UI item 10, where the panel draws under the document's root and reads `Keyboard`
+  // itself, removes this.
   const bodyKeys = [
     ["leaf-floating-panel", "Escape"],
     ["button.lf-fp-leaf", "o"],

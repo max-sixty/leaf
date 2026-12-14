@@ -336,8 +336,8 @@ export function createAnchorControls({
     // (records/thread/anchor-placement.js, `changes`), and where one of them now seats
     // its note elsewhere than the last render did, a pass seats it there, as a widget's
     // `lf-layout` asks. Words rewritten inside a block, as a counter redrawn each frame,
-    // move no seat and ask for none. A thread the last render didn't read is the anchor
-    // paint's to present (anchor-paint.js, `replace`).
+    // move no seat and ask for none. A thread the last render didn't read is the comment
+    // marks' to present, which follow each thread's placement (comment-marks.js).
     layer: hearPlacements("anchor controls", ({ threads }) => {
       if (!mounted) return;
       const moved = [...threads].some(([id, placement]) => {

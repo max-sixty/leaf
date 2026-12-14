@@ -120,7 +120,7 @@ export function createAim({
   // Aim paint is synchronous: the keydown that arms the page and the press that follows
   // may be one gesture, so a scheduled frame could leave the visible promise behind it.
   // The hand where an armed press takes an item stands on the element under the pointer
-  // (chrome.css), as a mark's does (annotations/anchor-paint.js), so a crossing restyles what that
+  // (chrome.css), as a mark's does (annotations/comment-marks.js), so a crossing restyles what that
   // element holds rather than all `body` does; a control keeps its own cursor.
   const paintItemHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
   // The crosshair of a mode that takes presses on the whole plane, Draw mode or Capture

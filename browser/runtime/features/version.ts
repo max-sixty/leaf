@@ -778,7 +778,7 @@ export function createVersionController({
     const arrivingRoot = layerRoot(doc);
     if (authoredRoot && !seenAssetRoots.includes(authoredRoot))
       seenAssetRoots.push(authoredRoot);
-    const plan = planRevision(incomingNodes, {
+    const plan = planRevision(outgoingNodes, incomingNodes, {
       held: authoredRoot,
       arriving: arrivingRoot,
       pageRoot: PAGE_ROOT,

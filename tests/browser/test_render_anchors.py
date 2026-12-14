@@ -77,7 +77,6 @@ from render_harness import (
     panel_settled,
     post_event,
     resized,
-    restyle_counts,
     scroll_settled,
     select,
     selection_field,
@@ -93,6 +92,7 @@ from browser.threads import open_panel_thread, thread_row
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
+from leaf.records import revisioning as revisioning_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.render_checks import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, choose_threads_in_panel
@@ -1414,58 +1414,193 @@ def test_a_click_on_a_mark_decides_once(browser, serve):
     wait_for_revision(page, 2)
 
 
-def test_code_copy_enter_leaves_nested_links_usable(browser, serve):
-    # The clipped source sits beyond the near observer's 600px scroll margin
-    # (dom/geometry.js, `nearObserver`), so the synchronous first reading and the
-    # observer's first record agree it stays out of layout. A nearer source enters
-    # layout on that record, before or after presentation as load decides.
+def test_code_copy_shows_only_where_the_user_is_and_leaves_nested_links_usable(
+    browser, serve
+):
+    """A code block's Copy is drawn only while it shows: while a pointer is over the
+    block or the control, or the user is on the block. A link inside the block keeps its
+    Enter from the block's Copy."""
     url = live_url(
         serve(
             leaf_page(
                 "Code link",
                 '<h1 id="destination">Destination</h1>'
                 '<pre id="source"><code>See <a id="code-link" href="#destination">details</a></code></pre>'
-                '<div id="scroller" style="height:80px;overflow:auto">'
-                '<div style="height:1000px"></div>'
-                '<pre id="clipped"><code>Below the inner viewport.</code></pre></div>',
+                '<pre id="other"><code>Another block.</code></pre>',
             )
         )
     )
-    page = open_page(
-        browser,
-        url,
-        init_script="""new MutationObserver(() => {
-          if (window.copyAtPresentation !== undefined ||
-              !document.body?.hasAttribute('data-lf-presented')) return;
-          window.copyAtPresentation = [...document.querySelectorAll('.lf-code-copy')]
-            .filter(node => node.getClientRects().length).length;
-        }).observe(document, {subtree:true, attributes:true,
-          attributeFilter:['data-lf-presented']});""",
-    )
-    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(2)
+    page = open_page(browser, url)
+    controls = page.locator(".lf-chrome .lf-code-copy")
+    rendered(page)
+    expect(controls).to_have_count(0)
     page.locator("#source").hover()
-    page.locator(".lf-chrome .lf-code-copy").first.hover()
-    assert (
-        page.locator(".lf-chrome .lf-code-copy").evaluate_all(
-            "nodes => nodes.filter(node => getComputedStyle(node).opacity === '1').length"
-        )
-        == 1
-    ), "hovering one Copy control must not reveal the other blocks' controls"
+    expect(controls).to_have_count(1)
+    controls.first.hover()
+    expect(controls).to_have_count(1)
+    expect(controls.first).to_have_css("opacity", "1")
     page.mouse.move(2, 300)
-
-    assert page.evaluate("window.copyAtPresentation") == 1
-    page.evaluate(
-        "window.detachedCodeSource = document.querySelector('#source'); detachedCodeSource.remove()"
-    )
-    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(1)
-    page.evaluate("document.querySelector('main').append(detachedCodeSource)")
-    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(2)
+    expect(controls).to_have_count(0)
     page.locator("#source").focus()
+    expect(controls).to_have_count(1)
     page.keyboard.press("Tab")
     expect(page.locator("#code-link")).to_be_focused()
-    # A link inside the block keeps its Enter from the block's Copy.
     page.keyboard.press("Enter")
     expect(page).to_have_url(re.compile(r"#destination$"))
+
+
+def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
+    """A press focuses a control, which stands in chrome. Tab from it goes back to its
+    block, and the next Tab goes on from the block's place in the document."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Tab from a control",
+                '<section id="part"><h2 id="part-h">Part</h2>'
+                '<pre id="source"><code>echo hello</code></pre>'
+                '<a id="after" href="#part">After</a></section>',
+            )
+        )
+    )
+    page = open_page(browser, url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#source").hover()
+    page.locator(".lf-chrome .lf-code-copy").click()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#source")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#after")).to_be_focused()
+
+    page.locator("#part-h").hover(position={"x": 30, "y": 5})
+    page.locator(".lf-chrome .lf-heading-link").click()
+    expect(page.locator(".lf-chrome .lf-heading-link")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#part-h")).to_be_focused()
+
+
+def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
+    browser, serve
+):
+    """The user stays on an authored stop while one revision takes its code away and
+    another puts it back. Copy shows again on the block, and Enter copies it."""
+    coded = '<pre id="stop" tabindex="0"><code>restored()</code></pre>'
+    page = open_page(browser, live_url(serve(leaf_page("Code back", coded))))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    stop = page.locator("#stop")
+    stop.focus()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    for markup in ('<pre id="stop" tabindex="0">restored()</pre>', coded):
+        (serve.page_dir / "index.html").write_text(leaf_page("Code back", markup))
+        assert revisioning_model.activate_source(serve.page_dir).error is None
+        expect(stop.locator("code")).to_have_count(1 if markup == coded else 0)
+    expect(stop).to_be_focused()
+    stop.hover()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_accessible_name(
+        "Code copied"
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == "restored()"
+
+
+def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
+    """A `pre` holding its `code` beside a widget, such as a gloss, is a code block, and
+    Copy copies its code."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Code and gloss",
+                    '<pre id="glossed"><code>run()</code> '
+                    "<lf-gloss>term<span popover>a word</span></lf-gloss></pre>",
+                )
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#glossed").hover()
+    copy = page.locator(".lf-chrome .lf-code-copy")
+    expect(copy).to_be_visible()
+    copy.click()
+    expect(copy).to_have_accessible_name("Code copied")
+    assert page.evaluate("navigator.clipboard.readText()") == "run()"
+
+
+def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serve):
+    """A name the author's own style gives a block with `!important` outranks the one
+    Leaf's rule gives it, and Copy stands by the author's name, at its block. The
+    block's style stays as the author wrote it through revisions."""
+    block = (
+        '<pre id="important" style="color: inherit; anchor-name: --mine !important">'
+        "<code>important()</code></pre>"
+    )
+    page = open_page(
+        browser, live_url(serve(leaf_page("Important name", block + "<p>One.</p>")))
+    )
+    for words in ("Two.", "Three."):
+        (serve.page_dir / "index.html").write_text(
+            leaf_page("Important name", f"{block}<p>{words}</p>")
+        )
+        assert revisioning_model.activate_source(serve.page_dir).error is None
+        expect(page.locator("main p")).to_have_text(words)
+    pre = page.locator("#important")
+    assert (
+        pre.get_attribute("style") == "color: inherit; anchor-name: --mine !important"
+    )
+    assert pre.evaluate("e => getComputedStyle(e).anchorName") == "--mine"
+    pre.hover()
+    copy = page.locator(".lf-chrome .lf-code-copy")
+    expect(copy).to_be_visible()
+    box = pre.bounding_box()
+    face = copy.bounding_box()
+    assert box and face
+    assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
+
+
+def test_a_pointer_reaches_a_block_control_whatever_the_page_names_the_block(
+    browser, serve
+):
+    """A page that names a heading inside a scope of its own, or names a code block
+    `none`, keeps its names, and a pointer still reaches the heading's link and the
+    block's Copy, each standing at its own block."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Own names",
+                    '<section id="part"><h2 id="scoped">Scoped</h2><p>Words.</p>'
+                    '<pre id="unnamed"><code>unnamed()</code></pre></section>',
+                    head="<style>section { anchor-scope: --h; } h2 { anchor-name: --h; }"
+                    " pre { anchor-name: none; }</style>",
+                )
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    for block, control in (
+        ("#unnamed", ".lf-chrome .lf-code-copy"),
+        ("#scoped", ".lf-chrome .lf-heading-link"),
+    ):
+        element = page.locator(block)
+        element.hover(position={"x": 30, "y": 5})
+        face = page.locator(control)
+        expect(face).to_be_visible()
+        box = element.bounding_box()
+        at = face.bounding_box()
+        assert box and at
+        assert box["y"] - at["height"] <= at["y"] <= box["y"] + box["height"], (
+            block,
+            box,
+            at,
+        )
+        face.click()
+        expect(face).to_have_accessible_name(re.compile("copied"))
+    assert "--h" in page.locator("#scoped").evaluate(
+        "e => getComputedStyle(e).anchorName"
+    )
 
 
 def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
@@ -1488,9 +1623,9 @@ def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     floor = page.evaluate(
         "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lf-aim-floor'))"
     )
-    for index, block in enumerate(("#compact", "#tall")):
+    for block in ("#compact", "#tall"):
         page.locator(block).hover()
-        face = page.locator(".lf-chrome .lf-code-copy").nth(index)
+        face = page.locator(".lf-chrome .lf-code-copy")
         expect(face).to_be_visible()
         box = face.evaluate("el => el.getBoundingClientRect().toJSON()")
         # A lone Copy wears its own 1px frame + 1px padding around the mark size.
@@ -1501,99 +1636,65 @@ def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
         ), block
 
 
-def test_code_copy_reads_sources_before_positioning_many_controls(browser, serve):
+def test_a_page_of_code_blocks_draws_copy_for_the_block_pointed_at(browser, serve):
+    """A page of many code blocks lays out no Copy at rest, and the block a pointer is
+    over draws its own at its top-right corner."""
     blocks = "".join(
-        f"<p>Example {i}</p><pre><code>code {i}</code></pre>" for i in range(60)
+        f'<p>Example {i}</p><pre id="b{i}"><code>code {i}</code></pre>'
+        for i in range(60)
     )
-    url = live_url(serve(leaf_page("Many code blocks", blocks)))
+    page = open_page(browser, live_url(serve(leaf_page("Many code blocks", blocks))))
+    controls = page.locator(".lf-chrome .lf-code-copy")
+    rendered(page)
+    expect(controls).to_have_count(0)
+    block = page.locator("#b30")
+    block.scroll_into_view_if_needed()
+    block.hover()
+    expect(controls).to_have_count(1)
+    expect(controls).to_be_visible()
+    box = block.bounding_box()
+    face = controls.bounding_box()
+    assert box and face
+    assert box["x"] < face["x"] and face["x"] + face["width"] <= box["x"] + box["width"]
+    assert box["y"] <= face["y"] < box["y"] + box["height"]
+
+
+def test_hidden_code_blocks_are_not_read_until_they_show(browser, serve):
+    """Code the browser skips, in a section hidden until found or a closed disclosure,
+    is not measured by the controls, as the window resizes. A block revealed later gets
+    its Copy, names its Copy key and copies on Enter."""
     page = open_page(
         browser,
-        url,
-        init_script="""(() => {
-          const events = window.copyPlacementEvents = [];
+        serve(
+            leaf_page(
+                "Hidden blocks",
+                '<h1>Arrivals</h1><div id="slots">'
+                '<section hidden="until-found"><pre data-hidden-probe><code>tab</code></pre></section>'
+                "<details><summary>Code</summary>"
+                "<pre data-hidden-probe><code>details</code></pre></details></div>",
+            )
+        ),
+    )
+    rendered(page)
+    page.evaluate("""(() => {
+          window.hiddenCodeReads = [];
           const rect = Element.prototype.getBoundingClientRect;
           Element.prototype.getBoundingClientRect = function (...args) {
-            if (this.localName === 'pre' && this.querySelector(':scope > code'))
-              events.push('read');
+            if (this.matches('pre[data-hidden-probe]')) hiddenCodeReads.push('rect');
             return rect.apply(this, args);
           };
-          Object.defineProperty(CSSStyleDeclaration.prototype, 'anchorName', {
-            configurable: true,
-            get() { return this.getPropertyValue('anchor-name'); },
-            set(value) {
-              if (value?.startsWith('--lf-a')) events.push('write');
-              this.setProperty('anchor-name', value);
-            },
-          });
-        })()""",
-    )
-    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(60)
-    events = page.evaluate("window.copyPlacementEvents")
-    assert events.count("read") >= 60
-    assert "write" in events
-    assert events.index("write") >= 60
-
-    # Opening unrelated chrome must not restyle every code control. Compare the
-    # browser's invalidated-element count at two populations, independent of time.
-    def restyled_on_chrome_insertion():
-        restyled = restyle_counts(
-            page,
-            lambda: page.evaluate("""() => {
-              const chrome = document.querySelector('.lf-chrome');
-              const probe = document.createElement('div');
-              chrome.append(probe);
-              void probe.offsetWidth;
-              probe.remove();
-              void chrome.offsetWidth;
-            }"""),
-        )
-        assert restyled, "the chrome insertion must exercise style invalidation"
-        return sum(restyled)
-
-    # The panel's leaf settling into the agent's tone restyles itself each frame, which
-    # the count would take for the chrome insertion's.
-    panel_settled(page, open=False)
-    rendered(page)
-    many = restyled_on_chrome_insertion()
-    page.locator("main pre").evaluate_all(
-        "nodes => nodes.slice(1).forEach(node => node.remove())"
-    )
-    expect(page.locator(".lf-chrome .lf-code-copy")).to_have_count(1)
-    rendered(page)
-    one = restyled_on_chrome_insertion()
-    assert many <= one, {"60 controls": many, "1 control": one}
-
-
-def test_hidden_code_arrivals_do_not_read_skipped_blocks(browser, serve):
-    """Arriving code must leave the browser's skipped subtrees unmeasured. A block
-    revealed later gets its copy control, names its Copy key and copies on Enter."""
-    page = open_page(
-        browser,
-        serve(leaf_page("Hidden arrivals", '<h1>Arrivals</h1><div id="slots"></div>')),
-    )
-    page.evaluate("""() => {
-      window.hiddenCodeReads = [];
-      const rect = Element.prototype.getBoundingClientRect;
-      Element.prototype.getBoundingClientRect = function (...args) {
-        if (this.matches('pre[data-hidden-probe]')) hiddenCodeReads.push('rect');
-        return rect.apply(this, args);
-      };
-      const computed = window.getComputedStyle;
-      window.getComputedStyle = function (node, ...args) {
-        if (node.matches('pre[data-hidden-probe]')) hiddenCodeReads.push('style');
-        return computed.call(this, node, ...args);
-      };
-      document.querySelector('#slots').innerHTML =
-        '<section hidden="until-found"><pre data-hidden-probe><code>tab</code></pre></section>' +
-        '<details><summary>Code</summary><pre data-hidden-probe><code>details</code></pre></details>';
-    }""")
+          const computed = window.getComputedStyle;
+          window.getComputedStyle = function (node, ...args) {
+            if (node.matches?.('pre[data-hidden-probe]')) hiddenCodeReads.push('style');
+            return computed.call(this, node, ...args);
+          };
+        })()""")
+    resized(page, 1100, 800)
     rendered(page)
     assert page.evaluate("hiddenCodeReads") == []
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     page.locator("#slots section").evaluate("node => node.removeAttribute('hidden')")
-    expect(page.locator(".lf-code-copy")).to_have_count(1)
     page.locator("#slots summary").click()
-    expect(page.locator(".lf-code-copy")).to_have_count(2)
     page.keyboard.press("Tab")
     expect(page.locator("#slots details pre")).to_be_focused()
     # The revealed block names its Copy key while the user is on it.
@@ -1601,13 +1702,14 @@ def test_hidden_code_arrivals_do_not_read_skipped_blocks(browser, serve):
         "aria-keyshortcuts", re.compile(r"\bEnter\b")
     )
     page.keyboard.press("Enter")
-    expect(page.locator(".lf-code-copy").nth(1)).to_have_accessible_name("Code copied")
+    expect(page.locator(".lf-code-copy")).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "details"
 
 
 @pytest.mark.parametrize("holder", ["disclosure", "tab"])
 def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, holder):
-    """Hidden and distant sources take no anchored control layout; Copy still works."""
+    """A hidden source draws no Copy, and its Copy works once it shows, at the width
+    the window has then."""
     source = '<pre id="source"><code>copy this source</code></pre>' + "".join(
         f"<pre><code>example {index}</code></pre>" for index in range(99)
     )
@@ -1625,14 +1727,9 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
     page = open_page(browser, url)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     controls = page.locator(".lf-chrome .lf-code-copy")
-    control = controls.first
     expect(page.locator("#source")).to_be_hidden()
-    assert (
-        controls.evaluate_all(
-            "nodes => nodes.filter(node => node.getClientRects().length).length"
-        )
-        == 0
-    )
+    rendered(page)
+    expect(controls).to_have_count(0)
 
     opener = (
         page.locator("main summary")
@@ -1647,17 +1744,10 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
     opener.click()
     rendered(page)
     expect(page.locator("#source")).to_be_visible()
-    expect(controls).to_have_count(100)
-    expect(control).to_be_in_viewport()
-    assert (
-        0
-        < controls.evaluate_all(
-            "nodes => nodes.filter(node => node.getClientRects().length).length"
-        )
-        < 100
-    )
-    button = control
     page.locator("#source").hover()
+    expect(controls).to_have_count(1)
+    button = controls.first
+    expect(button).to_be_in_viewport()
     button.click()
     expect(button).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "copy this source"
@@ -1665,84 +1755,24 @@ def test_code_copy_leaves_the_window_with_its_hidden_source(browser, serve, hold
     closer.click()
     rendered(page)
     expect(page.locator("#source")).to_be_hidden()
-    expect(control).not_to_be_in_viewport()
+    expect(controls).to_have_count(0)
     # A source opened once retains an old layout inside its skipped subtree.
     # Resize while it is hidden, then reveal it at the new width.
     resized(page, 1440, 900)
     opener.click()
     rendered(page)
-    expect(control).to_be_in_viewport()
-    expect(button).to_have_accessible_name("Copy code")
     page.evaluate("navigator.clipboard.writeText('cleared')")
     page.locator("#source").hover()
+    expect(button).to_be_in_viewport()
+    expect(button).to_have_accessible_name("Copy code")
     button.click()
     expect(button).to_have_accessible_name("Code copied")
     assert page.evaluate("navigator.clipboard.readText()") == "copy this source"
 
 
-def test_resizing_closed_code_sections_does_not_lay_out_each_hidden_section(
-    browser, serve
-):
-    """Previously viewed code stays skipped when its disclosure closes and the window
-    resizes. Reading every block's header cuts would force one layout per hidden
-    section; never-opened sections conceal that cost because they have no old layout."""
-    sections = "".join(
-        f"<details open><summary>Example {i}</summary>"
-        f"<div><pre><code>code {i}</code></pre></div></details>"
-        for i in range(20)
-    )
-    page = open_page(browser, serve(leaf_page("Closed code sections", sections)))
-    controls = page.locator(".lf-chrome .lf-code-copy")
-    expect(controls).to_have_count(20)
-    for summary in page.locator("main summary").all():
-        summary.click()
-    rendered(page)
-    expect(page.locator("main details[open]")).to_have_count(0)
-
-    browser.start_tracing(
-        page=page,
-        categories=[
-            "devtools.timeline",
-            "disabled-by-default-devtools.timeline",
-            "disabled-by-default-devtools.timeline.stack",
-        ],
-    )
-    try:
-        resized(page, 1440, 900)
-        rendered(page)
-        # Establish that this browser records JavaScript layout stacks at all.
-        # The fixed-position probe takes no room in the document.
-        page.evaluate("""() => {
-          const probe = document.createElement('div');
-          probe.style.position = 'fixed';
-          document.body.append(probe);
-          probe.getBoundingClientRect();
-          probe.remove();
-        }""")
-    finally:
-        trace = json.loads(browser.stop_tracing())
-    layouts = [
-        event
-        for event in trace["traceEvents"]
-        if event["name"] == "Layout" and event["ph"] == "X"
-    ]
-    assert any(event["args"]["beginData"].get("stackTrace") for event in layouts)
-    # Count only layout forced by the controls' cut reading, rather than comparing
-    # whole-page totals that include the browser's viewport and observer work.
-    forced = [
-        event
-        for event in layouts
-        if any(
-            frame["functionName"] == "headerLevels"
-            for frame in event["args"]["beginData"].get("stackTrace", [])
-        )
-    ]
-    assert not forced, {"hidden-section layouts": len(forced), "first": forced[0]}
-
-
-def test_code_copy_releases_its_claimed_stop_while_overflow_stays_keyboard_reachable(
-    browser, serve
-):
+def test_a_revision_that_takes_code_out_of_a_block_releases_its_stop(browser, serve):
+    """A block a revision leaves without code has no Copy and gives back the Tab stop
+    Leaf gave it, and its overflow stays keyboard-reachable."""
     source = "wide-source-" * 30
     markup = (
         '<button id="before">Before</button>'
@@ -1754,14 +1784,19 @@ def test_code_copy_releases_its_claimed_stop_while_overflow_stays_keyboard_reach
     )
     pre = page.locator("#source")
     control = page.locator(".lf-chrome .lf-code-copy")
+    pre.hover()
     expect(control).to_have_count(1)
     expect(pre).to_have_attribute("tabindex", "0")
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
-    pre.evaluate("(el, text) => el.replaceChildren(text)", source)
-    expect(control).to_have_count(0)
-    assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
+    index = serve.page_dir / "index.html"
+    index.write_text(index.read_text().replace(f"<code>{source}</code>", source))
+    assert revisioning_model.activate_source(serve.page_dir).error is None
     expect(pre).not_to_have_attribute("tabindex", "0")
     expect(pre).not_to_have_attribute("data-lf-lent-reach-stop", "")
+    page.mouse.move(2, 2)
+    pre.hover()
+    expect(control).to_have_count(0)
+    assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
     page.locator("#before").focus()
     page.keyboard.press("Tab")
     expect(pre).to_be_focused()
@@ -3132,7 +3167,7 @@ def thread_a_press_opened(page):
 # number of pixels tall, so the seam's fraction is the stylesheet's on every machine.
 # Each line is shorter than its font's glyphs, so a point either side of the seam is
 # over a character of the line it is on, where a passage's mark is found
-# (annotations/anchor-paint.js, `markHit`).
+# (annotations/comment-marks.js, `markHit`).
 MARK_SEAM_PAGE = leaf_page(
     "mark seam",
     """
@@ -5983,9 +6018,9 @@ def test_a_host_made_in_another_window_holds_its_declared_root(browser, serve):
 
 
 def test_a_presentation_that_changes_no_mark_builds_none(browser, serve):
-    """The anchor paint builds a thread's marks, the index the pointer is found in and
+    """The comment marks build a thread's marks, the index the pointer is found in and
     the highlight painting them only for a presentation that changes a mark: ten that
-    change none build nothing (annotations/anchor-paint.js, `paint`)."""
+    change none build nothing (annotations/comment-marks.js, header)."""
     url = serve(leaf_page("Kept", '<p id="kept">Words a thread is about.</p>'))
     append_carried_log_record(
         serve.page_dir,
@@ -6072,8 +6107,8 @@ def test_a_revision_that_moves_marked_words_moves_where_their_mark_is_found(
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # The hover frame the move queued (annotations/anchor-paint.js, `refreshHover`) has painted
-    # the hand where it found a mark.
+    # The aim the move asked for (annotations/comment-marks.js, `aims`) has painted the
+    # hand where it found a mark.
     rendered(page)
     expect(page.locator("[data-lf-over-mark]")).to_have_count(0)
     now = page.evaluate(words, stands)
@@ -6137,7 +6172,7 @@ def test_words_a_script_writes_ahead_of_a_mark_move_where_it_is_found(browser, s
     old = page.evaluate(words, stood)
     page.mouse.move(old["left"] - 30, old["top"] - 30)
     page.mouse.move(old["left"] + 4, old["top"] + old["height"] / 2, steps=2)
-    # Read once, after the hover frame the move queued (`refreshHover`) has run: a
+    # Read once, after the aim the move asked for (`aims`) has run: a
     # later presentation would find the marks again and hide the fault.
     rendered(page)
     assert not page.evaluate(
@@ -6216,7 +6251,7 @@ def test_words_a_split_carries_into_a_new_text_node_keep_their_mark(browser, ser
             "() => document.querySelector('[data-lf-over-mark]') !== null"
         )
         page.mouse.move(box["left"] + 2, box["top"] + box["height"] / 2, steps=2)
-        # Read once, after the hover frame the move queued (`refreshHover`) has run: a
+        # Read once, after the aim the move asked for (`aims`) has run: a
         # later presentation would find the marks again and hide the fault.
         rendered(page)
         assert page.evaluate(
@@ -6401,7 +6436,7 @@ def _changed_page(browser, serve):
 
 def _rest_on(page, box):
     """Rest the pointer on a box, from away, and read the hand once the hover frame
-    each move queued (annotations/anchor-paint.js, `refreshHover`) has run: once, since a later
+    each move asks for (annotations/comment-marks.js, `aims`) has run: once, since a later
     presentation would find the marks again and hide a fault."""
     page.mouse.move(2, 2)
     rendered(page)
@@ -7288,7 +7323,9 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
     match stays and says "Searching", and the search's first slice landing on the first
     match in the window moves nothing: once the search ends, Shift+n comes round from
     the first match to the last. The page's zero-delay timers are held so the search
-    stands unfinished, and its first slice takes a dozen steps (`__steps`)."""
+    stands unfinished. After a dozen readings (`__steps`) the clock moves a long way at
+    each reading, so a slice ends after its next step however many of those readings
+    other code took before the search began."""
     lines = "\n".join(f"Line {n}." for n in range(60))
     documents = "".join(
         f'<lf-text-document id="d{i}" label="doc-{i}.md">'
@@ -7309,8 +7346,11 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
         """() => {
           document.getElementById("d1").scrollIntoView({ block: "start" });
           const now = performance.now.bind(performance);
+          let late = 0;
           performance.now = () =>
-            window.__steps === undefined || window.__steps-- > 0 ? now() : now() + 1e9;
+            window.__steps === undefined || window.__steps-- > 0
+              ? now()
+              : now() + 1e9 * ++late;
           const run = (window.__run = window.setTimeout);
           window.__held = [];
           window.setTimeout = (f, ms, ...rest) =>
@@ -7670,7 +7710,7 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     engine, request, serve
 ):
     """The pointer finds a thread only where the page draws its mark
-    (annotations/anchor-paint.js, header). A thread on an element draws nothing on it at
+    (annotations/comment-marks.js, header). A thread on an element draws nothing on it at
     rest, so a pointer resting on the element, here an image, shows no hand and no
     preview, and in Chromium a finger holding it reads nothing; the thread's margin entry
     previews it. A passage's thread shows both on its words and nowhere past them, as
@@ -7720,3 +7760,109 @@ def test_a_thread_takes_the_pointer_only_on_the_words_its_mark_paints(
     dwelt(page)
     expect(hand).to_have_count(0)
     expect(preview).to_be_hidden()
+
+
+BLOCK_CONTROLS_PAGE = leaf_page(
+    "Block controls",
+    '<section id="intro"><h2 id="intro-h">Introduction to the long section</h2>'
+    + "".join(
+        f"<p>Words of paragraph {n}, long enough to wrap on a narrow window.</p>"
+        for n in range(6)
+    )
+    + '<pre id="code"><code>echo one\necho two\necho three</code></pre>'
+    + "".join(f"<p>More words {n}.</p>" for n in range(40))
+    + "</section>",
+)
+# Where each shown block control stands against its block: Copy inside its code block's
+# top-right corner, a heading's link level with its heading's line.
+COPY_ON_BLOCK = """() => {
+  const c = document.querySelector('.lf-chrome .lf-code-copy').getBoundingClientRect();
+  const p = document.getElementById('code').getBoundingClientRect();
+  return c.width > 0 && c.right <= p.right && c.right >= p.right - 2 * c.width
+    && c.top >= p.top && c.top <= p.top + c.height;
+}"""
+LINK_ON_HEADING = """() => {
+  const link = [...document.querySelectorAll('.lf-chrome .lf-heading-link')]
+    .find((node) => getComputedStyle(node).opacity === '1');
+  if (!link) return false;
+  const l = link.getBoundingClientRect();
+  const h = document.getElementById('intro-h').getBoundingClientRect();
+  return l.bottom > h.top - 1 && l.top < h.bottom + 1
+    && l.left < h.right && l.right > h.left - 2 * l.width;
+}"""
+
+
+def _placed_in_first_frame(page, reading, width):
+    """What `reading` says in the first frame drawn after the window takes `width`, read
+    after the frame's own callbacks and before it paints."""
+    page.evaluate(
+        f"""() => {{
+          window.lfPlaced = undefined;
+          addEventListener('resize', () => requestAnimationFrame(() => {{
+            window.lfPlaced = ({reading})();
+          }}), {{ once: true }});
+        }}"""
+    )
+    page.set_viewport_size({"width": width, "height": 800})
+    page.wait_for_function("() => window.lfPlaced !== undefined")
+    return page.evaluate("() => window.lfPlaced")
+
+
+def test_a_window_resize_places_block_controls_in_the_frame_it_draws(browser, serve):
+    """A window that changes size moves the blocks the controls stand over, and the first
+    frame drawn at the new size shows Copy at its code block's corner and a heading's link
+    at its heading, the pointer still over each."""
+    page = open_page(browser, serve(BLOCK_CONTROLS_PAGE))
+    resized(page, 1280, 800)
+    code = page.locator("#code").bounding_box()
+    page.mouse.move(code["x"] + 40, code["y"] + code["height"] / 2)
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    rendered(page)
+    assert page.evaluate(COPY_ON_BLOCK)
+    assert _placed_in_first_frame(page, COPY_ON_BLOCK, 1000)
+    heading = page.locator("#intro-h").bounding_box()
+    page.mouse.move(heading["x"] + 30, heading["y"] + heading["height"] / 2)
+    page.wait_for_function(LINK_ON_HEADING)
+    rendered(page)
+    assert _placed_in_first_frame(page, LINK_ON_HEADING, 900)
+
+
+def test_copy_follows_its_block_each_frame_of_a_scroll(browser, serve):
+    """Copy stands at its block's corner through every frame of a smooth scroll, the
+    browser carrying it with the block, rather than catching up after the scroll."""
+    page = open_page(browser, serve(BLOCK_CONTROLS_PAGE))
+    resized(page, 1280, 600)
+    page.locator("#code").scroll_into_view_if_needed()
+    # The user stays on the block, so its Copy shows through the scroll.
+    page.locator("#code").focus()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
+    rendered(page)
+    offsets = page.evaluate(
+        """async () => {
+          const block = document.getElementById('code');
+          const gap = () => {
+            const c = document.querySelector('.lf-chrome .lf-code-copy').getBoundingClientRect();
+            const p = block.getBoundingClientRect();
+            return [Math.round(p.right - c.right), Math.round(c.top - p.top)];
+          };
+          const before = gap();
+          const top = block.getBoundingClientRect().top;
+          const ended = new Promise((done) =>
+            addEventListener('scrollend', done, { once: true }));
+          let scrolling = true;
+          ended.then(() => { scrolling = false; });
+          document.scrollingElement.scrollBy({ top: 200, behavior: 'smooth' });
+          const seen = [];
+          while (scrolling) {
+            await new Promise((painted) =>
+              requestAnimationFrame(() => setTimeout(painted, 0)));
+            seen.push(gap());
+          }
+          await new Promise((painted) => requestAnimationFrame(painted));
+          seen.push(gap());
+          return { before, seen, moved: top - block.getBoundingClientRect().top };
+        }"""
+    )
+    assert offsets["moved"] > 100, offsets
+    assert len(offsets["seen"]) > 2, offsets
+    assert all(gap == offsets["before"] for gap in offsets["seen"]), offsets

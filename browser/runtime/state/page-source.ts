@@ -38,6 +38,9 @@ export type SourceElement = Readonly<{
   shadow?: DeclaredShadowSpec | undefined;
   opaque?: boolean | undefined;
   ns?: string | undefined;
+  // A `pre` holding code (readings/block-anchors.js, `codeOf`), read from the element the
+  // Source was walked from.
+  code?: true | undefined;
   scope?: OutputScope | undefined;
   inExhibit?: boolean | undefined;
 }>;

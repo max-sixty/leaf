@@ -9,12 +9,10 @@
    `<head>` scripts with `async = false` while holding `pageReadiness`. Compare and
    `retains` locate live elements by the Source each was drawn from (`drawnFrom`). */
 import { walkSource, type ExtractedScript } from "../readings/authored-tree.js";
-import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { afterDraw } from "../readings/effect-root.js";
 import {
   PAGE_OUTPUT_SCOPE,
-  readPageSource,
   sealed,
   type SourceElement,
   type SourceNode,
@@ -113,12 +111,16 @@ export function retains(
   return node !== at;
 }
 
-/** The tree a revision to `nextNodes` draws, and whether drawing it keeps an element the
- *  page shows now. Effect UI keeps an element whose source node keeps its key, and the
- *  markup inside one whose source node is unchanged; `reviseSource` keeps a prior key
- *  only beneath kept ancestors. */
-export function planRevision(nextNodes: readonly SourceNode[], roots: Roots) {
-  const nodes = reviseSource(readPageSource(readAtom), nextNodes, roots);
+/** The tree a revision from `currentNodes` to `nextNodes` draws, and whether drawing it
+ *  keeps an element the page shows now. Effect UI keeps an element whose source node
+ *  keeps its key, and the markup inside one whose source node is unchanged;
+ *  `reviseSource` keeps a prior key only beneath kept ancestors. */
+export function planRevision(
+  currentNodes: readonly SourceNode[],
+  nextNodes: readonly SourceNode[],
+  roots: Roots,
+) {
+  const nodes = reviseSource(currentNodes, nextNodes, roots);
   const kept = new Set<SourceElement>();
   const keys = new Set<unknown>();
   const visit = (list: readonly SourceNode[]) => {

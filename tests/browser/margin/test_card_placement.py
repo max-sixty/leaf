@@ -22,6 +22,7 @@ from render_harness import (
     scroll_writes,
     select,
     sending,
+    show_resolved,
     told,
 )
 
@@ -36,7 +37,7 @@ from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
 from leaf.log import event_log
 from leaf.source.render_checks import rendered
-from leaf_dev.browser import text_field
+from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -500,6 +501,48 @@ def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):
     resized(page, 1440, 900)
     card = page.locator(".lf-margin-preview")
     expect(card).to_be_visible()
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+
+
+def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
+    browser, serve
+):
+    """No card draws a resolved thread that holds no draft, so the floating panel shows
+    it. Reopening it there lets the page draw it again: the thread goes back to its card
+    beside its passage, and the user standing on it goes with it."""
+    page_dir_url = serve(OBLIGATION_PAGE, events=[COMMENT_ON_OBLIGATION])
+    (comment,) = [
+        event
+        for event in event_log.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    event_log.append_event(
+        serve.page_dir,
+        {
+            "kind": "resolve",
+            "author": "agent",
+            "agent": "Codex",
+            "parent": comment["id"],
+        },
+    )
+    page = open_page(browser, page_dir_url)
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    show_resolved(page).and_(page.locator(f'[data-lf-key="{comment["id"]}"]')).click()
+    in_panel = page.locator(f'{PANEL_THREAD}[data-lf-thread="{comment["id"]}"]')
+    expect(in_panel).to_be_visible()
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_hidden()
+    # The click puts the caret in the reply (records/thread/focus.js, `openingPart`);
+    # Escape stands the user on the thread.
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-fp-view")).to_be_focused()
+
+    with sending(page, "the reopen"):
+        page.keyboard.press("Shift+r")
+    assert event_log.read_events(serve.page_dir)[-1]["kind"] == "unresolve"
+    expect(card).to_be_visible()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
     expect(card.locator(".lf-page-thread")).to_be_focused()
 
 

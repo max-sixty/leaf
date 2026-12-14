@@ -70,6 +70,7 @@ import { currentTargetInputsLayer } from "./records/current-target.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
+import { CommentMarks } from "./annotations/comment-marks.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -79,6 +80,7 @@ import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { BlockControls } from "./records/block-controls.js";
 import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
@@ -91,6 +93,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
+import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -345,8 +348,10 @@ export const ChromeRoot = Html.component({
         GoToHints(h, {}),
         PickerKeys(h, {}),
         PickerHints(h, {}),
+        BlockControls(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
+        CommentMarks(h, {}),
       ),
 });
 
@@ -587,6 +592,7 @@ export const coreServicesLayer = Layer.mergeAll(
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
+  viewsLayer,
 );
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across

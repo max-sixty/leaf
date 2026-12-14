@@ -101,7 +101,7 @@ export const targetElement = (resolved: ResolvedTarget | null | undefined) =>
 // that node its passage starts; and the order two such places are read in, by the
 // page's rendered order (lib/shadow-tree.js, `renderedOrder`, or the `renderedOrdering` a sort
 // of many passes), then, in one text node, by where each starts. Every list of the page's targets is in this order: the margin's entries
-// (features/annotation-inventory.js) and the threads a passage's mark names (annotations/anchor-paint.js).
+// (features/annotation-inventory.js) and the threads a passage's mark names (annotations/comment-marks.js).
 export const readingPlace = (
   resolved: ResolvedTarget | null | undefined,
   point: Element | null = null,

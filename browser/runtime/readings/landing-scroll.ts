@@ -249,11 +249,13 @@ function scrollMargin(where: Destination, side: MarginSide = "Top"): number {
 // otherwise `where` itself, since the user must still see the control they stand on. A
 // ring box longer than its room never shows whole, and one around a scroller holding
 // the control shows while the scroller carries the control out of view, as a margin
-// card rings for a message its transcript holds.
+// card rings for a message its transcript holds and a file editor rings its frame for
+// the content its scroller holds.
 function shownFor(where: Destination): Destination {
   const ring = ringBox(where);
   if (ring === where) return where;
-  for (let at = renderedParent(where); at && at !== ring; at = renderedParent(at))
+  const from = where instanceof Range ? where.commonAncestorContainer : where;
+  for (let at = renderedParent(from); at && at !== ring; at = renderedParent(at))
     if (scrollContainer(at)) return where;
   const box = placeBox(ring);
   const room = roomAround(ring, where);

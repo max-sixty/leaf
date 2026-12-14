@@ -23,11 +23,15 @@ journey in Playwright's Firefox or WebKit, and `--browser ios` runs a probe in
 Safari on an iPhone simulator, whose WebKit can differ from Playwright's desktop
 build. `leaf-dev stills --browser` compares a change's states in any of them.
 
-Minor visual differences, and in an older browser minor differences in behavior
-(`skills/leaf/SOUL.md`, "Keep Leaf's code plain"), are acceptable when content
-remains readable and controls remain usable. Lost drafts, broken actions,
-inaccessible controls, and movement that disrupts a gesture need a fix or an
-explicit support decision.
+Minor visual differences are acceptable when content remains readable and controls
+remain usable. In a current browser, lost drafts, broken actions, inaccessible
+controls, and movement that disrupts a gesture need a fix or an explicit support
+decision. An older browser Leaf still supports may behave a little differently rather
+than carry code that only it needs (`skills/leaf/SOUL.md`, "Keep Leaf's code plain"),
+as long as the user's words survive and every action stays reachable some way. Chrome
+132 reads no typed `attr()`, so no rule names a thread message's code block
+(`browser/runtime/marks.css`): a pointer there reaches no Copy over a message's code,
+and Enter on the block still copies it.
 An unsupported API alone does not justify blocking the whole browser: record
 what fails and what still works.
 

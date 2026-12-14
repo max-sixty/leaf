@@ -529,8 +529,8 @@ export function readKeys(input: KeyInput, quick: boolean): KeyReading {
     // A command is listed where a key of it works, where the printed keys are off or it
     // has none, and only for the innermost scope that offers it. At the page's own place,
     // a scope about what the user is on lists before the page's untitled one, and a row the
-    // browser answers after one Leaf runs, so the order follows each scope and row rather
-    // than the order their owners reported in.
+    // browser answers after one Leaf runs (`listingRank`); rows Leaf runs there list in the
+    // order their owners report them.
     commands: offered
       .map((entry, at) => ({ ...entry, at }))
       .toSorted((a, b) => listingRank(a) - listingRank(b))

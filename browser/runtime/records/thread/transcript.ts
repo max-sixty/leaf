@@ -94,7 +94,7 @@ import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
-import { renderMarkdown } from "../../lib/markdown.js";
+import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
@@ -146,6 +146,21 @@ import {
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import type { ThreadCommands, ThreadReading, WorkingMessage } from "./thread-card.js";
 import type { MessageCommands, MessageReading } from "./messages.js";
+
+// A summary's words as HTML, led by the name its agent gave the range as their first
+// paragraph's run-in head, closed by a stop where the name has none. Words that open
+// with no paragraph, as a list does, and a summary with no words, hold the name as a
+// paragraph of its own.
+function summaryWords({ text, label }: { text: string; label?: string }) {
+  const words = text ? renderMarkdown(text, pageLinks) : "";
+  if (!label) return words;
+  const name = escapeMarkup(label);
+  const opening = /^<p(?:\s[^>]*)?>/.exec(words)?.[0];
+  if (!opening)
+    return `<p><strong class="lf-summary-label">${name}</strong></p>${words}`;
+  const stop = /[.!?:…]$/u.test(label) ? "" : ".";
+  return `${opening}<strong class="lf-summary-label">${name}${stop}</strong> ${words.slice(opening.length)}`;
+}
 
 // ---------------------------------------------------------------------------
 // Schemas and row derivation
@@ -380,36 +395,6 @@ const MarkdownWords = Mount.make(
   },
   (text: HTMLElement, _args, changes) =>
     dressEach(text, changes, ({ markup }) => drawWords(text, markup)),
-);
-
-// A summary's words, led by the name its agent gave the range as their first
-// paragraph's run-in head, closed by a stop where the name has none. Words that open
-// with no paragraph, as a list does, and a summary with no words, hold the name as a
-// paragraph of its own. Written into the summary's box as it draws and as they change.
-const SummaryWords = Mount.make(
-  "ThreadMessages.summary",
-  { args: { text: Schema.String, label: Schema.String } },
-  (box: HTMLElement, _args, changes) => {
-    const write = ({ text, label }: typeof _args) => {
-      box.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
-      if (!label) return;
-      const name = document.createElement("strong");
-      name.className = "lf-summary-label";
-      name.textContent = label;
-      const first = box.firstChild;
-      if (first instanceof Element && first.localName === "p") {
-        if (!/[.!?:…]$/u.test(label)) name.append(".");
-        first.prepend(name, " ");
-      } else {
-        const named = document.createElement("p");
-        named.append(name);
-        box.prepend(named);
-      }
-    };
-    return Stream.runForEach(changes, (next) => Effect.sync(() => write(next))).pipe(
-      Effect.as(Component.noop),
-    );
-  },
 );
 
 // A step's face wears the arrival tint as it first draws, where it arrives in a thread
@@ -1471,7 +1456,7 @@ function summaryView(
   commands: TranscriptCommands,
 ) {
   const { observeSummary } = commands.read;
-  const { text, label = "" } = row.summary;
+  const html = row.summary.text || row.summary.label ? summaryWords(row.summary) : null;
   const checkpoint = h.div.class("lf-summary-checkpoint");
   return h.section
     .key(`summary:${row.id}`)
@@ -1515,9 +1500,7 @@ function summaryView(
                 ),
           ),
         ),
-        text || label
-          ? h.div.class("lf-summary-text").onMount(SummaryWords({ text, label }))
-          : null,
+        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
       ),
     );
 }

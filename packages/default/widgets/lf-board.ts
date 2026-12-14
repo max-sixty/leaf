@@ -1132,10 +1132,10 @@ const standsOn = (host: HTMLElement) => {
  *  button takes the view with the card. */
 const MoveCards = Mount.make("BoardMoveCards", {}, (host: HTMLElement) =>
   Effect.gen(function* () {
-    const before = new Map<HTMLElement, Stand>();
+    let before = new Map<HTMLElement, Stand>();
     yield* Renderer.onFlush({
       before: () => {
-        for (const [card, stand] of standsOn(host)) before.set(card, stand);
+        before = standsOn(host);
       },
       after: () => {
         const after = standsOn(host);
@@ -1146,7 +1146,7 @@ const MoveCards = Mount.make("BoardMoveCards", {}, (host: HTMLElement) =>
             ? [{ card, from: was.painted, to: now.laid }]
             : [];
         });
-        before.clear();
+        before = new Map();
         if (!moved.length) return;
         for (const { card } of moved) glideOf(card)?.cancel();
         const on = (host.getRootNode() as Document | ShadowRoot).activeElement;

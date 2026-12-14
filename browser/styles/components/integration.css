@@ -117,20 +117,6 @@
   opacity: 1;
   pointer-events: auto;
 }
-/* In a toolbar of more marks, Copy is one of them, shown with its toolbar. Keep
-   `position: relative` (controls.css, `.lf-mark-action`) so its `::after` aim-floor
-   reach stays anchored to Copy instead of covering its neighbouring marks. */
-.lf-mark-bar > .lf-code-copy {
-  position: relative;
-  top: auto;
-  left: auto;
-  z-index: auto;
-  width: var(--lf-mark-size);
-  height: var(--lf-mark-size);
-  padding: 0;
-  opacity: 1;
-  pointer-events: auto;
-}
 /* A heading's link stands in the gutter before its first line, centered on that line
    (records/heading-links.js writes where the line stands in the heading's box). Where the
    gutter has no room for it, it stands right after the heading's last line of words

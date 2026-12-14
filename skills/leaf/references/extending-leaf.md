@@ -193,8 +193,7 @@ that is the value it has to draw, so a late failure leaves a newer drawing alone
 `failSoft` (`failure.js`) only in a custom element that draws its own insides, since it
 replaces them. A failure that leaves the drawing right is a `new ErrorEvent("error")`
 dispatched from a drawn element, and `lf-error` is for an action Leaf refused. Announce
-to screen readers with `Announce`, and open a part with a word only a listener hears,
-such as what a short form stands for, with `quietWord(h, word)`.
+to screen readers with `Announce`, and set screen-reader prefixes with `quietWord(h, word)`.
 
 ## State, data, and coordination
 
@@ -329,9 +328,6 @@ A widget that asks a question (`awaits`) marks its answers `decision: true`, wit
 buttons, and the answer's `contextKeys`, such as an option's digit, answer it wherever
 the user is in the question, the widget's thread and its On Me card included. Reuse
 `controls.js` (`actionPress`, `searchFieldView`, `radioGroup`), `icon-paths.js`, and `roving.js`.
-A block whose words a reader would copy, such as a listing, draws its own Copy: an
-`actionPress` mark with `PresentCopy` on it, in a `.lf-mark-bar` toolbar at the block's
-corner.
 
 A button built with `actionPress` shows its tooltip itself: its name where it shows only
 a symbol, the keys that press it, and its `detail` lines. `tooltip.js` draws the same face

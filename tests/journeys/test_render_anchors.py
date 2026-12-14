@@ -325,8 +325,11 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     page = open_page(browser, url)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
     # The draft's Copy stands in its toolbar; these are the code blocks'.
-    expect(page.locator("#draft .lf-draft-tools > .lf-code-copy")).to_have_count(1)
-    controls = page.locator(".lf-code-copy:not(#draft *)")
+    expect(
+        page.locator("#draft .lf-draft-tools > :last-child")
+    ).to_have_accessible_name("Copy Markdown")
+    widget_copy = page.locator("#numbered .lf-code-bar > :last-child")
+    controls = page.locator(".lf-code-copy").or_(widget_copy)
     expect(controls).to_have_count(3)
     document_controls = page.locator(".lf-chrome .lf-code-copy")
     expect(document_controls).to_have_count(2)
@@ -442,7 +445,6 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     copy("#plain", document_controls.nth(1), plain, keyboard=True)
     page.keyboard.press("Tab")
     expect(page.locator("#after-copy")).to_be_focused()
-    widget_copy = page.locator("#numbered .lf-code-copy")
     page.evaluate("document.querySelector('#numbered').style.display = 'none'")
     expect(widget_copy).to_be_hidden()
     page.evaluate(
@@ -652,7 +654,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     # removes overflow. Touch focus reveals the same corner copy control.
     numbered_pre = touch.locator("#numbered .lf-code-source")
     numbered_bar = touch.locator("#numbered .lf-code-bar")
-    numbered_control = numbered_bar.locator(".lf-code-copy")
+    numbered_control = numbered_bar.locator(":scope > :last-child")
     expect(numbered_pre).to_have_attribute("tabindex", "0")
     expect(numbered_bar).to_have_css("opacity", "0")
     numbered_pre.tap(position={"x": 20, "y": 20})

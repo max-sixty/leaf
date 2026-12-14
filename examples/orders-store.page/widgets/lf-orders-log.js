@@ -467,7 +467,7 @@ function codeBlock(h, sql, params) {
     h.pre.children(highlight(h, sql)),
     // Copy stands at the statement's corner and copies it as written.
     h.div.attrs(offerAttributes("div", "code-tools lf-mark-bar")).children(
-      actionPress(h, "mark", "lf-code-copy", "Copy code", { action: "copy" }, (press) =>
+      actionPress(h, "mark", undefined, "Copy code", { action: "copy" }, (press) =>
         press.onMount(
           PresentCopy({
             value: sql,

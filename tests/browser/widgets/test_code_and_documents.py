@@ -1144,7 +1144,7 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     listing = page.locator("#log pre")
     expect(listing).to_be_visible()
     expect(listing).to_have_attribute("tabindex", "0")
-    expect(page.locator(".lf-code-copy")).to_have_count(1)
+    expect(page.get_by_role("button", name="Copy code")).to_have_count(1)
     rendered(page)
     assert page.evaluate("window.linesAsked") == 0
     page.get_by_role("tab", name="Long", exact=True).focus()
@@ -1172,7 +1172,9 @@ def test_enter_on_a_text_document_copies_its_words(browser, serve):
     listing.focus()
     expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
     page.keyboard.press("Enter")
-    expect(page.locator("#doc .lf-code-copy")).to_have_accessible_name("Code copied")
+    expect(page.locator("#doc .lf-text-document-bar > *")).to_have_accessible_name(
+        "Code copied"
+    )
     assert page.evaluate("navigator.clipboard.readText()") == text
     expect(listing).to_be_focused()
 
@@ -2383,7 +2385,9 @@ print("no notes")
         "marks => marks.map(m => m.getAttribute('aria-label'))"
     ) == ["Hide notes", "Copy code"]
     expect(page.locator("#plain .lf-code-bar > *")).to_have_count(1)
-    expect(page.locator("#plain .lf-code-bar > .lf-code-copy")).to_have_count(1)
+    expect(
+        page.locator('#plain .lf-code-bar > [aria-label="Copy code"]')
+    ).to_have_count(1)
     expect(note).to_be_visible()
     page.mouse.move(0, 0)
     expect(bar).to_have_css("opacity", "0")

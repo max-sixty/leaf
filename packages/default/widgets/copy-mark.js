@@ -27,7 +27,7 @@ export const copyMark =      (
   actionPress(
     h,
     "mark",
-    "lf-code-copy",
+    undefined,
     `Copy ${noun}`,
     { key: "copy", action: "copy" },
     (press) =>

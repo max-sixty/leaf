@@ -83,7 +83,7 @@ def test_code_wrapping_keeps_source_copy_and_reader_choice(browser, serve):
     # What lf-code draws for Leaf's readers: a Copy control in its toolbar, the word
     # its highlighted line says to a listener (`quietWord`), and its `w` (`withKeys`),
     # which the command reference lists once the user is in the block.
-    expect(host.locator(".lf-code-bar > .lf-code-copy")).to_have_count(1)
+    expect(host.locator('.lf-code-bar > [aria-label="Copy code"]')).to_have_count(1)
     expect(host.locator(".lf-code-line[data-lf-hi] > .lf-quiet")).to_have_text(
         "highlighted"
     )

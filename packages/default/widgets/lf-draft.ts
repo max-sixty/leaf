@@ -66,7 +66,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
-import { copyMark } from "./copy-mark.js";
+import { copyMark, PressCopy } from "./copy-mark.js";
 import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
@@ -137,6 +137,7 @@ const DraftMessage = UiSchema.TaggedEnum({
     attempt: Schema.optional(Schema.String),
   },
   CompletedSave: {},
+  PressedCopy: {},
   RefusedSave: {},
   // A press of a toolbar mark, by pointer or key.
   PressedTool: { tool: Tool, pointer: Schema.optional(Schema.Boolean) },
@@ -576,6 +577,7 @@ const TOOLS: [Tool, string][] = [
 // the authored body box.
 const DraftRoot = Renderer.ref<HTMLElement>("Draft.root");
 const Tools = Html.ref("Draft.tools", "div");
+const Copy = Html.ref("Draft.copy", "button");
 const Mark = Html.ref("Draft.mark", "button");
 const BodyRef = Html.ref("Draft.body", "div");
 
@@ -670,6 +672,23 @@ const draftKeys = (
       message: DraftMessage.PressedTool({ tool: "cancel" }),
     },
   ],
+});
+// Enter on the draft, where Leaf returns the user after a save, copies its Markdown as
+// Copy does, under the name a code block's Enter goes by. The open editor keeps Enter
+// for its lines, so the row stands only while the draft is closed.
+const copyKeys = (editing: boolean): DrawnKeys<DraftMsg> => ({
+  title: "On a code block",
+  at: "host",
+  rows: editing
+    ? []
+    : [
+        {
+          id: "code.copy",
+          keys: ["Enter"],
+          title: "copy Markdown",
+          message: DraftMessage.PressedCopy(),
+        },
+      ],
 });
 
 // Puts the user on the draft itself, as Leaf returns them there.
@@ -768,6 +787,7 @@ export const Draft = Html.component({
         ),
       ),
     CompletedSave: ($) => $.evolve({ submitted: null }),
+    PressedCopy: ($) => $.run(PressCopy.make({ ref: Copy })),
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true }),
   },
   view: (h, model) => {
@@ -780,94 +800,104 @@ export const Draft = Html.component({
     const { editing, submitted, failed, typing, pointed, armed, asked } = model;
     const id = h.props.id ?? "";
     return withKeys(h, draftKeys(model, available), (keys) =>
-      drawRoot(h, (root) =>
-        // A save in flight is the draft's own business, which it says on its element
-        // as Leaf says its loading there.
-        (submitted !== null ? root.attr("aria-busy", "true") : root)
-          .ref(DraftRoot)
-          .attr(
-            "data-lf-armed",
-            armed && !editing && available && submitted === null ? "" : undefined,
-          )
-          .children(
-            body,
-            h.div.class("lf-draft-room").onMount(
-              EditDraft({
-                saved,
-                available,
-                id,
-                editing,
-                submitted,
-                failed,
-                typing,
-                asked,
-                field: keys.field,
-              }),
-            ),
-            // A refused save's status stands in the toolbar, before its marks, so saying
-            // it moves no words either.
-            h.div
-              .ref(Tools)
-              .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
-              .attr("data-lf-runtime", "")
-              .attr("data-lf-joined", "")
-              .attr("data-lf-typing", typing ? "" : undefined)
-              .attr("data-lf-pointed", pointed ? "" : undefined)
-              .children(
-                h.span
-                  .attrs(offerAttributes("span", "lf-draft-status"))
-                  .attr("role", "status")
-                  .attr("hidden", failed ? undefined : "")
-                  .children(failed ? "Save failed. The edit is kept." : ""),
-                TOOLS.map(([key, action]) =>
-                  actionPress(
-                    h,
-                    "mark",
-                    "",
-                    undefined,
-                    {
-                      key,
-                      action: key === "save" && failed ? "retry" : action,
-                      detail: [key === "edit" && available && EDIT_MOD_HINT],
-                    },
-                    (press) =>
-                      keys
-                        .control(press, `draft.${key}`)
-                        .ref(Mark.at(key))
-                        .attr("data-lf-draft-action", key)
-                        // A click from the keyboard carries no pointer (`pointerId` -1).
-                        .on("click", ({ pointerId }) =>
-                          DraftMessage.PressedTool({
-                            tool: key,
-                            pointer: pointerId !== -1,
-                          }),
-                        )
-                        .attr(
-                          "hidden",
-                          (key === "edit" ? editing : !editing) ? "" : undefined,
-                        )
-                        .attr(
-                          "aria-disabled",
-                          (
-                            key === "edit"
-                              ? editing || submitted !== null || !available
-                              : !editing || (key === "save" && !available)
-                          )
-                            ? "true"
-                            : undefined,
-                        )
-                        .attr(
-                          "aria-expanded",
-                          key === "edit" ? (editing ? "true" : "false") : undefined,
-                        ),
-                  ),
-                ),
-                // Copy stands last, so Tab from the editor reaches Save first. It
-                // copies the words the box shows, the open editor's as of its typing's
-                // last rest, which leaving the editor settles.
-                copyMark(h, { noun: "Markdown", value: model.held ?? saved }),
+      withKeys(h, copyKeys(editing), (copying) =>
+        drawRoot(h, (root) =>
+          // A save in flight is the draft's own business, which it says on its element
+          // as Leaf says its loading there.
+          copying
+            .control(
+              submitted !== null ? root.attr("aria-busy", "true") : root,
+              "code.copy",
+            )
+            .ref(DraftRoot)
+            .attr(
+              "data-lf-armed",
+              armed && !editing && available && submitted === null ? "" : undefined,
+            )
+            .children(
+              body,
+              h.div.class("lf-draft-room").onMount(
+                EditDraft({
+                  saved,
+                  available,
+                  id,
+                  editing,
+                  submitted,
+                  failed,
+                  typing,
+                  asked,
+                  field: keys.field,
+                }),
               ),
-          ),
+              // A refused save's status stands in the toolbar, before its marks, so saying
+              // it moves no words either.
+              h.div
+                .ref(Tools)
+                .attrs(offerAttributes("div", "lf-draft-tools lf-mark-bar"))
+                .attr("data-lf-runtime", "")
+                .attr("data-lf-joined", "")
+                .attr("data-lf-typing", typing ? "" : undefined)
+                .attr("data-lf-pointed", pointed ? "" : undefined)
+                .children(
+                  h.span
+                    .attrs(offerAttributes("span", "lf-draft-status"))
+                    .attr("role", "status")
+                    .attr("hidden", failed ? undefined : "")
+                    .children(failed ? "Save failed. The edit is kept." : ""),
+                  TOOLS.map(([key, action]) =>
+                    actionPress(
+                      h,
+                      "mark",
+                      "",
+                      undefined,
+                      {
+                        key,
+                        action: key === "save" && failed ? "retry" : action,
+                        detail: [key === "edit" && available && EDIT_MOD_HINT],
+                      },
+                      (press) =>
+                        keys
+                          .control(press, `draft.${key}`)
+                          .ref(Mark.at(key))
+                          .attr("data-lf-draft-action", key)
+                          // A click from the keyboard carries no pointer (`pointerId` -1).
+                          .on("click", ({ pointerId }) =>
+                            DraftMessage.PressedTool({
+                              tool: key,
+                              pointer: pointerId !== -1,
+                            }),
+                          )
+                          .attr(
+                            "hidden",
+                            (key === "edit" ? editing : !editing) ? "" : undefined,
+                          )
+                          .attr(
+                            "aria-disabled",
+                            (
+                              key === "edit"
+                                ? editing || submitted !== null || !available
+                                : !editing || (key === "save" && !available)
+                            )
+                              ? "true"
+                              : undefined,
+                          )
+                          .attr(
+                            "aria-expanded",
+                            key === "edit" ? (editing ? "true" : "false") : undefined,
+                          ),
+                    ),
+                  ),
+                  // Copy stands last, so Tab from the editor reaches Save first. It
+                  // copies the words the box shows, the open editor's as of its typing's
+                  // last rest, which leaving the editor settles.
+                  copyMark(h, {
+                    noun: "Markdown",
+                    value: model.held ?? saved,
+                    ref: Copy,
+                  }),
+                ),
+            ),
+        ),
       ),
     );
   },

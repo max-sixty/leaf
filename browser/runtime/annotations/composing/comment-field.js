@@ -77,15 +77,15 @@ import { AdvertisesKeys, ScopeBindings } from "../../dom/keyboard/shown-keys.js"
 import {
   readAttachedMedia,
   scopedMediaUrl,
+  uploadImages,
   writeAttachedMedia,
 } from "../../records/media.js";
-import { rememberWriting, watchDraft } from "../../records/draft-editors.js";
+import { rememberWriting, shownIn, watchDraft } from "../../records/draft-editors.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
 import { LayerClient } from "../../transport/layer-client.js";
-import { errorOver, Errors } from "../../transport/errors.js";
-import { holdRendering } from "../../base/rendering.js";
+import { errorOver, Errors,                  } from "../../transport/errors.js";
 import { focusDestination, focused } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
+import {                readAtom } from "../../base/state-atom.js";
 import { standsFor } from "../../dom/press.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import { leaveBox } from "../../records/thread/landing.js";
@@ -231,6 +231,15 @@ const DraftError = UiAtom.family(
   { name: "CommentField.error" },
 );
 
+/** Whether an error stands at a box, read through `get`, which says it there on the
+ *  cover its frame draws: the box it is about, or the box on screen holding the draft
+ *  it is about. The panel's dot marks only those that stand nowhere. */
+export const standsAtItsBox = (get          , error             ) => {
+  const box =
+    error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
+  return Boolean(box?.closest(".lf-compose-field")) && !error.passed;
+};
+
 // The name of the scope the box's words stand in, which the frame reports.
 const scopeOf = (draft        ) => `text-box:${draft}`;
 
@@ -361,20 +370,10 @@ const fieldServices = Layer.mergeAll(
           notifications.announce(
             images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
           );
-          const release = holdRendering();
           return yield* Effect.promise(async () => {
             try {
-              const paths = await Promise.all(
-                images.map((image) => uploadMedia(image)),
-              );
+              const paths = await uploadImages(images, uploadMedia);
               if (!paths.every((path)                 => path !== null)) return null;
-              await Promise.all(
-                paths.map((path) => {
-                  const picture = document.createElement("img");
-                  picture.src = scopedMediaUrl(path);
-                  return picture.decode().catch(() => {});
-                }),
-              );
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -384,8 +383,6 @@ const fieldServices = Layer.mergeAll(
                 draft,
               });
               return null;
-            } finally {
-              release();
             }
           });
         });

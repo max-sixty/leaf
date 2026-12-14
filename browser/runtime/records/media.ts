@@ -183,6 +183,32 @@ export function writeAttachedMedia(text: string, paths: readonly string[]) {
   return text + "\n\n" + images;
 }
 
+/** Uploads `images` to the page's media and decodes each, so its tile in a box's shelf
+ *  draws at its size rather than growing from its empty size and moving the shelf
+ *  without input: their paths, null for one the server didn't take. The upload belongs
+ *  to the rendering of the gesture that attached it, so the page's rendering stays open
+ *  until the pictures are ready to draw (base/rendering.js, `holdRendering`). */
+export async function uploadImages(
+  images: readonly Blob[],
+  uploadMedia: (image: Blob) => Promise<string | null>,
+) {
+  const release = holdRendering();
+  try {
+    const paths = await Promise.all(images.map((image) => uploadMedia(image)));
+    await Promise.all(
+      paths.map((path) => {
+        if (path === null) return;
+        const picture = document.createElement("img");
+        picture.src = scopedMediaUrl(path);
+        return picture.decode().catch(() => {});
+      }),
+    );
+    return paths;
+  } finally {
+    release();
+  }
+}
+
 // ---------------------------------------------------------------------------
 // What a press opens
 // ---------------------------------------------------------------------------

@@ -6,9 +6,9 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { hint } from "../annotations/composing/field-frame.js";
+import { standsAtItsBox } from "../annotations/composing/comment-field.js";
 import {
   holdsDraftWith,
-  standsAtItsBox,
   wireInput,
   writesInWith,
 } from "../annotations/composing/input.js";

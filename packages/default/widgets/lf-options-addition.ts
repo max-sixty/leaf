@@ -11,6 +11,7 @@ import {
   Command,
   Component,
   Effect,
+  FiberSet,
   Html,
   Schema,
   UiSchema,
@@ -102,7 +103,6 @@ const submitLayer = Submit.toLayer(
     const record = (yield* RecordAction) as RecordActionFn;
     return ({ addition, text }) =>
       Effect.gen(function* () {
-        const run = Effect.runPromiseWith(yield* Effect.context<never>());
         const kept = draft(addition.group, "add");
         const generation = kept.read();
         if (!generation || !addition.canAdd || !addition.canChoose) return;
@@ -110,7 +110,13 @@ const submitLayer = Submit.toLayer(
         const option = `${addition.group}-option-${attempt}`;
         const picked = new Set(addition.multiple ? draftChoice(addition, payload) : []);
         picked.add(option);
-        const add = run(
+        // The add and the pick travel together. The add claims its generation as it
+        // starts, which takes the generation out of the draft's reading; one it didn't
+        // claim, as during a delivery reload, still stands there, and a pick sent then
+        // would name an option the group never gets.
+        const sending = yield* FiberSet.make();
+        yield* FiberSet.run(
+          sending,
           record({
             verb: "add",
             detail: { option, text },
@@ -118,22 +124,17 @@ const submitLayer = Submit.toLayer(
             attempt,
           }),
         );
-        // The add claims its generation in this task, as `run` starts it, and the claim
-        // takes the generation out of the draft's reading. One it didn't claim, as
-        // during a delivery reload, still stands there, and a pick sent then would name
-        // an option the group never gets.
-        const pick =
-          kept.read()?.attempt !== attempt
-            ? run(
-                record({
-                  verb: "choose",
-                  detail: { value: [...picked] },
-                  says: `Chose “${text}”`,
-                }),
-              )
-            : null;
-        yield* Effect.promise(() => Promise.all([add, pick]));
-      });
+        if (kept.read()?.attempt !== attempt)
+          yield* FiberSet.run(
+            sending,
+            record({
+              verb: "choose",
+              detail: { value: [...picked] },
+              says: `Chose “${text}”`,
+            }),
+          );
+        yield* FiberSet.awaitEmpty(sending);
+      }).pipe(Effect.scoped);
   }),
 );
 

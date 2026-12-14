@@ -322,18 +322,28 @@ lines is no bar (the maintainer).
    blurs. A box that changes surface is a new element, so its tests assert what the user
    keeps. Left, in order:
    - A refused Send returns its words without displacing the next draft. This is a defect
-     on main, fixed first in a PR of its own.
-   - The box itself becomes a component that the bar, the thread card and the messages
-     draw as a child, with replies and rewrites on the same session, keyed by comment.
-     This retires `wireInput` (`annotations/composing/input.ts`), `drafts.ts`' listener
-     tables and `message-edit.ts`'s copies of editor state. The bar's collapsed presses
-     get Leaf's tooltip through `actionPress` (item 3). An outlet that turns the box away
-     is then judged in the seat's reading, before the home gives the box up. The step
+     on main, fixed first in a PR of its own (#9628).
+   - The box itself becomes a component its owner draws as a child (`CommentField`,
+     `annotations/composing/comment-field.ts`, whose header holds the contract), landing
+     one surface per PR, each moving its surface's callers off `wireInput`
+     (`annotations/composing/input.ts`), which stays the old home until the last:
+     - A. the options group's Another option field: done (#PR);
+     - B. a thread's reply, with its session keyed by comment (`replies.ts`), built on
+       #9628's held replies;
+     - C. a message's rewrite, on the same session (`message-edit.ts`'s copies of editor
+       state);
+     - D. the floating panel's page field (`panel/field-controller.ts`), which leaves
+       item 10 nothing of the field;
+     - E. the comment bar (`selection.ts`' session). The bar's collapsed presses get
+       Leaf's tooltip through `actionPress` (item 3), and an outlet that turns the box
+       away is judged in the seat's reading, before the home gives the box up. It
+       deletes `wireInput` and `input.ts`, and the frame's slot for a box drawn as a
+       child stops depending on whether it was given nodes.
+   - The draft's words reach every box through one keyed reading, retiring `drafts.ts`'
+     listener tables, once #9628 has reshaped how refused words come back. The step
      sequences against item 2's popovers, which rewrite `selection.ts`'s options.
 
-   _Test first:_ a failed save that outlives its editor keeps retrying and keeps the
-   unload prompt and the `pagehide` resend; a refused Send returns its words without
-   displacing the next draft; Tab into an empty reply is told from Tab within it.
+   _Test first:_ a refused Send returns its words without displacing the next draft.
 
 7. **Held news and focus handoff.** Done (#9427): the user stays on every node a draw
    keeps (`readings/effect-root.ts`'s header), and a completion compares the input count

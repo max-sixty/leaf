@@ -74,7 +74,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { draftIn, rememberWriting, shownIn } from "../../records/draft-editors.js";
+import { draftIn, rememberWriting } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
@@ -96,6 +96,7 @@ import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import {
   readAttachedMedia,
   scopedMediaUrl,
+  uploadImages,
   writeAttachedMedia,
 } from "../../records/media.js";
 import { Notifications, NOTICE_PRESS } from "../../transport/notifications.js";
@@ -141,7 +142,6 @@ import { move } from "../../dom/dom-move.js";
 import { standsFor } from "../../dom/press.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { errorOver, Errors } from "../../transport/errors.js";
-import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { coarsePointer } from "../../base/pointer.js";
 
@@ -153,7 +153,6 @@ import {
 
 
 } from "../../records/composition-input.js";
-
 
 
 
@@ -350,15 +349,6 @@ export const coveredBox = (
   get          ,
   ta                                                              ,
 ) => ta?.[INPUT_DRAFT]?.covered(get) ?? null;
-// Whether an error stands at a box, read through `get`, which says it there on the
-// cover its frame draws: the box it is about, or the box on screen holding the draft it
-// is about. The panel's dot marks only those that stand nowhere. A box that stops
-// showing the words passes its own errors, so a standing one is always on screen.
-export const standsAtItsBox = (get          , error             ) => {
-  const box =
-    error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
-  return Boolean(box?.closest(".lf-compose-field")) && !error.passed;
-};
 // Contextual destinations include geometry the application reads in its repaint.
 // Publish those two values; each field reads them with its other reactive inputs.
 const hintedBox = createStateAtom                (null);
@@ -1217,12 +1207,11 @@ export function wireInput(
       images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
     );
     const { uploadMedia } = getService(LayerClient);
-    const release = holdRendering();
     const { promise, resolve } = Promise.withResolvers         ();
     const started                = {
-      paths: Promise.all(images.map((image) => uploadMedia(image))),
+      paths: uploadImages(images, uploadMedia),
       mayReveal: retainUserIntent(),
-      landed: promise.finally(release),
+      landed: promise,
       settle: resolve,
       moved: false,
     };
@@ -1243,14 +1232,6 @@ export function wireInput(
       const paths = await pending.paths;
       if (!holds()) return;
       if (!paths.every((path)                 => path !== null)) return;
-      await Promise.all(
-        paths.map((path) => {
-          const picture = document.createElement("img");
-          picture.src = scopedMediaUrl(path);
-          return picture.decode().catch(() => {});
-        }),
-      );
-      if (!holds()) return;
       if (pending.moved) {
         getService(Errors).raiseError(
           "Image not added — the comment moved before it finished uploading",

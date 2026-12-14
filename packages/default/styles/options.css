@@ -644,7 +644,7 @@ lf-option > [part~="mark"]:focus-visible {
         border-start-end-radius: calc(var(--lf-r-in) * var(--lf-option-in-row));
       }
       &:not([multiple]):is([closed], :where(.lf-chrome *)):not(
-          :has(> lf-option:last-of-type ~ *)
+          :has(> lf-option:nth-last-child(1 of lf-option:not([data-lf-added])) ~ *)
         ) {
         & > lf-option:first-of-type:not(:last-child) {
           border-end-start-radius: calc(var(--lf-r-in) * var(--lf-option-in-row));

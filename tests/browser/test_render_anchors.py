@@ -7288,7 +7288,9 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
     match stays and says "Searching", and the search's first slice landing on the first
     match in the window moves nothing: once the search ends, Shift+n comes round from
     the first match to the last. The page's zero-delay timers are held so the search
-    stands unfinished, and its first slice takes a dozen steps (`__steps`)."""
+    stands unfinished. After a dozen readings (`__steps`) the clock moves a long way at
+    each reading, so a slice ends after its next step however many of those readings
+    other code took before the search began."""
     lines = "\n".join(f"Line {n}." for n in range(60))
     documents = "".join(
         f'<lf-text-document id="d{i}" label="doc-{i}.md">'
@@ -7309,8 +7311,11 @@ def test_a_step_back_after_the_page_changed_keeps_the_match_it_stood_on(browser,
         """() => {
           document.getElementById("d1").scrollIntoView({ block: "start" });
           const now = performance.now.bind(performance);
+          let late = 0;
           performance.now = () =>
-            window.__steps === undefined || window.__steps-- > 0 ? now() : now() + 1e9;
+            window.__steps === undefined || window.__steps-- > 0
+              ? now()
+              : now() + 1e9 * ++late;
           const run = (window.__run = window.setTimeout);
           window.__held = [];
           window.setTimeout = (f, ms, ...rest) =>

@@ -3074,18 +3074,18 @@ def test_an_optimistic_presentation_fault_does_not_change_delivery_result(
     page = open_page(browser, serve(SUGGESTION_PAGE))
     page.route("**/api/state*", refuse)
     # The fault is raised by the widget's own optimistic paint: the proposed deletion
-    # loses its quiet label once the suggestion is decided, which only that paint
+    # loses its quiet word once the suggestion is decided, which only that paint
     # changes before the log answers.
     page.evaluate(
         """() => {
           const target = document.querySelector('#sug-refill lf-old');
-          const removeAttribute = target.removeAttribute;
-          target.removeAttribute = function(name) {
-            if (name === 'data-lf-quiet') {
-              target.removeAttribute = removeAttribute;
+          const removeChild = target.removeChild;
+          target.removeChild = function(node) {
+            if (node.classList?.contains('lf-quiet')) {
+              target.removeChild = removeChild;
               throw new Error('injected optimistic presentation fault');
             }
-            return removeAttribute.call(this, name);
+            return removeChild.call(this, node);
           };
         }"""
     )

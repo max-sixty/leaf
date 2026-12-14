@@ -20,8 +20,8 @@
  * presses the answer's margin entry, as a click on it would.
  *
  * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
- * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource` with a
- * declarative `data-lf-quiet` attribute, sends `RecordAction` / `TakeBack` through
+ * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource`, each
+ * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `TakeBack` through
  * `update`, reports its answers' keys from the state that offers them, and manages the
  * margin contribution, word-level highlight ranges, and block-fold motion inside
  * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
@@ -43,6 +43,7 @@ import {
   defineWidget,
   drawRoot,
   drawSource,
+  quietWord,
   RecordAction,
 
 
@@ -632,12 +633,12 @@ export const Suggestion = Html.component({
                 (node.tag === "lf-old" || node.tag === "lf-new")
               ) {
                 const quiet = decided
-                  ? false
+                  ? null
                   : node.tag === "lf-old"
                     ? "proposed deletion"
                     : "proposed insertion";
                 return drawSource(h, node, {
-                  attrs: { "data-lf-quiet": quiet },
+                  children: [quietWord(h, quiet), ...drawSource(h, node.children)],
                 });
               }
               return drawSource(h, node);

@@ -2,14 +2,15 @@
    is being presented, and runs once it is (records/undo.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
-import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
-import { createUndo } from "/runtime/records/undo.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import { setImmediate } from "node:timers/promises";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { UndoKeys } from "/runtime/records/undo.js";
+import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
+import { hostKeyboard } from "./keyboard-host.mjs";
 
-test("Undo's key waits while a reading is presented and stands once it is", () => {
+test("Undo's key waits while a reading is presented and stands once it is", async (t) => {
   const event = {
     kind: "action",
     id: "e1",
@@ -29,27 +30,21 @@ test("Undo's key waits while a reading is presented and stands once it is", () =
       },
     }),
   );
-  const presenting = createStateAtom(true);
-  createUndo({
-    post: () => Promise.resolve(null),
-    stateApplying: (get) => get(presenting.atom),
-    unaccountedGesture: () => false,
-  });
-  const { registry } = documentRuntime;
-  const stop = registry.mount(OutsideScopes.atom);
-  // What Undo's row says it does now, as its owner reports it.
-  const undoes = () =>
-    registry
-      .get(OutsideScopes.atom)
-      .flatMap(({ rows }) => rows)
+  stateApplying.set(true);
+  await hostKeyboard(t, UndoKeys);
+  // What Undo's row says it does now, as its owner reports it to the keyboard.
+  const undoes = async () => {
+    await setImmediate();
+    return keyReading(readAtom)
+      ?.input.scopes.flatMap(({ rows }) => rows)
       .find(({ command }) => command === "history.undo")?.does;
+  };
   try {
-    assert.notEqual(undoes(), "runs");
-    presenting.set(false);
-    assert.equal(undoes(), "runs");
+    assert.notEqual(await undoes(), "runs");
+    stateApplying.set(false);
+    assert.equal(await undoes(), "runs");
   } finally {
-    stop();
-    presenting.dispose();
+    stateApplying.set(false);
     applicationState.adopt(servedState());
   }
 });

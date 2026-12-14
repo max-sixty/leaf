@@ -24,9 +24,9 @@ import {
   applicationState,
   whenDocumentPresented,
   readApplication,
+  stateApplying,
 } from "../state/semantic-state.js";
 import { runtime } from "../state/context.js";
-import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import {
   LayerClient,
 
@@ -86,7 +86,6 @@ const writable =       (map                   , prior                   ) =>
 
 
 
-
 function buildStateApplication({
   prepareActivation,
   accountPending,
@@ -111,9 +110,6 @@ function buildStateApplication({
   // it replaced: a notice waiting its turn would keep both alive.
   const newsFormat = (current               ) => (value                         ) =>
     semanticNewsNotice(currentSemanticNews(value, current.reading, current.observed));
-  // Whether an adopted reading is still being presented, which Undo's key reads through
-  // `get`, so the key follows it as the presentation ends.
-  const stateApplying = createStateAtom(false);
   let holdsPasses = false;
   const admission = Semaphore.makeUnsafe(1);
   // Every answer handed in through any door, a state read or a gesture's POST, while
@@ -320,7 +316,6 @@ function buildStateApplication({
   }
 
   return {
-    isApplying: (get           = readAtom) => get(stateApplying.atom),
     holdsPasses: () => holdsPasses,
     stateInHand,
     receiveState,

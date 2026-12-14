@@ -426,11 +426,12 @@ RING_CASES = (
     # The reaction palette a message's strip opens. Its chips are the last boxes the
     # layer dresses in the chrome's chip face, and they are behind a press: the strip
     # shows a token nobody has pressed only while it is open, so a walk of the panel
-    # that never opens one stands on the trigger and nothing under it.
+    # that never opens one stands on the trigger and nothing under it. The press puts
+    # focus on the first chip without its ring, and an arrow there and back rings it.
     (
         "a reaction palette",
-        (),
-        {"ship-review": ((".lf-react-palette:popover-open .lf-react", FLOOR_RING),)},
+        ("ArrowRight", "ArrowLeft"),
+        {"ship-review": ((".lf-react-strip .lf-react-palette .lf-react", FLOOR_RING),)},
     ),
     # On Me opens on its view; the walk's first step lands on a card.
     ("On Me", ("ArrowDown",), {"ship-review": ((None, FLOOR_RING),)}),
@@ -531,7 +532,7 @@ RING_SCOPE_SURFACE = {
     "the leaf's menu": '.lf-floating-panel[data-lf-open="menu"]',
     "the versions menu": '.lf-floating-panel[data-lf-open="versions"]',
     "the command reference": ".lf-command-reference[open]",
-    "a reaction palette": ".lf-react-strip:has(> .lf-react-palette:popover-open)",
+    "a reaction palette": ".lf-react-strip:has(.lf-react-palette)",
 }
 
 
@@ -705,10 +706,12 @@ def _each_aim_surface(page, page_dir):
     open_panel_thread(page, answered)
     page.locator(f"{PANEL_THREAD} .lf-msg-controls > .lf-react-trigger").first.click()
     expect(
-        page.locator(".lf-react-palette:popover-open .lf-react").first
+        page.locator(".lf-react-strip .lf-react-palette .lf-react").first
     ).to_be_visible()
     yield
+    # The list closes as the kit hands focus back to its trigger, a frame on.
     page.keyboard.press("Escape")
+    expect(page.locator(".lf-react-strip .lf-react-palette")).to_have_count(0)
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -1458,9 +1461,11 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
             posture = RING_SCOPE_WIDTH.get(scope)
             # Three rungs, because a scope can be three deep: a field or palette in a
             # view of the panel, then the view, then the page, so every scope starts
-            # from the same page.
+            # from the same page. Each rung is drawn before the next, as a palette
+            # hands focus back to its trigger as it closes.
             for _ in range(3):
                 page.keyboard.press("Escape")
+                rendered(page)
             panel_settled(page, open=False)
             # A scope that held a thread's view chose the panel for threads; the next
             # opens them beside their passages again.

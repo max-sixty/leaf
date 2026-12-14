@@ -32,7 +32,7 @@ atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatin
 atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	57
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
-atom-read	browser/runtime/annotations/composing/aim.ts	createAim	7
+atom-read	browser/runtime/annotations/composing/aim.ts	createAim	6
 atom-read	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
 atom-read	browser/runtime/annotations/composing/drawing.ts	createDrawingController	3
 atom-read	browser/runtime/annotations/composing/engagement.ts	createEngagement	3
@@ -568,8 +568,10 @@ module-state	browser/runtime/annotations/composing/selection.ts	fabSuggest	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAbout	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	pickerMode	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
+module-state	browser/runtime/annotations/design.ts	designMode	1
 module-state	browser/runtime/annotations/editor-view.ts	classes	1
 module-state	browser/runtime/annotations/editor-view.ts	editorViewOver	1
 module-state	browser/runtime/annotations/place-preview.ts	reading	1
@@ -1069,9 +1071,6 @@ named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.fab
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.moveFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.restoreFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.seatFab	1
-named	browser/runtime/annotations/design.ts	createDesignMode.paintLegend	1
-named	browser/runtime/annotations/design.ts	inspectEl	1
-named	browser/runtime/annotations/design.ts	legendRoot	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
@@ -1174,7 +1173,6 @@ service-bridge	browser/runtime/annotations/composing/region-capture.ts	createReg
 service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	2
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2
 service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	13
-service-bridge	browser/runtime/annotations/design.ts	createDesignMode	1
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
 service-bridge	browser/runtime/application.ts	createApplication	12
 service-bridge	browser/runtime/base/document-context.ts	getService	1

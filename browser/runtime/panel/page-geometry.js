@@ -32,23 +32,17 @@ import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 
-
-
-
+import { legendScrolled, queueLegend } from "../annotations/design.js";
 
 export function createPageGeometry({
   refreshAnchorHover,
   refreshAim,
   shiftDrawings,
-  queueLegend,
-  legendScrolled,
   activeActionAnchor,
   refreshActionBar,
   scheduleThreadPreviewPosition,
   syncReactLayout,
 }
-
-
 
 
 

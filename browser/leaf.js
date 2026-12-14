@@ -319,12 +319,7 @@ async function boot() {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
       chromeForeground.append(liveEl);
-      chromeRoot.append(
-        marginBarLayer,
-        drawingPaint.layer,
-        fabBar,
-        chromeForeground,
-      );
+      chromeRoot.append(marginBarLayer, drawingPaint.layer, fabBar, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();

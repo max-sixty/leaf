@@ -384,16 +384,19 @@ lines is no bar (the maintainer).
     rows (`base/page-controls.ts`) as reports to a provider on the root, which retires
     `panel/page-keys/touch-controls.ts`' `registered`, and `host/sample-child.ts`'s
     `commands` as a root Subscription on the sample port's messages
-    (`07_browser/20_document-events.ts`) once item 8 opens a thread from state. The
-    panel's field hands selected words to the comment box as a
-    press is released. From a document listener its own Mount holds, it cancels the
-    click the browser may send after a touch tap (`claimReleaseClick`, `dom/press.ts`),
-    so that click doesn't press the control now under the finger. A click that continues
-    a run presses no control the panel drew since the run began. Drawn under the
-    document's root, the panel also retires what its own root costs today:
-    - its root provides only the registry and the key services, so the head line's
-      Resolve and Reopen settle through `settleThreadAt` from the panel's controller
-      rather than the card's `SettleThread` command;
+    (`07_browser/20_document-events.ts`), the item's last step. That step needs a thread
+    opened from state: `OpenThread` becomes a message to the place that draws the
+    thread, the panel's state once the panel is under the root or the page's seat, and
+    the sample's `thread` request sends it. The panel's field hands selected words to
+    the comment box as a press is released. From a document listener its own Mount
+    holds, it cancels the click the browser may send after a touch tap
+    (`claimReleaseClick`, `dom/press.ts`), so that click doesn't press the control now
+    under the finger. A click that continues a run presses no control the panel drew
+    since the run began. The head line's Resolve and Reopen settle through
+    `settleThreadAt` from the panel's controller, because the card's `SettleThread`
+    command is private to `ThreadCard` (`records/thread/card.ts`); the head line issues
+    `SettleThread` instead. Drawn under the document's root, the panel also retires what
+    its own root costs today:
     - it hears the keyboard through the `Keys` relay, which can draw two readings in one
       task, and `tests/write_watch.js` credits that double write (`panelBodyKeyFlip`);
     - its click capture runs ahead of the root, so the height hold and the news landing

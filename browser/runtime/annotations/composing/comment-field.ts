@@ -89,7 +89,6 @@ import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import { standsFor } from "../../dom/press.js";
 import { followBoxGrowth, readBoxPlace } from "../../records/thread/reply-landing.js";
 import { leaveBox } from "../../records/thread/landing.js";
-import type { HintWords } from "../../records/composition-input.js";
 import {
   BoxHint,
   CompositionFrame,
@@ -121,7 +120,7 @@ const RestPress = Schema.Struct({
   keys: Schema.Array(Schema.String),
 });
 
-export const CommentFieldProps = Schema.Struct({
+const CommentFieldProps = Schema.Struct({
   // The draft the field writes (records/drafts.js), and what it holds as the field opens.
   draft: Schema.String,
   initialValue: Schema.String,
@@ -183,7 +182,9 @@ const FieldModel = Schema.Struct({
 });
 type Model = typeof FieldModel.Type;
 
-const BlobSchema = Schema.declare((value): value is Blob => value instanceof Blob);
+const BlobSchema = Schema.declare(
+  (value): value is Blob => value instanceof window.Blob,
+);
 
 const FieldMessage = UiSchema.TaggedEnum({
   TypedInEditor: { text: Schema.String },
@@ -210,7 +211,7 @@ const FieldMessage = UiSchema.TaggedEnum({
 type Msg = (typeof FieldMessage)["Type"];
 
 /** What the user asked of the box, which its owner decides on. */
-export const CommentFieldEvent = UiSchema.TaggedEnum({
+const CommentFieldEvent = UiSchema.TaggedEnum({
   // The draft as it now stands: its words with its pictures' Markdown.
   Edited: { value: Schema.String },
   // A send of the draft (`raw`, its words trimmed as `text`, the words alone `typed`),
@@ -506,7 +507,7 @@ const sending = (
   );
 };
 
-export const CommentFieldNoDeps = Html.component({
+const CommentFieldNoDeps = Html.component({
   name: "CommentField",
   props: CommentFieldProps,
   model: FieldModel,
@@ -645,7 +646,7 @@ export const CommentFieldNoDeps = Html.component({
     const hint: HintProps = {
       rich,
       lead,
-      words: props.hint as HintWords,
+      words: props.hint,
       entering,
       key: suffix,
       line: lineHint,

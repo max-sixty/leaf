@@ -29,10 +29,8 @@ import {
   Html,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
-  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -65,6 +63,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { renderedWords } from "/runtime/lib/markdown.js";
 import { FilterShare, type FilterReport } from "./filter-share.js";
@@ -353,6 +352,17 @@ const identitiesOf = (config: GroupConfig, optionIds: readonly string[]) =>
       ]
     : [];
 
+// The identities a group numbers, in its options' order, its own then the user's,
+// read from ids alone.
+const identitiesFor = (props: OptionsProps) => {
+  const config = groupConfig(props);
+  const authored = config.authored.map((option) => option.attrs.id ?? "");
+  const added = additions(props.state)
+    .map(({ id }) => id)
+    .filter((id) => !authored.includes(id));
+  return identitiesOf(config, [...authored, ...added]);
+};
+
 const AnotherForm = Html.ref("Options.another", "form");
 const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
 
@@ -542,20 +552,11 @@ export const Options = Html.component({
   init: ($) => ({
     open: $.props.kept?.settledOpen === true,
     chose: null,
-    numbered: identitiesOf(
-      groupConfig($.props),
-      allOptions($.props).map((option) => option.id),
-    ),
+    numbered: identitiesFor($.props),
   }),
   // Each option keeps the number it was first drawn with, so one the user adds after
   // another is taken back takes a new number rather than the old one's.
-  onPropsChange: (props) =>
-    OptionsMessage.Numbered({
-      ids: identitiesOf(
-        groupConfig(props),
-        allOptions(props).map((option) => option.id),
-      ),
-    }),
+  onPropsChange: (props) => OptionsMessage.Numbered({ ids: identitiesFor(props) }),
   update: {
     ReachedAnother: ($) =>
       available($.props.state, "choose")
@@ -677,12 +678,6 @@ export const Options = Html.component({
       };
     });
     const faceById = new Map(faces.map((entry) => [entry.id, entry.face]));
-    const numbered = new Set(model.numbered);
-    const fresh = identitiesOf(
-      config,
-      faces.map(({ id }) => id),
-    ).filter((identity) => !numbered.has(identity));
-    const identities = [...model.numbered, ...fresh];
     const added = additions(state);
     const authoredIds = authored.map((option) => option.attrs.id ?? "").filter(Boolean);
 
@@ -691,87 +686,91 @@ export const Options = Html.component({
         .ref(OptionsRoot)
         .onMount(ShowChoice({}))
         .children(
-          withKeys(h, groupKeys(config, state, identities, faces, picked), (keys) => [
-            settled
-              ? SettledRow(h, {
-                  open,
-                  controls: options.map((option) => option.id),
-                  names: options
-                    .filter((option) => picked.has(option.id))
-                    .map((option) => option.label)
-                    .filter(Boolean),
-                  changes,
-                  toggled: OptionsMessage.ToggledSettled(),
-                })
-              : null,
-            ...renderGroupChildren(
-              h,
-              keys,
-              props.children ?? [],
-              added,
-              groupId,
-              offered,
-              faceById,
-              collapsed,
-              visibleKeys,
-            ),
-            offered
-              ? h.form
-                  .ref(AnotherForm)
-                  .attrs(offerAttributes("form", "lf-another"))
-                  .attr("part", "cell another")
-                  .attr("data-lf-form", form)
-                  .attr("hidden", collapsed ? "" : undefined)
-                  // The field's digit, ahead of the editor its mount appends.
-                  .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
-                  .onMount(
-                    AddField({
-                      group: groupId,
-                      picked: [...picked],
-                      chose: model.chose,
-                      added: added.map(({ id }) => id),
-                      authoredIds,
-                      multiple,
-                      canChoose,
-                      canAdd,
-                    }),
-                  )
-              : null,
-            choosable && multiple
-              ? h
-                  .el("lf-options-done")
-                  .attrs(offerAttributes("lf-options-done", "lf-options-done"))
-                  .attr("part", "cell done")
-                  .attr("data-lf-form", form)
-                  .attr("data-lf-joined", "")
-                  .attr("hidden", collapsed ? "" : undefined)
-                  .children(
-                    actionPress(
-                      h,
-                      "commit",
-                      "lf-done",
-                      undefined,
-                      { key: "lf-done" },
-                      (press) =>
-                        keys
-                          .control(press, "option.done")
-                          .attr(
-                            "aria-label",
-                            answered
-                              ? "Take back Done: reopen these options"
-                              : "Done: these picks are complete",
-                          )
-                          .attr("aria-pressed", answered ? "true" : "false")
-                          .attr(
-                            "aria-disabled",
-                            doneAvailable(state) ? undefined : "true",
-                          )
-                          .on("click", OptionsMessage.PressedDone())
-                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
-                    ),
-                  )
-              : null,
-          ]),
+          withKeys(
+            h,
+            groupKeys(config, state, model.numbered, faces, picked),
+            (keys) => [
+              settled
+                ? SettledRow(h, {
+                    open,
+                    controls: options.map((option) => option.id),
+                    names: options
+                      .filter((option) => picked.has(option.id))
+                      .map((option) => option.label)
+                      .filter(Boolean),
+                    changes,
+                    toggled: OptionsMessage.ToggledSettled(),
+                  })
+                : null,
+              ...renderGroupChildren(
+                h,
+                keys,
+                props.children ?? [],
+                added,
+                groupId,
+                offered,
+                faceById,
+                collapsed,
+                visibleKeys,
+              ),
+              offered
+                ? h.form
+                    .ref(AnotherForm)
+                    .attrs(offerAttributes("form", "lf-another"))
+                    .attr("part", "cell another")
+                    .attr("data-lf-form", form)
+                    .attr("hidden", collapsed ? "" : undefined)
+                    // The field's digit, ahead of the editor its mount appends.
+                    .children(keys.badge(KeyBadge(h).key("write"), "option.write"))
+                    .onMount(
+                      AddField({
+                        group: groupId,
+                        picked: [...picked],
+                        chose: model.chose,
+                        added: added.map(({ id }) => id),
+                        authoredIds,
+                        multiple,
+                        canChoose,
+                        canAdd,
+                      }),
+                    )
+                : null,
+              choosable && multiple
+                ? h
+                    .el("lf-options-done")
+                    .attrs(offerAttributes("lf-options-done", "lf-options-done"))
+                    .attr("part", "cell done")
+                    .attr("data-lf-form", form)
+                    .attr("data-lf-joined", "")
+                    .attr("hidden", collapsed ? "" : undefined)
+                    .children(
+                      actionPress(
+                        h,
+                        "commit",
+                        "lf-done",
+                        undefined,
+                        { key: "lf-done" },
+                        (press) =>
+                          keys
+                            .control(press, "option.done")
+                            .attr(
+                              "aria-label",
+                              answered
+                                ? "Take back Done: reopen these options"
+                                : "Done: these picks are complete",
+                            )
+                            .attr("aria-pressed", answered ? "true" : "false")
+                            .attr(
+                              "aria-disabled",
+                              doneAvailable(state) ? undefined : "true",
+                            )
+                            .on("click", OptionsMessage.PressedDone())
+                            .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                      ),
+                    )
+                : null,
+            ],
+          ),
         ),
     );
   },
@@ -779,47 +778,45 @@ export const Options = Html.component({
 
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream("ShowChoice", {}, (host: HTMLElement) =>
-  Stream.callback<OptionsMessage>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() => {
-        const say = (message: OptionsMessage) => Queue.offerUnsafe(queue, message);
-        // A click aimed at an option's body or mark picks it, where the mark is a live
-        // checkbox, and is the group's: a press on an option card's marked words opens
-        // no thread (annotations/composing/surface.ts).
-        const click = (event: MouseEvent) => {
-          const { target } = event;
-          const option = target instanceof Element ? target.closest("lf-option") : null;
-          if (!option || option.parentElement !== host) return;
-          const mark = markOf(option);
-          if (!mark || mark.ariaDisabled === "true") return;
-          const aimed = aimedAt(event, option);
-          if (aimed !== option && aimed !== mark) return;
-          event.preventDefault();
-          say(OptionsMessage.Picked({ id: option.id }));
-        };
-        const command = (event: Event) => {
-          const { command, source } = event as CommandEvent;
-          if (command === "--choose" && source instanceof HTMLButtonElement)
-            say(
-              OptionsMessage.Asked({
-                value: source.value,
-                words: source.textContent?.trim() ?? "",
-              }),
-            );
-        };
-        const reveal = () => say(OptionsMessage.Revealed());
-        host.addEventListener("click", click);
-        host.addEventListener("command", command);
-        host.addEventListener("beforematch", reveal, true);
-        return () => {
-          host.removeEventListener("click", click);
-          host.removeEventListener("command", command);
-          host.removeEventListener("beforematch", reveal, true);
-        };
-      }),
-      (stop) => Effect.sync(stop),
-    ),
-  ),
+  listenEvents<OptionsMessage>((say, signal) => {
+    // A click aimed at an option's body or mark picks it, where the mark is a live
+    // checkbox, and is the group's: a press on an option card's marked words opens no
+    // thread (annotations/composing/surface.ts). Where the group takes no pick now, the
+    // click stays the page's, so those words still open theirs.
+    host.addEventListener(
+      "click",
+      (event) => {
+        const { target } = event;
+        const option = target instanceof Element ? target.closest("lf-option") : null;
+        if (!option || option.parentElement !== host) return;
+        const mark = markOf(option);
+        if (!mark || mark.ariaDisabled === "true") return;
+        const aimed = aimedAt(event, option);
+        if (aimed !== option && aimed !== mark) return;
+        event.preventDefault();
+        say(OptionsMessage.Picked({ id: option.id }));
+      },
+      { signal },
+    );
+    host.addEventListener(
+      "command",
+      (event) => {
+        const { command, source } = event as CommandEvent;
+        if (command === "--choose" && source instanceof HTMLButtonElement)
+          say(
+            OptionsMessage.Asked({
+              value: source.value,
+              words: source.textContent?.trim() ?? "",
+            }),
+          );
+      },
+      { signal },
+    );
+    host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
+      capture: true,
+      signal,
+    });
+  }),
 );
 
 const isSourceElement = (value: unknown): value is SourceElement =>

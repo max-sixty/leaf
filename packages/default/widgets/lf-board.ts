@@ -70,10 +70,8 @@ import {
   HtmlSubscription,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
-  Stream,
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -96,18 +94,19 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-import { Press } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { listenEvents, Press } from "/runtime/lib/effect-helpers.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   BOARD_CARD_MESSAGES,
+  BOARD_CARD_TAGS,
   BoardCardShare,
   CardChoiceReport,
   CardFace,
   Choice,
+  Point,
 } from "./lf-card.js";
 
 /** Every column's cards in order, by id. */
@@ -133,9 +132,6 @@ type CardView = ParsedCard & { readonly choice: Choice | null };
 
 const BoardProps = Schema.Struct(widgetProps);
 type Props = typeof BoardProps.Type;
-
-const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number });
-type Point = typeof Point.Type;
 
 /** A card's place: its column, and its index among that column's cards. */
 const Slot = Schema.Struct({ column: Schema.String, index: Schema.Number });
@@ -169,13 +165,12 @@ type Drag = typeof Drag.Type;
 
 const BoardModel = Schema.Struct({
   drag: Schema.NullOr(Drag),
-  // A pointer pressing a grip, not yet moved far enough to drag its card: whether a
-  // finger made it, and whether it has rested long enough to drag.
+  // A pointer pressing a grip, not yet moved far enough to drag its card, and whether
+  // it may drag: a finger's press only once it has rested (`Rest`).
   press: Schema.NullOr(
     Schema.Struct({
       card: Schema.String,
       ...Held.fields,
-      touch: Schema.Boolean,
       rested: Schema.Boolean,
     }),
   ),
@@ -328,12 +323,7 @@ export const Rest = Command.make(
 
 // The user's hand on the board while it holds a card (`lf-hold`).
 const Holding = Subscription.make("BoardHold", null, () =>
-  Stream.callback<Message>(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => hold(document)),
-      (release) => Effect.sync(release),
-    ),
-  ),
+  listenEvents<Message>(() => hold(document)),
 );
 
 // Focus leaving the grip of a card grabbed by keyboard, where it stands while the grab
@@ -341,17 +331,12 @@ const Holding = Subscription.make("BoardHold", null, () =>
 // location; a drop, focus falling to the body as a change takes its node away, leaves
 // the user where they were (`onCurrentLocation`).
 const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
-  Stream.callback<Message>((queue) =>
-    Effect.acquireRelease(
-      Effect.sync(() =>
-        onCurrentLocation((node, cause, left) => {
-          if (cause === "drop" || node === left || !left) return;
-          Queue.offerUnsafe(queue, BoardMessage.LeftGrip());
-        }),
-      ),
-      (stop) => Effect.sync(() => void stop()),
-    ),
-  ),
+  listenEvents<Message>((send) => {
+    const stop = onCurrentLocation((node, cause, left) => {
+      if (cause !== "drop" && node !== left && left) send(BoardMessage.LeftGrip());
+    });
+    return () => void stop();
+  }),
 );
 
 // ---------- Source parsing & placement ----------
@@ -537,7 +522,7 @@ const BoardCardScope = Html.component({
     key: BoardCardShare,
     schema: Schema.NullOr(CardFace),
     value: ({ props }) => props.face,
-    receives: Object.keys(BOARD_CARD_MESSAGES) as (keyof typeof BOARD_CARD_MESSAGES)[],
+    receives: BOARD_CARD_TAGS,
     collects: {
       schema: CardChoiceReport,
       onChange: (reports) => ScopeMsg.Collected({ reports }),
@@ -731,7 +716,6 @@ function buildFaces(
     const canMove = movable(props, columns, card, at);
     const isLifted = lifted === card.id;
     faces[card.id] = {
-      id: card.id,
       title: card.title,
       column: at ? labelOf(columns, at) : "",
       movable: canMove,
@@ -741,7 +725,6 @@ function buildFaces(
       open: {
         grab: canMove && !holding,
         held: isLifted,
-        cancel: isLifted || dragged === card.id,
       },
       destinations:
         columns.length < 2
@@ -849,9 +832,7 @@ export const Board = Html.component({
                   .length;
         }
       } else {
-        const ids = columns
-          .filter((column) => column.id === at.column || takesCard(shown, column))
-          .map((column) => column.id);
+        const ids = takesOf(columns, shown, at.column);
         target = ids[ids.indexOf(at.column) + dCol];
         index = at.index;
       }
@@ -884,7 +865,7 @@ export const Board = Html.component({
       const { columns, cards } = parseBoard($.props.children, $.model.choices);
       if (drag?.card !== card && !taken($.props, columns, cards, card)) return $.model;
       const hand: Hand = { pointer, offset: { x: 0, y: 0 }, width: 0 };
-      const next = { press: { card, at, hand, touch, rested: !touch } };
+      const next = { press: { card, at, hand, rested: !touch } };
       const step =
         drag && drag.card !== card
           ? cancel($, cards, { drag: null, ...next })
@@ -1063,7 +1044,6 @@ export const Board = Html.component({
                       .attrs(pressAttributes("word"))
                       .key(askKey(card.id, column.id))
                       .ref(Ask.at(askKey(card.id, column.id)))
-                      .attr("type", "button")
                       .attr("commandfor", card.shows!)
                       .attr("command", "--choose")
                       .attr("value", column.value)
@@ -1081,12 +1061,7 @@ export const Board = Html.component({
           regions
             .region(root, { name: "" })
             .ref(BoardRoot)
-            .onMount(
-              MoveCards({
-                placement: exhibit ? null : placement,
-                follow: !drag?.pointer,
-              }),
-            )
+            .onMount(MoveCards({}))
             .children(
               columnViews,
               pointer
@@ -1117,163 +1092,89 @@ export const Board = Html.component({
 
 // ---------- MoveCards Mount (each card's glide) ----------
 
-// The id each card's glide carries, so a move that supersedes it finds it.
+// The id each card's glide carries, so a draw that moves the card again finds it.
 const GLIDE = "lf-board-glide";
 const glideOf = (card: Element) =>
   card.getAnimations().find((played) => played.id === GLIDE);
 
-type Rects = Readonly<Record<string, { left: number; top: number }>>;
+type Box = { readonly left: number; readonly top: number };
+type Stand = { readonly painted: Box; readonly laid: Box };
 
-// The board's cards, and each one's box from the board's corner, so the board's own
-// sideways scroll doesn't move it.
-const cardsOn = (host: HTMLElement) => [
-  ...host.querySelectorAll<HTMLElement>(":scope > lf-column > lf-card"),
-];
-const boxIn = (host: HTMLElement, hostBox: DOMRect, card: HTMLElement) => {
-  const box = card.getBoundingClientRect();
-  return {
-    left: box.left - hostBox.left + host.scrollLeft,
-    top: box.top - hostBox.top + host.scrollTop,
-  };
-};
-
-// Where each card stands now, keeping where a gliding card was measured last.
-const measured = (host: HTMLElement, rects: Rects): Rects => {
+// Where each of the board's cards stands, from the board's corner, so the board's own
+// sideways scroll moves none of them: where it is painted, and where its layout puts it,
+// which differ by the glide still moving it.
+const standsOn = (host: HTMLElement) => {
   const hostBox = host.getBoundingClientRect();
-  return Object.fromEntries(
-    cardsOn(host).map((card) => [
-      card.id,
-      glideOf(card)
-        ? (rects[card.id] ?? boxIn(host, hostBox, card))
-        : boxIn(host, hostBox, card),
-    ]),
+  return new Map(
+    [...host.querySelectorAll<HTMLElement>(":scope > lf-column > lf-card")].map(
+      (card): [HTMLElement, Stand] => {
+        const box = card.getBoundingClientRect();
+        const painted = {
+          left: box.left - hostBox.left + host.scrollLeft,
+          top: box.top - hostBox.top + host.scrollTop,
+        };
+        const shift = glideOf(card)
+          ? new window.DOMMatrix(getComputedStyle(card).transform)
+          : null;
+        const laid = shift
+          ? { left: painted.left - shift.m41, top: painted.top - shift.m42 }
+          : painted;
+        return [card, { painted, laid }];
+      },
+    ),
   );
 };
 
-const samePlacement = (a: Placement, b: Placement) => {
-  const keys = Object.keys(a);
-  if (keys.length !== Object.keys(b).length) return false;
-  for (const key of keys) {
-    const left = a[key] ?? [];
-    const right = b[key];
-    if (!right || left.length !== right.length) return false;
-    for (let i = 0; i < left.length; i++) if (left[i] !== right[i]) return false;
-  }
-  return true;
-};
-
-// Each card whose place changed from `prev` to `next` glides from where it was
-// painted to where it stands: from its last measured box, or, where a glide still
-// moves it, from that glide's current frame. Each moved card is measured where it
-// lands, before its glide starts, which a glide's transform would otherwise move. With
-// `follow`, a moved card the user is on comes into view where it lands, as a move by
-// its keys or a phone's button takes the view with the card; a pointer's drag keeps the
-// card under the pointer itself.
-function glided(
-  host: HTMLElement,
-  rects: Rects,
-  prev: Placement,
-  next: Placement,
-  follow: boolean,
-): Rects {
-  const changed = new Set<string>();
-  for (const col of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-    const a = prev[col] ?? [];
-    const b = next[col] ?? [];
-    if (a.length !== b.length || a.some((id, i) => id !== b[i]))
-      for (const id of b) changed.add(id);
-  }
-  if (!changed.size) return measured(host, rects);
-  const painted = new Map<HTMLElement, { left: number; top: number } | undefined>();
-  for (const card of cardsOn(host)) {
-    if (!changed.has(card.id)) continue;
-    const before = rects[card.id];
-    const prior = glideOf(card);
-    let from = before;
-    if (
-      prior &&
-      before &&
-      prior.playState !== "finished" &&
-      prior.playState !== "idle"
-    ) {
-      const transform = getComputedStyle(card).transform;
-      if (transform && transform !== "none") {
-        const matrix = new window.DOMMatrix(transform);
-        from = { left: before.left + matrix.m41, top: before.top + matrix.m42 };
-      }
-    }
-    prior?.cancel();
-    painted.set(card, from);
-  }
-  const root = host.getRootNode() as Document | ShadowRoot;
-  const on = follow && root.activeElement;
-  const followed = on ? [...painted.keys()].find((card) => card.contains(on)) : null;
-  if (followed) scrollIntoView(followed, { behavior: "smooth", block: "nearest" });
-  const hostBox = host.getBoundingClientRect();
-  const landed: Record<string, { left: number; top: number }> = {};
-  const glides: Promise<unknown>[] = [];
-  for (const [card, from] of painted) {
-    const to = boxIn(host, hostBox, card);
-    landed[card.id] = to;
-    if (!from) continue;
-    const dx = from.left - to.left;
-    const dy = from.top - to.top;
-    if (!dx && !dy) continue;
-    const played = motion(
-      card,
-      [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
-      motionTime("--lf-motion-mark", card),
-    );
-    if (!played) continue;
-    played.id = GLIDE;
-    glides.push(played.finished);
-  }
-  const layout = () => layoutChanged(host);
-  layout();
-  if (glides.length) void Promise.allSettled(glides).then(layout);
-  return { ...measured(host, rects), ...landed };
-}
-
-// Each placement the board draws, and each change to its size, which moves its cards
-// without a move.
-const MoveCards = Mount.make(
-  "BoardMoveCards",
-  { args: { placement: Schema.NullOr(Placement), follow: Schema.Boolean } },
-  (host: HTMLElement, _args, changes) =>
-    Stream.merge(
-      changes,
-      Stream.callback<undefined>((queue) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const observer = sizeObserver(() => Queue.offerUnsafe(queue, undefined));
-            observer.observe(host);
-            return observer;
-          }),
-          (observer) => Effect.sync(() => observer.disconnect()),
-        ),
-      ),
-    ).pipe(
-      Stream.runFold(
-        () => ({ placement: null as Placement | null, rects: {} as Rects }),
-        (state, change) =>
-          !change?.placement
-            ? { ...state, rects: measured(host, state.rects) }
-            : {
-                placement: change.placement,
-                rects:
-                  state.placement && !samePlacement(state.placement, change.placement)
-                    ? glided(
-                        host,
-                        state.rects,
-                        state.placement,
-                        change.placement,
-                        change.follow,
-                      )
-                    : measured(host, state.rects),
+/** Each card the board's draw moves glides from where it was painted to where it now
+ *  stands, read around each flush that writes the page (`Renderer.onFlush`), so a move
+ *  that reverses one still under way starts where the card is. A moved card the user
+ *  is on comes into view where it lands first, as a move by its keys or a phone's
+ *  button takes the view with the card. */
+const MoveCards = Mount.make("BoardMoveCards", {}, (host: HTMLElement) =>
+  Effect.gen(function* () {
+    const before = new Map<HTMLElement, Stand>();
+    yield* Renderer.onFlush({
+      before: () => {
+        for (const [card, stand] of standsOn(host)) before.set(card, stand);
+      },
+      after: () => {
+        const after = standsOn(host);
+        const moved = [...before].flatMap(([card, was]) => {
+          const now = after.get(card);
+          return now &&
+            (was.laid.left !== now.laid.left || was.laid.top !== now.laid.top)
+            ? [{ card, from: was.painted, to: now.laid }]
+            : [];
+        });
+        before.clear();
+        if (!moved.length) return;
+        for (const { card } of moved) glideOf(card)?.cancel();
+        const on = (host.getRootNode() as Document | ShadowRoot).activeElement;
+        const followed = on && moved.find(({ card }) => card.contains(on));
+        if (followed)
+          scrollIntoView(followed.card, { behavior: "smooth", block: "nearest" });
+        const glides = moved.flatMap(({ card, from, to }) => {
+          const played = motion(
+            card,
+            [
+              {
+                transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
               },
-      ),
-      Effect.as(Component.noop),
-    ),
+              { transform: "none" },
+            ],
+            motionTime("--lf-motion-mark", card),
+          );
+          if (!played) return [];
+          played.id = GLIDE;
+          return [played.finished];
+        });
+        layoutChanged(host);
+        if (glides.length)
+          void Promise.allSettled(glides).then(() => layoutChanged(host));
+      },
+    });
+    return Component.noop;
+  }),
 );
 
 export default defineWidget("lf-board", Board);

@@ -588,8 +588,12 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     browser, serve, cancel
 ):
     """Cancelling ends the drag, whether the user presses Escape or the browser takes
-    the press for something else; a later release cannot record its old placement."""
+    the press for something else; a later release cannot record its old placement. A
+    drag that rests long enough for a pointer to raise the grip's tooltip still cancels
+    on the first Escape, since a held grip offers no tooltip to close first."""
     page = open_page(browser, serve(BOARD_PAGE))
+    # The page keeps the browser's time; the test moves it past the tooltip's delay.
+    page.clock.install()
     posts = []
     page.on(
         "request",
@@ -608,6 +612,9 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
         dest["x"] + dest["width"] / 2, dest["y"] + dest["height"] / 2, steps=15
     )
     expect(page.locator("#col-done #card-heater")).to_have_count(1)
+    # The pointer rests on the board, past the time a tooltip takes to open.
+    page.clock.run_for(3000)
+    expect(page.locator(PREVIEW)).to_have_count(0)
     if cancel == "Escape":
         page.keyboard.press("Escape")
     else:

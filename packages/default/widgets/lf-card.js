@@ -51,20 +51,19 @@ export const Choice = Schema.Struct({
 });
 
 
-/** Which of a card's grip rows the board's drawing makes available. */
+/** Which of a card's grip rows the board's drawing makes available: a grab, and the
+ *  steps and drop of a keyboard grab. Escape cancels whatever holds the card (`held`). */
 export const CardOpen = Schema.Struct({
   grab: Schema.Boolean,
   held: Schema.Boolean,
-  cancel: Schema.Boolean,
 });
 
 
-/** What a card shows of its board: its id, title and current column; whether it can move
+/** What a card shows of its board: its title and current column; whether it can move
  *  now and whether the user holds it; whether a pointer presses its grip; whether it
  *  shows another widget's choice; which grip key rows are available; and each column of
  *  the board for phone move buttons. */
 export const CardFace = Schema.Struct({
-  id: Schema.String,
   title: Schema.String,
   column: Schema.String,
   movable: Schema.Boolean,
@@ -85,12 +84,13 @@ export const CardFace = Schema.Struct({
 /** What a card reports up to its enclosing `BoardCardShare` scope. */
 export const CardChoiceReport = Schema.Struct({
   id: Schema.String,
-  shows: Schema.NullOr(Schema.String),
   choice: Schema.NullOr(Choice),
 });
 
 
-const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number });
+/** A point in the window, as a pointer stands at it. */
+export const Point = Schema.Struct({ x: Schema.Number, y: Schema.Number });
+
 
 /** What a card sends its board, as fields by tag, which the board's own messages
  *  carry too. `PressedStep`'s `crosses`: whether a row step past the column's end
@@ -120,13 +120,17 @@ export const BOARD_CARD_MESSAGES = {
 /** Messages a card sends up to its enclosing board through `BoardCardShare`. */
 export const BoardCardMessage = UiSchema.TaggedEnum(BOARD_CARD_MESSAGES);
 
+/** Their tags, which each scope between a card and its board takes in. */
+export const BOARD_CARD_TAGS = Object.keys(
+  BOARD_CARD_MESSAGES,
+)                              ;
 
 /** Share key provided by `lf-board` around each `<lf-card>` (`Component.childMany`). */
 export const BoardCardShare = Component.sharedKey({
   name: "BoardCard",
   schema: Schema.NullOr(CardFace),
   message: BoardCardMessage,
-  receives: Object.keys(BOARD_CARD_MESSAGES)                                        ,
+  receives: BOARD_CARD_TAGS,
   reports: CardChoiceReport,
 });
 
@@ -229,7 +233,7 @@ const gripRows = (face          , rtl         )                               =>
       keys: ["Escape"],
       title: "cancel the move",
       travels: true,
-      when: face.open.cancel,
+      when: face.held,
       message: CardMessage.PressedCancel(),
     },
   ];
@@ -249,7 +253,6 @@ export const Card = Html.component({
       optional: true,
       report: (_model, props)                   => ({
         id: props.id ?? "",
-        shows: props.attrs?.shows || null,
         choice: props.choice?.value ?? null,
       }),
     },
@@ -329,10 +332,11 @@ export const Card = Html.component({
                     {
                       action: "move",
                       key: "grip",
-                      // Held, the card is moving, so the grip says nothing over it until
-                      // it drops.
-                      name: face.held ? "" : undefined,
-                      detail: [!face.held && GRAB],
+                      detail: [GRAB],
+                      // Held, the card is moving, so the grip raises no tooltip over it
+                      // until it drops, and Escape reaches the grab rather than a tooltip
+                      // first.
+                      disabled: face.held,
                     },
                     (press) =>
                       keys

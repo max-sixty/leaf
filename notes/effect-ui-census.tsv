@@ -298,9 +298,9 @@ dom-read	packages/default/widgets/chart-points.ts	linesOf	1
 dom-read	packages/default/widgets/chart-points.ts	runOf	1
 dom-read	packages/default/widgets/chart-points.ts	shapesIn	1
 dom-read	packages/default/widgets/lf-activity.ts	HoldRows	1
-dom-read	packages/default/widgets/lf-board.ts	cardsOn	1
-dom-read	packages/default/widgets/lf-board.ts	glided	2
+dom-read	packages/default/widgets/lf-board.ts	MoveCards	2
 dom-read	packages/default/widgets/lf-board.ts	slotAt	3
+dom-read	packages/default/widgets/lf-board.ts	standsOn	1
 dom-read	packages/default/widgets/lf-chart.ts	ChartSurface	3
 dom-read	packages/default/widgets/lf-chart.ts	FollowFocus	1
 dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
@@ -1263,6 +1263,7 @@ stage	browser/runtime/state/semantic-state.ts	documentStage	1
 stateful-mount	browser/widgets/lf-suggestion.ts	SuggestionMount	7
 stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
+stateful-mount	packages/default/widgets/lf-board.ts	MoveCards	1
 stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
 stateful-mount	packages/default/widgets/lf-draft.ts	EditDraft	1
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2

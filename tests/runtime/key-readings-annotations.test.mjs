@@ -9,25 +9,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import {
-  Atom,
-  BrowserHost,
-  Component,
-  Effect,
-  Fiber,
-  Html,
-  Layer,
-  Schema,
-} from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
-import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import {
   askKey,
   declareKeys,
   OutsideScopes,
 } from "/runtime/dom/keyboard/outside-keys.js";
-import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
 import { createDrawingController } from "/runtime/annotations/composing/drawing.js";
 import { createRegionSelector } from "/runtime/annotations/composing/region-selector.js";
@@ -35,6 +24,7 @@ import { createRegionCapture } from "/runtime/annotations/composing/region-captu
 import { annotationsHidden } from "/runtime/annotations/annotation-layer.js";
 import { createPassageSelection } from "/runtime/annotations/composing/capture.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
+import { hostKeyboard, settled } from "./keyboard-host.mjs";
 
 applicationState.setPhase("ready");
 
@@ -46,30 +36,12 @@ function follow(read) {
   return { now: () => documentRuntime.registry.get(atom), stop };
 }
 const { registry } = documentRuntime;
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const read = (atom) => registry.get(atom);
 
 // The keyboard as the document's root hosts it, for the length of the test: what each key
 // runs and what Escape closes, read as the listener reads them, and a key heard by it.
 async function keyboard(t) {
-  const Root = Html.component({
-    name: "Root",
-    model: Schema.Null,
-    message: Schema.Never,
-  }).make({ init: () => null, update: {}, view: (h) => Keys(h, { key: "keys" }) });
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(
-      BrowserHost.mount(Root.pipe(Component.provide(keyboardProviders)), {}, at),
-    ).pipe(Effect.provide(documentRuntime.layer)),
-  );
-  t.after(async () => {
-    await Effect.runPromise(Fiber.interrupt(root));
-    at.remove();
-  });
-  await settled();
-  const reading = () => keyReading(read)?.reading;
+  const reading = await hostKeyboard(t);
   return {
     runs: (key) =>
       reading()?.bindings.find(({ binding }) => binding === key)?.to.command ?? null,

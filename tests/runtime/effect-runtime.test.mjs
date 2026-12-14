@@ -333,6 +333,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
     openThreadSubject: () => Promise.resolve(false),
     showsOnPage: () => false,
     resumeDraft: () => Promise.resolve(),
+    // No comment box stands in the panel's row here (comment-bar.js).
+    commentBox: Layer.empty,
   });
   const container = document.createElement("div");
   document.body.append(container);

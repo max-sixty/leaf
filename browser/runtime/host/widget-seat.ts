@@ -107,6 +107,7 @@ import {
   WidgetRootRef,
 } from "../readings/widget-primitives.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+import { repaint } from "../dom/repaint.js";
 import {
   EMPTY_UNIT_ORIGINS,
   unitOriginsAtom,
@@ -642,6 +643,19 @@ const PresentDocument = Command.make("leaf/SeatPresentDocument", {}, () =>
   }),
 );
 
+// Asks for the repaint frame (dom/repaint.js) as the widget's place switches between its
+// loading, drawn and failure views. Each draws its own `<tag>`, so the switch replaces the
+// element a painter may have stamped, as the current location's ring stamps the question
+// the user stands in. The page's walk tells the painters of that replacement only in the
+// page's own words, not inside Leaf's surfaces such as a thread card
+// (records/obligations/view.js, `repaintAsPageChanges`).
+const RepaintMarks = Command.make("leaf/SeatRepaintMarks", {}, () =>
+  Effect.sync(() => {
+    repaint();
+    return Component.noop;
+  }),
+);
+
 // A Stream that holds `claim` while a component's `subscriptions` issue it.
 const claiming = (claim: Claim) =>
   Stream.fromEffectDrain(
@@ -1057,8 +1071,9 @@ type SeatUpdate = Component.Update<
 // `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
 // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
 // beside the drawing is told from the box that shows it (`drawRoot`). It stands drawn in
-// each data delivery at the readings its widget drew once it owes nothing, and presents
-// the page as the widget first stands rendered.
+// each data delivery at the readings its widget drew once it owes nothing, presents
+// the page as the widget first stands rendered, and asks the painters to read the page
+// again as its place switches views (`RepaintMarks`).
 const settle = ($: SeatUpdate) => {
   const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
@@ -1077,9 +1092,9 @@ const settle = ($: SeatUpdate) => {
       readings: phase.owes ? null : (mountedWith(reports) ?? null),
     }),
   );
-  return before !== "rendered" && phase.status === "rendered"
-    ? drawn.run(PresentDocument.make())
-    : drawn;
+  if (before === phase.status) return drawn;
+  const switched = drawn.run(RepaintMarks.make());
+  return phase.status === "rendered" ? switched.run(PresentDocument.make()) : switched;
 };
 
 // The seat draws no element: its widget's place draws the widget's `<tag>` from what

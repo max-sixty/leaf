@@ -696,9 +696,7 @@ def compose_document(
             runtime_element(
                 "script",
                 {},
-                resources["/runtime/base/document-inputs.js"].data.decode()
-                + "\n"
-                + resources["/runtime/prepaint.js"].data.decode(),
+                resources["/runtime/prepaint.js"].data.decode(),
             )
             if delivery.runtime is not None
             else ""

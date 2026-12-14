@@ -736,7 +736,8 @@ def page_list() -> dict:
     (`restarting`), and the session that holds it: `claim_session`, the name its
     harness gives it now (`session_name`), the directory it claimed from
     (`session_cwd`), and whether it still runs (`session_alive`). A serving
-    page also carries how many rows On Me holds (`on_user`) and its open and
+    page also carries how many rows On Me holds (`on_user`, none on a developer
+    preview, whose asks are test material) and its open and
     unread thread counts (`threads`). `page state PAGE` reads one page whole."""
     from leaf.agents.presence import page_list as listing
 
@@ -1968,6 +1969,17 @@ def task_create(
     return cmd_create(page_dir, subject, title, status=status, text=detail, gates=gates)
 
 
+@task.command("show", short_help="Read one to-do, including its outcome.")
+@page_argument(renew=False)
+@click.argument("item", metavar="ID")
+def task_show(page_dir: Path, item: str) -> dict:
+    """Read ID on PAGE, even after it ends or the server stops. This reads the
+    published page without activating saved edits, claiming it or acknowledging input."""
+    from leaf.commands.tasks import cmd_show
+
+    return cmd_show(page_dir, item)
+
+
 @task.command("status", short_help="Update an update's or to-do's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
@@ -1987,6 +1999,12 @@ def task_create(
     ),
 )
 @click.option(
+    "--follow",
+    type=(str, str),
+    metavar="PAGE ID",
+    help="with on-hold, also save the other to-do's page directory and id",
+)
+@click.option(
     "--gates",
     metavar="WIDGET:ID",
     multiple=True,
@@ -1998,6 +2016,7 @@ def task_status(
     item: str,
     status: str,
     detail: str | None,
+    follow: tuple[str, str] | None,
     gates: tuple[str, ...],
 ) -> dict:
     """Set the status of ID (an owed update's event id or an open to-do's id).
@@ -2011,9 +2030,14 @@ def task_status(
                               any start and any on-hold wait
     on-hold --text "<what>"   park an open to-do waiting on WHAT (no idle wake);
                               clears any start and keeps it in `on_hold` on deliveries
+                              add --follow PAGE ID to save a task reference
     done                      end an open to-do or settle an owed page update
                               (optional --text "<detail>")
     failed|dropped            end an open to-do (optional --text "<detail>")
+
+    --follow saves the directory and task id without checking either. The directory
+    may be unavailable until handoff. When accessible, `leaf task show PAGE ID`
+    checks the address.
 
     A question you asked in a thread is the user's to answer, not a to-do: once they
     answer it elsewhere, or you see the step it asked for take effect, or it no longer
@@ -2022,11 +2046,22 @@ def task_status(
     from leaf.commands.tasks import cmd_status
 
     _task_text(status, detail)
+    following = None
+    if follow:
+        if status != "on-hold":
+            raise click.UsageError("--follow is only used with on-hold")
+        # A pasted browser URL could persist its access key in the log and deliveries.
+        if any("://" in part for part in follow):
+            raise click.UsageError(
+                "--follow takes a directory from `leaf page list` and a task id, not a URL"
+            )
+        page, task_id = follow
+        following = {"page": str(page_path(page)), "task": task_id}
     if gates and status not in {"active", "later", "on-hold"}:
         raise click.UsageError(
             f"--gates is only used with active, later, or on-hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, gates=gates)
+    return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
 
 
 @task.command("plan", short_help="Write your plan for the page's work as one outline.")

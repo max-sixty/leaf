@@ -99,10 +99,6 @@
       );
     });
   }
-  // A served page draws the live chrome, the floating panel, over the page once the
-  // runtime mounts (`html[data-lf-live]`). An export runs the runtime without it
-  // (prepaint.js).
-  root.toggleAttribute("data-lf-live", true);
   const incarnation = script.dataset.lfServer;
   const layer = script.dataset.lfLayer;
   const release = script.dataset.lfRelease;

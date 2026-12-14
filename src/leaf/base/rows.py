@@ -74,7 +74,11 @@ ROW = Record(
                                     "required": sorted(ACTIVITY_FIELDS),
                                 },
                             ),
-                            "on_user": described("How many rows On Me holds.", COUNT),
+                            "on_user": described(
+                                "How many rows On Me holds, none on a developer "
+                                "preview (`PageStateService.activity_row`).",
+                                COUNT,
+                            ),
                             "on_user_names": described(
                                 "The names of On Me's rows that have one, in On Me's "
                                 "order (`service._on_user_names`).",

@@ -17,11 +17,12 @@
  * true counts at the next frame: each time is at most a frame above the moment the
  * frame that first showed it was laid out. That holds only for a goal that stays met
  * once met, since a later callback in the same frame could otherwise undo it after it
- * was read. `message`, `seated`, `card`, `composer`, `shows`, `searched` and
- * `delivered`'s event stay once there, and `delivered` and `revision` also ask that
- * presentation has finished, which a later reading can only delay. `status` stays
- * only while nothing else sets the page's status, as in bench's runs. `met` reads one
- * goal's fact once, without sampling, for a reader that only waits for the result.
+ * was read. `message`, `messageLeft`, `seated`, `card`, `composer`, `shows`,
+ * `searched` and `delivered`'s event stay once there, and `delivered` and
+ * `revision` also ask that presentation has finished, which a later reading can only
+ * delay. `status` stays only while nothing else sets the page's status, as in
+ * bench's runs. `met` reads one goal's fact once, without sampling, for a reader that
+ * only waits for the result.
  */
 (() => {
   if (window !== window.top || location.protocol === "about:") return;
@@ -65,12 +66,9 @@
     );
   const facts = {
     message: (words) => messages(words).length > 0,
+    // No thread shows a message holding `words`, as once its thread is resolved.
+    messageLeft: (words) => messages(words).length === 0,
     seated,
-    // No margin row shows for `target`, as once a resolved thread's row leaves.
-    rowLeft: (target) =>
-      ![...document.querySelectorAll("[data-lf-margin-for]")].some(
-        (row) => row.dataset.lfMarginFor === target && shown(row),
-      ),
     // Admission and presentation belong to this exact gesture, even when its
     // workflow already advanced beyond the initial delivery receipt.
     delivered: (_intent, attempt) =>

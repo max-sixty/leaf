@@ -1150,6 +1150,10 @@
           "description": "On an update: the id of the workflow it stands by, the strongest serving it, or null once nothing does.",
           "type": ["string", "null"]
         },
+        "following": {
+          "description": "The page directory and task id of the to-do this one waits for.",
+          "$ref": "leaf:event/task_status#/properties/following"
+        },
         "waiting_on": {
           "description": "On a to-do: what its work waits on, in the agent's words, while `on_hold` (`todos`), or null.",
           "type": ["string", "null"]

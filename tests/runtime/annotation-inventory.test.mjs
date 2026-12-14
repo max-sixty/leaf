@@ -11,6 +11,7 @@ import {
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
+import { drainReading } from "/runtime/readings/passages.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import {
   clearDraft,
@@ -39,12 +40,14 @@ const readingWith = (user = []) => ({
 });
 
 // An inventory over the page's reading, with the fields a collection is handed in place
-// of the page's own (`collect`), each collection a reading of its own.
-const inventoryOf = (options = {}) => {
+// of the page's own (`collect`), each collection a reading of its own. `still` reads the
+// page's state once, so the collection follows only what it looks up of the page.
+const inventoryOf = ({ still = false, ...options } = {}) => {
   const handed = Atom.make({});
+  const state = still ? inventoryReading(readAtom) : null;
   const inventory = createAnnotationInventory({
     ...options,
-    reading: (get) => ({ ...inventoryReading(get), ...get(handed) }),
+    reading: (get) => ({ ...(state ?? inventoryReading(get)), ...get(handed) }),
   });
   return {
     ...inventory,
@@ -96,6 +99,32 @@ test("an entry stays one object until what it is made from changes", () => {
     assert.equal(entryFor(grown, "asked").items.length, 2);
   } finally {
     registration.unregister();
+    document.body.replaceChildren();
+  }
+});
+
+// An entry is named by the words of the element it is about, which the collection
+// follows through `get` (`addressableLabelWith`): words a script writes there rename
+// the entry, though they move none of its threads and bring no revision.
+test("words written into a target rename its entry", async () => {
+  // The walk hears a change to the page and tells the readings that follow it after the
+  // script (readings/passages.js, `tellReaders`).
+  const heard = async () => {
+    drainReading();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  document.body.innerHTML = '<main><p id="asked">A question</p></main>';
+  await heard();
+  const inventory = inventoryOf({ still: true });
+  try {
+    const [entry] = inventory.collect(readingWith([obligation("first")]));
+    assert.match(entry.title, /A question$/);
+    /** @type {Text} */ (document.getElementById("asked").firstChild).data =
+      "Another question";
+    await heard();
+    const [renamed] = readAtom(inventory.atom).entries;
+    assert.match(renamed.title, /Another question$/);
+  } finally {
     document.body.replaceChildren();
   }
 });

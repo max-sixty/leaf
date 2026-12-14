@@ -495,7 +495,12 @@ lines is no bar (the maintainer).
     Back and Forward take Effect UI's Router restore (the maintainer's pick): the URL,
     its thread, the window's scroll offset and the Models of re-created components,
     without focus, a selection or how far a card was read. `records/history.ts`'s
-    per-entry record, its traversal restore and their Firefox and WebKit fixes go. Every
+    per-entry record, its traversal restore and their Firefox and WebKit fixes go. The
+    Router can't yet add a step within the page that leaves scrolling to Leaf's glide,
+    or restore the place between two entries whose address is the same
+    (`Effect-TS/effect#11899`). Until it can, Back and Forward stay whole in Leaf's
+    record, as the maintainer chose over splitting them between the two, and the move
+    goes in whole once Effect ships the step. Every
     reload, the reader's own or one Leaf forces (a Leaf update, a revision it can't
     patch in place, startup recovery), lands from one checkpoint the page writes as it
     leaves and only a reload reads: the line, the open thread, typed words, a reply at
@@ -755,7 +760,7 @@ lines is no bar (the maintainer).
 
 ## Upstream Effect defects
 
-Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced ledger
+Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`, `#11899`; standalone-reproduced ledger
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x),
 `HtmlSubscription.keySequences` giving two nested components' key to the inner one

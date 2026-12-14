@@ -3761,7 +3761,8 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     """A walk's pips stand while the walk stands where it landed, past its step's
     moment, and the field goes on saying the agent's status after them, so the agent's
     updates show while the user reads there. Each step moves the stop the user is at
-    along the pips."""
+    along the pips, and an item that comes to wait on the user while the walk stands
+    joins them, the words after them reflowing along the field's line."""
     page = floating(clocked(browser), serve(OBLIGATION_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
     at = pips.locator(".lf-stop[data-lf-current]")
@@ -3782,6 +3783,12 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     page.keyboard.press("m")
     expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
     assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 1
+    panel_comment(
+        serve.page_dir, "Which day suits the launch?", author="agent", obligation=True
+    )
+    told(page)
+    expect(pips.locator(".lf-stop")).to_have_count(3)
+    expect(pips).to_have_attribute("aria-label", re.compile(" of 3 waiting on me$"))
 
 
 # A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),

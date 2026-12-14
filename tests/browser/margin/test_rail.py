@@ -389,19 +389,20 @@ WIDE_TABLE_ROW_PAGE = leaf_page(
     """
 <h1 id="t">A wide table</h1>
 <p id="before">A paragraph above the table.</p>
-<table id="wide-table">
+<div><table id="wide-table">
   <tr><td id="first-cell">First</td>"""
     + "".join(f"<td>column {i} with a long heading</td>" for i in range(12))
     + """</tr>
-</table>
+</table></div>
 """,
 )
 
 
 def test_a_comment_in_a_table_wider_than_the_column_keeps_the_rail(browser, serve):
-    """A table wider than the column scrolls inside it, so its rows reach far past the
-    rail without the table growing at all. A comment on one of its cells is not a figure
-    grown past the rail: its marker keeps the rail."""
+    """A table a plain wrapper holds in the column, wider than the column, scrolls
+    inside it, so its rows reach far past the rail without the table growing at all. A
+    comment on one of its cells is not a figure grown past the rail: its marker keeps
+    the rail."""
     page = open_page(
         browser, serve(WIDE_TABLE_ROW_PAGE, events=[_comment_on("first-cell")])
     )

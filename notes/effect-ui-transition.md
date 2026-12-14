@@ -235,18 +235,37 @@ lines is no bar (the maintainer).
    with the last such root, along with what copies its shape: `dom/tooltip-keys.ts`'
    `standing` and `roots`, and `records/obligations/offered.ts`' `pressed`.
 
-   _After item 8_, the rest, since running it beside item 8 would build on thread code
-   item 8 is replacing. Leaf's own popovers (the reaction palette and the response and
-   selection options, in `annotations/reactions.ts` and
-   `annotations/composing/selection.ts`) move onto the kit's `Popover`, dismissed
-   through the fold, which retires `dom/layer-stack.ts`'s `pressing` and `reported`.
-   Like all of Leaf's chrome outside a page's open modal, they are inert while it is
-   open; no page in the corpus opens one. The owners with no later item leave the
-   adapter: `panel/page-keys/page.ts` with the `key-events.ts` listener set that
-   `panel/page-keys/controller.ts` feeds, `panel/navigation.ts`, `panel/queue-walk.ts`,
-   `records/undo.ts` and `records/media.ts`. Go-to keeps a Model of its own with its
-   current rows (`go-to-sequence.ts`), since a timed key sequence would change how it
-   works. `dom/focus-layers.ts`'s suppression counters go with this step.
+   The rest, in four steps:
+
+   - The owners with no later item leave the adapter, one PR each:
+     `panel/page-keys/page.ts`, `records/media.ts`, `panel/navigation.ts`,
+     `panel/queue-walk.ts` and `records/undo.ts`. Each owner's scopes are a module-level
+     atom that a component the chrome draws reports with `KeyScopeRows`, and each press
+     runs as a Command. Where an owner's act is a closure in its instance, the Command
+     reaches it through a service `application.ts` provides; `PageNavigation` holds the
+     page's walks. Undo's state becomes module-level atoms, which item 18 later derives
+     from the patched reading. Go-to keeps a Model of its own with its current rows
+     (`go-to-sequence.ts`), since a timed key sequence would change how it works.
+   - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
+     popovers (the reaction palette and the response and selection options, in
+     `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
+     kit's `Popover`, dismissed through the fold, which retires `dom/layer-stack.ts`'s
+     `pressing` and `reported`. Like all of Leaf's chrome outside a page's open modal,
+     they are inert while it is open; no page in the corpus opens one.
+   - _After the popovers_: the `key-events.ts` listener set that
+     `panel/page-keys/controller.ts` feeds becomes a `GlobalEvents` Layer the root
+     provides to `Keys`. It waits for the popovers because the controller disarms Go-to
+     and the reaction palette on a key they don't take, and once the palette is a
+     `Popover` the fold dismisses it. The step starts by weighing Effect's default
+     source, which hears keys on `document`, against each place Leaf hears a key today:
+     the root in bubble, the chrome, capture for a let-go or for `body`, and a field's
+     edges. It names what each place gives a user, and builds the default where no user
+     would notice the difference in ordinary use.
+   - Last, `dom/focus-layers.ts`' and `dom/focus.ts`' suppression counters (`closing`,
+     `landingLayer`, `deferredLanding`, `withoutFocusIn`, `withoutFocusEvents`) go with
+     their last caller. Their callers are spread over several items, so each item that
+     moves a layer's closer lands the user by the fold's close order or the native
+     dialog's own focus return, never by placing focus itself.
 
    _Stop and return to the maintainer_ if the rest needs a second place that decides
    which command wins, a table of callbacks read at a press, every thread reporting on
@@ -353,7 +372,8 @@ lines is no bar (the maintainer).
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend, beacon and grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`), margin bars, floating placement
+    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
+    margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,

@@ -172,11 +172,6 @@ export const draftIn = (field         , get           ) => {
   get?.(boxesMoved);
   return editorForField(field)?.ctx ?? null;
 };
-/** The box on screen that shows `ctx`'s words (`shownIn`), read through `get`. */
-export const shownBox = (get          , ctx        ) => {
-  get(boxesMoved);
-  return shownIn(ctx);
-};
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
  *  and closing. */
 export const readEditorsForContext = (get          , ctx        ) => {
@@ -184,8 +179,10 @@ export const readEditorsForContext = (get          , ctx        ) => {
   return [...editorsForContext(ctx)];
 };
 
-// The box on screen that shows `ctx`'s words, or null where none does.
-function shownIn(ctx        ) {
+// The box on screen that shows `ctx`'s words, or null where none does, read through
+// `get` where one is given.
+export function shownIn(ctx        , get           ) {
+  get?.(boxesMoved);
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {

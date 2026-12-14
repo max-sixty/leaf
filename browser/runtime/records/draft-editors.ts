@@ -172,11 +172,6 @@ export const draftIn = (field: Element, get?: AtomRead) => {
   get?.(boxesMoved);
   return editorForField(field)?.ctx ?? null;
 };
-/** The box on screen that shows `ctx`'s words (`shownIn`), read through `get`. */
-export const shownBox = (get: AtomRead, ctx: string) => {
-  get(boxesMoved);
-  return shownIn(ctx);
-};
 /** `editorsForContext`, read through `get`, so a reading follows a box for `ctx` opening
  *  and closing. */
 export const readEditorsForContext = (get: AtomRead, ctx: string) => {
@@ -184,8 +179,10 @@ export const readEditorsForContext = (get: AtomRead, ctx: string) => {
   return [...editorsForContext(ctx)];
 };
 
-// The box on screen that shows `ctx`'s words, or null where none does.
-function shownIn(ctx: string) {
+// The box on screen that shows `ctx`'s words, or null where none does, read through
+// `get` where one is given.
+export function shownIn(ctx: string, get?: AtomRead) {
+  get?.(boxesMoved);
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {

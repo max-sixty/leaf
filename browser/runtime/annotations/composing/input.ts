@@ -74,7 +74,7 @@
 // plain-DOM element slotted into the editor's far end (`slot="end"`).
 import { capitalized, counted } from "../../lib/words.js";
 import { describeFailure } from "../../lib/exception.js";
-import { draftIn, rememberWriting, shownBox } from "../../records/draft-editors.js";
+import { draftIn, rememberWriting, shownIn } from "../../records/draft-editors.js";
 import { alike } from "../../records/drafts.js";
 import { offerAction, selectableAttributes } from "../../lib/controls.js";
 import { showAction } from "../../lib/icon-paths.js";
@@ -368,7 +368,7 @@ export const coveredBox = (
 // showing the words passes its own errors, so a standing one is always on screen.
 export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
   const box: (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined =
-    error.subject ?? (error.draft === null ? null : shownBox(get, error.draft));
+    error.subject ?? (error.draft === null ? null : shownIn(error.draft, get));
   return Boolean(box?.[INPUT_DRAFT]?.composition().field) && !error.passed;
 };
 // Contextual destinations include geometry the application reads in its repaint.

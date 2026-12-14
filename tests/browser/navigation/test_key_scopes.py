@@ -1766,6 +1766,57 @@ def test_a_key_at_a_control_scrolled_away_acts_from_what_the_user_reads(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_enter_and_space_at_a_margin_marker_scrolled_away_press_nothing(
+    request, serve, engine
+):
+    """A comment's margin marker is a button Leaf draws on a span, which Enter presses as
+    it goes down and Space as it comes up (lib/controls.js, `ROLE_BUTTON_OFFER`). Focus
+    stays on the marker as the user scrolls on to read, and a key they press there lets
+    go of it, so neither key opens the thread out of sight."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "A marker scrolled away",
+                '<h1>A marker scrolled away</h1><p id="noted">A paragraph with a '
+                'comment on it.</p><div style="height:2400px"></div><p id="reading">'
+                "The paragraph the reader scrolls to and reads, with words enough to "
+                'name a place on the page.</p><div style="height:2400px"></div>',
+            ),
+            events=[
+                {
+                    "kind": "comment",
+                    "author": "user",
+                    "revision": 1,
+                    "text": "Worth a second look.",
+                    "anchor": {"section": "noted"},
+                }
+            ],
+        ),
+    )
+    resized(page, 1440, 900)
+    marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]')
+    preview = page.locator(".lf-margin-preview")
+    assert marker.evaluate("(node) => node.localName") != "button"
+
+    def away(key):
+        marker.focus()
+        rendered(page)
+        page.evaluate(
+            """() => scrollTo({behavior: 'instant',
+              top: document.getElementById('reading').offsetTop - 200})"""
+        )
+        scroll_settled(page)
+        page.keyboard.press(key)
+        rendered(page)
+        expect(marker).not_to_be_focused()
+        expect(preview).to_be_hidden()
+
+    away("Enter")
+    away(" ")
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_key_at_a_control_out_of_sight_in_a_fixed_box_lets_go_of_it(
     request, serve, engine
 ):

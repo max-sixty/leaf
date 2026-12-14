@@ -756,6 +756,27 @@ def test_reactions_raised_from_a_folded_pin_s_toggle_take_the_focus(browser, ser
     expect(toggle).to_be_hidden()
 
 
+def test_a_printed_key_the_margin_s_reactions_leave_puts_them_away(browser, serve):
+    """With a pin's reactions open, a printed key no row of theirs binds puts them away
+    and runs nothing else, as it does in Go-to and a reply's reactions: `c` opens no
+    comment box."""
+    page = open_page(browser, serve(FOLDING_PAGE))
+    resized(page, 390, 844)
+    margins_laid_out(page)
+    row = page.locator('.lf-margin-cluster[data-lf-margin-for="s"]')
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if row.evaluate("row => row.contains(document.activeElement)"):
+            break
+    page.keyboard.press("Escape")
+    page.keyboard.press("e")
+    choices = row.locator(f"{MARGIN_RESPONSES}:visible")
+    expect(choices.first).to_be_focused()
+    page.keyboard.press("c")
+    expect(choices).to_have_count(0)
+    expect(page.locator("leaf-text")).not_to_be_focused()
+
+
 def test_deciding_a_reaction_target_releases_its_temporary_choices(browser, serve):
     """A target's own action can retire its words without leaving a reaction mode."""
     target, action = "sug-delete", "accept"

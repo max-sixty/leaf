@@ -593,6 +593,22 @@ CHIPS_ON_TARGETS = """() => [...document.querySelectorAll(
   })"""
 
 
+def test_an_arrow_under_go_to_scrolls_the_page_and_go_to_stands(browser, serve):
+    """Go-to binds no arrow, so an arrow scrolls the page as it would without Go-to, and
+    Go-to stays: its chips ride with the links they name and stand on what the page
+    shows once it rests, and a code typed then takes its link."""
+    page = open_page(browser, serve(DENSE_LINKS))
+    resized(page, 1280, 900)
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    rendered(page)
+    page.keyboard.press("ArrowDown")
+    page.wait_for_function("() => scrollY > 0")
+    scroll_settled(page)
+    page.keyboard.type(address_code(page, "Link", "lk8"))
+    page.wait_for_url(re.compile(r"#top$"))
+
+
 def test_a_window_resize_seats_go_to_s_chips_in_the_frame_it_draws(browser, serve):
     """A window that changes size moves the targets Go-to's chips name, and the first
     frame drawn at the new size shows each chip beside its own target."""

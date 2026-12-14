@@ -166,19 +166,28 @@ def prompt(session: str = "s1", **fields) -> None:
     )
 
 
-def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(claimed, capsys):
+def test_a_prompt_takes_back_a_page_whose_server_outlived_its_session(
+    claimed, capsys, tmp_path, monkeypatch
+):
     """A server still serving through its grace period after its session ended is
     no owner of the page's input. The resumed session's prompt claims the page
-    again and keeps that server rather than binding another."""
+    again and keeps that server rather than binding another. The claim records the
+    session's directory, which the prompt names, though Claude Code's module starts
+    Leaf in its own copy."""
     serving(claimed, 41000, "session")
     sessions_model.end_harness_instance("s1")
     assert server_model.running_server(claimed)
     assert not service_model.claim_is_active(service_model.page_claim(claimed))
     capsys.readouterr()
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(tmp_path)
 
-    prompt()
+    prompt(cwd=str(work))
 
-    assert service_model.claim_is_active(service_model.page_claim(claimed))
+    claim = service_model.page_claim(claimed)
+    assert claim is not None and service_model.claim_is_active(claim)
+    assert claim["cwd"] == str(work)
     assert read_record(claimed / "service.json")["server_id"] == "fixture-server"
     assert capsys.readouterr().out == ""
 

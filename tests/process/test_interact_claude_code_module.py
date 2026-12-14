@@ -700,6 +700,29 @@ def test_a_hook_cancelled_or_out_of_time_pauses_nothing(
     driven.quit()
 
 
+def test_hooks_still_run_once_the_sessions_directory_is_gone(
+    spawn, sessionless, tmp_path
+):
+    """Claude Code starts a module's processes in the session's directory, which the
+    agent can remove under the session, as merging a worktree from inside it does.
+    Leaf's hooks start from the module's own copy instead, so they go on delivering
+    rather than failing to start and pausing Leaf until the user reloads."""
+    recording_launcher(tmp_path)
+    removed = tmp_path / "merged-worktree"
+    driven = ClaudeCode(
+        spawn, "cc-removed-cwd", {"pluginRoot": str(tmp_path), "cwd": str(removed)}
+    )
+    batch = {"hook_event_name": "PostToolBatch", "session_id": driven.session}
+    assert driven.emit("classic.PostToolBatch", batch)["result"] == {
+        **batch,
+        "leaf_module": True,
+    }
+    assert launches(tmp_path) == [(HOOK, batch)]
+    driven.settle()
+    assert driven.diagnostics.empty()
+    driven.quit()
+
+
 def test_claude_code_runs_the_whole_hook_once_its_session_claims(
     page_dir, monkeypatch, spawn, sessionless
 ):

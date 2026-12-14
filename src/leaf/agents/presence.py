@@ -177,7 +177,7 @@ def _restarting_service(page_dir: Path):
     return service if service and lock_is_held(page_dir / SERVING_LOCK) else None
 
 
-def _unrowed_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
+def unrowed_page_status(page_dir: Path) -> tuple[dict | None, bool, str | None]:
     """`(row, restarting, url)` for a page that had no live row when `live_leaves`
     ran. Its server may have published its first row since, as a restarted one does
     while `page_list` scans."""
@@ -263,7 +263,7 @@ def page_list() -> list[dict]:
         if page in rows:
             continue
         try:
-            live_row, restarting, url = _unrowed_page_status(page)
+            live_row, restarting, url = unrowed_page_status(page)
         except Exception:
             if page in claims:
                 raise

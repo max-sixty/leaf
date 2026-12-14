@@ -2,6 +2,8 @@
 anchored on a widget, an edited agent message, and the composer that writes a
 comment."""
 
+import re
+
 import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -18,6 +20,7 @@ from render_harness import (
     PANEL,
     REPLY_HOST_PAGE,
     compare_with,
+    leaf_page,
     open_page,
     page_comment,
     panel_settled,
@@ -130,6 +133,100 @@ def test_a_widget_a_message_carries_holds_the_room_its_words_will_need(browser, 
             suffix,
             prop,
         )
+
+
+REPLY_SUGGESTION = """<lf-suggestion id="reply-sug">
+  <lf-old><p>Refill every feeder each morning.</p></lf-old>
+  <lf-new><p>Refill a feeder when it shows half-empty.</p></lf-new>
+</lf-suggestion>"""
+
+
+def test_a_reply_s_widget_keeps_its_controls_beside_it_as_its_words_change(
+    browser, serve
+):
+    """A widget's controls in a message stand right after the widget, inside the
+    message. The control the user stands on stays theirs as the widget publishes its
+    entries again, and once the agent edits the message's words around the widget, its
+    controls still stand beside it and answer a press."""
+    url = serve(leaf_page("reply widget", '<h1 id="rw-h">Feeders</h1>'))
+    d = serve.page_dir
+    append_carried_log_record(
+        d,
+        {
+            "kind": "comment",
+            "id": "c-rw",
+            "author": "user",
+            "revision": 1,
+            "text": "How should the refill rule read?",
+        },
+    )
+    reply = append_carried_log_record(
+        d,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Indexer",
+            "session": "worker-1",
+            "parent": "c-rw",
+            "revision": 1,
+            "text": "Like this:\n\n" + REPLY_SUGGESTION,
+        },
+    )
+    page = open_page(browser, url)
+    resized(page, 1200, 900)
+    view = open_panel_thread(page, "c-rw")
+    widget = view.locator("#reply-sug")
+    group = view.locator('[data-lf-margin-for="reply-sug"]')
+
+    def beside_its_widget():
+        expect(group).to_have_count(1)
+        assert group.evaluate(
+            "g => g.previousElementSibling?.id === 'reply-sug'"
+            " && !!g.closest('.lf-msg-body')"
+        )
+
+    beside_its_widget()
+    accept = group.get_by_role("button", name=re.compile("^Accept"))
+    accept.evaluate("control => { window.__lfStoodOn = control; }")
+    # Stepping into the question publishes the widget's entries again, wearing their
+    # keys, and repaints the control the user is on where it stands.
+    accept.focus()
+    expect(accept).to_have_attribute("aria-keyshortcuts", "1")
+    assert page.evaluate(
+        "() => window.__lfStoodOn.isConnected"
+        " && document.activeElement === window.__lfStoodOn"
+    ), "a publication drew the control the user stood on anew"
+    # A decision replaces the entries, and hands the user to what replaced the one they
+    # pressed.
+    page.keyboard.press("Enter")
+    expect(widget).to_have_attribute("data-lf-state", "accept")
+    undo_control = group.get_by_role("button", name=re.compile("^Undo"))
+    expect(undo_control).to_be_focused()
+    beside_its_widget()
+
+    # The agent's edit waits while the user stands in the thread, and shows when they
+    # ask for it. The message draws its words, and the widget among them, anew.
+    append_carried_log_record(
+        d,
+        {
+            "kind": "edit",
+            "author": "agent",
+            "agent": "Indexer",
+            "session": "worker-1",
+            "message": reply["id"],
+            "text": "Like this, which the cameras make possible:\n\n"
+            + REPLY_SUGGESTION,
+        },
+    )
+    told(page)
+    page.locator(".lf-fp-head").get_by_role("button", name="1 new", exact=True).click()
+    expect(view.locator(".lf-msg-body").last).to_contain_text("cameras make possible")
+    beside_its_widget()
+    undo_control.focus()
+    page.keyboard.press("Enter")
+    expect(widget).not_to_have_attribute("data-lf-state", "accept")
+    expect(group.get_by_role("button", name=re.compile("^Accept"))).to_be_focused()
+    beside_its_widget()
 
 
 def test_a_drag_across_an_obligation_in_a_reply_is_not_a_passage_of_the_page(

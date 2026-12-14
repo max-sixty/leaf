@@ -15,7 +15,6 @@ atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
 atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
-atom-pump	browser/runtime/readings/key-badges/hints.ts	createHintSession	1
 atom-pump	browser/runtime/records/code-copy.ts	watchCodeBlocks	1
 atom-pump	browser/runtime/records/obligations/view.ts	createObligationView	1
 atom-pump	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	1
@@ -49,7 +48,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	question	1
 atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
 atom-read	browser/runtime/annotations/reactions.ts	createReactionController	14
-atom-read	browser/runtime/application.ts	createApplication	9
+atom-read	browser/runtime/application.ts	createApplication	8
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
 atom-read	browser/runtime/base/snapshot.ts	createApplicationPublisher	3
@@ -70,7 +69,8 @@ atom-read	browser/runtime/dom/layer-stack.ts	nativeLayers	1
 atom-read	browser/runtime/dom/user-inputs.ts	counted	1
 atom-read	browser/runtime/dom/user-intent.ts	retainUserIntent	3
 atom-read	browser/runtime/features/anchor-travel.ts	createAnchorTravel	6
-atom-read	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	4
+atom-read	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
+atom-read	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 atom-read	browser/runtime/features/contribution-controls.ts	contributionHasCurrentLocation	1
 atom-read	browser/runtime/features/contribution-controls.ts	dropSettledClaims	1
 atom-read	browser/runtime/features/contribution-controls.ts	syncContributionAgentWorkflow	1
@@ -97,7 +97,7 @@ atom-read	browser/runtime/panel/navigation.ts	stepThread	2
 atom-read	browser/runtime/panel/navigation.ts	walkStops	5
 atom-read	browser/runtime/panel/page-keys/command-reference.ts	declareCommandReference	1
 atom-read	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	2
-atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	10
+atom-read	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	9
 atom-read	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
 atom-read	browser/runtime/panel/page-keys/touch-controls.ts	place	1
@@ -238,7 +238,6 @@ atom-write	browser/runtime/panel/page-about.ts	<module>	1
 atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandReference	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
-atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
 atom-write	browser/runtime/panel/queue-controller.ts	createQueueController	3
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
@@ -513,7 +512,6 @@ listener-set	browser/runtime/dom/layer-stack.ts	changeListeners	1
 listener-set	browser/runtime/dom/page-modes.ts	leaveYields	1
 listener-set	browser/runtime/dom/page-modes.ts	modeYields	1
 listener-set	browser/runtime/dom/press.ts	pressReaders	1
-listener-set	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
 listener-set	browser/runtime/host/sample-child.ts	observers	1
 listener-set	browser/runtime/lib/frame-pass.ts	observers	1
 listener-set	browser/runtime/lib/queued-work.ts	jobObservers	1
@@ -582,7 +580,10 @@ module-state	browser/runtime/annotations/composing/input.ts	pressing	1
 module-state	browser/runtime/annotations/composing/input.ts	thumbnailVersion	1
 module-state	browser/runtime/annotations/composing/region-selector.ts	selectorKeys	1
 module-state	browser/runtime/annotations/composing/selection.ts	session	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	matches	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	pending	1
 module-state	browser/runtime/annotations/composing/target-picker.ts	pickerMode	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	searchReturnsToHints	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
 module-state	browser/runtime/annotations/design.ts	designMode	1
@@ -837,6 +838,9 @@ module-state	browser/runtime/lib/syntax-tokens.ts	preLanguageCache	1
 module-state	browser/runtime/lib/syntax-tokens.ts	tokenizerReady	1
 module-state	browser/runtime/lib/text-width.ts	measuring	1
 module-state	browser/runtime/panel/page-about.ts	openings	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	armed	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	pageCodes	1
+module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	targetFilter	1
 module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	registered	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	stanceRegistered	1
@@ -870,7 +874,6 @@ module-state	browser/runtime/readings/formulas.ts	temmlReady	1
 module-state	browser/runtime/readings/formulas.ts	typeset	1
 module-state	browser/runtime/readings/key-badges/chip-seats.ts	chipLevel	1
 module-state	browser/runtime/readings/key-badges/command-hints.ts	seats	1
-module-state	browser/runtime/readings/key-badges/hints.ts	chipMarks	1
 module-state	browser/runtime/readings/key-badges/key-badge-placement.ts	seatedCorner	1
 module-state	browser/runtime/readings/landing-scroll.ts	arrival	1
 module-state	browser/runtime/readings/off-flow.ts	surfaces	1
@@ -1067,19 +1070,18 @@ named	browser/runtime/annotations/annotation-overlay/margin-projection.ts	create
 named	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving.drawnMargin	1
 named	browser/runtime/annotations/annotation-overlay/writing-beacon.ts	createWritingBeacon.drawn	1
 named	browser/runtime/annotations/composing/aim.ts	createAim.paintInspect	1
-named	browser/runtime/annotations/composing/input.ts	INPUT_DRAFT	1
 named	browser/runtime/annotations/composing/input.ts	INPUT_MEDIA	1
 named	browser/runtime/annotations/composing/input.ts	coveredBox	1
 named	browser/runtime/annotations/composing/input.ts	draftOf	1
 named	browser/runtime/annotations/composing/input.ts	holdsDraftWith	1
 named	browser/runtime/annotations/composing/input.ts	inputWired	1
 named	browser/runtime/annotations/composing/input.ts	standsAtItsBox	1
-named	browser/runtime/annotations/composing/input.ts	takesNoWords	1
 named	browser/runtime/annotations/composing/input.ts	wireInput.boxMoved	1
 named	browser/runtime/annotations/composing/input.ts	wireInput.paintSeatedSend	1
 named	browser/runtime/annotations/composing/input.ts	writesInWith	1
 named	browser/runtime/annotations/composing/selection.ts	createSelectionComposer.composerEpoch	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.fabPositionWaiters	1
+named	browser/runtime/annotations/composing/target-picker.ts	pickerHints	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
@@ -1103,14 +1105,6 @@ named	browser/runtime/dom/repaint.ts	repaint	1
 named	browser/runtime/effect-widget.ts	HoldReading.rememberedBy	1
 named	browser/runtime/effect-widget.ts	declare	1
 named	browser/runtime/effect-widget.ts	viewsOf	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.entries	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.itemSources	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.parts	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.passages	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.points	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.targets	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watch	1
-named	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory.watchers	1
 named	browser/runtime/features/contribution-controls.ts	materializeContributionControls	1
 named	browser/runtime/lib/controls.ts	offer	1
 named	browser/runtime/lib/controls.ts	offerAction	1
@@ -1126,6 +1120,7 @@ named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.placeOf	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.places	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.rowKey	1
 named	browser/runtime/panel/floating-panel.ts	createFloatingPanel.stageProps.landingGen	1
+named	browser/runtime/panel/page-keys/go-to-sequence.ts	goToHints	1
 named	browser/runtime/panel/page-keys/go-to-sequence.ts	goToJumps	1
 named	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 named	browser/runtime/panel/page-keys/touch-controls.ts	paintTouchControls	1
@@ -1133,12 +1128,10 @@ named	browser/runtime/panel/panel-state.ts	createPanelStore	1
 named	browser/runtime/panel/panel-view.ts	PresentView	1
 named	browser/runtime/panel/queue-view.ts	HoldCardSeat	1
 named	browser/runtime/panel/threads-controller.ts	createThreadsController.settleKeyAtom	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.mapped	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.miss	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.offeredAtom	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.typed	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.unread	1
-named	browser/runtime/readings/key-badges/hints.ts	createHintSession.walkAt	1
+named	browser/runtime/readings/key-badges/hints.ts	createHintSession.armed	1
+named	browser/runtime/readings/key-badges/hints.ts	createHintSession.candidates	1
+named	browser/runtime/readings/key-badges/hints.ts	createHintSession.narrowed	1
+named	browser/runtime/readings/key-badges/hints.ts	createHintSession.reading	1
 named	browser/runtime/readings/passages.ts	elementById	1
 named	browser/runtime/readings/presentation.ts	afterArrival	1
 named	browser/runtime/readings/presentation.ts	deferredArrival	1
@@ -1146,6 +1139,8 @@ named	browser/runtime/readings/presentation.ts	firstAnswer	1
 named	browser/runtime/readings/presentation.ts	presented	1
 named	browser/runtime/readings/presentation.ts	startNearWork	1
 named	browser/runtime/readings/presentation.ts	whenArrived	1
+named	browser/runtime/records/composition-input.ts	INPUT_DRAFT	1
+named	browser/runtime/records/composition-input.ts	takesNoWords	1
 named	browser/runtime/records/draft-editors.ts	editorsByContext	1
 named	browser/runtime/records/draft-editors.ts	editorsByField	1
 named	browser/runtime/records/draft-editors.ts	watchDraft	1
@@ -1180,7 +1175,7 @@ service-bridge	browser/runtime/annotations/composing/input.ts	wireInput	13
 service-bridge	browser/runtime/annotations/composing/region-capture.ts	createRegionCapture	1
 service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	2
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2
-service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	13
+service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	12
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
 service-bridge	browser/runtime/application.ts	createApplication	12
 service-bridge	browser/runtime/base/document-context.ts	getService	1
@@ -1191,7 +1186,7 @@ service-bridge	browser/runtime/check-api.ts	raiseError	1
 service-bridge	browser/runtime/check-api.ts	recordInteraction	1
 service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
-service-bridge	browser/runtime/features/annotation-inventory.ts	createAnnotationInventory	1
+service-bridge	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
 service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
@@ -1207,7 +1202,7 @@ service-bridge	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 service-bridge	browser/runtime/panel/field-controller.ts	createFieldController	3
 service-bridge	browser/runtime/panel/menu-controller.ts	createMenuController	3
 service-bridge	browser/runtime/panel/navigation.ts	stepThread	1
-service-bridge	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	5
+service-bridge	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	2
 service-bridge	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
 service-bridge	browser/runtime/panel/page-status.ts	paintStatus	3
 service-bridge	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	2
@@ -1215,7 +1210,6 @@ service-bridge	browser/runtime/panel/queue-walk.ts	createQueueWalk	1
 service-bridge	browser/runtime/readings/effect-root.ts	mountRoot	1
 service-bridge	browser/runtime/readings/formulas.ts	loadFormulas	1
 service-bridge	browser/runtime/readings/formulas.ts	typesetFormulas	1
-service-bridge	browser/runtime/readings/key-badges/hints.ts	createHintSession	5
 service-bridge	browser/runtime/readings/passages.ts	pageWalk	1
 service-bridge	browser/runtime/readings/reading-place.ts	geometry	1
 service-bridge	browser/runtime/readings/syntax.ts	highlightBlocks	1

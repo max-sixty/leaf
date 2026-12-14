@@ -68,8 +68,8 @@ import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
-  inventoryReading,
-  createAnnotationInventory,
+  annotationInventory,
+  createItemActs,
 } from "./features/annotation-inventory.js";
 import { createInlineContributions } from "./features/inline-contributions.js";
 import {
@@ -98,7 +98,10 @@ import { createDrawingController } from "./annotations/composing/drawing.js";
 import { createRegionCapture } from "./annotations/composing/region-capture.js";
 import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
 import { createAim } from "./annotations/composing/aim.js";
-import { createTargetPicker } from "./annotations/composing/target-picker.js";
+import {
+  createTargetPicker,
+  pickerLayer,
+} from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
@@ -110,13 +113,12 @@ import {
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  pageMapActions,
-  presentPageMapEntries,
+  pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
-import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
+import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
@@ -514,46 +516,43 @@ function createApplication({
     composition: compositionSurface,
   };
 
-  const annotations = createAnnotationInventory({
+  const annotations = annotationInventory;
+  // A press on an item of the inventory, in the margin or the Page Map, runs the act it
+  // carries through the owners that do it.
+  const actOn = createItemActs({
     openThread: openPageThread,
     goToObligation: (record) => queueWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
   const inlineContributions = createInlineContributions(annotations);
-  createMarginBars(annotations);
-  // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
-  // `documentStage`): what the inventory collects from
-  // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
-  // decides about each thread reaches it; and the settlements, which take words, and the
-  // room round them, off the page. A draw reads each as it stands, as the reading does.
+  const marginBars = createMarginBars();
+  // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
+  // inventory (features/annotation-inventory.js), where what the thread pass decides
+  // about each thread reaches it; and the settlements, which take words, and the room
+  // round them, off the page. A draw reads each as it stands, as the reading does.
   const annotationReading = (get          ) => ({
-    ...inventoryReading(get),
+    inventory: get(annotations.atom),
     settled: settlementsWith(get),
   });
 
   // Print hides contributed controls and cannot supply their visibility reading.
   // Refuse the annotation pass whole until the document returns to screen media.
   const onPaper = matchMedia("print");
-  function refreshAnnotationInventory(reading                   ) {
-    if (onPaper.matches) return annotations.read();
-    presentingContributions();
-    inlineContributions.present();
-    const entries = annotations.collect(reading);
-    presentPageMapEntries(entries, annotations.targetFor);
-    return entries;
-  }
   // The margin's annotations, which the margin's own geometry also redraws directly,
   // at once, from the reading as it stands, since what it puts the user on next must
   // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below). The inventory is
-  // collected with or without the overlay, since Page Map, the bars and inline
-  // contributions read it on a page that draws its own annotations too.
+  // contribution's change draws through the presenter instead (below). The pass paints
+  // with or without the overlay, since the bars, inline contributions and the reaction
+  // offer follow it on a page that draws its own annotations too.
   let annotationsDrawn = false;
-  const paintAnnotations = (reading                   ) => {
+  const paintAnnotations = ({ inventory }                   ) => {
     annotationsDrawn = true;
     if (onPaper.matches) return;
-    const entries = refreshAnnotationInventory(reading);
-    overlay?.paint(entries);
+    presentingContributions();
+    inlineContributions.present();
+    marginBars.work(inventory);
+    reactions.marginPainted();
+    overlay?.paint(inventory.entries);
   };
   const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
   renderAnnotations.refresh = () => {
@@ -586,7 +585,7 @@ function createApplication({
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
-    refreshInventory: () => refreshAnnotationInventory(annotationReading(readAtom)),
+    act: actOn,
     renderAnnotations,
     openPageThread,
     returnToPage: () => threadDestinations.returnToPage(),
@@ -927,7 +926,6 @@ function createApplication({
       drawingEdits,
     });
     reactions = createReactionController({
-      watchMargin: annotations.watch,
       marginEntryChoices: overlay?.marginEntryChoices,
       marginEntryContextContains: overlay?.marginEntryContextContains,
       openMarginEntryOptions: overlay?.openMarginEntryOptions,
@@ -1029,11 +1027,7 @@ function createApplication({
       commands: inlineView,
     }),
     commentBox,
-    pageMapActions({
-      activate: annotations.activate,
-      release: overlay?.releaseForMap,
-      destination: overlay?.mapFocusTarget,
-    }),
+    pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1042,6 +1036,8 @@ function createApplication({
     undo.layer,
     navigation.layer,
     walkOnMeLayer(() => queueWalk),
+    goToLayer(() => goToSequence),
+    pickerLayer(() => targets),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,

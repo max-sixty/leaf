@@ -131,7 +131,7 @@ test("Steps visit starts in order: ties share a step and a span's end is no step
   const [cell, ...others] = drawing.rows[0].querySelectorAll(".lf-timeline-step-cell");
   assert.deepEqual(others, []);
   assert.equal(cell.style.gridColumn, "");
-  assert.equal(cell.dataset.lfQuiet, undefined);
+  assert.equal(cell.querySelector(".lf-quiet"), null);
   assert.equal(cell.textContent, "A: a-readStore: store-start");
   // In single-tree Effect UI, authored lanes are read from SourceNode props rather
   // than kept as hidden DOM children alongside the rendered view.
@@ -296,7 +296,7 @@ test("Compared runs share one axis and one playhead, each headed by its name", (
   const cells = (row) =>
     [...row.querySelectorAll(".lf-timeline-step-cell")].map((cell) => [
       cell.style.gridColumn,
-      cell.dataset.lfQuiet,
+      cell.querySelector(":scope > .lf-quiet:first-child")?.textContent,
       [...cell.querySelectorAll(".lf-timeline-step-event")].map(
         (event) => event.textContent,
       ),
@@ -323,13 +323,14 @@ test("The step list names a run or lane by its short form, and the chart by its 
   );
   const head = drawing.list.querySelector(".lf-timeline-steps-run");
   assert.equal(head.textContent, "Before");
-  // Listeners hear a short form's label instead.
+  // Listeners hear a short form's label instead, the word that opens its name.
   const [short, full] = drawing.rows[0].querySelectorAll(".lf-timeline-step-lane");
-  assert.equal(short.dataset.lfQuiet, "Main thread");
+  const quiet = short.querySelector(":scope > .lf-quiet:first-child");
+  assert.equal(quiet?.textContent, "Main thread");
   const form = short.querySelector('[aria-hidden="true"]');
   assert.equal(form.textContent, "M");
-  assert.equal(short.textContent, "M: ");
-  assert.equal(full.dataset.lfQuiet, undefined);
+  assert.equal(short.textContent, "Main threadM: ");
+  assert.equal(full.querySelector(".lf-quiet"), null);
   assert.equal(full.textContent, "Fork: ");
   // A legend under the list says each short form's label, to every reader.
   assert.deepEqual(

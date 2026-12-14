@@ -132,6 +132,16 @@ const here = (model) => model.views[model.scope ?? ""] ?? {};
  *  (lf-trace.ts, `keptOf`). @param {any} s */
 const kept = (s) => /** @type {any} */ (keptOf(s.model));
 
+// Answer each travel a moment's press ran (`TravelToTraceMoment`) with no move, and
+// return the bookmarks they went to.
+const settleTravels = (s) =>
+  s.pending
+    .filter(({ command }) => JSON.stringify(command).includes("TravelToTraceMoment"))
+    .map(({ command }) => {
+      s.resolve(command, Component.noop);
+      return command.args.bookmark;
+    });
+
 /** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
   const cmd = Kept.set(
@@ -274,18 +284,19 @@ test("a moment from the list settles on its capture, names its key, and brings i
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      // The press travels to the moment once its capture stands.
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.chosenBookmark, 0);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 1 });
-      // A second visit before the first lands replaces it.
+      // A second visit travels again.
       s.send({ _tag: "PressedMoment", index: 0 });
       s.sent(
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "done" }),
       );
+      assert.deepEqual(settleTravels(s), [0]);
       settleKept(s);
-      assert.deepEqual(s.model.travel, { bookmark: 0, visit: 2 });
     },
     {
       bookmarks: [
@@ -568,6 +579,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
         TraceCompareShare,
         TraceCompareMessage.ChoseMoment({ id: "walk", key: "chosen" }),
       );
+      settleTravels(s);
       settleKept(s);
       s.props((given) => ({
         ...given,

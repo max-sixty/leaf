@@ -115,7 +115,7 @@ import {
   pageMapActions,
   presentPageMapEntries,
 } from "./panel/page-map-dialog.js";
-import { createQueueWalk } from "./panel/queue-walk.js";
+import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
@@ -191,8 +191,6 @@ function createApplication({
 
   let queuedInvalidation = false;
   const stateApplication = () => getService(StateApplication);
-  const stateApplying = (get           = readAtom) =>
-    stateApplication().isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -295,8 +293,6 @@ function createApplication({
     refreshAnchorHover: anchorPaint.refreshHover,
     refreshAim: aim.refreshAim,
     shiftDrawings: drawingPaint.shifted,
-    queueLegend: designMode.queueLegend,
-    legendScrolled: designMode.legendScrolled,
     activeActionAnchor: () => responseSurface.fabAnchorAt(readAtom),
     refreshActionBar: () => responseSurface.refreshFab(),
     scheduleThreadPreviewPosition: () => overlay?.scheduleThreadPreviewPosition(),
@@ -367,7 +363,6 @@ function createApplication({
   });
 
   engagement = createEngagement({
-    hasPending,
     fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
     targetPickerOpen: () => targets.targetPickerOpen(readAtom),
   });
@@ -407,8 +402,6 @@ function createApplication({
 
   const undo = createUndo({
     post,
-    stateApplying,
-    unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
     arrive: anchorTravel.arrive,
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
@@ -948,7 +941,7 @@ function createApplication({
       commentOnTarget: responseSurface.commentOnTarget,
       updateFab: responseSurface.updateFab,
       readTargets: () => (designMode.active() ? designMode.targets() : aimTargets()),
-      armChanged: () => aim.armChanged(),
+      armChanged: () => aim.refreshAim(),
       searchPanel: floatingPanel.searchPanel,
     });
     drawing = createDrawingController({
@@ -975,7 +968,6 @@ function createApplication({
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,
-      stepReading: navigation.stepReading,
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 
@@ -1049,6 +1041,10 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    undo.layer,
+    navigation.layer,
+    walkOnMeLayer(() => queueWalk),
+    designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

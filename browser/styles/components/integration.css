@@ -98,8 +98,8 @@
    and, cut, its frame. So a document control is fixed, with the window for its containing
    block, and its anchor carries it through every scroll. Document controls stand first in
    `.lf-chrome` (records/block-controls.js) at `z-index: auto`, so every margin row paints
-   over them without giving root-lane rows a stacking context. A widget's control, standing
-   in the widget's own tree with its block, stays absolute at `z-index: 1`. */
+   over them without giving root-lane rows a stacking context. A control in a Leaf surface,
+   standing beside its block, stays absolute at `z-index: 1`. */
 .lf-block-control-cut {
   pointer-events: none;
 }
@@ -108,26 +108,12 @@
   position: fixed;
   z-index: auto;
 }
-/* A document block's control stands in chrome, which marks it; a widget's stands
-   inside the widget, so the widget's hover or focus shows it. */
+/* A document block's control stands in chrome, which marks it; one in a Leaf surface
+   stands beside its block, so its holder's hover or focus shows it. */
 :not(.lf-chrome, .lf-block-controls):is(:hover, :focus-within) > .lf-code-copy,
 .lf-code-copy-hover,
 .lf-code-copy-focused,
 .lf-code-copy:is(:hover, :focus-within) {
-  opacity: 1;
-  pointer-events: auto;
-}
-/* In a toolbar of more marks, Copy is one of them, shown with its toolbar. Keep
-   `position: relative` (controls.css, `.lf-mark-action`) so its `::after` aim-floor
-   reach stays anchored to Copy instead of covering its neighbouring marks. */
-.lf-mark-bar > .lf-code-copy {
-  position: relative;
-  top: auto;
-  left: auto;
-  z-index: auto;
-  width: var(--lf-mark-size);
-  height: var(--lf-mark-size);
-  padding: 0;
   opacity: 1;
   pointer-events: auto;
 }

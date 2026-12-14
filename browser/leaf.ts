@@ -69,7 +69,6 @@ import { fabBar } from "./runtime/annotations/composing/selection.js";
 import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
-import { aimLayer } from "./runtime/readings/target-paint.js";
 import {
   Atom,
   AtomRegistry,
@@ -86,7 +85,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { inspectEl, legendRoot } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
 import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
@@ -96,10 +94,7 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-// The page's own keyboard parts join the register as this module evaluates; every other
-// owner contributes its own as it is constructed in `mountApplication`.
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
-import { declarePageKeys } from "./runtime/panel/page-keys/page.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";
 import { mountRepaint, repaint } from "./runtime/dom/repaint.js";
@@ -320,14 +315,8 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, inspectEl);
-      chromeRoot.append(
-        legendRoot,
-        marginBarLayer,
-        drawingPaint.layer,
-        fabBar,
-        chromeForeground,
-      );
+      chromeForeground.append(liveEl);
+      chromeRoot.append(marginBarLayer, drawingPaint.layer, fabBar, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
       chrome = app.mountChrome();
@@ -401,7 +390,6 @@ async function boot() {
       reactArmed: reactions.isReactArmed,
       setReact: reactions.setReact,
     });
-    declarePageKeys();
     // A page declared failed (`lf-startup-failed`) is its readable fallback from then on
     // (prepaint.js) and never presents, though a later state answer asks it to. A page
     // whose module staged words it cannot read (readings/passages.js, `refusesBareText`) reads past

@@ -12,13 +12,13 @@ import {
 } from "../../base/pointer.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
-import { inspectEl, legendRoot } from "../design.js";
+import { inspected } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
-import { clearAim, labelAim, paintAim } from "../../readings/target-paint.js";
+import { clearAim, paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
-import { keepsOnOne, keepsText } from "../../lib/keeps.js";
+import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -136,15 +136,17 @@ export function createAim({
     paintCrosshair(under && !leafSurface(under) ? under : null);
   }
   // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
-  // `labelAim`).
+  // `labelAim`), and again at each placement of the aim.
+  let placements = 0;
   function paintInspect(target: ReturnType<typeof aimTarget>) {
-    inspectEl.classList.toggle("lf-shown", Boolean(target));
-    if (!target) return;
+    if (!target) {
+      inspected.set(null);
+      return;
+    }
     const name = target.anchor.part
       ? `${target.anchor.part} · ${designName(target.element)}`
       : designName(target.element);
-    keepsText(inspectEl, name);
-    labelAim(inspectEl);
+    inspected.set({ name, placed: ++placements });
   }
   function refreshAim() {
     refreshCrosshair();
@@ -170,18 +172,9 @@ export function createAim({
     const point = target?.anchor.visual ? null : pointInto(target?.element, at);
     return target && { ...target, point };
   }
-  // Called when either source of the arm changes.
-  function armChanged() {
-    // Picker keys name the Design legend's corners while the picker owns the choice, so
-    // the legend's tags step aside (chrome.css). The mark stands on the legend, which
-    // holds every box and tag, since a custom property changing on the root restyles
-    // every element of the page (state/root-state.js).
-    legendRoot.classList.toggle("lf-picking", targetPicker.active(readAtom));
-    refreshAim();
-  }
   function setAiming(on: boolean) {
     aiming = on;
-    armChanged();
+    refreshAim();
   }
   // The modifier listener below can go unheard: a page reloaded under a held key — the poll following
   // a new version — never hears it, and claimPress reads live modifier state, so every
@@ -349,5 +342,5 @@ export function createAim({
       () => {},
     );
   }
-  return { armChanged, mount, refreshAim, refreshCrosshair };
+  return { mount, refreshAim, refreshCrosshair };
 }

@@ -193,7 +193,7 @@ that is the value it has to draw, so a late failure leaves a newer drawing alone
 `failSoft` (`failure.js`) only in a custom element that draws its own insides, since it
 replaces them. A failure that leaves the drawing right is a `new ErrorEvent("error")`
 dispatched from a drawn element, and `lf-error` is for an action Leaf refused. Announce
-to screen readers with `Announce`, and set screen-reader prefixes with `data-lf-quiet`.
+to screen readers with `Announce`, and set screen-reader prefixes with `quietWord(h, word)`.
 
 ## State, data, and coordination
 

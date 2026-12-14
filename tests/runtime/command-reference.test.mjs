@@ -265,6 +265,26 @@ test("an opening that keeps the user's passage starts them on Close", () =>
     { close: true },
   ));
 
+test("Enter in an empty or blank search with nothing chosen presses no command", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "PressedCommand", id: null });
+    assert.equal(s.pending.length, 0);
+    s.send({ _tag: "Searched", query: "   " });
+    s.send({ _tag: "PressedCommand", id: null });
+    assert.equal(s.pending.length, 0);
+    assert.equal(s.model.closing, false);
+  }));
+
+test("Enter in the search presses the first command the typed words match", () =>
+  story((s) => {
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "Searched", query: "align" });
+    s.send({ _tag: "PressedCommand", id: null }).expectExact(CloseReference);
+    assert.deepEqual(s.pending[0].command.args.picked, ALIGN);
+    s.resolve(CloseReference, null);
+  }));
+
 test("the quick shortcuts preference reads the catalog again where `?` was pressed", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
@@ -309,10 +329,11 @@ test("the reference draws once it has read, the chosen command the results' one 
         ]);
     const empty = () =>
       s.get(Locator.className("lf-rows-empty")).attrs.hidden === undefined;
+    // A row the browser answers lists after the page's rows Leaf runs.
     assert.deepEqual(rows(), [
       ["page.next", "0"],
-      ["browser.caret", null],
       ["page.align", "-1"],
+      ["browser.caret", null],
     ]);
     assert.equal(empty(), false);
     // The chosen command takes the stop, and the search names it.
@@ -331,8 +352,8 @@ test("the reference draws once it has read, the chosen command the results' one 
     s.expectMount(PlaceWalk({ ids, chosen: "page.align", walked: 0 }));
     assert.deepEqual(rows(), [
       ["page.next", "-1"],
-      ["browser.caret", null],
       ["page.align", "0"],
+      ["browser.caret", null],
     ]);
     // Words that filter it away give the stop to the first command shown.
     s.given({ ...model, query: "next" });

@@ -186,11 +186,19 @@ its own failure. Each piece names what a reader would lose without it:
   page keeps a reading place they have since left from winning on that reload.
 - **Words carried across a failed reload.** The failed page shows the words the reload
   before it carried, for the reader to copy, and passes them on (`skills/leaf/SOUL.md`).
-  That takes one checkpoint the reload reads, not a general store: the Navigation API's
-  entry state carries the words through failed loads in Chromium, Firefox and WebKit,
-  with `sessionStorage` blocked. Prepaint's storage factory and a sample's memory
-  emulation go once the checkpoint replaces them, after checking the Router's renames,
-  since Effect's Router writes `history.state`.
+  That takes one checkpoint the reload reads, not a general store: an entry in the tab's
+  session storage that the page writes at `pagehide`, after the reader's last keystroke.
+  The failed page reads the entry before any runtime starts, and prepaint is a classic
+  script inlined into the page's head that imports no module, so prepaint owns the entry:
+  its key under the page prefix it sets on the root (`data-lf-page-scope`, which the tab
+  store reads too), its encoding and its writer. The runtime keeps and reads the
+  checkpoint through prepaint (`lfCheckpoint`), not through the tab store (item 20 C).
+  Where a browser refuses session storage, a reload carries nothing
+  (the watch's call, which the maintainer may reverse). The history entry's state would
+  carry the checkpoint there too, but Firefox keeps no write to it made once the page has
+  started to leave, so words typed during a slow reload would be lost. Nor does Chromium
+  or Firefox report a reload the reader stopped, so the page can't refuse typing while it
+  leaves.
 - **A sample's handshake.** A sample's host can't see into its frame, so bootstrap
   connects the port and sends a startup failure, which the host would otherwise wait on
   forever. That failure includes an entry module that fails to load, which prepaint
@@ -243,11 +251,18 @@ lines is no bar (the maintainer).
      `panel/page-keys/page.ts`, `records/media.ts`, `panel/navigation.ts`,
      `panel/queue-walk.ts` and `records/undo.ts`. Each owner's scopes are a module-level
      atom that a component the chrome draws reports with `KeyScopeRows`, and each press
-     runs as a Command. Where an owner's act is a closure in its instance, the Command
-     reaches it through a service `application.ts` provides; `PageNavigation` holds the
-     page's walks. Undo's state becomes module-level atoms, which item 18 later derives
-     from the patched reading. Go-to keeps a Model of its own with its current rows
-     (`go-to-sequence.ts`), since a timed key sequence would change how it works.
+     runs as a Command. Where a Command needs only a method of the owner's instance, the
+     owner's create function returns the Command's layer built from it (`X.toLayer(fn)`),
+     which `application.ts` provides; one that also needs a service, as On Me's walk
+     needs the registry, builds its layer with an Effect that captures it, and an
+     instance the chrome makes after the root's layers, as On Me's walk is, is asked for
+     at the press. Undo's state
+     becomes module-level atoms, which item 18 later derives from the patched reading.
+     Go-to keeps a Model of its own with its current rows (`go-to-sequence.ts`), since a
+     timed key sequence would change how it works. Until the last owner leaves the
+     adapter, `?` lists the moved owners' rows first, and undo's step (#9596) has Enter
+     there run only a row the user chose or the first match for words they typed, so
+     that order decides no press.
    - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
      popovers (the reaction palette and the response and selection options, in
      `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
@@ -372,7 +387,8 @@ lines is no bar (the maintainer).
     - the card stands its reply box in the panel's field by hand
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
-    `region-selector.ts`), the design legend, beacon and grip, block controls
+    `region-selector.ts`), the design legend and inspect label, the writing beacon and
+    the surface grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
     margin bars, floating placement
@@ -384,7 +400,12 @@ lines is no bar (the maintainer).
     `annotations/composing/target-picker.ts`), with search highlights painted from a
     Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
     to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The view that draws an author's code block draws its Copy, and
+    surfaces. The provider is the item's last step: the entries it retires are the yields
+    that the panel, the margin card and the comment box hear, so it follows items 10, 9
+    and 6 moving those into the tree. Design mode moves first and whole, since its legend
+    and inspect label are its own surfaces, then key badges; area capture, target picking
+    and Draw move with the panel and composer they draw into, and the writing beacon and
+    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
     `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the
@@ -434,8 +455,9 @@ lines is no bar (the maintainer).
     version comparison whole (its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes in
     `panel/change-walk.ts`), as a `Command.Service` the root owns with `mode: "switch"`
-    (`effect/src/ui/Command.ts:215`), once the picker, the return notice
-    (`host/since-seen.ts`) and revision activation share its owner. Its fetches, the
+    (`effect/src/ui/Command.ts:215`), once item 10 draws the picker under the document's
+    root and the picker, the return notice (`host/since-seen.ts`) and revision
+    activation share its owner. Its fetches, the
     comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
     which thread messages also load) then become Effects over the entry's `HttpClient`.
     Views on Effect state end `records/views.ts`'s DOM copy of the last member shown
@@ -594,11 +616,11 @@ lines is no bar (the maintainer).
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
         Command, the only place the kit looks one up. Done: the motion study's controls
-        (#9564) and the gloss card (#9566). Left: the timeline's scroller, the shot's
-        root and toolbar, the draft's root, body and tools, the code's bar and playhead
-        row, the sample's root, the file tree's root (for focus to its search), the table
-        of contents, the tabs' strip, and the trace's and trace comparison's source
-        image, viewport and gestures;
+        (#9564), the gloss card (#9566), the trace's review gestures (#9565) and the
+        table of contents (#9579). Left: the timeline's scroller, the shot's root and
+        toolbar, the draft's root, body and tools, the code's bar and playhead row, the
+        sample's root, the file tree's root (for focus to its search), the tabs' strip,
+        and the trace's and trace comparison's source image and viewport;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

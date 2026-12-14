@@ -73,11 +73,6 @@ interface Element {
       | undefined;
   }>;
   cloneNode(deep?: boolean): Element;
-  /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
-  lfCopy?: (() => string) | undefined;
-  /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
-   * the block's Copy as the last mark (`records/code-copy.js`). */
-  lfBar?: HTMLElement | undefined;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;

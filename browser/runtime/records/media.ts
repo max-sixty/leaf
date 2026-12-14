@@ -78,8 +78,7 @@ import { focused } from "../dom/focus.js";
 import { claimReachStop, releaseReachStop } from "../dom/focus.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { cycledRow } from "../dom/keyboard/bindings.js";
-import { declareKeys } from "../dom/keyboard/outside-keys.js";
-import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT, KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
@@ -95,7 +94,7 @@ import { followKeys, invalidateKeys, readAtom } from "../base/state-atom.js";
 import { holdRendering } from "../base/rendering.js";
 import { THREAD } from "./thread/selectors.js";
 import { EntryPlaceSchema, handOn, keepPlace, placeHere } from "./dialog-opening.js";
-import { elementRef, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js";
 import {
   Atom,
   Command as UiCommand,
@@ -1047,6 +1046,10 @@ const open = (from: Element) => {
   if (image) openViewer(image);
 };
 
+// The images the viewer opens, as their arrivals mark them (`watchMediaImages`), which a
+// reading of whether one is follows by the image (base/state-atom.js, `followKeys`).
+const zoomableImages = new WeakSet<Element>();
+
 // Enter on an image the viewer opens opens it, as the document's own key around the user
 // on it. Touch taps the image directly.
 const ON_IMAGE: KeyScope = {
@@ -1062,17 +1065,51 @@ const ON_IMAGE: KeyScope = {
     },
   ],
 };
+const OnImage = UiAtom.share(
+  Atom.make((get): boolean => {
+    const on = focused(get);
+    if (on) followKeys(get, [on]);
+    return Boolean(on && zoomableImages.has(on));
+  }),
+  { name: "OnImage", schema: Schema.Boolean },
+);
+// The image the user stands on, which the scope stood for as they pressed.
+const OpenFocused = UiCommand.make("MediaKeys.open", { args: {} }, () =>
+  Effect.sync(() => {
+    const image = focused(readAtom);
+    if (image && zoomableImages.has(image)) open(image);
+    return Component.noop;
+  }),
+);
+const MediaKeysMessage = UiSchema.TaggedEnum({ Pressed: {} });
+/** Enter on an image the viewer opens, reported while the user is on one, which the
+ *  chrome draws (document-root.js). */
+export const MediaKeys = Html.component({
+  name: "MediaKeys",
+  model: Schema.Null,
+  message: MediaKeysMessage,
+  reads: { onImage: OnImage },
+}).make({
+  init: () => null,
+  update: { Pressed: ($) => $.run(OpenFocused.make({})) },
+  view: (h) =>
+    contents(h, [
+      h.reads.onImage
+        ? KeyScopeRows(h, {
+            props: { scope: ON_IMAGE },
+            onEmit: { Pressed: () => MediaKeysMessage.Pressed() },
+          })
+        : null,
+    ]),
+});
 
 /** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
  * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
-  // The images the viewer opens, as their arrivals mark them, which a reading of whether
-  // one is follows by the image (base/state-atom.js, `followKeys`).
-  const zoomable = new WeakSet<Element>();
   const mark = (node: HTMLImageElement, zooms: boolean) => {
-    if (zoomable.has(node) === zooms) return;
-    if (zooms) zoomable.add(node);
-    else zoomable.delete(node);
+    if (zoomableImages.has(node) === zooms) return;
+    if (zooms) zoomableImages.add(node);
+    else zoomableImages.delete(node);
     invalidateKeys([node]);
   };
   const sync = (node: Element) => {
@@ -1096,19 +1133,6 @@ export function watchMediaImages() {
       releaseReachStop(node);
     },
   });
-  declareKeys(
-    Atom.make((get): readonly KeyScope[] => {
-      const on = focused(get);
-      if (on) followKeys(get, [on]);
-      return on && zoomable.has(on) ? [ON_IMAGE] : [];
-    }),
-    (row, _scope, binding) => {
-      sayRan(row, binding);
-      // The image the user stands on, which the scope stood for as they pressed.
-      const image = focused(readAtom);
-      if (image && zoomable.has(image)) open(image);
-    },
-  );
 }
 
 document.addEventListener("click", (event) => {

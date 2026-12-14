@@ -262,19 +262,14 @@
   // (`lfPageScope`) and the entry's key: where the user was (records/history.js,
   // `readRecord`), with the words and values typed into the page (`controls`). The
   // document leaving writes it, as it goes (`keep`), whether or not its runtime has
-  // started, and only the entries the tab still holds keep one. A tab whose storage is
-  // blocked keeps none.
+  // started. It lasts as long as the tab's storage, until the document arriving at the
+  // entry takes it or the page shows again (`shown`). A tab whose storage is blocked
+  // keeps none.
   const CHECKPOINT = `${root.dataset.lfPageScope}lf-checkpoint:`;
   const keep = (checkpoint        ) => {
     const at = window.navigation?.currentEntry?.key;
     if (!at) return;
-    const standing = new Set(
-      window.navigation.entries().map(({ key }) => CHECKPOINT + key),
-    );
     try {
-      for (const key of Object.keys(sessionStorage))
-        if (key.startsWith(CHECKPOINT) && !standing.has(key))
-          sessionStorage.removeItem(key);
       sessionStorage.setItem(CHECKPOINT + at, JSON.stringify(checkpoint));
     } catch {
       // A tab whose storage is blocked keeps no checkpoint.

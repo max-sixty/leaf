@@ -118,22 +118,21 @@ import { commentBox, createSelectionComposer } from "./selection.js";
 import {
   barAnchor,
   barPlane,
-  barRest,
   commentSeatAtom,
   composerAbout,
   composerOpen,
   composerStands,
   refusedSeats,
   responseOffer,
-  targetName,
+  restingOn,
+  commentKeys,
 } from "./comment-bar.js";
 
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
-import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
+import { advertisesKeys } from "../../dom/keyboard/bindings.js";
 import { onPageModeEnter, onPageModesLeave } from "../../dom/page-modes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
-import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 
 import { elementById, pageWords } from "../../readings/passages.js";
@@ -162,9 +161,7 @@ import {
   pointerAt,
   pressIsKeyboardActivation,
 } from "../../base/pointer.js";
-import { draftWords } from "../../records/thread/messages.js";
 import { landInThread } from "../../records/thread/landing.js";
-import { composerCtx, draftsAtom } from "../../records/drafts.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { seatOf } from "../../state/thread/model.js";
 
@@ -271,8 +268,8 @@ export function createResponseSurface({
 
   // ---------- selection → comment ----------
   // The target `c` would open the box beside, while the box rests there (`restFab`).
-  let resting: ReturnType<ResponseOptions["currentTarget"]> = null;
-  const standingAnchor = () => fabAnchor.peek() ?? resting?.anchor ?? null;
+  const resting = () => restingOn.peek();
+  const standingAnchor = () => fabAnchor.peek() ?? resting()?.anchor ?? null;
   // The row inside the target the gesture that opened this bar pointed at, which the bar
   // stands level with (readings/pointed-place.js).
   let fabPoint: Element | null = null;
@@ -397,7 +394,7 @@ export function createResponseSurface({
     placed.set(placement);
     placement.mount();
     // A bar standing on a target places itself there.
-    if (resting || (fabAnchor.peek() && !seated())) refreshFab();
+    if (resting() || (fabAnchor.peek() && !seated())) refreshFab();
     return () => {
       placement.unmount();
       if (placed.peek() === placement) placed.set(null);
@@ -450,7 +447,7 @@ export function createResponseSurface({
       return readAtom(composerOpen.atom);
     },
     get rests() {
-      return Boolean(resting);
+      return Boolean(resting());
     },
     get floating() {
       return placing && !seated();
@@ -603,7 +600,7 @@ export function createResponseSurface({
     putAwayFab();
   }
   function refreshFab() {
-    if (resting) floating()?.place();
+    if (resting()) floating()?.place();
     const anchor = fabAnchor.peek();
     if (!anchor || !activePlacement()) return;
     // A bare selection's bar is the selection's, and goes with it.
@@ -946,15 +943,18 @@ export function createResponseSurface({
       if (handoff !== fabFocusHandoff) return false;
       const taken = pageSelection();
       const words = taken ? selectionAnchor(taken) : null;
+      // Landed where the handoff was let through and the browser put focus in the field.
+      let focusedThere = false;
       const landed =
         positioned &&
         (!hasQuote(words) || sameAnchor(words, anchor)) &&
         handoff.intent.handoff(() => {
           const input = fabInput();
           if (!input) return;
-          focusDestination(input, "move");
-          if (inFlow()) scrollIntoView(input, { block: "nearest" });
-        });
+          focusedThere = focusDestination(input, "move") !== null;
+          if (focusedThere && inFlow()) scrollIntoView(input, { block: "nearest" });
+        }) &&
+        focusedThere;
       // Landed, the user is writing there, which no longer opens the box: the field's
       // focus keeps the mark from here (`fieldFocused`), and an outlet off the window
       // turns the box away again (`admits`).
@@ -991,7 +991,8 @@ export function createResponseSurface({
   // A press on the box at rest (comment-bar.js), which leaves focus on its target, the
   // one that raised it, until the press opens the field.
   const pressRest = () => {
-    if (resting) commentOnTarget(resting);
+    const target = resting();
+    if (target) commentOnTarget(target);
   };
   // What the page's selection held when the keys were last painted: nothing, only
   // spaces, or words; null once a press begins. Escape owns the selection from its first
@@ -1597,14 +1598,6 @@ export function createResponseSurface({
           : "unavailable";
     return { title: destination.title, does };
   }).pipe(Atom.withEquality(Equal.equals));
-  /** The keys that make `c`'s press now, each spelled as a chip spells it, read through
-   *  `get`: none where the page shows no keys, as on a touchscreen. */
-  const commentKeys = (get: AtomRead) => {
-    if (!advertisesKeys(get)) return [];
-    return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
-      to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
-    );
-  };
   // The destination's box is the identity chrome uses to place a contextual binding badge,
   // and the label is the keys that make the press from here.
   const commentHint = () => {
@@ -1637,17 +1630,11 @@ export function createResponseSurface({
   // A move to another target places the box afresh and keeps whether it waits for room,
   // which the new placement answers; only the box going away lets go of that.
   function letGoOfRest() {
-    if (!resting) return;
-    resting = null;
+    if (!resting()) return;
+    restingOn.set(null);
     floating()?.stop({ reset: true });
     floating()?.release();
-    barRest.set(null);
   }
-  // The draft kept on a target, as the margin and Threads list it.
-  const keptDraft = (anchor: Anchor) => {
-    const key = composerCtx(anchor);
-    return readAtom(draftsAtom).find(({ context }) => context === key);
-  };
   // Read in each repaint, since where `c` goes follows focus, whether a scroll has taken
   // it out of sight (readings/user-place.js), and the state.
   function restFab() {
@@ -1658,19 +1645,12 @@ export function createResponseSurface({
       letGoOfRest();
       return;
     }
-    if (resting && !sameAnchor(target.anchor, resting.anchor)) {
-      resting = null;
+    const was = resting();
+    if (was && !sameAnchor(target.anchor, was.anchor))
       floating()?.stop({ reset: true });
-    }
-    // A draft kept on the target shows its words where the empty box says Comment…,
-    // since `c` opens the box on them, as a box holding words shows them. The bar draws
-    // the face (comment-bar.js).
-    const draft = keptDraft(target.anchor);
-    const label = targetName(target.anchor, null);
-    barRest.set({ label, words: draft ? draftWords(draft) : "", key });
-    const arrived = !resting;
-    resting = target;
-    if (!arrived) return;
+    // The bar draws the face it rests with from the target (comment-bar.js, `restFace`).
+    restingOn.set(target);
+    if (was && sameAnchor(target.anchor, was.anchor)) return;
     placing = true;
     barPlane.set("page");
     floating()?.place();

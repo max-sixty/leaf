@@ -40,7 +40,6 @@ import { keeps } from "../../lib/keeps.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
-import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
 import { closeNativeLayer, showNativeLayer } from "../../dom/layer-stack.js";
@@ -51,10 +50,9 @@ import { isNativeLayer } from "../../lib/shadow-tree.js";
 import { TitleWhereCut } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
-import { anchorLabel } from "../../records/thread/messages.js";
+import { anchorLabel, draftWords } from "../../records/thread/messages.js";
 import { composerOutlet } from "../../records/thread/outlets.js";
 import { threadList } from "../../records/thread/state.js";
-import { alike } from "../../records/drafts.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
 import { spellingOf } from "../../readings/quote-search.js";
 import { sameSegments, targetSegments } from "../../readings/resolved-target.js";
@@ -64,6 +62,15 @@ import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import type { ThreadDraft } from "../../records/thread/anchor-placement.js";
 import type { Thread } from "../../records/thread/placement.js";
 import type { ComposerBox } from "./selection.js";
+import type { createCurrentTarget } from "./current-target.js";
+import type { ReactionCommands } from "../reactions.js";
+import {
+  advertisesKeys,
+  savedReadingSettled,
+  spell,
+} from "../../dom/keyboard/bindings.js";
+import { keyReading } from "../../dom/keyboard/shown-keys.js";
+import { alike, composerCtx, draftsAtom } from "../../records/drafts.js";
 
 // ---------------------------------------------------------------------------
 // What the comment holds
@@ -98,29 +105,31 @@ export const composerDraft = (get: AtomRead): ThreadDraft => ({
 // target the bar stands for, open or not, which the response surface sets (surface.js),
 // compared by content as the draft's anchor is; whether the draft suggests replacement
 // text rather than comments, whether Suggest is offered, and whether Other responses
-// stands open, which the composer sets (selection.js); the face the box rests with
-// beside the target `c` would open it on (`restFab`), and the plane its target paints
-// in, which the surface sets; and whether the margin raised its reactions for the
-// target, which the reactions set (reactions.js).
+// stands open, which the composer sets (selection.js); the plane its target paints in,
+// which the surface sets. Its resting face and its reactions it derives from what their
+// owners hold here (`restingOn`, `reactionCommands`, `marginRaise`).
 export const barAnchor = createStateAtom<Anchor | null>(null, { equals: alike });
 export const suggesting = createStateAtom(false);
 export const suggestOffered = createStateAtom(false);
 export const optionsOpen = createStateAtom(false);
-// Whether the bar offers reactions, once the page has them (reactions.js,
-// `buildReactBar`).
-export const barReactionsReady = createStateAtom(false);
+// The commands the page's reactions post and take back by, once the page offers them,
+// which the reactions hold (reactions.js, `buildReactBar`): the bar offers reactions
+// while they stand.
+export const reactionCommands = createStateAtom<ReactionCommands | null>(null);
 // Whether the composer stands, once the response surface that acts for the bar has
 // mounted (surface.js), so a surface draws no bar before something can act on it.
 export const composerStands = createStateAtom(false);
 // The outlets that turned the box away as it came to them (surface.js, `admits`), by
 // the id each element wears, for as long as the box stays open on its target.
 export const refusedSeats = createStateAtom<ReadonlySet<string>>(new Set());
-/** The face the box rests with: the name of its target, the words of a draft kept
- *  there, and the keys that open it. */
-export type BarRest = { label: string; words: string; key: string };
-export const barRest = createStateAtom<BarRest | null>(null, { equals: alike });
+type RestingTarget = NonNullable<ReturnType<ReturnType<typeof createCurrentTarget>>>;
+// The target the box rests beside, the one `c` would open it on, which the response
+// surface decides (surface.js, `restFab`).
+export const restingOn = createStateAtom<RestingTarget | null>(null);
 export const barPlane = createStateAtom<"chrome" | "page" | null>(null);
-export const barRaised = createStateAtom(false);
+// How the margin lets go of the reactions it raised for the target, while it holds them
+// raised (reactions.js), which the bar stands aside for.
+export const marginRaise = createStateAtom<(() => void) | null>(null);
 
 /** The outlet the open comment box stands in, read through `get`: the one a widget
  *  offers for its target, where placement finds that target exactly
@@ -160,7 +169,7 @@ export const targetName = (anchor: Anchor, about: string | null) =>
  *  and whether they would open now, which takes a target. */
 export const responseOffer = (get: AtomRead) => {
   const suggest = get(suggestOffered.atom);
-  const reactions = get(barReactionsReady.atom) ? reactionEmoji().length : 0;
+  const reactions = get(reactionCommands.atom) ? reactionEmoji().length : 0;
   const stands = suggest || reactions > 0;
   return { suggest, reactions, stands, opens: stands && get(barAnchor.atom) !== null };
 };
@@ -216,6 +225,29 @@ const BarReading = Schema.Struct({
 });
 type BarReading = typeof BarReading.Type;
 
+/** The keys that make `c`'s press now, each spelled as a chip spells it, read through
+ *  `get`: none where the page shows no keys, as on a touchscreen. */
+export const commentKeys = (get: AtomRead) => {
+  if (!advertisesKeys(get)) return [];
+  return (keyReading(get)?.reading.bindings ?? []).flatMap(({ binding, to }) =>
+    to.scope === "page" && to.command === "comment.create" ? [spell(binding)] : [],
+  );
+};
+// The face the box rests with beside its resting target: the target's name, the words
+// of a draft kept there, since `c` opens the box on them, and the keys that open it,
+// where any do.
+const restFace = (get: AtomRead) => {
+  const target = get(restingOn.atom);
+  const key = target ? commentKeys(get).join(" ") : "";
+  if (!target || !key) return null;
+  const ctx = composerCtx(target.anchor);
+  const draft = get(draftsAtom).find(({ context }) => context === ctx);
+  return {
+    label: targetName(target.anchor, null),
+    words: draft ? draftWords(draft) : "",
+    key,
+  };
+};
 const readBar = (get: AtomRead): BarReading => {
   const offer = responseOffer(get);
   const anchor = get(barAnchor.atom);
@@ -234,12 +266,12 @@ const readBar = (get: AtomRead): BarReading => {
     targetOnly: Boolean(anchor && !open),
     open,
     plane: get(barPlane.atom),
-    rest: get(barRest.atom),
+    rest: restFace(get),
     quote: { words: quoted, quiet: !quoted || (located && !draft.about) },
     suggest: { offered: get(suggestOffered.atom), suggesting: get(suggesting.atom) },
     trigger: { hidden: !offer.stands, disabled: !offer.opens },
     optionsOpen: get(optionsOpen.atom),
-    reactions: get(barReactionsReady.atom)
+    reactions: get(reactionCommands.atom)
       ? {
           does: !settled ? "pending" : available ? "runs" : "unavailable",
           chips: barChoices(get, anchor).map(({ emoji, inForce }) => ({
@@ -248,7 +280,7 @@ const readBar = (get: AtomRead): BarReading => {
           })),
         }
       : null,
-    raised: get(barRaised.atom),
+    raised: get(marginRaise.atom) !== null,
   };
 };
 const barAtom = Atom.make(readBar).pipe(Atom.withEquality(Equal.equals));

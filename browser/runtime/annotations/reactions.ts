@@ -48,9 +48,9 @@ import { reactionEmoji } from "../state/registry.js";
 import { commentBox } from "./composing/selection.js";
 import {
   barChoices,
-  barRaised,
-  barReactionsReady,
   composerOpen,
+  marginRaise,
+  reactionCommands,
 } from "./composing/comment-bar.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 
@@ -93,7 +93,7 @@ import type { createCurrentTarget } from "./composing/current-target.js";
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
 type Margin = ReturnType<typeof createMarginProjection>;
 type Post = ReturnType<typeof createCommandDispatch>["post"];
-type ReactionCommands = {
+export type ReactionCommands = {
   withdrawReaction: ReturnType<typeof createUndo>["withdraw"];
   postReaction: Post;
 };
@@ -150,7 +150,6 @@ export function createReactionController({
   let marginOffer: ReturnType<typeof registerContribution> | null = null;
   let marginTarget: Element | null = null;
   let marginAnchor: Anchor | null = null;
-  let pageCommands: ReactionCommands | null = null;
   const marginReactionKey = (emoji: string, ordinal: number) =>
     `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
   function registerReactSurface(
@@ -171,15 +170,15 @@ export function createReactionController({
 
   // The page offers its reactions in the bar once it can post them (composing/comment-bar.js).
   function buildReactBar(commands: ReactionCommands) {
-    pageCommands = commands;
-    barReactionsReady.set(true);
+    reactionCommands.set(commands);
     syncResponseOptions();
   }
   // A press of a reaction in the bar, which reacts on the bar's target while the page's
   // reading has settled and reactions can be posted.
   function reactOnBar(emoji: string) {
-    if (pageCommands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
-      void reactHere(emoji, pageCommands);
+    const commands = reactionCommands.peek();
+    if (commands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
+      void reactHere(emoji, commands);
   }
 
   const anchorWord = (anchor: Anchor | null) => {
@@ -240,7 +239,6 @@ export function createReactionController({
   let reactRaised = false;
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
-  let releaseMarginOptions: (() => void) | null = null;
   // React mode's opener (dom/focus-layers.js, `openLayer`): the control the user was on as the
   // press armed it, which the close hands them back to.
   const reactLayer = {};
@@ -286,7 +284,7 @@ export function createReactionController({
   function raiseMarginSurface() {
     const anchor = fabAnchorAt(readAtom);
     const target = anchor && fabTargetAt();
-    const commands = pageCommands;
+    const commands = reactionCommands.peek();
     if (!commands || !target || !openMarginEntryOptions) return false;
     lowerMarginSurface();
     // `e` is an explicit reaction mode. Comment remains on `c`, so this temporary
@@ -312,8 +310,7 @@ export function createReactionController({
     marginTarget = target;
     const release = openMarginEntryOptions(target, "responses");
     if (release) {
-      barRaised.set(true);
-      releaseMarginOptions = release;
+      marginRaise.set(release);
       return true;
     }
     lowerMarginSurface();
@@ -322,13 +319,12 @@ export function createReactionController({
 
   function lowerMarginSurface() {
     // Release before removing the choices so the repaint sees the restored fold.
-    releaseMarginOptions?.();
-    releaseMarginOptions = null;
+    marginRaise.peek()?.();
+    marginRaise.set(null);
     marginOffer?.unregister();
     marginOffer = null;
     marginTarget = null;
     marginAnchor = null;
-    barRaised.set(false);
   }
 
   function closeSurface(surface: Element | typeof marginSurface | null) {

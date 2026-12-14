@@ -418,11 +418,13 @@ lines is no bar (the maintainer).
     beacon and the surface grip with the comment box and the thread card that draw them.
     Block controls moved: the view that draws a Source supplies its blocks, drawing each
     block's anchor name in its style; Copy and a heading's link are drawn by a view the
-    chrome draws only while they show, each measured by a Mount that only measures, and
-    a message's Copy by the message's view; the page-wide discovery and `keepParts` are
-    gone (#9614; `records/block-controls.ts`'s header). _Test first:_ a window resize
-    places chrome in the same frame; badge and legend work stays near the window; bars
-    follow their block as it scrolls.
+    chrome draws while they show, and a heading's link also, unshown, while its address
+    holds focus, so Enter there copies it; each control's Mount reports its geometry,
+    naming a sticky header's anchor through the frame code margin rows share
+    (`cutFrameStyle`); a message's Copy is drawn by the message's view; the page-wide
+    discovery and `keepParts` are gone (#9614; `records/block-controls.ts`'s header).
+    _Test first:_ a window resize places chrome in the same frame; badge and legend work
+    stays near the window; bars follow their block as it scrolls.
 12. **Document scheduler**, each stage retired with its last consumer. Done so far
     (#9391, #9395): a widget still drawing reports it through Effect UI's collects
     (`Busy`), and its seat draws `aria-busy` on the widget's element;

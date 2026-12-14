@@ -305,7 +305,7 @@ export function walkSource(
       };
     }
     const extractedShadow = extractShadow(element);
-    const code = !ns && element.localName === "pre" && codeOf(element) !== undefined;
+    const code = !ns && element.localName === "pre" && codeOf(element) !== null;
     if (holdsMarkup(element, declarations)) {
       return {
         tag: element.localName,

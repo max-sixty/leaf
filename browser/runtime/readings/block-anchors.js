@@ -22,8 +22,7 @@ export const blockAnchor = (key        ) =>
 
 /** The code a `pre` holds: a `code` among its children, which Copy copies. A `pre`
  *  holding none is no code block. */
-export const codeOf = (pre            ) =>
-  [...pre.children].find((child) => child.localName === "code");
+export const codeOf = (pre         ) => pre.querySelector(":scope > code");
 
 /** The control the block `node` carries, if any: Copy for a `pre` holding code, as the
  *  element its Source was walked from did (`code`), and a link for a heading outside a
@@ -34,17 +33,19 @@ export function blockKind(node               )                   {
   return HEADING_TAGS.has(node.tag) && !inSample ? "heading" : null;
 }
 
-// `style` naming `anchor` too, after any name it gives already.
+// The authored `style` naming `anchor` too, after the names it gives already, as the
+// browser reads them: the declaration that wins, whatever its case or priority. One
+// declaration is added after the author's text, which keeps everything the author
+// wrote, as a round trip through the browser's serializer would not: it drops what the
+// engine doesn't know. It is built from the authored style on every draw, so redraws
+// add nothing more.
 function namedIn(style        , anchor        ) {
-  const declared = /(^|;)(\s*anchor-name\s*:\s*)([^;]*)/i.exec(style);
-  if (!declared) {
-    const rest = style.trim();
-    return `${rest}${rest && !rest.endsWith(";") ? ";" : ""}${rest ? " " : ""}anchor-name: ${anchor}`;
-  }
-  const names = declared[3] .trim();
-  const value = !names || names === "none" ? anchor : `${names}, ${anchor}`;
-  const at = declared.index + declared[1] .length + declared[2] .length;
-  return style.slice(0, at) + value + style.slice(at + declared[3] .length);
+  const declared = document.createElement("div").style;
+  declared.cssText = style;
+  const names = declared.getPropertyValue("anchor-name").trim();
+  const priority = declared.getPropertyPriority("anchor-name");
+  const value = !names || names.toLowerCase() === "none" ? anchor : `${names}, ${anchor}`;
+  return `${style.trim() ? `${style};` : ""}anchor-name: ${value}${priority ? ` !${priority}` : ""}`;
 }
 
 /** What a block's view adds to its element's attributes `attrs`: what `anchored` adds,

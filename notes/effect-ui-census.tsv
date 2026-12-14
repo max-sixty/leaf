@@ -308,7 +308,8 @@ dom-read	packages/default/widgets/lf-gloss.ts	cardOf	1
 dom-read	packages/default/widgets/lf-gloss.ts	openCard	1
 dom-read	packages/default/widgets/lf-options.ts	GroupLight	3
 dom-read	packages/default/widgets/lf-options.ts	ReachAnother	1
-dom-read	packages/default/widgets/lf-sample.ts	SampleElement	5
+dom-read	packages/default/widgets/lf-sample.ts	ShowFullView	1
+dom-read	packages/default/widgets/lf-sample.ts	commanded	1
 dom-read	packages/default/widgets/lf-tabs.ts	FocusDrawer	2
 dom-read	packages/default/widgets/lf-tabs.ts	HideDrawer	1
 dom-read	packages/default/widgets/lf-tabs.ts	OpenPanel	1
@@ -399,7 +400,6 @@ dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
 dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
-dom-write	packages/default/widgets/lf-sample.ts	SampleElement	1
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
 dom-write	packages/default/widgets/lf-text-document.ts	addressPlaces	3
@@ -1330,7 +1330,7 @@ memo	packages/playwright/widgets/timeline.ts	rowsOf	1
 memo	packages/timeline/widgets/lf-timeline.ts	readingCache	1
 mount-box	packages/default/widgets/lf-chart.ts	ChartSurface	1
 mount-box	packages/default/widgets/lf-options-addition.ts	OptionAddition	1
-mount-box	packages/default/widgets/lf-sample.ts	SampleElement	2
+mount-box	packages/default/widgets/lf-sample.ts	ShowFullView	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	4

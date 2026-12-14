@@ -90,15 +90,16 @@ export const KeyRow = Schema.Struct({
  *  (`through`), so `?` writes `g T` for Threads. */
 export const GO_TO_OPEN = "navigation.go-to.open";
 
+/** The places beside the user a thread's messages' copy keys stand at, each with one
+ *  owner, nearer first: the message the user is in, then the latest message's Copy and
+ *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
+export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"]         ;
+
 /** The scopes no element around the user decides the order of, innermost first: the modes
  *  that stand over whatever the user is in, then what stands beside them, ending with the
  *  page's own. This is the one order of what closes next and of which mode answers a key:
  *  a surface the user is in closes before any of these, and the page's step comes after
  *  every surface has had its turn. */
-/** The places beside the user a thread's messages' copy keys stand at, each with one
- *  owner, nearer first: the message the user is in, then the latest message's Copy and
- *  the opening one's Copy link (records/thread/thread-keys.ts, `MessageKeys`). */
-export const MESSAGE_PLACES = ["card.messages", "card.latest", "card.opening"]         ;
 const PLACES = [
   // Over the user.
   "preview",

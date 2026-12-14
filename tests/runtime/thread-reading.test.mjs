@@ -1361,6 +1361,31 @@ test("a card leaving a place another card took over leaves that card's measure",
   assert.equal(left("next seat").places.outlet, undefined);
 });
 
+// A seat card leaving before its successor measures, as a widget moving its seat between
+// outlets has it, hands on the summaries it kept open over what the reader reads, as well
+// as what it held, so the next card keeps them open.
+test("a card leaving before its successor hands on the summaries it kept open", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  const now = reading("Ready.");
+  const quiet = { ...MOVES, moves: false };
+  let state = measured(
+    EMPTY_PLACES,
+    "outlet",
+    now,
+    { ...quiet, kept: ["fold"] },
+    {},
+    "first seat",
+  );
+  state = decide(
+    state,
+    { _tag: "Left", place: "outlet", by: "first seat" },
+    facts(now),
+  );
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+  state = measured(state, "outlet", now, { ...quiet, kept: ["fold"] }, {}, "next seat");
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+});
+
 // What holds where (held-news.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
 // closed disclosure; the panel's view shows the answer to the user's last turn; the

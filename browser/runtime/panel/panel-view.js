@@ -330,6 +330,13 @@ export const FloatingPanelEvents = UiSchema.TaggedEnum({
   PressedNextUnread: { thread: Schema.String },
   // The open thread's notice of the news its cards hold back, by its press or key.
   PressedNews: { thread: Schema.String },
+  // The open thread's Resolve or Reopen, by its press or key: `reopen` where it drew
+  // Reopen. `thread` is its id and `key` its key.
+  PressedSettlement: {
+    thread: Schema.String,
+    key: Schema.String,
+    reopen: Schema.Boolean,
+  },
   // The notice of the threads Threads holds back.
   PressedJoined: {},
   // This opening of the open thread offers Next unread on the head line.
@@ -380,16 +387,10 @@ const SearchSelection = Schema.Struct({
 });
 
 
-// A press of the open thread's Resolve or Reopen, by its press or key, which its card
-// answers (records/thread/card.ts, `settle`): `thread` is its key, and `n` counts up.
-const SettleAsk = Schema.Struct({ thread: Schema.String, n: Schema.Number });
-
-
 const FloatingPanelModel = Schema.Struct({
   walk: Schema.NullOr(WalkStep),
   searchSelection: Schema.NullOr(SearchSelection),
   focus: PanelFocusFacts,
-  settle: Schema.NullOr(SettleAsk),
 });
 
 
@@ -1236,7 +1237,6 @@ const stageView = (
   callbacks                       ,
   selection                                                                ,
   regions                                                 ,
-  settle                  ,
 )                                                                              => {
   const { body } = stage;
   // Each view scrolls a reading region of its own (readings/reading-regions.js), so a
@@ -1282,8 +1282,7 @@ const stageView = (
   if (body.kind === "queue")
     return base.children(queueView(h, body.props, onQueueEvent));
   // The thread's card, as every surface draws one, which this view scrolls and whose
-  // head and reply box it draws apart (records/thread/card.ts, `PanelThread`): the head
-  // line's Resolve and Reopen press the settlement the card draws (`settle`).
+  // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
     h.div
       .key(`thread:${body.threadKey}`)
@@ -1292,7 +1291,7 @@ const stageView = (
       .children(
         ThreadCard(h, {
           key: body.threadKey,
-          props: { thread: body.threadKey, surface: "panel", folded: false, settle },
+          props: { thread: body.threadKey, surface: "panel", folded: false },
           onEmit: (event                  ) =>
             event._tag === "OfferedUnread"
               ? FloatingPanelMessage.OfferedUnread()
@@ -1475,7 +1474,7 @@ export const FloatingPanelView = Html.component({
     panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
   },
 }).make({
-  init: () => ({ walk: null, searchSelection: null, focus: NOWHERE, settle: null }),
+  init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
   update: {
     Emit: ($, { event }) =>
       event._tag === "QueueEvent" && event.event._tag === "PressedPlanOnMe"
@@ -1589,15 +1588,17 @@ export const FloatingPanelView = Html.component({
           return threadHead?.news && threadId !== null
             ? $.emit(FloatingPanelEvents.PressedNews({ thread: threadId }))
             : $.model;
-        // Resolve or Reopen, which the open thread's card presses (`SettleAsk`).
+        // Resolve or Reopen settles the thread as its head line draws it
+        // (panel-thread-controller.ts, `settle`).
         default:
-          return threadHead?.settlement && threadKey !== null
-            ? $.evolve({
-                settle: (was) => ({
-                  thread: threadKey,
-                  n: (was?.n ?? 0) + 1,
+          return threadHead?.settlement && threadId !== null && threadKey !== null
+            ? $.emit(
+                FloatingPanelEvents.PressedSettlement({
+                  thread: threadId,
+                  key: threadKey,
+                  reopen: threadHead.settlement.reopen,
                 }),
-              })
+              )
             : $.model;
       }
     },
@@ -1692,7 +1693,6 @@ export const FloatingPanelView = Html.component({
                 callbacks,
                 { mode: searchMode, selectedKey: activeKey },
                 regions,
-                model.settle,
               ),
           })
         : null,

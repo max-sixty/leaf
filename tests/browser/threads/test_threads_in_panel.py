@@ -777,3 +777,81 @@ def test_a_seat_scrolled_away_leaves_the_panel_holding_its_news(browser, serve, 
     expect(words).to_have_text("A short answer.")
     assert words.evaluate("node => node.getBoundingClientRect().top") == before
     expect(page.locator(PANEL_REPLY)).to_be_focused()
+
+
+def test_an_answer_a_seat_draws_out_of_sight_leaves_the_panel_s_new_reply(
+    browser, serve
+):
+    """A thread seated on the page and open in the panel, the user writing a reply
+    there after a turn they sent: the agent's answer to that turn, too long for the
+    panel's view, waits below its fold behind New reply, and the seat, standing where
+    its growth would be seen, holds it behind its notice. Scrolling the page takes the
+    seat out of sight, so it draws the answer there; the reader still hasn't seen the
+    answer, and the panel's New reply stays (records/thread/answers.ts,
+    `answerWaitAtom`)."""
+    url, host = seated_page(serve, "task")
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Which job first? " + SEAT_WORDS,
+            "anchor": {"section": host[1:]},
+        },
+    )["id"]
+    for step in range(6):
+        append_agent_reply(serve.page_dir, root, f"Step {step}. " + SEAT_WORDS * 2)
+    page = open_page(browser, url)
+    resized(page, 1920, 900)
+    seat = page.locator(f'{host} .lf-page-thread[data-lf-thread="{root}"]')
+    view = open_panel_thread(page, root)
+    write(page.locator(PANEL_REPLY), "And the frost?")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    page.locator(PANEL_REPLY).click()
+    page.keyboard.type("Half a thought")
+    # The seat's end stands in the band of page the panel leaves seen above it, where
+    # the answer's growth would move what the reader sees, so the seat holds it.
+    page.evaluate(
+        """(seat) => {
+          const root = document.scrollingElement;
+          const top = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+          const panel = document.querySelector('.lf-fp-card').getBoundingClientRect();
+          const foot = seat.querySelector('.lf-thread-transcript')
+            .getBoundingClientRect().bottom;
+          root.scrollBy({top: foot - (top + panel.top) / 2, behavior: 'instant'});
+        }""",
+        seat.element_handle(),
+    )
+    scroll_settled(page)
+    answer = append_agent_reply(
+        serve.page_dir,
+        root,
+        "The mounts come first. " + "They need the frost to lift. " * 80,
+    )["id"]
+    told(page)
+    rendered(page)
+    press = view.locator(".lf-new-reply")
+    expect(press).to_have_text("New reply")
+    expect(seat.locator(".lf-thread-news")).to_be_visible()
+
+    page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
+    scroll_settled(page)
+    assert seat.evaluate("node => node.getBoundingClientRect().top") > 900
+    # The seat, out of sight, draws the answer the panel still waits behind.
+    expect(seat.locator(f'[data-lf-event="{answer}"]')).to_be_attached()
+    expect(seat.locator(".lf-thread-news")).to_have_count(0)
+    rendered(page)
+    expect(press).to_be_visible()
+    expect(press).to_have_text("New reply")
+    # The answer's first line stands below the top of New reply's ground, out of sight.
+    start, ground = view.evaluate(
+        """(view, id) => [
+          view.querySelector(`[data-lf-event="${id}"]`).firstElementChild,
+          view.querySelector('.lf-awaited'),
+        ].map((node) => node.getBoundingClientRect().top)""",
+        answer,
+    )
+    assert start >= ground, (start, ground)
+    expect(page.locator(PANEL_REPLY)).to_be_focused()

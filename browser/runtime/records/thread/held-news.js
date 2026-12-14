@@ -875,9 +875,12 @@ export function decide(state        , news           , facts       )         {
     const left = state.places[news.place];
     if (!left || left.by !== news.by) return state;
     const { [news.place]: _, ...places } = state.places;
+    // What it held, or the summaries it kept open over what the reader reads, goes to
+    // the next place that draws the thread.
+    const hands = left.shown.held || left.shown.keptOpen.length > 0;
     return Object.freeze({
       places: Object.freeze(places),
-      handed: left.shown.held ? left.shown : state.handed,
+      handed: hands ? left.shown : state.handed,
     });
   }
   const { place, by, reading, against, change, measure } = news;

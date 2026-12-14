@@ -164,7 +164,7 @@ atom-read	browser/runtime/records/source-revision.ts	drawnAnew	1
 atom-read	browser/runtime/records/thread/actions.ts	createThreadActions	5
 atom-read	browser/runtime/records/thread/address.ts	createThreadAddress	5
 atom-read	browser/runtime/records/thread/answers.ts	threadAnswers	1
-atom-read	browser/runtime/records/thread/card.ts	settleLayer	2
+atom-read	browser/runtime/records/thread/card.ts	settleThreadAt	2
 atom-read	browser/runtime/records/thread/destination.ts	createThreadDestinations	21
 atom-read	browser/runtime/records/thread/focus.ts	heldThreadId	1
 atom-read	browser/runtime/records/thread/focus.ts	holdThreadPlace	1

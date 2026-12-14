@@ -89,14 +89,6 @@ export const answerWaitAtom = Atom.family((key: string) =>
   ),
 );
 
-// Whether `rows` draw the answer a wait names (`AnswerWait`, `message`).
-const drawsAnswer = (rows: readonly TranscriptRow[], key: string) =>
-  rows.some((row) =>
-    row.kind === "message"
-      ? row.message.key === key
-      : row.kind === "face" && FACE + row.id === key,
-  );
-
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
  *  `box()`, drawn again by `redraw`; `reply()` is its reply row, which shrinks with an
  *  unfolding turn. `wait` is the thread's New reply wait (`answerWaitAtom`) in
@@ -385,16 +377,6 @@ export function threadAnswers({
       const prior = drawn;
       drawn = model;
       const scroller = box();
-      const rows = transcriptRows(model.messages, model.summaries, model.working);
-      // A card no box scrolls shows the answer in the page's flow, so the draw that first
-      // shows the answer a wait stands for ends the wait.
-      const stood = scroller ? null : waiting();
-      if (
-        stood &&
-        drawsAnswer(rows, stood.message) &&
-        !drawsAnswer(priorRows, stood.message)
-      )
-        stopWaiting();
       const change = prior && scroller ? threadChange(prior, model) : null;
       if (followed && lastTurn(model) !== followed.turn) followed = null;
       if (change?.answers && scroller)
@@ -405,7 +387,10 @@ export function threadAnswers({
             limit: measured?.limit ?? scrollLimit(scroller),
           },
         };
-      trackUnfold(rows, unfolds && Boolean(scroller) && prior !== null);
+      trackUnfold(
+        transcriptRows(model.messages, model.summaries, model.working),
+        unfolds && Boolean(scroller) && prior !== null,
+      );
       measured = null;
     },
     /** The container has stood the thread where it draws it: its box at its size. Fits

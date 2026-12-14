@@ -7,7 +7,7 @@
      finds the open thread's card, which the view draws (records/thread/card.js).
    - Owns view part declarations (`viewParts`), view mounting (`mountView`),
      `declareSide` registration, what the view does once the card has drawn (`drawn`),
-     and where a settlement the card runs takes the user (`settlementLanding`).
+     and the head line's settlement (`settle`).
    - Owns thread handoff and continuity across surfaces and revisions (`openInPackage`,
      `openRow`, `resolveLanding`, `openThread`, `showOnPage`, `captureCurrentLocation`,
      `restoreCurrentLocation`, `showForSample`). */
@@ -39,6 +39,8 @@ import { placedThread } from "../records/thread/placement.js";
 import { releaseReplyIn } from "../records/thread/replies.js";
 import { chromeParts } from "../records/thread/outlets.js";
 import { showHeld } from "../records/thread/held-news.js";
+import { settleThreadAt } from "../records/thread/card.js";
+import type { ThreadCommands } from "../records/thread/thread-card.js";
 import {
   readingIn,
   showReading,
@@ -79,6 +81,7 @@ export interface PanelThreadControllerOptions {
   field: HTMLElement;
   replyOutlet: HTMLElement;
   threadActions: ThreadActions;
+  settlement: ThreadCommands["settlement"];
   registerChromeThreadPresentation: RegisterChromeThreadPresentation;
   replyInput: () => Element | null;
   fieldInput: () => Element | null;
@@ -112,6 +115,7 @@ export function createPanelThreadController({
   field,
   replyOutlet,
   threadActions,
+  settlement,
   registerChromeThreadPresentation,
   replyInput,
   fieldInput,
@@ -281,16 +285,28 @@ export function createPanelThreadController({
     showHeld(id);
   }
 
-  // The head line's Resolve and Reopen press the settlement of the card the view draws,
-  // which settles the thread (records/thread/card.ts, `PanelThread`) and asks here where
-  // that takes the user. Resolving moves on to the next thread, and the way back reopens
-  // the thread here (records/thread/folding.js); reopening lands where the card lands it,
-  // in the reply in the field. Enter on Resolve runs the thread's command before any
-  // click, so the press holds the view here as a pointer's does on the head line
-  // (`head`).
-  function settlementLanding(key: string, reopen: boolean) {
+  // The head line's Resolve and Reopen settle the thread as a press of a card's
+  // settlement does, with the one settlement every card runs (records/thread/card.ts,
+  // `settleThreadAt`), after holding the view's height and showing what the thread
+  // holds. Resolving moves on to the next thread, and the way back reopens the thread
+  // here (records/thread/folding.js); reopening lands where the card lands it, in the
+  // reply in the field. Enter on Resolve runs the thread's command before any click, so
+  // the press holds the view here as a pointer's does on the head line (`head`).
+  function settle(id: string, key: string, reopen: boolean) {
     holdThread(heightOf(openView()), { immediate: true });
-    return reopen ? null : resolveLanding(key);
+    const landing = reopen ? null : resolveLanding(key);
+    showHeld(id);
+    settleThreadAt({
+      node:
+        viewContents()?.outlet.querySelector<HTMLElement>(":scope > .lf-page-thread") ??
+        null,
+      key,
+      id,
+      reopen,
+      surface: "panel",
+      commands: settlement,
+      landing: () => landing,
+    });
   }
 
   // A deliberate view change shows the reader the whole current thread once the view
@@ -640,7 +656,7 @@ export function createPanelThreadController({
     mountView,
     drawn,
     showNews,
-    settlementLanding,
+    settle,
     present,
     hasPrimaryReader: () => presentation?.primary !== false,
     isPackageReader: () => Boolean(presentation && !presentation.primary),

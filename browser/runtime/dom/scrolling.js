@@ -930,13 +930,17 @@ export function keepFoot(box             )             {
 // leaves the end where it stood asks nothing, and one that leaves the reader at the new
 // end writes nothing, since no scroll write that moves nothing is made (arrivals.js,
 // `setScroll`): in Firefox, a card that put its transcript back at an end it already
-// stood at flattened the rubber band of every flick into it. Whenever the end moves
-// under a reader who stood at it, the box first asks `yields`, with how it stood before
-// the change (its scroll height and end), whether another placer places this end, as
-// the thread places an answer to the user's turn (thread-card.js, `placesEnd`); a
-// bounded log has none. It asks even where layout has already carried the reader to the
-// new end, as Chromium's scroll anchoring does when the node it holds still stands
-// below the growth, such as the end of an answer whose picture loads.
+// stood at flattened the rubber band of every flick into it. An end that moves while a
+// travel into hidden content runs (the header) moved under the travel, as a landing on
+// options a summary folds opens the fold below the card's end, and the reader stands
+// where the travel takes them: followed to the new end, they lost the options above the
+// box's top. Whenever the end moves under a reader who stood at it, the box first asks
+// `yields`, with how it stood before the change (its scroll height and end), whether
+// another placer places this end, as the thread places an answer to the user's turn
+// (thread-card.js, `placesEnd`); a bounded log has none. It asks even where layout has
+// already carried the reader to the new end, as Chromium's scroll anchoring does when
+// the node it holds still stands below the growth, such as the end of an answer whose
+// picture loads.
 //
 // The keeper reads the box at each of its size readings. An owner that sees what the box
 // holds change asks it to read the box at once (`check`), as readings/bounds.js does for a log:
@@ -1005,6 +1009,7 @@ export function followEnd(
       } else if (
         stood &&
         scrollLimit(box) !== stood.limit &&
+        travel === null &&
         atStoodEnd() &&
         !yields(stood)
       )

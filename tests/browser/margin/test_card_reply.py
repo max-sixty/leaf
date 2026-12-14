@@ -395,6 +395,91 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     )
 
 
+def test_next_on_me_shows_options_a_summary_folds_in_a_card(browser, serve):
+    """Next On Me lands on the options a reply asks with though a summary folds the
+    reply, and the card's transcript shows them. The card stood at its end, so a
+    transcript that followed the opened fold's growth as news at that end left the
+    options above its top."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first?\n\n"
+        '<lf-options id="first">'
+        '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+        '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+        "</lf-options>",
+        "id": "b" * 32,
+    }
+    asked = {
+        "kind": "reply",
+        "author": "user",
+        "parent": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "How do they close now?",
+        "id": "c" * 32,
+    }
+    # The options' reply and a long answer after it, which the summary folds, so the
+    # opened fold reaches past the card's foot.
+    answer = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": asked["id"],
+        "responds": asked["id"],
+        "revision": 1,
+        "text": LONG_THREAD[1]["text"],
+        "id": "d" * 32,
+    }
+    folded = [
+        LONG_THREAD_ROOT,
+        question,
+        asked,
+        answer,
+        {
+            "kind": "summary",
+            "author": "agent",
+            "agent": "Claude",
+            "session": "s",
+            "thread": LONG_THREAD_ROOT["id"],
+            "from": question["id"],
+            "through": answer["id"],
+            "text": "Both layers close to the page. **Still open:** which goes first.",
+        },
+    ]
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=folded))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    expect(transcript.locator(".lf-summary-expand")).to_have_attribute(
+        "aria-expanded", "true"
+    )
+    shown = transcript.evaluate(
+        """(list, options) => {
+          const box = list.getBoundingClientRect();
+          const asks = options.getBoundingClientRect();
+          // How far the transcript runs on below the options' top.
+          const after = list.scrollHeight - (asks.top - box.top + list.scrollTop);
+          return { top: box.top, bottom: box.bottom, asks: [asks.top, asks.bottom],
+                   after, room: list.clientHeight };
+        }""",
+        options.element_handle(),
+    )
+    assert shown["after"] > shown["room"], (
+        f"the card shows the options at its end: {shown}"
+    )
+    assert shown["top"] - 1 <= shown["asks"][0], shown
+    assert shown["asks"][1] <= shown["bottom"] + 1, shown
+
+
 # The long thread's section a window's height and more below the page's top, with the
 # page going on past it, so Next On Me from the top travels to it.
 FAR_THREAD_PAGE = leaf_page(

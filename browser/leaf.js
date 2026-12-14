@@ -99,8 +99,6 @@ import { AgeElement } from "./runtime/age.js";
 import { nativeLayers } from "./runtime/dom/layer-stack.js";
 
 import { goToHintLayer, goToJumps } from "./runtime/panel/page-keys/go-to-sequence.js";
-// The page's own keyboard parts join the register as this module evaluates; every other
-// owner contributes its own as it is constructed in `mountApplication`.
 import { mountKeyboard } from "./runtime/panel/page-keys/controller.js";
 import { declareCommandReference } from "./runtime/panel/page-keys/command-reference.js";
 import { declarePageMap } from "./runtime/panel/page-map-dialog.js";

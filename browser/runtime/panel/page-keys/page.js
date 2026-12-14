@@ -28,7 +28,8 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { inSample, sendToHost } from "../../base/sample-port.js";
+import { inSample } from "../../base/sample-port.js";
+import { TellHost } from "../../host/sample-child.js";
 import { letGo, release } from "../../dom/focus-layers.js";
 import { focused } from "../../dom/focus.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
@@ -174,9 +175,6 @@ const PressPage = Command.make(
         case BACK_TO_PAGE:
           letGo();
           break;
-        case SAMPLE_RETURN:
-          sendToHost({ type: "return" });
-          break;
         case "disclosure.toggle":
           // The disclosure the location reported, which holds focus until the press.
           nativePress(focused(readAtom))?.();
@@ -195,7 +193,16 @@ export const PageKeys = Html.component({
   reads: { scopes: PageScopes },
 }).make({
   init: () => null,
-  update: { Pressed: ($, { command }) => $.run(PressPage.make({ command })) },
+  update: {
+    // A sample's return is a message to its host, which the sample's other Commands
+    // send through the same port.
+    Pressed: ($, { command }) =>
+      $.run(
+        command === SAMPLE_RETURN
+          ? TellHost.make({ message: { type: "return" } })
+          : PressPage.make({ command }),
+      ),
+  },
   view: (h) =>
     contents(
       h,

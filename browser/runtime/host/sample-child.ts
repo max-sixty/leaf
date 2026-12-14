@@ -122,7 +122,7 @@ const HostedEvents = UiSchema.TaggedEnum({
 });
 
 /** Tells the host `message` (base/sample-port.js). */
-class TellHost extends Command.Service<TellHost>()("leaf/TellHost", {
+export class TellHost extends Command.Service<TellHost>()("leaf/TellHost", {
   args: { message: Schema.Unknown },
 }) {}
 

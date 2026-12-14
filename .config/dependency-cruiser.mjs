@@ -149,18 +149,6 @@ export default {
       to: { path: isModule("state/semantic-application.js") },
     },
     {
-      name: "page-keyboard-from-the-root-only",
-      comment:
-        "panel/page-keys/page.js holds the page's own keys; only the document's root " +
-        "imports it, to draw them in the chrome.",
-      severity: "error",
-      from: {
-        path: owners,
-        pathNot: [isModule("panel/page-keys/page.js"), isModule("document-root.js")],
-      },
-      to: { path: isModule("panel/page-keys/page.js") },
-    },
-    {
       name: "core-independent-of-overlay",
       comment:
         "Core owners cannot load the physical annotation overlay; only leaf.js " +

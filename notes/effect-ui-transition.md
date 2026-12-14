@@ -445,8 +445,9 @@ lines is no bar (the maintainer).
     documents, replays no rich markup and keeps no caret encoding of its own. The carry
     of typed words, revision admission (`annotations/composing/engagement.ts`) and the
     interaction log read which controls the user changed and which fields held a
-    password from the root's input Layer (item 20). The rest of the handoff goes
-    (`version-continuity.ts`'s `captureHandoff` and `keepReplySession`,
+    password from `UserInputs`, which the document's core provides (item 20 A). The
+    rest of the handoff goes (`version-continuity.ts`'s `captureHandoff` and
+    `keepReplySession`,
     `document-arrival.ts`'s `acceptHandoff`, `restorePointer`), and with it what only
     the handoff keeps: an inner scroller's or bounded region's place, an open popover,
     the version comparison, the pointer's place and a resolved thread's reply session,

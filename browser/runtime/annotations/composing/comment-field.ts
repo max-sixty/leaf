@@ -196,6 +196,8 @@ const FieldModel = Schema.Struct({
   composing: Schema.Boolean,
   // Whether an image is uploading into the box.
   uploading: Schema.Boolean,
+  // The name of the scope the box's words stand in, which the frame reports.
+  scope: Schema.String,
 });
 type Model = typeof FieldModel.Type;
 
@@ -285,8 +287,10 @@ const drawnAttrs = (attrs: Props["attrs"]) =>
     ),
   );
 
-// The name of the scope the box's words stand in, which the frame reports.
-const scopeOf = (draft: string) => `text-box:${draft}`;
+// The boxes drawn so far, which number each box's key scope (`scope`): two boxes may
+// stand for one draft at once, as a thread's reply in its seat and in the panel, and a
+// key there is the box's the user is in.
+let boxes = 0;
 
 const valueOf = (model: Pick<Model, "text" | "media">) =>
   writeAttachedMedia(model.text, model.media);
@@ -646,7 +650,7 @@ const CommentFieldNoDeps = Html.component({
     error: { provider: DraftError, select: (_model, props) => props.draft },
     shortcuts: {
       provider: ScopeBindings,
-      select: (_model, props) => ({ scope: scopeOf(props.draft) }),
+      select: (model) => ({ scope: model.scope }),
     },
     advertises: AdvertisesKeys,
     dictation: { provider: Dictation, select: (_model, props) => dictationKey(props) },
@@ -662,6 +666,7 @@ const CommentFieldNoDeps = Html.component({
       within: false,
       composing: false,
       uploading: false,
+      scope: `text-box:${++boxes}`,
     };
   },
   update: {
@@ -823,7 +828,7 @@ const CommentFieldNoDeps = Html.component({
       line: advertises ? lineKeyOf(props, sendKey(props)) : "",
       composing: model.composing,
     };
-    const scope = scopeOf(props.draft);
+    const scope = model.scope;
     const box: KeyScope = {
       scope,
       title: "In a text box",

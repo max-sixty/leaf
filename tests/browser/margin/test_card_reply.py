@@ -324,9 +324,11 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text")
     reply.focus()
     expect(reply).to_be_focused()
-    reply.evaluate(
-        "async (subject) => (await window.__lfCheckApi())"
-        ".raiseError('That writing place is unavailable', {subject})"
+    # An error about the box is about its draft, the thread's reply.
+    page.evaluate(
+        "async (draft) => (await window.__lfCheckApi())"
+        ".raiseError('That writing place is unavailable', {draft})",
+        f"reply:{LONG_THREAD_ROOT['id']}",
     )
     expect(page.locator(".lf-margin-preview .lf-compose-error")).to_be_visible()
     rendered(page)

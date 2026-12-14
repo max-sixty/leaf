@@ -60,13 +60,16 @@ export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 
 // ---------- the user's preferences ----------
 // The user's store: `localStorage`, which keeps what they arrange for every page on the
-// origin, or, where the browser refuses it, memory for the page's life. The backing is
-// chosen as the store is acquired, so a refusal costs the user the keeping and never the
-// page.
+// origin, or memory for the page's life where the browser refuses it or the page is a
+// sample's (`data-lf-sample`), whose chrome stays apart from the reader's even in a tab
+// of its own, where its origin is the host's. The backing is chosen as the store is
+// acquired, so a refusal costs the user the keeping and never the page.
 const userStore = Atom.runtime(
-  KeyValueStore.layerStorage(() => localStorage).pipe(
-    Layer.catchCause(() => KeyValueStore.layerMemory),
-  ),
+  document.documentElement.hasAttribute("data-lf-sample")
+    ? KeyValueStore.layerMemory
+    : KeyValueStore.layerStorage(() => localStorage).pipe(
+        Layer.catchCause(() => KeyValueStore.layerMemory),
+      ),
 );
 
 /** Works around Effect: `Atom.kvs` reads its key once.

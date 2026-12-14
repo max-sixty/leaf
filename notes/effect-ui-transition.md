@@ -122,6 +122,10 @@ form it would have to take apart.
   `getService`, and their configuration from `DocumentConfig` rather than
   `state/context.ts`'s module constants; those bridges, and `state/registry.ts`'s module
   copy of the registry, go with their last caller.
+- **A request to a child is state the child reads, or an act of its own controls, keys,
+  Subscriptions or parts**, never a counter it watches to mean "do it again", which
+  replays when the child remounts (`05_state/10_who-owns-the-state.ts`). A port retires
+  the counters on the surfaces it moves; the census lists the rest (`counter`).
 - **Tests are the behavior contract.** A port keeps the tests of the area it touches
   passing. Where a test asserts a mechanism the port removes rather than what the user
   gets, the PR rewrites it to the outcome and names the behavior in its commit

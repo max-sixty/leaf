@@ -10,26 +10,23 @@
 
    Precedence on arrival:
    - Reload or history traversal (`isRestoredNavigation`): the entry's `EntryRecord`
-     owns the page place when present. A Leaf-initiated reload's handoff adds only what
-     the record does not hold (`handoffScope === "placed"` on the same entry, or
-     `"document"` for form/disclosure/pointer/comparison state alone when Back reached
-     another entry before Leaf started). A `?thread=` URL opens without scrolling only
-     when the entry holds no record (`thread.kind === "restored"`).
+     owns the page place when present, whoever asked for the reload: the user, or Leaf
+     for an update, a revision it can't patch in place or startup recovery
+     (records/history.js). A `?thread=` URL opens without scrolling only when the entry
+     holds no record (`thread.kind === "restored"`).
    - Fresh navigation: there is no entry record. A `?thread=` URL travels to the thread
      (`thread.kind === "fresh"`), opening beside any authored `#fragment` without taking
      focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
-     `savedView` from a different revision places the page only when no handoff arrived
-     and no fragment aimed it (`restoresSavedView(aimedAt, currentRevision)`); an
-     "Updated to ..." notice is shown only when `savedView` came from an earlier
-     revision (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
+     `savedView` from a different revision places the page only when no fragment aimed
+     it (`restoresSavedView(aimedAt, currentRevision)`); an "Updated to ..." notice is
+     shown only when `savedView` came from an earlier revision
+     (`showsUpdatedNotice(currentRevision)`). When none of those claims a fresh
      arrival—and no saved composer reopened—an element marked with HTML `autofocus`
      receives default arrival focus (`landsAutofocus`).
    - Any online arrival where neither an entry record nor a `?thread=` URL claims the
      arrival allows a saved selection composer to reopen (`opensSavedComposer`). */
 
 export type NavigationKind = "navigate" | "reload" | "traverse";
-
-type HandoffScope = "none" | "document" | "placed";
 
 export type ThreadArrival =
   | { readonly kind: "none" }
@@ -40,9 +37,6 @@ type DocumentArrivalInput = {
   readonly offline: boolean;
   readonly navigation: NavigationKind;
   readonly hasEntryRecord: boolean;
-  readonly hasHandoff: boolean;
-  readonly handoffPlacesUser: boolean;
-  readonly handoffHandedFocus: boolean;
   readonly hasSavedView: boolean;
   readonly savedViewRevision: number | null | undefined;
   readonly threadId: string | null;
@@ -50,8 +44,6 @@ type DocumentArrivalInput = {
 };
 
 type DocumentArrival = {
-  readonly handoffScope: HandoffScope;
-  readonly returnsRecordFocus: boolean;
   readonly thread: ThreadArrival;
   readonly opensSavedComposer: boolean;
   readonly aimsFragment: boolean;
@@ -101,31 +93,11 @@ export function readNavigationKind(): NavigationKind {
   return normalizeNavigationKind(activationType, performanceType);
 }
 
-/** Admit a reload handoff only when it targets a revision no newer than this document. */
-export function acceptHandoff<T extends { revision?: unknown }>(
-  handoff: T | null | undefined,
-  currentRevision: number | null,
-): T | null {
-  if (!handoff || currentRevision === null) return null;
-  const at = handoff.revision;
-  return typeof at === "number" && Number.isInteger(at) && at <= currentRevision
-    ? handoff
-    : null;
-}
-
 /** Resolve document-arrival precedence from its pure inputs. */
 export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArrival {
   const restored = isRestoredNavigation(input.navigation);
   const fresh = !restored;
   const activeEntryRecord = !input.offline && restored && input.hasEntryRecord;
-  const handoffScope: HandoffScope =
-    input.offline || !input.hasHandoff
-      ? "none"
-      : input.handoffPlacesUser
-        ? "placed"
-        : "document";
-  const returnsRecordFocus =
-    handoffScope === "placed" ? !input.handoffHandedFocus : true;
   const thread: ThreadArrival =
     activeEntryRecord || !input.threadId
       ? { kind: "none" }
@@ -147,7 +119,6 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
     input.savedViewRevision < currentRevision;
   const restoresSavedView = (aimedAt: boolean, currentRevision: number | null) =>
     !input.offline &&
-    handoffScope === "none" &&
     fresh &&
     !aimedAt &&
     input.hasSavedView &&
@@ -158,15 +129,12 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
     draftOpened = false,
   ) =>
     fresh &&
-    handoffScope === "none" &&
     thread.kind === "none" &&
     !aimedAt &&
     !draftOpened &&
     !restoresSavedView(aimedAt, currentRevision);
 
   return {
-    handoffScope,
-    returnsRecordFocus,
     thread,
     opensSavedComposer,
     aimsFragment,

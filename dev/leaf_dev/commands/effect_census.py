@@ -53,6 +53,18 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   class declared anywhere in the module changes after construction, however long its
   instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
   since its `set` returns an Effect for an owner to run.
+- `counter`: a value raised by one that reaches a child's props or a Mount's args: the
+  field of a component's Model it is written into, or the field whose object holds it
+  (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`), is read
+  off the Model (`model.F`, `$.model.F` or a name bound from it) into an object of
+  props or of a Mount's args in the same module, directly or through a const that
+  holds the object. The raise counts wherever the module writes it: in `update`, a
+  helper it calls or a reducer, in place, as an updater's result or bound to a name
+  first. The child acts each time the value changes, and again when it remounts. A
+  field the view only draws, a count a shared atom hands its readers through
+  `onChange`, a key naming a fresh opening and a value a module raises to number its
+  instances reach no such object, so none is a counter. A counter a reducer in one
+  module raises for a Mount another module draws isn't seen.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 
@@ -194,13 +206,6 @@ KEPT = frozenset(
         # runs.
         "browser/runtime/prepaint.ts\troot",
         "browser/runtime/prepaint.ts\ttabStore",
-        # The handoff prepaint writes as the page leaves, which a page that can't start
-        # passes on.
-        "browser/runtime/prepaint.ts\tgone",
-        "browser/runtime/prepaint.ts\thandingOn",
-        # Whether the user acted on a page that can't start, from prepaint's own
-        # listener.
-        "browser/runtime/prepaint.ts\tacted",
     }
 )
 

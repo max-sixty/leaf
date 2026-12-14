@@ -128,10 +128,8 @@ export async function upgradeWidgets({
   getService(LayerClient).revealLayer();
   buildReactionBar();
   await whenApplicationPresented();
-  if (initialDocument.scripts.length) {
-    await runHeadScripts(initialDocument.scripts);
-    afterScripts?.();
-  }
+  if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
+  afterScripts?.();
   watchNativeContent();
   watchCodeBlocks();
   watchHeadingLinks();

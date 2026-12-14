@@ -118,6 +118,7 @@ import { messageLink } from "./address.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
+import { HeldNoticeSchema, newsNoticeView, OpenNews } from "./held-news.js";
 import {
   DELETED,
   arrivalTint,
@@ -441,6 +442,9 @@ const ThreadMessagePropsSchema = Schema.Struct({
   place: PlaceSchema,
   folded: Schema.Boolean,
   arrived: Schema.Boolean,
+  // What a standalone part's reader holds of its thread, whose notice the first message
+  // part draws in its head (held-news.ts, `HeldNews`).
+  news: Schema.NullOr(HeldNoticeSchema),
   asked: AskedSchema,
   // A standalone part's key scopes, which its node names, the thread its keys act in,
   // and whether Enter there lands in a reply the reader draws (primary-reader.ts).
@@ -469,6 +473,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   MatchedFold: { id: Schema.String },
   // A standalone part's keys: a thread command, or a message's copy.
   PressedKey: { command: Schema.String },
+  // A press on a standalone part's notice.
+  ClickedNews: {},
   Asked: { id: Schema.String, command: Schema.Literals(["copy", "link"]) },
 });
 type MessageMsg = (typeof ThreadMessageMessage)["Type"];
@@ -875,12 +881,13 @@ const keyed = ({ id, markdown, linkable }: MessageReading): KeyedMessage => ({
   links: linkable,
 });
 
-// A standalone part's keys: Enter to its thread's reply where its reader draws one, and
-// its own copies.
+// A standalone part's keys: Enter to its thread's reply where its reader draws one, its
+// held news, and its own copies.
 const partKeys = (
   h: MessageH,
   keys: NonNullable<ThreadMessageProps["keys"]>,
   message: MessageReading,
+  news: boolean,
 ) => [
   ThreadKeys(h, {
     key: "keys",
@@ -892,7 +899,7 @@ const partKeys = (
         reply: keys.replies ? "runs" : null,
         settlement: null,
         move: null,
-        news: false,
+        news,
       }),
     },
     onEmit: {
@@ -965,10 +972,18 @@ export const ThreadMessage = Html.component({
 }).make({
   init: () => ({ surface: `lf-msg-s-${++nextSurface}`, entering: null, asked: null }),
   update: {
-    PressedKey: ($, { command }) =>
-      command === "thread.primary"
-        ? $.emit(ThreadMessageEvent.RequestedReply())
-        : $.model,
+    PressedKey: ($, { command }) => {
+      if (command === "thread.primary")
+        return $.emit(ThreadMessageEvent.RequestedReply());
+      const news = $.props.news;
+      return command === "thread.news" && news
+        ? $.run(OpenNews.make({ open: news.open }))
+        : $.model;
+    },
+    ClickedNews: ($) => {
+      const news = $.props.news;
+      return news ? $.run(OpenNews.make({ open: news.open })) : $.model;
+    },
     Asked: ($, { command }) =>
       $.evolve({
         asked: (asked) => ({ command, count: (asked?.count ?? 0) + 1 }),
@@ -1026,7 +1041,7 @@ export const ThreadMessage = Html.component({
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
   },
   view: (h, model) => {
-    const { message, place, folded, arrived, commands, keys } = h.props;
+    const { message, place, folded, arrived, news, commands, keys } = h.props;
     const editing = message.editable && h.reads.rewrite?.owner === model.surface;
     const released = h.reads.rewrite?.owner === null;
     const kept = message.editable && h.reads.kept;
@@ -1083,6 +1098,14 @@ export const ThreadMessage = Html.component({
         h.b.children(message.by),
         meta,
         " ",
+        news
+          ? newsNoticeView(h, {
+              news,
+              pressed: ThreadMessageMessage.ClickedNews(),
+              primary: true,
+              reflows: false,
+            })
+          : null,
         h.span
           .class("lf-msg-control-room")
           .children(
@@ -1184,7 +1207,7 @@ export const ThreadMessage = Html.component({
         }),
       )
       .children(
-        keys ? partKeys(h, keys, message) : null,
+        keys ? partKeys(h, keys, message, news !== null) : null,
         head,
         body,
         message.reactions
@@ -1500,6 +1523,7 @@ export const ThreadMessages = Html.component({
             place,
             folded,
             arrived,
+            news: null,
             asked:
               asked?.id === row.message.id
                 ? { command: asked.command, count: asked.count }

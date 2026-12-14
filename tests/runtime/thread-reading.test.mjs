@@ -1199,6 +1199,156 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
   }
 });
 
+// A primary reader's whole reading of one thread, its opening saying `text`, as the
+// reader hands the news its parts hold (held-news.js, `HeldNews.prepare`).
+const HELD_BASE = servedThread([
+  {
+    id: "opening",
+    seq: 1,
+    kind: "comment",
+    author: "user",
+    text: "old",
+    body: { text: "old" },
+  },
+]);
+const heldReading = (text) => {
+  const source = {
+    ...HELD_BASE,
+    msgs: HELD_BASE.msgs.map((message) => ({
+      ...message,
+      text,
+      body: { ...message.body, text },
+    })),
+  };
+  source.root = source.msgs[0];
+  const descriptor = (source) => ({
+    id: source.id,
+    key: source.id,
+    source,
+    messages: source.msgs,
+    resolved: source.resolved,
+    summaries: source.summaries,
+    reread: (held) => descriptor(held),
+  });
+  return { threads: [descriptor(source)], ready: true, gestured: [] };
+};
+
+test("prepared thread readings consume only their own held-news release", async () => {
+  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
+  for (const earlier of [false, true])
+    assert.equal(
+      await (async (earlier) => {
+        const owner = document.createElement("section");
+        document.body.append(owner);
+        const held = new HeldNews(
+          owner,
+          () => true,
+          () => Promise.resolve(),
+        );
+        held.prepare(heldReading("old")).commit();
+        if (earlier) held.release();
+        const pending = held.prepare(heldReading("new"));
+        held.release();
+        pending.commit();
+        const replacement = held.prepare(heldReading("new"));
+        const opened = replacement.reading.threads[0].source.msgs[0].text === "new";
+        replacement.commit();
+        const next = held.prepare(heldReading("later"));
+        const holdingAgain =
+          next.reading.threads[0].source.msgs[0].text === "new" &&
+          Boolean(next.reading.threads[0].news);
+        held.dispose();
+        owner.remove();
+        return opened && holdingAgain;
+      })(earlier),
+      true,
+    );
+});
+
+// A reader whose parts hold news of a thread, whose draw `draw()` gives each time the
+// reader is asked to draw again, counted in `draws`.
+async function heldParts(draw) {
+  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
+  const owner = document.createElement("section");
+  document.body.append(owner);
+  const counts = { draws: 0 };
+  const held = new HeldNews(
+    owner,
+    () => true,
+    () => {
+      counts.draws++;
+      return draw();
+    },
+  );
+  held.prepare(heldReading("old")).commit();
+  held.prepare(heldReading("new")).commit();
+  const end = () => {
+    held.dispose();
+    owner.remove();
+  };
+  return { held, counts, id: HELD_BASE.id, end };
+}
+// Whether `promise` has settled once the microtasks queued now have run.
+const settledNow = async (promise) => {
+  let settled = false;
+  void promise.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
+  await afterTask();
+  return settled;
+};
+
+// A release whose draw ended without drawing it is asked again by the next call, and
+// every caller while a draw runs shares its wait, which settles as that draw ends.
+test("held news asks again for a draw that ended without showing it", async () => {
+  let draw = Promise.withResolvers();
+  const { held, counts, id, end } = await heldParts(() => draw.promise);
+  try {
+    const first = held.show(id);
+    const second = held.show(id);
+    assert.equal(counts.draws, 1);
+    draw.reject(new Error("the draw failed"));
+    assert.equal(await settledNow(Promise.all([first, second])), true);
+    draw = Promise.withResolvers();
+    const again = held.show(id);
+    assert.equal(counts.draws, 2);
+    draw.resolve();
+    assert.equal(await settledNow(again), true);
+  } finally {
+    end();
+  }
+});
+
+// A release the reader made itself, as a change of view does (`release`), still asks
+// for the draw that shows it when the user asks to see the news.
+test("held news the reader released itself is drawn when the user asks for it", async () => {
+  const { held, counts, id, end } = await heldParts(() => Promise.resolve());
+  try {
+    held.release();
+    assert.equal(await settledNow(held.show(id)), true);
+    assert.equal(counts.draws, 1);
+  } finally {
+    end();
+  }
+});
+
+// A release settles once the reading that takes it is on screen: the draw its drawer
+// says puts it there (`commit`), not the commit itself.
+test("held news shows once the draw that takes its release is on screen", async () => {
+  const { held, id, end } = await heldParts(() => new Promise(() => {}));
+  try {
+    const shown = held.show(id);
+    const drawn = Promise.withResolvers();
+    held.prepare(heldReading("new")).commit(drawn.promise);
+    assert.equal(await settledNow(shown), false);
+    drawn.resolve();
+    assert.equal(await settledNow(shown), true);
+  } finally {
+    end();
+  }
+});
+
 // A thread a card holds news of reads as it drew it (held-news.js, `withheld`), so a
 // reaction taken back in another tab while a reply stands on it stays the mark drawn.
 test("held news keeps a reaction taken back elsewhere as it was drawn", async () => {

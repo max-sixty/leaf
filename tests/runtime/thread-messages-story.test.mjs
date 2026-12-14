@@ -44,6 +44,7 @@ test("ThreadMessage runs OpenRewrite, CloseAndLandRewrite, and emits fold openin
       place: { ...ALONE, summary: "s1" },
       folded: true,
       arrived: false,
+      news: null,
       asked: null,
       keys: null,
       commands,

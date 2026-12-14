@@ -739,6 +739,7 @@ test("the page presents a thread message once its code is dressed, and again aft
     place: ALONE,
     folded: false,
     arrived: false,
+    news: null,
     commands,
   });
   const scope = Scope.makeUnsafe();

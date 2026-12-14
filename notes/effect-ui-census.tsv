@@ -176,6 +176,7 @@ atom-read	browser/runtime/records/thread/focus.ts	standsOpen	1
 atom-read	browser/runtime/records/thread/focus.ts	threadDestination	2
 atom-read	browser/runtime/records/thread/folding.ts	nextStep	1
 atom-read	browser/runtime/records/thread/folding.ts	settleThread	3
+atom-read	browser/runtime/records/thread/held-news.ts	HeldNews	1
 atom-read	browser/runtime/records/thread/held-news.ts	keptOpenSummaries	1
 atom-read	browser/runtime/records/thread/held-news.ts	showHeld	2
 atom-read	browser/runtime/records/thread/landing.ts	leaveBox	1
@@ -250,7 +251,7 @@ atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1
 atom-write	browser/runtime/records/thread/message-edit.ts	setOpen	1
-atom-write	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
+atom-write	browser/runtime/records/thread/primary-reader.ts	partView	1
 atom-write	browser/runtime/records/views.ts	setActiveView	1
 atom-write	browser/runtime/state/page-search.ts	publishPageSearch	1
 atom-write	browser/runtime/state/widget-output.ts	dropSourceIndex	2
@@ -273,7 +274,7 @@ chrome-root	browser/leaf.ts	boot	2
 chrome-root	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	1
 chrome-root	browser/runtime/annotations/composing/input.ts	wireInput	2
 chrome-root	browser/runtime/panel/floating-panel.ts	createFloatingPanel	1
-chrome-root	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
+chrome-root	browser/runtime/records/thread/primary-reader.ts	partView	1
 dom-read	browser/widgets/lf-suggestion.ts	SuggestionMount	9
 dom-read	packages/deck/widgets/lf-deck.ts	WatchDeck	4
 dom-read	packages/deck/widgets/lf-deck.ts	focused	5
@@ -467,8 +468,9 @@ draw-wait	browser/runtime/records/leaf-root.ts	runHeadScripts	2
 draw-wait	browser/runtime/records/projection/presentation.ts	createProjectionPresentation	2
 draw-wait	browser/runtime/records/thread/folding.ts	landGesture	1
 draw-wait	browser/runtime/records/thread/folding.ts	settleThread	1
+draw-wait	browser/runtime/records/thread/held-news.ts	HeldNews	1
 draw-wait	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
-draw-wait	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	1
+draw-wait	browser/runtime/records/thread/primary-reader.ts	partView	1
 draw-wait	browser/runtime/records/thread/read.ts	createReadTracking	1
 draw-wait	browser/runtime/records/thread/reply-landing.ts	sendLanding	1
 draw-wait	browser/runtime/records/undo.ts	createUndo	1
@@ -977,7 +979,10 @@ module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
+module-state	browser/runtime/records/thread/held-news.ts	HeldNews	6
 module-state	browser/runtime/records/thread/held-news.ts	HeldReading	2
+module-state	browser/runtime/records/thread/held-news.ts	currentLocation	1
+module-state	browser/runtime/records/thread/held-news.ts	holders	1
 module-state	browser/runtime/records/thread/message-edit.ts	entering	1
 module-state	browser/runtime/records/thread/message-edit.ts	lastInputs	1
 module-state	browser/runtime/records/thread/message-edit.ts	liveEditors	1

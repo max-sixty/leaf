@@ -55,12 +55,11 @@ export const SeatOffer = Schema.Struct({
 });
 export type SeatOffer = typeof SeatOffer.Type;
 /** What a primary reader's outlet offers (primary-reader.js): the id its element wears,
- *  and the part of a thread, by the thread's key, the reader draws in it: one message of
- *  it, by the message's key, or its reply box. A whole thread is its card, which the
- *  presentation's view draws itself (card.ts). */
+ *  and the part of a thread, by the thread's key, Leaf draws in it: the whole thread, one
+ *  message of it, by the message's key, or its reply box. */
 export const PartOffer = Schema.Struct({
   outlet: Schema.String,
-  part: Schema.Literals(["message", "reply"]),
+  part: Schema.Literals(["thread", "message", "reply"]),
   thread: Schema.String,
   message: Schema.NullOr(Schema.String),
 });

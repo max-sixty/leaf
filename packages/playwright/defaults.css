@@ -551,6 +551,7 @@ lf-trace {
 }
 .lf-trace-image-viewport {
   position: relative;
+  z-index: 0;
   inline-size: 100%;
   margin-inline: auto;
   overflow: clip;
@@ -820,7 +821,8 @@ lf-trace-bookmark {
 /* The capture, its viewer and the marks over it are positioned boxes on the paper,
  * which paint over an outline on the image viewport, so the viewport is a ring overlay
  * (surfaces.css, `.lf-ring-overlay`), whose ring stands above the highest of them, the
- * input's badge and point. */
+ * input's badge and point; the viewport's own layer keeps them all, ring included,
+ * under the sticky heading the image scrolls beneath. */
 .lf-trace-image-viewport::after {
   z-index: 3;
 }

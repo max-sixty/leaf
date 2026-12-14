@@ -1329,12 +1329,12 @@ def _refused_patch(serve, page):
 def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch(
     browser, serve, change
 ):
-    """The same drop one surface over: the comment box a diff seats on a line would go
-    with the rebuilt diff, leaving the user on the page. The draft stays about
-    the patch it was written on, so the composer returns beside the diff and the user
-    goes on typing in it at the same caret. That holds wherever the line goes: drawn
-    anew, dropped with its file, behind its file's or the whole patch's failure, or
-    with a source cleared."""
+    """The same drop one surface over: the comment box a diff seats on a line goes
+    with the rebuilt diff. The draft stays about the patch it was written on, so the
+    box beside the diff, drawn afresh, takes up its words and caret with the user in it,
+    and the user goes on typing at the same caret. That holds wherever the line goes:
+    drawn anew, dropped with its file, behind its file's or the whole patch's failure,
+    or with a source cleared."""
     url = serve(
         leaf_page(
             "diff",
@@ -1359,11 +1359,7 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     box = page.locator(".lf-fab-input")
     expect(page.locator("lf-diff .lf-diff-thread-outlet .lf-fab-input")).to_be_focused()
     write(box, "Half a thought")
-    box.evaluate("""box => {
-      box.setSelectionRange(4, 4);
-      window.blurs = 0;
-      box.addEventListener('blur', () => window.blurs++);
-    }""")
+    box.evaluate("box => box.setSelectionRange(4, 4)")
     if callable(change):
         change(serve, page)
     else:
@@ -1374,8 +1370,6 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Half a thought")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
-    # The editor never leaves the document, so nothing has to put the user back.
-    assert page.evaluate("window.blurs") == 0
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought")
     expect(box).to_be_focused()
@@ -1393,15 +1387,16 @@ def _files_manifest(*paths):
 @pytest.mark.parametrize(
     "change", ["files-reordered", "file-dropped", "source-cleared"]
 )
-def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_new_patch(
+def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_new_patch(
     browser, serve, change
 ):
     """The comment box chosen onto a file's row with `s` stands in that file's outlet.
     A diff's file is pinned to the patch it shows, as its lines are (it marks no
     `data-lf-identity`), so a new patch that moves the file keeps the box in its seat,
-    and one that drops the file or clears the source returns the box beside the diff.
-    It is the same editor throughout: it never blurs, keeps its words, selection and
-    focus, brings its undo history, and takes the user's next keys."""
+    the same editor, which never blurs; one that drops the file or clears the source
+    draws the box afresh beside the diff, which takes the user with it. Either way the
+    user keeps their words, selection and focus, their undo history, and their next
+    keys land there."""
     url = serve(
         leaf_page(
             "diff",
@@ -1423,6 +1418,7 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     page.keyboard.press("Shift+ArrowLeft")
     selection = box.evaluate("node => [node.selectionStart, node.selectionEnd]")
     watch_blurs(box)
+    kept = box.element_handle()
     if change == "source-cleared":
         page_data_model.cmd_data_clear(serve.page_dir, "review-patch")
     else:
@@ -1442,9 +1438,11 @@ def test_a_comment_being_written_on_a_diff_file_stays_the_same_editor_across_a_n
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Keep this draft")
     assert box.evaluate("node => [node.selectionStart, node.selectionEnd]") == selection
-    assert blurs(box) == 0
+    if change == "files-reordered":
+        assert box.evaluate("(node, kept) => node === kept", kept)
+        assert blurs(box) == 0
     # Nothing was typed after the patch, so an undo that changes the words reaches
-    # back past the move: the editor kept is the one typed into.
+    # back past the move: the history is the one typed into.
     page.keyboard.press("ControlOrMeta+z")
     expect(box).not_to_have_js_property("value", "Keep this draft")
     undone, start, end = box.evaluate(

@@ -229,11 +229,7 @@ NAMED = (
         "wireInput.paintSeatedSend",
     ),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
-    (
-        "annotations/composing/surface.ts",
-        "createResponseSurface.seatFab createResponseSurface.restoreFab "
-        "createResponseSurface.moveFab createResponseSurface.fabPositionWaiters",
-    ),
+    ("annotations/composing/surface.ts", "createResponseSurface.fabPositionWaiters"),
     ("dom/widget-elements.ts", "responseAction"),
     ("records/thread/replies.ts", "replyStateAtom"),
     ("records/drafts.ts", "listenToDraft tellDraft"),

@@ -1,0 +1,521 @@
+/* The comment box's bar, drawn where the box stands (`CommentBar`): floating over the
+   page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row on
+   a page that draws its own annotations (panel/panel-view.ts), or in the outlet a widget
+   offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
+   (selection.js, `commentSeatAtom`). One surface draws the bar at a time, and a surface
+   the box comes to draws it afresh: Effect UI places a node only in the view that draws
+   it, and a widget draws its own outlet (the maintainer's pick).
+
+   The bar draws what the composer and the response surface hold (selection.js,
+   surface.js): whether it stands for a target, and only for its target before Comment
+   opens; what it answers; the face it rests with beside the target `c` would open it on;
+   the quote its field is described by; Suggest and the reactions under Other responses,
+   and whether they stand open. Its presses are the surface's to act on (`CommentBox`).
+
+   What the bar holds of the user's own lives in the comment's session (selection.js,
+   `standBox`): the field each bar wires as it stands takes up the words, caret and undo
+   history the last held, and the user with them where they were writing there
+   (`ComposerField`). The floating bar's placement is the overlay's, made for that bar as
+   it stands and let go as it goes (`FloatingPlace`). */
+import {
+  Command,
+  Component,
+  Context,
+  Effect,
+  Equal,
+  Html,
+  Mount,
+  Option,
+  Schema,
+  Stream,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "../../base/effect-runtime.js";
+import { connectOwner } from "../../dom/arrivals.js";
+import { keeps } from "../../lib/keeps.js";
+import { COMMENT_HINT } from "../../base/voice.js";
+import { type AtomRead } from "../../base/state-atom.js";
+import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
+import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
+import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
+import { closeNativeLayer, showNativeLayer } from "../../dom/layer-stack.js";
+import { pressAttributes } from "../../lib/controls.js";
+import { actionSvg } from "../../lib/icon-paths.js";
+import { isNativeLayer } from "../../lib/shadow-tree.js";
+import { TitleWhereCut } from "../../lib/tooltip.js";
+import { reactionAvailable } from "../../records/thread/actions.js";
+import { pendingPlacement } from "../../records/thread/anchor-placement.js";
+import { anchorLabel } from "../../records/thread/messages.js";
+import { barChoices } from "../reactions.js";
+import {
+  barAnchor,
+  barPlane,
+  barRaised,
+  barReactionsReady,
+  barRest,
+  COMPOSER_QUOTE,
+  commentSeatAtom,
+  composerStands,
+  composerDraft,
+  optionsOpenAtom,
+  RESPONSE_OPTIONS,
+  suggestingAtom,
+  suggestOfferedAtom,
+  type ComposerBox,
+} from "./selection.js";
+
+// ---------------------------------------------------------------------------
+// What the bar draws
+// ---------------------------------------------------------------------------
+
+const Does = Schema.Literals(["pending", "runs", "unavailable"]);
+const BarReading = Schema.Struct({
+  // What the bar answers, as its group names it, and whether a target stands with the
+  // composer closed, so only its target is chosen and Comment is the press.
+  label: Schema.String,
+  targetOnly: Schema.Boolean,
+  open: Schema.Boolean,
+  // The plane the bar paints in, its target's.
+  plane: Schema.NullOr(Schema.Literals(["chrome", "page"])),
+  // The face the box rests with (surface.js, `restFab`).
+  rest: Schema.NullOr(
+    Schema.Struct({ label: Schema.String, words: Schema.String, key: Schema.String }),
+  ),
+  // The words the field is described by, the open draft's target, quiet where the page
+  // shows it.
+  quote: Schema.Struct({ words: Schema.String, quiet: Schema.Boolean }),
+  // Suggest, where it stands, and whether the draft suggests already, which its press
+  // takes back.
+  suggest: Schema.Struct({ offered: Schema.Boolean, suggesting: Schema.Boolean }),
+  optionsOpen: Schema.Boolean,
+  // The reactions, once the page offers them: each emoji, whether it stands on the
+  // target, and what a press of it does now.
+  reactions: Schema.NullOr(
+    Schema.Struct({
+      does: Does,
+      chips: Schema.Array(
+        Schema.Struct({ emoji: Schema.String, pressed: Schema.Boolean }),
+      ),
+    }),
+  ),
+  // Whether the margin raised its reactions for the target (reactions.js).
+  raised: Schema.Boolean,
+});
+type BarReading = typeof BarReading.Type;
+
+const readBar = (get: AtomRead): BarReading => {
+  const anchor = get(barAnchor.atom);
+  const draft = composerDraft(get);
+  const open = draft.open;
+  const label = anchor ? anchorLabel(anchor, draft.about).replace(/^§\s*/, "") : "";
+  // The quote says the open draft's target; the page shows a target it finds, unless the
+  // comment is about the interface.
+  const quoted = open && draft.anchor ? anchorLabel(draft.anchor, draft.about) : "";
+  const resolved = pendingPlacement(get);
+  const located = Boolean(resolved && resolved.status !== "outdated");
+  const settled = savedReadingSettled(get);
+  const available = reactionAvailable(get);
+  return {
+    label: label ? `Respond to ${label}` : "Respond",
+    targetOnly: Boolean(anchor && !open),
+    open,
+    plane: get(barPlane.atom),
+    rest: get(barRest.atom),
+    quote: { words: quoted, quiet: !quoted || (located && !draft.about) },
+    suggest: { offered: get(suggestOfferedAtom), suggesting: get(suggestingAtom) },
+    optionsOpen: get(optionsOpenAtom),
+    reactions: get(barReactionsReady.atom)
+      ? {
+          does: !settled ? "pending" : available ? "runs" : "unavailable",
+          chips: barChoices(get, anchor).map(({ emoji, inForce }) => ({
+            emoji,
+            pressed: Boolean(inForce),
+          })),
+        }
+      : null,
+    raised: get(barRaised.atom),
+  };
+};
+const barAtom = Atom.make(readBar).pipe(Atom.withEquality(Equal.equals));
+const CommentBarReading = UiAtom.share(barAtom, {
+  name: "CommentBar",
+  schema: BarReading,
+});
+
+/** Where the comment box stands: in the outlet whose element wears this id (selection.js,
+ *  `commentSeatAtom`), which draws the bar (threads.ts, `ThreadCards`), at its home,
+ *  which draws it otherwise (`"home"`), or nowhere yet, before the composer stands. */
+export const CommentSeat = UiAtom.share(
+  Atom.make((get) =>
+    get(composerStands.atom) ? (get(commentSeatAtom)?.outlet ?? "home") : null,
+  ),
+  { name: "CommentSeat", schema: Schema.NullOr(Schema.String) },
+);
+
+// ---------------------------------------------------------------------------
+// What the bar acts by
+// ---------------------------------------------------------------------------
+
+/** What the bars act by, which the application provides from the response surface
+ *  (surface.js, `bar`) and the reactions (reactions.js, `reactOnBar`): a bar's field
+ *  standing, the floating bar's placement, and the bar's presses. */
+export class CommentBox extends Context.Service<
+  CommentBox,
+  Readonly<{
+    admits: (bar: HTMLElement) => boolean;
+    refuseSeat: (bar: HTMLElement) => unknown;
+    standBox: (
+      bar: HTMLElement,
+      composer: HTMLElement | null,
+      inline: boolean,
+    ) => { box: ComposerBox; placed: () => void; go: () => void };
+    floatBar: (bar: HTMLElement) => () => void;
+    pressComment: () => unknown;
+    pressRest: () => unknown;
+    pressSuggest: () => unknown;
+    optionsClosed: () => unknown;
+    optionsTrigger: (get: AtomRead) => { hidden: boolean; disabled: boolean };
+    react: (emoji: string) => unknown;
+  }>
+>()("leaf/CommentBox") {}
+
+// The bars' acts, from the document's context, where the application's Layer stands
+// (readings/effect-root.ts, `mountRoot`): the floating panel's root types what it
+// provides as the registry and the keys alone, though every root reads that context.
+const commentBox = Effect.map(Effect.serviceOption(CommentBox), Option.getOrThrow);
+
+const Press = Schema.Literals(["comment", "rest", "suggest", "closed", "react"]);
+class PressBar extends Command.Service<PressBar>()("CommentBar.press", {
+  args: { press: Press, emoji: Schema.String },
+}) {}
+const pressLayer = PressBar.toLayer(
+  Effect.gen(function* () {
+    const box = yield* commentBox;
+    return ({ press, emoji }) =>
+      Effect.sync(() => {
+        if (press === "comment") box.pressComment();
+        else if (press === "rest") box.pressRest();
+        else if (press === "suggest") box.pressSuggest();
+        else if (press === "closed") box.optionsClosed();
+        else box.react(emoji);
+      });
+  }),
+);
+const pressing = (press: typeof Press.Type, emoji = "") =>
+  PressBar.make({ press, emoji });
+
+// ---------------------------------------------------------------------------
+// The bar's own nodes
+// ---------------------------------------------------------------------------
+
+// The bar's comment box (selection.js, `standBox`), which stands on its composer: the
+// field the composer wires, with Other responses' trigger beside its words, holding
+// what the comment held as the last box went. The floating bar's field waits outside the
+// page until the composer first opens, since a field the page holds builds its frame: a
+// page whose composer never opens builds none. The trigger follows whether its options
+// stand and would open.
+const ComposerField = Mount.make(
+  "CommentBar.field",
+  { args: { inline: Schema.Boolean, open: Schema.Boolean } },
+  (composer: HTMLElement, args, changes) =>
+    Effect.gen(function* () {
+      const box = yield* commentBox;
+      const bar = composer.closest<HTMLElement>(".lf-fab-bar") ?? composer;
+      // An outlet judges whether it takes the box as the box comes to it, and one that
+      // turns it away leaves it at its home (surface.js, `admits`).
+      if (args.inline && !box.admits(bar)) {
+        box.refuseSeat(bar);
+        return Component.noop;
+      }
+      const stood = yield* Effect.acquireRelease(
+        Effect.sync(() => box.standBox(bar, args.open ? composer : null, args.inline)),
+        ({ go }) => Effect.sync(go),
+      );
+      // A field wired out of the page draws its frame as it connects, which its seat's
+      // arrival says at once rather than at the next batch, so it stands drawn as the
+      // composer opens (dom/arrivals.js).
+      const seat = stood.box.sync.composition().frame;
+      const place = () => {
+        if (seat.parentNode !== composer) {
+          composer.append(seat);
+          connectOwner(seat);
+        }
+        stood.placed();
+      };
+      if (args.open) place();
+      const { trigger } = stood.box;
+      const triggerAtom = Atom.make(box.optionsTrigger);
+      const paint = ({ hidden, disabled }: { hidden: boolean; disabled: boolean }) => {
+        keeps(trigger, "hidden", hidden ? "" : null);
+        keeps(trigger, "aria-disabled", disabled ? "true" : null);
+      };
+      const stop = documentRuntime.registry.subscribe(triggerAtom, paint, {
+        immediate: true,
+      });
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      yield* Stream.runForEach(changes, ({ open }) =>
+        Effect.sync(() => {
+          if (open) place();
+        }),
+      );
+      return Component.noop;
+    }),
+);
+
+// Other responses, a popover the layer stack opens and closes as the composer says
+// (dom/layer-stack.js), from the trigger in the field. The platform closing it, as a
+// press away does, closes it in the composer too.
+const OptionsLayer = Mount.make(
+  "CommentBar.options",
+  { args: { open: Schema.Boolean } },
+  (options: HTMLElement, args, changes) =>
+    Effect.gen(function* () {
+      const box = yield* commentBox;
+      const listening = new AbortController();
+      yield* Effect.addFinalizer(() => Effect.sync(() => listening.abort()));
+      options.addEventListener(
+        "toggle",
+        () => {
+          if (!isNativeLayer(options)) box.optionsClosed();
+        },
+        { signal: listening.signal },
+      );
+      const follow = (open: boolean) => {
+        const trigger = options
+          .closest(".lf-fab-bar")
+          ?.querySelector<HTMLElement>(".lf-response-trigger");
+        if (open) showNativeLayer(options, trigger ? { source: trigger } : {});
+        else closeNativeLayer(options);
+      };
+      if (args.open) follow(true);
+      yield* Stream.runForEach(changes, ({ open }) => Effect.sync(() => follow(open)));
+      return Component.noop;
+    }),
+);
+
+// The floating bar, which the overlay places beside its target while it stands.
+const FloatingPlace = Mount.make("CommentBar.float", {}, (bar: HTMLElement) =>
+  Effect.gen(function* () {
+    const box = yield* commentBox;
+    yield* Effect.acquireRelease(
+      Effect.sync(() => box.floatBar(bar)),
+      (letGo) => Effect.sync(letGo),
+    );
+    return Component.noop;
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// The bar
+// ---------------------------------------------------------------------------
+
+const BarMessage = UiSchema.TaggedEnum({
+  PressedComment: {},
+  PressedRest: {},
+  PressedSuggest: {},
+  PressedReaction: { emoji: Schema.String },
+});
+
+type H = Html.H<(typeof BarMessage)["Type"]>;
+// A press that keeps the caret and focus where they are.
+const keepsFocus = { preventDefault: "always" } as const;
+
+type Face = {
+  action?: string;
+  glyph?: string;
+  label: string;
+  collapse: boolean;
+  behavior?: string;
+};
+// A response's press, Comment, Suggest or a reaction, with its face: its symbol or
+// glyph, and its words where it shows them.
+const responsePress = (h: H, cls: string, face: Face) =>
+  h.button
+    .attrs(pressAttributes("response", `${cls} lf-response-action`))
+    .attr("data-lf-behavior", face.behavior ?? "action")
+    .attr("aria-label", face.label)
+    .attr("title", face.collapse ? face.label : undefined)
+    .children(
+      face.action
+        ? actionSvg(h, face.action, "lf-action-icon")
+        : h.span
+            .class("lf-response-action-glyph")
+            .attr("aria-hidden", "true")
+            .children(face.glyph ?? ""),
+      face.collapse
+        ? null
+        : h.span
+            .class("lf-response-action-space")
+            .attr("aria-hidden", "true")
+            .children(" "),
+      face.collapse
+        ? null
+        : h.span.class("lf-response-action-label").children(face.label),
+    );
+
+const reactionScope = (emoji: string, does: typeof Does.Type) => ({
+  scope: `reaction-chip:${emoji}`,
+  title: null,
+  stands: "around" as const,
+  rows: [
+    {
+      command: "reaction.press",
+      keys: [],
+      title: `toggle ${emoji} reaction`,
+      does,
+    },
+  ],
+});
+
+/** The comment box's bar on the surface drawing it: `CommentBar(h, { key, props: {
+ *  surface } })`, `surface` saying whether it floats over the page, which the overlay
+ *  places (`"floating"`), stands in the floating panel's row (`"panel"`), or stands in a
+ *  widget's outlet (`"inline"`). */
+const CommentBarNoDeps = Html.component({
+  name: "leaf/CommentBar",
+  props: Schema.Struct({ surface: Schema.Literals(["floating", "panel", "inline"]) }),
+  model: Schema.Null,
+  message: BarMessage,
+  reads: { bar: CommentBarReading },
+}).make({
+  init: () => null,
+  update: {
+    PressedComment: ($) => $.run(pressing("comment")),
+    PressedRest: ($) => $.run(pressing("rest")),
+    PressedSuggest: ($) => $.run(pressing("suggest")),
+    PressedReaction: ($, { emoji }) => $.run(pressing("react", emoji)),
+  },
+  view: (h) => {
+    const { surface } = h.props;
+    const inline = surface === "inline";
+    const bar = h.reads.bar;
+    const { reactions } = bar;
+    const restLabel = bar.rest?.label ?? "";
+    const shell = h.div
+      .class("lf-ui lf-fab-bar lf-target-paint")
+      // Leaf's own where it stands in a widget (readings/passages.js, `leafSurface`).
+      .attr("data-lf-runtime", "")
+      .attr("role", "group")
+      .attr("aria-label", bar.label)
+      // The composer's place, whose keys work wherever the user is in the bar
+      // (surface.js, `composerKeys`).
+      .attr(KEY_SCOPE, "composer")
+      // A public part a theme restyles (`layer.chrome_restyle`), its ground inside it.
+      .attr("part", "composer")
+      // In flow, as an outlet and the floating panel's row stand it, or floating.
+      .attr("data-lf-presentation", surface === "floating" ? undefined : "inline")
+      .attr("data-lf-target-only", bar.targetOnly ? "" : undefined)
+      .attr("data-lf-paint-plane", bar.plane ?? undefined)
+      .attr("data-lf-rest", bar.rest ? "" : undefined)
+      .attr("data-lf-margin-raised", bar.raised ? "1" : undefined);
+    return (surface === "floating" ? shell.onMount(FloatingPlace({})) : shell).children(
+      h.div
+        .key("composer")
+        .class("lf-ui lf-composer")
+        .attr("id", "lf-composer")
+        .attr("data-lf-open", bar.open ? "" : undefined)
+        .onMount(ComposerField({ inline, open: bar.open }))
+        .children(
+          // Never shown: the words the field's description reads (selection.js,
+          // `standBox`). lf-ui on the element itself, since "which section is this in"
+          // is asked as `[id]:not(.lf-ui)` of the element rather than of its
+          // ancestors.
+          h.blockquote
+            .key("quote")
+            .class(bar.quote.quiet ? "lf-ui lf-quiet" : "lf-ui")
+            .attr("id", COMPOSER_QUOTE)
+            .attr("hidden", "")
+            .children(bar.quote.words),
+        ),
+      responsePress(h, "lf-fab", {
+        action: "comment",
+        label: "Comment",
+        collapse: false,
+        behavior: "disclosure",
+      })
+        .key("comment")
+        .attr("id", "lf-comment-button")
+        .attr("aria-expanded", "false")
+        .on("click", BarMessage.PressedComment()),
+      // The field's face while the box rests (surface.js, `restFab`). `c` is its keyboard
+      // route, and the box goes with the focus Tab would take to it, so Tab skips it, and
+      // a press on it leaves focus on its target until the press opens the field.
+      h.button
+        .key("rest")
+        .attrs(pressAttributes("response", "lf-fab-rest"))
+        .attr("tabindex", "-1")
+        .attr("aria-label", restLabel ? `Comment on ${restLabel}` : undefined)
+        .on("mousedown", () => undefined, keepsFocus)
+        .on("click", BarMessage.PressedRest())
+        .onMount(TitleWhereCut({}))
+        .children(
+          bar.rest
+            ? h.span
+                .class("lf-compose-placeholder")
+                .attr("data-lf-words", bar.rest.words ? "" : undefined)
+                .children(
+                  h.span
+                    .class("lf-compose-placeholder-words")
+                    .children(bar.rest.words || COMMENT_HINT),
+                  h.kbd.class("lf-key-badge").children(bar.rest.key),
+                )
+            : null,
+        ),
+      h.span
+        .key("options")
+        .class("lf-response-options")
+        .attr("id", RESPONSE_OPTIONS)
+        .attr("popover", "auto")
+        .attr("role", "group")
+        .attr("aria-label", "Other responses")
+        .onMount(OptionsLayer({ open: bar.optionsOpen }))
+        .children(
+          responsePress(h, "lf-fab-suggest", {
+            action: bar.suggest.suggesting ? "comment" : "suggest",
+            label: bar.suggest.suggesting ? "Comment" : "Suggest",
+            collapse: true,
+          })
+            .key("suggest")
+            .attr("hidden", bar.suggest.offered ? undefined : "")
+            .on("click", BarMessage.PressedSuggest()),
+          reactions
+            ? h.span
+                .key("reactions")
+                .class("lf-react-palette")
+                .attr("role", "group")
+                .attr("aria-label", "Reactions for this selection or element")
+                .children(
+                  reactions.chips.map(({ emoji, pressed }) =>
+                    responsePress(h, "lf-react", {
+                      glyph: emoji,
+                      label: emoji,
+                      collapse: true,
+                    })
+                      .key(`react:${emoji}`)
+                      .attr("aria-pressed", pressed ? "true" : "false")
+                      .attr("data-lf-emoji", emoji)
+                      .attr(
+                        "aria-disabled",
+                        reactions.does === "runs" ? undefined : "true",
+                      )
+                      .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
+                      .on("click", BarMessage.PressedReaction({ emoji })),
+                  ),
+                  reactions.chips.map(({ emoji }) =>
+                    KeyScopeHere(h, {
+                      key: `keys:${emoji}`,
+                      props: { scope: reactionScope(emoji, reactions.does) },
+                      onEmit: { Pressed: () => BarMessage.PressedReaction({ emoji }) },
+                    }),
+                  ),
+                )
+            : null,
+        ),
+    );
+  },
+});
+/** The comment box's bar (`CommentBarNoDeps`), whose presses the surface acts on
+ *  (`CommentBox`). */
+export const CommentBar = Component.provide(CommentBarNoDeps, [pressLayer]);

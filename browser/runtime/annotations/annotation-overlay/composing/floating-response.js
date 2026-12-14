@@ -1,6 +1,8 @@
-/* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the one native response bar.
+/* Compiled from floating-response.ts by build/typescript.mjs; edit that file. */ /* Floating presentation of the response bar, for as long as the floating bar stands.
 
-   Composition owns its durable target and native editor. This owner chooses its initial
+   Composition owns its durable target and native editor; the bar the floating home draws
+   (annotations/composing/comment-bar.js) makes one of these as it stands and lets it go
+   as it goes (`unmount`). This owner chooses its initial
    side, measure and CSS attachment. Each scroll around its words solves the box again,
    as it does the card, so the room's edges can hold it in (`scroll-held-in`). Beside
    its words the answer writes nothing, and the browser carries the box by its anchor;
@@ -104,12 +106,10 @@ import {
 
 export function createFloatingResponsePlacement({
   bar: fabBar,
-  input: fabInput,
   response,
   positioned,
   dismiss,
 }
-
 
 
 
@@ -175,7 +175,7 @@ export function createFloatingResponsePlacement({
   fabBar.append(carry.grip);
   // The field's frame, which `wireInput` builds around the editor as the composer
   // mounts: the box the user sees, none where the frame failed to draw.
-  const fabField = () => response.composition().field;
+  const fabField = () => response.composition()?.field ?? null;
   // The browser's selected Range is a mechanical place even when its durable quote
   // is ambiguous. Keep it for its anchor, only while its original endpoints survive,
   // across the box's tenures: the box coming back to that draft, as a refused send's
@@ -224,9 +224,12 @@ export function createFloatingResponsePlacement({
       field,
       // How far the words stand above their end: where the user was reading them,
       // which the card Send opens keeps (thread-preview.js, `showArrival`).
-      fromEnd: fabInput.scrollHeight - fabInput.clientHeight - fabInput.scrollTop,
+      fromEnd: fromEnd(response.input()),
     };
   };
+  // How far the words stand above their end in the field `input`.
+  const fromEnd = (input                    ) =>
+    input ? input.scrollHeight - input.clientHeight - input.scrollTop : 0;
   // Where the box paints, which a scroll in this task leaves its rectangles behind
   // (floating.js, `lag`). Send opens its card from this frame.
   const fabFrameAt = () => frameShifted(fabPosition.lag());
@@ -258,7 +261,7 @@ export function createFloatingResponsePlacement({
     if (!placement.startsWith("top")) return () => "bottom";
     const shelf = response
       .composition()
-      .frame.querySelector(":scope > leaf-composition-field > .lf-composer-media");
+      ?.frame.querySelector(":scope > leaf-composition-field > .lf-composer-media");
     const height = shelf instanceof HTMLElement ? shelf.offsetHeight : 0;
     const frame = {
       height: fabBar.offsetHeight,
@@ -515,7 +518,8 @@ export function createFloatingResponsePlacement({
       editingAttachment &&
       (editingAttachment.owner !== attachment.owner ||
         editingAttachment.passage !== attachment.passage);
-    if (response.open && changedAttachment && drawn(fabInput)) {
+    const input = response.input();
+    if (response.open && changedAttachment && input && drawn(input)) {
       // Resolution may move from quoted words to their subject after saved state
       // arrives, including for a resumed draft with no retained native Range. Carry
       // the seated editor's frame through that handoff, before choosing its new seat.
@@ -676,20 +680,26 @@ export function createFloatingResponsePlacement({
     fabWithheldFocus = null;
     returning?.();
   }
+  const listening = new AbortController();
+  let undeclare                      = null;
   function mount() {
     // Widgets declare moves inside a stable outer box here. Scroll has its own
     // mechanical owner and never emits this geometry-invalidating publication.
-    document.addEventListener(LAYOUT, (event) => {
-      const geometry = anchorGeometry(response.anchor);
-      const target = response.target ?? geometry?.contextNode;
-      if (!response.anchor || !under(target, event.target)) return;
-      nativeAttachment = false;
-      scheduleFabPosition();
-    });
+    document.addEventListener(
+      LAYOUT,
+      (event) => {
+        const geometry = anchorGeometry(response.anchor);
+        const target = response.target ?? geometry?.contextNode;
+        if (!response.anchor || !under(target, event.target)) return;
+        nativeAttachment = false;
+        scheduleFabPosition();
+      },
+      { signal: listening.signal },
+    );
     // Floating, the box is carried away with its passage and comes back with it, by the
     // passage's first line, which a block taller than the window would not bring back;
     // inline, it is in flow and the browser's own reveals reach it.
-    declareOffFlowSurface(fabBar, {
+    undeclare = declareOffFlowSurface(fabBar, {
       floats: () => Boolean(response.anchor && response.floating),
       away: () => fabWithheld.peek(),
       box: fabField,
@@ -725,5 +735,15 @@ export function createFloatingResponsePlacement({
     },
     ready: () => fabBar.hasAttribute("data-lf-placement") && !fabWithheld.peek(),
     mount,
+    // The bar goes, and everything that followed it with it.
+    unmount: () => {
+      stopFabPositioning({ reset: true });
+      carry.stop();
+      listening.abort();
+      undeclare?.();
+      undeclare = null;
+      fabWithheldFocus = null;
+      fabWithheld.dispose();
+    },
   };
 }

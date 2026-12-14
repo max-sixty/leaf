@@ -308,7 +308,9 @@ export function giveBackWords(
 // Words back in a box on screen need no sentence. Words back only in a box out of view
 // are the ones a refusal otherwise appears to lose, so they become the Resume writing
 // destination, a content change to that draft like any other, and the refusal's error
-// says they are kept (host/delivery.js). The error is about the box on screen the sending
+// says they are kept (host/delivery.js). Where they stand is read once the boxes their
+// owners reopened have drawn (`read`), since a box a view draws shows in the draw its
+// reopening asks for. The error is about the box on screen the sending
 // gesture's words came back to, where there is one (`field`); otherwise it is about no
 // box and offers Resume writing as its press (`press`), since a box's cover draws no
 // press (transport/errors.js).
@@ -352,6 +354,12 @@ export function keepRefusedWords(attempts                   ) {
     );
     return ctx === undefined ? [] : [ctx];
   });
+  return { read: () => whereRefusedWordsStand(returned, held) };
+}
+// Where the words a refusal gave back stand, once their boxes have drawn
+// (`keepRefusedWords`): what the refusal's error says of them, the box on screen it is
+// about, and the press it offers where it is about none.
+function whereRefusedWordsStand(returned                   , held        ) {
   const hidden = returned.filter((ctx) => !shownIn(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at
   // the start of the box the send emptied.

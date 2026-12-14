@@ -66,7 +66,6 @@ import {
   applicationState,
   whenApplicationPresented,
 } from "./runtime/state/semantic-state.js";
-import { fabBar } from "./runtime/annotations/composing/selection.js";
 import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
@@ -329,7 +328,6 @@ async function boot() {
         legendRoot,
         marginBarLayer,
         drawingPaint.layer,
-        fabBar,
         chromeForeground,
       );
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).

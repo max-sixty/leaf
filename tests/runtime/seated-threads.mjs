@@ -19,7 +19,6 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { threadStateAtom } from "/runtime/records/thread/state.js";
 import { placeThreads } from "/runtime/records/thread/anchor-placement.js";
 import { setAnchoringReady } from "/runtime/readings/anchor-resolution.js";
-import { releaseOutlet } from "/runtime/records/thread/surfaces.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { mountTree } from "./mount-tree.mjs";
 import { servedState, servedThread } from "../served.mjs";
@@ -35,7 +34,6 @@ const provideCommands = (commands) =>
     Layer.succeed(ThreadActions, {
       ...getService(ThreadActions),
       commands,
-      releaseOutlet: (row) => releaseOutlet(row, commands.composition),
     }),
   );
 

@@ -873,15 +873,19 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation                 = readNavigationKind()) {
-  const { activation, currentEntry } = window.navigation;
+  const { currentEntry } = window.navigation;
+  const { arrived, arrivedAt } = window.lfCheckpoint;
   // The entry's state holds its record: the checkpoint the document arriving there
   // moved in (prepaint.js), or what a step within the document wrote, as when the user
   // stepped to another of the document's entries before Leaf started. A reload whose
   // departure left no checkpoint, as where the tab's storage is blocked, carries none.
+  // The entry the document arrived at is the one prepaint read as it started: Firefox
+  // can crash the content process reading `navigation.activation.entry` in a live
+  // sample's frame.
   const kept =
     navigation === "traverse" ||
-    window.lfCheckpoint.arrived !== null ||
-    (!!activation?.entry && activation.entry.key !== currentEntry?.key);
+    arrived !== null ||
+    (!!arrivedAt && arrivedAt !== currentEntry?.key);
   const record =
     isRestoredNavigation(navigation) && kept
       ? ((currentEntry?.getState()                                  ) ?? null)

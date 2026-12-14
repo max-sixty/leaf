@@ -59,7 +59,6 @@ import {
   READER,
   showHeld,
   shownIn,
-  standingPlaces,
   threadChange,
 
 
@@ -111,7 +110,7 @@ import { turns } from "../../state/thread/model.js";
 // each, which a decision of another place drawing the thread leaves as it was.
 const readerHeldAtom = Atom.family((key        ) =>
   Atom.make((get) => {
-    const { places } = standingPlaces(get, key);
+    const { places } = get(placesAtom(key));
     const held = (place        ) => {
       const shown = places[place]?.shown;
       return shown?.held ? shown : null;

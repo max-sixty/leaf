@@ -175,7 +175,7 @@ import { THREAD, wholeThread } from "./selectors.js";
 import { runtime, runtimeAtoms } from "../../state/context.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { focused } from "../../dom/focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   continuousAtom,
   readingIsContinuous,
@@ -931,11 +931,6 @@ export const placesAtom = Atom.family((key        ) =>
     },
   ),
 );
-/** What the places drawing the thread `key` names show, read through `get` by a reader
- *  that walks the page's threads and so knows the thread stands, without looking it up
- *  again (`placesAtom`). */
-export const standingPlaces = (get          , key        )         =>
-  get(placesValue(key));
 /** The places drawing each thread, as a component reads and writes them, by the thread's
  *  key. */
 export const ThreadPlaces = UiAtom.family(placesAtom, { name: "ThreadPlaces" });

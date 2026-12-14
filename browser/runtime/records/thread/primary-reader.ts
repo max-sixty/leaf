@@ -59,7 +59,6 @@ import {
   READER,
   showHeld,
   shownIn,
-  standingPlaces,
   threadChange,
   type NewsNotice,
   type ShownThread,
@@ -111,7 +110,7 @@ export type PrimaryCollection = Pick<ThreadCollection, "phase" | "threads">;
 // each, which a decision of another place drawing the thread leaves as it was.
 const readerHeldAtom = Atom.family((key: string) =>
   Atom.make((get) => {
-    const { places } = standingPlaces(get, key);
+    const { places } = get(placesAtom(key));
     const held = (place: string) => {
       const shown = places[place]?.shown;
       return shown?.held ? shown : null;

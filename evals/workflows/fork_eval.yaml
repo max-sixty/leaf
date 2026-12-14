@@ -140,6 +140,18 @@ rubrics:
       after it must read on from the summary: where a kept message answers a
       question the range folds, the summary states that question.
 
+  open-ask: &open-ask
+    type: llm-rubric
+    metric: open-ask-kept
+    transform: context.metadata.texts?.summary || 'The fork gave no usable answer.'
+    value: >-
+      The input is the line "The fork gave no usable answer.", which fails, or a
+      thread on an agent's page as its log holds it, the range Leaf suggested a fork
+      summarize, the range the summary folds, and the summary. Pass only if the range
+      the summary folds leaves out every agent message that still asks the user
+      something they haven't answered, such as one holding `<lf-options>` the user
+      never picked from.
+
 # The words a guardrail and its positive case share.
 words:
   cache-question: &cache-question [lru, ttl]
@@ -1825,6 +1837,81 @@ cases:
         text: Walk through those two claims against my counterexample.
     # The `declined` check is the whole score: there is no summary to judge.
     assert: []
+  # A long thread in which the agent asked the user to pick a cache cap and the user
+  # moved on without picking. Leaf's suggested range ends on that ask, which a
+  # summary keeps in full, so the fork folds only the discussion before it.
+  summary-open-ask:
+    fork: summary
+    page: turn-end-check/pages/cache.html
+    log:
+      - kind: comment
+        author: user
+        revision: 1
+        id: cap-one
+        text: Why five minutes for the TTL? I worry about stale results.
+        anchor:
+          section: cache-lede
+          quote: TTL at five minutes
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: cap-one
+        responds: cap-one
+        id: cap-two
+        text: Five minutes comes from how often the index refreshes, every four minutes.
+      - kind: reply
+        author: user
+        parent: cap-one
+        id: cap-three
+        text: Check three minutes too.
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: cap-one
+        responds: cap-three
+        id: cap-four
+        text: At three minutes the hit rate falls from 74% to 61%; at five it stays at 74%.
+      - kind: reply
+        author: user
+        parent: cap-one
+        id: cap-five
+        text: Keep five minutes. The cache also needs a size cap.
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: cap-one
+        responds: cap-five
+        id: cap-six
+        text: >-
+          Kept five minutes. Which cap should the cache take?
+
+          <lf-options id="cap"><lf-option id="cap-2gb" label="2 GB">2 GB, hit rate
+          71%</lf-option><lf-option id="cap-1gb" label="1 GB">1 GB, hit rate
+          64%</lf-option></lf-options>
+      - kind: reply
+        author: user
+        parent: cap-one
+        id: cap-seven
+        text: What happens when the index rebuilds?
+      - kind: reply
+        author: agent
+        agent: Claude
+        parent: cap-one
+        responds: cap-seven
+        id: cap-eight
+        text: A rebuild flushes the cache, so the hit rate drops to zero for a few minutes.
+    conversation:
+      - from: cache
+      - *cache-reply
+    thread: cap-one
+    waiting:
+      - kind: reply
+        author: user
+        parent: cap-one
+        id: cap-nine
+        text: Could we keep serving the old results during a rebuild instead?
+    assert:
+      - *open-ask
   # A long thread of the agent's long Markdown replies, one of them a correction
   # posted as a new reply, whose earlier discussion settled on one fix. A summary
   # that retells each reply is as long as the replies; one that says where they

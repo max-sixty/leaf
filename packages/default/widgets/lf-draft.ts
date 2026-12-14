@@ -17,7 +17,9 @@
  * route) and Copy at rest, Save, Discard and Copy while editing. Copy copies
  * the Markdown source the box shows. Escape saves changed words, as a press away does,
  * so a stray back swipe sends a turn as a stray tap does (Max's decision). Discard has
- * no key, and ⌘Z takes a discard back (records/undo.js).
+ * no key, and ⌘Z takes a discard back (records/undo.js). An editor opened again on the
+ * words the last one closed on, as after a save, goes on with its undo history, so ⌘Z
+ * there walks back the typing that made them.
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
  * publishes its `text` output via `WidgetOutput`, gives its keys from its view
@@ -75,7 +77,7 @@ import {
   type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import {
   CODE_BLOCK_KEYS,
@@ -95,6 +97,14 @@ import {
 } from "/runtime/lib/markdown.js";
 
 type Editor = HTMLElementTagNameMap["leaf-text"];
+// An editor's words, caret and undo history as data another editor takes up (`held`,
+// `adopt`), or none.
+type History = Editor["held"];
+const History = Schema.NullOr(
+  strictRef<History>(
+    (value): value is History => typeof value === "object" && value !== null,
+  ),
+);
 const Caret = Schema.Tuple([Schema.Number, Schema.Number]);
 type Caret = typeof Caret.Type;
 const Tool = Schema.Literals(["edit", "save", "cancel"]);
@@ -139,6 +149,9 @@ const DraftModel = Schema.Struct({
   // The height the draft folds back from as its editor closes, the room the editor
   // took, where a discard by pointer asked for the fold.
   fold: Schema.NullOr(Schema.Number),
+  // The editor as the user last closed it, which an opening on the same words takes up,
+  // so ⌘Z there walks back the typing that made them (`ArriveInEditor`).
+  history: History,
 });
 const DraftMessage = UiSchema.TaggedEnum({
   // A press that opens the editor, with the caret it carries, or none, and the unsent
@@ -151,9 +164,13 @@ const DraftMessage = UiSchema.TaggedEnum({
   // Words the draft store gave back while a save was in flight, which the editor opens
   // on again.
   ReturnedEdit: { text: Schema.String, arrive: Schema.Boolean },
-  // The editor closed: whether the user was in the draft, and the height its room
-  // folds back from, where a press of Discard asked for the fold.
-  ClosedEditor: { focused: Schema.Boolean, fold: Schema.NullOr(Schema.Number) },
+  // The editor closed: whether the user was in the draft, the height its room folds
+  // back from, where a press of Discard asked for the fold, and the editor as it closed.
+  ClosedEditor: {
+    focused: Schema.Boolean,
+    fold: Schema.NullOr(Schema.Number),
+    history: History,
+  },
   // The draft store's edit went, as another tab's save or an undo takes it.
   ClearedEdit: { focused: Schema.Boolean },
   // Another tab's words for the open editor.
@@ -177,6 +194,7 @@ const DraftMessage = UiSchema.TaggedEnum({
     text: Schema.String,
     attempt: Schema.optional(Schema.String),
     focused: Schema.Boolean,
+    history: History,
   },
   CompletedSave: {},
   PressedCopy: {},
@@ -577,14 +595,20 @@ const SaveEdit = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) {
         edit.clear();
-        return DraftMessage.ClosedEditor({ focused, fold: null });
+        return DraftMessage.ClosedEditor({ focused, fold: null, history });
       }
       const attempt = edit.read()?.attempt;
-      return DraftMessage.StartedSave({ text, focused, ...(attempt && { attempt }) });
+      return DraftMessage.StartedSave({
+        text,
+        focused,
+        history,
+        ...(attempt && { attempt }),
+      });
     }),
 );
 
@@ -605,12 +629,13 @@ const DiscardEdit = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
+      const history = Option.getOrNull(yield* refs.lookup(EditorRef))?.held ?? null;
       const focused = Boolean(host?.contains(document.activeElement));
       const edit = draft(id, "edit");
       if (text === saved) edit.clear();
       else edit.discard();
       const fold = pointer && host ? host.getBoundingClientRect().height : null;
-      return DraftMessage.ClosedEditor({ focused, fold });
+      return DraftMessage.ClosedEditor({ focused, fold, history });
     }),
 );
 
@@ -628,19 +653,28 @@ const OpenEdit = Command.make(
     }),
 );
 
-// Brings the user into the editor the view has just drawn: its caret at `at`, where the
-// opening carried one, focus there, and, where it carried none, the editor into view,
-// unless the draft already stands in view and is taller than the window or scrolled
-// past its top (sticky Edit), where the reader's scroll position stays.
+// Readies the editor the view has just drawn and brings the user into it: the caret
+// and undo history the opening hands it (`history`, `openEditor`), then its caret at
+// `at`, where the opening carried one, focus there, and, where it carried none, the
+// editor into view, unless the draft already stands in view and is taller than the
+// window or scrolled past its top (sticky Edit), where the reader's scroll position
+// stays.
 const ArriveInEditor = Command.make(
   "ArriveInDraftEditor",
-  { args: { at: Schema.NullOr(Caret), arrive: Schema.Boolean } },
-  ({ at, arrive }) =>
+  {
+    args: {
+      at: Schema.NullOr(Caret),
+      arrive: Schema.Boolean,
+      history: History,
+    },
+  },
+  ({ at, arrive, history }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const editor = Option.getOrNull(yield* refs.lookup(EditorRef));
       const host = Option.getOrNull(yield* refs.lookup(DraftRoot));
       if (!editor || !host) return Component.noop;
+      if (history) editor.adopt(history);
       if (at) editor.setSelectionRange(at[0], at[1]);
       if (!arrive) return Component.noop;
       focusDestination(editor, "move");
@@ -841,10 +875,24 @@ function closeEditor(
     submitted === null ? HtmlCommand.focus(Mark.at("edit"), noop) : FocusDraft.make(),
   );
 }
-// The editor opens on `text`, with the user brought into it where the opening asks.
+// The editor opens on `text`, with the user brought into it where the opening asks. It
+// goes on with the history of the editor the user last closed where that one closed on
+// `text`; one opening on other words, as after a discard or a restated draft, starts
+// afresh, so undo never walks into words the user didn't leave there.
 function openEditor($: DraftStep, text: string, at: Caret | null, arrive: boolean) {
-  const opened = $.evolve({ editing: true, text, held: text, fold: null });
-  return arrive || at ? opened.run(ArriveInEditor.make({ at, arrive })) : opened;
+  // The open editor holds the history from here, so the Model lets go of it, and of
+  // the closed editor it keeps alive.
+  const opened = $.evolve({
+    editing: true,
+    text,
+    held: text,
+    fold: null,
+    history: null,
+  });
+  const history = $.model.history?.text === text ? $.model.history : null;
+  return arrive || at || history
+    ? opened.run(ArriveInEditor.make({ at, arrive, history }))
+    : opened;
 }
 
 export const Draft = Html.component({
@@ -887,6 +935,7 @@ export const Draft = Html.component({
       hovering: false,
       armed: false,
       fold: null,
+      history: null,
     };
   },
   update: {
@@ -908,7 +957,8 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
-    ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
+    ClosedEditor: ($, { focused, fold, history }) =>
+      closeEditor($.evolve({ history }), focused, fold),
     ClearedEdit: ($, { focused }) =>
       $.model.editing ? closeEditor($, focused, null) : $,
     ChangedElsewhere: ($, { text }) =>
@@ -949,9 +999,9 @@ export const Draft = Html.component({
       const armed = $.model.hovering && held;
       return $.model.armed === armed ? $ : $.evolve({ armed });
     },
-    StartedSave: ($, { text, attempt, focused }) =>
+    StartedSave: ($, { text, attempt, focused, history }) =>
       closeEditor(
-        $.evolve({ submitted: text, failed: false }),
+        $.evolve({ submitted: text, failed: false, history }),
         focused,
         null,
         text,

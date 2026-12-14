@@ -277,9 +277,9 @@ export function createSelectionComposer({
   // draw that moves the box, reads and changes what the next box takes up.
   const syncComposer = {
     value: () => commentBox()?.sync.value() ?? session.peek().value,
-    load: (value        ) => {
+    load: (value        , prepended         ) => {
       const standing = commentBox();
-      if (standing) standing.sync.load(value);
+      if (standing) standing.sync.load(value, prepended);
       else if (value !== session.peek().value)
         session.set({ ...session.peek(), held: null, value });
     },
@@ -548,17 +548,21 @@ export function createSelectionComposer({
   // Every view adopts the complete draft here. A fresh capture supplies its own
   // anchor/revision while taking existing words and modes; Resume supplies the saved
   // pair. Mirroring another tab takes that same pair rather than only its new text.
-  // It says whether the draft moved the box's anchor or its drawing.
-  function adoptComposerDraft({
-    anchor,
-    revision,
-    text,
-    suggest,
-    about,
-    drawing,
-  }                                            ) {
+  // It says whether the draft moved the box's anchor or its drawing. Words put ahead of
+  // the box's own (`prepended`, records/drafts.js, `tellDraft`) go in ahead of them.
+  function adoptComposerDraft(
+    {
+      anchor,
+      revision,
+      text,
+      suggest,
+      about,
+      drawing,
+    }                                            ,
+    prepended         ,
+  ) {
     if (syncComposer.value() !== text) {
-      syncComposer.load(text);
+      syncComposer.load(text, prepended);
       seededQuote = "";
     }
     const retargeted = pendingAnchor.set(anchor);
@@ -683,7 +687,7 @@ export function createSelectionComposer({
     composerWatch?.();
     composerWatch = watchDraft(
       composerCtx(pendingAnchor.peek()),
-      (value) => {
+      (value, _payload, prepended) => {
         // Settled, not discarded. A send masks its generation and leaves the record
         // in place, because a refusal has to give the words back; discarding here would
         // tombstone them first and there would be nothing left to give.
@@ -691,10 +695,11 @@ export function createSelectionComposer({
         const record = composerRecord(composerCtx(pendingAnchor.peek()));
         if (!record) return settleComposer();
         const typed = syncComposer.value() !== record.text;
-        const { retargeted, redrawn } = adoptComposerDraft(record);
+        const { retargeted, redrawn } = adoptComposerDraft(record, prepended);
         if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
-        // Another tab's change is the draft this box takes up, not a step it can take back.
-        if (typed || redrawn) syncComposer.arrive();
+        // Another tab's change is the draft this box takes up, not a step it can take
+        // back; words put ahead of the box's own leave its history to the user.
+        if ((typed && !prepended) || redrawn) syncComposer.arrive();
         syncSuggestMode();
       },
       {

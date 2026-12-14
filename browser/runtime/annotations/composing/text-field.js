@@ -1217,15 +1217,18 @@ class LeafText extends HTMLElement {
   /** Puts `words` ahead of the words the box holds, as a refusal gives back its words
    * ahead of those the user wrote since (records/draft-delivery.js, `giveBackWords`).
    * The change is known rather than inferred (`differing`), so the caret and a
-   * selection keep their place in the user's words even where both begin alike. */
-  prepend(words        ) {
+   * selection keep their place in the user's words even where both begin alike, and
+   * the history keeps its steps, mapped past the words, so ⌘Z still takes back what
+   * the user typed. */
+  putAhead(words        ) {
     words = String(words).replace(/\r\n?/g, "\n");
     if (words) this.#load(words + this.value, words);
   }
 
-  // Loads `text` into the box: the words it held with `prepended` ahead of them, where
-  // that is the change, else the one change `differing` tells.
-  #load(text        , prepended               ) {
+  // Loads `text` into the box: the words it held with `ahead` put before them, where
+  // that is the change, the history keeping its steps; else the one change `differing`
+  // tells, the history starting afresh.
+  #load(text        , ahead               ) {
     if (!this.#view && this.isConnected) this.#build();
     const storage = this.#content;
     if (storage.kind !== "view") {
@@ -1238,9 +1241,9 @@ class LeafText extends HTMLElement {
     }
     const { module, view } = storage;
     const change =
-      prepended === null
+      ahead === null
         ? differing(view.state.doc.toString(), text)
-        : { from: 0, to: 0, insert: prepended };
+        : { from: 0, to: 0, insert: ahead };
     const changes = view.state.changes(change);
     const { main } = view.state.selection;
     // A composition goes on through words added at the end of the draft past its caret;
@@ -1255,7 +1258,8 @@ class LeafText extends HTMLElement {
     if (composing) content.editContext = null;
     // Updating the live view keeps its native input context in sync with the words.
     // Remove and restore history in successive states so the loaded draft starts it
-    // empty, while both transactions paint together and announce no user edit.
+    // empty, while both transactions paint together and announce no user edit; words
+    // put ahead leave the history in place, outside it.
     const kept = main.map(changes, 1);
     const reset = view.state.update({
       changes,
@@ -1264,10 +1268,11 @@ class LeafText extends HTMLElement {
         : change.from < main.to && change.to > main.from
           ? { anchor: changes.mapPos(main.head, 1) }
           : { anchor: kept.anchor, head: kept.head },
-      ...module.forgetHistory,
+      ...(ahead === null ? module.forgetHistory : module.unrecorded),
     });
-    const fresh = reset.state.update(module.startHistory());
-    view.update([reset, fresh]);
+    view.update(
+      ahead === null ? [reset, reset.state.update(module.startHistory())] : [reset],
+    );
     fieldMoved(this);
     if (composing) content.editContext = composing;
     this.#paintEmpty();

@@ -614,7 +614,7 @@ export function wireInput(
   const seed = (value        , prepended = "") => {
     const restored = readAttachedMedia(value);
     attachedMedia = restored.paths;
-    if (prepended && restored.text === prepended + ta.value) ta.prepend(prepended);
+    if (prepended && restored.text === prepended + ta.value) ta.putAhead(prepended);
     else {
       ta.value = restored.text;
       ta.restartHistory();

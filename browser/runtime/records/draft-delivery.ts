@@ -33,7 +33,7 @@ import {
   isReply,
   keepWritingPlace,
   loadDraft,
-  sendingFrom,
+  sendingOf,
   startSending,
   takeSending,
   replyContext,
@@ -159,10 +159,15 @@ const onceUnmasked = (attempt: string, then: () => void) => {
 // Its dispatch paints the projected outcome before the delivery it returns resolves,
 // so the words are already shown in the document by the time this awaits them. The
 // caller's own control shows the wait.
+//
+// `apart` says whether words written in the draft after the send are composed apart
+// from its own, as a verb's that adds a child is (`creates`), rather than over them, as
+// a rewrite's or a body edit's are (`standGesture`).
 export async function sendDraft<T>(
   ctx: string,
   owns: () => boolean,
   send: (attempt: string, payload: DraftPayload | undefined) => T | PromiseLike<T>,
+  apart = false,
 ): Promise<T | null> {
   const current = claimDraft(ctx, owns);
   if (!current) return null;
@@ -171,7 +176,7 @@ export async function sendDraft<T>(
     return null;
   }
   const flight = send(current.attempt, current.payload);
-  const answer = standGesture(ctx, current, false);
+  const answer = standGesture(ctx, current, apart);
   const sent = await flight;
   answer(sent);
   // The caller goes on once the words are back in their draft, as a box reopening on
@@ -334,22 +339,25 @@ export function giveBackWords(
 export function keepRefusedWords(attempts: readonly string[]) {
   const gaveBack: string[] = [];
   const waiting: (() => void)[] = [];
-  const opened: [attempt: string, from: string][] = [];
+  // Each first message's draft, and whether its send carried a held reply into the box
+  // under the thread it opened, which that box's words now take the place of.
+  const opened: [attempt: string, from: string, carried: boolean][] = [];
   for (const attempt of attempts) {
     const pending = refusing.get(attempt);
     if (!pending) continue;
     refusing.delete(attempt);
     waiting.push(...pending);
-    const from = sendingFrom(attempt);
-    if (from !== null && !isReply(from)) opened.push([attempt, from]);
+    const sent = sendingOf(attempt);
+    if (sent && !isReply(sent.ctx))
+      opened.push([attempt, sent.ctx, Boolean(sent.words.held)]);
     const back = giveBackRefused(attempt);
     if (back !== null) gaveBack.push(back);
   }
   let held = 0;
-  for (const [attempt, from] of opened) {
+  for (const [attempt, from, carried] of opened) {
     const under = replyContext(attempt);
     const box = activeDraftRecord(under);
-    if (!box || !holdReply(from, box.text, box.attempt)) continue;
+    if (!box || !holdReply(from, box.text, box.attempt, !carried)) continue;
     const resumed = currentWritingPlace()?.context === under;
     clearDraft(under);
     if (resumed)

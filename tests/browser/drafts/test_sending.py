@@ -9,6 +9,7 @@ from interact_support import add_test_widget, append_carried_log_record
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    OBLIGATION_PAGE,
     SEATED_OBLIGATION_PAGE,
     open_seat_box,
     panel_comment,
@@ -640,6 +641,31 @@ def test_a_refused_reply_comes_back_ahead_of_the_words_typed_since(
     consume_browser_errors(page, http_error_console(400))
 
 
+def test_undo_after_a_refused_reply_comes_back_takes_back_what_was_typed_since(
+    held_events, serve
+):
+    """Words a refusal gives back ahead of what the user typed since leave the box's
+    history as it was: ⌘Z still takes back the user's own typing, and the given-back
+    words stay."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    reply.click()
+    page.keyboard.type("Second thought")
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft\n\nSecond thought")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(reply).to_have_js_property("value", "First draft\n\n")
+    consume_browser_errors(page, http_error_console(400))
+
+
 def test_a_refused_reply_comes_back_after_a_later_one_from_its_box_is_sent(
     held_events, serve
 ):
@@ -668,6 +694,93 @@ def test_a_refused_reply_comes_back_after_a_later_one_from_its_box_is_sent(
     assert events_model.read_events(serve.page_dir)[-1]["text"] == "The second reply."
     expect(reply).to_have_js_property("value", "The first reply.")
     consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_refused_passage_comment_comes_back_ahead_of_the_words_typed_since(
+    held_events, serve
+):
+    """A comment on a passage the log refuses comes back to the passage's box ahead of
+    the words the user began there since, and the next key lands in the user's own
+    words, though both begin alike, as for a reply."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "First draft")
+    page.keyboard.press("ControlOrMeta+Enter")
+    holding(page, held, 1, "the passage comment")
+    compose(page, "#p3")
+    box = page.locator(".lf-composer leaf-text")
+    expect(box).to_have_js_property("value", "")
+    page.keyboard.type("First step")
+    box.evaluate("box => box.setSelectionRange(0, 5)")
+
+    refuse(page, held)
+    expect(box).to_have_js_property("value", "First draft\n\nFirst step")
+    page.keyboard.type("X")
+    expect(box).to_have_js_property("value", "First draft\n\nX step")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_an_option_refused_while_another_is_written_comes_back_to_the_field(
+    held_events, serve
+):
+    """Words a widget's verb adds as a child of their own, as an option added to a
+    question is, are composed apart from the next: an option the log refuses while the
+    user writes another comes back to the add field ahead of the words written since."""
+    browser, held = held_events
+    page = open_page(browser, serve(OBLIGATION_PAGE))
+    form = page.locator("#jobs .lf-another")
+    field = text_field(form, name="Another option", exact=True)
+    add = form.get_by_role("button", name="Add and select option", exact=True)
+    write(field, "Insulate the camera battery")
+    add.click(no_wait_after=True)
+    holding(page, held, 1, "the first option")
+    expect(field).to_have_js_property("value", "")
+    write(field, "Move the heater")
+
+    refuse(page, held)
+    # The field holds one line, so it shows the two drafts' words on it, first to last.
+    page.wait_for_function(
+        """field => field.value.startsWith('Insulate the camera battery') &&
+          field.value.endsWith('Move the heater')""",
+        arg=field.element_handle(),
+    )
+    expect(page.locator("#jobs lf-option[data-lf-added]")).to_have_count(0)
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_reply_held_by_a_twice_refused_comment_is_the_one_last_written(
+    held_events, serve
+):
+    """A reply a refused comment holds goes back into the box under the thread its
+    resend opens, and what the user writes there is the reply now: a second refusal
+    holds that, not the earlier words beside it."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    write(page_comment(page), "The parent.")
+    page.locator(FIELD_SEND).click()
+    write(page.locator(PANEL_REPLY), "Child 1")
+    holding(page, held, 1, "the parent")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Child 1"
+
+    # Resume writing leads back to the parent's words, where Enter sends them again.
+    page.keyboard.press("Escape")
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(page_comment(page)).to_be_focused()
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the parent sent again")
+    reply = page.locator(PANEL_REPLY)
+    expect(reply).to_have_js_property("value", "Child 1")
+    write(reply, "Corrected")
+    refuse(page, held)
+    assert (stored_draft(page, "general") or {}).get("held") == "Corrected"
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+        {"code": "words-left-screen", "words": "Corrected"},
+    )
 
 
 def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):

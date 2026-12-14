@@ -29,7 +29,7 @@ export type InputField = HTMLElement & {
     redo: (host: HTMLElement) => void,
   ) => void;
   restartHistory: () => void;
-  prepend: (words: string) => void;
+  putAhead: (words: string) => void;
   readonly held?: HeldField;
   adopt?(held: HeldField): void;
 };

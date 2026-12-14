@@ -875,8 +875,9 @@ export const startSending = (sent: Sending) => {
   listDraft(sent.ctx);
   invalidate(draftCacheChanged);
 };
-// The draft `attempt` was sent from, while this document is still sending it.
-export const sendingFrom = (attempt: string) => sending.get(attempt)?.ctx ?? null;
+// What this document is still sending under `attempt`, if anything.
+export const sendingOf = (attempt: string): Readonly<Sending> | null =>
+  sending.get(attempt) ?? null;
 export const takeSending = (attempt: string) => {
   const sent = sending.get(attempt);
   if (!sent) return null;
@@ -962,18 +963,25 @@ const carriedHeld = (ctx: string) => {
     : undefined;
 };
 // Hold a reply on the draft's current generation without minting another: the refused
-// attempt stays the one a resend re-evaluates. A reply the draft already holds, as from
-// another of its messages refused with this one, keeps its words, with these after them,
-// under an attempt of their own.
-export const holdReply = (ctx: string, held: string, heldAttempt: string) => {
+// attempt stays the one a resend re-evaluates. The reply takes the place of one the
+// draft held, which the reply box began with as its message was sent; where the draft
+// holds a reply that came from another of its messages refused with this one (`beside`),
+// that keeps its words, with these after them, under an attempt of their own.
+export const holdReply = (
+  ctx: string,
+  held: string,
+  heldAttempt: string,
+  beside: boolean,
+) => {
   const current = activeDraftRecord(ctx);
   if (!current) return false;
   const { held: was, heldAttempt: _attempt, ...rest } = current;
-  const both = [was, held].filter(Boolean).join("\n\n");
+  const joined = beside && was && held;
+  const words = joined ? `${was}\n\n${held}` : held;
   keepDraft(
     ctx,
-    both
-      ? { ...rest, held: both, heldAttempt: was && held ? randomId() : heldAttempt }
+    words
+      ? { ...rest, held: words, heldAttempt: joined ? randomId() : heldAttempt }
       : rest,
   );
   return true;

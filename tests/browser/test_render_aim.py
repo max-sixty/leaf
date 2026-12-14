@@ -3167,7 +3167,7 @@ def test_design_mode_settles_on_a_page_with_marked_elements(browser, serve):
         )
     page = open_page(browser, url)
     expect(
-        page.locator("#reacted[data-lf-marked], #commented[data-lf-marked]")
+        page.locator('[data-lf-margin-for="reacted"], [data-lf-margin-for="commented"]')
     ).to_have_count(2)
     page.keyboard.press("l")
     expect(page.locator('.lf-legend-box[data-lf-for="reacted"]')).to_be_visible()
@@ -3778,9 +3778,9 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
 
     start = diagram.locator('g[data-id="S"]')
     start.click(modifiers=["Alt"])
-    expect(start).to_have_attribute("data-lf-marked", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    # The draft's contour stands on the node's frame, not on the diagram.
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(diagram).not_to_have_attribute("data-lf-mark")
     write(page.locator(".lf-composer leaf-text"), "name the retry path here")
     with sending(page, "the comment on the node"):
         page.keyboard.press("ControlOrMeta+Enter")
@@ -3800,12 +3800,15 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
     expect_comment_notes(page, "#flow", 1)
-    expect(start).to_have_attribute("data-lf-marked", "")
+    # The thread stands on the node: its margin entry is the node's.
+    node_entry = page.locator(
+        '[data-lf-margin-for="flow"][aria-label*="Start request"]'
+    )
+    expect(node_entry).to_have_count(1)
 
     stamp_page(serve.page_dir, PART_DIAGRAM_V2, "reordered")
     wait_for_revision(page, 2)
-    expect(diagram.locator('g[data-id="S"]')).to_have_attribute("data-lf-marked", "")
-    expect(diagram).not_to_have_attribute("data-lf-marked")
+    expect(node_entry).to_have_count(1)
     expect_comment_notes(page, "#flow", 1)
 
 
@@ -3834,8 +3837,9 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     assert [(event["about"], event["anchor"]) for event in posted] == [
         ("design", {"section": "flow"})
     ]
-    expect(diagram).to_have_attribute("data-lf-marked", "")
-    expect(handler).not_to_have_attribute("data-lf-marked")
+    # The thread stands on the whole diagram: its one margin entry is the diagram's, and
+    # no node's stands beside it.
+    expect(page.locator('[data-lf-margin-for="flow"]')).to_have_count(1)
 
 
 def test_a_sequence_actor_is_an_addressable_visual_part(browser, serve):
@@ -3858,8 +3862,8 @@ sequenceDiagram
     actor.click(modifiers=["Alt"])
     open_compact_comment(page)
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · User")
-    expect(actor).to_have_attribute("data-lf-marked", "")
-    expect(actor).to_have_attribute("data-lf-pending", "")
+    # The draft's contour stands on the actor box's frame.
+    expect(actor.locator('[data-lf-mark~="pending"]')).to_have_count(1)
 
 
 def test_every_box_a_diagram_names_takes_its_own_comment(browser, serve):

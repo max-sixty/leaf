@@ -42,7 +42,7 @@ import {
 import { pointedWords } from "./previews.js";
 import { shadowHost, closestAcross } from "../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "./annotation-layer.js";
-import { holdWords, keeps, keepsOnOne } from "../lib/keeps.js";
+import { holdWords, keepsOnOne } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pointerAt } from "../base/pointer.js";
 import { currentLocationThreadId } from "../records/thread/focus.js";
@@ -55,14 +55,7 @@ const MARK = "lf-mark";
 const PENDING = "lf-pending";
 const HOVER = "lf-mark-hover";
 const HERE = "lf-mark-here";
-const {
-  marked: MARKED_ATTR,
-  pending: PENDING_ATTR,
-  actionTarget: ACTION_TARGET_ATTR,
-  markHover: HOVER_ATTR,
-  markHere: HERE_ATTR,
-  markedWords: MARKED_WORDS,
-} = RUNTIME_PAINT_ATTRIBUTE;
+const { markedWords: MARKED_WORDS } = RUNTIME_PAINT_ATTRIBUTE;
 
 // A text node's pieces as a centred interval tree: each node holds the pieces covering
 // its centre character, sorted by start and by end, with those wholly before and after
@@ -271,26 +264,6 @@ export function createAnchorPaint({
     );
   }
 
-  const outlined = () =>
-    new Set([...elementMarks(marked.values()), ...pendingOutline, ...actionOutline]);
-
-  // Each element's outline attributes follow the current record. Updating the last pass's
-  // elements with this one's writes only the attributes that moved.
-  function paintOutlines(before              ) {
-    const marks = new Set(elementMarks(marked.values()));
-    const pending = new Set(pendingOutline);
-    const action = new Set(actionOutline);
-    for (const element of new Set([...before, ...outlined()])) {
-      keeps(
-        element,
-        MARKED_ATTR,
-        marks.has(element) || pending.has(element) ? "" : null,
-      );
-      keeps(element, PENDING_ATTR, pending.has(element) ? "" : null);
-      keeps(element, ACTION_TARGET_ATTR, action.has(element) ? "" : null);
-    }
-  }
-
   // The pointer on a thread's words, or on its row in Threads, lights the words. Its
   // element is lit only from the row, since on the page an element's thread takes no
   // pointer (header).
@@ -302,11 +275,7 @@ export function createAnchorPaint({
     hovering = id;
     hoverFromRow = fromRow;
     const where = marksFor(id);
-    const parts = fromRow ? where.filter((mark) => mark instanceof Element) : [];
-    for (const part of hoverParts)
-      if (!parts.includes(part)) keeps(part, HOVER_ATTR, null);
-    for (const part of parts) keeps(part, HOVER_ATTR, "");
-    hoverParts = parts;
+    hoverParts = fromRow ? where.filter((mark) => mark instanceof Element) : [];
     CSS.highlights.set(
       HOVER,
       Object.assign(new Highlight(...where.filter((mark) => mark instanceof Range)), {
@@ -333,11 +302,7 @@ export function createAnchorPaint({
   // it clears the mark without another command path.
   function paintCurrentLocation(repaintVisuals = true) {
     const where = marksFor(currentLocationThreadId());
-    const parts = where.filter((mark) => mark instanceof Element);
-    for (const part of hereParts)
-      if (!parts.includes(part)) keeps(part, HERE_ATTR, null);
-    for (const part of parts) keeps(part, HERE_ATTR, "");
-    hereParts = parts;
+    hereParts = where.filter((mark) => mark instanceof Element);
     CSS.highlights.set(
       HERE,
       Object.assign(new Highlight(...where.filter((mark) => mark instanceof Range)), {
@@ -443,9 +408,7 @@ export function createAnchorPaint({
   // the passages stand (`markHit`).
   function replace({ threads: placed, pending }        ) {
     if (pending) {
-      const before = outlined();
       paintPending(pending.placement);
-      paintOutlines(before);
       paintVisualStates();
     }
     const ids = [...placed.keys()];
@@ -602,7 +565,6 @@ export function createAnchorPaint({
   // writes words ahead of them moves them, but the index finds a piece by the offsets of
   // its segment, so a pass that moves a passage's segments indexes them again.
   function paint({ readings, draft, action }                  ) {
-    const before = outlined();
     const last = new Map(marked);
     const lastSegments = new Map(
       [...passages].map(([id, passage]) => [id, passage.segments]),
@@ -661,7 +623,6 @@ export function createAnchorPaint({
 
     actionOutline = targetElement(action) ? targetParts(action) : [];
     if (action) rememberVisual(action);
-    paintOutlines(before);
 
     if (remarked) paintDurable();
     paintCurrentLocation(false);
@@ -692,16 +653,12 @@ export function createAnchorPaint({
     if (hoverFrame) cancelRender(hoverFrame);
     hoverFrame = 0;
     paintHand(null);
-    const before = outlined();
     marked.clear();
     passages.clear();
     unmarked.clear();
     index();
     pendingOutline = [];
     actionOutline = [];
-    paintOutlines(before);
-    for (const element of hereParts) keeps(element, HERE_ATTR, null);
-    for (const element of hoverParts) keeps(element, HOVER_ATTR, null);
     hoveredRow?.classList.toggle(HOVER, false);
     for (const name of [MARK, PENDING, HOVER, HERE]) CSS.highlights.delete(name);
     heldWords.clear();

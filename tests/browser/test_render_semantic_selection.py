@@ -651,12 +651,12 @@ def test_selection_opens_the_same_comment_field_on_a_declared_visual_part(
     expect(page.locator(".lf-fab-bar")).to_be_visible()
     expect(page.locator(".lf-fab-input")).to_be_focused()
     start = page.locator('#flow [data-id="S"]')
-    expect(start).not_to_have_attribute("data-lf-action-target")
+    expect(start.locator('[data-lf-mark~="action"]')).to_have_count(0)
     expect(page.locator(".lf-composer")).to_be_visible()
     expect(page.locator("#lf-composer-quote")).to_have_text("§ diagram · Start request")
-    expect(start).to_have_attribute("data-lf-marked", "")
-    expect(start).to_have_attribute("data-lf-pending", "")
-    expect(page.locator("#flow")).not_to_have_attribute("data-lf-marked")
+    # The draft's contour stands on the node's frame, not on the diagram.
+    expect(start.locator('[data-lf-mark~="pending"]')).to_have_count(1)
+    expect(page.locator("#flow")).not_to_have_attribute("data-lf-mark")
     assert page.evaluate("() => getSelection().toString()") == ""
     write(page.locator(".lf-fab-input"), "Explain this shape.")
     with sending(page, "the selected shape comment"):

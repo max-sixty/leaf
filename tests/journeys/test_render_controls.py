@@ -325,7 +325,7 @@ RING_CASES = (
                 ("lf-diff summary", "[data-lf-mark]"),
             ),
             "release-notes": (
-                ("main p[data-lf-marked]", "[data-lf-mark]"),
+                ('main p[tabindex="0"]', "[data-lf-mark]"),
                 (
                     "lf-shot .lf-shotcomparison .lf-shot-divider-input",
                     ".lf-shot-divider-handle:has(.lf-shot-divider-input:focus-visible)",
@@ -1442,10 +1442,9 @@ def test_each_sampled_focus_ring_is_shown_whole_in_its_surface(
             page.locator("lf-shot").get_by_role(
                 "radio", name="Slider", exact=True
             ).click()
-            # Ordinary element marks need a focusable sample for their conditional ring.
-            page.locator("main p").first.evaluate(
-                "node => { node.setAttribute('data-lf-marked', ''); node.tabIndex = 0; }"
-            )
+            # An ordinary element's mark needs a focusable sample for its conditional
+            # ring.
+            page.locator("main p").first.evaluate("node => { node.tabIndex = 0; }")
         # Settled choices are user view state, so expose their focusable controls.
         for row in page.locator("lf-options[settled] .lf-settled").all():
             if row.is_visible():

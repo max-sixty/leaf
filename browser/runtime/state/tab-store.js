@@ -64,14 +64,14 @@ const readStored = (
   scope        ,
 )          => {
   const key = keptKey(id, scope, name);
-  const stored = key === null ? null : (get(tabValue(key))                 );
+  const stored = key === null ? undefined : (get(tabValue(key))                      );
   if (stored === null || typeof stored !== "object") return undefined;
   const { value, entries } = stored;
   return Array.isArray(entries)
     ? Object.fromEntries(
         entries.flatMap((entry        ) => {
           const each = get(tabValue(keptKey(id, scope, name, entry) ));
-          return each === null ? [] : [[entry, each]];
+          return each === undefined ? [] : [[entry, each]];
         }),
       )
     : value;
@@ -90,9 +90,9 @@ const writeStored = (
   const [before, after] = [entriesOf(held), entriesOf(now)];
   const at = (entry        ) => keptKey(id, scope, name, entry) ;
   for (const entry of Object.keys(before ?? {}))
-    if (!after || after[entry] === undefined) keep(at(entry), null);
+    if (!after || after[entry] === undefined) keep(at(entry), undefined);
   if (!after) {
-    keep(key, now === undefined ? null : { value: now });
+    keep(key, now === undefined ? undefined : { value: now });
     return;
   }
   const entries = Object.keys(after).filter((entry) => after[entry] !== undefined);

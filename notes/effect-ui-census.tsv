@@ -570,7 +570,6 @@ module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
-module-state	browser/runtime/annotations/design.ts	kept	1
 module-state	browser/runtime/annotations/editor-view.ts	classes	1
 module-state	browser/runtime/annotations/editor-view.ts	editorViewOver	1
 module-state	browser/runtime/annotations/place-preview.ts	reading	1
@@ -777,7 +776,6 @@ module-state	browser/runtime/features/details-shelf.ts	shelf	1
 module-state	browser/runtime/features/margin-bars.ts	proxied	1
 module-state	browser/runtime/features/margin-bars.ts	proxies	1
 module-state	browser/runtime/features/version-comparison.ts	stoodAt	1
-module-state	browser/runtime/features/version-continuity.ts	savedViews	1
 module-state	browser/runtime/features/version-picker.ts	VersionPicker	3
 module-state	browser/runtime/features/version-picker.ts	holdFailedSave	1
 module-state	browser/runtime/features/version-picker.ts	lastSeen	1
@@ -923,11 +921,9 @@ module-state	browser/runtime/records/drafts.ts	draftListeners	1
 module-state	browser/runtime/records/drafts.ts	hasWritingPlace	1
 module-state	browser/runtime/records/drafts.ts	heard	1
 module-state	browser/runtime/records/drafts.ts	inherited	1
-module-state	browser/runtime/records/drafts.ts	keptWritingPlace	1
 module-state	browser/runtime/records/drafts.ts	listed	1
 module-state	browser/runtime/records/drafts.ts	listing	1
 module-state	browser/runtime/records/drafts.ts	sentAttempts	1
-module-state	browser/runtime/records/drafts.ts	waitingDrafts	1
 module-state	browser/runtime/records/drafts.ts	writingPlace,earlierPlaces	2
 module-state	browser/runtime/records/heading-links.ts	borrowers	1
 module-state	browser/runtime/records/heading-links.ts	links	1
@@ -944,7 +940,6 @@ module-state	browser/runtime/records/history.ts	threadParts	1
 module-state	browser/runtime/records/history.ts	writing	1
 module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
-module-state	browser/runtime/records/native-content.ts	folds	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
 module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1

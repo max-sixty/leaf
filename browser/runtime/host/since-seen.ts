@@ -109,8 +109,8 @@ export const sinceSeenLayer = ({ markSeen }: SinceSeenOptions) =>
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
       // The newest live revision this tab showed the user, or the one a reload handed over.
-      let shown = read(handedOn) as Seen | null;
-      registry.set(handedOn, null);
+      let shown = (read(handedOn) ?? null) as Seen | null;
+      registry.set(handedOn, undefined);
       // The newest revision this tab has posted, so a blur and the hide after it send once.
       let posted = 0;
       // Counts arrivals, so a notice stands only until the next arrival

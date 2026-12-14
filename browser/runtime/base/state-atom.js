@@ -34,29 +34,30 @@ export function createStateAtom   (
   initial   ,
   options                  = {},
 )               {
-  return stateOf(Atom.make   (initial), options);
+  const state = stateOf(Atom.make   (initial), options);
+  // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
+  // that reads it once looks at its value rather than building a node and dropping it.
+  const dispose = (options.registry ?? documentRuntime.registry).mount(state.atom);
+  return Object.freeze({ ...state, dispose });
 }
 
 /** The state atom of `writable`, which its writer reads with `peek` and sets with
- *  `set`, as `createStateAtom`'s, for a value kept elsewhere than in memory, such as an
- *  entry of the tab's store (state/storage.js, `tabEntry`). */
+ *  `set`, as `createStateAtom`'s, for a value an imperative owner keeps elsewhere than
+ *  in memory, such as an entry of the tab's store (state/storage.js, `tabEntry`). The
+ *  entry keeps itself alive, so the handle mounts nothing, and another handle on the
+ *  same entry adds no node or listener. */
 export function stateOf          (
   writable                     ,
   { equals = Object.is, registry = documentRuntime.registry }                     = {},
-)                  {
-  // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
-  // that reads it once looks at its value rather than building a node and dropping it.
-  const readonlyAtom               = Atom.make((get) => get(writable));
-  const release = registry.mount(readonlyAtom);
+)                    {
   return Object.freeze({
-    atom: readonlyAtom,
+    atom: Atom.make((get) => get(writable)),
     peek: ()    => registry.get(writable),
     set: (next   )          => {
       if (equals(registry.get(writable), next)) return false;
       Atom.batch(() => registry.set(writable, next));
       return true;
     },
-    dispose: release,
   });
 }
 

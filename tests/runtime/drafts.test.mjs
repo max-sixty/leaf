@@ -55,7 +55,6 @@ const answerFetch = async (url, init) => {
   if (held) await new Promise((resolve) => held?.push(() => resolve(undefined)));
   return Response.json(answer);
 };
-/** @type {Map<string, string>} */
 import { servedState } from "../served.mjs";
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");

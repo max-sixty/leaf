@@ -11,7 +11,7 @@
    and the DOM copy goes. Registers its reveal handler with
    `base/view-reveals.js` so `dom/widget-elements.js` (`reveal`) opens hidden view
    members without depending on `records/views.js`. */
-import { Atom, Schema } from "/vendor/effect-ui.js";
+import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf,               } from "../base/state-atom.js";
@@ -51,19 +51,12 @@ import { pushEntry, replaceEntry } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-page-views";
 
-// What the tab keeps of each holder by its `id`: the member it showed (`opened`), and
-// where in each member the reader was, by the holder's and the member's ids (`places`).
-
-const opened = stateOf(tabValue("lf-open"));
-const places = stateOf(tabValue("lf-view-places"));
-const keptIn = (kept             )       =>
-  kept !== null && typeof kept === "object" && !Array.isArray(kept)
-    ? (kept        )
-    : {};
-const keepIn = (store               , key        , value         ) => {
-  const { [key]: _left, ...rest } = keptIn(store.peek());
-  store.set(value === null ? rest : { ...rest, [key]: value });
-};
+// What the tab keeps of each holder by its `id`: the member it showed, and where in each
+// member the reader was. This module writes both and reads them with `peek`, as the
+// seat reads the first through `get` (`activeViewId`).
+const openedIn = (holderId        ) => tabValue(`lf-open:${holderId}`);
+const placeIn = (holder         , member         ) =>
+  stateOf(tabValue(`lf-view-place:${holder.id}:${member.id}`));
 
 // The id of the member each holder, by its `id`, last showed on this page: null before it
 // showed one, or where that member has no id. Unlike `shown`, it outlasts a revision that
@@ -100,8 +93,8 @@ const decoded = (raw        ) => {
 
 // The ids that may name the member a holder opens on, in the order they count: the URL
 // fragment (whole, then its part before a `:`), then the member the tab saved for the
-// holder (`opened`), which a reload counts first.
-const namingIds = (holderId        , opened             )           => {
+// holder (`openedIn`), which a reload counts first.
+const namingIds = (saved         )           => {
   const raw = location.hash.slice(1);
   const at = raw.indexOf(":");
   const fragment = !raw
@@ -109,7 +102,6 @@ const namingIds = (holderId        , opened             )           => {
     : at > 0
       ? [decoded(raw), decoded(raw.slice(0, at))]
       : [decoded(raw)];
-  const saved = holderId ? keptIn(opened)[holderId] : null;
   if (typeof saved !== "string") return fragment;
   return readNavigationKind() === "reload"
     ? [saved, ...fragment]
@@ -123,14 +115,13 @@ const namingIds = (holderId        , opened             )           => {
 // member holds an id, as itself or a descendant.
 function openingOf   (
   last               ,
-  holderId        ,
-  saved             ,
+  saved         ,
   members              ,
   holds                                    ,
   live           = null,
 )           {
   if (live !== null && members.includes(live)) return live;
-  const ids = namingIds(holderId, saved);
+  const ids = namingIds(saved);
   for (const id of last ? [last, ...ids] : ids) {
     const member = members.find((each) => holds(each, id));
     if (member) return member;
@@ -142,8 +133,7 @@ function openingOf   (
 export const openingView = (holder         )                 =>
   openingOf(
     lastShownIds.get(holder.id) ?? null,
-    holder.id,
-    opened.peek(),
+    holder.id ? stateOf(openedIn(holder.id)).peek() : undefined,
     viewMembers(holder),
     (member, id) =>
       member.id === id || member.querySelector(`[id="${CSS.escape(id)}"]`) !== null,
@@ -182,7 +172,7 @@ const keepView = (
   const memberId = member.id || member.querySelector("[id]")?.id || null;
   documentRuntime.registry.set(lastShownAtom(holder.id), memberId);
   lastShownIds.set(holder.id, memberId);
-  keepIn(opened, holder.id, memberId);
+  stateOf(openedIn(holder.id)).set(memberId ?? undefined);
 };
 
 /** Show `member` of `holder` as a widget's `viewsOf(holder).show` asks (effect-widget.js). */
@@ -281,9 +271,8 @@ export function activeViewId(
     )
     .map((entry) => indexSourceById([entry]));
   const last = holderId ? get(lastShownAtom(holderId)) : null;
-  const member = openingOf(last, holderId, get(opened.atom), members, (ids, id) =>
-    ids.has(id),
-  );
+  const saved = holderId ? get(openedIn(holderId)) : undefined;
+  const member = openingOf(last, saved, members, (ids, id) => ids.has(id));
   return member && firstSourceId(member);
 }
 
@@ -357,22 +346,15 @@ const inPageFlow = (holder         ) =>
   (holder.parentElement?.getAttribute(PAGE_PAINT_ATTRIBUTE.layoutShell) === "views" &&
     isPageViews(holder));
 
-const placeKey = (holder         , member         ) => `${holder.id}:${member.id}`;
-
 const pastStart = (member         ) =>
   (visibleBand(pageScroller, member)?.top ?? 0) - member.getBoundingClientRect().top;
 
 function leave(holder         , member         ) {
-  keepIn(
-    places,
-    placeKey(holder, member),
-    pastStart(member) > 0.5 ? capturePlace() : null,
-  );
+  placeIn(holder, member).set(pastStart(member) > 0.5 ? capturePlace() : undefined);
 }
 
 function open(holder         , member         , from        ) {
-  const place = (keptIn(places.peek())[placeKey(holder, member)] ??
-    null)                       ;
+  const place = placeIn(holder, member).peek()                            ;
   const start = pageScroller.scrollTop - pastStart(member);
   setScroll(pageScroller, {
     top: place ? start : Math.min(from, start),

@@ -135,8 +135,6 @@ import { getService } from "../base/document-context.js";
 import { fragmentShown, scrollToFragment } from "./anchor-travel.js";
 
 // Semantic reading position preserved across authored-document replacement.
-// The view the tab saved as its page left (`savedView`), an entry of the tab's store.
-const savedViews = stateOf(tabValue("lf-view"));
 
 
 
@@ -158,6 +156,9 @@ export function createVersionContinuity({
 
 
  ) {
+  // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
+  const savedViews = stateOf(tabValue("lf-view"));
+
   // What a departure carries of the page's controls beside what the page holds
   // (`installArrival`), which an arrival that still owes the page part of what it
   // carried adds to.
@@ -984,7 +985,9 @@ export function createVersionContinuity({
     // old document's pixels.
     const currentRevision = runtime.currentRevision;
     // What the tab can't read is no saved view.
-    const savedView = offline ? null : (savedViews.peek()                       );
+    const savedView = offline
+      ? null
+      : ((savedViews.peek() ?? null)                       );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,

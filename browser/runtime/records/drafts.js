@@ -95,6 +95,7 @@
    The comment over the store below says where it came from. */
 
 import {
+  AtomRegistry,
   Context,
   Effect,
   FiberHandle,
@@ -455,7 +456,7 @@ function hearReading(
 
 // The copies of drafts a page left waiting for the server as it went, which the tab
 // keeps for the page its reload loads (`takeWaitingDrafts`).
-const waitingDrafts = stateOf(tabValue("lf-drafts-waiting"));
+const waitingDrafts = tabValue("lf-drafts-waiting");
 
 export class Drafts extends Context.Service                       ()("leaf/Drafts") {
   static          layer = Layer.effect(
@@ -463,6 +464,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const layerClient = yield* LayerClient;
+      const registry = yield* AtomRegistry.AtomRegistry;
       const runRead = yield* FiberHandle.makeRuntime
 
 
@@ -632,7 +634,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             },
           ]);
         }
-        waitingDrafts.set(waiting.length ? waiting : null);
+        registry.set(waitingDrafts, waiting.length ? waiting : undefined);
       };
 
       addEventListener("beforeunload", onBeforeUnload);
@@ -642,7 +644,8 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
       // (`takeWaitingDrafts`), then those the document was served with (`lf-drafts`), heard
       // as any reading is (`hearReading`). A document served without them, as a release's
       // or an export's, hears them at its first look, or has none.
-      takeWaitingDrafts();
+      takeWaitingDrafts(registry.get(waitingDrafts));
+      registry.set(waitingDrafts, undefined);
       const served = document.getElementById("lf-drafts")?.textContent;
       if (served) hearReading(JSON.parse(served)                 , flushWaiting);
       else flushWaiting();
@@ -664,9 +667,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
 }
 // What the page this tab reloaded left waiting, taken once. Any other arrival in the
 // tab, such as a return through history, may have newer drafts of its own.
-function takeWaitingDrafts() {
-  const left = waitingDrafts.peek();
-  waitingDrafts.set(null);
+function takeWaitingDrafts(left         ) {
   const reloaded = readNavigationKind() === "reload";
   if (!Array.isArray(left) || !reloaded) return;
   try {
@@ -1059,7 +1060,7 @@ export const draftSends = (draft             ) =>
 // latest earlier one still holding words; they survive reload with it. Where the user
 // was writing is this browser's (state/storage.js, `writingValue`), though the words are
 // every device's.
-const keptWritingPlace = stateOf(writingValue("lf-writing-place"));
+const writingPlaceKept = writingValue("lf-writing-place");
 const isPlace = (place         )                        => {
   if (
     place === null ||
@@ -1083,7 +1084,7 @@ const isPlace = (place         )                        => {
   );
 };
 const savedWritingPlaces = ()                                        => {
-  const stored          = keptWritingPlace.peek();
+  const stored          = stateOf(writingPlaceKept).peek();
   if (!isPlace(stored)) return [null, []];
   const earlier =
     "earlier" in stored && Array.isArray(stored.earlier)
@@ -1133,7 +1134,9 @@ export function noticeDraftKept() {
 }
 
 const storeWritingPlace = () =>
-  keptWritingPlace.set(writingPlace && { ...writingPlace, earlier: earlierPlaces });
+  stateOf(writingPlaceKept).set(
+    writingPlace ? { ...writingPlace, earlier: earlierPlaces } : undefined,
+  );
 export const keepWritingPlace = (place                     ) => {
   const previous = writingPlace;
   if (previous && place && previous.context !== place.context)

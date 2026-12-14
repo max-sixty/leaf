@@ -3,7 +3,6 @@
      fold persistence in the tab's store (`folds`).
    - `watchQuietWords`: screen-reader-only `.lf-quiet` spans for widget parts declaring
      `data-lf-quiet` (`lf-code`, `lf-timeline`, `lf-suggestion`). */
-
 import { watchArrivals } from "../dom/arrivals.js";
 import { move } from "../dom/dom-move.js";
 import { focused } from "../dom/focus.js";
@@ -49,15 +48,6 @@ export function watchQuietWords() {
 }
 
 const keptFolds = new WeakSet                    ();
-// Each fold the user turned from how it was drawn, by its widget's key (`widgetKey`):
-// "open" or "closed".
-const folds = stateOf(tabValue("lf-folds"));
-const foldsKept = ()                                        => {
-  const kept = folds.peek();
-  return kept !== null && typeof kept === "object" && !Array.isArray(kept)
-    ? (kept                                         )
-    : {};
-};
 
 function keepFold(tree                    ) {
   const name = tree.dataset.lfOpenKey;
@@ -67,13 +57,12 @@ function keepFold(tree                    ) {
   if (!key) return;
   keptFolds.add(tree);
   const first = tree.open;
-  const keep = () => {
-    const { [key]: _was, ...rest } = foldsKept();
-    folds.set(
-      tree.open === first ? rest : { ...rest, [key]: tree.open ? "open" : "closed" },
-    );
-  };
-  const kept = foldsKept()[key];
+  // The fold the user turned from how it was drawn, which the tab keeps under the
+  // widget's key: "open" or "closed".
+  const fold = stateOf(tabValue(key));
+  const keep = () =>
+    fold.set(tree.open === first ? undefined : tree.open ? "open" : "closed");
+  const kept = fold.peek();
   const open = kept === "open";
   if (kept !== undefined && tree.open !== open) {
     if (open || !hidesFocus(tree)) restore(tree, open);

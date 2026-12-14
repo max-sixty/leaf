@@ -103,7 +103,7 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
           const { tabValue, tabEntryAt, documentRuntime, readAtom } =
             await window.__lfCheckApi();
           const kept = tabValue('refused');
-          const before = readAtom(kept);
+          const before = readAtom(kept) ?? null;
           documentRuntime.registry.set(kept, 1);
           return {
             before,

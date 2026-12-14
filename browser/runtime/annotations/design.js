@@ -68,9 +68,11 @@ legendRoot.setAttribute("aria-hidden", "true");
 
 // Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
 // returns to it (`restore`).
-const kept = stateOf(
-  tabEntry({ key: DESIGN_MODE_KEY, schema: Schema.Boolean, defaultValue: () => false }),
-);
+const designModeKept = tabEntry({
+  key: DESIGN_MODE_KEY,
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
 
 export function createDesignMode({
   refreshAim,
@@ -91,6 +93,7 @@ export function createDesignMode({
   // Whether the user is in Design mode, which the mode's scope and its door read through
   // `get`, so their keys follow it.
   const designMode = createStateAtom(false);
+  const kept = stateOf(designModeKept);
 
   function setDesignMode(on         , { spoken = true }                       = {}) {
     if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
@@ -468,7 +471,6 @@ export function createDesignMode({
   return {
     destroy,
     active: (get           = readAtom) => get(designMode.atom),
-    setActive: setDesignMode,
     // Design mode as the tab left it, before the page is presented, which says nothing:
     // a reload changes nothing the user did.
     restore: () => {

@@ -1353,7 +1353,7 @@ def test_a_sample_keeps_ephemeral_storage_and_presents_uploaded_media(serve, bro
     assert child.evaluate(
         """async (_, rest) => {
           const {tabValue, chromeRest, readAtom} = await window.__lfCheckApi();
-          return readAtom(tabValue('isolation-test')) === null
+          return readAtom(tabValue('isolation-test')) === undefined
             && readAtom(chromeRest) === rest;
         }""",
         result["rest"],
@@ -1725,8 +1725,8 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
                 documentRuntime.registry.set(kept, 'kept');
                 if (readAtom(kept) !== 'kept')
                     throw new Error('the tab store did not retain sample working state');
-                documentRuntime.registry.set(kept, null);
-                if (readAtom(kept) !== null)
+                documentRuntime.registry.set(kept, undefined);
+                if (readAtom(kept) !== undefined)
                     throw new Error('the tab store did not clear its retained state');
                 return {liveRoot: readApplication().document.live, pageScope: PAGE_SCOPE};
             }"""

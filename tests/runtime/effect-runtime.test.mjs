@@ -546,9 +546,9 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
   document.hasFocus = () => windowFocused;
   const handedOn = tabValue("lf-seen-handoff");
-  documentRuntime.registry.set(handedOn, null);
+  documentRuntime.registry.set(handedOn, undefined);
   t.after(() => {
-    documentRuntime.registry.set(handedOn, null);
+    documentRuntime.registry.set(handedOn, undefined);
     if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
     else delete (/** @type {any} */ (document).hasFocus);
   });
@@ -588,7 +588,7 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   await Promise.resolve();
   await setImmediate();
   assert.deepEqual(seenMarks, []);
-  assert.equal(documentRuntime.registry.get(handedOn), null);
+  assert.equal(documentRuntime.registry.get(handedOn), undefined);
 
   // A blur whose focus stays outside the page records `leave()` after the yield.
   windowFocused = false;

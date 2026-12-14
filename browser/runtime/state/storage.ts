@@ -67,9 +67,7 @@ const store = (open: () => Storage, scope: string): Store => ({
   runtime: Atom.runtime(
     Layer.effect(
       KeyValueStore.KeyValueStore,
-      KeyValueStore.KeyValueStore.use((store) =>
-        Effect.succeed(KeyValueStore.prefix(store, scope)),
-      ),
+      KeyValueStore.KeyValueStore.useSync(KeyValueStore.prefix(scope)),
     ).pipe(Layer.provide(backing(open))),
   ),
   scope,
@@ -78,13 +76,6 @@ const store = (open: () => Storage, scope: string): Store => ({
 const tabStore = store(() => sessionStorage, PAGE_SCOPE);
 const writingStore = store(() => localStorage, PAGE_SCOPE);
 const userStore = store(() => localStorage, "");
-
-/** Where the tab's entry `key` stands in the browser's own storage, for a check that
- *  arranges what a tab kept before the page loads (state/restore-state.js). */
-export const tabEntryAt = (key: string) => ({
-  store: "session",
-  key: tabStore.scope + key,
-});
 
 type EntryOptions<S extends Schema.ConstraintCodec<unknown, unknown>> = {
   key: string;
@@ -106,8 +97,8 @@ type EntryOptions<S extends Schema.ConstraintCodec<unknown, unknown>> = {
  *  or names none as a clear does, by which the browser tells this document that another
  *  document wrote, as Effect's `windowFocusSignal` hears `visibilitychange`. A write of
  *  the value the entry already reads stores nothing, so a control that leaves a choice
- *  as it stands doesn't turn a default into a choice, and a write of `null` removes the
- *  key. Any other write shows at once, to a reader in the same `Atom.batch` too, though
+ *  as it stands doesn't turn a default into a choice, and a write of `undefined` removes
+ *  the key. Any other write shows at once, to a reader in the same `Atom.batch` too, though
  *  the store takes it as the batch ends; a store that refuses the write leaves the value
  *  standing for the page's life. */
 const entry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
@@ -126,7 +117,7 @@ const entry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
   });
   const keep = runtime.fn((value: S["Type"]) =>
     KeyValueStore.KeyValueStore.use((store) =>
-      value === null
+      value === undefined
         ? store.remove(key)
         : KeyValueStore.toSchemaStore(store, schema).set(key, value),
     ),
@@ -153,23 +144,35 @@ export const tabEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
   options: EntryOptions<S>,
 ) => entry(tabStore, options);
 
-// The JSON value `store` keeps under `key`, or null where it keeps none. A value is kept
-// as `JSON.stringify` writes it, so a field that holds `undefined` is no field.
-const jsonEntry = (at: Store, key: string): Atom.Writable<Schema.Json, unknown> => {
-  const kept = entry(at, { key, schema: Schema.Json, defaultValue: () => null });
+// The JSON value `store` keeps under `key`, or undefined where it keeps none, which a
+// write of undefined removes. A value is kept as `JSON.stringify` writes it, so a field
+// that holds `undefined` is no field, and one that holds `null` holds it. It lives as
+// long as the entry it wraps, so a key keeps one entry and one `storage` listener.
+const jsonEntry = (
+  at: Store,
+  key: string,
+): Atom.Writable<Schema.Json | undefined, unknown> => {
+  const kept = entry(at, {
+    key,
+    schema: Schema.UndefinedOr(Schema.Json),
+    defaultValue: () => undefined,
+  });
   return Atom.writable(
     (get) => get(kept),
     (ctx, value: unknown) =>
-      ctx.set(kept, value === undefined ? null : JSON.parse(JSON.stringify(value))),
-  );
+      ctx.set(
+        kept,
+        value === undefined ? undefined : JSON.parse(JSON.stringify(value)),
+      ),
+  ).pipe(Atom.keepAlive);
 };
 
-/** The JSON value the tab keeps for the page under `key` until the tab closes, or null
- *  where it keeps none (`jsonEntry`). */
+/** The JSON value the tab keeps for the page under `key` until the tab closes, or
+ *  undefined where it keeps none (`jsonEntry`). */
 export const tabValue = Atom.family((key: string) => jsonEntry(tabStore, key));
 
-/** The JSON value this browser keeps for the page under `key` across tabs, or null where
- *  it keeps none (`jsonEntry`): where the user was writing (records/drafts.js). */
+/** The JSON value this browser keeps for the page under `key` across tabs, or undefined
+ *  where it keeps none (`jsonEntry`): where the user was writing (records/drafts.js). */
 export const writingValue = (key: string) => jsonEntry(writingStore, key);
 
 // The floating panel's resting size (`row` or `mark`). A workspace starts folded to the

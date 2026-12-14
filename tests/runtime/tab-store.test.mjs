@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { readAtom } from "/runtime/base/state-atom.js";
+import { readAtom, stateOf } from "/runtime/base/state-atom.js";
 import { tabValue } from "/runtime/state/storage.js";
 import { Kept, readKeptMembers, widgetKey } from "/runtime/state/tab-store.js";
 
@@ -141,13 +141,44 @@ test("what the tab holds that no member wrote reads as nothing kept", () => {
   assert.deepEqual(readKept(code, ["wrap", "notes"]), { notes: "hidden" });
 });
 
-test("a tab value is kept as JSON.stringify writes it, and null keeps nothing", () => {
+test("a tab value is kept as JSON.stringify writes it, and undefined keeps nothing", () => {
   const place = tabValue("lf-test-place");
   // A place as the runtime reads it, with fields it leaves undefined.
   documentRuntime.registry.set(place, { quote: "Held", section: undefined, y: 3 });
   assert.equal(held("lf-test-place"), '{"quote":"Held","y":3}');
   assert.deepEqual(readAtom(place), { quote: "Held", y: 3 });
+  // A null is a value like any other.
   documentRuntime.registry.set(place, null);
-  assert.equal(held("lf-test-place"), null);
+  assert.equal(held("lf-test-place"), "null");
   assert.equal(readAtom(place), null);
+  documentRuntime.registry.set(place, undefined);
+  assert.equal(held("lf-test-place"), null);
+  assert.equal(readAtom(place), undefined);
+});
+
+test("a record's field that holds null comes back holding it", () => {
+  const trace = widget("lf-trace", "paced");
+  const view = { pace: "review", chosenBookmark: null, at: 3.368 };
+  writeKept(trace, "view", view);
+  assert.deepEqual(readKept(trace, ["view"]), { view });
+});
+
+test("each handle on a tab value is the same entry, which hears the store once", () => {
+  const added = [];
+  const { addEventListener } = window;
+  window.addEventListener = function (type, ...rest) {
+    if (type === "storage") added.push(type);
+    return addEventListener.call(this, type, ...rest);
+  };
+  try {
+    for (let n = 0; n < 4; n++) {
+      const handle = stateOf(tabValue("lf-test-handles"));
+      handle.set(n);
+      assert.equal(handle.peek(), n);
+      assert.equal(readAtom(handle.atom), n);
+    }
+  } finally {
+    window.addEventListener = addEventListener;
+  }
+  assert.equal(added.length, 1);
 });

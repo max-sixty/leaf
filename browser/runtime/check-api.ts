@@ -22,6 +22,7 @@ export {
 export {
   USER_VIEW_RESTORE_CASES,
   THREADS_IN_PANEL_KEY,
+  tabEntryAt,
 } from "./state/restore-state.js";
 export {
   ADDRESSABLE,
@@ -149,7 +150,7 @@ export {
   marksSheet,
   annotationSheets,
 } from "./base/stylesheets.js";
-export { chromeRest, PAGE_SCOPE, tabEntryAt, tabValue } from "./state/storage.js";
+export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
 export { agentLayout } from "./panel/queue-controller.js";

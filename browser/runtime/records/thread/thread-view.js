@@ -1,11 +1,11 @@
-/* Compiled from thread-view.ts by build/typescript.mjs; edit that file. */ /* The view of a whole thread, which its owner (thread-card.js, `ThreadView`) mounts into
-   the node its container places, `.lf-page-thread`, and the parts of it a container
-   stands apart.
+/* Compiled from thread-view.ts by build/typescript.mjs; edit that file. */ /* The view of a whole thread, which a thread card draws in its node (card.ts) and the
+   floating panel's view mounts into the node its container places (thread-card.js,
+   `ThreadView`), `.lf-page-thread`, and the parts of it a container stands apart.
 
    `ThreadCardView` draws the thread view's own box, `.lf-thread-view`, which lays out as
    what it holds (`display: contents`, surfaces.css), so the thread's grid places each
-   part as before: the container's head line where it stands in the thread (`line`,
-   thread-card.js, `CardOutlets`), the jumps to the messages' start and end where a box
+   part as before: the margin card's head line where it stands in the thread (`line`),
+   the jumps to the messages' start and end where a box
    scrolls them, the words the thread is about (`quoteView`), the thread's messages
    (`ThreadMessages`, transcript.js) as a child, and, where no head line stands, the
    notice of held news and the settlement after them; then the reply box. The head line
@@ -22,8 +22,6 @@
    and whether three lines cut it while it is shut, which it measures. Each press is an
    event the owner acts on. */
 import {
-  Command,
-  Component,
   Effect,
   Html,
   Mount,
@@ -33,7 +31,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
-import { callbackRef, strictRef } from "../../lib/effect-helpers.js";
+import { strictRef } from "../../lib/effect-helpers.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { isHTML } from "../../lib/shadow-tree.js";
@@ -59,7 +57,7 @@ const isObject = (value         )                  =>
 // The thread's view
 // ---------------------------------------------------------------------------
 
-/** The margin card's head line (thread-card.js, `CardOutlets`, `line`): the title words
+/** The margin card's head line (card.ts, `line`): the title words
  *  (messages.js, `threadHeadingWords`) and the thread's position in its row (`index` of
  *  `count`). */
 
@@ -130,6 +128,9 @@ export const ThreadCardEvent = UiSchema.TaggedEnum({
   RequestedReply: {},
   RequestedNews: {},
   RequestedAlreadyResolved: {},
+  // A press of the settlement, by pointer or key, which means what it drew: Reopen where
+  // it drew `reopen`.
+  RequestedSettlement: { reopen: Schema.Boolean },
 });
 
 
@@ -291,18 +292,6 @@ const jump = (h   , to                 ) =>
         .on("click", ThreadCardMessage.ClickedJump({ to })),
   );
 
-// A press of the settlement, by pointer or key, means what it drew (thread-card.js,
-// `settlementProps`).
-const PressSettlement = Command.make(
-  "ThreadCardView.pressSettlement",
-  { args: { press: callbackRef            () } },
-  ({ press }) =>
-    Effect.sync(() => {
-      press();
-      return Component.noop;
-    }),
-);
-
 export const ThreadCardView = Html.component({
   name: "ThreadCardView",
   props: ThreadCardProps,
@@ -320,12 +309,15 @@ export const ThreadCardView = Html.component({
     ClickedDismiss: ($) => $.emit(ThreadCardEvent.RequestedDismiss()),
     ClickedQuoteLabel: ($) => $.evolve({ quoteOpen: (open) => !open }),
     MeasuredQuote: ($, { cut }) => $.evolve({ quoteCut: () => cut }),
-    PressedSettlement: ($) => {
-      const { settlement } = $.props;
-      return settlement
-        ? $.run(PressSettlement.make({ press: settlement.press }))
-        : $.model;
-    },
+    // A press of the settlement asks the owner to settle the thread as it drew it.
+    PressedSettlement: ($) =>
+      $.props.settlement
+        ? $.emit(
+            ThreadCardEvent.RequestedSettlement({
+              reopen: $.props.settlement.reopen,
+            }),
+          )
+        : $.model,
     PressedKey: ($, { command }) => {
       switch (command) {
         case "thread.primary":
@@ -333,7 +325,11 @@ export const ThreadCardView = Html.component({
         case "thread.resolution.resolve":
         case "thread.resolution.reopen":
           return $.props.settlement
-            ? $.run(PressSettlement.make({ press: $.props.settlement.press }))
+            ? $.emit(
+                ThreadCardEvent.RequestedSettlement({
+                  reopen: $.props.settlement.reopen,
+                }),
+              )
             : $.model;
         case "thread.resolution.already-resolved":
           return $.emit(ThreadCardEvent.RequestedAlreadyResolved());

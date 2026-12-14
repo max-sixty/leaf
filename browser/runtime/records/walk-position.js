@@ -3,21 +3,37 @@
    focus traversal and gestures that rearrange state are not walks through a named list.
 
    The owner says facts, and the panel decides what to show: what one stop is (`noun`),
-   where the walk stands, the stops that bound a list on screen (`list`), and, for a
-   list of Leaf's own, the fact where the user stands whose list it walks (`about`), as
-   a comparison's changes are the comparison's. Leaf's panel then says only what the
-   screen doesn't, each surface by the words it already shows (`walkWords`), and a
-   listener hears the whole position, which the owner announces, since a listener sees
-   no list. The user asked for this over each owner choosing what the panel shows, which
-   no owner could choose right where the panel's own words already named the list. A
-   position names its list wherever it says one, a list on screen's included, "Tab 2 of
-   14": the panel stands apart from the list, beside words of the page's own such as "1
-   of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
+   where the walk stands, the stops that bound a list on screen (`list`), for a list of
+   Leaf's own the fact where the user stands whose list it walks (`about`), as a
+   comparison's changes are the comparison's, and, where its stops have a standing, as
+   the thread walk's threads and drafts and On Me's items do, each stop's mark (`marks`,
+   `StopMark`), which the panel draws as a pip per stop. Leaf's panel then says only
+   what the screen doesn't, each surface by the words it already shows (`walkWords`),
+   and a listener hears the whole position, which the owner announces, since a listener
+   sees no list. The user asked for this over each owner choosing what the panel shows,
+   which no owner could choose right where the panel's own words already named the list.
+   A position names its list wherever it says one, a list on screen's included, "Tab 2
+   of 14": the panel stands apart from the list, beside words of the page's own such as
+   "1 of 31 pages real", so a bare "2 of 14" doesn't say what it counts.
 
    A walk of Leaf's own gives a reader of its live position (`beginWalk`), which stays
    authoritative as its list changes, and a different current target retires it. So
    the walk stands where it landed after its step's moment, as On Me's ring and the
    place before an open thread's Reply show.
+
+   A walk whose stops have marks draws them as pips at the start of the panel's fields
+   for as long as it stands (`walkStops`; panel/field-controller.ts, `fieldReading` and
+   `turnLead`), in place of its position's words, which name the pips for a listener.
+   After them the field says what it would without the walk, so the pips lead the
+   field, still, while the user steps, and leave it to the status once the user leaves
+   the stop. The folded leaf's peek still says the position for its step's moment. The
+   user chose this for
+   the thread walk, in a playground of where the pips stand, how long, and whether `t`
+   enters a mode, over pips after the list's name, which move with the words before
+   them; pips beside the walk's press, which keep the status in view; standing for the
+   step's moment, which swaps the pips for the status four seconds after each step; and
+   a Threads mode, which would stop writing in the field and end at each reply
+   (dom/page-modes.js).
 
    A package widget's walk says each step's place by applying the walk-stop part
    (`WalkStop`) to the stop the step landed on, with the place as its args, so a widget
@@ -62,6 +78,26 @@ import {
 } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
+
+/** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
+ *  marks"): what it is (`mark`), one waiting on the user, an open thread whose move is
+ *  the agent's or no one's, a draft the user hasn't sent, or a settled thread a draft
+ *  keeps on the walk; whether it holds news the user hasn't read; and whether the agent
+ *  works on it now. */
+
+
+
+
+
+/** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
+ *  from 0), and the walk's words for a reader who can't see them (`label`). */
+
+
+
+
+
+
+
 
 
 
@@ -117,6 +153,16 @@ export function listWalkPosition   (
   return { target, position: index + 1, total: items.length, qualifier };
 }
 
+/** The walk's stops as pips, where they have marks (header). */
+export const walkStops = (walk
+
+
+
+ )                   =>
+  walk.marks
+    ? Object.freeze({ stops: walk.marks, at: walk.position - 1, label: walk.text })
+    : null;
+
 export function walkPosition() {
   if (!walking) return null;
   const position = walking.read();
@@ -136,6 +182,7 @@ export function walkPosition() {
       position.qualifier,
     ),
     place: walkPositionLabel(null, position.position, position.total),
+    marks: position.marks ?? null,
     about: walking.about,
     press: walking.press,
     stance: walking.stance,

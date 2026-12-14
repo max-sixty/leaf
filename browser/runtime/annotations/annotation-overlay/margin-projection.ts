@@ -251,7 +251,6 @@ export function createMarginProjection({
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  threadCommands,
   marksFor,
   openInPanel,
 }: Omit<
@@ -316,7 +315,6 @@ export function createMarginProjection({
       get(marginDrawn);
       return openerControlFor(entry, options);
     },
-    threadCommands,
     openPageThread,
     openInPanel,
     onClose: closedPreview,

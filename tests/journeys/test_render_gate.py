@@ -736,6 +736,8 @@ def test_the_render_gate_reports_a_table_squeezed_by_what_cannot_break(browser, 
         )
     )
     page = open_page(browser, url)
+    # A window with no room past the column, since a table takes the wide room first.
+    resized(page, 768, 720)
     scrolls = page.locator("#held").evaluate("(t) => t.scrollWidth - t.clientWidth")
     assert scrolls > 1, "the names fit the measure here, so the reading is never asked"
     options = page.locator("#options")

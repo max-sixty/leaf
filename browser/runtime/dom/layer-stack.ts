@@ -75,6 +75,7 @@ import {
   renderedUnder,
 } from "../lib/shadow-tree.js";
 import { keeps } from "../lib/keeps.js";
+import { inSample } from "../base/sample-port.js";
 import { watchOwner } from "./arrivals.js";
 
 type Reported = {
@@ -242,9 +243,7 @@ export function showNativeLayer(
     focus = true,
   }: { source?: HTMLElement; modal?: boolean; focus?: boolean } = {},
 ) {
-  const withholdFocus =
-    (!focus || Boolean(document.documentElement.lfSample) || isHint(layer)) &&
-    !layer.inert;
+  const withholdFocus = (!focus || inSample || isHint(layer)) && !layer.inert;
   if (withholdFocus) layer.inert = true;
   try {
     if (layer instanceof HTMLDialogElement && !layer.hasAttribute("popover")) {
@@ -269,10 +268,8 @@ export function closeNativeLayer(layer: HTMLElement) {
   const currentLocation = deepFocus();
   const returnTo = reported.peek().find((entry) => entry.root === layer)?.opener;
   const returnLocally =
-    document.documentElement.lfSample &&
-    currentLocation &&
-    renderedUnder(currentLocation, layer);
-  const inhibited = document.documentElement.lfSample
+    inSample && currentLocation && renderedUnder(currentLocation, layer);
+  const inhibited = inSample
     ? [
         document.documentElement,
         ...nativeLayers()

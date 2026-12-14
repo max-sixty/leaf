@@ -17,27 +17,29 @@ list is a complete answer.
 
 ## Asks waiting on the user
 
-Leaf's guidance for asking, the agent's own, comes after this check: what goes On
-Me (`conversation-loop.md`, "The On lists"), and which action asks for permission and
-which is a step.
-Name each ask that guidance puts On Me which the agent left to the user, in its
-replies or anywhere in the conversation, where no question the page state below
-lists as On Me or as still open holds it and the user hasn't answered it since.
-From your notes, Leaf writes the thread that asks it, its title and message, as the
-agent's guidance has the agent write one, and puts it On Me as the agent's own; the
-agent takes the user's answer or withdraws the ask. For each, give:
+The section `Leaf's guidance for asking` below gives the agent's rules for what belongs
+On Me (`conversation-loop.md`, "The On lists"), which actions require permission, and
+which are routine steps.
 
-- `title`: a few words naming what it is about ("Merging the two mark styles",
-  "Reloading the plugin").
-- `text`: notes from which Leaf writes the message, in the agent's words. The writer
-  sees only these notes, not the conversation or the page, and the user decides from
-  its message alone. So give the question; each answer the agent offered or the user
-  could give, and what choosing it does; the agent's advice among them, quoted from
-  its replies, or that it gave none, since the message advises only as the agent
-  did; and what the decision rests on, quoted as the user would judge it, such as the
-  words a change puts in place and the passage they replace, the lines of a diff or
-  the cases behind a count, with words the agent proposed but hadn't written drafted
-  as it would write them.
+List every ask that those rules put On Me if the agent left it to the user (in a reply
+or anywhere else in the conversation), the page state below does not already list it as
+On Me or still open, and the user has not answered it since. Leaf uses your notes to
+draft the thread title and message in the agent's voice and adds it to On Me; the main
+agent will handle the user's answer or withdraw the ask. For each ask, provide:
+
+- `title`: a short topic label (for example, `Merging the two mark styles`,
+  `Reloading the plugin`).
+- `text`: self-contained notes in the agent's voice for Leaf's thread writer (which sees
+  only these notes, not the conversation or page, and whose message the user decides
+  from alone). Include:
+  - the question;
+  - each option the agent offered or the user could choose, and what choosing it does;
+  - the agent's recommendation quoted from its replies, or a note that it gave none (the
+    writer must not invent advice);
+  - the exact material the decision depends on, quoted for the user to judge (such as
+    proposed replacement text beside the passage it replaces, diff lines, or the cases
+    behind a count), with any words the agent proposed but hasn't yet written, drafted
+    in the agent's style.
 - `passage`: where the ask concerns one passage of the page, a few of its words,
   exactly as the page shows them and found nowhere else on it, which the ask then
   stands on. Otherwise empty, and it stands on the page as a whole.
@@ -69,10 +71,8 @@ are in the conversation; leave out a finding one of them already passed on. Name
   writes. Leaf makes the change and tells the agent, which can undo it. Where the fix
   needs more, leave `edit` null: Leaf starts a fork of this conversation to make it,
   and tells the agent what it changed.
-- `settled`: an On Me item the user has answered elsewhere, such as in chat, or
-  that the work has made moot. The agent retires a page question in a new version
-  by changing an attribute so its `awaits.when` no longer matches, as setting
-  `settled` does, since markup answers nothing, or resolves the thread that asks it.
+- `settled`: an On Me item the user has answered elsewhere, such as in chat, or that
+  the work has made moot.
 - `unshown`: work the agent promised the user, or set running, such as a
   background job or a subagent, that no page shows as owed or under way. Leave out
   servers, watchers and wait loops that only serve the agent's own checks. The

@@ -1500,6 +1500,81 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     }
 
 
+# The labels whose control or segment wears the offer's wash, as the pointer would give it.
+WASHED = """playground => [...playground.querySelectorAll('aside label')]
+  .filter(label => [getComputedStyle(label), getComputedStyle(label, '::before')]
+    .some(style => style.boxShadow !== 'none'))
+  .map(label => label.textContent.trim())"""
+
+
+@pytest.mark.parametrize("controls", ["rail", "toolbar"])
+def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
+    browser, serve, controls
+):
+    """While the pointer rests on a preset, or Tab reaches it, each control it would
+    change wears the face the pointer gives an option, and what it would keep or drop
+    stays as it is. The marks go when the pointer or focus leaves, and a press still
+    applies the preset at once. Words the user selected beside a control stay selected
+    while a preset is aimed and after."""
+    toolbar = ' controls="toolbar"' if controls == "toolbar" else ""
+    source = leaf_page(
+        "Preset marks",
+        f'<lf-group id="tone-q" label="Which tone?"><lf-playground id="tone"{toolbar}>'
+        "<aside><fieldset><legend>Size</legend>"
+        '<label><input type="radio" name="size" value="small" checked> Small</label>'
+        '<label><input type="radio" name="size" value="large"> Large</label>'
+        "</fieldset><fieldset><legend>Weight</legend>"
+        '<label><input type="radio" name="weight" value="light" checked> Light</label>'
+        '<label><input type="radio" name="weight" value="bold"> Bold</label>'
+        '</fieldset><label><input type="checkbox" name="caps"> Capitals</label></aside>'
+        '<lf-playground-preset id="preset-loud" label="Loud">'
+        '<lf-playground-setting for="size" value="large"></lf-playground-setting>'
+        '<lf-playground-setting for="weight" value="light"></lf-playground-setting>'
+        '<lf-playground-setting for="caps" value="true"></lf-playground-setting>'
+        "</lf-playground-preset><p>Preview</p>"
+        '<lf-playground-output>Use <output for="size"></output>.</lf-playground-output>'
+        "</lf-playground></lf-group>",
+    )
+    page = open_page(browser, serve(source))
+    playground = page.locator("#tone")
+    preset = playground.get_by_role("button", name="Loud", exact=True)
+
+    def washed(labels, after):
+        wait_for(
+            lambda: playground.evaluate(WASHED),
+            lambda reading: reading == labels,
+            failure=lambda: (
+                f"{after}: washed {playground.evaluate(WASHED)}, not {labels}"
+            ),
+        )
+
+    washed([], "on arrival")
+    playground.evaluate(
+        """playground => {
+          const words = [...playground.querySelectorAll('aside label')]
+            .find(label => label.textContent.trim() === 'Large').lastChild;
+          getSelection().setBaseAndExtent(words, 1, words, 6);
+        }"""
+    )
+    preset.hover()
+    washed(["Large", "Capitals"], "with the pointer on Loud")
+    assert page.evaluate("getSelection().toString()") == "Large"
+    page.mouse.move(0, 0)
+    washed([], "once the pointer left")
+    assert page.evaluate("getSelection().toString()") == "Large"
+    preset.focus()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Tab")
+    expect(preset).to_be_focused()
+    washed(["Large", "Capitals"], "with Tab on Loud")
+    page.keyboard.press("Tab")
+    washed([], "once Tab moved on")
+    preset.click()
+    expect(playground.get_by_role("radio", name="Large")).to_be_checked()
+    expect(playground.get_by_role("checkbox", name="Capitals")).to_be_checked()
+    washed([], "once Loud applied, the pointer still on it")
+
+
 def test_a_playground_refuses_a_preset_its_field_cannot_hold(browser, serve):
     """A preset's setting must be a value its field can hold, as the browser
     sanitizes the field's values; a radius past the slider's max fails the playground
@@ -2132,6 +2207,26 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains
         neighbor_before, abs=0.5
     )
     select_el.select_option("long")
+    # On Chromium/Blink builds supporting `appearance: base-select`, controls.css still
+    # centers the label and hides `::picker-icon` when a host forces `base-select`.
+    base_select = select_el.evaluate(
+        """el => {
+          el.style.appearance = "base-select";
+          try {
+            const s = getComputedStyle(el);
+            return {
+              appearance: s.appearance,
+              alignItems: s.alignItems,
+              pickerIconDisplay: getComputedStyle(el, "::picker-icon").display,
+            };
+          } finally {
+            el.style.appearance = "";
+          }
+        }"""
+    )
+    if base_select["appearance"] == "base-select":
+        assert base_select["alignItems"] == "center", base_select
+        assert base_select["pickerIconDisplay"] == "none", base_select
     page.emulate_media(forced_colors="active")
     assert select_el.evaluate("el => getComputedStyle(el).appearance") == "auto"
     page.emulate_media(forced_colors="null")

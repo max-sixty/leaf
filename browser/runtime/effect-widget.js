@@ -6,7 +6,6 @@
    draws its own `<tag>`. */
 import {
 
-  Cause,
   Command as UiCommand,
   Component,
   Effect,
@@ -26,6 +25,7 @@ import { registerContribution } from "./features/contributions.js";
 
 import {
   FailureBeside,
+  failWidget,
   HostMarks,
   WidgetPresentation,
   WidgetRootRef,
@@ -341,12 +341,8 @@ export function withKeys     (
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
     // The keys stand around the widget's own drawing, so a failure there is the
-    // widget's: thrown on from the fallback, it fails the widget, whose seat shows it,
-    // tells the page and tries the widget again (host/widget-seat.ts), rather than
-    // leaving the drawing's place empty.
-    fallback: ({ cause }) => {
-      throw Cause.squash(cause);
-    },
+    // widget's.
+    fallback: failWidget,
     // The keys of the question's answers too, for a badge or a tooltip to show.
     props: { scope: name, ...(question && { answers: { scope: question, of: name } }) },
     view: (keys) =>
@@ -601,8 +597,7 @@ export const Busy = Component.define({
 
 
 export function viewsOf(holder         )              {
-  const opening = (fallback                 )                 =>
-    openingView(holder, fallback);
+  const opening = ()                 => openingView(holder);
   return {
     get members() {
       return viewMembers(holder);
@@ -613,7 +608,7 @@ export function viewsOf(holder         )              {
     },
     get reveals() {
       return listenEvents         ((send) => subscribeViewReveal(holder, send)).pipe(
-        Stream.filter((member) => opening(null) === member),
+        Stream.filter((member) => opening() === member),
       );
     },
   };

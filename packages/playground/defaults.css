@@ -703,6 +703,13 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     justify-self: stretch;
     margin-inline-start: calc(-1 * var(--lf-choice-pad));
   }
+  /* A control the preset under the pointer or the keys would change
+     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
+     an offer. A plain control has no hover face of its own, so its label takes the
+     offer's wash. */
+  :where(:scope label:has(> [data-lf-playground-aimed])) {
+    box-shadow: var(--lf-offer-hover-shadow);
+  }
 }
 
 /* Toolbar controls: submitted Choice options stack normal-case titles above recessed
@@ -941,17 +948,25 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     color: var(--lf-ink);
     box-shadow: inset 0 -2px 0 var(--lf-ink);
   }
+  /* A segment the preset under the pointer or the keys would switch to
+     (`data-lf-playground-aimed`, lf-playground.ts) wears the face the pointer gives
+     it, and any other control's label the offer's wash. */
   @media (hover: hover) {
     :where(:scope fieldset > label:has(> input[type="radio"]:not(:checked))):hover,
-    :where(:scope button[aria-pressed="false"]):hover {
+    :where(:scope button[aria-pressed="false"]):hover,
+    :where(:scope fieldset > label:has(> [data-lf-playground-aimed])) {
       color: var(--lf-ink);
     }
     :where(
         :scope fieldset > label:has(> input[type="radio"]:not(:checked))
       ):hover::before,
-    :where(:scope button[aria-pressed="false"]):hover::before {
+    :where(:scope button[aria-pressed="false"]):hover::before,
+    :where(:scope fieldset > label:has(> [data-lf-playground-aimed]))::before {
       box-shadow: var(--lf-offer-hover-shadow);
     }
+  }
+  :where(:scope label:has(> [data-lf-playground-aimed]:not([type="radio"]))) {
+    box-shadow: var(--lf-offer-hover-shadow);
   }
 }
 

@@ -108,8 +108,10 @@ display math. For source use `<pre><code class="language-…">` with a name from
 `$languages.names` or an alias such as `js`. Keep logs plain. For files and
 figures see `authoring-evidence.md`.
 
-For a wide table or drawing, see `.lf-scroll` in the vocabulary. The
-`reading` theme and `.reading-prose` already scroll tables sideways.
+For a wide drawing, see `.lf-scroll` in the vocabulary. A table needs no wrapper: in
+the column or a section it widens to its columns, up to `wide` (`page-layout.md`,
+"Bounds and widths"), and the `reading` theme and `.reading-prose` scroll it sideways
+past that.
 
 ## Stable anchors
 

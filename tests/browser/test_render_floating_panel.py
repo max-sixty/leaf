@@ -117,8 +117,8 @@ def field(page):
 
 
 def lead(page):
-    """What stands before an open thread's reply in the field: whose turn it is, then a
-    walk's position."""
+    """What stands before an open thread's reply in the field: a walk's pips, whose
+    turn it is, then a walk's position where it has no pips."""
     return page.locator(".lf-fp-field .lf-compose-placeholder-lead")
 
 
@@ -3715,13 +3715,13 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
     assert not any(re.search(r"[?&]t=", block) for block in [raised, *details])
 
 
-def test_a_walk_says_its_position_in_the_panel(browser, serve):
-    """A walk's position is said where the panel says whatever passes, not against the
-    window: in the empty field's place, as a notice is. The room the page shows (dom/geometry.js, `shownWindow`) runs from the window's
-    head to the panel's row whether or not a walk is under way. The position goes
-    unsaid once the caret is in the field, though its moment has not passed, and stays
-    unsaid once the comment's thread opens over the row and the send leaves the user
-    on it: on the line over the field, and in the leaf's peek, which would lie on the
+def test_a_walk_shows_its_position_in_the_panel(browser, serve):
+    """A walk's position stands where the panel says whatever passes, not against the
+    window: On Me's, a pip per stop named by the position's words, at the start of the
+    empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from the
+    window's head to the panel's row whether or not a walk is under way. The position
+    goes once the comment's thread opens over the row and the send leaves the user on
+    it: from the line over the field, and from the leaf's peek, which would lie on the
     thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
@@ -3736,10 +3736,9 @@ def test_a_walk_says_its_position_in_the_panel(browser, serve):
 
     page.locator("body").focus()
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute("data-lf-says", "notice")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("1 of 2 waiting on me")
-    )
+    pips = page.locator(".lf-fp-field .lf-stops")
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips.locator(".lf-stop")).to_have_count(2)
     assert page.evaluate(room) == before
 
     # Once the landing's scroll has stopped, the obligation is the block being read.
@@ -3754,34 +3753,35 @@ def test_a_walk_says_its_position_in_the_panel(browser, serve):
     page.keyboard.press("Enter")
     expect(page.locator(panel_view("thread"))).to_be_focused()
     expect(field(page)).to_have_attribute("placeholder", re.compile("^Reply… c"))
+    expect(pips).to_have_count(0)
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
 
 
-def test_a_walk_s_position_gives_the_field_back_to_the_status(browser, serve):
-    """A walk's position answers its step for a notice's moment, and then the field
-    says the agent's status again, though the walk still stands where it landed, so
-    the agent's updates show while the user reads there. Each step says its own
-    position for a moment of its own."""
+def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
+    """A walk's pips stand while the walk stands where it landed, past its step's
+    moment, and the field goes on saying the agent's status after them, so the agent's
+    updates show while the user reads there. Each step moves the stop the user is at
+    along the pips."""
     page = floating(clocked(browser), serve(OBLIGATION_PAGE))
+    pips = page.locator(".lf-fp-field .lf-stops")
+    at = pips.locator(".lf-stop[data-lf-current]")
     page.locator("body").focus()
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^1 of 2 waiting on me")
-    )
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips.locator(".lf-stop")).to_have_count(2)
+    expect(pips.locator('.lf-stop[data-lf-stop="user"]')).to_have_count(2)
+    expect(at).to_have_count(1)
+    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 0
+    expect(field(page)).to_have_attribute("data-lf-says", "status")
+    expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
     rendered(page)
     page.clock.run_for(
         page.evaluate("async () => (await window.__lfCheckApi()).NOTICE_MS")
     )
-    expect(field(page)).to_have_attribute("data-lf-says", "status")
-    expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
-    position = page.evaluate(
-        "async () => (await window.__lfCheckApi()).walkPosition()?.position"
-    )
-    assert position == 1
+    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
     page.keyboard.press("m")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile("^2 of 2 waiting on me")
-    )
+    expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
+    assert at.evaluate("pip => [...pip.parentElement.children].indexOf(pip)") == 1
 
 
 # A widget's step standing its walk stop on a paragraph of the long page (`WalkStop`),
@@ -3824,7 +3824,7 @@ def test_a_widget_s_place_goes_with_its_moment_or_the_user_s_next_step(browser, 
 
 def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, serve):
     """A thread open in the panel keeps saying that its field takes the reply, with the
-    key that enters it, when the thread walk stands on it: the walk's place stands
+    key that enters it, when the thread walk stands on it: the walk's pips stand
     before the reply, beside the leaf, and Reply and its key stand at the field's end,
     where `c` writes."""
     page = floating(browser, serve(LONG_PAGE))
@@ -3835,7 +3835,9 @@ def test_a_thread_s_field_says_its_reply_beside_the_walk_s_position(browser, ser
     expect(view).to_be_visible()
     view.focus()
     page.keyboard.press("t")
-    expect(lead(page)).to_contain_text(re.compile(r"\b1 of 1$"))
+    expect(lead(page).locator(".lf-stops")).to_have_attribute(
+        "aria-label", "Thread 1 of 1"
+    )
     expect(field(page)).to_have_attribute("data-lf-says", "turn")
     expect(field(page)).to_have_attribute("placeholder", re.compile(r"^Reply\b.* c$"))
     key = page.locator(".lf-fp-field .lf-compose-placeholder kbd")
@@ -3872,7 +3874,9 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
 
     page.keyboard.press("m")
-    expect(lead(page)).to_have_text("1 of 2 waiting on me")
+    expect(lead(page).locator(".lf-stops")).to_have_attribute(
+        "aria-label", "1 of 2 waiting on me"
+    )
     expect(view).to_be_visible()
     expect(placeholder).not_to_contain_text("Reply")
     expect(key).to_have_text("")

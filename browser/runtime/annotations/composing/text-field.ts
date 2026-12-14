@@ -198,7 +198,6 @@ import { fieldMoved } from "../../dom/focus-targets.js";
 import { marksSheet } from "../../base/stylesheets.js";
 import { overlapsAcross } from "../../lib/rect.js";
 import type { Box } from "../../base/box.js";
-import type { InputField } from "../../records/composition-input.js";
 import type { EditorState, TransactionSpec } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { FieldConfiguration } from "./field-editor.js";
@@ -272,7 +271,7 @@ sheet.replaceSync(`
      rules stop at this root. A heading is bold, as the platform draws one, at the size
      of the words around it. A block is drawn line by line, so a code block's frame is
      each line's sides, closed above its first line and below its last, and each code
-     line hangs the rows it wraps onto from its indent behind the mark, as the sent
+     line hangs the rows it wraps onto from its indent, as the sent
      block's lines do (marks.css, \`[data-lf-pre-line]\`).
      Syntax that holds its room while the caret is away, as a rule's or a code fence's
      line does, is there unseen and unspoken. Its glyphs go unfilled while its colour
@@ -330,7 +329,7 @@ sheet.replaceSync(`
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
-    padding-inline: var(--lf-pre-inset); --lf-pre-line-inset: var(--lf-pre-inset); }
+    padding-inline: var(--lf-pre-inset); }
   .lf-md-code-first { border-block-start: 1px solid var(--lf-code-border);
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
@@ -411,15 +410,23 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { --lf-pre-line-above: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { --lf-pre-line-below: var(--lf-code-line); }
-  /* A line's room above and below is a code block's padding, which a code line's wrap
-     marks stand past (marks.css, \`[data-lf-pre-line]\`). */
-  .cm-line {
-    padding-block: var(--lf-pre-line-above, 0px) var(--lf-pre-line-below, 0px); }
+  .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
 
 type FieldEditor = Awaited<ReturnType<typeof loadFieldEditor>>;
+
+/** The words, selection and undo history a field holds, as data another field takes up
+ *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
+ *  editor's state. */
+export type FieldHeld =
+  | { readonly kind: "draft"; readonly text: string; readonly draft: Draft }
+  | {
+      readonly kind: "state";
+      readonly text: string;
+      readonly state: EditorState;
+      readonly module: FieldEditor;
+    };
 
 // The field's editor (field-editor.js), once CodeMirror under it has loaded. It loads as
 // soon as the page has presented, as an arrival the page answers for, so a field the
@@ -435,6 +442,16 @@ afterPresentation(loadEditor);
 // builds.
 // `base` is the words the history starts from, which a `value` write sets and the
 // user's typing doesn't.
+// A draft's words, caret and steps in a draft of its own, which a field may go on
+// changing while another holds the first.
+const copyDraft = (draft: Draft) =>
+  Object.assign(new Draft(draft.text), {
+    base: draft.base,
+    anchor: draft.anchor,
+    head: draft.head,
+    steps: [...draft.steps],
+  });
+
 class Draft {
   declare text: string;
   declare base: string;
@@ -1119,32 +1136,32 @@ class LeafText extends HTMLElement {
     this.#change((module) => module.startHistory());
   }
 
-  /** Adopt words, selection, and CodeMirror undo/redo history from another `<leaf-text>`,
-   *  rebinding editor hooks to this host without moving DOM nodes. */
-  restore(from: InputField) {
-    if (!(from instanceof LeafText) || from === this) return;
-    const content = from.#content;
+  /** The words, selection and undo history this field holds, as data (`FieldHeld`). */
+  get held(): FieldHeld {
+    const content = this.#content;
+    if (content.kind === "draft") {
+      if (this.#root.activeElement === this.#rest) this.#readRest(content.draft);
+      return {
+        kind: "draft",
+        text: content.draft.text,
+        draft: copyDraft(content.draft),
+      };
+    }
+    const state = content.kind === "view" ? content.view.state : content.state;
+    return { kind: "state", text: state.doc.toString(), state, module: content.module };
+  }
+
+  /** Take up the words, selection and undo history another field held (`held`),
+   *  rebinding its editor's hooks to this host. */
+  adopt(held: FieldHeld) {
     const next =
-      content.kind === "draft"
-        ? (() => {
-            if (from.#root.activeElement === from.#rest) from.#readRest(content.draft);
-            return {
-              kind: "draft" as const,
-              draft: Object.assign(new Draft(content.draft.text), {
-                base: content.draft.base,
-                anchor: content.draft.anchor,
-                head: content.draft.head,
-                steps: [...content.draft.steps],
-              }),
-            };
-          })()
+      held.kind === "draft"
+        ? { kind: "draft" as const, draft: copyDraft(held.draft) }
         : {
             kind: "state" as const,
-            state: (content.kind === "view"
-              ? content.view.state
-              : content.state
-            ).update(content.module.rebind(this.#hooks(content.module))).state,
-            module: content.module,
+            state: held.state.update(held.module.rebind(this.#hooks(held.module)))
+              .state,
+            module: held.module,
           };
     if (this.#content.kind === "view") {
       const { module, view } = this.#content;

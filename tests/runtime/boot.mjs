@@ -7,11 +7,8 @@
    link a page's server adds, imports them only after. */
 import { Layer } from "/vendor/effect-ui.js";
 import { AgeElement } from "/runtime/age.js";
-import {
-  CommandDispatch,
-  PageNavigation,
-  ThreadActions,
-} from "/runtime/host/app-services.js";
+import { CommandDispatch, PageNavigation } from "/runtime/host/app-services.js";
+import { ThreadActions } from "/runtime/records/thread/actions.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { refuseData } from "/runtime/host/widget-seat.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
@@ -25,7 +22,10 @@ provideDocumentLayer(
     createDataProjection({ invalidateDom: () => {}, refuse: refuseData }),
     AnchorPlacement.layer,
     AgeElement,
-    Layer.succeed(ThreadActions, /** @type {any} */ ({ readThreads })),
+    Layer.succeed(
+      ThreadActions,
+      /** @type {any} */ ({ readThreads, releaseOutlet: () => {} }),
+    ),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
     pageInputsLayer,

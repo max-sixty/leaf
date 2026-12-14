@@ -1,5 +1,6 @@
-"""Filtering grouped page content while reading it."""
+"""Filtering grouped content, selectable option lists, and custom FilterShare hosts."""
 
+import json
 import re
 
 from playwright.sync_api import expect
@@ -29,7 +30,8 @@ def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
     expect(page.get_by_text("Keep comments in view")).to_be_visible()
     expect(branches).to_be_hidden()
 
-    page.get_by_role("combobox", name="Repository").select_option(label="Worktrunk")
+    page.get_by_role("button", name="Filter by Repository").click()
+    page.get_by_role("checkbox", name=re.compile(r"Worktrunk")).click()
     expect(page.get_by_text("No matches")).to_be_visible()
     search.fill("checkout")
     expect(page.get_by_text("1 of 4")).to_be_visible()
@@ -61,3 +63,347 @@ def test_following_a_link_reveals_a_row_without_losing_the_search(browser, serve
     expect(search).to_have_value("flight")
     search.fill("log")
     expect(notes).to_be_hidden()
+
+
+def test_filter_caps_first_field_pills_and_supports_multiselect_menus_without_shift(
+    browser, serve
+):
+    four_values = "".join(
+        f'<p data-status="S{i}" data-kind="K{i}">Item {i}</p>' for i in range(1, 5)
+    )
+    five_values = "".join(
+        f'<p data-reason="R{i}" data-kind="K{1 if i <= 3 else 2}">Row {i}</p>'
+        for i in range(1, 6)
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Filter controls",
+                f'<lf-filter id="four" by="status kind">{four_values}</lf-filter>'
+                f'<lf-filter id="five" by="reason kind">{five_values}</lf-filter>',
+            )
+        ),
+    )
+
+    four = page.locator("#four")
+    expect(four.get_by_role("radiogroup", name="Status")).to_be_visible()
+    expect(four.get_by_role("radio")).to_have_count(5)
+    expect(four.get_by_role("button", name="Filter by Kind")).to_be_visible()
+
+    five = page.locator("#five")
+    expect(five.get_by_role("radiogroup")).to_have_count(0)
+    search = five.get_by_role("searchbox", name="Search")
+    reason_btn = five.get_by_role("button", name="Filter by Reason")
+    kind_btn = five.get_by_role("button", name="Filter by Kind")
+    expect(reason_btn).to_be_visible()
+    expect(kind_btn).to_be_visible()
+    # At rest, menu triggers show only their field label (no misleading count).
+    assert reason_btn.inner_text().strip() == "Reason"
+    assert search.bounding_box()["x"] < reason_btn.bounding_box()["x"]
+    assert reason_btn.bounding_box()["x"] < kind_btn.bounding_box()["x"]
+
+    kind_x_before = kind_btn.bounding_box()["x"]
+    reason_btn.click()
+    menu = five.get_by_role("group", name="Filter by Reason")
+    expect(menu).to_be_visible()
+    menu.get_by_role("checkbox", name=re.compile(r"R1")).click()
+    menu.get_by_role("checkbox", name=re.compile(r"R2")).click()
+    expect(five.get_by_text("2 of 5")).to_be_visible()
+    expect(five.get_by_text("Row 1")).to_be_visible()
+    expect(five.get_by_text("Row 2")).to_be_visible()
+    expect(five.get_by_text("Row 3")).to_be_hidden()
+
+    # Active trigger shows selection count while `data-lf-room` keeps 0px horizontal shift.
+    active_reason = five.get_by_role("button", name="Reason (2 selected)")
+    expect(active_reason).to_have_attribute("aria-pressed", "true")
+    assert abs(kind_btn.bounding_box()["x"] - kind_x_before) < 0.5
+
+    menu.get_by_role("button", name="Clear").click()
+    expect(five.get_by_text("5 of 5")).to_be_visible()
+
+
+def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_done(
+    browser, serve
+):
+    options_html = """
+    <a href="#opt-4">Jump to Delta</a>
+    <lf-group id="pick-group" label="Choose packages">
+      <lf-filter id="pick-filter" by="reason kind">
+        <header class="cols"><span>Name</span><span>Reason</span></header>
+        <lf-options id="pick-list" multiple closed>
+          <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
+          <lf-option id="opt-2" data-reason="installed" data-kind="app">Beta</lf-option>
+          <lf-option id="opt-3" selected data-reason="unused" data-kind="cli">Gamma</lf-option>
+          <lf-option id="opt-4" data-reason="borderline" data-kind="cli">Delta</lf-option>
+        </lf-options>
+      </lf-filter>
+    </lf-group>
+    """
+    page = open_page(browser, serve(leaf_page("Selectable filter", options_html)))
+    flt = page.locator("#pick-filter")
+
+    # Direct <lf-options> is filtered via FilterShare (sibling header stays visible and uncounted),
+    # and Selected/Unselected toggles avoid placing a second "All" beside the first-field pills.
+    expect(flt.get_by_text("4 of 4 · 2 selected")).to_be_visible()
+    expect(flt.locator("header.cols")).to_be_visible()
+    expect(flt.get_by_role("radio", name="All", exact=True)).to_have_count(1)
+    unselected = flt.get_by_role("button", name="Unselected")
+    expect(unselected).to_be_visible()
+
+    # Filtering to Unselected shows the two unticked rows; hidden options leave 0px height.
+    unselected.click()
+    expect(unselected).to_have_attribute("aria-pressed", "true")
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#opt-1")).to_be_hidden()
+    expect(page.locator("#opt-2")).to_be_visible()
+    expect(page.locator("#opt-3")).to_be_hidden()
+    expect(page.locator("#opt-4")).to_be_visible()
+    assert (
+        page.locator("#opt-1").evaluate("el => el.getBoundingClientRect().height") == 0
+    )
+
+    # Digit key 1 must not toggle filtered-out #opt-1.
+    page.locator("#opt-2 .lf-pick").focus()
+    page.keyboard.press("1")
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#opt-1")).to_have_attribute("selected", "")
+
+    # Ticking Beta while in Unselected updates selected count without ejecting the row.
+    page.locator("#opt-2 .lf-pick").click()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#opt-2")).to_be_visible()
+
+    # ArrowDown skips hidden #opt-3 and moves straight from #opt-2 to #opt-4.
+    page.locator("#opt-2 .lf-pick").focus()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#opt-4 .lf-pick")).to_be_focused()
+
+    # Toggle Unselected back off, filter to unused, and reveal #opt-4 via anchor link.
+    unselected.click()
+    flt.get_by_role("radio", name="unused").click()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#opt-4")).to_be_hidden()
+    page.get_by_role("link", name="Jump to Delta").click()
+    expect(page.locator("#opt-4")).to_be_visible()
+
+    # Reloading with kept filter criteria keeps sibling header visible from first render.
+    page.reload()
+    expect(flt.locator("header.cols")).to_be_visible()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#opt-4")).to_be_hidden()
+
+    # Done still records the group's selection normally.
+    page.get_by_role("button", name=re.compile(r"Done")).click()
+    expect(
+        page.get_by_role("button", name=re.compile(r"Take back Done"))
+    ).to_be_visible()
+
+
+def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
+    nested_html = """
+    <lf-filter id="f-details" by="status">
+      <details data-status="Open"><summary>First row</summary>
+        <lf-group id="g1" label="Ship it?"><lf-options id="q1">
+          <lf-option id="a1">Yes</lf-option><lf-option id="b1">No</lf-option>
+        </lf-options></lf-group>
+      </details>
+      <details data-status="Done"><summary>Second row</summary><p>plain</p></details>
+    </lf-filter>
+    <lf-filter id="f-groups" by="status">
+      <lf-group id="g2" data-status="Open">
+        <h3>First decision</h3>
+        <lf-options id="q2"><lf-option id="a2">Ship</lf-option><lf-option id="b2">Hold</lf-option></lf-options>
+      </lf-group>
+      <lf-group id="g3" data-status="Done">
+        <h3>Second decision</h3>
+        <lf-options id="q3"><lf-option id="a3">Keep</lf-option></lf-options>
+      </lf-group>
+    </lf-filter>
+    """
+    page = open_page(browser, serve(leaf_page("Nested questions", nested_html)))
+
+    fd = page.locator("#f-details")
+    expect(fd.get_by_role("status")).to_have_text("2 of 2")
+    expect(fd.get_by_role("radio", name="Open")).to_be_visible()
+    expect(fd.get_by_role("radio", name="Done")).to_be_visible()
+    expect(fd.get_by_role("button", name="Selected")).to_have_count(0)
+    fd.get_by_role("searchbox", name="Search").fill("second")
+    expect(fd.get_by_role("status")).to_have_text("1 of 2")
+    expect(fd.locator("details").nth(0)).to_be_hidden()
+    expect(fd.locator("details").nth(1)).to_be_visible()
+
+    fg = page.locator("#f-groups")
+    expect(fg.get_by_role("status")).to_have_text("2 of 2")
+    expect(fg.get_by_role("radio", name="Open")).to_be_visible()
+    expect(fg.get_by_role("button", name="Selected")).to_have_count(0)
+    fg.get_by_role("radio", name="Done").click()
+    expect(fg.get_by_role("status")).to_have_text("1 of 2")
+    expect(page.locator("#g2")).to_be_hidden()
+    expect(page.locator("#g3")).to_be_visible()
+
+
+def test_filter_with_two_direct_lf_options_keeps_selection_filter_across_reload(
+    browser, serve
+):
+    two_groups_html = """
+    <lf-group id="two-groups" label="Pick items">
+      <lf-filter id="two-filter" by="kind">
+        <lf-options id="a" multiple closed>
+          <lf-option id="a1" selected data-kind="app">A1</lf-option>
+          <lf-option id="a2" data-kind="app">A2</lf-option>
+        </lf-options>
+        <lf-options id="b" multiple closed>
+          <lf-option id="b1" selected data-kind="cli">B1</lf-option>
+          <lf-option id="b2" data-kind="cli">B2</lf-option>
+        </lf-options>
+      </lf-filter>
+    </lf-group>
+    """
+    page = open_page(browser, serve(leaf_page("Two groups", two_groups_html)))
+    flt = page.locator("#two-filter")
+    expect(flt.get_by_text("4 of 4 · 2 selected")).to_be_visible()
+
+    unselected = flt.get_by_role("button", name="Unselected")
+    unselected.click()
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#a1")).to_be_hidden()
+    expect(page.locator("#b1")).to_be_hidden()
+    expect(page.locator("#a2")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+    # Reloading with Unselected kept must hide selected items in every direct group.
+    page.reload()
+    expect(flt.get_by_role("button", name="Unselected")).to_have_attribute(
+        "aria-pressed", "true"
+    )
+    expect(flt.get_by_text("2 of 4 · 2 selected")).to_be_visible()
+    expect(page.locator("#a1")).to_be_hidden()
+    expect(page.locator("#b1")).to_be_hidden()
+    expect(page.locator("#a2")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+    # Ticking b2 after reload still holds it in place (snapshot froze once both groups reported).
+    page.locator("#b2 .lf-pick").click()
+    expect(flt.get_by_text("2 of 4 · 3 selected")).to_be_visible()
+    expect(page.locator("#b2")).to_be_visible()
+
+
+def test_custom_runtime_filter_widget_composes_with_lf_options_via_filter_share(
+    browser, serve
+):
+    custom_decl = {
+        "description": "Filter child options by minimum size in KB.",
+        "flow": True,
+        "example": '<lf-min-size id="s"><lf-options id="o" multiple closed><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
+    }
+    custom_js = """
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { defineWidget, drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
+import { FilterShare } from "/widgets/lf-filter.js";
+
+const Report = Schema.Array(
+  Schema.Struct({
+    key: Schema.String,
+    selected: Schema.optional(Schema.Boolean),
+    attrs: Schema.Record(Schema.String, Schema.String),
+    text: Schema.String,
+  }),
+);
+const ScopeMsg = UiSchema.TaggedEnum({ Collected: { reports: Schema.Array(Report) } });
+const Scope = Html.component({
+  name: "Filter",
+  props: Schema.Struct({ visible: Schema.NullOr(Schema.Array(Schema.String)) }),
+  model: Schema.Null,
+  message: ScopeMsg,
+  events: ScopeMsg,
+  shares: {
+    key: FilterShare,
+    schema: Schema.NullOr(Schema.Array(Schema.String)),
+    value: ({ props }) => props.visible,
+    collects: { schema: Report, onChange: (reports) => ScopeMsg.Collected({ reports }) },
+  },
+}).make({
+  init: () => null,
+  update: { Collected: ($, { reports }) => $.emit(ScopeMsg.Collected({ reports })) },
+  parts: () => ({}),
+});
+
+const Msg = UiSchema.TaggedEnum({
+  Toggle: {},
+  Reported: { reports: Schema.Array(Report) },
+});
+const MinSize = Html.component({
+  name: "MinSize",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Struct({ minKb: Schema.Number, reports: Schema.Array(Report) }),
+  message: Msg,
+}).make({
+  init: () => ({ minKb: 0, reports: [] }),
+  update: {
+    Toggle: ($) => $.evolve({ minKb: $.model.minKb === 0 ? 100 : 0 }),
+    Reported: ($, { reports }) => $.evolve({ reports }),
+  },
+  view: (h, { minKb, reports }) => {
+    const items = reports.flat();
+    const matched = items
+      .filter((i) => Number(i.attrs["data-size"] || 0) >= minKb)
+      .map((i) => i.key);
+    const visible = minKb > 0 && items.length > 0 ? matched : null;
+    const selected = items.filter((i) => i.selected).length;
+    return drawRoot(h, (root) =>
+      root.children(
+        h.div.attr("data-lf-gen", "1").children([
+          h.button
+            .attr("type", "button")
+            .on("click", Msg.Toggle())
+            .children(minKb === 0 ? "Only >= 100 KB" : "Show all sizes"),
+          " ",
+          h.span
+            .attr("role", "status")
+            .children(`${visible ? visible.length : items.length} shown · ${selected} picked`),
+        ]),
+        Scope(h, {
+          key: "scope",
+          props: { visible },
+          onEmit: { Collected: ({ reports: next }) => Msg.Reported({ reports: next }) },
+          view: () => contents(h, drawSource(h, h.props.children ?? [])),
+        }),
+      ),
+    );
+  },
+});
+
+export default defineWidget("lf-min-size", MinSize);
+"""
+    body = """
+    <lf-group id="size-group" label="Choose large items">
+      <lf-min-size id="size-filter">
+        <lf-options id="size-opts" multiple closed>
+          <lf-option id="small" selected data-size="12">Small (12 KB)</lf-option>
+          <lf-option id="medium" data-size="150">Medium (150 KB)</lf-option>
+          <lf-option id="large" selected data-size="800">Large (800 KB)</lf-option>
+        </lf-options>
+      </lf-min-size>
+    </lf-group>
+    """
+    page = open_page(
+        browser,
+        serve(
+            leaf_page("Custom FilterShare", body),
+            page_files={
+                "registry.json": json.dumps({"lf-min-size": custom_decl}),
+                "widgets/lf-min-size.js": custom_js,
+            },
+        ),
+    )
+    expect(page.get_by_text("3 shown · 2 picked")).to_be_visible()
+    page.get_by_role("button", name="Only >= 100 KB").click()
+    expect(page.get_by_text("2 shown · 2 picked")).to_be_visible()
+    expect(page.locator("#small")).to_be_hidden()
+    expect(page.locator("#medium")).to_be_visible()
+    expect(page.locator("#large")).to_be_visible()
+
+    page.locator("#medium .lf-pick").click()
+    expect(page.get_by_text("2 shown · 3 picked")).to_be_visible()

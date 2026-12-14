@@ -471,7 +471,7 @@ lines is no bar (the maintainer).
     (`01_basics/10_entry-module.ts:36-42`).
 
 13. _After item 8:_ **History, views and the thread address** (`records/history.ts`,
-    `records/thread/address.ts`, `records/views.ts`, `base/view-reveals.ts`), and the
+    `records/thread/address.ts`, `records/views.ts`), and the
     version comparison whole (its state and `comparisonLoad` in `features/version.ts`,
     `features/version-comparison.ts`, the version picker and the walk through changes in
     `panel/change-walk.ts`), as a `Command.Service` the root owns with `mode: "switch"`
@@ -480,8 +480,12 @@ lines is no bar (the maintainer).
     activation share its owner. Its fetches, the
     comparison's two reads, revision documents and the shadow rules (`dom/shadow.ts`,
     which thread messages also load) then become Effects over the entry's `HttpClient`.
-    Views on Effect state end `records/views.ts`'s DOM copy of the last member shown
-    (`lastShownIds`). Revision activation sets `pageSourceAtom` from the comparison's
+    Views on Effect state: done (#9660); `records/views.ts`'s header holds the contract.
+    One `Views` service in the document's context owns the opening, Leaf's half of each
+    switch and the reveals, the member last shown lives in `lastShownAtom` alone, and
+    the widget's Model holds the live one; naming a member in the address and the
+    traversal reveal (`entryView`) wait on Back and Forward through the Router.
+    Revision activation sets `pageSourceAtom` from the comparison's
     owner (`features/version.ts`), and passes the matcher's `drawnAnew`
     (`records/source-revision.ts`) the widget metadata it reads today with `readAtom`; a
     Markdown reading (`records/page-markdown.ts`) holds no widgets and passes none. Once
@@ -591,13 +595,10 @@ lines is no bar (the maintainer).
     - **E. The deck's opening**: done (#9501); `records/views.ts`'s header holds the
       contract. A views widget opens on the member its props name: `openingOf` decides
       it for the seat's `activeView` and for `viewsOf(holder).opening()` alike, taking
-      the live member, then the last member shown on this page, then the URL fragment,
+      the last member shown on this page, then the URL fragment,
       then the tab's saved member (a reload counts the saved one first), and otherwise
-      the widget opens its first member. `lf-deck` reads no store. The last member shown
-      is held twice, in `lastShownAtom` and in the DOM side's `lastShownIds`, until item
-      13 moves views onto Effect state (the watch's call, which the maintainer may
-      reverse). Each holder's saved member is its own entry in the tab's store
-      (`lf-open:<id>`, item 20 C).
+      the widget opens its first member. `lf-deck` reads no store. Each holder's saved
+      member is its own entry in the tab's store (`lf-open:<id>`, item 20 C).
     - **F. The census lists only old architecture**: done (#9515);
       `dev/leaf_dev/commands/effect_census.py`'s header holds the classes. A Mount's
       work on the box it stands on, the platform's parser on a detached `<template>`

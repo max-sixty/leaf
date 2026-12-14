@@ -912,6 +912,32 @@ def test_side_tabs_distinguish_withdrawn_obligations_from_answers(browser, serve
     expect(rows.last.locator(".lf-tab-answer")).to_have_text("Keep")
 
 
+def test_a_set_keeps_the_tab_last_shown_through_a_revision(browser, serve):
+    """A revision that adds a tab draws the set again, and it stays on the tab the user
+    last opened."""
+
+    def page_with(tabs):
+        return leaf_page(
+            "Kept tab",
+            '<h1>Kept tab</h1><lf-tabs id="set">'
+            + "".join(
+                f'<lf-tab id="{tab}" label="{tab.upper()}"><p>{tab} words.</p></lf-tab>'
+                for tab in tabs
+            )
+            + "</lf-tabs>",
+        )
+
+    url = live_url(serve(page_with(["a", "b"])))
+    page = open_page(browser, url)
+    page.locator("#set").get_by_role("tab", name="B").click()
+    expect(page.locator("#b")).to_be_visible()
+    stamp_page(serve.page_dir, page_with(["a", "b", "c"]), "Add a tab")
+    wait_for_revision(page, 2)
+    expect(page.locator("#set").get_by_role("tab")).to_have_count(3)
+    expect(page.locator("#b")).to_be_visible()
+    expect(page.locator("#a")).to_be_hidden()
+
+
 def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve):
     """A side list whose panels ask nothing gives its rows no answer line. A revision that
     adds the first question to a panel edits inside that panel and leaves the list in

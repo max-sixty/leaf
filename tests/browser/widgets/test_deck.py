@@ -343,6 +343,7 @@ def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
     wait_for_revision(page, 2)
     assert page.evaluate("() => window.firstDeck.isConnected")
     open_card(page, f"{lands}-ask")
+    expect(page.locator(SHOWN)).to_have_count(1)
     # The tab keeps the card the deck moved the reader to, so a reload opens it too.
     page.reload(wait_until="load")
     wait_until_ready(page)

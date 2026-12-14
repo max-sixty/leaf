@@ -82,6 +82,7 @@ import { PageWalk } from "./readings/passages.js";
 import { ReadingGeometry } from "./readings/reading-place.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
 import { Drafts } from "./records/drafts.js";
+import { viewsLayer } from "./records/views.js";
 import { holdCheckpoint, reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -516,6 +517,7 @@ export const coreServicesLayer = Layer.mergeAll(
   ReadingGeometry.layer,
   pageDressingLayer,
   pendingTasksLayer,
+  viewsLayer,
 );
 
 /** Load and acquire an optional mounting environment inside `scope` (shared across

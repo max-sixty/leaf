@@ -400,25 +400,27 @@ lines is no bar (the maintainer).
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
     `region-selector.ts`), the design legend and inspect label, the writing beacon and
-    the surface grip, block controls
-    (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
-    (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
-    margin bars, floating placement
+    the surface grip, block controls (`records/block-controls.ts`, `code-copy.ts`,
+    `heading-links.ts`), reactions (`annotations/reactions.ts`, whose palette item 2
+    moves onto the kit's `Popover`), margin bars, floating placement
     (`annotation-overlay/floating.ts`, `panel/page-geometry.ts`'s injected callbacks,
     `dom/css-anchors.ts`, and the margin card's fit writing its transcript's
     `max-height` share on a node the card draws, `thread-preview.ts`'s `transcriptOf()`,
-    which becomes a prop the card draws), and key badges, Go-to and search
-    (`readings/key-badges/hints.ts`, `go-to-sequence.ts`,
-    `annotations/composing/target-picker.ts`), with search highlights painted from a
-    Mount. `dom/page-modes.ts` becomes a provider on the root that these modes report
-    to, since Draw, Design, target picking, page search and area capture are this item's
-    surfaces. The provider is the item's last step: the entries it retires are the yields
-    that the panel, the margin card and the comment box hear, so it follows items 10, 9
-    and 6 moving those into the tree. Design mode moves first and whole, since its legend
-    and inspect label are its own surfaces, then key badges; area capture, target picking
-    and Draw move with the panel and composer they draw into, and the writing beacon and
-    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
-    `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
+    which becomes a prop the card draws), and page search's highlights, painted from a
+    Mount (`annotations/composing/target-picker.ts`). `dom/page-modes.ts` becomes a
+    provider on the root that these modes report to, since Draw, Design, target picking,
+    page search and area capture are this item's surfaces. The provider is the item's
+    last step: the entries it retires are the yields that the panel, the margin card and
+    the comment box hear, so it follows items 10, 9 and 6 moving those into the tree.
+    Design mode moved whole, its legend and inspect label drawn from views the chrome
+    draws (#9604; `annotations/design.ts`'s header). Key badges moved next: each
+    vocabulary's hint state is atoms its module owns, its chips a view the chrome draws
+    with a Mount that only seats them, and Go-to's and the target picker's keys views of
+    their own (#9606; `readings/key-badges/hints.ts`'s header). Area capture, target
+    picking and Draw move with the panel and composer they draw into, and the writing
+    beacon and the surface grip with the comment box and the thread card that draw them.
+    The view that draws an author's code block draws its Copy, and `code-copy.ts`'s
+    page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the
     window; bars follow their block as it scrolls.

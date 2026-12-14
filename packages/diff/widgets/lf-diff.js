@@ -1279,7 +1279,6 @@ const Step = Schema.Struct({
 // stood drawn, after which the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
   query: Schema.String,
-  hold: Schema.String,
   active: Schema.NullOr(Schema.String),
   folds: Schema.Record(Schema.String, Schema.Boolean),
   /** The folds this tab kept as the diff mounted, which each file arrives with. */
@@ -1312,7 +1311,7 @@ const DiffModel = Schema.Struct({
 
 
 export const DiffMessage = UiSchema.TaggedEnum({
-  Searched: { query: Schema.String, hold: Schema.String },
+  Searched: { query: Schema.String },
   PressedSearchKey: {},
   PressedClearFilter: {},
   PressedLeaveFilter: {},
@@ -1966,6 +1965,11 @@ const ConnectFile = Schema.Struct({
 // reveal. What a datum is called and what stands for one not drawn are the module's
 // (`datumLabel`, `standIn`).
 //
+// While a query applies (`data-lf-filtered`), the files keep the room they took on
+// screen as it began: the height the box reached, down to the window's foot, read before
+// each draw and held after it, so what follows the diff in view stays put, and near the
+// page's end the scroll cannot clamp the field out from under the caret.
+//
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
 // draws. They land on the file's head where the file still stands, as one whose
@@ -1987,6 +1991,22 @@ const Connect = Mount.makeStream(
       Effect.gen(function* () {
         const send = (message             ) => Queue.offerUnsafe(queue, message);
         let current = args;
+        // The box as it stood before the draw under way (`Renderer.onFlush`).
+        let before                 = null;
+        yield* Renderer.onFlush({
+          before: () => {
+            before = body.getBoundingClientRect();
+          },
+          after: () => {
+            const held =
+              body.hasAttribute("data-lf-filtered") && before
+                ? layoutPx(
+                    Math.max(0, Math.min(before.height, innerHeight - before.top)),
+                  )
+                : "";
+            if (body.style.minBlockSize !== held) body.style.minBlockSize = held;
+          },
+        });
 
         const toggled = (event       ) => {
           const fold = event.target;
@@ -2055,34 +2075,13 @@ const Connect = Mount.makeStream(
     ),
 );
 
-// The search field: Leaf's search field (`asSearchField`), whose words reach the
-// Model as the user types, with the height the files keep while a query applies: the
-// height the body reached on screen, down to the window's foot, so what follows the
-// diff in view stays put, and near the page's end the scroll cannot clamp the field out
-// from under the caret. Mounted on the field's container, which holds its Expand all
-// control too.
-const Search = Mount.makeStream("SearchDiffFiles", {}, (box             ) =>
-  Stream.callback             ((queue) =>
-    Effect.gen(function* () {
-      const field = box.querySelector                  ("input");
-      if (!field) return;
-      asSearchField(field);
-      const typed = () => {
-        const query = field.value ?? "";
-        const body = field.closest(".lf-diff-body");
-        let hold = "";
-        if (body && needleOf(query)) {
-          const { top, height } = body.getBoundingClientRect();
-          hold = layoutPx(Math.max(0, Math.min(height, innerHeight - top)));
-        }
-        Queue.offerUnsafe(queue, DiffMessage.Searched({ query, hold }));
-      };
-      field.addEventListener("input", typed);
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => field.removeEventListener("input", typed)),
-      );
-    }),
-  ),
+// The search field is Leaf's search field (`asSearchField`), whose words reach the
+// Model as the user types.
+const SearchField = Mount.make("Diff.SearchField", {}, (field                  ) =>
+  Effect.sync(() => {
+    asSearchField(field);
+    return Component.noop;
+  }),
 );
 
 // While a file's row cuts its path short, the row's `title` is the whole path. A path the
@@ -2732,12 +2731,17 @@ function tools(h   , derived         , query        , review            ) {
       .scope(
         searchFieldView(h, SEARCH, {
           value: query,
-          input: (input) => keys.scope(input).ref(SearchRef).prop("value", query),
+          input: (input) =>
+            keys
+              .scope(input)
+              .ref(SearchRef)
+              .prop("value", query)
+              .onMount(SearchField())
+              .on("input", ({ value }) => DiffMessage.Searched({ query: value })),
           onClear: DiffMessage.PressedClearFilter(),
         }),
       )
       .key("search")
-      .onMount(Search())
       .children(
         h.span
           .class("lf-diff-progress")
@@ -3139,7 +3143,8 @@ function view(h   , props           , model           ) {
     .class("lf-diff-body")
     .attr("data-lf-gen", "1")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
-    .style({ minBlockSize: model.hold })
+    // The files keep the room they took while a query applies (`Connect`).
+    .attr("data-lf-filtered", needleOf(model.query) ? "" : undefined)
     .onMount(Connect({ files: shown, pressing: model.pressed !== null }));
   const drawn = (keys            ) =>
     failed
@@ -3328,7 +3333,7 @@ function revealFile($            , path        ) {
   if ($.props.singleFile)
     return $.evolve({ active: path, rendered: inView($.props, $.model, [path]) });
   if (!$.model.query) return $;
-  const next = $.evolve({ query: "", hold: "" });
+  const next = $.evolve({ query: "" });
   const write = keepDiff($.props, "filter", "");
   return write ? next.run(write) : next;
 }
@@ -3421,7 +3426,6 @@ export const Diff = Html.component({
     const folds = keptFolds(props.kept?.folds);
     return {
       query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
-      hold: "",
       active: null,
       folds,
       arrival: folds,
@@ -3457,8 +3461,8 @@ export const Diff = Html.component({
     ];
   },
   update: {
-    Searched: ($, { query, hold }) => {
-      const next = $.set(keptWalk($.props, { ...$.model, query, hold }));
+    Searched: ($, { query }) => {
+      const next = $.set(keptWalk($.props, { ...$.model, query }));
       const write = keepDiff($.props, "filter", query);
       return write ? next.run(write) : next;
     },
@@ -3468,9 +3472,7 @@ export const Diff = Html.component({
         HtmlCommand.scrollIntoView(SearchRef, noop, { block: "nearest" }),
       ),
     PressedClearFilter: ($) => {
-      const next = $.evolve({ query: "", hold: "" }).run(
-        ReturnFocus.make({ toSearch: true }),
-      );
+      const next = $.evolve({ query: "" }).run(ReturnFocus.make({ toSearch: true }));
       const write = keepDiff($.props, "filter", "");
       return write ? next.run(write) : next;
     },

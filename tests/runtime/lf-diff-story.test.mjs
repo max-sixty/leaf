@@ -134,16 +134,16 @@ const returned = (s, toSearch) =>
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {
-    s.send(DiffMessage.Searched({ query: "b.py", hold: "320px" }));
-    assert.deepEqual([s.model.query, s.model.hold], ["b.py", "320px"]);
+    s.send(DiffMessage.Searched({ query: "b.py" }));
+    assert.equal(s.model.query, "b.py");
     returned(s.send(DiffMessage.PressedClearFilter()), true);
-    assert.deepEqual([s.model.query, s.model.hold], ["", ""]);
+    assert.equal(s.model.query, "");
     returned(s.send(DiffMessage.PressedLeaveFilter()), false);
   }));
 
 test("Expand all folds the files the filter shows, and says the fold it made", () =>
   story((s) => {
-    s.send(DiffMessage.Searched({ query: "a.py", hold: "" }));
+    s.send(DiffMessage.Searched({ query: "a.py" }));
     s.send(DiffMessage.PressedFoldAll())
       .expectExact(FoldAll.make({ paths: ["a.py"] }))
       .resolve(FoldAll, DiffMessage.FoldedAll({ paths: ["a.py"], open: false }))
@@ -158,7 +158,7 @@ test("Expand all folds the files the filter shows, and says the fold it made", (
 // and `folds` as `foldsOf` gives them (lf-diff.ts, `members`).
 test("the filter's words and the user's folds are kept in the tab, and start the diff", () => {
   story((s) => {
-    s.send(DiffMessage.Searched({ query: "b.py", hold: "" })).expectNone();
+    s.send(DiffMessage.Searched({ query: "b.py" })).expectNone();
     assert.equal(s.model.query, "b.py");
     s.send(DiffMessage.ToggledFile({ path: "a.py", open: false })).expectNone();
     assert.deepEqual(foldsOf(s.model, props), { "a.py": false });

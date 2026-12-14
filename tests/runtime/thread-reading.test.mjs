@@ -1199,162 +1199,247 @@ test("an implicit HeldReading treats null as a real accepted baseline", async ()
   }
 });
 
-// A seat's whole reading of one thread, its opening saying `text`, as a seat hands its
-// held news (held-news.js, `HeldNews.prepare`).
-const HELD_BASE = servedThread([
-  {
-    id: "opening",
-    seq: 1,
-    kind: "comment",
-    author: "user",
-    text: "old",
-    body: { text: "old" },
-  },
-]);
-const heldReading = (text) => {
-  const source = {
-    ...HELD_BASE,
-    msgs: HELD_BASE.msgs.map((message) => ({
-      ...message,
-      text,
-      body: { ...message.body, text },
-    })),
-  };
-  source.root = source.msgs[0];
-  const descriptor = (source) => ({
-    id: source.id,
-    key: source.id,
-    source,
-    messages: source.msgs,
-    resolved: source.resolved,
-    summaries: source.summaries,
-    reread: (held) => descriptor(held),
-  });
-  return { threads: [descriptor(source)], ready: true, gestured: [] };
-};
-
-test("prepared thread readings consume only their own held-news release", async () => {
-  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
-  const reading = heldReading;
-  for (const earlier of [false, true])
-    assert.equal(
-      await (async (earlier) => {
-        const owner = document.createElement("section");
-        document.body.append(owner);
-        const held = new HeldNews(
-          owner,
-          () => ({ node: owner, newsMoves: () => true }),
-          () => {},
-        );
-        const options = { row: false };
-        held.prepare(reading("old"), options).commit();
-        if (earlier) held.release();
-        const pending = held.prepare(reading("new"), options);
-        held.release();
-        pending.commit();
-        const replacement = held.prepare(reading("new"), options);
-        const opened = replacement.reading.threads[0].source.msgs[0].text === "new";
-        replacement.commit();
-        const next = held.prepare(reading("later"), options);
-        const holdingAgain =
-          next.reading.threads[0].source.msgs[0].text === "new" &&
-          Boolean(next.reading.threads[0].news);
-        held.dispose();
-        owner.remove();
-        return opened && holdingAgain;
-      })(earlier),
-      true,
+// The places drawing one thread (held-news.js, `decide`): a reading of the thread with
+// an opening and the agent's answer saying `answer`, and what each place measured of it.
+const placesOf = async () => {
+  const { decide, shownIn } = await import("/runtime/records/thread/held-news.js");
+  const { threadReading } = await import("/runtime/records/thread/thread-card.js");
+  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const reading = (answer, extra = [], changes = {}) =>
+    threadReading(
+      readThreadRecords(
+        [
+          servedThread(
+            [
+              agent("opening", { kind: "comment", author: "user", text: "Ship it?" }),
+              agent("answer", { seq: 2, parent: "opening", text: answer }),
+              ...extra,
+            ],
+            changes,
+          ),
+        ],
+        NO_DOCUMENT,
+        new Map(),
+        [],
+      )[0],
+      "Codex",
     );
-});
-
-// A seat holding news of a thread, whose draw `draw()` gives each time the seat is asked
-// to draw again, counted in `draws`.
-async function heldSeat(draw) {
-  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
-  const owner = document.createElement("section");
-  document.body.append(owner);
-  const counts = { draws: 0 };
-  const held = new HeldNews(
-    owner,
-    () => ({ node: owner, newsMoves: () => true }),
-    () => {
-      counts.draws++;
-      return draw();
-    },
-  );
-  held.prepare(heldReading("old")).commit();
-  held.prepare(heldReading("new")).commit();
-  const end = () => {
-    held.dispose();
-    owner.remove();
+  const facts = (now, more = {}) => ({
+    ready: true,
+    continuous: true,
+    gestured: false,
+    record: now.source,
+    agent: "Codex",
+    ...more,
+  });
+  const MOVES = {
+    moves: true,
+    settlement: false,
+    inside: false,
+    folded: false,
+    kept: [],
   };
-  return { held, counts, id: HELD_BASE.id, end };
-}
-// Whether `promise` has settled once the microtasks queued now have run.
-const settledNow = async (promise) => {
-  let settled = false;
-  void promise.then(
-    () => (settled = true),
-    () => (settled = true),
-  );
-  await afterTask();
-  return settled;
+  // What the drawing `by` at `place` measured of `now` against what it draws in
+  // `state`, `measure` over growth that moves what its reader sees.
+  const measured = (state, place, now, measure = MOVES, more = {}, by = place) => {
+    const against = shownIn(state, place);
+    return decide(
+      state,
+      {
+        _tag: "Measured",
+        place,
+        by,
+        reading: now,
+        against,
+        change: against && threadChange(against, now),
+        measure,
+      },
+      facts(now, more),
+    );
+  };
+  return { decide, shownIn, reading, facts, measured, MOVES };
 };
+const EMPTY_PLACES = { places: {}, handed: null };
 
-// A release whose draw ended without drawing it is asked again by the next call, and
-// every caller while a draw runs shares its wait, which settles as that draw ends.
-test("held news asks again for a draw that ended without showing it", async () => {
-  let draw = Promise.withResolvers();
-  const { held, counts, id, end } = await heldSeat(() => draw.promise);
-  try {
-    const first = held.show(id);
-    const second = held.show(id);
-    assert.equal(counts.draws, 1);
-    draw.reject(new Error("the draw failed"));
-    assert.equal(await settledNow(Promise.all([first, second])), true);
-    draw = Promise.withResolvers();
-    const again = held.show(id);
-    assert.equal(counts.draws, 2);
-    draw.resolve();
-    assert.equal(await settledNow(again), true);
-  } finally {
-    end();
+// Each place holds for its own reader, so a seat that leaves the window shows what it
+// held while the panel drawing the same thread keeps its hold.
+test("each place drawing a thread holds news for its own reader", async () => {
+  const { shownIn, reading, measured, MOVES } = await placesOf();
+  const first = reading("Ready.");
+  let state = measured(EMPTY_PLACES, "outlet", first);
+  state = measured(state, "panel", first);
+  assert.equal(shownIn(state, "panel")?.held, false, "the first reading holds nothing");
+  const edited = reading("Ready, and much longer now.");
+  state = measured(state, "outlet", edited);
+  state = measured(state, "panel", edited);
+  for (const place of ["outlet", "panel"]) {
+    const shown = shownIn(state, place);
+    assert.equal(shown?.held, true);
+    assert.equal(shown?.news?.text, "1 new");
+    assert.equal(shown?.messages[1]?.body.plainText, first.messages[1]?.body.plainText);
   }
+  // The seat leaves the window: growth there moves nothing its reader sees.
+  state = measured(state, "outlet", edited, { ...MOVES, moves: false });
+  assert.equal(shownIn(state, "outlet")?.held, false);
+  assert.equal(
+    shownIn(state, "outlet")?.messages[1]?.body.plainText,
+    edited.messages[1]?.body.plainText,
+  );
+  assert.equal(shownIn(state, "panel")?.held, true, "the panel keeps its hold");
+  // A measure decided as it was leaves the places as they were, so a reader measuring
+  // again on each pass draws nothing anew.
+  assert.equal(measured(state, "panel", edited), state);
 });
 
-// A release the seat made itself, as a change of view does (`release`), still asks for
-// the draw that shows it when the user asks to see the news.
-test("held news the seat released itself is drawn when the user asks for it", async () => {
-  const { held, counts, id, end } = await heldSeat(() => Promise.resolve());
-  try {
-    held.release();
-    assert.equal(await settledNow(held.show(id)), true);
-    assert.equal(counts.draws, 1);
-  } finally {
-    end();
+// A gesture that takes the user to the thread shows what every place holds, as the
+// thread stands then, with the summaries each place measured it would keep open.
+test("a release shows every place's hold as the thread stands", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  let state = measured(EMPTY_PLACES, "outlet", reading("Ready."));
+  state = measured(state, "panel", reading("Ready."));
+  const edited = reading("Ready, and much longer now.");
+  state = measured(state, "outlet", edited, { ...MOVES, kept: ["fold"] });
+  state = measured(state, "panel", edited);
+  const later = reading("Ready, and longer still.");
+  state = decide(state, { _tag: "Released" }, facts(later));
+  for (const place of ["outlet", "panel"]) {
+    const shown = shownIn(state, place);
+    assert.equal(shown?.held, false);
+    assert.equal(shown?.messages[1]?.body.plainText, later.messages[1]?.body.plainText);
   }
+  assert.equal(decide(state, { _tag: "Released" }, facts(later)), state);
 });
 
-// A release settles once the reading that takes it is on screen: the draw its drawer
-// says puts it there (`commit`), not the commit itself.
-test("held news shows once the draw that takes its release is on screen", async () => {
-  const { held, id, end } = await heldSeat(() => new Promise(() => {}));
-  try {
-    const shown = held.show(id);
-    const drawn = Promise.withResolvers();
-    held.prepare(heldReading("new")).commit(drawn.promise);
-    assert.equal(await settledNow(shown), false);
-    drawn.resolve();
-    assert.equal(await settledNow(shown), true);
-  } finally {
-    end();
-  }
+// A place that starts drawing the thread, as it moves between surfaces, starts from the
+// hold the place it took over from left, and holds by what it measures itself.
+test("a hold survives a move between places", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  const first = reading("Ready.");
+  let state = measured(EMPTY_PLACES, "margin", first);
+  const edited = reading("Ready, and much longer now.");
+  state = measured(state, "margin", edited);
+  const held = shownIn(state, "margin");
+  assert.equal(held?.held, true);
+  state = decide(state, { _tag: "Left", place: "margin", by: "margin" }, facts(edited));
+  assert.equal(
+    shownIn(state, "panel"),
+    held,
+    "the panel starts from the margin's hold",
+  );
+  state = measured(state, "panel", edited);
+  assert.equal(shownIn(state, "panel")?.held, true);
+  assert.equal(state.handed, null, "the panel took the hold up");
+  // A measure of what a place no longer draws is dropped.
+  const stale = decide(
+    state,
+    {
+      _tag: "Measured",
+      place: "panel",
+      by: "panel",
+      reading: edited,
+      against: held,
+      change: null,
+      measure: { ...MOVES, moves: false },
+    },
+    facts(edited),
+  );
+  assert.equal(stale, state);
 });
 
+// A place is named by its surface, so a seat's card that a card at another outlet
+// replaces can end after the new card measured: its leaving drops nothing of the new
+// card's, which keeps the summary it keeps open over the message the user reads.
+test("a card leaving a place another card took over leaves that card's measure", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  const now = reading("Ready.");
+  const quiet = { ...MOVES, moves: false };
+  let state = measured(EMPTY_PLACES, "outlet", now, quiet, {}, "first seat");
+  state = measured(state, "outlet", now, { ...quiet, kept: ["fold"] }, {}, "next seat");
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+  const left = (by) => decide(state, { _tag: "Left", place: "outlet", by }, facts(now));
+  assert.equal(left("first seat"), state, "the replaced card's end drops nothing");
+  assert.equal(left("next seat").places.outlet, undefined);
+});
+
+// A seat card leaving before its successor measures, as a widget moving its seat between
+// outlets has it, hands on the summaries it kept open over what the reader reads, as well
+// as what it held, so the next card keeps them open.
+test("a card leaving before its successor hands on the summaries it kept open", async () => {
+  const { decide, shownIn, reading, facts, measured, MOVES } = await placesOf();
+  const now = reading("Ready.");
+  const quiet = { ...MOVES, moves: false };
+  let state = measured(
+    EMPTY_PLACES,
+    "outlet",
+    now,
+    { ...quiet, kept: ["fold"] },
+    {},
+    "first seat",
+  );
+  state = decide(
+    state,
+    { _tag: "Left", place: "outlet", by: "first seat" },
+    facts(now),
+  );
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+  state = measured(state, "outlet", now, { ...quiet, kept: ["fold"] }, {}, "next seat");
+  assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
+});
+
+// What holds where (held-news.js, `holds`): nothing before the page has read the log,
+// while the reading is broken or a gesture of the user's stands in the thread, nor in a
+// closed disclosure; the panel's view shows the answer to the user's last turn; the
+// margin's card shows a settlement; a seat shows a reader in it all but a settlement.
+test("each surface's rule for what it holds", async () => {
+  const { shownIn, reading, measured, MOVES } = await placesOf();
+  const asked = reading("Ready.");
+  const turn = (text) =>
+    reading("Ready.", [
+      agent("turn", { seq: 3, author: "user", parent: "opening", text }),
+    ]);
+  const held = (place, from, now, measure = MOVES, more = {}) =>
+    shownIn(
+      measured(measured(EMPTY_PLACES, place, from), place, now, measure, more),
+      place,
+    )?.held;
+  const edited = reading("Ready, and much longer now.");
+  assert.equal(held("outlet", asked, edited, MOVES, { ready: false }), false);
+  assert.equal(held("outlet", asked, edited, MOVES, { continuous: false }), false);
+  assert.equal(held("outlet", asked, edited, MOVES, { gestured: true }), false);
+  assert.equal(held("outlet", asked, edited, { ...MOVES, folded: true }), false);
+  assert.equal(held("outlet", asked, edited, { ...MOVES, inside: true }), false);
+  assert.equal(held("panel", asked, edited, { ...MOVES, inside: true }), true);
+  // The answer to the user's last turn shows at once in the panel's view.
+  const waiting = turn("Any news?");
+  const answered = reading("Ready.", [
+    agent("turn", { seq: 3, author: "user", parent: "opening", text: "Any news?" }),
+    agent("reply", { seq: 4, parent: "turn", text: "Yes." }),
+  ]);
+  assert.equal(held("panel", waiting, answered), false);
+  assert.equal(held("outlet", waiting, answered), true);
+  // A settlement: the margin shows it at once, a seat holds it from a reader in it
+  // where its settlement is in sight.
+  const resolved = reading("Ready, and much longer now.", [], {
+    resolved: { id: "close", author: "agent", seq: 5, ts: "2026-03-01T12:01:00Z" },
+  });
+  assert.equal(held("margin", edited, resolved), false);
+  assert.equal(
+    held("outlet", edited, resolved, {
+      ...MOVES,
+      moves: false,
+      settlement: true,
+      inside: true,
+    }),
+    true,
+  );
+});
+
+// A thread a card holds news of reads as it drew it (held-news.js, `withheld`), so a
+// reaction taken back in another tab while a reply stands on it stays the mark drawn.
 test("held news keeps a reaction taken back elsewhere as it was drawn", async () => {
-  const { HeldNews } = await import("/runtime/records/thread/held-news.js");
+  const { withheld } = await import("/runtime/records/thread/held-news.js");
   /** @param {boolean} taken */
-  const reading = (taken) => {
+  const record = (taken) => {
     const said = (id, seq, author, parent, text) => ({
       id,
       seq,
@@ -1384,41 +1469,21 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
       new Map(),
       [],
     );
-    const descriptor = (source) => ({
-      id: source.id,
-      key: source.key,
-      source,
-      messages: source.msgs,
-      resolved: source.resolved,
-      summaries: source.summaries,
-      reread: (held) => descriptor(held),
-    });
-    return { threads: [descriptor(source)], ready: true, gestured: [] };
+    return source;
   };
-  const owner = document.createElement("section");
-  document.body.append(owner);
-  const held = new HeldNews(
-    owner,
-    () => ({ node: owner, newsMoves: () => true }),
-    () => {},
-  );
-  held.prepare(reading(false), { row: false }).commit();
-  const next = held.prepare(reading(true), { row: false });
-  const drawn = next.reading.threads[0].source;
+  const drawn = withheld(record(false), record(true));
   const mark = drawn.msgs.find(({ id }) => id === "mark");
-  held.dispose();
-  owner.remove();
   assert.equal(mark?.emoji, "👍");
   assert.equal(mark?.withdrawn, undefined);
   // The held thread's turns are those of the messages it holds, so a package reading
-  // them draws what the seat does: the mark still a reaction, and no turn.
+  // them draws what the card does: the mark still a reaction, and no turn.
   assert.deepEqual(
     drawn.turns.map(({ id }) => id),
     ["opening", "answer", "kept"],
   );
 });
 
-test("a thread commits when drawn, and a preparation superseded or cancelled before it paints draws nothing", async (t) => {
+test("a message part draws the pass that paints, and a preparation superseded or cancelled before it paints draws nothing", async (t) => {
   const { createPrimaryReader } =
     await import("/runtime/records/thread/primary-reader.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -1430,15 +1495,10 @@ test("a thread commits when drawn, and a preparation superseded or cancelled bef
   owner.append(outlet);
   document.body.append(owner);
   const root = agent("commit-question", { kind: "comment", author: "user" });
-  const collection = (text = null) => ({
+  const collection = (text) => ({
     phase: "ready",
     threads: readThreadRecords(
-      [
-        servedThread([
-          root,
-          ...(text ? [agent("commit-answer", { seq: 2, text })] : []),
-        ]),
-      ],
+      [servedThread([root, agent("commit-answer", { seq: 2, text })])],
       NO_DOCUMENT,
       new Map(),
       [],
@@ -1447,28 +1507,22 @@ test("a thread commits when drawn, and a preparation superseded or cancelled bef
       [],
     ),
   });
-  // The outlet the reader's view offers for the thread (records/thread/outlets.js).
+  // The outlet the reader's view offers for the thread's answer
+  // (records/thread/outlets.js).
   const parts = (reading) => [
     {
       outlet: outlet.id,
-      part: "thread",
+      part: "message",
       thread: reading.threads[0].key,
-      message: null,
+      message: "commit-answer",
     },
   ];
-  let intent = "opening";
-  const drawn = [];
   const reader = createPrimaryReader(
     owner,
+    {},
     {
-      wholeThread: () => {
-        const captured = intent;
-        return { drawn: () => drawn.push({ captured, text: outlet.textContent }) };
-      },
-    },
-    {
-      // Every thread draws its reply box; this stands in for the box's input wiring,
-      // which composing-input.test.mjs covers.
+      // Every reader's commands carry the reply box's input wiring, which
+      // composing-input.test.mjs covers.
       reply: {
         wireInput: () =>
           Object.assign(() => {}, {
@@ -1486,7 +1540,6 @@ test("a thread commits when drawn, and a preparation superseded or cancelled bef
       },
     },
     () => Promise.resolve(),
-    { answersAtOnce: true },
   );
   t.after(() => {
     reader.unregister();
@@ -1497,28 +1550,25 @@ test("a thread commits when drawn, and a preparation superseded or cancelled bef
   const CONTEXT = { agent: "the agent", ready: true, gestured: [] };
   const prepare = (reading, signal = never) =>
     reader.prepare(CONTEXT, reading, NO_DOCUMENT, signal, parts(reading));
-  await prepare(collection()).paint();
-  assert.equal(drawn.length, 1);
+  await prepare(collection("First answer")).paint();
+  await afterTask();
+  assert.match(outlet.textContent, /First answer/);
 
   for (const abandoned of ["superseded", "cancelled"]) {
-    intent = abandoned;
     const cancellation = new AbortController();
     const pending = prepare(collection("Never drawn"), cancellation.signal);
-    intent = "later navigation";
-    const count = drawn.length;
     let accepted;
     if (abandoned === "superseded") accepted = prepare(collection("Drawn answer"));
     else cancellation.abort();
     assert.equal(pending.current(), false, "a preparation abandoned paints nothing");
-    assert.equal(drawn.length, count);
-    accepted ??= prepare(collection("Drawn answer"));
-    const painted = accepted.paint();
-    // The callback follows the thread's draw before asynchronous preparation.
     await afterTask();
-    assert.equal(drawn.at(-1).captured, "later navigation");
-    assert.match(drawn.at(-1).text, /Drawn answer/);
-    await painted;
-    await prepare(collection()).paint();
+    assert.doesNotMatch(outlet.textContent, /Never drawn/);
+    accepted ??= prepare(collection("Drawn answer"));
+    await accepted.paint();
+    await afterTask();
+    assert.match(outlet.textContent, /Drawn answer/);
+    await prepare(collection("First answer")).paint();
+    await afterTask();
   }
 });
 

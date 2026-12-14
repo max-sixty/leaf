@@ -442,8 +442,8 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
 ):
     """The rail falling takes the card's room, not its thread: the marker becomes a pin,
     and the thread goes on in the floating panel, the reply being written in the card
-    with it, keeping focus, words, and caret. The rail returning gives the thread back
-    to a card the same way."""
+    with it, keeping focus, words, caret and undo history. The rail returning gives the
+    thread back to a card the same way."""
     page = open_page(
         browser,
         serve(OBLIGATION_PAGE, events=[ACTION_ON_OBLIGATION, COMMENT_ON_OBLIGATION]),
@@ -476,6 +476,9 @@ def test_crossing_to_the_small_screen_moves_the_card_s_thread_to_the_panel(
     expect(typed).to_be_focused()
     expect(typed).to_have_js_property("value", "Keep the reaper")
     assert typed.evaluate("el => el.selectionStart") == len("Keep the reape")
+    # The history came along both ways: undo takes back what was typed in the card.
+    page.keyboard.press("ControlOrMeta+z")
+    assert typed.evaluate("el => el.value") != "Keep the reaper"
 
 
 def test_widening_from_a_thread_in_the_panel_lands_in_its_card(browser, serve):

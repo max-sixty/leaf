@@ -33,7 +33,11 @@ import { getService } from "../../base/document-context.js";
 import { threadCollectionAtom } from "./state.js";
 import { holdThreadPlace } from "./focus.js";
 import { holdReplyCompositions } from "./replies.js";
-import { createPrimaryReader, type PrimaryParts } from "./primary-reader.js";
+import {
+  createPrimaryReader,
+  readerHoldsAtom,
+  type PrimaryParts,
+} from "./primary-reader.js";
 import { declareOutletSide, seatComposer, surfaceFocusTarget } from "./surfaces.js";
 import { composerOutlet, outletsOf, type PartOffer } from "./outlets.js";
 import { surfaceContext } from "./inline.js";
@@ -63,14 +67,11 @@ type PrimaryReader = ReturnType<typeof createPrimaryReader>;
 const NO_PARTS: readonly PartOffer[] = Object.freeze([]);
 
 /** A primary reader's presentation: the outlets its view draws for parts of threads
- *  (`parts`, outlets.js), read through `get`, what it asks of a whole thread
- *  (`PrimaryParts`), how
- *  it opens a thread (`reveal`), and whether it makes room for the agent's answer itself
- *  (`answersAtOnce`). */
+ *  (`parts`, outlets.js), read through `get`, what it is told the reader holds
+ *  (`PrimaryParts`), and how it opens a thread (`reveal`). */
 export type PresentationSpec = PrimaryParts & {
   parts: (get: AtomRead) => readonly PartOffer[];
   reveal: OpenPrimary;
-  answersAtOnce?: boolean;
 };
 type YieldingPresentationSpec = PresentationSpec & {
   yielded: () => (() => void) | null;
@@ -190,8 +191,10 @@ export function createThreadPresentation({
   const readRegion = (get: AtomRead) => ({
     collection: get(threadCollectionAtom),
     outlets: offeredOutlets(get),
-    // The outlets the primary reader's view draws, which it draws parts of threads in.
+    // The outlets the primary reader's view draws, which it draws parts of threads in,
+    // and what its place holds of each thread (primary-reader.ts, `readerHoldsAtom`).
     parts: primary?.parts(get) ?? NO_PARTS,
+    held: get(readerHoldsAtom),
     document: get(runtimeAtoms.document),
     settled: settlementsWith(get),
     ...surfaceContext(get),
@@ -352,20 +355,18 @@ export function createThreadPresentation({
   // chrome's `yielded`, asked before its reader goes, returns how to hand the reader
   // taking its place the conversation it shows, which runs once the package holds its
   // registration, as that reader may ask it to present.
-  // A presentation that makes room for the agent's answer to the user's last turn
-  // itself says so (`answersAtOnce`), and its reader draws that answer at once.
   const attachPresentation = (
     owner: Element,
-    { parts, wholeThread, held, reveal, answersAtOnce = false }: PresentationSpec,
+    { parts, held, reveal }: PresentationSpec,
     onFailure: (() => void) | undefined = undefined,
   ) => {
     if (primary) throw new Error("The page already has a primary Thread presentation");
     const reader = createPrimaryReader(
       owner,
-      { ...(wholeThread && { wholeThread }), ...(held && { held }) },
+      { ...(held && { held }) },
       surfaceView,
       () => present(),
-      { answersAtOnce, ...(onFailure ? { onFailure } : {}) },
+      { ...(onFailure ? { onFailure } : {}) },
     );
     const registration = { owner, open: reveal, reader, parts };
     primary = registration;

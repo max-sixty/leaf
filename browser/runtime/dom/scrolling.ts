@@ -407,7 +407,7 @@ export const atScrollEnd = (box: Element, top: number = box.scrollTop) =>
 // instant or not, leaves a glide already headed there alone and turns one whose end has
 // moved toward the new end. Owners that keep a box at its end, such as a card's keeper
 // and a send's landing (`followEnd`, reply-landing.js), move it there at every fit, and
-// a glide following an answer into sight (thread-card.js, `#fitAnswer`) runs through
+// a glide following an answer into sight (records/thread/answers.js, `fit`) runs through
 // those fits.
 export const scrollToEnd = (box: Element, behavior: ScrollBehavior = "instant") => {
   const glide = holding(box);
@@ -903,8 +903,8 @@ export type EndKeeper = {
 // it, as a press of u starts one up a log a stream feeds, stays where it was sent: a
 // keeper that read only the box's offset put that log back at its end and stopped the
 // glide, so the press did nothing. A glide headed to the end stands the reader there
-// from its start, as a thread's glide to follow an answer does (thread-card.js,
-// `#fitAnswer`): read from the offset, a picture loading under the glide left the
+// from its start, as a thread's glide to follow an answer does (records/thread/answers.js,
+// `fit`): read from the offset, a picture loading under the glide left the
 // reader short of the new end. A wheel or key heading the box up, or across a log's
 // long lines, takes it from the keeper at the input (`readerScroll`): the browser applies
 // that scroll a frame or more later, Firefox each wheel's and key's, and the keeper's

@@ -396,7 +396,7 @@ dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
-dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
+dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	5
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-sample.ts	SampleElement	1
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
@@ -459,10 +459,6 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresente
 draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
-element-channel	packages/default/widgets/lf-code.ts	Code	1
-element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1
-element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
-element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
@@ -902,7 +898,6 @@ module-state	browser/runtime/records/code-copy.ts	controls	1
 module-state	browser/runtime/records/code-copy.ts	copyable	1
 module-state	browser/runtime/records/code-copy.ts	deferred	1
 module-state	browser/runtime/records/code-copy.ts	focusedCopy	1
-module-state	browser/runtime/records/code-copy.ts	guardedBars	1
 module-state	browser/runtime/records/code-copy.ts	prepareDocumentBlocks	1
 module-state	browser/runtime/records/code-copy.ts	showing	1
 module-state	browser/runtime/records/code-copy.ts	wantedCopy	1
@@ -943,7 +938,6 @@ module-state	browser/runtime/records/history.ts	writing	1
 module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
-module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1

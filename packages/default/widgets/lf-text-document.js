@@ -142,6 +142,7 @@ import {
 import { textWidth } from "/runtime/lib/text-width.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
+import { copyMark, PressCopy } from "./copy-mark.js";
 
 
 // A fragment's words, as a heading's address spells them (`headingSlugs`).
@@ -857,6 +858,7 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   // Drawing `value` threw `reason`.
   Failed: { value: Value, reason: Schema.Defect() },
   PressedMore: {},
+  PressedCopy: {},
   HeldSource: { block: Schema.String },
   // The listing's lines hold `columns` characters, a tab `tab` of them.
   MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
@@ -1591,6 +1593,7 @@ class Readings {
 const DocumentRoot = Renderer.ref             ("TextDocument.root");
 const ListingRef = Html.ref("TextDocument.listingBox", "div");
 const ListingPre = Html.ref("TextDocument.listing", "pre");
+const ListingCopy = Html.ref("TextDocument.copy", "button");
 const ListingCodeRef = Html.ref("TextDocument.code", "code");
 const PreviewDivRef = Html.ref("TextDocument.previewDiv", "div");
 const PreviewFrameRef = Html.ref("TextDocument.previewFrame", "iframe");
@@ -1832,6 +1835,7 @@ export const TextDocument = Html.component({
       value === $.model.settled ? $ : $.evolve({ settled: value }),
     Failed: ($, failed) => $.evolve({ failed: () => failed }),
     PressedMore: ($) => $.evolve({ all: true }).run(ShowWhole.make()),
+    PressedCopy: ($) => $.run(PressCopy.make({ ref: ListingCopy })),
     HeldSource: ($, { block }) =>
       block === $.model.previewBlock ? $ : $.evolve({ previewBlock: block }),
     Overflowed: ($, { overflows }) =>
@@ -1909,28 +1913,49 @@ export const TextDocument = Html.component({
       count += run.rows.length;
       return drawn;
     });
-    const rows = h.div
-      .ref(ListingRef)
-      .class("lf-text-document-listing lf-ring-frame")
-      .children(
-        // A stop for the keyboard, whose words Leaf's Copy takes (records/code-copy.js).
-        h.pre
-          .ref(ListingPre)
-          .style({ "--lf-number-digits": digits(count) })
-          .attrs({
-            tabindex: "0",
-            "data-lf-copy": "code",
-            ...(preview ? marks("source", file, origin) : { "data-lf-bound-box": "" }),
-          })
-          .pipe(asReadingRegion({ name: "" }))
-          .prop("lfCopy", () => source)
+    // The listing's Copy stands in a toolbar of its own at its corner, and Enter on the
+    // listing, a stop for the keyboard, presses it.
+    const rows = withKeys(
+      h,
+      {
+        title: "On a code block",
+        rows: [
+          {
+            id: "code.copy",
+            keys: ["Enter"],
+            title: "copy code",
+            message: TextDocumentMessage.PressedCopy(),
+          },
+        ],
+      },
+      (keys) =>
+        h.div
+          .ref(ListingRef)
+          .class("lf-text-document-listing lf-ring-frame")
           .children(
-            h.code
-              .ref(ListingCodeRef)
-              .onMount(ListingMount({ listing, columns, tab, language }))
-              .children(runs),
+            keys
+              .control(keys.scope(h.pre), "code.copy")
+              .ref(ListingPre)
+              .style({ "--lf-number-digits": digits(count) })
+              .attrs({
+                tabindex: "0",
+                ...(preview
+                  ? marks("source", file, origin)
+                  : { "data-lf-bound-box": "" }),
+              })
+              .pipe(asReadingRegion({ name: "" }))
+              .children(
+                h.code
+                  .ref(ListingCodeRef)
+                  .onMount(ListingMount({ listing, columns, tab, language }))
+                  .children(runs),
+              ),
+            h.div
+              .attrs(offerAttributes("div", "lf-text-document-bar lf-mark-bar"))
+              .attr("data-lf-joined", "")
+              .children(copyMark(h, { noun: "code", value: source, ref: ListingCopy })),
           ),
-      );
+    );
     // The press under the readings, which shows the whole document in each and goes.
     const more = h.div
       .attrs(offerAttributes("div", "lf-text-document-foot"))

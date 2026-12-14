@@ -53,7 +53,6 @@ import {
   readAtom,
 } from "/runtime/widget-api.js";
 import {
-  declare,
   defineWidget,
 
   drawRoot,
@@ -67,11 +66,12 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes, offer } from "/runtime/lib/controls.js";
+import { copyMark } from "./copy-mark.js";
 import { MAC, plainPress, watchModifier } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-word.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
-import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
+import { keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   markdownBodyFragment,
   markdownSourceOffset,
@@ -224,7 +224,6 @@ class DraftEditing {
   #stopPressAway                      = null;
            #stops                 = [];
   #stopWatch = () => {};
-           #undeclare            ;
   // The toolbar shows again, after typing put it away, while the pointer is on it, and
   // takes presses once the pointer has rested there.
            #arming                               ;
@@ -249,15 +248,6 @@ class DraftEditing {
       arm: () => this.#keepTools(),
       unpoint: () => send(DraftMessage.LeftTools()),
     });
-    // Leaf stands Copy last in the toolbar (`lfBar`), so Tab from the editor reaches
-    // Save first. It copies the source the box shows, the editor's while it is open.
-    // The copy block is the host, the draft's box: Leaf shows Copy only while its block
-    // renders, and the component's own boxes draw none (draft.css).
-    keeps(this.#host, "data-lf-copy", "Markdown");
-    this.#undeclare = declare(room, {
-      lfCopy: () => this.#editor?.value ?? this.#args.saved,
-      lfBar: tools,
-    });
     this.#listen();
     // A recovered edit outranks the authored text: the user typed it and never got it
     // sent, so it must survive exactly as the composer's drafts do.
@@ -270,14 +260,17 @@ class DraftEditing {
     return label ? `“${label}”` : `the ${addressableWord(this.#host)}`;
   }
 
-  // Typing moves the output once it rests.
+  // Typing moves the output, and the words Copy takes, once it rests.
   #restText() {
     clearTimeout(this.#rests);
-    this.#rests = window.setTimeout(() => {
-      this.#rests = 0;
-      if (this.#editor)
-        this.#send(DraftMessage.RestedTyping({ text: this.#editor.value }));
-    }, PAUSE);
+    this.#rests = window.setTimeout(() => this.#rested(), PAUSE);
+  }
+
+  #rested() {
+    clearTimeout(this.#rests);
+    this.#rests = 0;
+    if (this.#editor)
+      this.#send(DraftMessage.RestedTyping({ text: this.#editor.value }));
   }
 
   #setArmed(on         ) {
@@ -400,12 +393,13 @@ class DraftEditing {
     this.#stopPressAway?.();
     this.#stopArming();
     for (const stop of this.#stops.splice(0)) stop();
-    this.#undeclare();
-    keeps(this.#host, "data-lf-copy", null);
   }
 
+  // The tools take presses once the user leaves the editor or rests the pointer on
+  // them, by which time the typing has rested, so Copy takes every word typed.
   #keepTools() {
     this.#arming.reset();
+    if (this.#rests) this.#rested();
     this.#send(DraftMessage.KeptTools());
   }
 
@@ -868,6 +862,10 @@ export const Draft = Html.component({
                         ),
                   ),
                 ),
+                // Copy stands last, so Tab from the editor reaches Save first. It
+                // copies the words the box shows, the open editor's as of its typing's
+                // last rest, which leaving the editor settles.
+                copyMark(h, { noun: "Markdown", value: model.held ?? saved }),
               ),
           ),
       ),

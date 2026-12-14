@@ -16,6 +16,8 @@ import {
   WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
+import { PresentCopy } from "/runtime/widget-api.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -462,11 +464,19 @@ function controlRow(h, { key, r }) {
 
 function codeBlock(h, sql, params) {
   return h.div.class("code").children(
-    // Leaf's Copy stands at the statement's corner and copies it as written.
-    h.pre
-      .attr("data-lf-copy", "code")
-      .prop("lfCopy", () => sql)
-      .children(highlight(h, sql)),
+    h.pre.children(highlight(h, sql)),
+    // Copy stands at the statement's corner and copies it as written.
+    h.div.attrs(offerAttributes("div", "code-tools lf-mark-bar")).children(
+      actionPress(h, "mark", "lf-code-copy", "Copy code", { action: "copy" }, (press) =>
+        press.onMount(
+          PresentCopy({
+            value: sql,
+            success: "Code copied",
+            error: "Unable to copy code",
+          }),
+        ),
+      ),
+    ),
     params?.length
       ? h.dl
           .class("params")

@@ -67,7 +67,7 @@ export {
   TakeBack,
 
 } from "./host/leaf-services.js";
-export { drawRoot, WidgetOutput } from "./readings/widget-primitives.js";
+export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -143,7 +143,7 @@ export function drawAuthored     (
 
 // ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts", "lfCopy", "lfBar"]         ;
+const DECLARED = ["lfParts"]         ;
 
 
 

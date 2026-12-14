@@ -1154,6 +1154,29 @@ def test_opening_a_closed_tab_reads_none_of_its_document_s_lines_for_tab_stops(
     expect(listing).to_be_focused()
 
 
+def test_enter_on_a_text_document_copies_its_words(browser, serve):
+    """Enter on a text document's listing copies the document, as its Copy does, and
+    the listing names that key while the user is on it."""
+    url = serve(
+        leaf_page(
+            "Copied document",
+            '<lf-text-document id="doc" source="doc-text" class="language-python">'
+            "</lf-text-document>",
+        )
+    )
+    text = "first = 1\nsecond = 2\n"
+    page_data_model.cmd_data_set(serve.page_dir, "doc-text", text)
+    page = open_page(browser, url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    listing = page.locator("#doc pre")
+    listing.focus()
+    expect(listing).to_have_attribute("aria-keyshortcuts", "Enter")
+    page.keyboard.press("Enter")
+    expect(page.locator("#doc .lf-code-copy")).to_have_accessible_name("Code copied")
+    assert page.evaluate("navigator.clipboard.readText()") == text
+    expect(listing).to_be_focused()
+
+
 def test_the_page_presents_without_waiting_for_a_closed_tab_s_document(browser, serve):
     """A document in a tab nobody opened draws once the page has presented, each in a
     task of its own, so presentation waits only for the document in view. Drawn first,

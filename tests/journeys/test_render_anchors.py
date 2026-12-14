@@ -324,7 +324,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     url = live_url(serve(document()))
     page = open_page(browser, url)
     page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    # The draft's Copy stands in its toolbar (`lfBar`); these are the code blocks'.
+    # The draft's Copy stands in its toolbar; these are the code blocks'.
     expect(page.locator("#draft .lf-draft-tools > .lf-code-copy")).to_have_count(1)
     controls = page.locator(".lf-code-copy:not(#draft *)")
     expect(controls).to_have_count(3)
@@ -336,11 +336,12 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(page.locator("#colored")).to_have_attribute("aria-keyshortcuts", "Enter")
     expect(page.locator("#numbered .lf-quiet")).to_have_count(1)
 
+    # A document block's Copy anchors to its block beside the names the author gave it;
+    # the widget's stands in its own toolbar and leaves the author's names alone.
     anchors = {}
     for block, control in (
         ("colored", document_controls.nth(0)),
         ("plain", document_controls.nth(1)),
-        ("numbered", page.locator("#numbered .lf-code-copy")),
     ):
         anchors[block] = control.evaluate(
             """(copy, selector) => {
@@ -350,16 +351,21 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
                 copyAnchor: getComputedStyle(copy).positionAnchor,
               };
             }""",
-            "#numbered .lf-code-source" if block == "numbered" else f"#{block}",
+            f"#{block}",
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
         "plain": {"--authored-plain"},
-        "numbered": {"--authored-numbered"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors
         assert reading["copyAnchor"] in reading["names"], anchors
+    assert (
+        page.locator("#numbered .lf-code-source").evaluate(
+            "pre => getComputedStyle(pre).anchorName"
+        )
+        == "--authored-numbered"
+    )
 
     def copy(pre_selector, control, expected, *, keyboard=False):
         button = control
@@ -448,6 +454,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
       detachedCodeWidget.style.removeProperty('display');
     }""")
     copy("#numbered .lf-code-source", widget_copy, widget)
+    # Enter on the widget's source copies it too, named with the block's other keys.
+    copy("#numbered .lf-code-source", widget_copy, widget, keyboard=True)
 
     pre = page.locator("#colored")
     pre.scroll_into_view_if_needed()

@@ -599,11 +599,11 @@ lines is no bar (the maintainer).
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
         Command, the only place the kit looks one up. Done: the motion study's controls
-        (#9564), the gloss card (#9566) and the trace's review gestures (#9565). Left:
-        the timeline's scroller, the shot's root and toolbar, the draft's root, body and
-        tools, the code's bar and playhead row, the sample's root, the file tree's root
-        (for focus to its search), the table of contents, the tabs' strip, and the
-        trace's and trace comparison's source image and viewport;
+        (#9564), the gloss card (#9566), the trace's review gestures (#9565) and the
+        table of contents (#9579). Left: the timeline's scroller, the shot's root and
+        toolbar, the draft's root, body and tools, the code's bar and playhead row, the
+        sample's root, the file tree's root (for focus to its search), the tabs' strip,
+        and the trace's and trace comparison's source image and viewport;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

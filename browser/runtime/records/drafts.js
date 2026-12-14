@@ -975,17 +975,17 @@ export const holdReply = (
 ) => {
   const current = activeDraftRecord(ctx);
   if (!current) return false;
-  const { held: was, heldAttempt: wasAttempt, ...rest } = current;
   // Beside a reply another message left, an empty one adds nothing to it.
-  const kept =
-    beside && was
-      ? held
-        ? { held: `${was}\n\n${held}`, heldAttempt: randomId() }
-        : { held: was, heldAttempt: wasAttempt }
-      : held
-        ? { held, heldAttempt }
-        : null;
-  keepDraft(ctx, kept ? { ...rest, ...kept } : rest);
+  if (beside && !held) return true;
+  const { held: was, heldAttempt: _attempt, ...rest } = current;
+  const joined = beside && was;
+  const words = joined ? `${was}\n\n${held}` : held;
+  keepDraft(
+    ctx,
+    words
+      ? { ...rest, held: words, heldAttempt: joined ? randomId() : heldAttempt }
+      : rest,
+  );
   return true;
 };
 export const clearDraft = (ctx        ) => {

@@ -258,6 +258,8 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
     `Command.make("Bad", { args: {} }, () => { Effect.runPromise(eff); return Effect.void; });`,
     `Subscription.make("Eager", [fetch("/api")], () => Stream.empty);`,
     `Layer.succeed(Tag, { now: performance.now() });`,
+    // Only a lazy `.prop` callback runs outside the phase; a value is read in it.
+    `Html.component({ name: "Prop" }).make({ init: () => null, update: {}, view: (h) => h.div.prop("title", document.title) });`,
   ]) {
     assert.equal(
       ruleReports(effectPurityRule, impure, { filename: pkgTsFile, globals }).length,
@@ -323,8 +325,18 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
     [],
   );
 
+  // A helper called for a `.prop` value runs in the phase.
+  assert.equal(
+    reports(`
+      const label = () => document.title;
+      Html.component({ name: "Labels" }).make({ init: () => null, update: {}, view: (h) => h.div.prop("title", label()) });
+    `).length,
+    1,
+  );
+
   // A phase may build a detached built-in element to ask the platform a question, as a
-  // value's sanitization; a custom element's constructor can do anything.
+  // value's sanitization; a custom element's constructor can do anything, and an image
+  // or a media element fetches its source while detached.
   assert.deepEqual(
     reports(`
       const sanitized = (value) => { const input = document.createElement("input"); input.value = value; return input.value; };
@@ -332,7 +344,7 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
     `),
     [],
   );
-  for (const tag of ['"lf-example"', "tag"])
+  for (const tag of ['"lf-example"', "tag", '"img"', '"video"'])
     assert.equal(
       reports(`
         const tag = "p";

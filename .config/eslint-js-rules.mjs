@@ -875,10 +875,10 @@ const isEffectBoundaryCall = (node) => {
 // Layer's), and a lazy `.prop(name, fn)` browser callback (such as `lfCommands`). What a
 // boundary's arguments evaluate eagerly is the rule's own check of eager arguments.
 const isDeferred = (n) => {
+  if (!isFunctionNode(n)) return false;
   const parent = n.parent;
   if (parent?.type === "CallExpression" && methodOf(parent) === "prop")
     return parent.arguments[1] === n;
-  if (!isFunctionNode(n)) return false;
   for (let child = n, at = parent; at; child = at, at = at.parent)
     if (isEffectBoundaryCall(at) && at.arguments.includes(child)) return true;
   return false;
@@ -1013,8 +1013,12 @@ const EFFECT_RUN_ESCAPES = new Set([
 // `document.createElement("input")`: a built-in element, detached, reads nothing the page
 // holds and writes nothing until something attaches it, so a phase may build one to ask
 // the platform a question, as a value's sanitization, the way it calls `CSS.supports`.
-// A custom element's tag (one with a hyphen) or a computed one runs a constructor, which
-// can do anything, so those stay host I/O.
+// Most built-ins also load nothing while detached, but `img`, `audio` and `video` fetch
+// their source as soon as it is set, so those stay host I/O, as does a custom element's
+// tag (one with a hyphen) or a computed one, which runs a constructor that can do
+// anything. An `input` fetches too once a later attribute makes it an image button with
+// a source, which this check, reading only the tag, doesn't see.
+const LOADS_DETACHED = new Set(["img", "audio", "video"]);
 const createsBuiltIn = (node) => {
   const member = node.parent;
   const call = member?.parent;
@@ -1030,7 +1034,8 @@ const createsBuiltIn = (node) => {
     call.arguments.length === 1 &&
     tag.type === "Literal" &&
     typeof tag.value === "string" &&
-    !tag.value.includes("-")
+    !tag.value.includes("-") &&
+    !LOADS_DETACHED.has(tag.value.toLowerCase())
   );
 };
 

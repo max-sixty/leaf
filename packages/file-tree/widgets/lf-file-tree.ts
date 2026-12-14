@@ -32,6 +32,12 @@
  * stays as the reader left it. The mount
  * reads no folds while search is open, whose matches open folders of their own.
  *
+ * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
+ * and the reader goes on to Trees' search: the root's focus counts a route
+ * (`reached`), and the mount puts the reader in the search as the count moves, once per
+ * route, so a later route lands there again and a revision that keeps the count lands
+ * nowhere.
+ *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
  * keeps the field's text and focus. Each row is a native button, so Enter or Space on
@@ -47,7 +53,6 @@ import {
   Mount,
   Option,
   Queue,
-  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -94,14 +99,19 @@ const FileTreeProps = Schema.Struct({
   value: Schema.optional(InputReading<typeof FileList.Type>()),
 });
 const Folders = Schema.Array(Schema.String);
-// `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
-// which the tab keeps.
-const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
+// `rows` is how many rows Trees shows, `closed` the folders the reader has closed, which
+// the tab keeps, and `reached` how many routes have landed on the navigator.
+const FileTreeModel = Schema.Struct({
+  rows: Schema.Number,
+  closed: Folders,
+  reached: Schema.Number,
+});
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
   CountedRows: { rows: Schema.Number },
   // The folders of the file list Trees holds, and those of them closed.
   ChangedFolds: { listed: Folders, closed: Folders },
+  ReachedNavigator: {},
 });
 type FileTreeMessage = typeof FileTreeMessage.Type;
 const decodeFolders = Schema.decodeUnknownOption(Folders);
@@ -138,9 +148,9 @@ const DrawTreesArgs = Schema.Struct({
   closed: Folders,
   // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
   keys: Schema.Record(Schema.String, Schema.String),
+  // How many routes have landed on the navigator, each of which goes on to the search.
+  reached: Schema.Number,
 });
-// The navigator's own element, `<lf-file-tree>`.
-const FileTreeRoot = Renderer.ref<HTMLElement>("FileTree.root");
 
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
@@ -148,11 +158,9 @@ const DrawTrees = Mount.makeStream(
   "DrawTrees",
   { args: DrawTreesArgs },
   (node: HTMLElement, args, changes) =>
-    Stream.callback<FileTreeMessage, never, Renderer.Refs>((queue) =>
+    Stream.callback<FileTreeMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
-        const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(FileTreeRoot));
         const stage = shadowStage(node, []);
         const tree = yield* Effect.acquireRelease(
           Effect.sync(() => {
@@ -243,6 +251,10 @@ const DrawTrees = Mount.makeStream(
           const named = stage.querySelector('[role="tree"]');
           keeps(named, "aria-label", next.label || "Files");
           keepsAttributes(named, last?.keys ?? {}, next.keys);
+          if (last && next.reached !== last.reached) {
+            const search = stage.querySelector("input");
+            if (search) focusDestination(search, "return");
+          }
         };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.
@@ -327,11 +339,6 @@ const DrawTrees = Mount.makeStream(
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             onCurrentLocation((place, cause) => {
-              // A route to this navigator lands on Trees' search.
-              if (host && place === host) {
-                const search = stage.querySelector("input");
-                if (search) focusDestination(search, "return");
-              }
               if (isRow(place) && stage.contains(place) && cause !== "press")
                 scrollIntoView(place, { block: "nearest" });
             }),
@@ -368,8 +375,9 @@ export const FileTree = Html.component({
   model: FileTreeModel,
   message: FileTreeMessage,
 }).make({
-  init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
+  init: ({ props }) => ({ rows: -1, closed: keptClosed(props), reached: 0 }),
   update: {
+    ReachedNavigator: ($) => $.evolve({ reached: $.model.reached + 1 }),
     CountedRows: ($, { rows }) => $.evolve({ rows }),
     // The folds of the listed folders replace the Model's for them, and the Model keeps
     // its own for every folder the list leaves out.
@@ -424,7 +432,7 @@ export const FileTree = Html.component({
           ? "No matching files."
           : null;
     return drawRoot(h, (root) =>
-      root.ref(FileTreeRoot).children(
+      root.on("focus", FileTreeMessage.ReachedNavigator()).children(
         withKeys(h, FILE_KEYS, (keys) =>
           h.div.class("lf-file-tree lf-ui").children(
             h.div
@@ -437,6 +445,7 @@ export const FileTree = Html.component({
                   label,
                   closed: model.closed,
                   keys: keys.field,
+                  reached: model.reached,
                 }),
               ),
             // The tree's box is chrome, but its message that it holds no files is the

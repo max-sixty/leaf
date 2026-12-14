@@ -17,15 +17,18 @@ from leaf.log.projection import (
     retirement_holders,
     retirement_outcomes,
 )
+from leaf.pages.render_gate.scheme import unready_finding
 from leaf.source.reading import SourceReading
 from leaf.source.registry.contract import (
     is_element_name,
     retirement_slots,
 )
 from leaf.source.render_checks import (
+    PageNotReady,
     evaluate_probe,
     one_frame,
     rendered,
+    start_near_work,
     wait_for_probe,
 )
 from leaf.source.structure import GLOBAL_ATTRIBUTES, SourceDocument
@@ -284,6 +287,13 @@ def thread_findings(context: _PageContext, known: list[Finding]) -> list[Finding
             found[Finding("thread-not-drawn", values=values)] = None
         else:
             rendered(page)
+            # Opening the thread mounts its messages' widgets, a live sample among
+            # them, so the readings wait for the work they start as the first do.
+            try:
+                start_near_work(page, fixed_server=True)
+            except PageNotReady as error:
+                found[unready_finding(error)] = None
+                continue
             wait_for_probe(page, "pageSettled")
             found.update(dict.fromkeys(_widget_findings(context)))
     return [finding for finding in found if finding not in known]

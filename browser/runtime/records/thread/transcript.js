@@ -95,7 +95,7 @@ import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
 import { iconSvg } from "../../lib/icon-paths.js";
-import { renderMarkdown } from "../../lib/markdown.js";
+import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, summaryRanges } from "./summary-ranges.js";
 import { scrollThreadIntoView } from "./reply-landing.js";
@@ -148,27 +148,19 @@ import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 
 
 
-// A summary's words, led by the name its agent gave the range as their first
+// A summary's words as HTML, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
 // with no paragraph, as a list does, and a summary with no words, hold the name as a
 // paragraph of its own.
 function summaryWords({ text, label }                                  ) {
-  const words = document.createElement("template");
-  words.innerHTML = text ? renderMarkdown(text, pageLinks) : "";
-  if (!label) return words.innerHTML;
-  const name = document.createElement("strong");
-  name.className = "lf-summary-label";
-  name.textContent = label;
-  const first = words.content.firstChild;
-  if (first instanceof Element && first.localName === "p") {
-    if (!/[.!?:…]$/u.test(label)) name.append(".");
-    first.prepend(name, " ");
-  } else {
-    const named = document.createElement("p");
-    named.append(name);
-    words.content.prepend(named);
-  }
-  return words.innerHTML;
+  const words = text ? renderMarkdown(text, pageLinks) : "";
+  if (!label) return words;
+  const name = escapeMarkup(label);
+  const opening = /^<p(?:\s[^>]*)?>/.exec(words)?.[0];
+  if (!opening)
+    return `<p><strong class="lf-summary-label">${name}</strong></p>${words}`;
+  const stop = /[.!?:…]$/u.test(label) ? "" : ".";
+  return `${opening}<strong class="lf-summary-label">${name}${stop}</strong> ${words.slice(opening.length)}`;
 }
 
 // ---------------------------------------------------------------------------

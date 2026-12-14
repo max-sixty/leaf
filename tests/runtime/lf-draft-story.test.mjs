@@ -31,6 +31,7 @@ const rest = {
   hovering: false,
   armed: false,
   fold: null,
+  history: null,
 };
 // The save sends the generation of the draft holding its words.
 const saving = RecordAction.make({
@@ -64,7 +65,13 @@ const type = (/** @type {any} */ s, /** @type {string} */ text) => {
  *  act while the save travels, so they wait on the draft itself. */
 const save = (/** @type {any} */ s) =>
   open(s)
-    .send({ _tag: "StartedSave", text: "New words", attempt: "a1", focused: true })
+    .send({
+      _tag: "StartedSave",
+      text: "New words",
+      attempt: "a1",
+      focused: true,
+      history: null,
+    })
     .keepPending(RecordAction)
     .expectExact(FocusDraft.make(), saving)
     .resolve(FocusDraft, Component.noop);
@@ -73,7 +80,7 @@ test("a press opens the editor on the words the draft store holds, else the save
   story((s) => {
     open(s);
     assert.deepEqual(s.model, opened);
-    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null, history: null });
     // Words the store holds aren't the saved ones, so the caret pressed in the saved
     // words carries into none of them; the user arrives in the editor.
     s.send({ _tag: "AskedToOpen", at: [2, 2], arrive: true, kept: "Unsent words" });
@@ -81,8 +88,30 @@ test("a press opens the editor on the words the draft store holds, else the save
     const [{ command }] = s.pending;
     assert.deepEqual(
       [command.name, command.args],
-      ["ArriveInDraftEditor", { at: null, arrive: true }],
+      ["ArriveInDraftEditor", { at: null, arrive: true, history: null }],
     );
+    s.resolve(command, Component.noop);
+  }));
+
+test("an editor opening on the words the last one closed on takes up its history", () =>
+  story((s) => {
+    // The editor's words, caret and undo history as it closed (`leaf-text`'s `held`).
+    const history = { kind: "draft", text: "Old words" };
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: null, history });
+    open(s);
+    // The open editor holds it from here, so the Model keeps no closed editor alive.
+    assert.equal(s.model.history, null);
+    let [{ command }] = s.pending;
+    assert.deepEqual(
+      [command.name, command.args],
+      ["ArriveInDraftEditor", { at: null, arrive: false, history }],
+    );
+    s.resolve(command, Component.noop);
+    // Words the store holds aren't the ones it closed on, so this one starts afresh.
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null, history });
+    s.send({ _tag: "AskedToOpen", at: null, arrive: true, kept: "Unsent words" });
+    [{ command }] = s.pending;
+    assert.deepEqual(command.args, { at: null, arrive: true, history: null });
     s.resolve(command, Component.noop);
   }));
 
@@ -134,7 +163,7 @@ test("the output holds the editor's words as it opens and as typing rests, until
     assert.equal(s.model.held, "Old words");
     type(s, "Old wor").send({ _tag: "RestedTyping", text: "Old wor" });
     assert.equal(s.model.held, "Old wor");
-    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null, history: null });
     assert.equal(s.model.held, null);
     // A rest the closing overtook holds nothing.
     s.send({ _tag: "RestedTyping", text: "Old w" });
@@ -199,13 +228,13 @@ test("closing the editor gives the toolbar back at rest", () =>
   story((s) => {
     type(open(s), "Old word")
       .send({ _tag: "PointedAtTools" })
-      .send({ _tag: "ClosedEditor", focused: false, fold: null });
+      .send({ _tag: "ClosedEditor", focused: false, fold: null, history: null });
     assert.deepEqual(s.model, rest);
   }));
 
 test("closing the editor the user is in puts them on Edit", () =>
   story((s) => {
-    open(s).send({ _tag: "ClosedEditor", focused: true, fold: null });
+    open(s).send({ _tag: "ClosedEditor", focused: true, fold: null, history: null });
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     ]);
@@ -213,12 +242,12 @@ test("closing the editor the user is in puts them on Edit", () =>
 
 test("a discard by pointer folds the draft back from the height the editor took", () =>
   story((s) => {
-    open(s).send({ _tag: "ClosedEditor", focused: false, fold: 240 });
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: 240, history: null });
     assert.equal(s.model.fold, 240);
     // Opening again forgets it, so a close that folds nothing leaves none.
     open(s);
     assert.equal(s.model.fold, null);
-    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null, history: null });
     assert.equal(s.model.fold, null);
   }));
 

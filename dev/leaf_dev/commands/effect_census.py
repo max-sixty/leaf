@@ -264,7 +264,6 @@ NAMED = (
         "createMarginRoving.drawnMargin",
     ),
     # Anchor marks and controls.
-    ("annotations/anchor-paint.ts", "createAnchorPaint.paintHand"),
     (
         "annotations/anchor-controls.ts",
         "createAnchorControls.visualActionGroups createAnchorControls.seated "
@@ -306,7 +305,6 @@ NAMED = (
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),
     ("records/views.ts", "viewMembers lastShownAtom"),
-    ("base/view-reveals.ts", "claimViewExit finishViewExit"),
     ("effect-widget.ts", "viewsOf"),
     # Document scheduler.
     ("state/semantic-state.ts", "documentPassAtom"),

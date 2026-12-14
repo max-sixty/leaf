@@ -230,7 +230,7 @@ syntax highlights name `[data-lf-syntax]` and every element in it
 (`browser/runtime/marks.css`) and each row of a text document
 (`packages/default/styles/text-document.css`), and the comment
 marks name each element the runtime marks as holding marked words
-(`browser/runtime/lib/keeps.ts`, `holdWords`). Slotted words
+(`browser/runtime/annotations/comment-marks.ts`, `holds`). Slotted words
 are styled from their light parent: on 2026-11-14 a rule naming the host painted
 slotted words in all three Playwright engines, one naming the slot painted them only
 in Chromium, and one naming an element between the slot and the shadow root painted
@@ -601,8 +601,8 @@ opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chro
 159.0.8154.6 ran none. Leaf counts what a sample's page does after loading only while
 its frame shows, except that a block's page counts until it arrives or a deadline
 passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
-`page check --render` scrolls each frame still waiting into view
-(`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
+`page check --render` scrolls each frame still waiting into view, or waits for the page
+of one no scroll can show (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
 its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,
@@ -1334,7 +1334,7 @@ Chromium headless shell 156.0.8078.4, Firefox 157 and WebKit 27.2 all ship it. O
 2026-11-05 it answered correctly at a range's edges and inside a shadow tree passed in
 `shadowRoots`, which it needs in every engine. Two things keep a thread's passage
 marks from using it to say which mark the pointer is on
-(`browser/runtime/annotations/anchor-paint.ts`, `markHit`):
+(`browser/runtime/annotations/comment-marks.ts`, `markHit`):
 
 - Its cost grows with the ranges the page's highlights hold, every one of them read
   on each call. At the last of a paragraph's marks, one call took 20 µs at 32 and
@@ -1350,8 +1350,10 @@ So `markHit` takes the caret lookup's text node and offset, reads the one or two
 characters' boxes around the offset, and finds the marks covering that character in
 an index of the marks' live ranges, the ones the highlight paints. After a change to
 the page's words, anchor placement places again only the threads whose quotes the
-page's index of quotes says the change moved (readings/quote-search.ts, `told`), and the index reads
-again only those threads' ranges. Recheck by timing
+page's index of quotes says the change moved (readings/quote-search.ts, `told`). The
+index is built whole from the marks as they then stand, on the first hit test after
+any mark moves (`markIndexAtom`), so a hover reads it as it was built and a change to
+the marks costs one build, of every mark's pieces. Recheck by timing
 `highlightsFromPoint` over a mark on pages of 32 and 512 marks, and at a point under a
 covering box; once its cost holds still and every engine names nothing under a cover,
 `markHit` can ask it instead of keeping its own index.

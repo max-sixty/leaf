@@ -343,6 +343,7 @@ def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
     wait_for_revision(page, 2)
     assert page.evaluate("() => window.firstDeck.isConnected")
     open_card(page, f"{lands}-ask")
+    expect(page.locator(SHOWN)).to_have_count(1)
     # The tab keeps the card the deck moved the reader to, so a reload opens it too.
     page.reload(wait_until="load")
     wait_until_ready(page)
@@ -957,6 +958,58 @@ def test_a_flick_sends_the_card_where_a_slow_drag_as_short_settles_back(browser,
     assert page.evaluate(OPEN) == "store-ask"
     drag(1, 0.05)
     page.wait_for_function(f"() => ({OPEN})() !== 'store-ask'")
+
+
+def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
+    """A deck inside another deck's card holds the swipes begun on its own cards; the
+    deck around it, which hears the press pass through its own element first, stays on
+    the card holding the nested deck."""
+    nested = leaf_page(
+        "Nested decks",
+        "<h1>Nested decks</h1>"
+        '<lf-deck id="outer"><section id="outer-one"><h3 id="outer-one-h">Inside</h3>'
+        '<lf-deck id="inner">'
+        + card("in-store", "Keep Redis?")
+        + card("in-beta", "Ship the beta?")
+        + "</lf-deck></section>"
+        + card("outer-two", "Post the notes?")
+        + "</lf-deck>",
+    )
+    context = browser.new_context(
+        has_touch=True, viewport={"width": 900, "height": 800}
+    )
+    page = open_page(browser, serve(nested), context=context)
+    shown = """(deck) => document.querySelector(
+      `#${deck} > [data-lf-view]:not([hidden], [data-lf-deck-leaving])`)?.id ?? null"""
+    page.wait_for_function(f"() => ({shown})('inner') === 'in-store-ask'")
+    assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
+    cdp = context.new_cdp_session(page)
+    box = page.locator("#in-store-ask-h").bounding_box()
+    x, y = box["x"] + 200, box["y"] + box["height"] / 2
+    # A flick after the finger rests a second sends a card on (as the flick test above).
+    start = datetime.now(UTC).timestamp()
+    for kind, dx, at in [
+        ("touchStart", 0, 0),
+        ("touchMove", -15, 1.025),
+        ("touchMove", -30, 1.05),
+    ]:
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {
+                "type": kind,
+                "touchPoints": [{"x": x + dx, "y": y, "id": 0}],
+                "timestamp": start + at,
+            },
+        )
+    wait_for_check_api(page, "(api) => api.dragHeld(api.readAtom)")
+    cdp.send(
+        "Input.dispatchTouchEvent",
+        {"type": "touchEnd", "touchPoints": [], "timestamp": start + 1.05},
+    )
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    page.wait_for_function(f"() => ({shown})('inner') !== 'in-store-ask'")
+    page.wait_for_function(LANDED)
+    assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
 
 
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):

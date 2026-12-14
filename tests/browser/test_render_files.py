@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     consume_browser_errors,
+    hold_routes,
     holding,
     http_error_console,
     leaf_page,
@@ -752,6 +753,39 @@ def test_a_retry_after_a_save_with_no_answer_keeps_the_typing_after_it(
         "Failed to load resource: net::ERR_FAILED",
         *([http_error_console(409)] if typed == "on" else []),
     )
+
+
+def test_a_retry_answered_after_the_reader_left_retry_leaves_them_where_they_went(
+    browser, serve, tmp_path
+):
+    """Retry puts the reader in the editor once the file reads, as the control they
+    pressed goes; a reader who moved on before the answer came stays where they went."""
+    file = tmp_path / "notes.md"
+    url = serve(
+        leaf_page(
+            "Notes",
+            '<h1 id="title" tabindex="-1">Notes</h1>'
+            '<lf-file-editor id="notes-file" binding="notes"></lf-file-editor>',
+        ),
+        packages=["file-editor"],
+    )
+    file.write_text("Notes.\n")
+    bind_file(serve.page_dir, "notes", file)
+    # The file is gone as the editor first reads it, and back before the retry.
+    file.unlink()
+    page = open_page(browser, live_url(url))
+    widget = page.locator("lf-file-editor")
+    retry = widget.get_by_role("button", name="Retry", exact=True)
+    expect(retry).to_be_visible()
+    file.write_text("Notes.\n")
+    with hold_routes(page, "**/api/files/notes") as held:
+        retry.focus()
+        page.keyboard.press("Enter")
+        holding(page, held, 1, "the read the retry sends")
+        page.locator("#title").focus()
+    expect(widget.locator(".cm-line", has_text="Notes.")).to_be_visible()
+    expect(page.locator("#title")).to_be_focused()
+    consume_browser_errors(page, http_error_console(400))
 
 
 def test_a_retry_while_saves_lose_their_answers_keeps_the_typing_after_them(

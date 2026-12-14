@@ -79,6 +79,8 @@ export const renderMarkdown = (
 /** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
  *  turn, such as the attribute its Copy finds it by (records/block-controls.js). */
 export type FencedBlock = () => Readonly<Record<string, string>>;
+/** `text` as HTML that shows it as written, as the renderer escapes a text token. */
+export const escapeMarkup = (text: string) => dialect(true).utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
 // that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
 // so it is for markup its caller has already checked. Every other reading shows a tag

@@ -59,7 +59,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   besideMarker: "data-lf-beside-marker",
   flush: "data-lf-flush",
   // The cursor's paint, on the element under the pointer, which the margin likewise does
-  // not hear: the hand over a thread's mark (annotations/anchor-paint.js,
+  // not hear: the hand over a thread's mark (annotations/comment-marks.js,
   // annotation-chrome.css), and the aim's hand where it has an item and the crosshair of
   // Draw mode and Capture area (annotations/composing/aim.js).
   overMark: "data-lf-over-mark",
@@ -74,7 +74,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // The language a code block's `<code>` is coloured as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
-  // name (lib/keeps.js, `holdWords`; marks.css).
+  // name (annotations/comment-marks.js, `holds`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
   // rules name (lib/keeps.js, `holdWords`; marks.css).

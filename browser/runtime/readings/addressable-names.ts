@@ -26,9 +26,10 @@
  * the modules' options, whatever the page draws: what the author's markup settles is a
  * fold of the Source. One that hands a drawn element reads what the page draws, as a
  * widget or a script may draw an element no Source holds, and follows what the walk
- * tells of the words drawn there (`followWords`) and of what names a part
- * (`followFiling`), as each naming it reads does. A form without `get` reads once
- * (`readAtom`), for a caller such as a paint or a press. */
+ * tells of the words it reads (`elementReading`), of how the elements it reads are put
+ * together (`followOwn`) and of what names a part (`followFiling`), as each naming it
+ * reads does. A form without `get` reads once (`readAtom`), for a caller such as a
+ * paint or a press. */
 import { isElementName } from "../state/registry-contract.js";
 import { registry } from "../state/registry.js";
 import {
@@ -36,7 +37,7 @@ import {
   CAPTIONS,
   elementReading,
   followFiling,
-  followWords,
+  followOwn,
   HEADING,
   named,
   SUMMARY,
@@ -154,7 +155,7 @@ function firstIn(node: Nameable): Nameable | string | null {
   return null;
 }
 const tagsIn = (selector: string): ReadonlySet<string> => new Set(selector.split(", "));
-const HEADING_TAGS = tagsIn(HEADING);
+export const HEADING_TAGS = tagsIn(HEADING);
 const SUMMARY_TAGS = tagsIn(SUMMARY);
 const CAPTION_TAGS = tagsIn(CAPTIONS);
 const SECTION_TAGS = tagsIn("section, article");
@@ -297,11 +298,16 @@ function firstControlIn(node: SourceElement): SourceElement | null {
 export const accessibleName = (element: Element) =>
   namingWords(readAtom, accessibleNaming(readAtom, element));
 // The name an element has itself, before any holder lends it one, and where it comes
-// from.
-const ownNamingOf = (get: AtomRead, node: Nameable): Naming<Nameable> | null =>
-  addressableNaming(get, node) ??
-  namedBy(get, drawn(node) ? captionOf(node) : childOf(node, CAPTION_TAGS)) ??
-  accessibleNaming(get, node);
+// from. A drawn element's is read from how it is put together, its children and
+// attributes, which it follows (`followOwn`), and from the words of what names it.
+const ownNamingOf = (get: AtomRead, node: Nameable): Naming<Nameable> | null => {
+  if (drawn(node)) followOwn(get, node);
+  return (
+    addressableNaming(get, node) ??
+    namedBy(get, drawn(node) ? captionOf(node) : childOf(node, CAPTION_TAGS)) ??
+    accessibleNaming(get, node)
+  );
+};
 export const ownNamingWith = (get: AtomRead, element: Element) =>
   ownNamingOf(get, element) as Naming | null;
 export const ownNaming = (element: Element) => ownNamingWith(readAtom, element);
@@ -313,19 +319,23 @@ const saysItself = (node: Nameable) =>
     ? [...authoredHolder(node).childNodes].some((child) => bareWords(child)?.trim())
     : node.children.some((child) => typeof child === "string" && child.trim()));
 // The label is read from the authored Source handed it, which a reader that takes `get`
-// follows with the settlements and the modules' options, or from a drawn element, which
-// it follows as the walk tells of a change to its words (`followWords`) or to what
-// names it, such as a <label> for it or a caption over it (`followFiling`).
+// follows with the settlements and the modules' options, or from a drawn element. A
+// drawn element's label follows the words it is read from, each reading following its
+// own (`elementReading`, `named`), and how the element and its holders are put together
+// (`followOwn`), which decides whether it holds words of its own and what names it: a
+// section named by its heading follows the heading and its own children, not a counter
+// a script rewrites in a paragraph further down, and a result its section names follows
+// the words a script later gives it. It follows a <label> for it or a caption over it
+// as the walk refiles (`followFiling`).
 export function addressableLabelWith(get: AtomRead, node: Nameable | null | undefined) {
   if (!node) return "";
-  if (drawn(node)) {
-    followWords(get, node);
-    followFiling(get);
-  }
+  if (drawn(node)) followFiling(get);
   const own = namingWords(get, ownNamingOf(get, node));
   if (own) return own;
   const said = widgetSays(get, node);
   if (said) return excerptWords(said, LABEL_WORDS);
+  // Whether it holds words of its own is read from what its outlet holds directly.
+  if (drawn(node)) followOwn(get, authoredHolder(node));
   const excerpt = () =>
     excerptWords(
       drawn(node) ? elementReading(get, node) : named(get, node),

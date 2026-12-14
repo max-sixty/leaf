@@ -45,8 +45,10 @@ from render_harness import (
 from browser.navigation import (
     color_cue_markup,
 )
+from browser.threads import thread_row
 from leaf.log import event_log as events_model
 from leaf.source.render_checks import rendered
+from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -1181,3 +1183,117 @@ def test_a_comment_leaves_its_block_as_the_page_wrote_it(browser, serve):
     told(page)
     expect_comment_notes(page, "#list", 1)
     assert page.evaluate(read) == before
+
+
+# A widget that stages a sentence into its declared shadow root, inside an element of its
+# own there.
+SHADOW_WORDS = "Words a widget stages in its shadow root."
+SHADOW_WORDS_DECLARATION = {
+    "description": "A widget whose shadow root holds a sentence.",
+    "attributes": {"properties": {}, "required": ["id"]},
+    "content": "empty",
+    "shadow": True,
+    "example": '<lf-staged-words id="example"></lf-staged-words>',
+}
+SHADOW_WORDS_MODULE = f"""
+import {{ Component, Effect, Html, Mount, Schema }} from '/vendor/effect-ui.js';
+import {{ defineWidget, drawRoot, widgetProps }} from '/runtime/effect-widget.js';
+import {{ shadowStage }} from '/runtime/widget-api.js';
+
+const StageWords = Mount.make('test/StagedWords', {{ args: {{}} }}, (node) =>
+  Effect.sync(() => {{
+    const host = node.closest('lf-staged-words');
+    if (!host || host.shadowRoot) return Component.noop;
+    const words = document.createElement('p');
+    words.id = 'staged';
+    words.textContent = '{SHADOW_WORDS}';
+    shadowStage(host, [words]);
+    return Component.noop;
+  }}),
+);
+
+const StagedWords = Html.component({{
+  name: 'StagedWords',
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+}}).make({{
+  init: () => null,
+  update: {{}},
+  view: (h) => drawRoot(h, (root) => root.children(h.span.onMount(StageWords({{}})))),
+}});
+
+export default defineWidget('lf-staged-words', StagedWords);
+"""
+
+
+def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(
+    browser, serve
+):
+    """A comment's mark paints the words a widget stages in its declared shadow root,
+    on the element there that holds them, which the mark's rules name. The pointer over
+    the marked words stands on the shadow root's host as the document sees it, so the
+    host wears the hand a press on the mark opens the thread with."""
+    comment = {
+        "kind": "comment",
+        "author": "user",
+        "revision": 1,
+        "text": "Which words?",
+        "anchor": {"section": "staged", "quote": "stages in its shadow"},
+    }
+    url = serve(
+        leaf_page(
+            "Shadow words",
+            '<h1>Shadow words</h1><lf-staged-words id="host"></lf-staged-words>',
+        ),
+        events=[comment],
+        layer_registry={"lf-staged-words": SHADOW_WORDS_DECLARATION},
+        layer_widgets={"lf-staged-words.js": SHADOW_WORDS_MODULE},
+    )
+    page = open_page(browser, url)
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
+    assert painted(page, "lf-mark") == "stages in its shadow"
+    holder = page.locator("#host").locator("#staged")
+    expect(holder).to_have_attribute("data-lf-marked-words", "")
+    assert (
+        holder.evaluate(
+            "p => getComputedStyle(p, '::highlight(lf-mark)').backgroundColor"
+        )
+        != "rgba(0, 0, 0, 0)"
+    )
+    x, y = mark_point(page, "lf-mark")
+    page.mouse.move(x - 40, y - 40)
+    page.mouse.move(x, y, steps=3)
+    expect(page.locator("[data-lf-over-mark]")).to_have_count(1)
+    expect(page.locator("#host[data-lf-over-mark]")).to_have_count(1)
+
+
+def test_a_thread_on_a_tab_not_chosen_lights_once_the_tab_is_chosen(browser, serve):
+    """A thread on an element in a tab the page didn't open shows nothing there, and
+    once the user chooses the tab, its row in Threads lights the element as any other
+    thread's does. Choosing a tab changes only what hides the element."""
+    url = serve(named_source("root-tabs"))
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": "results-thread",
+            "author": "user",
+            "revision": 1,
+            "text": "Which run is this?",
+            "anchor": {"section": "rehearsal-results"},
+        },
+    )
+    page = open_page(browser, url)
+    results = page.locator("#rehearsal-results")
+    expect(results).to_be_hidden()
+    page.get_by_role("tab", name="Evidence").click()
+    expect(results).to_be_visible()
+    thread_row(page, "results-thread").hover()
+    # Read once the hover has drawn: a later reading of the whole page, such as the
+    # state read retried after two minutes, would light it and hide a reading that
+    # never heard the tab open.
+    rendered(page)
+    assert "hover" in (results.get_attribute("data-lf-mark") or "").split(), (
+        "the row lit nothing on the element its thread stands on in the chosen tab"
+    )

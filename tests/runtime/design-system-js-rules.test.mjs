@@ -258,6 +258,8 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
     `Command.make("Bad", { args: {} }, () => { Effect.runPromise(eff); return Effect.void; });`,
     `Subscription.make("Eager", [fetch("/api")], () => Stream.empty);`,
     `Layer.succeed(Tag, { now: performance.now() });`,
+    // Only a lazy `.prop` callback runs outside the phase; a value is read in it.
+    `Html.component({ name: "Prop" }).make({ init: () => null, update: {}, view: (h) => h.div.prop("title", document.title) });`,
   ]) {
     assert.equal(
       ruleReports(effectPurityRule, impure, { filename: pkgTsFile, globals }).length,
@@ -265,6 +267,139 @@ test("effect-purity bans host I/O and Effect.run* escapes in pure phases and eag
       impure,
     );
   }
+});
+
+test("effect-purity follows a pure phase into the module's functions it calls", () => {
+  const globals = { document: "readonly", window: "readonly" };
+  const reports = (code) =>
+    ruleReports(effectPurityRule, code, { filename: pkgTsFile, globals });
+
+  // A view that hands off to a helper of the module is held to the view's purity, an
+  // event handler's closure in the helper included, through a chain of helpers and a
+  // helper an array method calls at once.
+  for (const [code, through] of [
+    [
+      `const draw = (h, model) => h.div.attr("data-focus", document.hasFocus() ? "" : undefined);
+       Html.component({ name: "Helper" }).make({ init: () => null, update: {}, view: (h, model) => draw(h, model) });`,
+      "`draw`",
+    ],
+    [
+      `function focusMark() { return document.hasFocus(); }
+       function draw(h) { return h.div.attr("data-focus", focusMark() ? "" : undefined); }
+       Html.component({ name: "Chain" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`,
+      "`draw` → `focusMark`",
+    ],
+    [
+      `const draw = (h) => h.div.on("focusout", () => Msg.Left({ on: document.hasFocus() ? "page" : "away" }));
+       Html.component({ name: "Handler" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`,
+      "`draw`",
+    ],
+    [
+      `const row = (item) => item + window.scrollY;
+       Html.component({ name: "Rows" }).make({ init: () => null, update: {}, view: (h) => h.div(h.props.items.map(row)) });`,
+      "`row`",
+    ],
+  ]) {
+    const found = reports(code);
+    assert.equal(found.length, 1, code);
+    assert.ok(found[0].includes(`through ${through}`), found[0]);
+  }
+
+  // A helper the phase reaches only inside a Command, a Mount or a Subscription's stream
+  // runs at effect time, and one the module imports is another module's concern.
+  assert.deepEqual(
+    reports(`
+      const read = () => document.title;
+      const Cmd = Command.make("C", { args: {} }, () => Effect.sync(() => read()));
+      const Mnt = Mount.make("M", { args: {} }, () => Effect.sync(() => read()));
+      const load = (path) =>
+        Subscription.make(path, Stream.fromEffect(Effect.tryPromise({ try: () => read(), catch: (e) => e })));
+      import { drawn } from "./elsewhere.js";
+      Html.component({ name: "Deferred" }).make({
+        init: () => null,
+        update: { Go: ($) => $.run(Cmd.make({})) },
+        subscriptions: () => [load("a")],
+        view: (h) => h.div.onMount(Mnt({})).children(drawn(h)),
+      });
+    `),
+    [],
+  );
+
+  // A component built inside a boundary's arguments still runs its phases as pure
+  // phases, so the boundary around it defers none of them.
+  assert.equal(
+    reports(`
+      const L = Layer.succeed(Tag, Html.component({ name: "P" }).make({ init: () => null, update: {}, view: (h) => h.div(document.title) }));
+      const M = Mount.make("M", { args: {} }, () => Effect.sync(() => Html.component({ name: "P" }).make({ init: () => null, update: {}, view: (h) => h.div(document.title) })));
+    `).length,
+    2,
+  );
+  assert.equal(
+    ruleReports(
+      effectComponentHardeningRule,
+      `const L = Layer.succeed(Tag, Html.component({ name: "P" }).make({ init: () => { throw new Error("no"); }, update: {}, view: (h) => h.div() }));`,
+      { filename: pkgTsFile, globals },
+    ).length,
+    1,
+  );
+
+  // A phase given a module function by name, or an update handler given one, is that
+  // function's code.
+  for (const [code, through] of [
+    [
+      `const draw = (h) => h.div(document.title);
+       Html.component({ name: "P" }).make({ init: () => null, update: {}, view: draw });`,
+      "draw",
+    ],
+    [
+      `function go($) { void document.body; return $; }
+       Html.component({ name: "P" }).make({ init: () => null, update: { Go: go }, view: (h) => h.div() });`,
+      "go",
+    ],
+  ]) {
+    const found = reports(code);
+    assert.equal(found.length, 1, code);
+    assert.ok(found[0].includes(`through \`${through}\``), found[0]);
+  }
+
+  // A helper called for a `.prop` value runs in the phase.
+  assert.equal(
+    reports(`
+      const label = () => document.title;
+      Html.component({ name: "Labels" }).make({ init: () => null, update: {}, view: (h) => h.div.prop("title", label()) });
+    `).length,
+    1,
+  );
+
+  // A phase may build a detached built-in element to ask the platform a question, as a
+  // value's sanitization; a custom element's constructor can do anything, and an image
+  // or a media element fetches its source while detached.
+  assert.deepEqual(
+    reports(`
+      const sanitized = (value) => { const input = document.createElement("input"); input.value = value; return input.value; };
+      Html.component({ name: "Asks" }).make({ init: () => sanitized("1"), update: {}, view: (h, m) => h.div(m) });
+    `),
+    [],
+  );
+  for (const tag of ['"lf-example"', "tag", '"img"', '"video"'])
+    assert.equal(
+      reports(`
+        const tag = "p";
+        const build = () => document.createElement(${tag});
+        Html.component({ name: "Builds" }).make({ init: () => build(), update: {}, view: (h) => h.div() });
+      `).length,
+      1,
+      tag,
+    );
+
+  // Recursion, direct and mutual, ends: each helper is read once.
+  const recursive = reports(`
+    function a(n) { return n ? b(n - 1) : document.title; }
+    function b(n) { return a(n); }
+    function self(n) { return n ? self(n - 1) : 0; }
+    Html.component({ name: "Loop" }).make({ init: () => null, update: {}, view: (h) => h.div(a(3), self(2)) });
+  `);
+  assert.equal(recursive.length, 1);
 });
 
 test("no-get-animations-mutation allows read-only getAnimations and tracked handles while refusing playback mutations on getAnimations", () => {

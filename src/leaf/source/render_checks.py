@@ -578,6 +578,14 @@ _RENDERED = """() => new Promise((settle) => {
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => settle(true))));
 })"""
 _LEAF = "() => Boolean(document.querySelector('script[data-lf-entry]')?.lfReadiness)"
+# How long a check waits for the page of a sample no scroll can show while that page
+# makes no progress. A page that waits on a rendering the browser never gives its
+# frame, as a chart sized by its first layout does (browser/browser-support.md, "A
+# sample's page out of view in Chromium"), never arrives. A page that waits on none
+# arrives well within this, and keeps making progress on a starved machine. The bound
+# matches the one a block sample's host keeps for its height out of view (`SIZING_MS`,
+# host/sample.ts).
+UNSHOWN_STALL_MS = 20_000
 
 
 def start_near_work(page, state: dict | None = None, **ready) -> None:
@@ -593,7 +601,10 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
     each frame, at any depth, waits for the page holding it, and each `data-lf-unseen`
     frame is then scrolled into view and its holder waited for, and every box the
     scroll moved goes back. One no scroll can show, in a closed disclosure, a shut tab
-    or a box clipped to nothing, stays as the page has it."""
+    or a box clipped to nothing, stays as the page has it, and the check waits for
+    that frame's own page instead (`_await_unshown`). That page still upgrades, and its
+    sample redraws as it does, so a reading taken before it arrives would read a page
+    still changing."""
     from playwright.sync_api import Error as PlaywrightError
 
     evaluate_probe(page, "startNearWork")
@@ -605,8 +616,9 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
             tried.add(frame)
             try:
                 # The page holding the frame counts its loading and the near work it
-                # starts; one still unseen, in a closed disclosure or a shut tab,
-                # would never settle.
+                # starts. A holder still marked after its own turn waited for it is
+                # one whose page waits on a rendering it never gets, and would never
+                # settle.
                 holder = frame.parent_frame
                 if (
                     holder.parent_frame is not None
@@ -616,6 +628,7 @@ def start_near_work(page, state: dict | None = None, **ready) -> None:
                     wait_until_ready(holder, timeout_ms=ready.get("timeout_ms"))
                 if frame.frame_element().evaluate(_UNSEEN):
                     _show(frame, page, state, ready)
+                    _await_unshown(frame)
             except PlaywrightError:
                 # A sample retired or reloaded meanwhile has no frame to show.
                 if not frame.is_detached():
@@ -661,6 +674,26 @@ def _show(frame, page, state, ready) -> None:
         pass  # A box that never stops moving can't be scrolled into view.
     for boxes in held:
         boxes.evaluate(_PUT_BACK)
+
+
+def _await_unshown(frame) -> None:
+    """Wait until the page holding `frame`, a sample's frame that no scroll showed,
+    has heard that frame's page arrive, or until that page has gone `UNSHOWN_STALL_MS`
+    without progress, as one waiting on a rendering it never gets does. The page
+    holding the frame stopped counting the frame's page (host/sample.js), so nothing
+    else waits for it."""
+    element = frame.frame_element()
+    if element.evaluate(_SEEN):
+        return
+    try:
+        wait_until_ready(frame, timeout_ms=UNSHOWN_STALL_MS)
+    except PageNotReady:
+        return
+    # The mark goes once the page holding the frame hears the frame's page arrive, a
+    # message after that page's own readiness.
+    _wait_for_driver(
+        element.owner_frame(), _SEEN, element, "the sample's host never heard it arrive"
+    )
 
 
 def install_window_errors(page, heard) -> None:

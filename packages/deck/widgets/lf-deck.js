@@ -407,12 +407,12 @@ const ShowCards = Command.make(
       const { host } = deck;
       const next = cardAt(deck.cards, index);
       if (route === "opening") {
-        viewsOf(host).show(next);
+        yield* viewsOf(host).show(next);
         return Msg.ReadingChanged();
       } else if (route === "revealed") {
         return Msg.HeldFloor({ floor: measuredFloor(host, 0) });
       } else {
-        viewsOf(host).show(next);
+        yield* viewsOf(host).show(next);
         const floor = measuredFloor(host, 0);
         layoutChanged(host);
         return Msg.HeldFloor({ floor });
@@ -467,7 +467,6 @@ const Motion = Mount.makeStream(
                 }
 
                 const played              = [];
-                let finishExit                      = null;
                 let leftSent = false;
                 const now = performance.now();
                 const rapid =
@@ -489,15 +488,11 @@ const Motion = Mount.makeStream(
                 const finishLeaving = () => {
                   if (leftSent) return;
                   leftSent = true;
-                  finishExit?.();
-                  finishExit = null;
                   Queue.offerUnsafe(queue, Msg.EndedLeaving({ id: move.id }));
                 };
                 const release = hold(host);
                 yield* Effect.addFinalizer(() =>
                   Effect.sync(() => {
-                    finishExit?.();
-                    finishExit = null;
                     for (const animation of played) animation.cancel();
                     release();
                   }),
@@ -506,7 +501,7 @@ const Motion = Mount.makeStream(
                 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
                 const canLeave = Boolean(previous && !rapid && !reduced);
                 const leaveTop = canLeave && previous ? previous.offsetTop : null;
-                finishExit = viewsOf(host).show(next, canLeave ? previous : null);
+                yield* viewsOf(host).show(next);
                 Queue.offerUnsafe(
                   queue,
                   Msg.SwitchedCard({

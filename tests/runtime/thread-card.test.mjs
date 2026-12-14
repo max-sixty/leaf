@@ -771,7 +771,7 @@ test("the page presents a thread message once its code is dressed, and again aft
       editable: false,
       reactions: null,
       todos: [],
-      body: { kind: "prose", authored: false, html, plainText: "" },
+      body: { kind: "prose", authored: false, html, codeBlocks: [], plainText: "" },
     },
     place: ALONE,
     folded: false,

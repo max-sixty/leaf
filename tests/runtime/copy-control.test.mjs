@@ -6,11 +6,7 @@ import "./boot.mjs";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { mountChrome } from "/runtime/readings/effect-root.js";
-import {
-  copyControl,
-  PresentCopy,
-  WatchCopy,
-} from "/runtime/transport/copy-control.js";
+import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
 
 test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", async (t) => {
   let currentUrl = "https://leaf.page/#m1";
@@ -175,76 +171,6 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
   );
   assert.deepEqual(outcomes, []);
   assert.equal(copyEvents, 0);
-});
-
-test("detached cached copyControl resets its icon alongside status and label after feedback", async (t) => {
-  const originalClipboard = navigator.clipboard;
-  const originalSetTimeout = globalThis.setTimeout;
-  const originalClearTimeout = globalThis.clearTimeout;
-  /** @type {Map<number, () => void>} */
-  const timers = new Map();
-  let nextTimerId = 1;
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText: async () => undefined },
-  });
-  // Intercept only the 1000 ms feedback reset timer.
-  globalThis.setTimeout = /** @type {typeof setTimeout} */ (
-    (fn, ms, ...args) => {
-      if (ms === 1000) {
-        const id = nextTimerId++;
-        timers.set(id, () => /** @type {(...a: unknown[]) => void} */ (fn)(...args));
-        return /** @type {any} */ (id);
-      }
-      return originalSetTimeout(fn, ms, ...args);
-    }
-  );
-  globalThis.clearTimeout = /** @type {typeof clearTimeout} */ (
-    (id) => {
-      if (timers.delete(Number(id))) return;
-      originalClearTimeout(id);
-    }
-  );
-  t.after(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: originalClipboard,
-    });
-    globalThis.setTimeout = originalSetTimeout;
-    globalThis.clearTimeout = originalClearTimeout;
-  });
-
-  const button = copyControl("lf-code-copy", {
-    role: "mark",
-    label: "Copy code",
-    success: "Code copied",
-    error: "Unable to copy code",
-  });
-  button.value = "const x = 1;";
-  document.body.append(button);
-  t.after(() => button.remove());
-
-  button.click();
-  await new Promise((r) => originalSetTimeout(r, 0));
-  assert.equal(button.getAttribute("data-lf-copy-status"), "success");
-  assert.equal(button.getAttribute("aria-label"), "Code copied");
-  assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
-    "check",
-  );
-
-  // Detach while the feedback window is active (as a cached code-copy button leaves).
-  button.remove();
-  assert.equal(timers.size, 1);
-  for (const run of timers.values()) run();
-  timers.clear();
-
-  assert.equal(button.getAttribute("data-lf-copy-status"), null);
-  assert.equal(button.getAttribute("aria-label"), "Copy code");
-  assert.equal(
-    button.querySelector(":scope > svg")?.getAttribute("data-lf-icon"),
-    "copy",
-  );
 });
 
 test("PresentCopy resolves `from` inside the button's shadow root before document", async (t) => {

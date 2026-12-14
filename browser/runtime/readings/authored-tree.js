@@ -51,6 +51,7 @@ import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/obligations/source.js";
+import { blockAttributes, codeOf } from "./block-anchors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import {
@@ -237,6 +238,7 @@ const extractShadow = (
 
 
 
+
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
 // widget's seat): a block the theme scrolls sideways whatever its class says (a `pre`, a
 // table that lays data out, a widget that shows its data whole), and a bounded block,
@@ -303,6 +305,7 @@ export function walkSource(
       };
     }
     const extractedShadow = extractShadow(element);
+    const code = !ns && element.localName === "pre" && codeOf(element) !== null;
     if (holdsMarkup(element, declarations)) {
       return {
         tag: element.localName,
@@ -311,6 +314,7 @@ export function walkSource(
         children: [],
         markup: element.innerHTML,
         ...(ns && { ns }),
+        ...(code && { code }),
         ...(extractedShadow && { shadow: extractedShadow.shadow }),
       };
     }
@@ -330,6 +334,7 @@ export function walkSource(
       attrs,
       children,
       ...(ns && { ns }),
+      ...(code && { code }),
       ...(extractedShadow && { shadow: extractedShadow.shadow }),
     };
   };
@@ -397,6 +402,7 @@ export function walkSource(
       ...(node.shadow && { shadow: node.shadow }),
       ...(node.opaque && { opaque: true }),
       ...(node.ns && { ns: node.ns }),
+      ...(node.code && { code: true }),
       scope,
       inExhibit,
     });
@@ -675,7 +681,7 @@ const drawPlainElement = (
   node               ,
   overrides                ,
 ) => {
-  const attrs = mergeSourceAttrs(node, overrides?.attrs);
+  const attrs = blockAttributes(node, mergeSourceAttrs(node, overrides?.attrs));
   const group =
     attrs[kernelMarks["reading-role"] .attribute] === "group" ? attrs.id : undefined;
   return group

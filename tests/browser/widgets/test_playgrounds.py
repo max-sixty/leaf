@@ -10,9 +10,11 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    PREVIEW,
     clocked,
     consume_browser_errors,
     displayed,
+    dwelt,
     holding,
     http_error_console,
     leaf_page,
@@ -2210,6 +2212,51 @@ def test_toolbar_playground_sticks_unifies_controls_keeps_local_out_and_explains
         "cutoff": "42rem",
         "design": "a",
     }
+
+
+def test_a_toolbar_option_shows_its_small_as_its_tip_and_a_press_chooses_it(
+    browser, serve
+):
+    """A toolbar option keeps the `<small>` after its name out of its segment, where a
+    listener still hears it in the option's name. A pointer resting on the option shows
+    those words in a tooltip under it, which the pointer can move onto, and the next
+    option's at once; a press on the name chooses the option and puts the tip away. A
+    Tab onto an option shows its tip, an arrow along the options shows the next one's,
+    and Escape puts it away."""
+    page = open_page(clocked(browser), serve(named_source("playground")))
+    resized(page, 1280, 720)
+    tip = page.locator(PREVIEW)
+    normal, high = page.locator("#priority-normal"), page.locator("#priority-high")
+    high_words = "Starts ahead of normal jobs, at twice the base rate."
+    expect(high.locator("small")).to_have_css("clip-path", "inset(50%)")
+    expect(page.get_by_role("radio", name=f"High {high_words}")).to_have_count(1)
+
+    high.hover()
+    dwelt(page)
+    expect(tip).to_have_text(high_words)
+    option = high.bounding_box()
+    assert tip.bounding_box()["y"] >= option["y"] + option["height"]
+    tip.hover()
+    dwelt(page)
+    expect(tip).to_have_text(high_words)
+    normal.hover()
+    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+
+    high.click()
+    expect(high.locator("input")).to_be_checked()
+    expect(tip).to_have_count(0)
+
+    page.mouse.move(0, 0)
+    dwelt(page)
+    page.get_by_role("button", name="GPU batch").focus()
+    page.keyboard.press("Tab")
+    expect(high.locator("input")).to_be_focused()
+    expect(tip).to_have_text(high_words)
+    page.keyboard.press("ArrowLeft")
+    expect(normal.locator("input")).to_be_checked()
+    expect(tip).to_have_text("Waits for free accelerators, at the base rate.")
+    page.keyboard.press("Escape")
+    expect(tip).to_have_count(0)
 
 
 def test_preset_updates_fields_and_slices_in_one_undo_step_with_synthesized_output(

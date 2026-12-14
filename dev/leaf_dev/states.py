@@ -3755,6 +3755,13 @@ def playground_explanation(page: Page) -> None:
     settle(page)
 
 
+def playground_option_tip(page: Page) -> None:
+    """A toolbar option's tip: the pointer at rest on High shows what the option means
+    and costs, under it."""
+    page.locator("#priority-high").hover()
+    rest_past_dwell(page)
+
+
 def playground_instruction(page: Page) -> None:
     """The playground's instruction opened over the page, with its copy."""
     page.get_by_role("button", name="Show instruction").click()
@@ -4412,6 +4419,7 @@ STATES = (
     State("playground-controls", "notification-playground", playground_controls),
     State("playground-instruction", "notification-playground", playground_instruction),
     State("playground-explanation", "notification-playground", playground_explanation),
+    State("playground-option-tip", "playground", playground_option_tip),
     State("playground-inline-end", "motion-playground", page_end),
     State("playground-tall-stage", "alert-thresholds", playground_tall_stage),
     State(

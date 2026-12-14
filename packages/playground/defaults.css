@@ -897,6 +897,16 @@ lf-playground[controls="toolbar"] > .lf-playground-split {
     float: none;
     pointer-events: none;
   }
+  /* A Choice option's `<small>` says what it means and costs: the option shows it as its
+   * tip (lf-playground.ts, `ChoiceHead`), and a listener hears it in the option's name. */
+  :where(aside:scope fieldset > label:has(> input[type="radio"])) > small {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   :where(:scope fieldset > label:has(> input[type="radio"]:checked)),
   :where(:scope button[aria-pressed="true"]) {
     color: var(--lf-accent);

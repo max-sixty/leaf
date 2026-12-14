@@ -7,10 +7,11 @@
      lines of detail, and Escape, a press or moving on puts them away. A button built
      with `actionPress` (controls.js) draws its own, so a view calls `tooltip` only for a
      link or a row.
-   - `placedTip` draws the same face at a place that is no control, such as a chart's
-     point, while the view that knows the place draws it. It takes no pointer, which goes
-     on reading what is under it, and asks to close on Escape and on a press with the
-     message its drawer gives it.
+   - `placedTip` draws the same face at a place that is no button or link, such as a
+     chart's point or a radio's label, while the view that knows the place draws it. It
+     takes no pointer, which goes on reading what is under it, unless the view lets the
+     pointer onto it, and asks to close on Escape and on a press with the message its
+     drawer gives it.
    - `titleWhereCut` gives a line that is no button the browser's own tooltip while its box
      cuts it.
    - `placeLink` makes a link to a place on the page open the card that shows the place.
@@ -402,7 +403,11 @@ export const tooltip =                                                          
 const PlacedTooltipEvents = UiSchema.TaggedEnum({ Dismissed: {} });
 const PlacedTooltip = Html.component({
   name: "leaf/PlacedTooltip",
-  props: Schema.Struct({ at: Schema.Union([Schema.String, Positioning.Rect]) }),
+  props: Schema.Struct({
+    at: Schema.Union([Schema.String, Positioning.Rect]),
+    side: Schema.optional(Positioning.Side),
+    hoverable: Schema.optional(Schema.Boolean),
+  }),
   model: Schema.Null,
   message: PlacedTooltipEvents,
   events: PlacedTooltipEvents,
@@ -419,23 +424,22 @@ const PlacedTooltip = Html.component({
   init: () => null,
   update: ($, event) => $.emit(event),
   view: (h) => {
-    const { at } = h.props;
+    const { at, side = "top", hoverable = false } = h.props;
     return (
       tooltipBox(h)
         // The age draws its tooltip in a shadow root of its own, which the sheet reaches by
         // part alone (preview.css, `::part(lf-preview)`).
         .attr("part", "lf-preview")
-        .attr("data-lf-placed", "")
+        .attr("data-lf-placed", hoverable ? undefined : "")
         .popover("manual", true)
         .attr("style", `${BOX};${Positioning.positionerStyle("fixed")}`)
         .onMount(
           Positioning.TrackPosition(
             Positioning.trackArgs(
               { sideOffset: TOOLTIP_GAP, positionMethod: "fixed" },
-              // The side the kit's own tooltip takes.
               typeof at === "string"
-                ? { side: "top", anchorSelector: at }
-                : { side: "top", anchorSelector: ":root", anchorRect: at },
+                ? { side, anchorSelector: at }
+                : { side, anchorSelector: ":root", anchorRect: at },
             ),
           ).pipe(Mount.map(() => Component.noop)),
         )
@@ -450,18 +454,28 @@ const PlacedTooltip = Html.component({
 });
 
 /** A tooltip at `at`, an element of the view's tree by its selector, which it follows, or
- *  a box in the window, for as long as the view draws it. `dismissed` is the message its
- *  drawer hears as Escape puts it away (`StandingTooltips`). */
+ *  a box in the window, for as long as the view draws it. It stands on the kit's own
+ *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
+ *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
+ *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape puts
+ *  it away (`StandingTooltips`). */
 export const placedTip =                 (
   h             ,
   {
     at,
+    side,
+    hoverable,
     dismissed,
     ...words
-  }                                                                          ,
+  }
+
+
+
+
+   ,
 )                     =>
   PlacedTooltip(h, {
-    props: { at },
+    props: { at, ...(side && { side }), ...(hoverable && { hoverable }) },
     onEmit: { Dismissed: () => dismissed },
     slots: { face: tooltipFace(h, words) },
   });

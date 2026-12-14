@@ -277,7 +277,6 @@ NAMED = (
     ("annotations/design.ts", "inspectEl legendRoot createDesignMode.paintLegend"),
     ("annotations/composing/aim.ts", "createAim.paintInspect"),
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
-    ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     # Each hint map's state, which its session writes from outside the tree
     # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and

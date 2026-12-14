@@ -18,8 +18,6 @@ import {
 import { widgetImports } from "../state/widget-imports.js";
 import { getService } from "../base/document-context.js";
 import { LayerClient } from "../transport/layer-client.js";
-import { watchCodeBlocks } from "./code-copy.js";
-import { watchHeadingLinks } from "./heading-links.js";
 import { watchMediaImages } from "./media.js";
 import { runHeadScripts } from "./leaf-root.js";
 import { watchNativeContent } from "./native-content.js";
@@ -131,8 +129,6 @@ export async function upgradeWidgets({
   if (initialDocument.scripts.length) await runHeadScripts(initialDocument.scripts);
   afterScripts?.();
   watchNativeContent();
-  watchCodeBlocks();
-  watchHeadingLinks();
   watchMediaImages();
   watchRootHeaders();
   await whenApplicationPresented();

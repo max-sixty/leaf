@@ -91,6 +91,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.pages.render_gate.scheme import collect_page_exceptions
 from leaf.records import page_data as page_data_model
+from leaf.records import revisioning as revisioning_model
 from leaf.source.render_checks import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
@@ -5453,11 +5454,16 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
         reply.click()
         expect(reply).to_be_focused()
         page.keyboard.press("Escape")
-    # Retiring the code-copy claim returns authored focus state.
-    code.evaluate("""el=>{
-      const words=el.querySelector('code');
-      words.replaceWith(...words.childNodes);
-    }""")
+    # A revision that takes the code out of the block returns authored focus state.
+    index = serve.page_dir / "index.html"
+    index.write_text(
+        re.sub(
+            r"<pre id=\"code\"([^>]*)><code>(.*?)</code>",
+            r'<pre id="code"\1>\2',
+            index.read_text(),
+        )
+    )
+    assert revisioning_model.activate_source(serve.page_dir).error is None
     expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
     if authored is None:
         expect(code).not_to_have_attribute("tabindex", "0")
@@ -5468,11 +5474,12 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
 def test_releasing_a_claimed_stop_keeps_another_owners_focus_value(browser, serve):
     markup = leaf_page(
         "Reach ownership",
-        '<h1>Review</h1><pre id="code"><code>alpha_function_name</code></pre>',
+        '<h1>Review</h1><img id="figure" src="/media/051bee487bfb5d13.png" alt="A figure">',
     )
     page = open_page(browser, live_url(serve(markup)))
-    expect(page.locator("#code")).to_have_attribute("data-lf-lent-reach-stop", "")
-    transferred = page.locator("#code").evaluate("""async el=>{
+    figure = page.locator("#figure")
+    expect(figure).to_have_attribute("data-lf-lent-reach-stop", "")
+    transferred = figure.evaluate("""async el=>{
       const {releaseReachStop}=await window.__lfCheckApi();
       el.setAttribute('tabindex','5');
       releaseReachStop(el);

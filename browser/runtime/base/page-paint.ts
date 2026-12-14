@@ -65,9 +65,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   overMark: "data-lf-over-mark",
   overItem: "data-lf-over-item",
   crosshair: "data-lf-crosshair",
-  // The anchor name a heading holds while its link shows (records/heading-links.js, marks.css),
-  // which the margin likewise does not hear.
-  headingLink: "data-lf-heading-link",
+  // The block a control stands over (readings/block-anchors.js), which its control finds
+  // it by and the margin likewise does not hear.
+  block: "data-lf-block",
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
   // code's face round it and round a display formula's `<pre>` (readings/formulas.js).
   formula: "data-lf-formula",
@@ -85,9 +85,10 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   restoring: "data-lf-restoring",
   // A standalone `/media/…` image that opens the media viewer (records/media.js).
   mediaZoom: "data-lf-media-zoom",
-  // The keyboard stop a document code block or a zoomable image claims (`claimReachStop`,
-  // dom/focus.js), so the stop's owner takes back only what it claimed and a reader of
-  // authored working regions passes over it (dom/control-selectors.js).
+  // The keyboard stop a document code block's view draws (readings/block-anchors.js) or a
+  // zoomable image claims (`claimReachStop`, dom/focus.js), so the stop's owner takes back
+  // only what it claimed and a reader of authored working regions passes over it
+  // (dom/control-selectors.js).
   lentReachStop: "data-lf-lent-reach-stop",
   // The anchor name a scroller of words gives its `::before`, so a mark can stand at the
   // start of those words (dom/css-anchors.js, `contentStart`; marks.css).

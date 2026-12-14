@@ -1449,6 +1449,36 @@ def test_code_copy_shows_only_where_the_user_is_and_leaves_nested_links_usable(
     expect(page).to_have_url(re.compile(r"#destination$"))
 
 
+def test_tab_from_a_pressed_control_goes_back_to_its_block(browser, serve):
+    """A press focuses a control, which stands in chrome. Tab from it goes back to its
+    block, and the next Tab goes on from the block's place in the document."""
+    url = live_url(
+        serve(
+            leaf_page(
+                "Tab from a control",
+                '<section id="part"><h2 id="part-h">Part</h2>'
+                '<pre id="source"><code>echo hello</code></pre>'
+                '<a id="after" href="#part">After</a></section>',
+            )
+        )
+    )
+    page = open_page(browser, url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.locator("#source").hover()
+    page.locator(".lf-chrome .lf-code-copy").click()
+    expect(page.locator(".lf-chrome .lf-code-copy")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#source")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("#after")).to_be_focused()
+
+    page.locator("#part-h").hover(position={"x": 30, "y": 5})
+    page.locator(".lf-chrome .lf-heading-link").click()
+    expect(page.locator(".lf-chrome .lf-heading-link")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#part-h")).to_be_focused()
+
+
 def test_code_copy_is_a_mark_whatever_its_block_s_line(browser, serve):
     """Copy is a mark, one size on every block, compact or tall, and its reach keeps
     the aim floor."""

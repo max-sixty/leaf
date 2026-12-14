@@ -35,14 +35,18 @@
 
    Enter on a block the user is on copies it, through a scope that stands with the
    document around the user only while they are on one, so a link inside a code block
-   keeps its Enter. Tab from a control goes on from its block's place in the document
-   rather than from the control's place in chrome. */
+   keeps its Enter. Tab or Shift+Tab from a control, which a press can focus, goes back
+   to its block, and the next Tab goes on from the block's place in the document rather
+   than the control's place in chrome. */
 
 import {
   Atom,
+  Command,
+  Component,
   Effect,
   Equal,
   Html,
+  HtmlSubscription,
   Mount,
   Queue,
   Schema,
@@ -257,12 +261,11 @@ function measure(block         , id        , kind           )          {
 }
 
 /** The Mount on a control's stand, which measures where the control stands over its
- *  block as it is drawn and in the frame a window resize draws. Tab from the control
- *  goes on from its block, in the keydown, before the browser moves focus. */
+ *  block as it is drawn and in the frame a window resize draws. */
 const MeasureBlock = Mount.makeStream(
   "BlockControls.measure",
   { args: { id: Schema.String, kind: Schema.Literals(["code", "heading"]) } },
-  (stand             , { id, kind }) =>
+  (_stand             , { id, kind }) =>
     Stream.callback         ((queue) =>
       Effect.gen(function* () {
         const report = () => {
@@ -277,17 +280,9 @@ const MeasureBlock = Mount.makeStream(
             report();
           });
         };
-        const tab = (event               ) => {
-          const block = blockElement(id);
-          if (event.key === "Tab" && block) focusDestination(block, "step");
-        };
         window.addEventListener("resize", resized, { passive: true });
-        stand.addEventListener("keydown", tab);
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            window.removeEventListener("resize", resized);
-            stand.removeEventListener("keydown", tab);
-          }),
+          Effect.sync(() => window.removeEventListener("resize", resized)),
         );
       }),
     ),
@@ -298,11 +293,14 @@ const MeasureBlock = Mount.makeStream(
 const Message = UiSchema.TaggedEnum({
   Pointed: { id: Schema.NullOr(Schema.String) },
   Measured: { id: Schema.String, measure: Measure },
-  Moved: {},
+  Moved: { control: Schema.NullOr(Schema.String) },
   Pressed: { id: Schema.String, command: Schema.String },
+  TabbedOut: {},
 });
 const Model = Schema.Struct({
   pointed: Schema.NullOr(Schema.String),
+  // The block whose control the user is in, whose Tab goes back to its block.
+  control: Schema.NullOr(Schema.String),
   measures: Schema.Record(Schema.String, Measure),
   // The heading whose link Enter on its address copied, shown until the user moves.
   copiedOn: Schema.NullOr(Schema.String),
@@ -352,6 +350,26 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
   ),
 );
 
+// Tab or Shift+Tab from a control, which stands in chrome, goes back to its block, so
+// the next Tab goes on from the block's place in the document rather than the chrome's.
+// Its own default never runs, so nothing races the step.
+const tabbing = HtmlSubscription.onDocument(
+  "keydown",
+  ({ key, ctrl, alt, meta }) =>
+    key === "Tab" && !ctrl && !alt && !meta ? Message.TabbedOut() : undefined,
+  { preventDefault: true, capture: true },
+);
+const StepBack = Command.make(
+  "BlockControls.stepBack",
+  { args: { id: Schema.String } },
+  ({ id }) =>
+    Effect.sync(() => {
+      const block = blockElement(id);
+      if (block) focusDestination(block, "step");
+      return Component.noop;
+    }),
+);
+
 const keyScope = (kind           , of        )           => ({
   scope: DOCUMENT,
   of,
@@ -376,10 +394,13 @@ export const BlockControls = Html.component({
   message: Message,
   reads: {
     blocks: Blocks,
-    standing: { provider: Standing, onChange: () => Message.Moved() },
+    standing: {
+      provider: Standing,
+      onChange: ({ control }) => Message.Moved({ control }),
+    },
   },
 }).make({
-  init: () => ({ pointed: null, measures: {}, copiedOn: null }),
+  init: () => ({ pointed: null, control: null, measures: {}, copiedOn: null }),
   update: {
     Pointed: ($, { id }) =>
       $.model.pointed === id ? $.model : $.evolve({ pointed: () => id }),
@@ -387,14 +408,20 @@ export const BlockControls = Html.component({
       Equal.equals($.model.measures[id], measure)
         ? $.model
         : $.evolve({ measures: (all) => ({ ...all, [id]: measure }) }),
-    Moved: ($) =>
-      $.model.copiedOn === null ? $.model : $.evolve({ copiedOn: () => null }),
+    Moved: ($, { control }) =>
+      $.model.copiedOn === null && $.model.control === control
+        ? $.model
+        : $.evolve({ copiedOn: () => null, control: () => control }),
+    TabbedOut: ($) =>
+      $.model.control === null
+        ? $.model
+        : $.run(StepBack.make({ id: $.model.control })),
     Pressed: ($, { id, command }) =>
       (command === "heading.link.copy" ? $.evolve({ copiedOn: () => id }) : $).run(
         Press.make({ ref: EnteredControl }),
       ),
   },
-  subscriptions: () => [pointing],
+  subscriptions: ({ model }) => [pointing, model.control !== null && tabbing],
   view: (h, model) => {
     const { blocks: kinds, standing: on } = h.reads;
     // The block the user's Enter copies, and every block whose control shows.

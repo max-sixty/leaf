@@ -150,7 +150,12 @@ export {
   marksSheet,
   annotationSheets,
 } from "./base/stylesheets.js";
-export { writingStore, userStore, PAGE_SCOPE } from "./state/storage.js";
+export { writingStore, chromeRest, PAGE_SCOPE } from "./state/storage.js";
+// The user's preferences a test arranges as the user would have, and the registry
+// that sets them.
+export { agentLayout } from "./panel/queue-controller.js";
+export { chosenGrouping } from "./panel/queue-walk.js";
+export { documentRuntime } from "./base/effect-runtime.js";
 export { tabStore } from "./state/tab-store.js";
 export {
   frameVisibility,

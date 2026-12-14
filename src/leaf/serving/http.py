@@ -687,7 +687,6 @@ class SampleEndpoint(PageEndpoint):
             delivery,
             html_attributes={
                 **delivery.html_attributes,
-                "data-lf-user-scope": self.page_root + "/",
                 "data-lf-sample": "",
                 "inert": "",
             },

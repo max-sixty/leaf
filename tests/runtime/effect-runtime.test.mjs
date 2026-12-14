@@ -52,7 +52,7 @@ import { Presence } from "/runtime/state/presence.js";
 import { tabStore } from "/runtime/state/tab-store.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
-import { userChoice, userStore } from "/runtime/state/storage.js";
+import { preference } from "/runtime/state/storage.js";
 import {
   documentStage,
   applicationRegionsPresented,
@@ -406,72 +406,62 @@ test("readPageControls gates group evaluation and exitOnly filtering", () => {
   assert.equal(valueReads, 2);
 });
 
-test("userChoice notifies Effect subscribers via read on writes and storage events", (t) => {
-  const key = "lf-test-user-choice";
-  t.after(() => userStore.set(key, null));
-  const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.read(get) ?? "list");
+// A preference the user arranges, under its own key so no other test's write reaches it.
+const testPreference = (t, key) => {
+  t.after(() => localStorage.removeItem(key));
+  return preference({
+    key,
+    schema: Schema.Literals(["list", "summary"]),
+    defaultValue: () => "list",
+  });
+};
+
+test("a preference follows its own writes and another document's", (t) => {
+  const key = "lf-test-preference";
+  const choice = testPreference(t, key);
   const seen = [];
-  const stop = documentRuntime.registry.subscribe(
-    derived,
-    (value) => seen.push(value),
-    {
+  t.after(
+    documentRuntime.registry.subscribe(choice, (value) => seen.push(value), {
       immediate: true,
-    },
+    }),
   );
-  t.after(stop);
   assert.deepEqual(seen, ["list"]);
 
-  choice.write("summary");
+  documentRuntime.registry.set(choice, "summary");
   assert.deepEqual(seen, ["list", "summary"]);
+  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
 
-  userStore.set(key, "list");
-  window.dispatchEvent(new Event("storage"));
+  // The browser tells this document of another document's write with `storage`.
+  localStorage.setItem(key, JSON.stringify("list"));
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
   assert.deepEqual(seen, ["list", "summary", "list"]);
+
+  // A value the preference can't read stands for no choice.
+  localStorage.setItem(key, "summary");
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  assert.equal(readAtom(choice), "list");
 });
 
-// A write in this document goes through the store, which hears no `"storage"` event of
-// its own, from whatever code makes it.
-test("userChoice follows a write to the store from elsewhere in the same document", (t) => {
-  const key = "lf-test-user-choice-here";
-  t.after(() => userStore.set(key, null));
-  const choice = userChoice(key, ["list", "summary"]);
-  const derived = Atom.make((get) => choice.read(get));
-  const seen = [];
-  const stop = documentRuntime.registry.subscribe(
-    derived,
-    (value) => seen.push(value),
-    {
-      immediate: true,
-    },
-  );
-  t.after(stop);
-  userStore.set(key, "summary");
-  assert.equal(choice.read(readAtom), "summary");
-  assert.deepEqual(seen, [null, "summary"]);
+// A press that leaves the preference as it reads, such as unfolding a panel that stands
+// unfolded by default, keeps the default as the default rather than storing it.
+test("a write of the value a preference reads stores nothing", (t) => {
+  const key = "lf-test-preference-unchanged";
+  const choice = testPreference(t, key);
+  documentRuntime.registry.set(choice, "list");
+  assert.equal(localStorage.getItem(key), null);
+  assert.equal(readAtom(choice), "list");
 });
 
-// A write to another key, or to another store, leaves a choice unread.
-test("userChoice reads the store again only for a write to its own key", (t) => {
-  const key = "lf-test-user-choice-own";
-  t.after(() => userStore.set(key, null));
-  userChoice(key, ["list", "summary"]);
-  const { get } = userStore;
-  const asked = [];
-  userStore.get = (name) => {
-    asked.push(name);
-    return get.call(userStore, name);
-  };
-  t.after(() => {
-    userStore.get = get;
+// The panel folds in one batch that also moves its view, which reads the fold.
+test("a write shows at once to a reader in the same batch", (t) => {
+  const key = "lf-test-preference-batched";
+  const choice = testPreference(t, key);
+  t.after(documentRuntime.registry.mount(choice));
+  Atom.batch(() => {
+    documentRuntime.registry.set(choice, "summary");
+    assert.equal(readAtom(choice), "summary");
   });
-  userStore.set("lf-test-user-choice-other", "list");
-  window.lfStorage.tabStore.set(key, "list");
-  assert.deepEqual(asked, []);
-  window.lfStorage.tabStore.set(key, null);
-  userStore.set("lf-test-user-choice-other", null);
-  userStore.set(key, "list");
-  assert.deepEqual(asked, [key]);
+  assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
 });
 
 test("background service layers use MixedScheduler('async') while mountRoot keeps MixedScheduler('sync')", async (t) => {

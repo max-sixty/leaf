@@ -2,7 +2,7 @@
    owns the active queue tab, On Me card seating and carried records, agent layout
    choice, plan/summary/item prop builders for `queue-view.ts`, `m`-walk stand-in
    tracking, card open/fold height fitting, and emitted queue events. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Schema } from "/vendor/effect-ui.js";
 
 import { documentRuntimeFor } from "../base/effect-runtime.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
@@ -42,7 +42,7 @@ import {
 } from "../state/queues.js";
 
 import { agentAtom } from "../state/semantic-state.js";
-import { userChoice } from "../state/storage.js";
+import { preference } from "../state/storage.js";
 import { statusContextAtom } from "./page-keys/status-context.js";
 
 import {
@@ -83,7 +83,12 @@ import {
 
 const QUEUE_TABS = Object.freeze({ you: "user", agent: "agent" }         );
 const AGENT_LAYOUTS = Object.freeze(["list", "summary"]         );
-const agentLayout = userChoice("lf-on-agent-layout", AGENT_LAYOUTS);
+// How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
+export const agentLayout = preference({
+  key: "lf-on-agent-layout",
+  schema: Schema.Literals(AGENT_LAYOUTS),
+  defaultValue: () => "list"         ,
+});
 
 // What each state reads as to assistive tech, which hears no mark.
 const PLAN_STATES = Object.freeze({
@@ -337,7 +342,7 @@ export function createQueueController({
   registry.subscribe(queuesAtom, () => {
     if (showingQueue?.() && getQueueTab() === "you") seatOnMe(onMeSeat.peek());
   });
-  const layoutOf = (get           = readAtom) => agentLayout.read(get) ?? "list";
+  const layoutOf = (get           = readAtom) => get(agentLayout);
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view
@@ -1082,7 +1087,7 @@ export function createQueueController({
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
       Atom.batch(() => {
-        agentLayout.write(option);
+        registry.set(agentLayout, option);
         if (option === "summary") setOpenItem(null);
       });
     }
@@ -1101,7 +1106,7 @@ export function createQueueController({
     Atom.batch(() => {
       chooseQueueTab("agent");
       if (layoutOf() !== "list") {
-        agentLayout.write("list");
+        registry.set(agentLayout, "list");
         refit();
       }
       if (!showingQueue()) open({ view: "queue" }, { focus: false });

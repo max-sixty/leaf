@@ -244,7 +244,7 @@
   // Tab memory has one storage policy, including before the module graph starts.
   // Widgets and later controllers read the same values.
   // Samples own disposable browser state in their realm. Choosing the backing here
-  // keeps widget controllers, drafts and chrome on the same store,
+  // keeps widget controllers and drafts on the same store,
   // without ever requesting storage denied to an opaque origin.
   type StorageBacking = Pick<
     Storage,
@@ -292,9 +292,6 @@
       get(key) {
         return this.read(key).value;
       },
-      // A write says so to this document (`lf-stored`), naming where it wrote as `where`
-      // does, since the browser tells only other documents, by a `storage` event, so a
-      // reader here follows every write.
       set(key, value) {
         try {
           if (value === null) open().removeItem(prefix + key);
@@ -302,9 +299,6 @@
         } catch {
           return false;
         }
-        document.dispatchEvent(
-          new CustomEvent("lf-stored", { detail: this.where(key) }),
-        );
         return true;
       },
       where(key) {

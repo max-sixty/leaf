@@ -46,7 +46,7 @@
  * Reading position is restored even after a patch because content above it may have
  * changed height.
  */
-import { inputs } from "../base/inputs.js";
+import { UserInputs } from "../dom/user-inputs.js";
 import { pointerAt, restorePointer } from "../base/pointer.js";
 import {
   afterSettling,
@@ -1198,7 +1198,7 @@ export function createVersionContinuity({
     // the document started, or one in an exclusive group they changed, keeps their
     // change, which is newer than anything the records carry, and is owed nothing of
     // where they were in it either, since their input ended the arrival's claim on the
-    // place (base/document-inputs.js, `edited`); so its record goes unrestored.
+    // place (dom/user-inputs.js, `UserInputs`); so its record goes unrestored.
     const currentIntent = restoration.intent;
     // What the document hands on as it goes (prepaint.js): the handoff as it came,
     // while it still owes this entry its place, until the arrival has put it back or
@@ -1226,12 +1226,13 @@ export function createVersionContinuity({
         "id" in record ? elementById(record.id, pageDocument()) : null,
       ]),
     );
+    const { edited } = getService(UserInputs);
     const unchanged = (records: readonly (CarryRecord | TypedWords)[]) =>
       records.filter(
         (record) =>
           !("id" in record) ||
           ![first.get(record), elementById(record.id, pageDocument())].some(
-            (node) => node && inputs.edited(node),
+            (node) => node && edited(node),
           ),
       );
     const restoreCarryScroll =
@@ -1255,17 +1256,13 @@ export function createVersionContinuity({
         // there since (records/carry.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
         keepOnPage(
-          inputs.wordsOf(
-            unchanged(initialCarry ?? []).filter(
-              (record): record is TypedWords =>
-                "words" in record &&
-                !keepTyped(
-                  record.words,
-                  record.id === undefined
-                    ? null
-                    : elementById(record.id, pageDocument()),
-                ),
-            ),
+          unchanged(initialCarry ?? []).filter(
+            (record): record is TypedWords =>
+              "words" in record &&
+              !keepTyped(
+                record.words,
+                record.id === undefined ? null : elementById(record.id, pageDocument()),
+              ),
           ),
         );
         if (currentIntent()) {

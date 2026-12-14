@@ -45,10 +45,10 @@ An example's markup is its current version. Beside it may sit:
   write it as its writer would send it, without what admission derives, such as an
   action's `meaning`;
 - `<stem>.data.json`: each page-owned data source's value (`example_data.py`);
-- `<stem>.files/` and `<stem>.files.json`: the files the page's editors edit, as their
-  project lays them out, and the path each binding the markup names. Every builder
-  copies them into the page directory, so each preview, test and leaf.page visitor
-  edits its own copy.
+- `<stem>.files/` and `<stem>.files.json`: the files the page's editors edit, laid out
+  like their project, and a map from each binding id named in the markup to its path
+  under `<stem>.files/`. Every builder copies them into the page directory, so each
+  preview, test and leaf.page visitor edits its own copy.
 
 `page_fixtures.prepare_page` builds the page directory, and a running plain preview's
 slot (`.tmp/previews/<slot>`) is the one to give `leaf page check`. A widget that

@@ -380,7 +380,11 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
 
     from leaf.agents.completions import listed as completions_listed
     from leaf.agents.completions import watch
-    from leaf.agents.presence import PRESENCE_CACHE_S, live_leaves
+    from leaf.agents.presence import (
+        PRESENCE_CACHE_S,
+        live_leaves,
+        unrowed_page_status,
+    )
     from leaf.log.file_changes import FileChanges, page_changes, wait
 
     queued = watch(sid)
@@ -411,6 +415,10 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                 record_follower(sorted(held - noted), sid)
                 noted |= held
             leaves = live_leaves(held) if claude and held else []
+            # Whether this pass read a row for every held page that a server runs
+            # or is restarting, which `unrowed_page_status` gives a URL (`_listing`).
+            unrowed = held - {page for page, _ in leaves}
+            counted = not (claude and any(unrowed_page_status(p)[2] for p in unrowed))
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
             _memories = [memory_of(page) for page in held] if forks else []
@@ -442,6 +450,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                             *completions_listed(sid),
                             *(item for items in lines.values() for item in items),
                         ],
+                        counted,
                     )
                 )
                 if listed != shown:
@@ -460,12 +469,15 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
             forks[2].close()
 
 
-def _listing(sid: str, claude: bool, leaves: list, do: list) -> dict:
+def _listing(
+    sid: str, claude: bool, leaves: list, do: list, counted: bool = True
+) -> dict:
     """What the follower prints: the pages `leaves` holds, the instructions `do`,
     and under Claude Code the name the session takes to show how much On Me holds
     on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
-    (`hooks/claude-code.ts`)."""
+    (`hooks/claude-code.ts`). Where `counted` is false, a served page had no row
+    this pass, so the count is unknown and the listing has no title."""
     listed: dict = {
         "pages": [{field: leaf[field] for field in SHOWN_FIELDS} for _, leaf in leaves],
         "do": do,
@@ -474,7 +486,7 @@ def _listing(sid: str, claude: bool, leaves: list, do: list) -> dict:
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
         on_me = sum(leaf["on_user"] for _, leaf in leaves)
-        if title := claude_code_retitle(sid, on_me):
+        if counted and (title := claude_code_retitle(sid, on_me)):
             listed["title"] = title
     return listed
 

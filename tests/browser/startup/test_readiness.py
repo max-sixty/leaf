@@ -1299,13 +1299,16 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
-@pytest.mark.parametrize("shown", ["before they type", "while they type"])
+@pytest.mark.parametrize(
+    "shown", ["before they type", "while they type", "before they press in it"]
+)
 def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     browser, serve, shown
 ):
     """Words typed into a field that has held a password stay out of what a reload
     carries, though a show-password control made it a text field before the user typed,
-    and it still is one, or while they typed."""
+    and it still is one, or while they typed, or before they first pressed in it."""
+    first = shown == "before they press in it"
     page = open_page(
         browser,
         live_url(
@@ -1313,7 +1316,8 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
                 leaf_page(
                     "Restarted",
                     '<h1>Sign in</h1><p><label>Secret <input name="secret" '
-                    'type="password" autocomplete="off" autofocus></label>'
+                    f'type="password" autocomplete="off"{"" if first else " autofocus"}>'
+                    "</label>"
                     '<button type="button" id="show">Show</button></p>'
                     "<script>0</script><script>"
                     "document.getElementById('show').onclick = () => {"
@@ -1325,12 +1329,17 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
         ),
     )
     secret = page.get_by_label("Secret")
-    expect(secret).to_be_focused()
-    if shown == "while they type":
-        page.keyboard.type("hunter")
-    page.get_by_role("button", name="Show").click()
-    secret.press("End")
-    page.keyboard.type("2")
+    if first:
+        page.get_by_role("button", name="Show").click()
+        secret.click()
+        page.keyboard.type("hunter2")
+    else:
+        expect(secret).to_be_focused()
+        if shown == "while they type":
+            page.keyboard.type("hunter")
+        page.get_by_role("button", name="Show").click()
+        secret.press("End")
+        page.keyboard.type("2")
     if shown == "while they type":
         page.get_by_role("button", name="Show").click()
     page.reload()
@@ -1627,29 +1636,74 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
             page_files={"redraw.js": REDRAW},
         )
     )
-    held, hold = [], {"script": False}
-
-    def script(route):
-        if hold["script"]:
-            held.append(route)
-        else:
-            route.fulfill(content_type="text/javascript", body=REDRAW)
-
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.route("**/redraw.js", script)
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url)
     who = page.get_by_label("Who")
     who.fill("Ada")
     page.evaluate("document.activeElement.blur()")
-    hold["script"] = True
-    page.reload(wait_until="commit")
-    holding(page, held, 1, "the page's script")
-    expect(who).to_have_value("Ada")
-    who.press("End")
-    page.keyboard.type(" local")
-    held.pop().fulfill(content_type="text/javascript", body=REDRAW)
+    with hold_routes(page, "**/redraw.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        expect(who).to_have_value("Ada")
+        who.press("End")
+        page.keyboard.type(" local")
     wait_until_ready(page)
     expect(who).to_have_value("Ada local")
+
+
+@pytest.mark.parametrize("group", ["radios", "disclosures"])
+def test_a_choice_made_while_a_startup_script_loads_outlasts_the_one_its_group_carried(
+    browser, serve, group
+):
+    """A choice the user makes in an exclusive group, among radios of one name or
+    disclosures of one name, after a reload put back the one they made before it and
+    while a page script still loads, stays once the script has run: putting back the
+    member the reload carried would undo theirs."""
+    members = ("slow", "steady", "fast")
+    markup = {
+        "radios": '<form autocomplete="off">'
+        + "".join(
+            f'<label><input type="radio" name="pace" id="{member}"'
+            f"{' checked' if member == 'steady' else ''}> {member}</label>"
+            for member in members
+        )
+        + "</form>",
+        "disclosures": "".join(
+            f'<details name="pace" id="{member}"><summary>{member}</summary>'
+            f"<p>At a {member} pace.</p></details>"
+            for member in members
+        ),
+    }[group]
+    url = live_url(
+        serve(
+            leaf_page(
+                "Restarted",
+                f'<h1>Form</h1>{markup}<script src="page/held.js"></script>',
+            ),
+            page_files={"held.js": ""},
+        )
+    )
+    page = open_page(browser, url)
+
+    def choose(member):
+        if group == "radios":
+            page.locator(f"#{member}").check()
+        else:
+            page.locator(f"#{member} > summary").click()
+
+    def chosen(member):
+        if group == "radios":
+            expect(page.locator(f"#{member}")).to_be_checked()
+        else:
+            expect(page.locator(f"#{member}")).to_have_attribute("open", "")
+
+    choose("slow")
+    with hold_routes(page, "**/held.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        chosen("slow")
+        choose("fast")
+    wait_until_ready(page)
+    chosen("fast")
 
 
 def test_a_reload_returns_focus_to_a_control_its_place_alone_names(browser, serve):
@@ -2049,11 +2103,15 @@ def test_a_page_hidden_after_its_own_prompt_kept_it_hands_on_the_newer_value(
 
 def scroll_away(page):
     """Scroll the page with the wheel, and wait until the document has heard it: an
-    input of the user's, as its clock counts them (base/document-inputs.js). A document
-    that has not painted yet may not hear a wheel at all."""
+    input of the user's, as the page counts them (dom/user-inputs.js). A document that
+    has not painted yet may not hear a wheel at all."""
+    page.evaluate(
+        "addEventListener('wheel', () => { window.__lfWheeled = true; },"
+        " {capture: true, once: true, passive: true})"
+    )
     page.mouse.move(400, 300)
     page.mouse.wheel(0, 200)
-    page.wait_for_function('Reflect.get(window, Symbol.for("leaf.inputs")).count > 0')
+    page.wait_for_function("window.__lfWheeled === true")
 
 
 def reload_with_its_answers_held(page, serve, anchored=True):

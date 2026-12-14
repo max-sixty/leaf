@@ -78,7 +78,7 @@ budget_summary:
     line_fork_idle: 985
     line_fork_running: 1046
     summary_fork: 2494
-    turn_end_check_static_without_page_text: 7653
+    turn_end_check_static_without_page_text: 7415
 
 delivery_clauses_index:
   c01:
@@ -530,13 +530,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5882
+    turn_end_check_md: 5644
     guidance_paragraphs:
       'conversation-loop.md: The user''s **On Me** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 667
     answer_form: 576
     writer_system: 7951
-    total_static_chars: 7653
+    total_static_chars: 7415
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: an On Me item already settled

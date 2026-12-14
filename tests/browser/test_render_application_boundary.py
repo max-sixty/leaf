@@ -370,16 +370,20 @@ def test_reply_timing_records_send_and_words_when_the_panel_opens(browser, serve
 
 
 def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
-    """The trace records typing in a password field, and none of what was typed."""
+    """The trace records typing in a password field, and none of what was typed, though
+    a show-password toggle made it a text field before the user first pressed in it."""
     url = serve(
         leaf_page(
             "Password trace",
             "<h1>Password trace</h1>"
             '<input id="trace-secret" type="password" aria-label="Secret">'
+            '<input id="trace-shown" type="password" aria-label="Shown">'
             '<input id="trace-entry" aria-label="Entry">',
         )
     )
     page = open_page(browser, url)
+    page.evaluate("document.querySelector('#trace-shown').type = 'text'")
+    page.locator("#trace-shown").press_sequentially("hunter3")
     page.locator("#trace-secret").press_sequentially("hunter2")
 
     def holds_entry(response):
@@ -410,8 +414,12 @@ def test_browser_trace_leaves_out_a_password_fields_characters(browser, serve):
         row
         for row in rows
         if row.get("type") in ("keydown", "beforeinput", "input", "selectionchange")
-        and any("input#trace-secret" in part for part in row["target"])
+        and any(
+            "input#trace-secret" in part or "input#trace-shown" in part
+            for part in row["target"]
+        )
     ]
+    assert any("input#trace-shown" in part for row in typed for part in row["target"])
     assert {row["type"] for row in typed} == {
         "keydown",
         "beforeinput",

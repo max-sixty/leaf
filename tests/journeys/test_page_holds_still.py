@@ -1646,9 +1646,9 @@ def new_thread(page, built, target, place):
     whose Page Map row joins inside the list's view above the place's row.
 
     A thread not drawn yet draws at once, the rare path on which the user chose to let
-    it move what follows it (browser/AGENTS.md, "News moves what the reader reads only
-    in the thread they are in"), so a place after the seat may move by what the seat
-    grew, and no further."""
+    it move what follows it (browser/AGENTS.md, "Incoming thread updates move visible
+    content only in the thread the user is in"), so a place after the seat may move by
+    what the seat grew, and no further."""
     seat = f"() => document.getElementById('{target}').getBoundingClientRect().height"
     if place.page == "map":
         assert map_row(page, "Question 13?").evaluate(
@@ -2106,7 +2106,7 @@ EMPTY_REPLY = (
 )
 # News that grows a thread's box may carry its secondary controls from under a resting
 # pointer, while the words the user is writing and their Send stay (browser/AGENTS.md,
-# "News moves what the reader reads only in the thread they are in").
+# "Incoming thread updates move visible content only in the thread the user is in").
 SECONDARY = " (browser/AGENTS.md, the user's choice)"
 RESOLVE_IN_PANEL = (
     "the panel's view grows from its top edge for the answer the user waits for and "

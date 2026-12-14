@@ -741,9 +741,6 @@ def test_compose_document_with_runtime_uses_source_template_and_keeps_layout():
         "</body></html>"
     )
     resources = {
-        "/runtime/base/document-inputs.js": Resource(
-            b"// inputs", "application/javascript"
-        ),
         "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
         "/runtime/chrome.css": Resource(b"", "text/css"),
         "/chrome.css": Resource(b"", "text/css"),
@@ -888,9 +885,6 @@ def test_delivery_rewrites_plain_text_data_body_to_pre_in_served_and_fallback_do
     # Runtime-backed delivery also rewrites plain-text bodies inside `<template id="lf-source">`.
     if address is ADDRESS:
         runtime_resources = {
-            "/runtime/base/document-inputs.js": Resource(
-                b"// inputs", "application/javascript"
-            ),
             "/runtime/prepaint.js": Resource(b"// prepaint", "application/javascript"),
             "/runtime/chrome.css": Resource(b"", "text/css"),
             "/chrome.css": Resource(b"", "text/css"),

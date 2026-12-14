@@ -230,7 +230,6 @@ NAMED = (
     ),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
     ("annotations/composing/surface.ts", "createResponseSurface.fabPositionWaiters"),
-    ("dom/widget-elements.ts", "responseAction"),
     ("records/thread/replies.ts", "replyStateAtom"),
     ("records/drafts.ts", "listenToDraft tellDraft"),
     ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),

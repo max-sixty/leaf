@@ -34,6 +34,7 @@ import {
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { connectOwner } from "../../dom/arrivals.js";
+import { move } from "../../dom/dom-move.js";
 import { keeps } from "../../lib/keeps.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import {               } from "../../base/state-atom.js";
@@ -239,7 +240,7 @@ const ComposerField = Mount.make(
       const seat = stood.box.sync.composition().frame;
       const place = () => {
         if (seat.parentNode !== composer) {
-          composer.append(seat);
+          move(composer, seat, null);
           connectOwner(seat);
         }
         stood.placed();
@@ -329,8 +330,12 @@ const keepsFocus = { preventDefault: "always" }         ;
 
 
 
-// A response's press, Comment, Suggest or a reaction, with its face: its symbol or
-// glyph, and its words where it shows them.
+// The bar's presses share one control grammar of their own: the field's type, border,
+// height and floating elevation, without claiming to be target-margin entries, so
+// Comment, Suggest and the reactions change vocabulary without each inventing a button
+// shape (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own
+// actions their symbol (icon-paths.js, `ACTIONS`), followed by the label unless the
+// action is collapsed, whose label is only its accessible name and its tooltip.
 const responsePress = (h   , cls        , face      ) =>
   h.button
     .attrs(pressAttributes("response", `${cls} lf-response-action`))

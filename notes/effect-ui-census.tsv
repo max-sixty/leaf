@@ -1088,7 +1088,6 @@ named	browser/runtime/dom/focus-layers.ts	onLetGo	1
 named	browser/runtime/dom/focus.ts	claimReachStop	1
 named	browser/runtime/dom/keyboard/key-sequence.ts	paintKeySequence	1
 named	browser/runtime/dom/repaint.ts	repaint	1
-named	browser/runtime/dom/widget-elements.ts	responseAction	1
 named	browser/runtime/effect-widget.ts	HoldReading.rememberedBy	1
 named	browser/runtime/effect-widget.ts	declare	1
 named	browser/runtime/effect-widget.ts	viewsOf	1

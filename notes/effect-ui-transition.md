@@ -569,13 +569,15 @@ lines is no bar (the maintainer).
         contract. The chart's Mount stands on the box Plot draws in and each trace
         capture's Viewer on the canvas it draws into, and the census counts the stage
         `shadowStage(box, …)` builds as its Mount's own drawing;
-      - the behaviour Mounts that reach nodes their view drew through a ref, which the
-        census counts until each stands on the node it works on: the timeline's
-        scroller, the shot's root and toolbar, the draft's root, body and tools, the
-        motion study's controls, the code's bar and playhead row, the sample's root, the
-        file tree's root (for focus to its search), the table of contents, the tabs'
-        strip, the deck's swipe, the gloss card, and the trace's and trace comparison's
-        source image, viewport and gestures;
+      - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
+        works on a node by standing on it, and tells whether an event came from another
+        node by the event's path, as the kit's `Dismissal` does; a ref stays for a
+        Command, the only place the kit looks one up. Left: the timeline's scroller, the
+        shot's root and toolbar, the draft's root, body and tools, the motion study's
+        controls, the code's bar and playhead row, the sample's root, the file tree's
+        root (for focus to its search), the table of contents, the tabs' strip, the
+        deck's swipe, the gloss card, and the trace's and trace comparison's source
+        image, viewport and gestures;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
         of the widgets with no generated sibling (`lf-options`, `lf-board`,
         `lf-suggestion`);

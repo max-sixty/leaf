@@ -12,7 +12,7 @@
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom,               } from "./base/state-atom.js";
+import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
   applicationState,
@@ -36,7 +36,6 @@ import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { refuseData } from "./host/widget-seat.js";
-import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
@@ -53,10 +52,7 @@ import {
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
-import {
-  composeThread as openThreadComposer,
-  releaseOutlet,
-} from "./records/thread/surfaces.js";
+import { composeThread as openThreadComposer } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
 import { threadList } from "./records/thread/state.js";
@@ -72,8 +68,8 @@ import { currentLocationThreadId } from "./records/thread/focus.js";
 import { createQueueActions } from "./state/queue-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
-  inventoryReading,
-  createAnnotationInventory,
+  annotationInventory,
+  createItemActs,
 } from "./features/annotation-inventory.js";
 import { createInlineContributions } from "./features/inline-contributions.js";
 import {
@@ -90,17 +86,22 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
+  barAnchor,
+  CommentBox,
+  commentSeatAtom,
   composerDraft,
-  composerOpenAtom,
-  fabBar,
-} from "./annotations/composing/selection.js";
+  composerOpen,
+} from "./annotations/composing/comment-bar.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
 import { createRegionCapture } from "./annotations/composing/region-capture.js";
 import { createDrawingInk } from "./annotations/composing/drawing-ink.js";
 import { createAim } from "./annotations/composing/aim.js";
-import { createTargetPicker } from "./annotations/composing/target-picker.js";
+import {
+  createTargetPicker,
+  pickerLayer,
+} from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
 import { createAnchorControls } from "./annotations/anchor-controls.js";
@@ -112,20 +113,18 @@ import {
   leavePageMap,
   openPageMap,
   pageMapDialogContains,
-  pageMapActions,
-  presentPageMapEntries,
+  pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
 import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
-import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
+import { createGoToSequence, goToLayer } from "./panel/page-keys/go-to-sequence.js";
 import { paintTouchControls } from "./panel/page-keys/touch-controls.js";
 import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { settlementsWith } from "./readings/passages.js";
-import { chromeRoot } from "./base/chrome.js";
+import { elementById, settlementsWith } from "./readings/passages.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readPageSourceIndex,                     } from "./state/widget-output.js";
@@ -182,6 +181,21 @@ function createApplication({
   let floatingPanel                                        ;
   let responseSurface                                          ;
   let reactions                                             ;
+  // What the comment box's bars act by, on whichever surface draws them
+  // (annotations/composing/comment-bar.js): the document's roots and the floating
+  // panel's, which composes its own.
+  const commentBox = Layer.succeed(CommentBox, {
+    admits: (bar) => responseSurface.bar.admits(bar),
+    refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
+    standBox: (bar, composer, inline) =>
+      responseSurface.bar.standBox(bar, composer, inline),
+    floatBar: (bar) => responseSurface.bar.floatBar(bar),
+    pressComment: () => responseSurface.bar.pressComment(),
+    pressRest: () => responseSurface.bar.pressRest(),
+    pressSuggest: () => responseSurface.bar.pressSuggest(),
+    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    react: (emoji) => reactions.reactOnBar(emoji),
+  });
   let targets                                       ;
   let drawing                                            ;
   let regionCapture                                        ;
@@ -460,27 +474,20 @@ function createApplication({
   // The bar's target, which the comment box's surface sets as its bar stands
   // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
   // before that surface, reads.
-  const fabAnchor = createStateAtom               (null, { equals: alike });
-  const barTarget = (get          ) => get(fabAnchor.atom);
+  const barTarget = (get          ) => get(barAnchor.atom);
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(composerOpenAtom) ? barTarget(get) : null;
+    get(composerOpen.atom) ? barTarget(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
       return anchor ? { anchor, about: composerDraft(get).about } : null;
     },
-    node: () => fabBar,
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
-    outlet: (get           = readAtom) => get(responseSurface.fabInlineOutlet),
-    responseHome: () => responseSurface.fabResponseHome(),
-    seat: (...args                                            ) =>
-      responseSurface.seatFab(...args),
-    restore: (...args                                               ) =>
-      responseSurface.restoreFab(...args),
-    finishPlacement: () => responseSurface.finishPlacement(),
+    // The outlet the open box stands in, by the id its element wears.
+    outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
   };
   const replyView = {
     actions: threadActions,
@@ -513,46 +520,43 @@ function createApplication({
     composition: compositionSurface,
   };
 
-  const annotations = createAnnotationInventory({
+  const annotations = annotationInventory;
+  // A press on an item of the inventory, in the margin or the Page Map, runs the act it
+  // carries through the owners that do it.
+  const actOn = createItemActs({
     openThread: openPageThread,
     goToObligation: (record) => queueWalk.goToObligation(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
   const inlineContributions = createInlineContributions(annotations);
-  createMarginBars(annotations);
-  // What the margin draws from of Leaf's, read through `get` (semantic-state.js,
-  // `documentStage`): what the inventory collects from
-  // (features/annotation-inventory.js, `inventoryReading`), where what the thread pass
-  // decides about each thread reaches it; and the settlements, which take words, and the
-  // room round them, off the page. A draw reads each as it stands, as the reading does.
+  const marginBars = createMarginBars();
+  // What the margin draws, read through `get` (semantic-state.js, `documentStage`): the
+  // inventory (features/annotation-inventory.js), where what the thread pass decides
+  // about each thread reaches it; and the settlements, which take words, and the room
+  // round them, off the page. A draw reads each as it stands, as the reading does.
   const annotationReading = (get          ) => ({
-    ...inventoryReading(get),
+    inventory: get(annotations.atom),
     settled: settlementsWith(get),
   });
 
   // Print hides contributed controls and cannot supply their visibility reading.
   // Refuse the annotation pass whole until the document returns to screen media.
   const onPaper = matchMedia("print");
-  function refreshAnnotationInventory(reading                   ) {
-    if (onPaper.matches) return annotations.read();
-    presentingContributions();
-    inlineContributions.present();
-    const entries = annotations.collect(reading);
-    presentPageMapEntries(entries, annotations.targetFor);
-    return entries;
-  }
   // The margin's annotations, which the margin's own geometry also redraws directly,
   // at once, from the reading as it stands, since what it puts the user on next must
   // stand when the call returns. `refresh()` redraws them once they have been drawn. A
-  // contribution's change draws through the presenter instead (below). The inventory is
-  // collected with or without the overlay, since Page Map, the bars and inline
-  // contributions read it on a page that draws its own annotations too.
+  // contribution's change draws through the presenter instead (below). The pass paints
+  // with or without the overlay, since the bars, inline contributions and the reaction
+  // offer follow it on a page that draws its own annotations too.
   let annotationsDrawn = false;
-  const paintAnnotations = (reading                   ) => {
+  const paintAnnotations = ({ inventory }                   ) => {
     annotationsDrawn = true;
     if (onPaper.matches) return;
-    const entries = refreshAnnotationInventory(reading);
-    overlay?.paint(entries);
+    presentingContributions();
+    inlineContributions.present();
+    marginBars.work(inventory);
+    reactions.marginPainted();
+    overlay?.paint(inventory.entries);
   };
   const renderAnnotations = () => paintAnnotations(annotationReading(readAtom));
   renderAnnotations.refresh = () => {
@@ -585,7 +589,7 @@ function createApplication({
   };
   overlay = annotationRenderer?.createMarginProjection({
     inventory: annotations,
-    refreshInventory: () => refreshAnnotationInventory(annotationReading(readAtom)),
+    act: actOn,
     renderAnnotations,
     openPageThread,
     returnToPage: () => threadDestinations.returnToPage(),
@@ -741,14 +745,13 @@ function createApplication({
   )                           => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
-    const outlet = get(responseSurface.fabInlineOutlet);
-    const home = compositionSurface.responseHome();
+    const seat = get(commentSeatAtom);
     const pending = pendingPlacement(get);
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
         anchor: freezeAnchor(anchor),
-        seated: Boolean(outlet && outlet !== home),
+        seated: seat !== null,
         exact,
       });
     }
@@ -756,9 +759,10 @@ function createApplication({
       sourceSectionInRegion(get, anchor.section, region) ||
       Boolean(pending?.place && nodeInRegion(pending.place, region));
     if (!matchesRegion) return null;
+    const outlet = seat && elementById(seat.outlet);
     return Object.freeze({
       anchor: freezeAnchor(anchor),
-      seated: Boolean(outlet && outlet !== home && nodeInRegion(outlet, region)),
+      seated: Boolean(outlet && nodeInRegion(outlet, region)),
       exact,
     });
   };
@@ -816,8 +820,6 @@ function createApplication({
   }
   const composeThread = (caller                , datum         ) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);
-  const releaseThreadOutlet = (outlet         ) =>
-    releaseOutlet(outlet, threadSurfaceCommands.composition);
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -894,6 +896,7 @@ function createApplication({
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
+      commentBox,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -922,14 +925,11 @@ function createApplication({
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: generalComment,
-      responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
       revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
       createComment: (command) => threadActions.create(command)?.delivery ?? null,
       drawingEdits,
-      fabAnchor,
     });
     reactions = createReactionController({
-      watchMargin: annotations.watch,
       marginEntryChoices: overlay?.marginEntryChoices,
       marginEntryContextContains: overlay?.marginEntryContextContains,
       openMarginEntryOptions: overlay?.openMarginEntryOptions,
@@ -1029,13 +1029,9 @@ function createApplication({
       startThread,
       threadActions,
       commands: inlineView,
-      releaseOutlet: releaseThreadOutlet,
     }),
-    pageMapActions({
-      activate: annotations.activate,
-      release: overlay?.releaseForMap,
-      destination: overlay?.mapFocusTarget,
-    }),
+    commentBox,
+    pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1044,6 +1040,8 @@ function createApplication({
     undo.layer,
     navigation.layer,
     walkOnMeLayer(() => queueWalk),
+    goToLayer(() => goToSequence),
+    pickerLayer(() => targets),
     designMode.layer,
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,

@@ -3,11 +3,11 @@
    Which outlet draws a thread is state (outlets.js): each widget's seat holds the outlets
    its view draws, and a thread stands in the one that offers its target where placement
    finds that target exactly. Each outlet draws the threads that state seats in it
-   (inline.js). The thread pass stands the comment box being written on an outlet's
-   target in that outlet's row for it (`seatComposer`), finding the outlet by the id its
-   element wears; it decides nothing of where. An outlet that goes sends the comment box
-   home as its row leaves (`releaseOutlet`), and each card in it hands its reply back as
-   it ends (card.js), so the words being written go on where the thread is drawn next.
+   (inline.js), and the comment box being written on its target, which the comment's
+   seat names by the id the outlet's element wears (annotations/composing/comment-bar.js,
+   `commentSeatAtom`). An outlet that goes takes its box with it, and the box's home
+   draws it afresh, as each card in it hands its reply back as it ends (card.js), so the
+   words being written go on where the box or the thread is drawn next.
 
    A thread an outlet seats is the page's drawing of it beside its target, so a node inside
    an outlet stands at the thread's place, and the comment box's while it stands there
@@ -19,7 +19,7 @@ import {
   projectedDatum,
 } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
-import { COMPOSER_ROW, drawnThreadId, drawnThreadsWithId } from "./selectors.js";
+import { drawnThreadId, drawnThreadsWithId } from "./selectors.js";
 import { threadIdNamed, threadStateAtom } from "./state.js";
 import { threadFocusDestination } from "./focus.js";
 import { under, closestAcross } from "../../lib/shadow-tree.js";
@@ -45,9 +45,6 @@ import { drawnWidget } from "../../readings/references.js";
 
 
 
-
-
-
 // The mark an outlet's element wears (`ThreadCards`), which the stylesheets dress as a
 // surface of threads.
 const OUTLET = "[data-lf-thread-surface]";
@@ -55,15 +52,6 @@ const OUTLET = "[data-lf-thread-surface]";
 // The element of the outlet `offer` names, where it stands in the page.
 const outletNode = (offer                              ) =>
   offer ? elementById(offer.outlet) : null;
-
-// The row of the outlet `offer` names that the comment box stands in.
-const composerRow = (offer                              ) =>
-  outletNode(offer)?.querySelector(`:scope > [${COMPOSER_ROW}]`) ?? null;
-
-/** Send the comment box home as the outlet row `row` it stands in leaves. */
-export function releaseOutlet(row         , composition                    ) {
-  if (composition.outlet() === row) composition.restore();
-}
 
 /** A node inside an outlet stands at the place of the thread drawn there, or of the
  *  comment box while it stands there. */
@@ -74,7 +62,7 @@ export const declareOutletSide = (composition                                   
     const thread = closestAcross(node, ".lf-page-thread");
     if (thread && under(thread, outlet))
       return placedThread(get, drawnThreadId(thread))?.place ?? null;
-    return composition.outlet(get)?.parentElement === outlet
+    return composition.outlet(get) === outlet.id
       ? (pendingPlacement(get)?.place ?? null)
       : null;
   });
@@ -109,16 +97,6 @@ export function composeThread(
  *  draws for it. */
 export const datumAnchorFor = (caller                , datum        )                =>
   commentTarget(caller, datum)?.anchor ?? null;
-
-/** Stand the comment box in the row of `composing`, the outlet it stands in, where that
- *  outlet stands, else send it home. */
-export function seatComposer(
-  composing                  ,
-  composition                                              ,
-) {
-  const row = composerRow(composing);
-  if (!row || !composition.seat(row, composing?.hold ?? null)) composition.restore();
-}
 
 // The node an outlet draws for a thread's part, read through `get`, which follows which
 // outlet draws each thread and each card drawn, or once with `readAtom`.

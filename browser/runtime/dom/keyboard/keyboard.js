@@ -134,12 +134,17 @@ const PressedKeys = Component.define({
 }).make({
   init: () => null,
   update: {
-    // A view's command says it ran here, from its row as the view reported it.
+    // A view's command says it ran here, from its row as the view reported it. A row with
+    // a key of its own and a door (`through`) is the copy a door's scope offers of a row
+    // its owner reports with none, as Go-to's `g T` is: its press goes on to that row,
+    // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
       const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
       const told = $.set(press).run(TellOutside.make({ press }));
-      return row ? told.run(SayRan.make({ row, binding })) : told;
+      return row && !(row.through && row.keys.length)
+        ? told.run(SayRan.make({ row, binding }))
+        : told;
     },
   },
 });

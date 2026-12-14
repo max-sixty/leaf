@@ -1,7 +1,7 @@
 /* Compiled from page-map-dialog.ts by build/typescript.mjs; edit that file. */ /* The complete searchable Page Map dialog.
 
-   The annotations' pass publishes the inventory's entries, each with the element it is
-   about (`presentPageMapEntries`, application.js), and the map reads them as one sheet
+   The map reads the page's annotation inventory, each entry with the element it is
+   about (features/annotation-inventory.js, `annotationInventory`), as one sheet
    (`sheetAtom`): the groups `marginMapGroups` derives, the words each group's passage
    says, which the search matches, and what each thread's row names it. A sheet is read
    only while a map stands open to draw it. An opening is state (`mapOpening`): the
@@ -29,11 +29,11 @@
    (records/dialog-opening.js, `handOn`). Escape, Close and the platform's close
    request, such as Android's back, hand the user back to the control that opened the
    map, else to where they stood, else to their reading position (`DismissMap`). A
-   row's press lands where its act takes the user, running the act through the page's
-   inventory and margin (`PressMapItem`), or, for a disclosure, unfolds within the
-   map. The map belongs to the place it opened on, so a navigation that moves the user
-   elsewhere, as the browser's Back, ends the opening as it commits, leaves the user to
-   the navigation, and keeps the words typed into the search for the next opening
+   row's press lands where its act takes the user, running the act its item carries
+   (`PressMapItem`), or, for a disclosure, unfolds within the map. The map belongs to
+   the place it opened on, so a navigation that moves the user elsewhere, as the
+   browser's Back, ends the opening as it commits, leaves the user to the navigation,
+   and keeps the words typed into the search for the next opening
    (records/dialog-opening.js). The dialog's `close` event, whether the map closed it or
    the browser did, ends the opening.
 
@@ -68,7 +68,7 @@ import { contents, elementRef, noop, strictRef } from "../lib/effect-helpers.js"
 
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { nextRender } from "../lib/frame-pass.js";
-import { blockAt, says } from "../readings/passages.js";
+import { blockAt, saysWith } from "../readings/passages.js";
 import { handBack, layerLanding } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -117,10 +117,12 @@ import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
+import {
+  annotationInventory,
 
 
 
-
+} from "../features/annotation-inventory.js";
 
 
 
@@ -134,36 +136,20 @@ import { voicedNodes, wordsText } from "../base/voice.js";
 // What the map reads
 // ---------------------------------------------------------------------------
 
-/** An entry of the inventory and the element it is about. */
-
-
-const pageMapEntriesAtom = Atom.make                    ([]).pipe(Atom.keepAlive);
-
-/** Publish the inventory's entries, each with the element `targetFor` says it is about,
- *  as the annotations' pass collects them (application.js). */
-export function presentPageMapEntries(
-  entries                  ,
-  targetFor                                  ,
-) {
-  documentRuntime.registry.set(
-    pageMapEntriesAtom,
-    entries.map((entry) => ({ entry, target: targetFor(entry) })),
-  );
-}
-
 // The groups and their search words, and what each thread's row names it, by the row's
-// key. The words each group's passage says are read from the page, and a draft's row
-// reads its words as the sheet is read, as every view of drafts does (records/drafts.js,
-// the drafts list): no keystroke renews the inventory's items.
+// key. The words each group's passage says are read from the page, and the sheet
+// follows them, so a change to them refilters the search; a draft's row reads its words
+// as the sheet is read, as every view of drafts does (records/drafts.js, the drafts
+// list): no keystroke renews the inventory's items.
 const sheetAtom = Atom.make((get) => {
-  const located = get(pageMapEntriesAtom);
+  const { entries, targets } = get(annotationInventory.atom);
   const groups = marginMapGroups(
-    located.map(({ entry }) => entry),
+    entries,
     (item) => KINDS[item.kind],
     new Map(
-      located.map(({ entry, target }) => {
-        const passage = blockAt(target);
-        return [entry.key, passage ? says(passage) : ""];
+      entries.map((entry) => {
+        const passage = blockAt(targets.get(entry.key) ?? null);
+        return [entry.key, passage ? saysWith(get, passage) : ""];
       }),
     ),
     (item) =>
@@ -180,7 +166,7 @@ const sheetAtom = Atom.make((get) => {
       ),
     ),
   );
-  return { located, groups, headings };
+  return { targets, groups, headings };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 
@@ -294,10 +280,7 @@ export function leavePageMap() {
 const openTargetAtom = Atom.make((get) => {
   const opening = get(mapOpening);
   if (!opening?.entry || opening.ended) return null;
-  return (
-    get(pageMapEntriesAtom).find(({ entry }) => entry.key === opening.entry)?.target ??
-    null
-  );
+  return get(annotationInventory.atom).targets.get(opening.entry) ?? null;
 });
 
 /** Whether `node` stands in the map, opened on the entry about `candidate`. */
@@ -446,10 +429,10 @@ const DismissMap = UiCommand.make(
 );
 
 /** Run a row's act on an item as the map closes: land the user on the margin's place
- *  for its entry, else on the exact element a location without one is about, and
- *  activate the item, which may open a thread or an obligation of its own. The
- *  application provides it (`pageMapActions`, application.js), since its acts are the
- *  page's inventory's and margin's. */
+ *  for its entry, else on the exact element a location without one is about, and run
+ *  the act the item carries, which may open a thread or an obligation of its own. The
+ *  application provides it from the owners that run the acts and the margin
+ *  (`pressMapItemLayer`). */
 export class PressMapItem extends UiCommand.Service              ()("PageMap.item", {
   args: {
     item: ItemSchema,
@@ -459,18 +442,23 @@ export class PressMapItem extends UiCommand.Service              ()("PageMap.ite
   },
 }) {}
 
-/** `PressMapItem` acting through the page's acts on what a row names: activating an
- *  item of the inventory, letting go of the margin's own hold on an entry, and the
- *  margin's place for an entry, where a margin stands. */
-export const pageMapActions = (actions
+/** `PressMapItem` running the item's act (features/annotation-inventory.js,
+ *  `createItemActs`), with what the margin does where it stands: letting go of its own
+ *  hold on the entry, and its place for the entry, which the user lands on. */
+export const pressMapItemLayer = ({
+  act,
+  margin,
+}
+
+
 
 
 
  ) =>
   PressMapItem.toLayer(({ item, entry, target, returnTo }) =>
     Effect.gen(function* () {
-      actions.release?.(entry);
-      const destination = actions.destination?.(entry) ?? null;
+      margin?.releaseForMap(entry);
+      const destination = margin?.mapFocusTarget(entry) ?? null;
       yield* handOn(
         readAtom,
         DialogRef,
@@ -480,7 +468,7 @@ export const pageMapActions = (actions
             : handBack(destination, returnTo),
         ),
       );
-      actions.activate(item);
+      act(item, entry);
     }),
   );
 
@@ -995,7 +983,7 @@ export const PageMap = Html.component({
     },
     Pressed: ($, { key }) => {
       if ($.model.closing) return $.model;
-      const { groups, located } = $.reads.sheet;
+      const { groups, targets } = $.reads.sheet;
       const action = groups
         .flatMap((group) => group.actions)
         .find((candidate) => candidate.key === key);
@@ -1006,9 +994,7 @@ export const PageMap = Html.component({
           PressMapItem.make({
             item: action.item,
             entry: action.entry,
-            target:
-              located.find(({ entry }) => entry.key === action.entry.key)?.target ??
-              null,
+            target: targets.get(action.entry.key) ?? null,
             returnTo,
           }),
         );
@@ -1123,9 +1109,9 @@ export function declarePageMap() {
     key: "map",
     rank: PAGE_CONTROL_RANK.map,
     label: "Page Map",
-    value: (get) => String(get(pageMapEntriesAtom).length),
+    value: (get) => String(get(annotationInventory.atom).entries.length),
     command: "navigation.page-map",
-    offered: (get) => get(pageMapEntriesAtom).length > 0,
+    offered: (get) => get(annotationInventory.atom).entries.length > 0,
     group: () => (railStands() ? "keys" : "navigate"),
     // Go-to holds the map's door at the page, and opens it as any press of it would.
     press: () => askKey({ scope: "page", command: "navigation.page-map" }),

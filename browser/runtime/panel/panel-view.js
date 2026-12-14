@@ -87,6 +87,7 @@ import { PageSearch } from "../state/page-search.js";
 import { ErrorsListEvents, ErrorsListProps, errorsListView } from "./errors-list.js";
 import { MenuViewEvents, MenuViewProps, menuView, menuWalkStops } from "./menu-view.js";
 import { PagesListProps, pagesListView, pagesWalkStops } from "./pages-list.js";
+import { CommentBar, CommentSeat } from "../annotations/composing/comment-bar.js";
 import {
   keepsFocus,
   ListboxRef,
@@ -1457,6 +1458,7 @@ export const FloatingPanelView = Html.component({
     // The keys that run the panel's own commands now, which it names to assistive
     // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
     panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
+    comment: CommentSeat,
   },
 }).make({
   init: () => ({ walk: null, searchSelection: null, focus: NOWHERE }),
@@ -1909,7 +1911,28 @@ export const FloatingPanelView = Html.component({
                         ),
                       ),
                   ),
-                h.div.key("response").class("lf-fp-response"),
+                // The anchored comment box's home on a page that draws its own
+                // annotations (`data-annotations="page"`), where the page gives the box
+                // no seat of its own and no widget's outlet draws it
+                // (annotations/composing/comment-bar.js). While its composer is open it
+                // stands in the field's place, as each destination's own editor does
+                // there: its words go to a new thread on the passage it quotes, which
+                // the box says. The field comes back when the box closes, while a view
+                // is open above the row, whose field it is, and while the field quotes
+                // words selected on the page, which a press there comments on. Which of
+                // the two shows is the stylesheet's reading of the composer's own open
+                // state and the row's `data-lf-offers` (floating-panel.css), so the box
+                // seated in the page, or put away, moves nothing here. Rejected: a view
+                // of its own above the row, which stood a second field over the panel's
+                // own.
+                h.div
+                  .key("response")
+                  .class("lf-fp-response")
+                  .children(
+                    h.reads.comment === "panel"
+                      ? CommentBar(h, { key: "comment", props: { surface: "panel" } })
+                      : null,
+                  ),
                 exit
                   ? actionPress(
                       h,

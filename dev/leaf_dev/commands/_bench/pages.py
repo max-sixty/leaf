@@ -343,8 +343,9 @@ def call_diff_sections(n: int) -> str:
 
 
 def trace_comparisons(n: int) -> str:
-    """Real comparison controls with a shared empty manifest, so image and archive
-    size contribute no startup growth."""
+    """`n` comparisons of two recordings of the journey `traces` binds, shared by every
+    recording, so its images and archive weigh the same at every size and only the
+    comparisons grow."""
     return page(
         "Recording comparisons",
         "".join(
@@ -965,17 +966,7 @@ COLLECTIONS: dict[str, Collection] = {
         data=lambda n: {f"c{g}": call_diff(g) for g in range(1, n + 1)},
     ),
     "trace-comparisons": Collection(
-        trace_comparisons,
-        data=lambda _: {
-            "recording": {
-                "archive": {"sha256": "0" * 64, "format": 10},
-                "viewerUrl": "https://example.com/trace",
-                "streams": [],
-                "pages": [],
-                "actions": [],
-                "images": [],
-            }
-        },
+        trace_comparisons, data=lambda _: {"recording": trace_journey()}
     ),
     "traces": Collection(traces, data=lambda _: {"journey": trace_journey()}),
     "options": Collection(

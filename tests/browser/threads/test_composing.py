@@ -14,6 +14,7 @@ from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
     consume_browser_errors,
+    expect_panel_says,
     holding,
     http_error_console,
     issue,
@@ -29,9 +30,11 @@ from render_harness import (
 )
 
 from browser.threads import (
+    PANEL_REPLY,
     THIRTY_LINES,
     bounded_seat_page,
     clear_of_the_panel,
+    open_panel_thread,
     paste,
     pressed_send_surface,
     seated_page,
@@ -76,6 +79,56 @@ def test_a_refused_page_comment_respects_newer_reading_input(browser, serve):
     expect(box).not_to_be_focused()
     rendered(page)
     assert page.evaluate("scrollY") == place
+    page.unroute("**/api/event", hold)
+    consume_browser_errors(page, http_error_console(400))
+
+
+@pytest.mark.parametrize("surface", ["margin", "panel"])
+def test_a_reply_refused_after_its_view_closed_says_where_its_words_wait(
+    browser, serve, surface
+):
+    """A reply the log refuses after the user closed the card or the panel's thread it
+    was sent from comes back to a box they can't see. The panel says so, that the draft
+    is kept, and offers Resume writing."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(serve.page_dir, "Check the capacity.", {"section": "how-cap"})
+    page = open_page(browser, url)
+    if surface == "margin":
+        page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker').click()
+        view = page.locator(".lf-margin-preview .lf-page-thread")
+        box = view.locator(".lf-thread-reply leaf-text")
+    else:
+        open_panel_thread(page, root)
+        view = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+        box = page.locator(PANEL_REPLY)
+    expect(box).to_be_visible()
+    held = []
+
+    def hold(route):
+        if route.request.post_data_json.get("kind") == "reply":
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route("**/api/event", hold)
+    write(box, "Hold the release for capacity numbers.")
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the reply")
+    page.keyboard.press("Escape")
+    expect(view).to_be_hidden()
+    route = held.pop()
+    route.fulfill(
+        status=400,
+        json={
+            "ok": False,
+            "attempt": route.request.post_data_json["attempt"],
+            "error": "refused before append",
+            "final": True,
+        },
+    )
+    expect_panel_says(
+        page, "Couldn't save the reply — refused before append. Draft kept"
+    )
     page.unroute("**/api/event", hold)
     consume_browser_errors(page, http_error_console(400))
 

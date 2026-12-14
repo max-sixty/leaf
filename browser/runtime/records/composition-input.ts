@@ -90,6 +90,19 @@ export type InputOptions = {
    *  thread reply whose editor remounts as its thread moves between surfaces. */
   dictationKey?: string;
 };
+/** An image upload a box started whose bytes haven't all reached the server: the paths
+ *  the server gives them, the user's word on seeing the image once it lands, and whether
+ *  another draft has come to the box since, which leaves the image nowhere to land. The
+ *  box holding it shows it busy and lands it; a box that goes hands it to the next
+ *  (`handOver`, `takeOver`), and the box that lands it says whether it attached
+ *  (`settle`), which `landed` answers. */
+export type PendingUpload = {
+  readonly paths: Promise<readonly (string | null)[]>;
+  readonly mayReveal: () => boolean;
+  readonly landed: Promise<boolean>;
+  readonly settle: (attached: boolean) => void;
+  moved: boolean;
+};
 export type InputSync = {
   (): void;
   cancelDictation: () => void;
@@ -101,6 +114,10 @@ export type InputSync = {
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
+  // The upload this box holds, which it lets go of as it goes, and one it takes up from
+  // the box that went.
+  handOver: () => PendingUpload | null;
+  takeOver: (upload: PendingUpload) => void;
   writingAtom: Atom.Atom<boolean>;
   // Whether the box holds no words, read through `get`.
   empty: (get: AtomRead) => boolean;
@@ -108,4 +125,17 @@ export type InputSync = {
   covered: (get: AtomRead) => { frame: HTMLElement; key: HTMLElement } | null;
 };
 export type WireInput = (field: InputField, options: InputOptions) => InputSync;
-export {};
+
+/** Where a wired field carries its seam (`InputSync`). A reader outside the composer
+ *  reaches the seam through it without loading the composer, and so without defining
+ *  `leaf-text`, as the page's key vocabulary does (panel/page-keys/go-to-sequence.js). */
+export const INPUT_DRAFT = Symbol("composition draft");
+type Wired = (Element & { [INPUT_DRAFT]?: InputSync }) | null | undefined;
+// Ask a wired field to paint again, as its own `sync()` does, where what its hint or
+// name reads has changed and the caller holds the field rather than its wiring.
+export const syncInput = (ta: Wired) => ta?.[INPUT_DRAFT]?.();
+// Whether a wired box takes no words now (`closed`), as the panel's field while a
+// stance stands. It asks `closed` rather than `readOnly`, which an upload in flight
+// also sets on a box that `c` may still move to another passage.
+export const takesNoWords = (get: AtomRead, ta: Wired) =>
+  Boolean(ta?.[INPUT_DRAFT]?.closed(get));

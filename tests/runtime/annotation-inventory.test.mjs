@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { Atom } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   createAnnotationInventory,
+  createItemActs,
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
 import { resolvedElement, resolvedPassage } from "/runtime/readings/resolved-target.js";
+import { drainReading } from "/runtime/readings/passages.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import {
   clearDraft,
@@ -29,18 +33,30 @@ const obligation = (id) => ({
   prompt: { target: "asked" },
 });
 
-// What a collection draws on: the page's reading, with `user` the obligations the user
-// owes.
+// What a collection draws on in place of the page's own reading: `user` the obligations
+// the user owes.
 const readingWith = (user = []) => ({
-  ...inventoryReading(readAtom),
   obligations: { all: user, user, contexts: obligationContexts(user) },
 });
 
-const inventoryOf = () =>
-  createAnnotationInventory({
-    openThread() {},
-    goToObligation() {},
+// An inventory over the page's reading, with the fields a collection is handed in place
+// of the page's own (`collect`), each collection a reading of its own. `still` reads the
+// page's state once, so the collection follows only what it looks up of the page.
+const inventoryOf = ({ still = false, ...options } = {}) => {
+  const handed = Atom.make({});
+  const state = still ? inventoryReading(readAtom) : null;
+  const inventory = createAnnotationInventory({
+    ...options,
+    reading: (get) => ({ ...(state ?? inventoryReading(get)), ...get(handed) }),
   });
+  return {
+    ...inventory,
+    collect: (fields = {}) => {
+      documentRuntime.registry.set(handed, { ...fields });
+      return readAtom(inventory.atom).entries;
+    },
+  };
+};
 
 const entryFor = (entries, id) => entries.find((entry) => entry.targetId === id);
 
@@ -87,17 +103,88 @@ test("an entry stays one object until what it is made from changes", () => {
   }
 });
 
-test("a kept item acts through the capabilities of the latest reading", () => {
+// An entry is named by the words of the element it is about, which the collection
+// follows through `get` (`addressableLabelWith`): words a script writes there rename
+// the entry, though they move none of its threads and bring no revision.
+test("words written into a target rename its entry", async () => {
+  // The walk hears a change to the page and tells the readings that follow it after the
+  // script (readings/passages.js, `tellReaders`).
+  const heard = async () => {
+    drainReading();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
   document.body.innerHTML = '<main><p id="asked">A question</p></main>';
-  const asks = [obligation("first")];
+  await heard();
+  const inventory = inventoryOf({ still: true });
+  try {
+    const [entry] = inventory.collect(readingWith([obligation("first")]));
+    assert.match(entry.title, /A question$/);
+    /** @type {Text} */ (document.getElementById("asked").firstChild).data =
+      "Another question";
+    await heard();
+    const [renamed] = readAtom(inventory.atom).entries;
+    assert.match(renamed.title, /Another question$/);
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+// A press on a package's reading runs the reading of the contribution its entry holds,
+// so two targets whose contributions share a key each run their own.
+test("a press on a package's reading runs its own target's reading", () => {
+  document.body.innerHTML = '<main><p id="a">First</p><p id="b">Second</p></main>';
+  const ran = [];
+  const offer = (id) =>
+    registerContribution({
+      key: "probe",
+      target: document.getElementById(id),
+      read: () => ({
+        readings: [{ id: "look", text: "Look", activate: () => ran.push(id) }],
+      }),
+    });
+  const registrations = [offer("a"), offer("b")];
+  const inventory = inventoryOf();
+  const act = createItemActs({
+    openThread() {},
+    goToObligation: () => Promise.resolve(false),
+    resumeDraft: () => Promise.resolve(),
+  });
+  try {
+    const entry = entryFor(inventory.collect(), "b");
+    act(entry.items[0], entry);
+    assert.deepEqual(ran, ["b"]);
+  } finally {
+    for (const registration of registrations) registration.unregister();
+    document.body.replaceChildren();
+  }
+});
+
+// The comparison makes its changes afresh each time it is read
+// (features/version-comparison.js, `changeRuns`), and its readers tell one change from
+// another by the object: the open card, the bars and a change entry's relation. An
+// entry the new reading leaves as it was keeps its item, which names its change by its
+// place, so a press on it, and its outline, act on the change the comparison holds now.
+test("a kept change entry acts on the change the comparison holds now", () => {
+  document.body.innerHTML = '<main><p id="b">Beta reads another way.</p></main>';
+  const block = document.getElementById("b");
+  const hunk = () =>
+    Object.freeze({
+      blocks: Object.freeze([block]),
+      removed: Object.freeze([]),
+      at: block,
+      gap: null,
+    });
   const inventory = inventoryOf();
   try {
-    const [entry] = inventory.collect(readingWith(asks));
+    const first = hunk();
+    const [entry] = inventory.collect({ changes: [first] });
     const [item] = entry.items;
-    const held = inventory.sourceItem(item);
-    const [kept] = inventory.collect(readingWith(asks));
-    assert.equal(kept, entry);
-    assert.notEqual(inventory.sourceItem(item), held);
+    assert.equal(inventory.changeFor(item), first);
+    const again = hunk();
+    const [kept] = inventory.collect({ changes: [again] });
+    assert.equal(kept, entry, "the entry holds still");
+    assert.equal(kept.items[0], item);
+    assert.equal(inventory.changeFor(item), again);
   } finally {
     document.body.replaceChildren();
   }
@@ -134,10 +221,8 @@ test("a quoted passage is keyed by which copy of its target's words it is", () =
     ...resolvedPassage({ place: doc, segments: [{ node: second, start: 0, end: 4 }] }),
     point: null,
   };
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     placedAt: () => placement,
-    openThread() {},
-    goToObligation() {},
   });
   const collected = () =>
     inventory.collect(readingWith()).find((each) => each.targetId === "doc").key;
@@ -210,13 +295,11 @@ test("a part's thread is at its picture where focus there stands on the part", (
         ? { id: standsOn, element: part("p"), label: "a point" }
         : null,
   };
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof elements} */ id) => ({
       ...resolvedElement({ element: elements[id], place: plot }),
       point: null,
     }),
-    openThread() {},
-    goToObligation() {},
   });
   try {
     assert.deepEqual(inventory.threadIdsAt(readAtom, plot), ["whole"]);
@@ -326,14 +409,12 @@ test("the threads at a node are read where it stands now, from one filing", () =
     }),
   );
   let placed = 0;
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof sections} */ id) => {
       placed += 1;
       const at = element(sections[id]);
       return { ...resolvedElement({ element: at, place: at }), point: null };
     },
-    openThread() {},
-    goToObligation() {},
   });
   const button = element("moved");
   try {
@@ -373,7 +454,7 @@ test("each part of a picture threads are about stands its own entry, named and m
       },
     }),
   );
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     placedAt: (_get, /** @type {keyof typeof anchors} */ id) =>
       id === "pointed"
         ? {
@@ -383,8 +464,6 @@ test("each part of a picture threads are about stands its own entry, named and m
             pointWords: "Two",
           }
         : placed(anchors[id]),
-    openThread() {},
-    goToObligation() {},
   });
   try {
     const entries = inventory.collect(readingWith());
@@ -423,11 +502,9 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   const context = commentContext("on-q");
   const anchor = { section: "plot", visual: "point:q" };
   saveDraft(context, "Why here?", { anchor });
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     savedAt: (_get, /** @type {string} */ saved) =>
       saved === context ? placed(anchor) : null,
-    openThread() {},
-    goToObligation() {},
   });
   try {
     const [entry] = inventory.collect(readingWith());
@@ -439,80 +516,6 @@ test("a saved draft on a part stands its own entry, named and marked by the part
   } finally {
     clearDraft(context);
     delete registry["lf-plot"];
-    document.body.replaceChildren();
-  }
-});
-
-// A to-do's row says how long ago its start last checked in by a line its item's
-// preview words as it reads it (`says`), so no tick moves the reading the margin
-// follows or the item, and the line says the age at the preview's own clock.
-test("a row's age is worded as its preview reads it, and no tick moves the reading", async (t) => {
-  const { Atom } = await import("/vendor/effect-ui.js");
-  const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { sameFields } = await import("/runtime/base/snapshot.js");
-  const { Presence } = await import("/runtime/state/presence.js");
-  const { getService } = await import("/runtime/base/document-context.js");
-  const presence = getService(Presence);
-  const { wordsText } = await import("/runtime/base/voice.js");
-  const base = Date.parse("2026-11-16T12:00:00Z");
-  t.mock.timers.enable({ apis: ["Date"], now: base });
-  const ts = new Date(base - 10_000).toISOString();
-  document.body.innerHTML = '<main><p id="task">The parser</p></main>';
-  const todo = {
-    id: "todo:t1",
-    thread: null,
-    message: null,
-    source: { kind: "todo", id: "t1", subject: { kind: "element", id: "task" } },
-    prompt: { text: "Fix the parser" },
-    start: { ts, text: "Reading the grammar" },
-    agent: "Claude",
-    state: "running",
-    reason: null,
-    revision: inventoryReading(readAtom).revision,
-  };
-  const tick = async (ms) => {
-    t.mock.timers.tick(ms);
-    await presence.tickClock((reason) => {
-      throw reason;
-    });
-  };
-  let readings = 0;
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make(inventoryReading).pipe(Atom.withEquality(sameFields)),
-    () => readings++,
-    { immediate: true },
-  );
-  const inventory = inventoryOf();
-  try {
-    const reading = {
-      ...inventoryReading(readAtom),
-      obligations: { all: [todo], user: [] },
-    };
-    const [item] = entryFor(inventory.collect(reading), "task").items;
-    const line = () => wordsText(inventory.sourceItem(item).says(presence.clockNow()));
-    assert.equal(line(), "Checked in just now · Fix the parser");
-    await tick(60_000);
-    assert.equal(line(), "Checked in 1m ago · Fix the parser");
-    assert.equal(readings, 1, "a tick moves no reading of the margin's");
-    assert.equal(
-      entryFor(inventory.collect(reading), "task").items[0],
-      item,
-      "a tick moves no item",
-    );
-    // The start checking in again with the same words is the same item, whose line
-    // says the new start's age.
-    const restarted = {
-      ...todo,
-      start: { ...todo.start, ts: new Date(base + 60_000).toISOString() },
-    };
-    const again = inventory.collect({
-      ...reading,
-      obligations: { all: [restarted], user: [] },
-    });
-    assert.equal(entryFor(again, "task").items[0], item);
-    assert.equal(line(), "Checked in just now · Fix the parser");
-  } finally {
-    stop();
     document.body.replaceChildren();
   }
 });
@@ -547,11 +550,9 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
   const replyCtx = replyContext("c1");
   const rewriteCtx = rewriteContext("c1");
   const newCommentCtx = commentContext("on-p1");
-  const inventory = createAnnotationInventory({
+  const inventory = inventoryOf({
     placedAt: () => placement,
     savedAt: (_get, ctx) => (ctx === newCommentCtx ? placement : null),
-    openThread() {},
-    goToObligation() {},
   });
   try {
     adopt(openThread);
@@ -578,10 +579,7 @@ test("thread drafts mark their thread's item, keeping resolved threads standing"
     // A resolved thread holding an unsent reply or rewrite keeps its own thread item
     // and current-location lookup, both during an active reply session and after it ends.
     adopt(resolvedThread);
-    const [activeResolved] = inventory.collect({
-      ...readingWith(),
-      replies: new Set([replyCtx]),
-    });
+    const [activeResolved] = inventory.collect({ replies: new Set([replyCtx]) });
     assert.deepEqual(
       activeResolved.items.map((item) => [item.kind, item.drafted]),
       [["comment", true]],

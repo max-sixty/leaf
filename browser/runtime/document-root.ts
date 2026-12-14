@@ -27,7 +27,8 @@
    The chrome's imperative owners still append to `chromeRoot` (base/chrome.ts), which
    rides inside the drawn chrome as one node the view doesn't draw (`Adopt`), as a
    third-party library's element rides in a Mount. Each chrome surface ported to Effect
-   UI draws here as a child of `ChromeRoot`. */
+   UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
+   node, where it stood among the imperative chrome. */
 import {
   AtomRegistry,
   Cause,
@@ -69,6 +70,8 @@ import { UndoKeys } from "./records/undo.js";
 import { NavigationKeys } from "./panel/navigation.js";
 import { PageKeys } from "./panel/page-keys/page.js";
 import { DesignKeys, DesignLegend } from "./annotations/design.js";
+import { GoToHints, GoToKeys } from "./panel/page-keys/go-to-sequence.js";
+import { PickerHints, PickerKeys } from "./annotations/composing/target-picker.js";
 import { QueueWalkKeys } from "./panel/queue-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { callbackRef, contents, elementRef } from "./lib/effect-helpers.js";
@@ -83,6 +86,7 @@ import { reloadAt } from "./records/history.js";
 import { createTypedWordsHook } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, runtime } from "./state/context.js";
+import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { Presence } from "./state/presence.js";
 import {
   authoredRootAtom,
@@ -247,6 +251,7 @@ export const ChromeRoot = Html.component({
     reference: ReferenceOpening,
     map: MapOpening,
     viewer: ViewerOpening,
+    comment: CommentSeat,
   },
 }).make({
   init: () => null,
@@ -275,8 +280,19 @@ export const ChromeRoot = Html.component({
     h.div
       .class("lf-chrome")
       .attr("data-lf-annotations-hidden", h.reads.hidden ? "" : undefined)
-      .onMount(Adopt({ nodes: [chromeRoot] }))
       .children(
+        // The comment box floats over the page beside its target while no widget's
+        // outlet draws it (annotations/composing/comment-bar.js); a page that draws its
+        // own annotations stands it in the floating panel's row instead. It stands
+        // ahead of the imperative chrome, as the box Tab leaves for the page behind it
+        // and the panel after it.
+        h.reads.comment === "floating"
+          ? CommentBar(h, { key: "comment", props: { surface: "floating" } })
+          : null,
+        h.div
+          .key("imperative")
+          .style({ display: "contents" })
+          .onMount(Adopt({ nodes: [chromeRoot] })),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),
@@ -314,6 +330,10 @@ export const ChromeRoot = Html.component({
         DesignLegend(h, {}),
         QueueWalkKeys(h, {}),
         HintKeys(h, {}),
+        GoToKeys(h, {}),
+        GoToHints(h, {}),
+        PickerKeys(h, {}),
+        PickerHints(h, {}),
         LinkPreview(h, {}),
         WordsPreview(h, {}),
       ),

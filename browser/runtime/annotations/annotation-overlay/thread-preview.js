@@ -234,6 +234,7 @@ import {
 import { dismissReply, replyIsEditing } from "../../records/thread/replies.js";
 import { showReturnTurn } from "../../records/thread/reply-landing.js";
 import { errorOver } from "../../transport/errors.js";
+import { draftIn } from "../../records/draft-editors.js";
 import { mountChrome,                 } from "../../readings/effect-root.js";
 import {
   resolveCard,
@@ -1071,7 +1072,7 @@ export function createThreadPreview({
     const writing =
       typing &&
       Boolean(words && "value" in words && words.value) &&
-      !errorOver(readAtom, words);
+      !errorOver(readAtom, words, words && draftIn(words));
     const beside = side === "left" || side === "right";
     const line                          =
       writing && beside ? "line" : attachedEdge(side);

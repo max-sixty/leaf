@@ -263,9 +263,7 @@ function cardFor(change        , comparing           ) {
   return card;
 }
 
-export function createMarginBars(
-  inventory                                              ,
-) {
+export function createMarginBars() {
   const bars = paintSet(marginBarLayer);
   const drawn                                          = {
     change: new Map(),
@@ -403,14 +401,16 @@ export function createMarginBars(
     if (changed) redraw();
   }
 
-  inventory.watch((entries) => {
+  // Where the agent is at work, as each paint of the margin's entries says
+  // (application.js).
+  function work({ entries, targets }           ) {
     const places = new Set         ();
     for (const entry of entries) {
-      const target = entry.atWork ? inventory.targetFor(entry) : null;
+      const target = entry.atWork ? targets.get(entry.key) : null;
       if (target?.isConnected) places.add(target);
     }
     show("work", places);
-  });
+  }
   documentRuntime.registry.subscribe(
     comparisonChangesAtom,
     (changes) => {
@@ -540,4 +540,5 @@ export function createMarginBars(
   );
   document.addEventListener(LAYOUT, schedule);
   addEventListener("resize", schedule, { passive: true });
+  return { work };
 }

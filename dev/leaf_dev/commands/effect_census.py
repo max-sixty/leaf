@@ -49,10 +49,11 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   UI owner: code changing state for imperative readers.
 - `module-state`: state a module holds between calls: a binding its top level, or a
   block there, declares as a `let`, or as a `const` other than a function that the
-  module changes, whatever code changes it, a Layer included; and each field that a
-  class declared anywhere in the module changes after construction, however long its
-  instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
-  since its `set` returns an Effect for an owner to run.
+  module changes, whatever code changes it, a Layer included; a state cell it builds
+  (`createStateAtom`), whichever module sets it; and each field that a class declared
+  anywhere in the module changes after construction, however long its instances live.
+  Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none, since its `set`
+  returns an Effect for an owner to run.
 - `counter`: a value raised by one that reaches a child's props or a Mount's args: the
   field of a component's Model it is written into, or the field whose object holds it
   (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`), is read
@@ -229,17 +230,13 @@ NAMED = (
     # Editing and composition session.
     (
         "annotations/composing/input.ts",
-        "INPUT_DRAFT INPUT_MEDIA draftOf writesInWith holdsDraftWith takesNoWords "
+        "INPUT_MEDIA draftOf writesInWith holdsDraftWith "
         "coveredBox standsAtItsBox inputWired wireInput.boxMoved "
         "wireInput.paintSeatedSend",
     ),
+    ("records/composition-input.ts", "INPUT_DRAFT takesNoWords"),
     ("annotations/composing/selection.ts", "createSelectionComposer.composerEpoch"),
-    (
-        "annotations/composing/surface.ts",
-        "createResponseSurface.seatFab createResponseSurface.restoreFab "
-        "createResponseSurface.moveFab createResponseSurface.fabPositionWaiters",
-    ),
-    ("dom/widget-elements.ts", "responseAction"),
+    ("annotations/composing/surface.ts", "createResponseSurface.fabPositionWaiters"),
     ("records/thread/replies.ts", "replyStateAtom"),
     ("records/drafts.ts", "listenToDraft tellDraft"),
     ("records/draft-editors.ts", "editorsByContext editorsByField watchDraft"),
@@ -266,13 +263,6 @@ NAMED = (
         "annotations/annotation-overlay/margin-roving.ts",
         "createMarginRoving.drawnMargin",
     ),
-    (
-        "features/annotation-inventory.ts",
-        "createAnnotationInventory.entries createAnnotationInventory.watchers "
-        "createAnnotationInventory.watch createAnnotationInventory.targets "
-        "createAnnotationInventory.itemSources createAnnotationInventory.points "
-        "createAnnotationInventory.parts createAnnotationInventory.passages",
-    ),
     # Anchor marks and controls.
     (
         "annotations/anchor-paint.ts",
@@ -294,12 +284,16 @@ NAMED = (
     ("annotations/annotation-overlay/writing-beacon.ts", "createWritingBeacon.drawn"),
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
+    # Each hint map's state, which its session writes from outside the tree
+    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and
+    # what the session keeps of its own between steps.
+    ("panel/page-keys/go-to-sequence.ts", "goToHints goToJumps"),
+    ("annotations/composing/target-picker.ts", "pickerHints"),
     (
         "readings/key-badges/hints.ts",
-        "createHintSession.typed createHintSession.walkAt createHintSession.unread "
-        "createHintSession.mapped createHintSession.miss createHintSession.offeredAtom",
+        "createHintSession.armed createHintSession.candidates "
+        "createHintSession.narrowed createHintSession.reading",
     ),
-    ("panel/page-keys/go-to-sequence.ts", "goToJumps"),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
     (
         "panel/floating-panel.ts",

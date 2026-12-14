@@ -128,7 +128,10 @@ const HERE = "lf-mark-here";
 // chosen, shows them once what hides it changes, and the walk tells each element holding
 // a change (`followDrawn`), so the reading follows the target's holders while it shows
 // nothing.
-const shownTargetParts = (get          , resolved                                   ) => {
+const shownTargetParts = (
+  get          ,
+  resolved                                   ,
+) => {
   const parts = targetParts(resolved);
   if (!parts.length)
     for (let at              = targetElement(resolved); at; at = readingParent(at))
@@ -136,7 +139,7 @@ const shownTargetParts = (get          , resolved                               
   return parts;
 };
 
-export const markReadingAtom = Atom.make((get)              => {
+const markReadingAtom = Atom.make((get)              => {
   const surfaces = new Map                  ();
   const remember = (resolved                                     ) => {
     const element = targetElement(resolved);
@@ -201,7 +204,10 @@ export const markReadingAtom = Atom.make((get)              => {
 const MarkReadingShare = UiAtom.share(markReadingAtom, { name: "CommentMarkReading" });
 
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (reading             , id               )                               =>
+const marksOf = (
+  reading             ,
+  id               ,
+)                               =>
   id === null ? [] : (reading.byThread.get(id)?.ranges ?? reading.parts.get(id) ?? []);
 
 // ---------- Where the pointer finds a mark ----------
@@ -321,7 +327,8 @@ function markHit(
     if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
     const alike = piecesAt(text.tree, at);
     const hit = alike.reduce(
-      (least                 , mark) => (!least || mark.order < least.order ? mark : least),
+      (least                 , mark) =>
+        !least || mark.order < least.order ? mark : least,
       null,
     );
     return hit && { id: hit.id, where: hit.where, alike };
@@ -602,7 +609,8 @@ const surfaceLayer = ({
               else if (userScrolled) carryMark(aimableAt(under) ? null : hit, at);
               const presses = hit && !closestAcross(under, WORKS);
               const handOn = presses ? document.elementFromPoint(at.x, at.y) : null;
-              if (handOn) pointedAt = { token: tokenOf(handOn), element: new WeakRef(handOn) };
+              if (handOn)
+                pointedAt = { token: tokenOf(handOn), element: new WeakRef(handOn) };
               const fromRow = rowThread(under);
               const id = fromRow ?? hit?.id ?? null;
               // A thread with nothing lit on the page marks no row, so a marked row
@@ -639,7 +647,10 @@ const surfaceLayer = ({
             };
             document.addEventListener("pointermove", pointer);
             document.addEventListener("pointerdown", pointer);
-            document.addEventListener("scroll", scroll, { capture: true, passive: true });
+            document.addEventListener("scroll", scroll, {
+              capture: true,
+              passive: true,
+            });
             rereads.add(ask);
             return () => {
               rereads.delete(ask);
@@ -679,7 +690,10 @@ const surfaceLayer = ({
             let frame = 0;
             const read = () => {
               frame = 0;
-              Queue.offerUnsafe(queue, { here: currentLocationThreadId(), ring: ring() });
+              Queue.offerUnsafe(queue, {
+                here: currentLocationThreadId(),
+                ring: ring(),
+              });
             };
             const ask = () => {
               frame ||= nextRender(read);
@@ -736,7 +750,9 @@ const rangesKey = (ranges                              ) =>
 
 // A painting that stands while its Subscription does: it starts once the Subscription
 // starts and ends in its finalizer.
-const standing = (paint                                                                  ) =>
+const standing = (
+  paint                                                                  ,
+) =>
   Effect.scoped(
     Effect.gen(function* () {
       yield* paint(yield* CommentMarkSurface);
@@ -755,7 +771,10 @@ const standing = (paint                                                         
 // own tree at each end of each range (`holdingElement`).
 const holding = (reading             ) => [
   ...new Set(
-    [...reading.passages.flatMap(({ ranges }) => ranges), ...(reading.pending?.ranges ?? [])]
+    [
+      ...reading.passages.flatMap(({ ranges }) => ranges),
+      ...(reading.pending?.ranges ?? []),
+    ]
       .flatMap((range) => [range.startContainer, range.endContainer])
       .flatMap((node) => holdingElement(node) ?? []),
   ),
@@ -775,7 +794,9 @@ const moments = (reading             , { hover }     , { here, ring }         ) 
   on(hover?.fromRow ? (reading.parts.get(hover.id) ?? []) : [], "hover");
   on(here === null ? [] : (reading.parts.get(here) ?? []), "here");
   on(ring ? [ring] : [], "focus");
-  return new Map([...states].map(([element, held]) => [element, [...held].sort().join(" ")]));
+  return new Map(
+    [...states].map(([element, held]) => [element, [...held].sort().join(" ")]),
+  );
 };
 
 const MarkPaintMessage = UiSchema.TaggedEnum({
@@ -817,7 +838,9 @@ const MarkPaint = Html.component({
         Stream.unwrap(
           Effect.gen(function* () {
             const { aims } = yield* CommentMarkSurface;
-            return aims.pipe(Stream.map((next) => MarkPaintMessage.Aimed({ aim: next })));
+            return aims.pipe(
+              Stream.map((next) => MarkPaintMessage.Aimed({ aim: next })),
+            );
           }),
         ),
       ),
@@ -833,11 +856,17 @@ const MarkPaint = Html.component({
         ),
       ),
       // While the layer shows, the durable highlight stands in the registry.
-      !reading.hidden && Subscription.make("shown", standing((s) => s.shown)),
+      !reading.hidden &&
+        Subscription.make(
+          "shown",
+          standing((s) => s.shown),
+        ),
       // Each thread's passage, while it stands on these ranges.
       ...reading.passages.map(({ id, ranges }) =>
         Subscription.make("passage", [id, rangesKey(ranges)], ([thread]) =>
-          standing((s) => s.stand(MARK, s.reading().byThread.get(thread)?.ranges ?? [])),
+          standing((s) =>
+            s.stand(MARK, s.reading().byThread.get(thread)?.ranges ?? []),
+          ),
         ),
       ),
       Boolean(reading.pending?.ranges.length) &&
@@ -847,13 +876,23 @@ const MarkPaint = Html.component({
       // The pointer on a thread's words, or on its row in Threads, lights the words.
       Boolean(hover && hovered?.length) &&
         hover &&
-        Subscription.make("hover", [hover.id, rangesKey(reading.byThread.get(hover.id)?.ranges)], ([thread]) =>
-          standing((s) => s.stand(HOVER, s.reading().byThread.get(thread)?.ranges ?? [])),
+        Subscription.make(
+          "hover",
+          [hover.id, rangesKey(reading.byThread.get(hover.id)?.ranges)],
+          ([thread]) =>
+            standing((s) =>
+              s.stand(HOVER, s.reading().byThread.get(thread)?.ranges ?? []),
+            ),
         ),
       here !== null &&
         reading.byThread.has(here) &&
-        Subscription.make("here", [here, rangesKey(reading.byThread.get(here)?.ranges)], ([thread]) =>
-          standing((s) => s.stand(HERE, s.reading().byThread.get(thread)?.ranges ?? [])),
+        Subscription.make(
+          "here",
+          [here, rangesKey(reading.byThread.get(here)?.ranges)],
+          ([thread]) =>
+            standing((s) =>
+              s.stand(HERE, s.reading().byThread.get(thread)?.ranges ?? []),
+            ),
         ),
       // Each element holding a comment's or the draft's words, hidden or shown.
       ...holding(reading).map((element) =>

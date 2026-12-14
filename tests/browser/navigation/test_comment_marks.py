@@ -1254,7 +1254,9 @@ def test_a_mark_in_a_shadow_tree_paints_there_and_hands_its_host_the_pointer(
     holder = page.locator("#host").locator("#staged")
     expect(holder).to_have_attribute("data-lf-marked-words", "")
     assert (
-        holder.evaluate("p => getComputedStyle(p, '::highlight(lf-mark)').backgroundColor")
+        holder.evaluate(
+            "p => getComputedStyle(p, '::highlight(lf-mark)').backgroundColor"
+        )
         != "rgba(0, 0, 0, 0)"
     )
     x, y = mark_point(page, "lf-mark")

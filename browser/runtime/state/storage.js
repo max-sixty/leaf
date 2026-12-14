@@ -11,7 +11,6 @@ import {
   KeyValueStore,
   Layer,
   Option,
-  Reactivity,
   Schema,
 } from "/vendor/effect-ui.js";
 
@@ -63,25 +62,10 @@ export const writingStore = stored(() => localStorage, "local", PAGE_SCOPE);
 // The user's store: `localStorage`, which keeps what they arrange for every page on the
 // origin, or, where the browser refuses it, memory for the page's life. The backing is
 // chosen as the store is acquired, so a refusal costs the user the keeping and never the
-// page. While the store stands, it hears the `storage` event, by which the browser tells
-// this document that another document wrote, and has the preference under that key read
-// again (`Reactivity`). A write here reads its own preference again the same way.
+// page.
 const userStore = Atom.runtime(
-  Layer.mergeAll(
-    KeyValueStore.layerStorage(() => localStorage).pipe(
-      Layer.catchCause(() => KeyValueStore.layerMemory),
-    ),
-    Layer.effectDiscard(
-      Effect.gen(function* () {
-        const reactivity = yield* Reactivity.Reactivity;
-        const signal = yield* Effect.abortSignal;
-        window.addEventListener(
-          "storage",
-          ({ key }) => reactivity.invalidateUnsafe([key]),
-          { signal },
-        );
-      }),
-    ),
+  KeyValueStore.layerStorage(() => localStorage).pipe(
+    Layer.catchCause(() => KeyValueStore.layerMemory),
   ),
 );
 
@@ -91,16 +75,18 @@ const userStore = Atom.runtime(
  *  refreshing the atom `kvs` returns recomputes it from that read without reading the
  *  store again. `kvs` also writes its default under a key it finds missing, which would
  *  keep a workspace's folded panel as the user's choice for every page. So this builds
- *  the same atom from the runtime's `atom` and `fn`, and the store's reactivity keys
- *  have it read again. Removed by `Atom.kvs` reading its key again on refresh, leaving a
- *  missing key missing (not filed).
+ *  the same atom from the runtime's `atom` and `fn`. Removed by `Atom.kvs` reading its
+ *  key again on refresh, leaving a missing key missing (not filed).
  *
  *  The user's choice under `key` across pages: the stored value while `schema` decodes
- *  it, else `defaultValue()`. A write of the value the preference already reads stores
- *  nothing, so a control that leaves the preference as it stands doesn't turn a default
- *  into a choice. Any other write shows at once, to a reader in the same `Atom.batch`
- *  too, though the store takes it as the batch ends; a store that refuses the write
- *  leaves the choice standing for the page's life. */
+ *  it, else `defaultValue()`. The store is read again at each `storage` event that names
+ *  the key, or names none as a clear does, by which the browser tells this document that
+ *  another document wrote, as Effect's `windowFocusSignal` hears `visibilitychange`. A
+ *  write of the value the preference already reads stores nothing, so a control that
+ *  leaves the preference as it stands doesn't turn a default into a choice. Any other
+ *  write shows at once, to a reader in the same `Atom.batch` too, though the store takes
+ *  it as the batch ends; a store that refuses the write leaves the choice standing for
+ *  the page's life. */
 export const preference =                                                     ({
   key,
   schema,
@@ -110,28 +96,24 @@ export const preference =                                                     ({
 
 
  )                           => {
-  const kept = userStore
-    .atom(
-      KeyValueStore.KeyValueStore.use((store) =>
-        KeyValueStore.toSchemaStore(store, schema).get(key),
-      ),
-    )
-    .pipe(Atom.withReactivity([key]));
-  const keep = userStore.fn(
-    (value           ) =>
-      KeyValueStore.KeyValueStore.use((store) =>
-        KeyValueStore.toSchemaStore(store, schema).set(key, value),
-      ),
-    { reactivityKeys: [key] },
+  const kept = userStore.atom((get) => {
+    const written = (event              ) => {
+      if (event.key === key || event.key === null) get.refreshSelf();
+    };
+    window.addEventListener("storage", written);
+    get.addFinalizer(() => window.removeEventListener("storage", written));
+    return KeyValueStore.KeyValueStore.use((store) =>
+      KeyValueStore.toSchemaStore(store, schema).get(key),
+    ).pipe(Effect.orElseSucceed(() => Option.none()));
+  });
+  const keep = userStore.fn((value           ) =>
+    KeyValueStore.KeyValueStore.use((store) =>
+      KeyValueStore.toSchemaStore(store, schema).set(key, value),
+    ),
   );
   const choice                           = Atom.writable(
-    (get) => {
-      get.mount(keep);
-      return Option.getOrElse(
-        AsyncResult.getOrElse(get(kept), Option.none),
-        defaultValue,
-      );
-    },
+    (get) =>
+      Option.getOrElse(AsyncResult.getOrElse(get(kept), Option.none), defaultValue),
     (ctx, value           ) => {
       if (ctx.get(choice) === value) return;
       ctx.set(keep, value);

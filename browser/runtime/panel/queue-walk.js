@@ -127,7 +127,6 @@ import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { preference } from "../state/storage.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import {
   obligationPlaceNames,
 
@@ -849,8 +848,6 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groupsWith: onMeGroupsWith,
     groupingWith,
-    choose: (value                 ) =>
-      documentRuntime.registry.set(chosenGrouping, value),
     placeWith,
     arrivesAtWith,
     lists: (node                ) =>

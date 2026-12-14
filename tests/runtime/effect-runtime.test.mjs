@@ -431,14 +431,24 @@ test("a preference follows its own writes and another document's", (t) => {
   assert.deepEqual(seen, ["list", "summary"]);
   assert.equal(localStorage.getItem(key), JSON.stringify("summary"));
 
-  // The browser tells this document of another document's write with `storage`.
+  // The browser tells this document of another document's write with `storage`, here
+  // one back to the value this document read before its own write.
   localStorage.setItem(key, JSON.stringify("list"));
   window.dispatchEvent(new window.StorageEvent("storage", { key }));
   assert.deepEqual(seen, ["list", "summary", "list"]);
 
-  // A value the preference can't read stands for no choice.
+  // A value the preference can't read stands for no choice, after a choice too.
+  localStorage.setItem(key, JSON.stringify("summary"));
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
   localStorage.setItem(key, "summary");
   window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  assert.equal(readAtom(choice), "list");
+
+  // A clear names no key.
+  localStorage.setItem(key, JSON.stringify("summary"));
+  window.dispatchEvent(new window.StorageEvent("storage", { key }));
+  localStorage.removeItem(key);
+  window.dispatchEvent(new window.StorageEvent("storage", { key: null }));
   assert.equal(readAtom(choice), "list");
 });
 

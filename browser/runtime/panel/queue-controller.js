@@ -64,6 +64,7 @@ import { queueTitleWith } from "./queue-title.js";
 
 
 import {
+  chosenGrouping,
 
   groupingLabel,
   namedIn,
@@ -342,7 +343,6 @@ export function createQueueController({
   registry.subscribe(queuesAtom, () => {
     if (showingQueue?.() && getQueueTab() === "you") seatOnMe(onMeSeat.peek());
   });
-  const layoutOf = (get           = readAtom) => get(agentLayout);
 
   // A press that changes what the list shows, a tab, a grouping or a layout, shows it
   // from its top, where the plan and the first group stand, rather than where the view
@@ -932,7 +932,7 @@ export function createQueueController({
       items.filter((item) => item.obligation.state === "on_hold");
     // A summary says what the agent's list holds, so until the list has arrived the
     // list's own line says it loads or is unavailable.
-    if (layoutOf(get) === "summary" && get(queuesAtom).phase === "ready") {
+    if (get(agentLayout) === "summary" && get(queuesAtom).phase === "ready") {
       return {
         kind: "summary",
         summary: workSummaryProps(
@@ -1063,7 +1063,7 @@ export function createQueueController({
         })),
       };
     }
-    const currentLayout = layoutOf(get);
+    const currentLayout = get(agentLayout);
     return {
       kind: "chooser",
       label: `Show On ${agent} as`,
@@ -1081,7 +1081,7 @@ export function createQueueController({
       const option = ON_ME_GROUPINGS.find((candidate) => candidate === value);
       if (option === undefined)
         throw new Error("Panel arrangement selection has no declared option");
-      onMe.choose(option);
+      registry.set(chosenGrouping, option);
     } else {
       const option = AGENT_LAYOUTS.find((candidate) => candidate === value);
       if (option === undefined)
@@ -1105,7 +1105,7 @@ export function createQueueController({
   function showTodo(todo        ) {
     Atom.batch(() => {
       chooseQueueTab("agent");
-      if (layoutOf() !== "list") {
+      if (readAtom(agentLayout) !== "list") {
         registry.set(agentLayout, "list");
         refit();
       }

@@ -245,8 +245,7 @@ atom-write	browser/runtime/panel/page-keys/command-reference.ts	openCommandRefer
 atom-write	browser/runtime/panel/page-map-dialog.ts	leavePageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	openPageMap	1
 atom-write	browser/runtime/panel/page-map-dialog.ts	presentPageMapEntries	1
-atom-write	browser/runtime/panel/queue-controller.ts	createQueueController	2
-atom-write	browser/runtime/panel/queue-walk.ts	createQueueWalk	1
+atom-write	browser/runtime/panel/queue-controller.ts	createQueueController	3
 atom-write	browser/runtime/readings/widget-reveals.ts	askWidget	1
 atom-write	browser/runtime/records/media.ts	openViewer	1
 atom-write	browser/runtime/records/thread/held-news.ts	showHeld	1

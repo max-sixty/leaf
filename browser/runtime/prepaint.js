@@ -250,37 +250,31 @@
 
 
 
-  const memoryStore = root.hasAttribute("data-lf-sample")
-    ? (() => {
-        const stores = new Map                        ();
-        return (name        ) => {
-          const held = stores.get(name);
-          if (held) return held;
-          const values = new Map                ();
-          const backing                 = {
-            get length() {
-              return values.size;
-            },
-            key(index) {
-              return [...values.keys()][index] ?? null;
-            },
-            getItem(key) {
-              return values.get(key) ?? null;
-            },
-            setItem(key, value) {
-              values.set(key, String(value));
-            },
-            removeItem(key) {
-              values.delete(key);
-            },
-          };
-          stores.set(name, backing);
-          return backing;
-        };
-      })()
-    : null;
+  // A sample's store keeps its values in memory, one backing for each store.
+  const memoryBacking = ()                 => {
+    const values = new Map                ();
+    return {
+      get length() {
+        return values.size;
+      },
+      key(index) {
+        return [...values.keys()][index] ?? null;
+      },
+      getItem(key) {
+        return values.get(key) ?? null;
+      },
+      setItem(key, value) {
+        values.set(key, String(value));
+      },
+      removeItem(key) {
+        values.delete(key);
+      },
+    };
+  };
+  const inSample = root.hasAttribute("data-lf-sample");
   const stored                                = (nativeOpen, name, prefix = "") => {
-    const open = memoryStore ? () => memoryStore(name) : nativeOpen;
+    const memory = inSample ? memoryBacking() : null;
+    const open = memory ? () => memory : nativeOpen;
     return {
       read(key) {
         try {

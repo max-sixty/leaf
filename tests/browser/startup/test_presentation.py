@@ -133,18 +133,20 @@ def test_a_sample_starts_without_its_host_s_saved_chrome(browser, serve):
 def test_the_panel_s_rest_follows_another_tab_s_choice(browser, serve):
     """The panel's rest is the reader's chrome preference for every page on the
     origin, so folding the panel to the leaf in one tab folds it in another tab already
-    open, which the browser tells of the write, and unfolding it there unfolds it
-    here."""
+    open, which the browser tells of the write, and unfolding it there unfolds it in
+    the first tab again."""
     url = serve(leaf_page("Two tabs", "<h1>Two tabs</h1><p>Body.</p>", layout="column"))
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     here = open_page(browser, url, context=context)
     there = open_page(browser, url, context=context)
-    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
+    here.locator("body").focus()
+    here.keyboard.press(".")
+    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     there.locator("body").focus()
     there.keyboard.press(".")
-    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
-    there.keyboard.press(".")
+    expect(there.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     expect(here.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
 
 

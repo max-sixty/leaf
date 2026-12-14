@@ -75,6 +75,11 @@
    last drew (`HeldNews`): news waits while a part it would redraw stands where growth
    moves what the reader sees (primary-reader.ts, `partsMove`), and its notice stands
    at the end of the first message part's head (transcript.ts), else in the reply part.
+   That is a second home for one decision, kept because parts draw in chrome roots of
+   their own, outside the document root's place hold (readings/user-place.js,
+   `ReadingPlace`), and no card decides for a thread drawn only as parts. It ends once
+   parts read the per-thread decision the card's update makes (`shownAtom`) or draw in
+   the document root.
    The gestures that show what a thread holds are the ones that take the user to it:
 
    - pressing its notice;

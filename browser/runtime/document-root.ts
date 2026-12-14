@@ -14,12 +14,14 @@
    lays out as a block (`data-lf-sample-block`). The title goes into the authored
    `<title>`, which a revision leaves to the root, bringing its own title as data
    (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
-   the page's title from then on (`TitleWrites`), with the count still in front of it. Delivery lists `lang` and `dir` under the head's
-   marker (revision_delivery.py, `compose_document`), so Effect UI's head takes both as
-   its own from the start and removes one the author removes, where it would otherwise
-   put back the delivered value (`effect/src/ui/html/internal/head.ts`, `makeSync`).
-   It writes both each time the head changes, so a value a page script set there
-   stands until a revision changes either or a sample changes its layout. It takes the delivered version's and the settings
+   the page's title from then on (`TitleWrites`), with the count still in front of it.
+   Delivery lists `lang` and `dir` under the head's marker (revision_delivery.py,
+   `compose_document`), so Effect UI's head takes both as its own from the start and
+   removes one the author removes, where it would otherwise put back the delivered value
+   (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
+   changes, so a value a page script set there stands until the head next changes: a
+   revision, a change in what waits on the user (the count in the tab's title), or a
+   sample changing its layout. It takes the delivered version's and the settings
    the sample's host offered with the port as its props (`DocumentProps`), and a
    revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
    (host/sample-child.ts), which hears the host for as long as it stands and tells the

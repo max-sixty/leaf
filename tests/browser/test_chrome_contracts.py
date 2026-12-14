@@ -44,6 +44,7 @@ from render_harness import (
     sending,
     stamp_page,
     told,
+    undo,
     wait_for_revision,
     write,
 )
@@ -135,7 +136,7 @@ def test_live_revision_retains_the_runtime_favicon(browser, serve):
 
 # The page's title as its readers name it (panel/names.js, `nameOf`).
 NAME_OF_PAGE = """async () => {
-  const { nameOf, readAtom } = await window.__lfCheckApi();
+  const { nameOf, readAtom } = await window.__lfWidgetApi();
   return nameOf(readAtom, document);
 }"""
 
@@ -170,14 +171,17 @@ def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
     page.evaluate("document.title = 'Scripted'")
     expect(page).to_have_title("(1) Scripted")
     assert page.evaluate(NAME_OF_PAGE) == "Scripted"
-    # A title the script comes back to is its title again.
-    for title in ("One", "Two", "One"):
-        page.evaluate(f"document.title = {title!r}")
-        expect(page).to_have_title(f"(1) {title}")
-    assert page.evaluate(NAME_OF_PAGE) == "One"
     page.locator("#lk-two .lf-pick").click()
     expect(page.locator("#lk-two")).to_have_attribute("selected", "")
-    expect(page).to_have_title("One")
+    expect(page).to_have_title("Scripted")
+    # A title the script comes back to is its title again, also while the tab shows it
+    # alone, so the count is in front of it once the question opens again.
+    for title in ("One", "Two", "One"):
+        page.evaluate(f"document.title = {title!r}")
+    undo(page)
+    expect(page.locator("#lk-two")).not_to_have_attribute("selected", "")
+    expect(page).to_have_title("(1) One")
+    assert page.evaluate(NAME_OF_PAGE) == "One"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

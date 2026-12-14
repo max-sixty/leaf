@@ -14,7 +14,6 @@
    user last moved, and the owner that hears it acts as it would for its button. */
 import {
   AtomRegistry,
-  Command,
   Component,
   Effect,
   Html,
@@ -53,7 +52,6 @@ import {
 import {
   AskedOutside,
   OutsideScopes,
-  askKey,
   RelayedScopes,
   TellOutside,
 } from "./outside-keys.js";
@@ -112,18 +110,6 @@ export const Keyboard = Component.define({
   shares: { value: ({ reads }) => readingOf(reads) },
 }).make({ init: () => null, update: {} });
 
-/** A press of a row that passes it on (`passes`, key-reading.ts) asks for the row it
- *  names in its place, with the same key, as a finger asks from the page's controls. */
-const PassOn = Command.make(
-  "Keyboard.passOn",
-  { args: { to: KeyAddress, binding: Schema.NullOr(Schema.String) } },
-  ({ to, binding }) =>
-    Effect.sync(() => {
-      askKey(to, binding);
-      return Component.noop;
-    }),
-);
-
 /** The last command asked for. */
 const PressedKeys = Component.define({
   name: "KeyPresses",
@@ -148,13 +134,17 @@ const PressedKeys = Component.define({
 }).make({
   init: () => null,
   update: {
-    // A view's command says it ran here, from its row as the view reported it.
+    // A view's command says it ran here, from its row as the view reported it. A row with
+    // a key of its own and a door (`through`) is the copy a door's scope offers of a row
+    // its owner reports with none, as Go-to's `g T` is: its press goes on to that row,
+    // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
       const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
       const told = $.set(press).run(TellOutside.make({ press }));
-      if (row?.passes) return told.run(PassOn.make({ to: row.passes, binding }));
-      return row ? told.run(SayRan.make({ row, binding })) : told;
+      return row && !(row.through && row.keys.length)
+        ? told.run(SayRan.make({ row, binding }))
+        : told;
     },
   },
 });

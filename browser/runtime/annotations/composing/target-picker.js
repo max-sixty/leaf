@@ -7,7 +7,6 @@ import {
   bindingEnabledFor,
   cycledRow,
   hasRows,
-  QuickShortcuts,
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
@@ -62,15 +61,17 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
-  hintLayer,
+  hintChips,
   hintState,
   hintWalkRows,
-  invalidateHints,
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
 import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
 import { getService } from "../../base/document-context.js";
-import { Notifications } from "../../transport/notifications.js";
+import {
+  Notifications,
+
+} from "../../transport/notifications.js";
 import {
   beginWalk,
   walkPosition,
@@ -164,33 +165,18 @@ export const choosingTarget = (get          ) => get(pickerMode.atom) === "hints
 
 
 // The map the picker's keys and chips read (readings/key-badges/hints.js, `hintState`).
-const pickerHints = hintState                 ();
-const PickerChips = UiAtom.share(pickerHints.chips.atom, { name: "PickerChips" });
-const InvalidatePickerHints = invalidateHints("Picker.invalidateHints", pickerHints);
-const PickerHintsMessage = UiSchema.TaggedEnum({ ShortcutsChanged: {} });
-/** The picker's chips, which the chrome draws (document-root.js). Quick shortcuts decide
- *  which characters its chips may show, so the map is read again as they turn on or
- *  off. */
-export const PickerHints = Html.component({
-  name: "PickerHints",
-  model: Schema.Null,
-  message: PickerHintsMessage,
-  reads: {
-    chips: PickerChips,
-    shortcuts: {
-      provider: QuickShortcuts,
-      onChange: () => PickerHintsMessage.ShortcutsChanged(),
-    },
-  },
-}).make({
-  init: () => null,
-  update: { ShortcutsChanged: ($) => $.run(InvalidatePickerHints.make({})) },
-  view: (h) =>
-    h.div
-      .class("lf-ui lf-target-picker-hints")
-      .attr("aria-hidden", "true")
-      .children(hintLayer(h, "lf-key-chips", h.reads.chips)),
+const pickerHints = hintState                 ({
+  id: "target.picker.hint",
+  choose: { title: "choose target" },
 });
+/** The picker's chips, which the chrome draws (document-root.js), and none while page
+ *  search stands over the picker, which hides them. */
+export const PickerHints = hintChips(
+  "PickerHints",
+  pickerHints,
+  "lf-ui lf-key-chips lf-target-picker-hints",
+  (get) => pageSearchOpen(get),
+);
 
 const canChoose = (get          ) => anchoringIsReady(get);
 
@@ -218,10 +204,7 @@ const searchStands = (get          ) =>
 // Whether search was opened from the hints, so its way out goes back to them, which the
 // way out's title reads through `get`.
 const searchReturnsToHints = createStateAtom(false);
-const pickerWalkRows = hintWalkRows(pickerHints, {
-  id: "target.picker.hint",
-  choose: { title: "choose target" },
-});
+const pickerWalkRows = hintWalkRows(pickerHints);
 // The keys of the picker and of search. While either stands it claims every key but
 // `?` from the page (key-reading.ts, `claims`), and keeps search's `/` among its own,
 // since the page owns search even with the hints over it. Each way out goes back where
@@ -384,8 +367,12 @@ class PressPicker extends Command.Service             ()("leaf/PressPicker", {
 export const pickerLayer = (
   picker                                                               ,
 ) =>
-  PressPicker.toLayer(({ command, binding }) =>
-    Effect.sync(() => picker().pressRow(command, binding)),
+  PressPicker.toLayer(
+    Effect.gen(function* () {
+      const say = yield* Notifications;
+      return ({ command, binding }) =>
+        Effect.sync(() => picker().pressRow(command, binding, say));
+    }),
   );
 const PickerKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
@@ -1041,7 +1028,6 @@ export function createTargetPicker({
       describe: (target) => captured(target).label,
       all: "All target hints.",
     },
-    walk: { id: "target.picker.hint", choose: { title: "choose target" } },
   };
   const hints = createHintSession(pickerHints, hintOptions);
 
@@ -1230,7 +1216,11 @@ export function createTargetPicker({
     document.addEventListener(LAYOUT, refreshMatchWalk);
   }
   // A press of one of the picker's rows (`PickerKeys`), with the key that pressed it.
-  function pressRow(command        , binding               ) {
+  function pressRow(
+    command        ,
+    binding               ,
+    say                      ,
+  ) {
     const searchStep = (direction      ) => {
       if (searchStands(readAtom)) moveMatch(direction);
     };
@@ -1244,18 +1234,18 @@ export function createTargetPicker({
       case "page.search.next":
       case "page.search.previous":
         if (repeatedSearch) repeatSearch(command === "page.search.next" ? 1 : -1);
-        else getService(Notifications).notice("No search to repeat");
+        else say.notice("No search to repeat");
         break;
       case "target.picker.hint.type":
         if (binding === null) return;
-        hints.type(binding);
+        hints.type(binding, say);
         break;
       case "target.picker.hint.miss":
         if (binding === null) return;
-        hints.reportMiss([...hints.prefix(), spell(binding)]);
+        hints.reportMiss([...hints.prefix(), spell(binding)], say);
         break;
       case "targeting.letter.back":
-        hints.backOneLetter();
+        hints.backOneLetter(say);
         break;
       case "targeting.back":
         back();
@@ -1270,7 +1260,7 @@ export function createTargetPicker({
         searchStep(-1);
         break;
       default:
-        hints.pressWalk(command);
+        hints.pressWalk(command, say);
     }
   }
 

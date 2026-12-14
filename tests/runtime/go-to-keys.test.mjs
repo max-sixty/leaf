@@ -37,13 +37,15 @@ after(
 );
 applicationState.setPhase("ready");
 
-// The keyboard the document's root hosts.
 // The keyboard, with Go-to's keys as the chrome draws them, which press the sequence
 // made below.
 await hostKeyboard(
   { after },
   GoToKeys,
-  goToLayer(() => goTo).pipe(Layer.provide(documentRuntime.layer)),
+  goToLayer(() => goTo).pipe(
+    Layer.provide(Notifications.layer),
+    Layer.provide(documentRuntime.layer),
+  ),
 );
 
 // The page's own rows: `e` reacts, as reactions open on a page, and `/` searches, which a

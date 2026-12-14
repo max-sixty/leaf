@@ -1969,7 +1969,7 @@ def test_taking_a_hint_leaves_a_pressed_chip_afterimage_without_delay(browser, s
         "() => document.scrollingElement.scrollTo({top: 0, behavior: 'instant'})"
     )
     scroll_settled(page)
-    watch_confirm(".lf-target-picker-hints .lf-key-chips")
+    watch_confirm(".lf-target-picker-hints")
     page.keyboard.press("s")
     expect(page.locator(".lf-target-picker-hint").first).to_be_visible()
     first_pick = page.locator(".lf-target-picker-hint:visible").first.get_attribute(

@@ -15,6 +15,9 @@ import {
 } from "/runtime/annotations/composing/target-picker.js";
 import { hearKey } from "/runtime/dom/keyboard/key-events.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
+import { Layer } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 
 applicationState.setPhase("ready");
 
@@ -25,7 +28,10 @@ test("the target picker's way out says where it goes as search opens over the hi
   const keys = await hostKeyboard(
     t,
     PickerKeys,
-    pickerLayer(() => picker),
+    pickerLayer(() => picker).pipe(
+      Layer.provide(Notifications.layer),
+      Layer.provide(documentRuntime.layer),
+    ),
   );
   setAnchoringReady(true);
   const control = () => document.createElement("button");

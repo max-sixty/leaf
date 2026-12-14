@@ -292,9 +292,15 @@ NAMED = (
     ("transport/copy-control.ts", "copyControl"),
     ("annotations/annotation-overlay/floating.ts", "floatingPlacement"),
     # Each hint map's state, which its session writes from outside the tree
-    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree.
+    # (readings/key-badges/hints.ts, `hintState`) until its readers enter the tree, and
+    # what the session keeps of its own between steps.
     ("panel/page-keys/go-to-sequence.ts", "goToHints goToJumps"),
     ("annotations/composing/target-picker.ts", "pickerHints"),
+    (
+        "readings/key-badges/hints.ts",
+        "createHintSession.armed createHintSession.candidates "
+        "createHintSession.narrowed createHintSession.reading",
+    ),
     ("dom/keyboard/key-sequence.ts", "paintKeySequence"),
     (
         "panel/floating-panel.ts",

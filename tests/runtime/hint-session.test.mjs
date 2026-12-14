@@ -20,13 +20,13 @@ import { setImmediate as afterTask } from "node:timers/promises";
 import {
   createHintSession,
   codedHints,
-  hintLayer,
+  hintChips,
   hintState,
-  invalidateHints,
+  hintWalkRows,
 } from "/runtime/readings/key-badges/hints.js";
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
-import { QuickShortcuts, quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import {
@@ -39,10 +39,8 @@ import {
   Html,
   Layer,
   Schema,
-  UiAtom,
-  UiSchema,
 } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
@@ -91,30 +89,12 @@ const Root = Html.component({
   after(() => Effect.runPromise(Fiber.interrupt(root)));
 }
 
-// Each case's map draws its chips in a layer of its own, and reads the scene again as
-// quick shortcuts turn on or off, as a vocabulary's view does.
+// Each case's map draws its chips as a vocabulary's view does (`hintChips`), in a root of
+// its own.
 let maps = 0;
-const Changed = UiSchema.TaggedEnum({ ShortcutsChanged: {} });
 function chipsLayer(t, state) {
   maps += 1;
-  const Chips = UiAtom.share(state.chips.atom, { name: `FixtureChips${maps}` });
-  const Invalidate = invalidateHints(`Fixture.invalidate${maps}`, state);
-  const Layered = Html.component({
-    name: `FixtureHints${maps}`,
-    model: Schema.Null,
-    message: Changed,
-    reads: {
-      chips: Chips,
-      shortcuts: {
-        provider: QuickShortcuts,
-        onChange: () => Changed.ShortcutsChanged(),
-      },
-    },
-  }).make({
-    init: () => null,
-    update: { ShortcutsChanged: ($) => $.run(Invalidate.make({})) },
-    view: (h) => hintLayer(h, "fixture-hints", h.reads.chips),
-  });
+  const Layered = hintChips(`FixtureHints${maps}`, state, "fixture-hints");
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(
@@ -141,7 +121,10 @@ function hintMap(t, names) {
       ),
     ),
   );
-  const state = hintState();
+  const state = hintState({
+    id: "fixture.hint",
+    choose: { title: "go there", description: "Go to the heard target" },
+  });
   const layer = chipsLayer(t, state);
   const links = new Map();
   const link = (name) => {
@@ -173,11 +156,7 @@ function hintMap(t, names) {
   let reads = 0;
   let lastRead = [];
   const taken = [];
-  const session = createHintSession(state, {
-    walk: {
-      id: "fixture.hint",
-      choose: { title: "go there", description: "Go to the heard target" },
-    },
+  const hints = createHintSession(state, {
     read: () => {
       reads += 1;
       lastRead = codedHints(
@@ -209,10 +188,20 @@ function hintMap(t, names) {
       all: "All hints.",
     },
   });
-  session.mount();
+  hints.mount();
+  // The notices a vocabulary's Command hands each step, and the session as a press
+  // reaches it through one.
+  const say = getService(Notifications);
+  const session = {
+    ...hints,
+    type: (key) => hints.type(key, say),
+    backOneLetter: () => hints.backOneLetter(say),
+    reportMiss: (steps) => hints.reportMiss(steps, say),
+    pressWalk: (command) => hints.pressWalk(command, say),
+  };
   // The walk's rows in a scope over the page, as a caller's stand, so a heard target says
   // the key that takes it; a press of one goes back to the session.
-  const rows = Atom.make((get) => session.walkRows(get));
+  const rows = Atom.make(hintWalkRows(state));
   const withdraw = declareKeys(
     Atom.make((get) => [
       { scope: "go to", stands: "over", title: "Hints", rows: get(rows) },
@@ -884,24 +873,26 @@ test("taking or confirming a visible chip leaves a pressed afterimage until it f
   await Promise.resolve();
   assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
 
-  // `confirm` flashes a visible chip by code, leaves chip-less or withheld codes
-  // unhighlighted, and arming again cancels an active afterimage at once.
-  await map.session.arm();
-  await map.paint();
-  map.session.confirm("missing");
-  await afterTask();
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  const aSeat = map.layer
-    .querySelector('[data-lf-hint-code="a"]')
-    ?.closest(".lf-chip-seat");
-  aSeat?.setAttribute("data-lf-withheld", "");
-  map.session.confirm("a");
-  await afterTask();
-  assert.equal(map.layer.querySelector(".lf-hint-confirm"), null);
-  aSeat?.removeAttribute("data-lf-withheld");
-  map.session.confirm("a");
-  await afterTask();
-  assert.equal(map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm, "a");
+  // A chip taken by its code as the map ends (`confirm`, then the map disarmed, as a
+  // page key a target wears does) flashes where it stood. A code no chip wears, and a
+  // chip withheld for want of room, leave none, and arming again cancels an active
+  // afterimage at once.
+  const confirmed = async (code, withheld = false) => {
+    await map.session.arm();
+    await map.paint();
+    if (withheld)
+      map.layer
+        .querySelector(`[data-lf-hint-code="${code}"]`)
+        ?.closest(".lf-chip-seat")
+        ?.setAttribute("data-lf-withheld", "");
+    map.session.confirm(code);
+    map.session.disarm();
+    await afterTask();
+    return map.layer.querySelector(".lf-hint-confirm")?.dataset.lfHintConfirm ?? null;
+  };
+  assert.equal(await confirmed("missing"), null);
+  assert.equal(await confirmed("a", true), null);
+  assert.equal(await confirmed("a"), "a");
   const active = played.at(-1);
   map.session.arm();
   await afterTask();

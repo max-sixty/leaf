@@ -106,7 +106,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { QuickShortcuts, nativePress, spell } from "../../dom/keyboard/bindings.js";
+import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import {
   GO_TO_OPEN,
 
@@ -123,10 +123,9 @@ import {
   createHintSession,
   HINT_KEYS,
   codedHints,
-  hintLayer,
+  hintChips,
   hintState,
   hintWalkRows,
-  invalidateHints,
 } from "../../readings/key-badges/hints.js";
 
 import { objectIds } from "../../base/ids.js";
@@ -157,7 +156,10 @@ import {
   typesText,
 } from "../../dom/focus-targets.js";
 import { addressableSays } from "../../readings/addressable-names.js";
-import { Notifications } from "../../transport/notifications.js";
+import {
+  Notifications,
+
+} from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
 import { inPage, pageQueryAll } from "../../readings/passages.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
@@ -220,30 +222,17 @@ const GO_TO_KEY = "g";
 
 
 // The map Go-to's keys and chips read (readings/key-badges/hints.js, `hintState`).
-const goToHints = hintState               ();
-const GoToChips = UiAtom.share(goToHints.chips.atom, { name: "GoToChips" });
-const InvalidateGoToHints = invalidateHints("GoTo.invalidateHints", goToHints);
-const GoToHintsMessage = UiSchema.TaggedEnum({ ShortcutsChanged: {} });
-/** The eye's copy of the go-to map, which the chrome draws (document-root.js). The live
- *  region and the Tab walk give the same map, so a screen reader is not asked to
- *  traverse paint chrome (`hintLayer`). Quick shortcuts decide which characters its
- *  chips may show, so the map is read again as they turn on or off. */
-export const GoToHints = Html.component({
-  name: "GoToHints",
-  model: Schema.Null,
-  message: GoToHintsMessage,
-  reads: {
-    chips: GoToChips,
-    shortcuts: {
-      provider: QuickShortcuts,
-      onChange: () => GoToHintsMessage.ShortcutsChanged(),
-    },
-  },
-}).make({
-  init: () => null,
-  update: { ShortcutsChanged: ($) => $.run(InvalidateGoToHints.make({})) },
-  view: (h) => hintLayer(h, "lf-ui lf-key-chips lf-go-to-hints", h.reads.chips),
+const goToHints = hintState               ({
+  id: "navigation.target",
+  choose: { title: "go to target" },
 });
+/** The eye's copy of the go-to map, which the chrome draws (document-root.js). The live
+ *  region and the Tab walk give the same map. */
+export const GoToHints = hintChips(
+  "GoToHints",
+  goToHints,
+  "lf-ui lf-key-chips lf-go-to-hints",
+);
 // Whether the sequence is armed, which its scope's `at` and its rows' `when` read
 // through `get`, so the keys follow it as it arms and rests.
 const armed = createStateAtom(false);
@@ -421,10 +410,7 @@ const GO_TO_DOOR           = {
     PAGE_MAP,
   ],
 };
-const goToWalkRows = hintWalkRows(goToHints, {
-  id: "navigation.target",
-  choose: { title: "go to target" },
-});
+const goToWalkRows = hintWalkRows(goToHints);
 // Armed, the sequence is one scope standing over whatever the user is in: generated
 // visible targets, named destinations, structural placements, and its own way out.
 // Structural and named rows stand only before a hint prefix; once a generated route
@@ -505,9 +491,9 @@ const goToScopes = Atom.make((get)                      => {
                     keys: [through.binding],
                     does: at ? does : "unavailable",
                     travels: true,
-                    // The press is the owner's row's, which the keyboard presses in
-                    // its place and which says it ran.
-                    passes: { scope: "page", command },
+                    // A copy of the owner's row, which the press passes on to
+                    // and which says it ran (keyboard.ts, `PressedKeys`).
+                    through,
                   },
                 ]
               : [],
@@ -574,6 +560,7 @@ export const goToLayer = (
   PressGoTo.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
+      const say = yield* Notifications;
       return ({ scope, command, binding }) =>
         Effect.sync(() => {
           const held = registry
@@ -585,7 +572,7 @@ export const goToLayer = (
               ),
             );
           if (command === GO_TO_MISS && held) return;
-          sequence().pressRow(scope, command, binding);
+          sequence().pressRow(scope, command, binding, say);
         });
     }),
   );
@@ -1187,12 +1174,11 @@ export function createGoToSequence({
       setGoToSequence(false);
       candidate.go();
     },
-    onMiss: (key) => bounceMiss([...sequenceKeys(readAtom), key]),
+    onMiss: (key, say) => bounceMiss([...sequenceKeys(readAtom), key], say),
     words: {
       describe: (candidate) => `${candidate.kind}, ${saysOf(candidate)}`,
       all: "All go-to hints.",
     },
-    walk: { id: "navigation.target", choose: { title: "go to target" } },
   };
   const hints = createHintSession(goToHints, hintOptions);
   // Highlight only a hint chip that was already visibly standing on screen.
@@ -1230,14 +1216,14 @@ export function createGoToSequence({
     repaint();
   }
 
-  function filterTargets(binding        ) {
+  function filterTargets(binding        , say                      ) {
     const chosen = TARGET_FILTERS.find(({ key }) => key === binding);
     if (!chosen) return;
     targetFilter.set(chosen);
     // The narrowed hints show the eye what the filter found, so a listener alone is
     // told; with none, the field says so while the filter stands (`goToStatus`).
     const found = hints.narrow();
-    getService(Notifications).announce(
+    say.announce(
       found.length
         ? (get          ) =>
             `${counted(found.length, ...visible(chosen))}. ${sayGoToKeys(get)}`
@@ -1261,7 +1247,11 @@ export function createGoToSequence({
     return `No visible ${targetFilter.peek()?.words[1] ?? "targets"}`;
   }
 
-  function pressArmed(command        , binding               ) {
+  function pressArmed(
+    command        ,
+    binding               ,
+    say                      ,
+  ) {
     const thread = THREAD_EDGES.find((edge) => edge.command === command);
     if (thread) {
       const target = focusedThreadTarget(readAtom);
@@ -1276,34 +1266,40 @@ export function createGoToSequence({
     const filter = TARGET_FILTERS.find(
       ({ id }) => command === `navigation.target.filter.${id}`,
     );
-    if (filter) return filterTargets(filter.key);
+    if (filter) return filterTargets(filter.key, say);
     switch (command) {
       case "navigation.page.focus":
         setGoToSequence(false);
         return letGo();
       case "navigation.target":
-        return binding && hints.type(spell(binding));
+        return binding && hints.type(spell(binding), say);
       case "navigation.go-to.back":
-        if (hints.backOneLetter()) return;
+        if (hints.backOneLetter(say)) return;
         targetFilter.set(null);
         hints.narrow();
-        return getService(Notifications).announce("All go-to targets.");
+        return say.announce("All go-to targets.");
       case GO_TO_CLOSE:
         setGoToSequence(false);
-        return getService(Notifications).announce("Go to cancelled");
+        return say.announce("Go to cancelled");
       case GO_TO_MISS:
-        return binding && onGoToMiss(binding);
+        return binding && onGoToMiss(binding, say);
     }
-    if (hints.pressWalk(command)) return;
-    // A destination is its owner's row, which the keyboard presses in its place
-    // (`passes`); the sequence rests.
+    if (hints.pressWalk(command, say)) return;
+    // A destination is its owner's row, which the press passes on to once the sequence
+    // rests, and which says it ran.
     if (binding) confirmKey(binding);
     setGoToSequence(false);
+    reach(command, binding);
   }
   // A press of one of the sequence's rows (`GoToKeys`): of the page's, the way in or the
   // Page Map; else a step of the armed sequence.
-  function pressRow(scope        , command        , binding               ) {
-    if (scope !== GO_TO_DOOR.scope) return pressArmed(command, binding);
+  function pressRow(
+    scope        ,
+    command        ,
+    binding               ,
+    say                      ,
+  ) {
+    if (scope !== GO_TO_DOOR.scope) return pressArmed(command, binding, say);
     if (command === GO_TO_OPEN) setGoToSequence(true);
     else openPageMap();
   }
@@ -1312,21 +1308,21 @@ export function createGoToSequence({
 
   const goToSequenceActive = () => armed.peek();
 
-  function bounceMiss(steps                   ) {
+  function bounceMiss(steps                   , say                      ) {
     setGoToSequence(false);
-    hints.reportMiss(steps);
+    hints.reportMiss(steps, say);
   }
 
   // Reading the map before checking `pageCodes` lets a fast page-keyed press (`g /`,
   // `g .`, `g 1`) typed before `armingDrawn` still land.
-  function onGoToMiss(binding        ) {
+  function onGoToMiss(binding        , say                      ) {
     hints.ready();
     const key = spell(binding);
     if (pageCodes.peek().includes(binding)) {
-      hints.type(key);
+      hints.type(key, say);
       return;
     }
-    bounceMiss([...sequenceKeys(readAtom), key]);
+    bounceMiss([...sequenceKeys(readAtom), key], say);
   }
 
   // The sequence rests where a letter would be a word, once focus enters a box, and

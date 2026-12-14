@@ -348,10 +348,8 @@ lines is no bar (the maintainer).
    each place's Mount measured (`records/thread/held-news.ts`, `decide`). Folds, the
    reply session and New reply's wait are atoms keyed by thread, so a move between
    surfaces keeps them (`records/thread/card.ts`'s header). What remains:
-   - A thread Leaf forced into the panel goes back to the page once the page can draw
-     it again, which retires `returnToPage`'s last-resort list and its retry loop
-     (`records/thread/destination.ts`). The thread's document-pass stage goes with
-     item 12.
+   - A thread Leaf forced into the panel goes back to the page with item 10's thread
+     opened from state. The thread's document-pass stage goes with item 12.
    - A reader's layout release (`primary-reader.ts`, `release`) releases every place
      that draws the thread. Scoping it to the reader's own card, parts and handoff ends
      two rarer faults: pressing Shelf with the same thread seated above it moves the
@@ -385,7 +383,7 @@ lines is no bar (the maintainer).
    - The anchor controls and notes, and the contribution controls.
    - The margin rail, a view of its own that reads the inventory rather than keeping
      what it last painted, and the marks through `get` rather than the surface's
-     `marksFor`.
+     `marksFor`. It reports where it can place a card, which item 10's opening reads.
 
    _Test first:_ More's `aria-controls` names a labelled group; a contribution control
    inside a message.
@@ -398,8 +396,14 @@ lines is no bar (the maintainer).
     (`07_browser/20_document-events.ts`), the item's last step. That step needs a thread
     opened from state: `OpenThread` sets the state of the place that draws the thread,
     the panel's once the panel is under the root or the page's seat, and the sample's
-    `thread` request uses it. The panel's field hands selected words to
-    the comment box as a press is released. From a document listener its own Mount
+    `thread` request uses it. The opening records which thread the user asked for and
+    any reader they asked for. The panel and the page draw from it and from where the
+    page can draw the thread, which seats and the margin report. A thread Leaf placed in
+    the panel because the page had nowhere to draw it returns once the page can,
+    carrying the reply and focus without moving the user. This retires `returnToPage`,
+    its last-resort list and retry loop (`records/thread/destination.ts`), and the
+    margin's own route for yielding a card (`yieldPreview`). The panel's field hands
+    selected words to the comment box as a press is released. From a document listener its own Mount
     holds, it cancels the click the browser may send after a touch tap
     (`claimReleaseClick`, `dom/press.ts`), so that click doesn't press the control now
     under the finger. A click that continues a run presses no control the panel drew

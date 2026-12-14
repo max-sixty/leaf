@@ -575,7 +575,8 @@ lines is no bar (the maintainer).
       the widget opens its first member. `lf-deck` reads no store. The last member shown
       is held twice, in `lastShownAtom` and in the DOM side's `lastShownIds`, until item
       13 moves views onto Effect state (the watch's call, which the maintainer may
-      reverse). The tab store's other readers move with item 20 C.
+      reverse). Each holder's saved member is its own entry in the tab's store
+      (`lf-open:<id>`, item 20 C).
     - **F. The census lists only old architecture**: done (#9515);
       `dev/leaf_dev/commands/effect_census.py`'s header holds the classes. A Mount's
       work on the box it stands on, the platform's parser on a detached `<template>`
@@ -705,14 +706,17 @@ lines is no bar (the maintainer).
       startup fault; the host retires a failed sample's frame and says what failed in
       its own status. `host/sample-child.ts`'s `commands` ride the Subscription with
       item 10.
-    - **C. Storage.** The user's preferences are done (#9560); `state/storage.ts`'s
-      header holds the contract. Each is an atom (`preference`) over a `KeyValueStore`
-      that its own `Atom.runtime` acquires, in memory on a sample page or where the
-      browser refuses storage, so the page still starts, and it reads its key again when
-      another tab writes it, which retired the `lf-stored` event. Left: the tab store and
-      the writing store, which prepaint chooses today, each becoming a `KeyValueStore`
-      held the same way and prefixed by its scope (`effect/persistence`'s `prefix`), and
-      moving with all its synchronous readers at once.
+    - **C. Storage.** Done (#9560, #9600); `state/storage.ts`'s header holds the
+      contract. The user's preferences, the tab's and the writing place's state are each
+      an entry atom over a `KeyValueStore` that its own store's `Atom.runtime` acquires,
+      the tab's and the writing place's prefixed by the page's scope, in memory on a
+      sample page or where the browser refuses storage, so the page still starts. A
+      preference reads its key again when another tab writes it, which retired the
+      `lf-stored` event. Each owner's state is its entry, read on first use, so the boot's
+      restore steps went; an imperative owner holds its entry through `stateOf` until its
+      item moves it into a component, and Design mode's live atom and its entry stay two
+      until item 11 makes the page-mode slot a provider. The reload checkpoint stays
+      prepaint's (`lfCheckpoint`, "Before the entry module can run").
     - **D. Root attributes.** Each runtime writer of root attributes moves with its
       item (`readings/presentation.ts` and `host/data.ts` with item 12,
       `dom/root-headers.ts` and `readings/content-layout.ts` with item 14,

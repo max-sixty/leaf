@@ -25,7 +25,7 @@
  * keeps it in the entry's own state, the Navigation API's; a departure from the
  * document keeps it, as the entry's checkpoint, in the tab's storage under the entry's
  * key, which outlives the document, and the document arriving there moves it into the
- * entry's state (prepaint.js, `keepCheckpoint`).
+ * entry's state (prepaint.js, `lfCheckpoint`).
  *
  * The record holds the page, by what stood on screen (readings/reading-place.js,
  * `capturePlace`); the reply or summary at the top of the open thread's view and how far
@@ -880,7 +880,7 @@ export function beginArrival(navigation: NavigationKind = readNavigationKind()) 
   // departure left no checkpoint, as where the tab's storage is blocked, carries none.
   const kept =
     navigation === "traverse" ||
-    window.lfStorage.checkpoint !== null ||
+    window.lfCheckpoint.arrived !== null ||
     (!!activation?.entry && activation.entry.key !== currentEntry?.key);
   const record =
     isRestoredNavigation(navigation) && kept
@@ -898,7 +898,7 @@ export const pendingRestoration = () => restoring;
 // wherever in it the user stands (prepaint.js passes them on the same way).
 export const arrivedControls = (navigation: NavigationKind) =>
   isRestoredNavigation(navigation)
-    ? ((window.lfStorage.checkpoint as EntryRecord | null)?.controls ?? null)
+    ? ((window.lfCheckpoint.arrived as EntryRecord | null)?.controls ?? null)
     : null;
 
 // The document's arrival run as one operation: `land`, the arrival's own landing
@@ -988,9 +988,7 @@ export function mountHistory({
   const keep = () => {
     const record = readRecord();
     const held = controls();
-    window.lfStorage.keepCheckpoint(
-      held.length ? { ...record, controls: held } : record,
-    );
+    window.lfCheckpoint.keep(held.length ? { ...record, controls: held } : record);
   };
   addEventListener("pagehide", keep);
   document.addEventListener("visibilitychange", () => {

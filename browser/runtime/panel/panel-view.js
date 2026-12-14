@@ -58,7 +58,7 @@ import {
 
 } from "../dom/keyboard/shown-keys.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, noop, strictRef } from "../lib/effect-helpers.js";
+import { contents, noop, Press, strictRef } from "../lib/effect-helpers.js";
 import { tooltipFace } from "../lib/tooltip.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -540,21 +540,6 @@ export const ReturnToLeaf = Command.make("FloatingPanel.returnToLeaf", {}, () =>
     if (leaf) focusDestination(leaf, "return");
     return Component.noop;
   }),
-);
-
-// Enter in a list's search opens the match the combobox names, as a click on it does. A
-// menu row that runs a page command asks for it with the key, so its owner says the
-// command ran under Enter (`MenuViewEvents.PressedControl`); any other row's click runs
-// no command.
-const OpenMatch = Command.make(
-  "FloatingPanel.openMatch",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      Option.getOrNull(yield* refs.lookup(PanelRowAnyRef.at(key)))?.click();
-      return Component.noop;
-    }),
 );
 
 const isListSearch = (mode        ) => mode === "menu" || mode === "threads";
@@ -1565,7 +1550,11 @@ export const FloatingPanelView = Html.component({
               event: MenuViewEvents.PressedControl({ key: row.row, binding }),
             }),
           )
-        : $.run(OpenMatch.make({ key: active }));
+        : // Enter in a list's search opens the match the combobox names, as a click on
+          // it does. A menu row that runs a page command asks for it with the key, so
+          // its owner says the command ran under Enter
+          // (`MenuViewEvents.PressedControl`); any other row's click runs no command.
+          $.run(Press.make({ ref: PanelRowAnyRef.at(active) }));
     },
     PressedJoined: ($) => $.emit(FloatingPanelEvents.PressedJoined()),
     OfferedUnread: ($) => $.emit(FloatingPanelEvents.OfferedUnread()),

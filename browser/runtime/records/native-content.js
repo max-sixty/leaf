@@ -1,16 +1,17 @@
 /* Compiled from native-content.ts by build/typescript.mjs; edit that file. */ /* The native HTML runtime watcher for widget-drawn content (`watchNativeContent`):
    external link marks (`base/links.ts`) and `<details data-lf-open-key>` fold
-   persistence in `tabStore` (`state/tab-store.ts`). */
+   persistence in the tab's store (`folds`). */
 import { watchArrivals } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { tabStore, widgetKey } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
+import { widgetKey } from "../state/tab-store.js";
 
 const keptFolds = new WeakSet                    ();
 
@@ -22,11 +23,14 @@ function keepFold(tree                    ) {
   if (!key) return;
   keptFolds.add(tree);
   const first = tree.open;
+  // The fold the user turned from how it was drawn, which the tab keeps under the
+  // widget's key: "open" or "closed".
+  const fold = stateOf(tabValue(key));
   const keep = () =>
-    tabStore.set(key, tree.open === first ? null : tree.open ? "open" : "closed");
-  const kept = tabStore.get(key);
+    fold.set(tree.open === first ? undefined : tree.open ? "open" : "closed");
+  const kept = fold.peek();
   const open = kept === "open";
-  if (kept !== null && tree.open !== open) {
+  if (kept !== undefined && tree.open !== open) {
     if (open || !hidesFocus(tree)) restore(tree, open);
     else keep();
   }

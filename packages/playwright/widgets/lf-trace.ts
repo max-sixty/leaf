@@ -135,7 +135,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -1842,24 +1842,53 @@ const ViewPicture = Mount.makeStream(
     ),
 );
 
-// The viewport's width, which a hidden recording reads as no room to show a capture.
-const MeasureViewport = Mount.makeStream(
-  "MeasureTraceViewport",
-  {},
-  (viewport: HTMLElement) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          let width = -1;
-          const sizes = sizeObserver(() => {
-            if (viewport.clientWidth === width) return;
-            width = viewport.clientWidth;
-            Queue.offerUnsafe(queue, Message.MeasuredViewport({ width }));
-          });
-          sizes.observe(viewport);
-          return sizes;
+// The viewport the captures stand in: its width, which a hidden recording reads as no
+// room to show a capture, and a moment's travel to its capture there. The gesture behind
+// a moment chosen from the Moments list is captured as its visit starts (`visit`
+// moves). The travel waits for the moment's capture to stand (`ready`), as a delayed
+// completion does (dom/user-intent.js), and then tells `update` whether that gesture is
+// still the user's latest intent and whether the image already shows whole in the
+// viewport, so `update` brings the evidence into view only for a user who hasn't moved
+// on. A later visit replaces an earlier one still waiting. The moment's press says it
+// travels, so the scroll it ends in may move the row it was pressed on.
+const FollowViewport = Mount.makeStream(
+  "FollowTraceViewport",
+  { args: { visit: Schema.NullOr(Schema.Number), ready: Schema.Boolean } },
+  (viewport: HTMLElement, _initial, changes) =>
+    Stream.merge(
+      listenEvents<Msg>((send) => {
+        let width = -1;
+        const sizes = sizeObserver(() => {
+          if (viewport.clientWidth === width) return;
+          width = viewport.clientWidth;
+          send(Message.MeasuredViewport({ width }));
+        });
+        sizes.observe(viewport);
+        return () => sizes.disconnect();
+      }),
+      Stream.callback<Msg>((queue) =>
+        Effect.gen(function* () {
+          // The visit under way, and its gesture until the visit is answered.
+          let visiting: number | null = null;
+          let mayArrive: (() => boolean) | null = null;
+          yield* Stream.runForEach(changes, ({ visit, ready }) =>
+            Effect.sync(() => {
+              if (visit !== visiting) {
+                visiting = visit;
+                mayArrive = visit === null ? null : retainUserIntent();
+              }
+              if (!mayArrive || !ready) return;
+              Queue.offerUnsafe(
+                queue,
+                Message.ReachedMoment({
+                  stands: mayArrive(),
+                  shown: alreadyShown(viewport),
+                }),
+              );
+              mayArrive = null;
+            }),
+          );
         }),
-        (sizes) => Effect.sync(() => sizes.disconnect()),
       ),
     ),
 );
@@ -2074,45 +2103,6 @@ const partRank = (element: Element) =>
   element.closest(".lf-trace-tree") ? 2 : element.closest(".lf-trace-metadata") ? 0 : 1;
 const isRecording = (value: unknown): value is Recording =>
   typeof value === "object" && value !== null && "archive" in value;
-
-// The gesture behind a moment chosen from the Moments list, captured as its visit
-// starts. The travel waits for the moment's capture to stand, as a delayed completion
-// does (dom/user-intent.js), and then tells `update` whether that gesture is still the
-// user's latest intent and whether the image already shows whole, so `update` brings
-// the evidence into view only for a user who hasn't moved on. The view issues it on a
-// node of its own, keyed by the visit, so a later visit's gesture replaces an earlier
-// one still waiting, whose Mount closes. The moment's press says it travels, so the
-// scroll it ends in may move the row it was pressed on.
-const HoldTravel = Mount.makeStream(
-  "HoldTraceTravel",
-  { args: { ready: Schema.Boolean } },
-  (_mark: HTMLElement, initial, changes) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const mayArrive = retainUserIntent();
-        let arrived = false;
-        const reached = ({ ready }: typeof initial) =>
-          Effect.gen(function* () {
-            if (arrived || !ready) return false;
-            arrived = true;
-            const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
-            Queue.offerUnsafe(
-              queue,
-              Message.ReachedMoment({
-                stands: mayArrive(),
-                shown: !viewport || alreadyShown(viewport),
-              }),
-            );
-            return true;
-          });
-        if (yield* reached(initial)) return;
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.asVoid(reached(next)),
-        );
-      }),
-    ),
-);
 
 // A moment naming a saved element lands on its row: the tree opens where the browser
 // had it closed, and the row comes into the tree's own scroll box, which can hide it
@@ -2703,13 +2693,6 @@ function draw(
             .children("Open in Playwright"),
         ),
         h.lazy(MomentList, ctx.moments, index, model.scope, current, quoted),
-        model.travel !== null
-          ? h.span
-              .key(`travel-${model.travel.visit}`)
-              .class("lf-trace-travel")
-              .attr("hidden", "")
-              .onMount(HoldTravel({ ready: !picture.pending }))
-          : null,
       ),
     );
 
@@ -3009,7 +2992,12 @@ function draw(
                       : undefined,
                     "data-lf-sized": extent ? "" : undefined,
                   })
-                  .onMount(MeasureViewport({}))
+                  .onMount(
+                    FollowViewport({
+                      visit: model.travel?.visit ?? null,
+                      ready: !picture.pending,
+                    }),
+                  )
                   .children(
                     h.p
                       .class("lf-trace-missing-image")

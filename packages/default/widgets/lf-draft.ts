@@ -684,11 +684,21 @@ const SayWaitForSave = Command.make("SayWaitForDraftSave", {}, () =>
   }),
 );
 
+// Whether a key event's modifiers are the ones that edit a draft at a press.
+const editModifierHeld = (key: Html.KeyPayload) =>
+  hasEditModifier({
+    metaKey: key.meta,
+    ctrlKey: key.ctrl,
+    altKey: key.alt,
+    shiftKey: key.shift,
+  });
+
 // What the open draft hears while it edits, beyond its own nodes: typing's rest, which
 // moves the output, and a press away from it, which saves it, judged by whether its
 // own element, by its id, stands on the press's path. While a pointer rests over its
-// prose, the modifier's keys arm or disarm Edit, and the window losing focus disarms
-// it.
+// prose, the modifier's keys arm or disarm Edit, heard before any field keeps its keys
+// to itself, as Leaf's text field does, and the window losing focus or the page going
+// out of sight, as ⌘-Tab away does, disarms it.
 const draftSubscriptions = (
   { editing, typing, text, hovering }: typeof DraftModel.Type,
   id: string,
@@ -717,28 +727,22 @@ const draftSubscriptions = (
       ),
     ),
   hovering &&
-    HtmlSubscription.onDocument("keydown", (key) =>
-      DraftMessage.HeldModifier({
-        held: hasEditModifier({
-          metaKey: key.meta,
-          ctrlKey: key.ctrl,
-          altKey: key.alt,
-          shiftKey: key.shift,
-        }),
-      }),
+    HtmlSubscription.onDocument(
+      "keydown",
+      (key) => DraftMessage.HeldModifier({ held: editModifierHeld(key) }),
+      { capture: true },
+    ),
+  hovering &&
+    HtmlSubscription.onDocument(
+      "keyup",
+      (key) => DraftMessage.HeldModifier({ held: editModifierHeld(key) }),
+      { capture: true },
     ),
   hovering &&
     HtmlSubscription.onWindow("blur", DraftMessage.HeldModifier({ held: false })),
   hovering &&
-    HtmlSubscription.onDocument("keyup", (key) =>
-      DraftMessage.HeldModifier({
-        held: hasEditModifier({
-          metaKey: key.meta,
-          ctrlKey: key.ctrl,
-          altKey: key.alt,
-          shiftKey: key.shift,
-        }),
-      }),
+    HtmlSubscription.onVisibility((visible) =>
+      visible ? undefined : DraftMessage.HeldModifier({ held: false }),
     ),
 ];
 

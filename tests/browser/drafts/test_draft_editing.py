@@ -1454,6 +1454,34 @@ def test_a_draft_in_an_obligation_takes_no_digits_and_answers_from_its_controls(
     assert [event["detail"]["value"] for event in edits] == [saved]
 
 
+def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
+    browser, serve
+):
+    """The modifier held over a draft's prose arms its Edit while the user is typing in
+    another field, which keeps its keys to itself, and letting it go disarms it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Two drafts",
+                "<h1>Two drafts</h1>"
+                '<lf-draft id="first"><pre>First notes for the release.</pre></lf-draft>'
+                '<lf-draft id="second"><pre>Second notes.</pre></lf-draft>',
+            )
+        ),
+    )
+    first = page.locator("#first")
+    draft_control(page, "edit", "second").click()
+    expect(page.locator("#second leaf-text")).to_be_focused()
+    spot = word_point(first.locator(".lf-draft-body"), "release")
+    page.mouse.move(spot["x"], spot["y"])
+    page.keyboard.down("ControlOrMeta")
+    expect(first).to_have_attribute("data-lf-armed", "")
+    page.keyboard.up("ControlOrMeta")
+    expect(first).not_to_have_attribute("data-lf-armed", "")
+    expect(page.locator("#second leaf-text")).to_be_focused()
+
+
 def test_switching_tabs_while_typing_leaves_the_toolbar_away(
     _playwright, request, serve
 ):

@@ -85,6 +85,7 @@ import {
 
 
 } from "../records/walk-position.js";
+import { threadTurn } from "../records/thread/workflow.js";
 import { isNews } from "../state/thread/model.js";
 
 
@@ -118,10 +119,10 @@ const DRAFT_MARK           = Object.freeze({
 // models rather than from any surface that draws them, so every route into the walk steps
 // through the same list. Each stop's mark (records/walk-position.js, `StopMark`) comes
 // from the readings a row of Threads draws (threads-controller.ts, `threadRow`): a
-// comment's draft, else whether the thread is settled or waits on the user, or is open
-// with the move the agent's or no one's, as a thread's margin marker is, read off the
-// server's attention record (`threadAttention` reads the same record for its words);
-// whether it is news (`isNews`); and whether the agent works on it now.
+// comment's draft, else whether the thread is settled, waits on the user, or is open
+// with the move the agent's or no one's, as a thread's margin marker is
+// (records/thread/workflow.js, `threadTurn`); whether it is news (`isNews`); and whether
+// the agent works on it now.
 function walkStops()        {
   const places = new Map                        ();
   const drafts                  = new Map();
@@ -144,12 +145,15 @@ function walkStops()        {
     keys.map((key)           => {
       const thread = drafts.has(key) ? null : threadNamed(key, state);
       if (!thread) return DRAFT_MARK;
-      const attention = thread.resolved ? null : thread.attention;
-      const yours = attention?.next_actor === "user";
+      const reading = threadTurn(thread);
       return {
-        mark: thread.resolved ? "settled" : yours ? "user" : "thread",
+        mark: thread.resolved
+          ? "settled"
+          : reading?.turn === "user"
+            ? "user"
+            : "thread",
         unread: isNews(thread),
-        working: !yours && attention?.state === "running",
+        working: reading?.turn === "agent" && reading.record.state === "running",
       };
     });
   return { keys, placeOf, drafts, marks };

@@ -135,7 +135,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -1524,9 +1524,6 @@ const sameKept = (a: KeptView | undefined, b: KeptView | undefined) =>
 
 // Commands --------------------------------------------------------------------------
 
-// The recording's own element, whose page hears its parts move (`lf-layout`) and the
-// strokes drawn on it (`lf-inspect`).
-const TraceRoot = Renderer.ref<HTMLElement>("Trace.root");
 const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
@@ -1535,8 +1532,6 @@ const SourceImgRef = Html.ref("Trace.source-img", "img");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
-const ImageToolsRef = Html.ref("Trace.image-tools", "div");
-const MetadataRef = Html.ref("Trace.metadata", "div");
 
 type TraceReads = {
   readonly compare: {
@@ -1901,8 +1896,28 @@ const warm = (image: TraceImage) =>
 // Review gestures belong to evidence, independently of navigation layout. Native
 // scroller input in the point's details belongs to the reader; a mouse press on the
 // image freezes the pixels on screen before drawing or dragging claims it, as a
-// stroke drawn on the recording (`lf-inspect`) and a press among the image tools do.
-// Page navigation never changes the recording.
+// stroke drawn on the recording (`lf-inspect`, which `ConnectTrace` hears) and a press
+// among the image tools do. Page navigation never changes the recording. The evidence's
+// parts a gesture lands in are told apart by their classes on the event's path, as the
+// kit's Dismissal tells its inside (`insideSelector`); no recording nests another, so
+// each part on a path through the evidence is its own.
+const METADATA = "lf-trace-metadata";
+const IMAGE_VIEWPORT = "lf-trace-image-viewport";
+const IMAGE_TOOLS = "lf-trace-image-tools";
+const lands = (path: readonly EventTarget[], part: string) =>
+  path.some((target) => target instanceof Element && target.classList.contains(part));
+// What a gesture in the evidence does: one in the point's details pauses for reading,
+// and a stroke or a press on the image or its tools inspects the evidence.
+const reviewed = (event: Event) => {
+  const path = event.composedPath();
+  return lands(path, METADATA)
+    ? Message.PausedForReading()
+    : event.type === "lf-inspect" ||
+        lands(path, IMAGE_VIEWPORT) ||
+        lands(path, IMAGE_TOOLS)
+      ? Message.InspectedEvidence()
+      : null;
+};
 const READING_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
@@ -1916,53 +1931,29 @@ const ReviewGestures = Mount.makeStream(
   "WatchTraceReview",
   {},
   (evidence: HTMLElement) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const host = Option.getOrNull(yield* refs.lookup(TraceRoot));
-        const metadata = Option.getOrNull(yield* refs.lookup(MetadataRef));
-        const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
-        const tools = Option.getOrNull(yield* refs.lookup(ImageToolsRef));
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-            const stop = onUserInput((event: Event) => {
-              const path = event.composedPath();
-              if (
-                metadata &&
-                path.includes(metadata) &&
-                (event.type === "wheel" ||
-                  event.type === "pointerdown" ||
-                  (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
-              )
-                send(Message.PausedForReading());
-            });
-            const lifetime = new AbortController();
-            const inspect = (event: Event) => {
-              const path = event.composedPath();
-              if (metadata && path.includes(metadata)) send(Message.PausedForReading());
-              else if (
-                event.type === "lf-inspect" ||
-                (viewport && path.includes(viewport)) ||
-                (tools && path.includes(tools))
-              )
-                send(Message.InspectedEvidence());
-            };
-            evidence.addEventListener("click", inspect, {
-              capture: true,
-              signal: lifetime.signal,
-            });
-            host?.addEventListener("lf-inspect", inspect, { signal: lifetime.signal });
-            return () => {
-              stop();
-              lifetime.abort();
-            };
-          }),
-          (stop) => Effect.sync(stop),
-        );
-        return yield* Effect.never;
-      }),
-    ),
+    listenEvents<Msg>((send, signal) => {
+      evidence.addEventListener(
+        "click",
+        (event) => {
+          const message = reviewed(event);
+          if (message) send(message);
+        },
+        { capture: true, signal },
+      );
+      // Input anywhere reaches this listener, so the details it pauses for are the
+      // ones on a path through this evidence.
+      return onUserInput((event: Event) => {
+        const path = event.composedPath();
+        if (
+          path.includes(evidence) &&
+          lands(path, METADATA) &&
+          (event.type === "wheel" ||
+            event.type === "pointerdown" ||
+            (event instanceof KeyboardEvent && READING_KEYS.has(event.key)))
+        )
+          send(Message.PausedForReading());
+      });
+    }),
 );
 
 // What Leaf reads off the recording, on its own element, for as long as it stands: its
@@ -1988,90 +1979,104 @@ const ConnectTrace = Mount.makeStream(
     },
   },
   (host: HTMLElement, initial, changes) =>
-    Stream.callback<Msg>((queue) =>
-      Effect.gen(function* () {
-        const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-        let args = initial;
-        if (initial.compare)
-          send(Message.SyncedComparison({ shared: initial.compare }));
-        const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
-        const stands = (key: string) =>
-          [...host.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
-            (element) => element.dataset.lfDatum === key,
-          );
-        // The trip under way, whether the playhead has reached its point, and whether
-        // the trip has been answered.
-        let asked: { trip: Trip; reached: boolean; answered: boolean } | null = null;
-        const check = () => {
-          if (args.trip && args.trip.id !== asked?.trip.id)
-            asked = { trip: args.trip, reached: false, answered: false };
-          if (!asked || asked.answered) return;
-          const { id, key, selected } = asked.trip;
-          const at = args.selected === selected;
-          asked.reached ||= at;
-          const drawn = stands(key);
-          if (
-            !drawn &&
-            index()?.targets.has(key) &&
-            (!asked.reached || (at && (args.pending || args.viewer === key)))
-          )
-            return;
-          asked.answered = true;
-          send(Message.Reached({ id, at: drawn ? key : null }));
-        };
-        const marks = new MutationObserver(check);
-        marks.observe(host, {
-          subtree: true,
-          childList: true,
-          attributeFilter: ["data-lf-datum"],
-        });
-        declare(host, {
-          lfParts: {
-            // The point's call and checkpoint, then the image on screen, then the
-            // saved tree's rows.
-            read: () =>
-              [...host.querySelectorAll<HTMLElement>("[data-lf-datum]")]
-                .map((element) => ({
-                  id: element.dataset.lfDatum ?? "",
-                  element,
-                  label: element.dataset.lfDatumLabel ?? "",
-                  surface: element.matches(".lf-trace-canvas")
-                    ? (element.querySelector(".lf-trace-playback-image") ?? element)
-                    : element,
-                }))
-                .toSorted((a, b) => partRank(a.element) - partRank(b.element)),
-            label: (id: string) => index()?.targets.get(id)?.label ?? null,
-            reveal: (id: string) => send(Message.Revealed({ id })),
+    Stream.merge(
+      // A stroke drawn on the recording, which Leaf dispatches on the target it
+      // claimed, the recording's own element among them (`lf-inspect`).
+      listenEvents<Msg>((send, signal) =>
+        host.addEventListener(
+          "lf-inspect",
+          (event) => {
+            const message = reviewed(event);
+            if (message) send(message);
           },
-        });
-        const show = (shown: typeof args, previous: typeof args | null) => {
-          check();
-          if (
-            previous &&
-            previous.value === shown.value &&
-            previous.marked === shown.marked
-          )
-            return;
-          layoutChanged(host);
-        };
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            marks.disconnect();
-          }),
-        );
-        show(args, null);
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
-          Effect.sync(() => {
-            const previous = args;
-            args = next;
-            show(next, previous);
-          }),
-        );
-      }),
+          { signal },
+        ),
+      ),
+      Stream.callback<Msg>((queue) =>
+        Effect.gen(function* () {
+          const send = (message: Msg) => Queue.offerUnsafe(queue, message);
+          let args = initial;
+          if (initial.compare)
+            send(Message.SyncedComparison({ shared: initial.compare }));
+          const index = () => (isRecording(args.value) ? indexOf(args.value) : null);
+          const stands = (key: string) =>
+            [...host.querySelectorAll<HTMLElement>("[data-lf-datum]")].some(
+              (element) => element.dataset.lfDatum === key,
+            );
+          // The trip under way, whether the playhead has reached its point, and whether
+          // the trip has been answered.
+          let asked: { trip: Trip; reached: boolean; answered: boolean } | null = null;
+          const check = () => {
+            if (args.trip && args.trip.id !== asked?.trip.id)
+              asked = { trip: args.trip, reached: false, answered: false };
+            if (!asked || asked.answered) return;
+            const { id, key, selected } = asked.trip;
+            const at = args.selected === selected;
+            asked.reached ||= at;
+            const drawn = stands(key);
+            if (
+              !drawn &&
+              index()?.targets.has(key) &&
+              (!asked.reached || (at && (args.pending || args.viewer === key)))
+            )
+              return;
+            asked.answered = true;
+            send(Message.Reached({ id, at: drawn ? key : null }));
+          };
+          const marks = new MutationObserver(check);
+          marks.observe(host, {
+            subtree: true,
+            childList: true,
+            attributeFilter: ["data-lf-datum"],
+          });
+          declare(host, {
+            lfParts: {
+              // The point's call and checkpoint, then the image on screen, then the
+              // saved tree's rows.
+              read: () =>
+                [...host.querySelectorAll<HTMLElement>("[data-lf-datum]")]
+                  .map((element) => ({
+                    id: element.dataset.lfDatum ?? "",
+                    element,
+                    label: element.dataset.lfDatumLabel ?? "",
+                    surface: element.matches(".lf-trace-canvas")
+                      ? (element.querySelector(".lf-trace-playback-image") ?? element)
+                      : element,
+                  }))
+                  .toSorted((a, b) => partRank(a.element) - partRank(b.element)),
+              label: (id: string) => index()?.targets.get(id)?.label ?? null,
+              reveal: (id: string) => send(Message.Revealed({ id })),
+            },
+          });
+          const show = (shown: typeof args, previous: typeof args | null) => {
+            check();
+            if (
+              previous &&
+              previous.value === shown.value &&
+              previous.marked === shown.marked
+            )
+              return;
+            layoutChanged(host);
+          };
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              marks.disconnect();
+            }),
+          );
+          show(args, null);
+          yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+            Effect.sync(() => {
+              const previous = args;
+              args = next;
+              show(next, previous);
+            }),
+          );
+        }),
+      ),
     ),
 );
 const partRank = (element: Element) =>
-  element.closest(".lf-trace-tree") ? 2 : element.closest(".lf-trace-metadata") ? 0 : 1;
+  element.closest(".lf-trace-tree") ? 2 : element.closest(`.${METADATA}`) ? 0 : 1;
 const isRecording = (value: unknown): value is Recording =>
   typeof value === "object" && value !== null && "archive" in value;
 
@@ -3002,7 +3007,7 @@ function draw(
               .children(
                 h.div
                   .ref(ImageViewportRef)
-                  .class("lf-trace-image-viewport")
+                  .class(IMAGE_VIEWPORT)
                   .attrs({
                     style: extent
                       ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
@@ -3069,8 +3074,7 @@ function draw(
                   ),
               ),
             h.div
-              .ref(ImageToolsRef)
-              .class("lf-trace-image-tools")
+              .class(IMAGE_TOOLS)
               .attr("hidden", extent ? undefined : "")
               .children(
                 symbol(
@@ -3194,12 +3198,7 @@ function draw(
           ),
         controls,
         h.div
-          .ref(MetadataRef)
-          .class(
-            point?.action
-              ? "lf-trace-metadata"
-              : "lf-trace-metadata lf-trace-no-action",
-          )
+          .class(point?.action ? METADATA : `${METADATA} lf-trace-no-action`)
           .attrs({
             hidden: trace ? undefined : "",
             tabindex: "0",
@@ -3270,7 +3269,6 @@ function draw(
   const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
   return drawRoot(h, (root) =>
     root
-      .ref(TraceRoot)
       .attrs(
         label
           ? {

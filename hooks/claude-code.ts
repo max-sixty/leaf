@@ -112,13 +112,16 @@
  * as a hook's environment does. That process is the parent of every process the
  * module starts (measured at Claude Code 2.1.291).
  *
- * The band has a line for each live page the session holds: the word Leaf in the
- * tone the page's Leaf panel gives its leaf, a link to the page, how much is On the
- * user with the name of the first of it, the agent's status, and how many
- * threads hold words the user hasn't read. These are the marks the panel makes, its
- * count over the leaf and its dot for an unread reply; the panel makes no mark of
- * the open threads, since On Me lists each thread message that waits on the user,
- * which the user chose (`panel/floating-panel.js`, "The row"). The user ranked
+ * The band has a line for each live page the session works on with the user, which
+ * is each page it holds but a developer preview. A session shows the user a preview,
+ * such as an example for Leaf's catalog, from a page they work on together
+ * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's Leaf panel
+ * gives its leaf, a link to the page, how much is On the user with the name of the
+ * first of it, the agent's status, and how many threads hold words the user hasn't
+ * read. These are the marks the panel makes, its count over the leaf and its dot
+ * for an unread reply; the panel makes no mark of the open threads, since On Me
+ * lists each thread message that waits on the user, which the user chose
+ * (`panel/floating-panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
  * short keeps them in that order. While anything is On the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
@@ -212,9 +215,11 @@ let remote: boolean | undefined;
 const WAKE_SUMMARY = "Leaf wake";
 const NUDGE_OPENING = "leaf wake: ";
 
-// A live page the session holds, as the follower prints it (`hooks.cmd_pages`).
+// A live page the session holds, as the follower prints it (`hooks.cmd_pages`), and
+// whether it is a developer preview.
 type Leaf = {
   page_key: string;
+  preview: boolean;
   url: string;
   title: string;
   on_user: number;
@@ -272,8 +277,9 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
   return presence === "away" ? "Away" : "";
 }
 
-// The follower's last list, how to stop the follower while one runs, and whether
-// something asked for one while it ran, which may have outlived its last read.
+// The pages the band draws from the follower's last list, how to stop the follower
+// while one runs, and whether something asked for one while it ran, which may have
+// outlived its last read.
 let leaves: Leaf[] = [];
 // The pages whose On Me the user listed under their line, by `page_key`.
 const listing = new Set<string>();
@@ -460,7 +466,7 @@ async function openPage(
 let leafCommands = 0;
 
 function show($: EngineInterface, listed: Leaf[], since = leafCommands) {
-  leaves = listed;
+  leaves = listed.filter((page) => !page.preview);
   $.ui.invalidate("ui.render");
   // A listing the follower took before the latest `leaf` command may predate a page
   // that command took on, so it can't take the limit back.

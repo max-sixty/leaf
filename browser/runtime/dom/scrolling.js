@@ -47,6 +47,7 @@ import {
 } from "./arrivals.js";
 import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
+import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
 
@@ -933,7 +934,7 @@ export function keepFoot(box             )             {
 // stood at flattened the rubber band of every flick into it. Content the reader opens in
 // the box is no news at its end: a reading that finds content shown since the last one
 // (it lost its `hidden`, or a disclosure opened) after the reader pressed a disclosure
-// in the box (a control with `aria-expanded`, or a `<summary>`), or travelled into hidden content there (`beforematch`, which
+// in the box (a `<summary>`, or a button with `aria-expanded`), or travelled into hidden content there (`beforematch`, which
 // Leaf's travel and the browser's find fire), leaves the reader where they stand. A
 // summary's fold opens so in a card's transcript, and following its growth carried the
 // reader past the press or the message they had gone to. Content shown otherwise, as
@@ -1003,9 +1004,8 @@ export function followEnd(
     (heads === "across" ||
       box.scrollTop === top ||
       Math.abs(scrollLimit(box) - box.scrollTop - fromEnd) < 1);
-  // Whether the reader's latest input asked to open content in the box, until a reading
-  // finds content there shown, and whether content was shown since the last reading
-  // (the header).
+  // Whether the reader's latest input, since the last reading, asked to open content in
+  // the box, and whether content was shown there since the last reading (the header).
   let asked = false;
   let shown = false;
   const stopAsking = onUserInput(() => {
@@ -1015,10 +1015,7 @@ export function followEnd(
     asked = true;
   };
   const pressed = ({ target }       ) => {
-    const press =
-      target instanceof Element
-        ? target.closest("[aria-expanded], details > summary")
-        : null;
+    const press = target instanceof Element ? target.closest(DISCLOSURE) : null;
     if (press && box.contains(press)) ask();
   };
   box.addEventListener("beforematch", ask, { capture: true });
@@ -1036,8 +1033,7 @@ export function followEnd(
   showing.observe(box, { subtree: true, attributeFilter: ["hidden", "open"] });
   const check = () => {
     const opened = asked && shown;
-    if (shown) asked = false;
-    shown = false;
+    asked = shown = false;
     if (!drawn()) return;
     if (!holds()) {
       const scroll = held;

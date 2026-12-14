@@ -53,7 +53,8 @@ const ACTIVATION: readonly (readonly [string, readonly string[]])[] = [
 // keeps its state on itself, and ARIA's disclosure pattern, a button wearing
 // `aria-expanded`. The attribute alone would be too wide: a combobox wears it over a box
 // words are typed into, and a treeitem in a walk of its own.
-const DISCLOSURE = 'details > summary, :is(button, [role="button"])[aria-expanded]';
+export const DISCLOSURE =
+  'details > summary, :is(button, [role="button"])[aria-expanded]';
 /** Whether the disclosure `control` is stands open, or null where it is none. */
 export const disclosureOpen = (control: Element | null): boolean | null =>
   !control?.matches(DISCLOSURE)

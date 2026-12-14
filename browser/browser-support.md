@@ -597,8 +597,8 @@ opaque frame 300 px below the window ran 600 animation frames in 5 s, where Chro
 159.0.8154.6 ran none. Leaf counts what a sample's page does after loading only while
 its frame shows, except that a block's page counts until it arrives or a deadline
 passes, since its arrival sets the frame's height (`browser/runtime/host/sample.ts`), and
-`page check --render` scrolls each frame still waiting into view
-(`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
+`page check --render` scrolls each frame still waiting into view, or waits for the page
+of one no scroll can show (`src/leaf/source/render_checks.py`, `start_near_work`). A sample the reader saw as it started
 holds the page's presentation, or the jump that showed it, only while they still see
 its frame (`browser/runtime/host/sample.ts`). Recheck with
 `tests/journeys/startup/test_hosting.py`,

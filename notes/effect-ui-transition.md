@@ -267,12 +267,12 @@ lines is no bar (the maintainer).
      adapter, `?` lists the moved owners' rows first, and undo's step (#9596) has Enter
      there run only a row the user chose or the first match for words they typed, so
      that order decides no press.
-   - _After item 6's comment box lands (#9567)_, which rewrites both files: Leaf's own
-     popovers (the reaction palette and the response and selection options, in
-     `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto the
-     kit's `Popover`, dismissed through the fold, which retires `dom/layer-stack.ts`'s
-     `pressing` and `reported`. Like all of Leaf's chrome outside a page's open modal,
-     they are inert while it is open; no page in the corpus opens one.
+   - Leaf's own popovers (the reaction palette and the response and selection options,
+     in `annotations/reactions.ts` and `annotations/composing/selection.ts`) move onto
+     the kit's `Popover`, dismissed through the fold, which retires
+     `dom/layer-stack.ts`'s `pressing` and `reported`. Like all of Leaf's chrome outside
+     a page's open modal, they are inert while it is open; no page in the corpus opens
+     one.
    - _After the popovers_: the `key-events.ts` listener set that
      `panel/page-keys/controller.ts` feeds becomes a `GlobalEvents` Layer the root
      provides to `Keys`. It waits for the popovers because the controller disarms Go-to
@@ -308,25 +308,30 @@ lines is no bar (the maintainer).
    its owner, onto those keys or into a component's own state.
 5. **Where a thread is drawn.** Done (#9420): `records/thread/outlets.ts`'s header holds
    the contract.
-6. **Editing session**, _after_ item 8, whose replies it copies. The comment box can
-   change surface while the user types, between its floating place and a widget's
-   outlet. Each surface draws a fresh box (the maintainer's pick), since Effect UI
-   places a node only in the view that draws it and a widget draws its own outlet. The
-   comment's editor state and undo history live in an atom keyed by the comment, which
-   the new box adopts and focuses as item 8's replies do. Text an input method is
-   composing during a move stays as typed, and the user converts it again. The item
-   retires `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
-   `surface.ts`'s hand moves (`composition.seat` and `restore`, and the rescue as a seat
-   unmounts), `drafts.ts`' listener tables and `message-edit.ts`'s copies of editor
-   state. A box that keeps its surface, as when a keyed outlet reorders, stays the same
-   element and never blurs, and its tests say so. A box that changes surface is a new
-   element, and Chromium blurs the old one as it is removed, so those tests assert what
-   the user keeps instead. _Test first:_ a move keeps the words, caret, selection and
-   undo history, leaves focus in the new box in the same task, and the old box's blur
-   changes nothing the user sees; a failed save that
-   outlives its editor keeps retrying and keeps the unload prompt and the `pagehide`
-   resend; a refused Send returns its words without displacing the next draft; Tab into
-   an empty reply is told from Tab within it.
+6. **Editing session.** The first step is done (#9567); the header of
+   `annotations/composing/comment-bar.ts` holds the contract. Each surface draws a fresh
+   comment bar (the maintainer's pick): the floating home, the panel's row, or the
+   widget's outlet that the comment's seat names (`commentSeatAtom`). The comment's
+   session (`selection.ts`, `standBox`) carries the words, caret, undo history and
+   whether the user was writing into the bar that stands, which takes focus where they
+   were writing. Text an input method is composing during a move stays as typed, and the
+   user converts it again. A box that keeps its surface stays the same element and never
+   blurs. A box that changes surface is a new element, so its tests assert what the user
+   keeps. Left, in order:
+   - A refused Send returns its words without displacing the next draft. This is a defect
+     on main, fixed first in a PR of its own.
+   - The box itself becomes a component that the bar, the thread card and the messages
+     draw as a child, with replies and rewrites on the same session, keyed by comment.
+     This retires `wireInput` (`annotations/composing/input.ts`), `drafts.ts`' listener
+     tables and `message-edit.ts`'s copies of editor state. The bar's collapsed presses
+     get Leaf's tooltip through `actionPress` (item 3). An outlet that turns the box away
+     is then judged in the seat's reading, before the home gives the box up. The step
+     sequences against item 2's popovers, which rewrite `selection.ts`'s options.
+
+   _Test first:_ a failed save that outlives its editor keeps retrying and keeps the
+   unload prompt and the `pagehide` resend; a refused Send returns its words without
+   displacing the next draft; Tab into an empty reply is told from Tab within it.
+
 7. **Held news and focus handoff.** Done (#9427): the user stays on every node a draw
    keeps (`readings/effect-root.ts`'s header), and a completion compares the input count
    the root's input Layer keeps (`dom/user-inputs.ts`). The focus code left goes with

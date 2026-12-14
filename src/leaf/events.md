@@ -155,10 +155,10 @@ can't be taken back: a newer gesture that cannot be undone (such as a pick that 
 revision restated) stops the walk, whereas bookkeeping events and already-withdrawn
 gestures do not. It displays what it will undo and how long ago it happened, across all tabs and reloads. Pressing it
 withdraws the gesture immediately (waiting only if a user message or settlement is still
-in flight) and navigates to the affected thread, message, passage, or element if it is
-out of view, so the user sees what changed regardless of how old the gesture was
-(`runtime/records/undo.js` names each gesture; `GestureWords.gesture` formats the head
-action in the served list). A targeted control, such as a widget's Undo button, may
+in flight) and leaves the user at the affected thread, message, passage, or element —
+travelling there if it was out of view — so the user sees what changed regardless of how
+old the gesture was (`runtime/records/undo.js` names each gesture;
+`GestureWords.gesture` formats the head action in the served list). A targeted control, such as a widget's Undo button, may
 withdraw an older gesture it names. Both a targeted Undo and the undo shortcut can
 withdraw an action whose `POST` hasn't returned yet: the browser keeps both gestures in
 its ordered ledger and sends the undo once the action's id is accepted. If the action is
@@ -310,7 +310,7 @@ carry across revisions:
    widget's markup without marking anything `restated` doesn't ask the question again
    (for example, adding `settled` to a decided widget).
 
-The served entry's `value` holds the projected state as it stands, and the browser folds
+The served entry's `value` holds the event's record as it stands, and the browser folds
 that value rather than the raw event detail.
 
 ## Following the log
@@ -356,7 +356,7 @@ browser, held to the same pattern.
 The browser draws a user's reaction on an agent message as a chip on that message
 (keeping the thread quiet while waiting, without "Queued" chrome), and draws every other
 reaction as a normal message in its thread — so a thread that a reaction opened behaves
-like any other thread immediately. The user removes a reaction by clicking its emoji
+like any other thread immediately. The user removes a reaction by pressing its emoji
 again regardless of later replies: on a message at any time, and on the page while its
 thread is open and still anchored where the reaction was placed.
 
@@ -366,10 +366,10 @@ Read state is separate from whose turn it is and doesn't answer a turn or obliga
 Each agent content version (the original message id and each subsequent `edit` id) is
 unread until a `read` event names it or the user acts in the thread after it;
 `read_state.py` defines which acts mark messages read. This produces each thread's
-`unread` map (message id to unread content version) in browser state and `page state`. A `seen` event does the same at the
-page level: posted when the user leaves a visible, focused tab, it records the newest
-live revision shown there, and the highest named revision becomes the served state's
-`seen`. A hosted copy doesn't serve `seen`, because its viewer isn't the page's user.
+`unread` (a message-id-to-version map in browser state, and a list of message ids in
+`page state`). A `seen` event does the same at the page level: it records the newest live
+revision a tab showed the user while visible and focused, posted as the user leaves, and
+the highest named revision becomes the served state's `seen`. A hosted copy doesn't serve `seen`, because its viewer isn't the page's user.
 Read records persist across tabs and revisions and never enter agent delivery. Because a
 page has one user for its lifetime, `read` and `seen` don't include an account.
 
@@ -403,9 +403,9 @@ user-resolved thread (below) leave a resolved thread closed.
 A user's `resolve` takes a thread off their list and retires the questions the agent
 asked them there, without settling anything the agent owes: any unanswered user turn or
 thread-widget answer stays owed, and the agent's reply lands in that thread
-(`events.owed_turns`). A thread that the user resolved reopens only when the user or
-agent explicitly reopens it (`unresolve`, via `leaf thread reopen` for the agent) or when
-the agent asks the user something there (in words or with a widget). Any other agent
+(`events.owed_turns`). A thread that the user resolved reopens when either side sends `unresolve` (`leaf thread
+reopen` for the agent), when the user posts a substantive reply or edits a message there,
+or when the agent asks the user something there (in words or with a widget). Any other agent
 message in a user-resolved thread — including the result of promised work — is recorded
 as a `reply` with `unannounced: true`, which doesn't reopen the thread (`thread.post_reply`
 sets it, and the CLI reports it beside the record). An agent's `resolve`, or a user's

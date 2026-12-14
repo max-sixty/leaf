@@ -12,7 +12,7 @@ captures its authored content, its own declarations and modules, and the package
 selection, so an approved version keeps what the user wrote and decided while the current
 Leaf draws it. `page init` writes the selection; re-running it with a different
 selection restarts a served page's server (`../../skills/leaf/references/serving-pages.md`,
-"Leaf updates"). `vendoring.cmd_init` decides whether the selection changed, and
+"Leaf updates"). `vendoring.cmd_init` decides whether `page init` changes anything, and
 `page init --dry-run` reports that result as `changed` without writing or stopping the
 server. The page lock serializes `page init` with service changes and contract-bearing
 writes (`page-storage.md`).
@@ -21,8 +21,8 @@ Before `page init` writes a selection, the selection must compose and the page's
 declarations must validate against the composed layer. Historical actions and reports
 never block a layer change. Each admitted state gesture records its operation and detail
 domain in `meaning.state`, so a past decision that the new domain still accepts keeps
-painting, while one outside the domain (or whose operation the widget no longer declares)
-stays in history only.
+painting, while one outside the domain — or whose widget is gone, no longer declares the
+operation, or changed writer — stays in history only.
 
 Reading a page's documents, state, or instructions requires only the layer's vocabulary:
 the merged registry, the paths of widget modules, and the packages' instructions. Leaf
@@ -65,8 +65,8 @@ version** displays.
 
 A served page's bootstrap (`runtime/bootstrap.js`) reloads the tab when the server
 incarnation (`Leaf-Server`), the layer generation, or the website release changes. It
-also reloads once (marked so it doesn't loop) when a page that failed to start later
-reaches its own server. A rejected or unchanged `page init` keeps the existing server and
+also reloads once (marked so it doesn't loop) when an incomplete page (lacking
+`data-lf-interactive`) later reaches its own server. A rejected or unchanged `page init` keeps the existing server and
 generation, so open tabs don't reload.
 
 ## Page protocol
@@ -121,18 +121,20 @@ independently of `$events.protocol`:
 - A new record kind starts at `1`.
 - Increment `since` by `1` whenever the record's schema changes or an existing value takes
   a new meaning; a `$events.protocol` bump alone doesn't change `since`.
-- The build rejects any schema change that leaves `since` unchanged or decreases it.
+- The build rejects any schema change that leaves `since` unchanged, and rejects any
+  decrease in `since`.
 
 Each schema version lives in its own file, named with `@<since>` before its suffix
 (`state.Record.file`). A Leaf installation reads and overwrites only files matching its
-own `since`, so two Leaf versions running side by side ignore each other's files and never
-corrupt them. Some record categories behave specially across schema versions:
+own `since`, so two Leaf versions running side by side leave each other's
+non-coordination files untouched. Some record categories behave specially across schema
+versions:
 
 - **Cross-Leaf coordination records** (a page claim and its session lifecycle, a page
   service record, or a grant): if a file of _any_ schema version exists, Leaf treats the
   record as active regardless of its contents, refuses conflicting actions, and names the
   repair. Operations that end the record (session end, server stop, grant withdrawal, or
-  page takeover) delete files of all schema versions (`state.Record`).
+  page takeover) end it across all schema versions (`state.Record`).
   (`session-lifetime.md`, "Which Leaf runs a session", explains how an ended session's
   older `SESSION` file affects page claims.)
 - **Drafts (`drafts@<since>.json`):** `page check` reports a drafts file from another

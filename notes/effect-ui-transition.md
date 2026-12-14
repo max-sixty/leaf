@@ -278,8 +278,12 @@ lines is no bar (the maintainer).
    retires `annotations/composing/input.ts`, `selection.ts`'s import-time composer,
    `surface.ts`'s hand moves (`composition.seat` and `restore`, and the rescue as a seat
    unmounts), `drafts.ts`' listener tables and `message-edit.ts`'s copies of editor
-   state. The same-element and zero-blur tests stay. _Test first:_ a move keeps the
-   words, caret and undo history and leaves focus in the new box; a failed save that
+   state. A box that keeps its surface, as when a keyed outlet reorders, stays the same
+   element and never blurs, and its tests say so. A box that changes surface is a new
+   element, and Chromium blurs the old one as it is removed, so those tests assert what
+   the user keeps instead. _Test first:_ a move keeps the words, caret, selection and
+   undo history, leaves focus in the new box in the same task, and the old box's blur
+   changes nothing the user sees; a failed save that
    outlives its editor keeps retrying and keeps the unload prompt and the `pagehide`
    resend; a refused Send returns its words without displacing the next draft; Tab into
    an empty reply is told from Tab within it.

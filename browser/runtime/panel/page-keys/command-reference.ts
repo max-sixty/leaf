@@ -989,17 +989,19 @@ export const CommandReference = Html.component({
         from ? chosen.run(HtmlCommand.focus(RowRef.at(next.id), noop)) : chosen
       ).run(HtmlCommand.scrollIntoView(RowRef.at(next.id), noop, { block: "nearest" }));
     },
-    // The command pressed, else the one chosen, else the first shown, runs from where
-    // the user stood.
+    // The command pressed, else the one chosen, else the first the user's words match,
+    // runs from where the user stood. Enter with no words and nothing chosen presses
+    // nothing, since no row is the one the user meant.
     PressedCommand: ($, { id }) => {
       const { captured } = $.props.opening;
       if ($.model.closing || !captured) return $.model;
       const catalog = shownOf($.model, $.reads.quick);
-      const { visibleCommands, selectedCommandId } = projectCommandReference(
+      const { query, visibleCommands, selectedCommandId } = projectCommandReference(
         catalog,
         $.model,
       );
-      const pressed = id ?? selectedCommandId ?? visibleCommands[0]?.id;
+      const pressed =
+        id ?? selectedCommandId ?? (query ? visibleCommands[0]?.id : null);
       const entry = visibleCommands.find((one) => one.id === pressed);
       if (!entry) return $.model;
       return $.evolve({ closing: true }).run(

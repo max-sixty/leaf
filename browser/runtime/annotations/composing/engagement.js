@@ -5,7 +5,7 @@ import { UserInputs } from "../../dom/user-inputs.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
-import { readAtom,               } from "../../base/state-atom.js";
+import { readAtom } from "../../base/state-atom.js";
 import {
   replyCompositionHasDraft,
   replyDraftsHold,
@@ -17,18 +17,12 @@ import { composerOpenAtom } from "./selection.js";
 
 
 export function createEngagement({
-  hasPending,
   fabAnchorAt,
   targetPickerOpen,
 }
 
 
-
  ) {
-  function unaccountedGesture(get          ) {
-    return hasPending(get) || dragHeld(get);
-  }
-
   // Admission supplies the install's native-node retention proof. A selected passage
   // or anchored comment also needs its complete authored anchor scope kept, since
   // preserving a paragraph alone can still leave its durable quote ambiguous. An editor
@@ -49,7 +43,7 @@ export function createEngagement({
     return (
       ((readAtom(composerOpenAtom) || anchors.length > 0) && !keptPassages) ||
       targetPickerOpen() ||
-      unaccountedGesture(readAtom) ||
+      dragHeld(readAtom) ||
       replyDraftsHold(retains) ||
       (active?.matches(TEXT_BOX) &&
         !retains(active) &&
@@ -63,5 +57,5 @@ export function createEngagement({
     );
   }
 
-  return { unaccountedGesture, midComposition };
+  return { midComposition };
 }

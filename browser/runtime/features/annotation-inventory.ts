@@ -813,9 +813,7 @@ export function createAnnotationInventory({
       add(collecting, target, {
         kind: "change",
         id: `change:${targetPath(target)}:${index}`,
-        text: labelWords(
-          [mapAccount, labelOf(target)].filter(Boolean).join(" · "),
-        ),
+        text: labelWords([mapAccount, labelOf(target)].filter(Boolean).join(" · ")),
         words: [
           leafSays(mapAccount),
           ...(labelOf(target) ? [` · ${labelOf(target)}`] : []),

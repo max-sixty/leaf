@@ -29,7 +29,7 @@ atom-read	browser/leaf.ts	boot	2
 atom-read	browser/runtime/annotations/annotation-overlay/composing/drawing-paint.ts	postedDrawings	1
 atom-read	browser/runtime/annotations/annotation-overlay/composing/floating-response.ts	createFloatingResponsePlacement	1
 atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatingEditor	1
-atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	58
+atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	57
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
 atom-read	browser/runtime/annotations/composing/aim.ts	createAim	6
@@ -52,7 +52,7 @@ atom-read	browser/runtime/annotations/place-preview.ts	readPlace	1
 atom-read	browser/runtime/annotations/reactions.ts	anchorChoices	2
 atom-read	browser/runtime/annotations/reactions.ts	createReactionController	15
 atom-read	browser/runtime/annotations/reactions.ts	reactionChip	2
-atom-read	browser/runtime/application.ts	createApplication	10
+atom-read	browser/runtime/application.ts	createApplication	9
 atom-read	browser/runtime/base/page-controls.ts	pageControls	1
 atom-read	browser/runtime/base/reading-continuity.ts	readingReturn	1
 atom-read	browser/runtime/base/snapshot.ts	createApplicationPublisher	3

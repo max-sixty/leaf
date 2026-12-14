@@ -5,7 +5,7 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
-from interact_support import append_carried_log_record, element_declaration
+from interact_support import append_carried_log_record, element_declaration, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_OBLIGATION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
@@ -1837,6 +1837,62 @@ def test_a_message_s_copied_link_opens_its_thread_on_that_message(browser, serve
     expect(
         followed.locator(f'{PANEL_THREAD} .lf-msg[data-lf-event="{reply}"]')
     ).to_be_focused()
+
+
+def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
+    """In a thread, the copy key copies the message the user is in as Markdown, else the
+    latest one, and `y` copies the link of the message the user is in, else the
+    opening one's, the thread's. Each copy shows on that message's own control."""
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Where does this end?")
+    reply = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Claude",
+            "parent": root,
+            "revision": 1,
+            "text": "At the last paragraph.",
+        },
+    )["id"]
+    context = browser.new_context(permissions=["clipboard-read", "clipboard-write"])
+    page = open_page(browser, thread_url(url, root, "p59"), context=context)
+    thread = page.locator(f'{PANEL_THREAD}[data-lf-thread="{root}"]')
+    opening = thread.locator(f'.lf-msg[data-lf-event="{root}"]')
+    answer = thread.locator(f'.lf-msg[data-lf-event="{reply}"]')
+
+    def copied(key, expected, control):
+        page.evaluate("navigator.clipboard.writeText('cleared')")
+        page.keyboard.press(key)
+        wait_for(
+            lambda: page.evaluate("navigator.clipboard.readText()"),
+            lambda text: expected(text),
+            failure=f"{key} never copied what it should",
+        )
+        expect(control).to_have_attribute("data-lf-copy-status", "success")
+
+    def link_to(id):
+        return lambda text: dict(parse_qsl(urlsplit(text).query)).get("thread") == id
+
+    # In the thread but in no message: the latest message's words, the thread's link.
+    page.locator(".lf-fp-thread-controls .lf-resolve").focus()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "At the last paragraph.",
+        answer.locator(".lf-msg-copy"),
+    )
+    copied("y", link_to(root), opening.locator(".lf-msg-link"))
+    # In the opening message: its own words.
+    opening.locator(".lf-msg-text p").first.click()
+    copied(
+        "ControlOrMeta+c",
+        lambda text: text == "Where does this end?",
+        opening.locator(".lf-msg-copy"),
+    )
+    # In the reply: its own link.
+    answer.locator(".lf-msg-text p").first.click()
+    copied("y", link_to(reply), answer.locator(".lf-msg-link"))
 
 
 def test_a_finger_copies_a_reply_s_link(browser, serve):

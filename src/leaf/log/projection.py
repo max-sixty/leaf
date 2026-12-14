@@ -310,7 +310,7 @@ def state_projection(
         if event["kind"] == "undo":
             in_force.withdraw(event["undoes"])
             continue
-        if event["kind"] == "note":
+        if "restated" in event:
             if upto is None or event["revision"] <= upto:
                 in_force.restate(event)
             continue

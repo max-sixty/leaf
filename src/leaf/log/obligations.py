@@ -184,23 +184,23 @@ def gesture_answers(
     word said of it. Each of the widget's actions in force in `projection`, and the
     user's undo of one, carries its `answered`, which the widget worked out in the
     browser as the gesture left its state (`extending-leaf.md`, "Verbs, `state`, obligations, and bound data"),
-    so this reads the word and decides nothing again. A version note that marks the
+    so this reads the word and decides nothing again. A version that marks the
     widget or an element inside it `restated` asks again: it says the question is open,
     and so does an action made on an earlier version that arrives after it. The user's
     next gesture on the widget says otherwise.
 
     This takes the log in order, through `revision` where a view of one revision reads
-    it, as the fold does, so a note a later version wrote asks nothing again in a view
+    it, as the fold does, so a later version asks nothing again in a view
     of an earlier one. `within` is the document's containment
     (`passages.enclosing_of`), which says what encloses each restated element. A widget
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
-    # Element → the newest revision whose note restated it or an element inside it.
+    # Element → the newest revision that restated it or an element inside it.
     floors: dict[str, int] = {}
     for event in events:
         kind = event["kind"]
-        if kind in ("action", "note") and revision is not None:
+        if (kind == "action" or "restated" in event) and revision is not None:
             if event["revision"] > revision:
                 continue
         if kind == "action":
@@ -215,8 +215,8 @@ def gesture_answers(
         elif kind == "undo" and (widget := widget_of.get(event["undoes"])):
             if "answered" in event:
                 said[widget] = event["answered"]
-        elif kind == "note":
-            for identity in event.get("restated", []):
+        elif "restated" in event:
+            for identity in event["restated"]:
                 for element in within.get(identity, (identity,)):
                     said[element] = False
                     floors[element] = max(floors.get(element, 0), event["revision"])

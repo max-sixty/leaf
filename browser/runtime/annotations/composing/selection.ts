@@ -411,19 +411,14 @@ export function createSelectionComposer({
 
   // Other responses opening on the choice `focus` names, the first that stands or the
   // first reaction, by the input `method` names, or closing, which the bar's popover
-  // follows (comment-bar.ts). Asked for the first reaction while they stand open, as `e`
-  // asks, they move the user there.
+  // follows (comment-bar.ts). While they stand open, their own `e` moves the user to the
+  // first reaction.
   function setResponseOptions(
     open: boolean,
     { focus = "first", method = "keyboard" }: Partial<OptionsOpen> = {},
   ) {
     const next = open && responseOffer(readAtom).opens;
-    const standing = optionsOpen.peek();
-    if (next && standing) {
-      if (focus === "reaction") optionsOpen.set({ ...standing, focus });
-      return next;
-    }
-    if (next === Boolean(standing)) return next;
+    if (next === responseOptionsAreOpen()) return next;
     if (next) setReact(false);
     optionsOpen.set(next ? { focus, method } : null);
     return next;

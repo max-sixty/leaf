@@ -613,17 +613,24 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
 
 
 def test_e_with_the_other_responses_open_moves_to_their_first_reaction(browser, serve):
-    """`e` asks for the comment's reactions, so with Other responses already open on
-    Suggest it moves the user to their first reaction, and Enter there reacts."""
+    """`e` asks for the comment's reactions, so with Other responses already open it
+    moves the user to their first reaction, each time it is pressed, and Enter there
+    reacts."""
     page = open_page(browser, serve(PANEL_PAGE))
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-fab-bar")
     options = bar.locator(".lf-response-options")
+    suggest = options.get_by_role("button", name="Suggest", exact=True)
+    first = options.locator('.lf-react[data-lf-emoji="👍"]')
     page.keyboard.press("c")
     page.keyboard.press("Tab")
-    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
+    expect(suggest).to_be_focused()
     page.keyboard.press("e")
-    expect(options.locator('.lf-react[data-lf-emoji="👍"]')).to_be_focused()
+    expect(first).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(suggest).to_be_focused()
+    page.keyboard.press("e")
+    expect(first).to_be_focused()
     with sending(page, "the 👍 Enter pressed"):
         page.keyboard.press("Enter")
     sent = events_model.read_events(serve.page_dir)[-1]

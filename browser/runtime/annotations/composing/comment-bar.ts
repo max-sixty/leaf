@@ -34,6 +34,7 @@ import {
   Effect,
   Equal,
   Html,
+  HtmlCommand,
   Mount,
   Option,
   Popover,
@@ -47,14 +48,13 @@ import { Atom } from "/vendor/effect-ui.js";
 import { connectOwner } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { keeps } from "../../lib/keeps.js";
-import { focusDestination } from "../../dom/focus.js";
 import { COMMENT_HINT } from "../../base/voice.js";
 import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeHere, KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import type { KeyRow } from "../../dom/keyboard/key-reading.js";
-import { contents } from "../../lib/effect-helpers.js";
+import { contents, noop } from "../../lib/effect-helpers.js";
 import { PRESS } from "../../lib/keys.js";
 import { pressAttributes } from "../../lib/controls.js";
 import { annotationMode, offlineInteractive } from "../../state/context.js";
@@ -447,20 +447,6 @@ const ComposerField = Mount.make(
     }),
 );
 
-// Moves the user onto the first reaction where Other responses, already open, are asked
-// for it, as `e` asks; as they open, the kit puts the user there (`initialFocus`).
-const FirstReaction = Mount.make(
-  "CommentBar.firstReaction",
-  { args: { focus: Schema.Literals(["first", "reaction"]) } },
-  (reactions: HTMLElement, _args, changes) =>
-    Stream.runForEach(changes, ({ focus }) =>
-      Effect.sync(() => {
-        const first = reactions.querySelector(".lf-react");
-        if (focus === "reaction" && first) focusDestination(first, "move");
-      }),
-    ).pipe(Effect.as(Component.noop)),
-);
-
 // The floating bar, which the overlay places beside its target while it stands.
 const FloatingPlace = Mount.make("CommentBar.float", {}, (bar: HTMLElement) =>
   Effect.gen(function* () {
@@ -542,6 +528,7 @@ const reactionScope = (emoji: string, does: typeof Does.Type) => ({
 });
 
 const OptionsRef = Html.ref("CommentBar.options", "div");
+const FirstReactionRef = Html.ref("CommentBar.firstReaction", "button");
 // Moves focus one choice on through Other responses (bindings.ts, `stepFocus`).
 const StepOption = Command.make(
   "CommentBar.stepOption",
@@ -562,8 +549,8 @@ const StepOption = Command.make(
 // The keys of Other responses while they stand open. Escape closes them from anywhere
 // in the bar, over whatever the user is in. A choice's keys work while focus is on one,
 // in the scope the list names, so they stand ahead of neither the field's send nor its
-// typing: digits react, arrows step, and Enter and Space press the choice, as the
-// browser presses a button. Tab is the browser's: it walks the field and the choices in
+// typing: digits react, `e` moves to the first reaction, as it opens the options on it,
+// arrows step, and Enter and Space press the choice, as the browser presses a button. Tab is the browser's: it walks the field and the choices in
 // their order and on out of the bar, which closes them.
 const OPTIONS_TITLE = "With other responses open";
 const optionKeys = (h: H, reactions: BarReading["reactions"]) => {
@@ -581,6 +568,16 @@ const optionKeys = (h: H, reactions: BarReading["reactions"]) => {
               .join(", "),
             title: "react",
             does: reactions?.does ?? "unavailable",
+          },
+        ]
+      : []),
+    ...(count
+      ? [
+          {
+            command: "response.reaction.first",
+            keys: ["e"],
+            title: "reactions",
+            does: "runs" as const,
           },
         ]
       : []),
@@ -655,6 +652,8 @@ const CommentBarNoDeps = Html.component({
       if (command === "response.close") return $.run(pressing("close-options"));
       if (command === "response.move" && binding)
         return $.run(StepOption.make({ binding }));
+      if (command === "response.reaction.first")
+        return $.run(HtmlCommand.focus(FirstReactionRef, noop));
       const chip =
         command === "response.reaction.choose" &&
         $.reads.bar.reactions?.chips[Number(binding) - 1];
@@ -794,9 +793,6 @@ const CommentBarNoDeps = Html.component({
                         .class("lf-react-palette")
                         .attr("role", "group")
                         .attr("aria-label", "Reactions for this selection or element")
-                        .onMount(
-                          FirstReaction({ focus: bar.optionsOpen?.focus ?? "first" }),
-                        )
                         .children(
                           reactions.chips.map(({ emoji, pressed }, at) => {
                             const chip = responsePress(h, "lf-react", {
@@ -813,10 +809,13 @@ const CommentBarNoDeps = Html.component({
                               )
                               .attr(KEY_SCOPE, `reaction-chip:${emoji}`)
                               .on("click", BarMessage.PressedReaction({ emoji }));
-                            // `e` opens the options on their first reaction.
-                            return at === 0 && bar.optionsOpen?.focus === "reaction"
-                              ? popover.initialFocus(chip)
-                              : chip;
+                            if (at > 0) return chip;
+                            // `e` opens the options on their first reaction, and moves
+                            // the user there while they stand open.
+                            const first = chip.ref(FirstReactionRef);
+                            return bar.optionsOpen?.focus === "reaction"
+                              ? popover.initialFocus(first)
+                              : first;
                           }),
                           reactions.chips.map(({ emoji }) =>
                             KeyScopeHere(h, {

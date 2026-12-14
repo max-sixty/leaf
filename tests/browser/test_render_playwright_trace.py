@@ -840,6 +840,48 @@ def test_a_recording_hidden_while_its_capture_decodes_fits_it_when_shown(
     ] == pytest.approx(canvas["height"], abs=2)
 
 
+def test_a_zoomed_capture_keeps_the_part_the_reader_looked_at_across_a_resize(
+    browser, serve
+):
+    """The reader zooms a capture to its actual size and pans it; a narrower window
+    shows the same part of the capture, in proportion to the canvas, and a pan the
+    reader makes after it moves the image from where it stands."""
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    user = open_page(
+        browser, serve(named_source("playwright-trace-gallery")), context=context
+    )
+    widget = user.locator("lf-trace").first
+    widget.get_by_role("button", name="Start", exact=True).click()
+    wait_until_ready(user)
+    widget.get_by_role("button", name=re.compile(r"^Image scale, ")).click()
+    press_scale(widget, "Actual size")
+    viewport = widget.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
+    wait_until_ready(user)
+
+    def view():
+        return widget.locator(
+            ".lf-trace-image:not(.lf-trace-image-pending) .viewer-canvas img"
+        ).evaluate("""image => {
+          const r = image.getBoundingClientRect();
+          const c = image.closest('.lf-trace-canvas').getBoundingClientRect();
+          return {x: (r.x - c.x) / c.width, y: (r.y - c.y) / c.width,
+                  width: r.width / c.width};
+        }""")
+
+    inspected = view()
+    resized(user, 900, 900)
+    wait_until_ready(user)
+    assert view() == pytest.approx(inspected, abs=0.01)
+    viewport.focus()
+    viewport.press("ArrowRight")
+    wait_until_ready(user)
+    panned = view()
+    assert panned["x"] > inspected["x"]
+    assert panned["width"] == pytest.approx(inspected["width"], abs=0.01)
+
+
 def test_a_reveal_the_reader_moves_away_from_settles(browser, serve):
     """A reveal waiting for its capture's pixels settles once the reader moves the
     playhead elsewhere, so the travel waiting on it ends."""

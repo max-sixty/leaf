@@ -94,6 +94,7 @@ import {
   Command,
   Component,
   Effect,
+  Exit,
   Html,
   HtmlCommand,
   HtmlSubscription,
@@ -1582,15 +1583,18 @@ const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
 // One capture's Viewer, on the capture's source image, which the view draws filling
-// its canvas and unseen, and beside which Viewer draws, in the canvas. The source
-// decodes in the Mount's scope before any Viewer stands, so a Mount released first, as
-// a switch of recording or a scrub past a capture releases it, builds none. It prepares
-// once the image has room, with a `Busy` holding readiness until Viewer views the
-// source and its pixels decode before the Mount fits or applies the scope's image view
-// and tells `update` they stand, or that they could not. From then it follows the view
-// the args name, tells `update` what the reader's drags and pinches made of it, refits
-// on a resize, and marks Viewer's image as the comment target while it is the one on
-// screen. Its release retires the Viewer.
+// its canvas and unseen, and beside which Viewer draws, in the canvas. The figure the
+// source stands in is keyed by the capture's id, so the capture's id and size are the
+// Mount's for its life. The source decodes in the Mount's scope before any Viewer
+// stands, so a Mount released first, as a switch of recording or a scrub past a
+// capture releases it, builds none. A Viewer prepares once the image has room; one
+// the image loses room before it views the source goes, and the next room prepares
+// another. Once Viewer views the source and its pixels decode, the Mount tells
+// `update` they stand, or that they could not. From then it fits the view the args
+// name wherever Viewer doesn't already show it, tells `update` what the reader's own
+// drags and pinches made of it, fits it again at each new size, and marks Viewer's
+// image as the comment target while it is the one on screen. Its release retires the
+// Viewer.
 const ViewPicture = Mount.makeStream(
   "ViewTracePicture",
   {
@@ -1603,206 +1607,235 @@ const ViewPicture = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (source: HTMLImageElement, initial, changes) =>
+  (source: HTMLImageElement, args, changes) =>
     Stream.callback<Msg>((queue) =>
       Effect.gen(function* () {
         const send = (message: Msg) => Queue.offerUnsafe(queue, message);
-        let args = initial;
+        const { id, width, height } = args;
         const decoded = yield* Effect.promise(() =>
           source.decode().then(
             () => true,
             () => false,
           ),
         );
-        if (!decoded) {
-          send(Message.CommittedPicture({ id: args.id, viewed: false }));
-          return;
-        }
-        let viewer: Viewer | null = null;
-        let committed: CompletedViewer | null = null;
-        let applying = false;
-        let applied: InspectionView | null | undefined;
-        // The image's size the last fit filled. A hidden image has none, so a fit asked
-        // for there waits for `resized` to bring it back.
-        let fitted: { width: number; height: number } | null = null;
-        const fit = (shown: CompletedViewer) => {
-          const { clientWidth: width, clientHeight: height } = source;
-          fitted = width ? { width, height } : null;
-          if (!fitted) return;
-          const view = args.view;
-          applying = true;
-          try {
-            // Capture encodings differ in native size. Scope-relative extent and
-            // origin preserve the inspection across them, empty points, and resizing.
-            const ratio = view
-              ? (view.width * width) / args.width
-              : Math.min(width / args.width, height / args.height);
-            shown.zoomTo(ratio);
-            shown.moveTo(
-              view ? view.x * width : (width - args.width * ratio) / 2,
-              view ? view.y * width : (height - args.height * ratio) / 2,
-            );
-          } finally {
-            applying = false;
-          }
-          applied = view;
+        if (!decoded) return send(Message.CommittedPicture({ id, viewed: false }));
+        // The image's room, measured as it is first observed and at each change.
+        const sizes = listenEvents<{ width: number; height: number }>((measured) => {
+          const observer = sizeObserver(() =>
+            measured({ width: source.clientWidth, height: source.clientHeight }),
+          );
+          observer.observe(source);
+          return () => observer.disconnect();
+        });
+        // The view Viewer shows, in fractions of the canvas's width.
+        const showing = (shown: CompletedViewer): InspectionView => {
+          const room = source.clientWidth;
+          const { width: pixels, x, y } = shown.imageData;
+          return { width: pixels / room, x: x / room, y: y / room };
+        };
+        // Show `view`, or fit the capture where it is null, at the image's room. Capture
+        // encodings differ in native size; scope-relative extent and origin preserve the
+        // inspection across them, empty points and resizing. A hidden image has no room,
+        // and the room it gets back fits it.
+        const fit = (shown: CompletedViewer, view: InspectionView | null) => {
+          const { clientWidth: room, clientHeight: tall } = source;
+          if (!room) return;
+          const ratio = view
+            ? (view.width * room) / width
+            : Math.min(room / width, tall / height);
+          shown.zoomTo(ratio);
+          shown.moveTo(
+            view ? view.x * room : (room - width * ratio) / 2,
+            view ? view.y * room : (tall - height * ratio) / 2,
+          );
           send(
             Message.ScaledPicture({
-              id: args.id,
+              id,
               ratio: shown.imageData.ratio,
-              canvas: { width, height },
+              canvas: { width: room, height: tall },
             }),
           );
         };
-        const report = (shown: CompletedViewer) => {
-          if (applying || shown !== committed) return;
-          const width = source.clientWidth;
-          const { width: pixels, x, y, ratio } = shown.imageData;
-          applied = { width: pixels / width, x: x / width, y: y / width };
-          send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
+        // What the reader's own drag or pinch made of the view; a fit of the Mount's
+        // own carries no event of the reader's, and a Viewer only takes the reader's
+        // once it shows the source.
+        const report = (
+          made: Viewer,
+          event: CustomEvent<{ originalEvent?: unknown }>,
+        ) => {
+          if (!event.detail.originalEvent || !completedViewer(made)) return;
+          send(
+            Message.InspectedPicture({
+              id,
+              view: showing(made),
+              ratio: made.imageData.ratio,
+            }),
+          );
           layoutChanged(source);
         };
-        const mark = () => {
-          const image = committed?.image;
-          if (!image) return;
-          const marks = args.marks;
+        const mark = (shown: CompletedViewer, marks: typeof args.marks) => {
           if (!marks) {
-            for (const name of MARKS) image.removeAttribute(name);
+            for (const name of MARKS) shown.image.removeAttribute(name);
             return;
           }
-          for (const name of MARKS) keeps(image, name, marks[name] ?? null);
-          keeps(image, "width", String(args.width));
-          keeps(image, "height", String(args.height));
+          for (const name of MARKS) keeps(shown.image, name, marks[name] ?? null);
+          keeps(shown.image, "width", String(width));
+          keeps(shown.image, "height", String(height));
         };
-        const failed = () => {
-          if (committed) return;
-          viewer?.destroy();
-          viewer = null;
-          send(Message.CommittedPicture({ id: args.id, viewed: false }));
-        };
-        const prepare = () => {
-          if (viewer || committed || !source.clientWidth) return;
-          // Viewer clears its canvas before decoding a replacement. Prepare its complete
-          // surface separately; only public viewed + decoded pixels can replace the
-          // committed capture and its exact comment identity.
-          const made: Viewer = new Viewer(source, {
-            inline: true,
-            // The page owns this inline surface. Viewer backdrop dismissal emulates a
-            // click after touch scrolling, even without a tap.
-            backdrop: false,
-            title: false,
-            navbar: false,
-            toolbar: false,
-            button: false,
-            tooltip: false,
-            transition: false,
-            keyboard: false,
-            focus: false,
-            initialCoverage: 1,
-            minWidth: 1,
-            minHeight: 1,
-            rotatable: false,
-            scalable: false,
-            rotateOnGesture: false,
-            zoomOnWheel: false,
-            slideOnWheel: false,
-            toggleOnDblclick: false,
-            move: (event) => {
-              // Before the browser claims pan-y, even a page swipe can produce
-              // horizontal movement. Playback leaves touch movement to the page; a tap
-              // pauses for inspection and enables image dragging.
-              const original = event.detail.originalEvent;
-              if (
-                original instanceof PointerEvent &&
-                original.pointerType === "touch" &&
-                args.playing
-              ) {
-                event.preventDefault();
-                return;
-              }
-              if (original) send(Message.InspectedEvidence());
-            },
-            zoom: (event) => {
-              if (event.detail.originalEvent) send(Message.InspectedEvidence());
-            },
-            view: (event) =>
-              event.detail.image.addEventListener("error", failed, { once: true }),
-            viewed: (event) => {
-              event.detail.image.decode().then(() => {
-                if (viewer !== made || committed) return;
-                if (!completedViewer(made)) return failed();
-                // Leaf owns container resize so unchanged window signals leave the
-                // inspected image alone. Viewer otherwise refits it on every signal.
-                window.removeEventListener("resize", made.onResize);
-                committed = made;
-                // The commit's message goes first, so `update` takes the scale the
-                // fit reports as the shown capture's.
-                send(Message.CommittedPicture({ id: args.id, viewed: true }));
-                fit(made);
-                mark();
-              }, failed);
-            },
-            moved: () => {
-              if (completedViewer(made)) report(made);
-            },
-            zoomed: () => {
-              if (completedViewer(made)) report(made);
-            },
-          });
-          viewer = made;
-        };
-        // A hidden image has no room to prepare in, and releases the page.
-        const resized = () => {
-          if (!source.clientWidth) {
-            if (!committed) {
-              viewer?.destroy();
-              viewer = null;
-            }
-            return;
-          }
-          if (!committed) return prepare();
-          if (
-            fitted?.width === source.clientWidth &&
-            fitted.height === source.clientHeight
-          )
-            return;
-          committed.resize();
-          fit(committed);
-          layoutChanged(source);
-        };
-        const sizes = sizeObserver(resized);
-        sizes.observe(source);
+        // A Viewer on the source, once it views the source and its pixels decode. Viewer
+        // clears its canvas before decoding a replacement, so it prepares its complete
+        // surface apart; only viewed and decoded pixels can replace the committed
+        // capture and its exact comment identity. One that fails, or that its room's
+        // going interrupts, goes; what its image does once it stands changes nothing.
+        const prepare = Effect.gen(function* () {
+          const outcome = yield* Queue.unbounded<boolean>();
+          const settle = (stands: boolean) => Queue.offerUnsafe(outcome, stands);
+          return yield* Effect.acquireUseRelease(
+            Effect.sync(() => {
+              const made: Viewer = new Viewer(source, {
+                inline: true,
+                // The page owns this inline surface. Viewer backdrop dismissal
+                // emulates a click after touch scrolling, even without a tap.
+                backdrop: false,
+                title: false,
+                navbar: false,
+                toolbar: false,
+                button: false,
+                tooltip: false,
+                transition: false,
+                keyboard: false,
+                focus: false,
+                initialCoverage: 1,
+                minWidth: 1,
+                minHeight: 1,
+                rotatable: false,
+                scalable: false,
+                rotateOnGesture: false,
+                zoomOnWheel: false,
+                slideOnWheel: false,
+                toggleOnDblclick: false,
+                zoom: (event) => {
+                  if (event.detail.originalEvent) send(Message.InspectedEvidence());
+                },
+                view: (event) =>
+                  event.detail.image.addEventListener("error", () => settle(false), {
+                    once: true,
+                  }),
+                viewed: (event) => {
+                  event.detail.image.decode().then(
+                    () => settle(true),
+                    () => settle(false),
+                  );
+                },
+                moved: (event) => report(made, event),
+                zoomed: (event) => report(made, event),
+              });
+              return made;
+            }),
+            (made) =>
+              Effect.flatMap(Queue.take(outcome), (stands) =>
+                stands && completedViewer(made)
+                  ? Effect.succeed(made)
+                  : Effect.fail(undefined),
+              ),
+            (made, exit) =>
+              Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => made.destroy()),
+          );
+        });
+        const prepared = yield* Effect.exit(
+          sizes.pipe(
+            Stream.map((size) => size.width > 0),
+            Stream.changes,
+            Stream.switchMap((room) =>
+              room ? Stream.fromEffect(prepare) : Stream.empty,
+            ),
+            Stream.runHead,
+          ),
+        );
+        if (Exit.isFailure(prepared) || Option.isNone(prepared.value))
+          return send(Message.CommittedPicture({ id, viewed: false }));
+        const shown = prepared.value.value;
+        // Leaf owns container resize so unchanged window signals leave the inspected
+        // image alone. Viewer otherwise refits it on every signal.
+        window.removeEventListener("resize", shown.onResize);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            sizes.disconnect();
-            const image = committed?.image;
-            if (image) for (const name of MARKS) image.removeAttribute(name);
-            viewer?.destroy();
-            viewer = null;
-            committed = null;
+            for (const name of MARKS) shown.image.removeAttribute(name);
+            shown.destroy();
           }),
         );
-        prepare();
-        // Effect publishes the latest args first, which the decode may have outlived.
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            args = next;
-            if (!committed) return;
-            const view = next.view;
-            const same =
-              view === applied ||
-              (view !== null &&
-                applied != null &&
-                view.width === applied.width &&
-                view.x === applied.x &&
-                view.y === applied.y);
-            if (!same) fit(committed);
-            mark();
-          }),
+        // The commit's message goes first, so `update` takes the scale the fit reports
+        // as the shown capture's.
+        send(Message.CommittedPicture({ id, viewed: true }));
+        // The reader's moves of the image. Before the browser claims pan-y, even a page
+        // swipe can produce horizontal movement, so while playback runs a finger's move
+        // is the page's; a tap pauses for inspection and enables image dragging. Any
+        // other move pauses for inspection.
+        const moves = (playing: boolean) =>
+          listenEvents<Msg>((hear, signal) =>
+            source.addEventListener(
+              "move",
+              (event) => {
+                const original = (event as CustomEvent<{ originalEvent?: unknown }>)
+                  .detail.originalEvent;
+                if (
+                  playing &&
+                  original instanceof PointerEvent &&
+                  original.pointerType === "touch"
+                )
+                  event.preventDefault();
+                else if (original) hear(Message.InspectedEvidence());
+              },
+              { signal },
+            ),
+          );
+        yield* Effect.all(
+          [
+            Stream.runForEach(
+              Stream.changesWith(changes, (a, b) => sameView(a.view, b.view)),
+              ({ view }) =>
+                Effect.sync(() => {
+                  if (!view || !sameView(view, showing(shown))) fit(shown, view);
+                }),
+            ),
+            Stream.runForEach(changes, ({ marks }) =>
+              Effect.sync(() => mark(shown, marks)),
+            ),
+            // Each new size, with the args as they stand then. The pairs start from the
+            // size first observed, so an args change before it pairs with no stale size.
+            Stream.runForEach(
+              Stream.drop(
+                Stream.changesWith(
+                  Stream.zipLatest(sizes, changes),
+                  ([a], [b]) => a === b,
+                ),
+                1,
+              ),
+              ([size, { view }]) =>
+                Effect.sync(() => {
+                  if (!size.width) return;
+                  shown.resize();
+                  fit(shown, view);
+                  layoutChanged(source);
+                }),
+            ),
+            Stream.runForEach(
+              Stream.switchMap(
+                Stream.changesWith(changes, (a, b) => a.playing === b.playing),
+                ({ playing }) => moves(playing),
+              ),
+              (message) => Effect.sync(() => send(message)),
+            ),
+          ],
+          { concurrency: "unbounded", discard: true },
         );
       }),
     ),
 );
+// Whether two image views stand at one place and extent.
+const sameView = (a: InspectionView | null, b: InspectionView | null) =>
+  a === b ||
+  (a !== null && b !== null && a.width === b.width && a.x === b.x && a.y === b.y);
 
 // The arrows pan the image the user is on.
 const PAN_ROWS = (

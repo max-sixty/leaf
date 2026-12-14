@@ -144,11 +144,13 @@ form it would have to take apart.
   ordinary use; a rarer fault gets a line, and a cut no user would notice goes in before
   landing. A recheck asks only whether each fix does what its finding asked and whether
   it broke something (the maintainer). The builder opens its PR as a draft and tells the
-  watch, marks it ready once the watch has cleared its head, and converts it back
-  (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another author's
-  PR. A PR from any session that edits the census's `KEPT` or `named` lists, or whose
-  inventory diff retires entries, says for each whether the code was deleted or only
-  reclassified.
+  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, while
+  the reviews run, since a run takes most of an hour. The watch marks the PR ready once
+  it has cleared the head and the bench shows no new `!`, and the builder converts it
+  back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another
+  author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
+  whose inventory diff retires entries, says for each whether the code was deleted or
+  only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page. Each
   choice put to the maintainer starts from the most idiomatic Effect UI form and says
   what stands between Leaf and it, telling Effect UI's own limits (cited at the source

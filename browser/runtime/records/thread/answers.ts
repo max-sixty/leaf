@@ -18,10 +18,11 @@
    The owner calls `drawing` with each reading it draws, before its draw commits, or
    after it where it called `measure` as the draw began. New reply's wait is the
    thread's (`answerWaitAtom`), so the thread drawn on another surface that scrolls it
-   still says it, and it lasts no longer than some card could show it: a box that takes
-   it up ends it where the answer already stands in sight there (`settled`), and a card
-   no box scrolls, as a seat, which shows the answer in the page's flow, ends it as it
-   first draws the answer (`drawing`). The owner draws New reply as the wait says,
+   still says it: a box that takes it up ends it where the answer already stands in sight
+   there (`settled`), and a box's own scroll to the answer or a press of New reply ends
+   it too. A card no box scrolls, as a seat, places no answer and ends no wait, since
+   drawing an answer below what the reader sees is no sign they reached it. The owner
+   draws New reply as the wait says,
    `redraw` asks it to draw again, and it calls `awaitedDrawn` once its committed draw
    shows New reply. */
 import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
@@ -356,9 +357,9 @@ export function threadAnswers({
       glide = null;
       start?.();
     },
-    /** Whether an answer to the user's turn is the thread's to place: one not yet
-     *  fitted, or one New reply stands for. */
-    answering: () => Boolean(unfitted || waiting()),
+    /** Whether an answer to the user's turn is this box's to place: one not yet
+     *  fitted, or one New reply stands for; never where no box scrolls the thread. */
+    answering: () => Boolean(box() && (unfitted || waiting())),
     /** Reads how the box and the transcript stand, as a draw begins, for the `drawing`
      *  call that follows its commit. */
     measure() {

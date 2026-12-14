@@ -434,6 +434,46 @@ test("New reply's wait ends once the turn it answers is no longer the user's las
   assert.equal(registry.get(wait), null);
 });
 
+// An answer is only a box's to place (answers.ts, `answering`): a card no box scrolls,
+// as a seat, keeps its landings standing (reply-landing.ts, `keepThreadLanding`) while
+// another surface's New reply waits for the thread's answer.
+test("a card no box scrolls places no answer while another surface's New reply waits", async () => {
+  const { answerWaitAtom, threadAnswers } =
+    await import("/runtime/records/thread/answers.js");
+  const { registry } = documentRuntime;
+  pagePart("wait-seat");
+  const said = {
+    id: "answer",
+    kind: "reply",
+    author: "agent",
+    parent: "seat",
+    text: "Because.",
+    seq: 2,
+    ts: "2026-12-02T12:00:00+00:00",
+  };
+  const [thread] = serveThreads("wait-seat", [
+    { messages: [opening("seat", "wait-seat"), said] },
+  ]);
+  const node = document.createElement("div");
+  const answers = (box) =>
+    threadAnswers({
+      node: () => node,
+      transcript: () => node,
+      box: () => box,
+      redraw: () => {},
+      reply: () => null,
+      wait: answerWaitAtom(thread.key),
+      registry,
+    });
+  registry.set(answerWaitAtom(thread.key), {
+    message: "answer",
+    label: "New reply",
+    turn: "seat",
+  });
+  assert.equal(answers(null).answering(), false, "a seat places no answer");
+  assert.equal(answers(node).answering(), true, "a box places the answer it waits for");
+});
+
 test("what the card shows follows it as it opens, hangs from another control and closes", async (t) => {
   const { createThreadPreview } =
     await import("/runtime/annotations/annotation-overlay/thread-preview.js");

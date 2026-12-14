@@ -305,7 +305,7 @@ export function createPanelThreadController({
       reopen,
       surface: "panel",
       commands: settlement,
-      landing: () => landing,
+      landing,
     });
   }
 

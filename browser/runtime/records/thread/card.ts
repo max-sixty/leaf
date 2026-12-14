@@ -21,9 +21,9 @@
      itself (`region`);
    - the floating panel's view (`panel`) scrolls the card in its own box, draws the
      thread's notice, settlement and Next unread on its head line from what its card
-     shows (`panelDrawnAtom`), its settlement pressing the card's (`ThreadCard`,
-     `settle`), stands the reply box in its field and reports the thread's keys under
-     its own scopes (`PanelThread`). An answer to the user's last turn shows at once
+     shows (`panelDrawnAtom`), settling it through the card's one settlement
+     (`settleThreadAt`), stands the reply box in its field and reports the thread's
+     keys under its own scopes (`PanelThread`). An answer to the user's last turn shows at once
      there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      in a box of the reader's.
@@ -284,8 +284,7 @@ const ThreadCardMessage = UiSchema.TaggedEnum({
   UnreadSeat: { offered: Schema.Boolean },
   // The words in its reply box changed, which moves a floating card's frame.
   ReplyChanged: {},
-  // The surface asked the card to take the user (`focus`), or to settle its thread
-  // (`settle`).
+  // The surface asked the card to take the user (`focus`).
   FocusAsked: {},
   // The view's first draw of the thread has committed.
   Viewed: {},
@@ -788,7 +787,7 @@ export function settleThreadAt({
   reopen: boolean;
   surface: string;
   commands: ThreadCommands["settlement"];
-  landing?: (() => Landing | null) | null;
+  landing?: Landing | null;
 }) {
   const floats = surface === FLOATING;
   if (!reopen) dismissReply(key);
@@ -823,7 +822,7 @@ export function settleThreadAt({
     parent: () => id,
     key,
     resolved: reopen,
-    prepareLanding: () => landing?.() ?? ownLanding(),
+    prepareLanding: () => landing ?? ownLanding(),
     ...commands,
   }).catch(() => {});
 }
@@ -862,21 +861,18 @@ const settling = (thread: ThreadReading, reopen: boolean, surface: string) =>
 // The card
 // ---------------------------------------------------------------------------
 
-// A target a surface counts up for the card of the thread `thread` names (`focus`,
-// `settle`).
+// A target a surface counts up for the card of the thread `thread` names (`focus`).
 const SurfaceAsk = Schema.Struct({ thread: Schema.String, n: Schema.Number });
 type SurfaceAsk = typeof SurfaceAsk.Type;
 
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, line?, region?, focus?, settle? } })`, `thread` naming it by key,
- *  `surface` the surface drawing it (the header), to its transcript's read tracking and
- *  rewrites too, and `folded` whether it stands in a closed disclosure, where nothing it
- *  changes moves what the reader sees. A floating card draws the surface's head line
- *  (`line`), and its transcript scrolls itself as the reading region `region`. `focus`
- *  and `settle` are targets the surface counts up: a `focus` naming the card's thread
- *  puts the user on the card as it is drawn or asked anew, and a `settle` naming it asked
- *  anew presses the settlement the card draws, as a surface drawing the settlement apart
- *  does (`PanelThread`). */
+ *  surface, folded, line?, region?, focus? } })`, `thread` naming it by key, `surface`
+ *  the surface drawing it (the header), to its transcript's read tracking and rewrites
+ *  too, and `folded` whether it stands in a closed disclosure, where nothing it changes
+ *  moves what the reader sees. A floating card draws the surface's head line (`line`),
+ *  and its transcript scrolls itself as the reading region `region`. `focus` is a
+ *  target the surface counts up: a `focus` naming the card's thread puts the user on the
+ *  card as it is drawn or asked anew. */
 const ThreadCardNoDeps = Html.component({
   name: "leaf/ThreadCard",
   props: Schema.Struct({

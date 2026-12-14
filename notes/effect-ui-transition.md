@@ -385,7 +385,8 @@ lines is no bar (the maintainer).
     - the card stands its reply box in the panel's field by hand
       (`replaceChildren(reply.node)`), until this item and item 6 draw the field.
 11. **Remaining chrome surfaces**: drawing (`annotations/composing/drawing-*.ts`,
-    `region-selector.ts`), the design legend, beacon and grip, block controls
+    `region-selector.ts`), the design legend and inspect label, the writing beacon and
+    the surface grip, block controls
     (`records/block-controls.ts`, `code-copy.ts`, `heading-links.ts`), reactions
     (`annotations/reactions.ts`, whose palette item 2 moves onto the kit's `Popover`),
     margin bars, floating placement
@@ -399,9 +400,10 @@ lines is no bar (the maintainer).
     to, since Draw, Design, target picking, page search and area capture are this item's
     surfaces. The provider is the item's last step: the entries it retires are the yields
     that the panel, the margin card and the comment box hear, so it follows items 10, 9
-    and 6 moving those into the tree. Design mode moves first and whole, since its legend,
-    beacon and grip are its own surfaces, then key badges; area capture, target picking
-    and Draw move with the panel and composer they draw into. The view that draws an author's code block draws its Copy, and
+    and 6 moving those into the tree. Design mode moves first and whole, since its legend
+    and inspect label are its own surfaces, then key badges; area capture, target picking
+    and Draw move with the panel and composer they draw into, and the writing beacon and
+    the surface grip with the comment box and the thread card that draw them. The view that draws an author's code block draws its Copy, and
     `code-copy.ts`'s page-wide discovery goes once item 15's widgets draw their own;
     `dom/css-anchors.ts`'s `keepParts` goes too (the maintainer's pick). _Test first:_ a
     window resize places chrome in the same frame; badge and legend work stays near the

@@ -49,10 +49,11 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   UI owner: code changing state for imperative readers.
 - `module-state`: state a module holds between calls: a binding its top level, or a
   block there, declares as a `let`, or as a `const` other than a function that the
-  module changes, whatever code changes it, a Layer included; and each field that a
-  class declared anywhere in the module changes after construction, however long its
-  instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
-  since its `set` returns an Effect for an owner to run.
+  module changes, whatever code changes it, a Layer included; a state cell it builds
+  (`createStateAtom`), whichever module sets it; and each field that a class declared
+  anywhere in the module changes after construction, however long its instances live.
+  Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none, since its `set`
+  returns an Effect for an owner to run.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 

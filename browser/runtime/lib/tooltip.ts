@@ -135,7 +135,7 @@ const thingAt = (
  *  `left` as it presses one, or leaves them and any tip under `node` for the kit's wait,
  *  so it can cross onto that tip. Focus landing on a thing ends the wait, since the
  *  keyboard aims there now. A finger rests on nothing. */
-export function hearRest(
+function hearRest(
   node: Element,
   {
     things,

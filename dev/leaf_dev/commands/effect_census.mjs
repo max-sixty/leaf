@@ -55,9 +55,10 @@ const OPEN_EVENTS = new Set([
 ]);
 
 // The calls that open an Effect UI owner: what runs inside one has the lifetime Effect UI
-// gives it, whatever it does there.
+// gives it, whatever it does there. A Command's own layer (`X.toLayer`) is one, as
+// Effect's guides implement a `Command.Service`.
 const EFFECT_OWNERS =
-  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+)$/;
+  /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
 const STAGES = new Set([
   "documentStage",

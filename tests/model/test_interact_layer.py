@@ -183,6 +183,7 @@ def test_agent_interaction_command_help(regtest):
         "thread edit",
         "thread resolve",
         "task status",
+        "task show",
         "page report",
         "page check",
         "page stamp",

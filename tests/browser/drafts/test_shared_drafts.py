@@ -23,6 +23,7 @@ from render_harness import (
     held_stale,
     hold_routes,
     holding,
+    let_window_focus_go,
     open_page,
     open_threads,
     page_comment,
@@ -50,6 +51,7 @@ from browser.threads import seated_reply
 from leaf.base.findings import Finding
 from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
+from leaf.source.render_checks import wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -118,25 +120,39 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     expect(notice).to_have_count(0)
 
 
-def test_another_tab_s_save_keeps_the_writer_on_the_draft(browser, serve, one_user):
+def test_another_tab_s_save_keeps_the_writer_on_the_draft(window_focus_browser, serve):
     """Another tab's save of the shared edit closes this tab's open editor, and the user
-    who was writing in it stays on the draft, on its Edit, rather than losing focus to
-    the page."""
+    who was writing in it finds themselves on the draft, on its Edit, as they come back,
+    rather than on the page: leaving the window for the other tab isn't leaving the
+    editor."""
     url = serve(JOURNEY_V1)
-    first = open_page(browser, url, context=one_user)
-    second = open_page(browser, url, context=one_user)
+    context = window_focus_browser.new_context(
+        viewport={"width": 1200, "height": 900}, color_scheme="light"
+    )
+    first = context.new_page()
+    first.goto(url)
+    wait_until_ready(first)
+    let_window_focus_go(first)
     first_draft = first.locator("#draft-ops")
-    second_draft = second.locator("#draft-ops")
     first_draft.locator('[data-lf-draft-action="edit"]').click()
     text = "Words the second tab saves."
     write(first_draft.locator("leaf-text"), text)
-    second_draft.locator('[data-lf-draft-action="edit"]').click()
-    expect(second_draft.locator("leaf-text")).to_have_js_property("value", text)
     expect(first_draft.locator("leaf-text")).to_be_focused()
 
+    second = context.new_page()
+    second.goto(url)
+    wait_until_ready(second)
+    second.bring_to_front()
+    first.wait_for_function("() => !document.hasFocus()", polling=50)
+    # The second tab opens on the edit the first holds in the user's store.
+    second_draft = second.locator("#draft-ops")
+    expect(second_draft.locator("leaf-text")).to_have_js_property("value", text)
     press_draft_control(second, "save", "draft-ops")
     round_trip(second)
     expect(first_draft.locator("leaf-text")).to_have_count(0)
+
+    first.bring_to_front()
+    first.wait_for_function("() => document.hasFocus()")
     expect(first_draft.locator('[data-lf-draft-action="edit"]')).to_be_focused()
 
 

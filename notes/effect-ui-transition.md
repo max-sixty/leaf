@@ -678,10 +678,15 @@ lines is no bar (the maintainer).
         controls' handlers; the filter's is deleted; the motion study's recordings and
         the playground's membership are queries. The widgets with no generated sibling
         draw their children in their own `<tag>` since step D;
-      - the chart's focus ring, focus repair, editors a Mount builds, suggestion
-        emphasis, the deck's swipe, stepping by key, search counts, options, counter
-        ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs
-        in `onPropsChange`;
+      - the chart's focus ring, editors a Mount builds, suggestion emphasis, the
+        deck's swipe, stepping by key, search counts, options, counter ids, which
+        `h.id` replaces, and the trace's `settle`, a memo whose work belongs in
+        `onPropsChange`;
+      - the reads of focus at an act: lf-tabs' `FocusDrawer` and lf-draft's Save,
+        Discard, cleared edit and return to the editor ask where focus stands as the
+        act moves it, the kit's own form (`kit/internal/presence.ts`'s `closing`),
+        kept, with tests guarding them (#9682). Focus held in a Model goes wrong where
+        a descendant hears it first or the window loses it;
       - visual parts (`lfParts`, in the chart, diagram, timeline and trace), whose
         successor this plan settles before they move: what a widget tells Leaf depends
         on no element (step A), and Leaf asks the widget to reveal, find or focus a

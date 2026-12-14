@@ -27,7 +27,6 @@ const { LayerClient } = await import("/runtime/transport/layer-client.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { createPendingLedger } = await import("/runtime/records/pending/state.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
-const { afterSettling } = await import("/runtime/base/rendering.js");
 
 applicationState.identify(1);
 applicationState.captureDocument({
@@ -399,9 +398,9 @@ test("a final server refusal settles without retrying and reports the server's r
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].attempt, handle.event.attempt);
   assert.equal(await handle.answer, null);
-  // The refusal's error stands once the page has drawn the boxes its words came back
-  // to, which it reads after the rendering their return set going settles.
-  await new Promise((resolve) => afterSettling(() => setTimeout(resolve)));
+  // The refusal's error stands once the draws that give its words back have committed,
+  // a task later.
+  while (!readAtom(errorsAtom).length) await setImmediate();
   assert.equal(
     readAtom(errorsAtom)[0]?.message,
     "Couldn't save the comment — section is locked",

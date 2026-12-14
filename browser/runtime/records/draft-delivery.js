@@ -21,7 +21,6 @@ import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { getService } from "../base/document-context.js";
-import { afterSettling } from "../base/rendering.js";
 import { LayerClient } from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
@@ -323,9 +322,10 @@ export function giveBackWords(
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
 //
-// Which box shows the words is read once the rendering their return set going has
-// settled (`afterSettling`), since an owner that draws its box from its Model, as a
-// draft's editor is, shows them only after its next draw.
+// Which box shows the words is read once the draws their return set going have
+// committed. An owner that draws its box from its Model, as a draft's editor is, draws
+// it and starts its Mounts on Effect UI's microtask flush (Leaf's roots run on
+// `syncScheduler`, base/effect-runtime.js), which ends before the next task starts.
 export async function keepRefusedWords(attempts                   ) {
   const waiting = attempts.flatMap((attempt) => {
     const pending = refusing.get(attempt);
@@ -369,7 +369,7 @@ export async function keepRefusedWords(attempts                   ) {
   const resumes = returned.find((ctx) => ctx === place?.context);
   if (resumes !== undefined && place)
     keepWritingPlace({ ...place, selection: atEnd(resumes) });
-  await new Promise      ((settled) => afterSettling(settled));
+  await new Promise      ((drawn) => setTimeout(drawn));
   return whereRefusedWordsStand(returned, held);
 }
 // Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's

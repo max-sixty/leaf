@@ -265,11 +265,13 @@ const BodyRef = Html.ref("Draft.body", "div");
 const EditorRef = Renderer.ref<Editor>("Draft.editor");
 
 // Leaf's text field, which takes its words and whether it takes typing as properties
-// and says each edit as `input`. The view writes the Model's words on every draw, and
-// the field ignores words equal to its own, so typing keeps its caret and history.
+// and says each edit's words as `edit`. The view writes the Model's words on every
+// draw, and the field ignores words equal to its own, so typing keeps its caret and
+// history, and a write sends no `edit` back.
 const TextField = Html.customElement({
   tag: "leaf-text",
   properties: { value: Schema.String, readOnly: Schema.Boolean },
+  events: { edit: Schema.Struct({ value: Schema.String }) },
 });
 
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
@@ -539,20 +541,13 @@ const RestOnTools = Mount.makeStream(
 
 // The open editor stands for the draft in the draft store while it stands, the box
 // Leaf reads as showing its words: another tab's words for it, and its edit going, as
-// another tab's save or an undo takes it, reach the Model. Each edit's words reach the
-// Model from the field's own `value`: the field says an edit with a plain `input`,
-// which a binding hears only on a native field (effect/ui/html, `EventsOf`).
+// another tab's save or an undo takes it, reach the Model.
 const ShowsDraft = Mount.makeStream(
   "ShowsDraft",
   { args: { id: Schema.String } },
   (editor: Editor, { id }) =>
-    listenEvents<DraftMsg>((send, signal) => {
-      editor.addEventListener(
-        "input",
-        () => send(DraftMessage.TypedInEditor({ text: editor.value })),
-        { signal },
-      );
-      return draft(id, "edit").watch(
+    listenEvents<DraftMsg>((send) =>
+      draft(id, "edit").watch(
         (text) =>
           send(
             text === null
@@ -560,8 +555,8 @@ const ShowsDraft = Mount.makeStream(
               : DraftMessage.ChangedElsewhere({ text }),
           ),
         { input: editor },
-      );
-    }),
+      ),
+    ),
 );
 
 // The draft store keeps each edit as the user types it, so a reload or another tab
@@ -1028,6 +1023,9 @@ export const Draft = Html.component({
                       // so it draws them from its first frame.
                       .prop("value", text)
                       .readOnly(!available)
+                      .on("edit", ({ value }) =>
+                        DraftMessage.TypedInEditor({ text: value }),
+                      )
                       .onMount(ShowsDraft({ id }))
                   : null,
               ),

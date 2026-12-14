@@ -204,7 +204,9 @@ import { inChrome } from "../../base/ui-marks.js";
 import type {
   InventoryEntry as Entry,
   PageMapCommands,
+  RunItemAct,
 } from "../../features/annotation-inventory.js";
+import { changeCard, comparingWith } from "../../features/version.js";
 import type {
   ReadingChoice as Choice,
   ThreadChoice,
@@ -242,7 +244,7 @@ type Place = { index: number; of: number; position: number | null };
 
 export function createMarginProjection({
   inventory,
-  refreshInventory,
+  act,
   renderAnnotations,
   openPageThread,
   returnToPage,
@@ -257,7 +259,7 @@ export function createMarginProjection({
   PreviewDependencies,
   "onClose" | "placedAt" | "inventoryAtom" | "controlFor"
 > & {
-  refreshInventory: () => readonly Entry[];
+  act: RunItemAct;
   renderAnnotations: (() => void) & { refresh: () => void };
   returnToPage: ReturnType<typeof createThreadDestinations>["returnToPage"];
   designModeActive: () => boolean;
@@ -273,7 +275,6 @@ export function createMarginProjection({
     entryPlace,
     entryPart,
     entryPassage,
-    sourceItem,
     workflowReceipt,
     threadIdsAt,
   } = inventory;
@@ -471,14 +472,19 @@ export function createMarginProjection({
   // inline text diff. An item answering nothing promises nothing, which is what leaves a
   // Change margin entry over a block the comparison cannot align for the plain travel it
   // always was.
+  // The card a Change reading's item discloses, where the comparison has one to show
+  // (features/version.js, `changeCard`).
+  const disclosedBy = (item: Item | null | undefined) =>
+    item?.act.kind === "change"
+      ? changeCard(item.act.change, comparingWith(readAtom))
+      : null;
   function syncReadingRelation(control: Element, choice: Choice | null | undefined) {
     if (choice?.kind === "comment") {
       keeps(control, "aria-controls", THREAD_CARD);
       keeps(control, "aria-expanded", card.opener(readAtom) === control);
       return;
     }
-    const disclosed =
-      choice?.items.length === 1 ? sourceItem(choice.items[0])?.discloses?.() : null;
+    const disclosed = choice?.items.length === 1 ? disclosedBy(choice.items[0]) : null;
     if (!disclosed) {
       control.removeAttribute("aria-controls");
       control.removeAttribute("aria-expanded");
@@ -664,7 +670,7 @@ export function createMarginProjection({
   // anything paints, so the cluster renders once, already open, rather than shut and
   // then opened in the same task.
   function openMarginEntryOptions(target: Element, owner: string) {
-    const entry = refreshInventory().find(
+    const entry = inventory.read().find(
       (candidate) =>
         targetFor(candidate) === target &&
         candidate.offers.some((offered) => offered.key === owner),
@@ -1311,17 +1317,14 @@ export function createMarginProjection({
     // its card stands open over the change. A reading names its own change, as each of
     // two gaps beside one block does.
     const control = pointerHost ? hoveredControl : active;
-    const changeSource = marker
-      ? (control?.lfChoice?.items ?? entry?.items ?? [])
-          .map((item) => sourceItem(item))
-          .find((source) => source?.change)
+    const changeItem = marker
+      ? (control?.lfChoice?.items ?? entry?.items ?? []).find(
+          (item) => item.act.kind === "change",
+        )
       : null;
-    outlineChange(
-      changeSource?.change && !changeSource.discloses?.()?.open
-        ? changeSource.change
-        : null,
-    );
-    const marked = !(changeSource || drawingOnly || currentLocationShown);
+    const change = changeItem?.act.kind === "change" ? changeItem.act.change : null;
+    outlineChange(change && !disclosedBy(changeItem)?.open ? change : null);
+    const marked = !(changeItem || drawingOnly || currentLocationShown);
     highlight(
       marked ? (part?.element ?? target) : null,
       marked ? (part?.surface ?? null) : null,
@@ -1662,14 +1665,14 @@ export function createMarginProjection({
       focusMap &&
         (() => {
           if (!landsOnTarget) return handBack(...mapControlPlaces(entry));
-          inventory.activate(item, { travel: false });
+          act(item, entry, { travel: false });
           const target = targetFor(entry);
           if (target?.isConnected) focusDestination(target, "move");
         }),
     );
     // A press in the margin opens what it names where the user stands, a draft as well
     // as a thread (`openThreadChoice`), so it adds no Back step.
-    if (!landsOnTarget) inventory.activate(item, { travel: false });
+    if (!landsOnTarget) act(item, entry, { travel: false });
   }
 
   function openThreadChoice(entry: Entry, button: Element) {

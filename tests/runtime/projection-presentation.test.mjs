@@ -14,10 +14,7 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { createProjectionPresentation } from "/runtime/records/projection/presentation.js";
 import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import {
-  createAnnotationInventory,
-  inventoryReading,
-} from "/runtime/features/annotation-inventory.js";
+import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "/runtime/readings/effect-root.js";
@@ -117,14 +114,10 @@ applicationState.captureDocument({
 createProjectionPresentation();
 
 test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words, Page Map rows, and data-lf-applied", async () => {
-  const inventory = createAnnotationInventory({
-    openThread() {},
-    goToObligation() {},
-  });
+  const inventory = createAnnotationInventory();
   const originIds = () =>
-    inventory
-      .collect(inventoryReading(readAtom))
-      .flatMap((entry) => entry.items)
+    readAtom(inventory.atom)
+      .entries.flatMap((entry) => entry.items)
       .filter((item) => item.id.startsWith("state-origin:"))
       .map((item) => item.id);
 

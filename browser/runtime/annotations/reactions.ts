@@ -92,7 +92,6 @@ import type { createResponseSurface } from "./composing/surface.js";
 import type { createMarginProjection } from "./annotation-overlay/margin-projection.js";
 import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
-import type { createAnnotationInventory } from "../features/annotation-inventory.js";
 import type { createCurrentTarget } from "./composing/current-target.js";
 import type { Thread } from "../records/thread/placement.js";
 
@@ -205,7 +204,6 @@ type ReactionResponseSurface = Pick<
 >;
 
 export function createReactionController({
-  watchMargin,
   marginEntryChoices,
   marginEntryContextContains,
   openMarginEntryOptions,
@@ -213,7 +211,6 @@ export function createReactionController({
   response,
   currentTarget,
 }: {
-  watchMargin: ReturnType<typeof createAnnotationInventory>["watch"];
   marginEntryChoices: Margin["marginEntryChoices"] | undefined;
   marginEntryContextContains: Margin["marginEntryContextContains"] | undefined;
   openMarginEntryOptions: Margin["openMarginEntryOptions"] | undefined;
@@ -701,18 +698,6 @@ export function createReactionController({
     document.addEventListener("lf-margin-entry-options-closed", () => {
       if (reactArmed.peek() && reactSurface.peek() === marginSurface) setReact(false);
     });
-    // Each collection of the margin's entries (features/annotation-inventory.js,
-    // `watch`) may retire or move the offer's target, which this reads from the
-    // margin's nodes. It only takes the offer down: an update to the offer has the
-    // margin collect its entries again, which would hear it here.
-    watchMargin(() => {
-      if (
-        reactArmed.peek() &&
-        reactSurface.peek() === marginSurface &&
-        (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
-      )
-        setReact(false);
-    });
     // A reaction put on or taken back, in this tab or another, changes the threads,
     // which say which of the bar's chips and of the margin's offer stand pressed.
     documentRuntime.registry.subscribe(
@@ -771,6 +756,18 @@ export function createReactionController({
     sayRan(row, binding);
   });
 
+  // Each paint of the margin's entries (application.js) may retire or move the offer's
+  // target, which this reads from the margin's nodes. It only takes the offer down: an
+  // update to the offer has the margin paint its entries again, which would tell it here.
+  function marginPainted() {
+    if (
+      reactArmed.peek() &&
+      reactSurface.peek() === marginSurface &&
+      (!marginTarget?.isConnected || fabTargetAt() !== marginTarget)
+    )
+      setReact(false);
+  }
+
   return {
     registerReactSurface,
     buildReactBar,
@@ -778,6 +775,7 @@ export function createReactionController({
     setReact,
     isReactArmed,
     reactionContextContains,
+    marginPainted,
     mount,
   };
 }

@@ -192,6 +192,8 @@ export const AnotherOption = Html.component({
           RequestedSend: ({ text }) => AdditionMessage.Sent({ text }),
           PressedKey: () => undefined,
           PressedRest: () => undefined,
+          PressedWords: () => undefined,
+          Heard: () => undefined,
         },
       });
     },

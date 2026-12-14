@@ -73,6 +73,19 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
     ? flattened(this).filter((node) => node.nodeType === Node.ELEMENT_NODE)
     : assignedElements.call(this);
 };
+// happy-dom's `insertRule` refuses a cascade layer's block, which every engine takes, as
+// an editor's styles arrive in Leaf's base layer once a field builds its editor
+// (base/base-layer.js). Its rules go in on their own, outside a layer, which no test
+// here reads.
+const { insertRule } = window.CSSStyleSheet.prototype;
+window.CSSStyleSheet.prototype.insertRule = function (rule, index) {
+  const layered = /^@layer [\w-]+ \{\n([\s\S]*)\n\}$/.exec(rule);
+  if (!layered) return insertRule.call(this, rule, index);
+  const rules = layered[1].split("\n").filter((line) => line.trim());
+  for (const inner of rules.reverse()) insertRule.call(this, inner, index);
+  return index ?? 0;
+};
+
 // happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
 // while the dialog stands open and modal in the page; the runtime reads a native
 // layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`). Nor does it announce the

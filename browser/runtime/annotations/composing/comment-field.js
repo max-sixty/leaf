@@ -340,6 +340,8 @@ const ToWordsEnd = Command.make("CommentField.toWordsEnd", {}, () =>
 // control, where the next letters would fall on nothing.
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
   Effect.gen(function* () {
+    // After the owner's send, which may hand the user on.
+    yield* Effect.yieldNow;
     yield* withEditor((editor) => {
       const at = focused(readAtom);
       if (at !== editor && at?.closest(".lf-compose-field")?.contains(editor))

@@ -231,28 +231,41 @@ test("a fold the user opens or closes stays as they left it, and a find or a rew
   }
 });
 
-test("a primary reply forwards the field's live hint and accessible name callbacks", async () => {
-  const { createReplyView } = await import("/runtime/records/thread/replies.js");
-  const hintParts = () => ["Waiting on the agent"];
-  const hintLead = () => ["Reply"];
-  const accessibleName = () => "Reply to this thread";
-  let inputOptions;
-  const view = createReplyView(
-    "hint-forwarding",
-    {
-      wireInput: (_input, options) => {
-        inputOptions = options;
-        return wireInput();
-      },
-    },
-    { hintParts, hintLead, accessibleName },
+// A reply box drawn alone in its own root, on the thread `key`, as its place draws it
+// with `props`; gives its row, its editor and what takes it down.
+const mountReply = async (key, props = {}) => {
+  const { ReplyBox } = await import("/runtime/records/thread/replies.js");
+  const host = document.createElement("div");
+  document.body.append(host);
+  const scope = Scope.makeUnsafe();
+  Effect.runSync(
+    mountRoot(ReplyBox, { thread: key, ...props }, host, { key: `reply-${key}` }).pipe(
+      Scope.provide(scope),
+    ),
   );
+  await drawn();
+  return {
+    row: host.querySelector(".lf-thread-reply"),
+    editor: host.querySelector("leaf-text"),
+    teardown: async () => {
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+      host.remove();
+    },
+  };
+};
+
+test("a reply box says the hint, lead and name its place gives it", async () => {
+  const reply = await mountReply("hint-forwarding", {
+    hint: "Waiting on the agent",
+    hintLead: "Reply",
+    label: "Reply to this thread",
+  });
   try {
-    assert.deepEqual(inputOptions.hintParts(), hintParts());
-    assert.deepEqual(inputOptions.hintLead(), hintLead());
-    assert.equal(inputOptions.accessibleName(), accessibleName());
+    assert.equal(reply.editor.getAttribute("aria-label"), "Reply to this thread");
+    const said = reply.editor.querySelector(".lf-compose-placeholder");
+    assert.match(said.textContent, /^Reply.*Waiting on the agent/);
   } finally {
-    view.dispose();
+    await reply.teardown();
   }
 });
 
@@ -684,101 +697,50 @@ test("a card opened again as the last one fades offers the step into it once sho
   assert.equal(offered.at(-1), true);
 });
 
-test("pressing a slotted notice press or row chrome leaves the reply session closed while beginReplyAt holds dictation across remounts", async (t) => {
-  const {
-    beginReplyAt,
-    createReplyView,
-    dismissReply,
-    holdReplyCompositions,
-    replyIsEditing,
-  } = await import("/runtime/records/thread/replies.js");
+test("pressing a reply's own press or its row leaves the session closed, and a pass holds its dictation across remounts", async (t) => {
+  const { beginReplyAt, dismissReply, holdReplyCompositions, replyIsEditing } =
+    await import("/runtime/records/thread/replies.js");
+  const { sharedDictationAtom } =
+    await import("/runtime/annotations/composing/dictation-atom.js");
+  const press = (node) =>
+    node.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
+    );
 
-  let finalized = 0;
-  const sharedDictation = Atom.make((get) => {
-    get.addFinalizer(() => {
-      finalized += 1;
-    });
-    return { active: true };
-  });
-  const writingAtom = Atom.make((get) => get(sharedDictation).active);
-
-  const mountReply = (key) => {
-    let restPress;
-    const view = createReplyView(key, {
-      wireInput: (input) => {
-        restPress = document.createElement("span");
-        restPress.setAttribute("slot", "end");
-        input.append(restPress);
-        return Object.assign(() => {}, {
-          value: () => "",
-          button: () => null,
-          load() {},
-          closed: () => false,
-          cancelDictation() {},
-          writingAtom,
-        });
-      },
-    });
-    document.body.append(view.node);
-    const unmountDictation = documentRuntime.registry.mount(sharedDictation);
-    return {
-      view,
-      restPress,
-      teardown: () => {
-        view.dispose();
-        view.node.remove();
-        unmountDictation();
-      },
-    };
-  };
-
-  // Pressing a slotted field-end control (Show on page, Reopen, Undo) or the outer row
-  // must not begin a reply session.
+  // A press on the press the box offers at rest (Show on page, Reopen, Undo), slotted
+  // into its editor, or on the row around the editor begins no reply.
   const key = "reply-dictation-begin";
-  const first = mountReply(key);
-  t.after(() => {
-    dismissReply(key);
-    first.teardown();
-  });
-  first.restPress.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
-  );
-  first.view.node.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
-  );
+  const first = await mountReply(key, { enters: { word: "Undo", keys: ["⌘z"] } });
+  t.after(() => dismissReply(key));
+  const restPress = first.editor.querySelector('[slot="end"]');
+  if (restPress) press(restPress);
+  press(first.row);
+  await drawn();
   assert.equal(replyIsEditing(readAtom, key), false);
 
-  // Starting dictation calls beginReplyAt(field) before any words arrive, opening the
-  // session so holdReplyCompositions keeps writingAtom mounted across a macrotask handoff.
-  beginReplyAt(first.view.input);
+  // Starting dictation begins the reply before any words arrive, as a command that
+  // takes the user into the box does, and a pass holding the session keeps its
+  // dictation standing while the box goes and the next takes it up.
+  beginReplyAt(first.editor);
   assert.equal(replyIsEditing(readAtom, key), true);
-
-  const hold = holdReplyCompositions([{ id: key, msgs: [] }], async () => null);
+  const dictation = readAtom(sharedDictationAtom(`reply:${key}`));
+  const hold = holdReplyCompositions([{ id: key, key, msgs: [] }], async () => null);
   t.after(() => hold.clearHold());
-  first.teardown();
-  await drawn();
-  assert.equal(finalized, 0);
-
-  const second = mountReply(key);
+  await first.teardown();
+  const second = await mountReply(key);
   t.after(() => second.teardown());
   hold.clearHold();
-  await drawn();
-  assert.equal(finalized, 0);
+  assert.equal(readAtom(sharedDictationAtom(`reply:${key}`)), dictation);
 
-  second.teardown();
-  await drawn();
-  assert.equal(finalized, 1);
-
-  // Pressing the editor itself begins a session.
+  // A press on the editor itself begins a session.
   const editorKey = "reply-editor-press";
-  const third = mountReply(editorKey);
-  t.after(() => {
+  const third = await mountReply(editorKey);
+  t.after(async () => {
     dismissReply(editorKey);
-    third.teardown();
+    await third.teardown();
   });
-  third.view.input.dispatchEvent(
-    new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }),
-  );
+  press(third.editor);
+  await drawn();
   assert.equal(replyIsEditing(readAtom, editorKey), true);
 });
 

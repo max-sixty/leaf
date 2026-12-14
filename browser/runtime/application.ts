@@ -115,7 +115,7 @@ import {
   pageMapActions,
   presentPageMapEntries,
 } from "./panel/page-map-dialog.js";
-import { createQueueWalk } from "./panel/queue-walk.js";
+import { createQueueWalk, walkOnMeLayer } from "./panel/queue-walk.js";
 import { createChangeWalk } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import { createGoToSequence } from "./panel/page-keys/go-to-sequence.js";
@@ -1049,6 +1049,7 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    walkOnMeLayer(() => queueWalk),
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

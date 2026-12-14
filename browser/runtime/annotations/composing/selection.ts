@@ -69,8 +69,6 @@ import { restrictUserIntent, retainUserIntent } from "../../dom/user-intent.js";
 import { applicationState } from "../../state/semantic-state.js";
 import { bindQueuedWork } from "../../lib/queued-work.js";
 
-import { elementById } from "../../readings/passages.js";
-
 import { Notifications } from "../../transport/notifications.js";
 import { sentDrawing } from "./drawing-record.js";
 import { commitPoint } from "../../readings/pointed-place.js";
@@ -78,7 +76,6 @@ import { textField } from "./text-field.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
-import { inChrome } from "../../base/ui-marks.js";
 import { landSent } from "../../records/thread/landing.js";
 import { readAttachedMedia } from "../../records/media.js";
 import type { ComposerDraft } from "../../records/drafts.js";
@@ -96,7 +93,6 @@ import type {
 import { wireInput } from "./input.js";
 import {
   barAnchor,
-  barPlane,
   COMMENT_FIELD,
   COMPOSER_QUOTE,
   composerOpen,
@@ -561,9 +557,6 @@ export function createSelectionComposer({
       about: about === undefined ? pendingAbout.peek() : about,
       drawing: previousCtx !== ctx ? storedDrawing : pendingDrawing.peek(),
     });
-    const section = pendingAnchor.peek()?.section;
-    const target = section ? elementById(section) : null;
-    barPlane.set(target && inChrome(target) ? "chrome" : "page");
     // The box takes up the passage's draft as it stands, and its history starts there; a
     // drawing the gesture brings is a change to that draft, which the history holds.
     if (previousCtx !== ctx) syncComposer.arrive();
@@ -1013,8 +1006,14 @@ export function createSelectionComposer({
     });
   }
 
+  // An outlet that turned the box away (surface.js, `admits`), which keeps it at its home
+  // for as long as the box stays open on its target.
+  const refuseSeat = (outlet: string) =>
+    refusedSeats.set(new Set([...refusedSeats.peek(), outlet]));
+
   return {
     standBox,
+    refuseSeat,
     // Whether the user writes in the box: in it now, or in the one a draw just took away.
     writing: () => session.peek().writing,
     composition: () => syncComposer.composition(),

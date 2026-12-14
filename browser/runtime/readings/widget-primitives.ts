@@ -237,6 +237,19 @@ const TellBeside = Mount.make(
     }),
 );
 
+/** A word only a listener hears, such as what a short form stands for or that a line is
+ *  highlighted, drawn first in the part it speaks for. It is clipped to nothing on
+ *  screen (`.lf-quiet`, surfaces.css), and the render check counts it among no words
+ *  the page shows. No word draws nothing. */
+export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) =>
+  word
+    ? h.span
+        .key("lf-quiet")
+        .class("lf-ui lf-quiet")
+        .attr("data-lf-gen", "1")
+        .children(word)
+    : null;
+
 /** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
  *  `root` prop): `view` gets the element with Leaf's attributes and the provenance a
  *  listener hears first, and adds the widget's own attributes, class, style, handlers,
@@ -254,13 +267,7 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   // its Mounts require left to the widget's own requirements.
   if (!root) return view(h.div as never) as never;
   const { style: authoredStyle, ...attrs } = root.attrs;
-  const quiet = root.quiet
-    ? h.span
-        .key("lf-quiet")
-        .class("lf-ui lf-quiet")
-        .attr("data-lf-gen", "1")
-        .children(root.quiet)
-    : null;
+  const quiet = quietWord(h, root.quiet);
   const element = withSource(
     new Html.Element<Msg, never, Html.Events, HTMLElement>(root.source.tag).attrs(
       attrs,

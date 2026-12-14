@@ -31,7 +31,7 @@ export const USER_VIEW_RESTORE_CASES = [
 export function restoreUserView({
   setDesignMode,
 }: {
-  setDesignMode: (enabled: boolean, options: { spoken: boolean }) => void;
+  setDesignMode: (enabled: boolean) => void;
 }) {
-  if (tabStore.get(DESIGN_MODE_KEY) === "1") setDesignMode(true, { spoken: false });
+  if (tabStore.get(DESIGN_MODE_KEY) === "1") setDesignMode(true);
 }

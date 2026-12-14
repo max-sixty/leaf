@@ -45,14 +45,11 @@ interface Window {
   lfStorage: {
     stored(nativeOpen: () => Storage, name: string, prefix?: string): LeafStore;
     tabStore: LeafStore;
-    /** The handoff the reload that loaded this document handed it (prepaint.js). */
-    readonly handoff: object | null;
-    /** Whether the handoff puts focus back on a control of the page's own (prepaint.js). */
-    readonly handedFocus: boolean;
-    /** Whether the handoff puts the user back where they were, here (prepaint.js). */
-    placesUser(): boolean;
-    /** What this document hands on as it goes from now on (prepaint.js). */
-    handOnWith(handingOn: () => object | null): void;
+    /** The checkpoint of the entry this document arrived at, taken as it started
+     *  (prepaint.js, records/history.js). */
+    readonly checkpoint: object | null;
+    /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
+    keepCheckpoint(checkpoint: object): void;
   };
   /** A live sample's connection to the page that frames it, once its host offers one;
    *  undefined in a document no host frames (`bootstrap.js`). */
@@ -87,11 +84,6 @@ interface Element {
       | undefined;
   }>;
   cloneNode(deep?: boolean): Element;
-  /** The text a block marked `data-lf-copy` copies (`records/code-copy.js`). */
-  lfCopy?: (() => string) | undefined;
-  /** The toolbar a widget draws over a block marked `data-lf-copy`, where Leaf stands
-   * the block's Copy as the last mark (`records/code-copy.js`). */
-  lfBar?: HTMLElement | undefined;
   /** A visual's parts where its `data-lf-part` marks don't say them, read as each
    * reading of the visual asks (`state/visual-parts.js`). */
   lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;

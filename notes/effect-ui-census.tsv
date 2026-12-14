@@ -32,7 +32,7 @@ atom-read	browser/runtime/annotations/annotation-overlay/floating.ts	readFloatin
 atom-read	browser/runtime/annotations/annotation-overlay/margin-projection.ts	createMarginProjection	58
 atom-read	browser/runtime/annotations/annotation-overlay/margin-roving.ts	createMarginRoving	2
 atom-read	browser/runtime/annotations/annotation-overlay/thread-preview.ts	createThreadPreview	28
-atom-read	browser/runtime/annotations/composing/aim.ts	createAim	7
+atom-read	browser/runtime/annotations/composing/aim.ts	createAim	6
 atom-read	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
 atom-read	browser/runtime/annotations/composing/drawing.ts	createDrawingController	3
 atom-read	browser/runtime/annotations/composing/engagement.ts	createEngagement	3
@@ -81,11 +81,10 @@ atom-read	browser/runtime/features/details-shelf.ts	ring	1
 atom-read	browser/runtime/features/margin-bars.ts	createMarginBars	1
 atom-read	browser/runtime/features/version-comparison.ts	changedSince	1
 atom-read	browser/runtime/features/version-continuity.ts	createVersionContinuity	6
-atom-read	browser/runtime/features/version.ts	createVersionController	8
+atom-read	browser/runtime/features/version.ts	createVersionController	7
 atom-read	browser/runtime/features/version.ts	endComparison	1
 atom-read	browser/runtime/features/version.ts	pressComparison	1
 atom-read	browser/runtime/features/version.ts	toggleChangeCard	1
-atom-read	browser/runtime/host/state-application.ts	buildStateApplication	1
 atom-read	browser/runtime/panel/change-walk.ts	changeQualifier	1
 atom-read	browser/runtime/panel/change-walk.ts	createChangeWalk	1
 atom-read	browser/runtime/panel/change-walk.ts	position	1
@@ -196,9 +195,9 @@ atom-read	browser/runtime/records/thread/replies.ts	remember	1
 atom-read	browser/runtime/records/thread/replies.ts	replyDraftsHold	1
 atom-read	browser/runtime/records/thread/replies.ts	restoreReplyEditing	1
 atom-read	browser/runtime/records/thread/replies.ts	setSessionOpen	1
-atom-read	browser/runtime/records/undo.ts	createUndo	15
-atom-read	browser/runtime/records/undo.ts	gestureWords	2
+atom-read	browser/runtime/records/undo.ts	createUndo	13
 atom-read	browser/runtime/records/undo.ts	placeOf	1
+atom-read	browser/runtime/records/undo.ts	retainGesture	1
 atom-read	browser/runtime/records/undo.ts	writtenIn	2
 atom-read	browser/runtime/records/views.ts	entryView	1
 atom-read	browser/runtime/records/views.ts	holds	1
@@ -388,7 +387,7 @@ dom-read	packages/playwright/widgets/lf-trace.ts	ConnectTrace	4
 dom-read	packages/playwright/widgets/lf-trace.ts	holdsFocus	2
 dom-read	packages/playwright/widgets/lf-trace.ts	lands	1
 dom-read	packages/playwright/widgets/lf-trace.ts	partRank	2
-dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	18
+dom-read	packages/playwright/widgets/timeline.ts	FollowTimeline	16
 dom-read	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	2
 dom-read	packages/timeline/widgets/lf-timeline.ts	fromDom	1
 dom-write	packages/deck/widgets/lf-deck.ts	Drag	4
@@ -396,7 +395,7 @@ dom-write	packages/default/widgets/chart-drawing.ts	ChartDrawing	16
 dom-write	packages/default/widgets/chart-drawing.ts	drawPlot	33
 dom-write	packages/default/widgets/chart-drawing.ts	ringRound	2
 dom-write	packages/default/widgets/lf-board.ts	AskOwner	1
-dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	7
+dom-write	packages/default/widgets/lf-draft.ts	DraftEditing	5
 dom-write	packages/default/widgets/lf-options-addition.ts	OptionAddition	4
 dom-write	packages/default/widgets/lf-text-document.ts	ListingDrawing	4
 dom-write	packages/default/widgets/lf-text-document.ts	Readings	8
@@ -458,10 +457,6 @@ draw-wait	browser/runtime/state/semantic-state.ts	whenApplicationRegionsPresente
 draw-wait	browser/runtime/state/semantic-state.ts	whenProjectionRegionsPresented	1
 draw-wait	browser/runtime/state/semantic-state.ts	whenWidgetsPresented	1
 element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
-element-channel	packages/default/widgets/lf-code.ts	Code	1
-element-channel	packages/default/widgets/lf-code.ts	ConnectCode	1
-element-channel	packages/default/widgets/lf-draft.ts	DraftEditing	1
-element-channel	packages/default/widgets/lf-text-document.ts	TextDocument	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
@@ -483,7 +478,7 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
-impure-component	packages/playwright/widgets/lf-trace.ts	Trace	35
+impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1
@@ -567,8 +562,10 @@ module-state	browser/runtime/annotations/composing/selection.ts	fabSuggest	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAbout	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
 module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
+module-state	browser/runtime/annotations/composing/target-picker.ts	pickerMode	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
+module-state	browser/runtime/annotations/design.ts	designMode	1
 module-state	browser/runtime/annotations/editor-view.ts	classes	1
 module-state	browser/runtime/annotations/editor-view.ts	editorViewOver	1
 module-state	browser/runtime/annotations/place-preview.ts	reading	1
@@ -894,13 +891,11 @@ module-state	browser/runtime/records/block-controls.ts	cuts	1
 module-state	browser/runtime/records/block-controls.ts	footprints	1
 module-state	browser/runtime/records/block-controls.ts	home	1
 module-state	browser/runtime/records/block-controls.ts	placed	1
-module-state	browser/runtime/records/block-controls.ts	pressedPath	1
 module-state	browser/runtime/records/block-controls.ts	restanding	1
 module-state	browser/runtime/records/code-copy.ts	controls	1
 module-state	browser/runtime/records/code-copy.ts	copyable	1
 module-state	browser/runtime/records/code-copy.ts	deferred	1
 module-state	browser/runtime/records/code-copy.ts	focusedCopy	1
-module-state	browser/runtime/records/code-copy.ts	guardedBars	1
 module-state	browser/runtime/records/code-copy.ts	prepareDocumentBlocks	1
 module-state	browser/runtime/records/code-copy.ts	showing	1
 module-state	browser/runtime/records/code-copy.ts	wantedCopy	1
@@ -933,7 +928,6 @@ module-state	browser/runtime/records/history.ts	leaving	1
 module-state	browser/runtime/records/history.ts	listShown	1
 module-state	browser/runtime/records/history.ts	mounted	1
 module-state	browser/runtime/records/history.ts	nameThread	1
-module-state	browser/runtime/records/history.ts	readControls	1
 module-state	browser/runtime/records/history.ts	restoring	1
 module-state	browser/runtime/records/history.ts	threadClaim	1
 module-state	browser/runtime/records/history.ts	threadParts	1
@@ -942,7 +936,6 @@ module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
 module-state	browser/runtime/records/media.ts	zoomableImages	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
-module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1
 module-state	browser/runtime/records/thread/focus.ts	carried	1
 module-state	browser/runtime/records/thread/focus.ts	carrying	1
@@ -968,6 +961,8 @@ module-state	browser/runtime/records/thread/thread-keys.ts	threadAtPlace	1
 module-state	browser/runtime/records/thread/threads-in-panel.ts	inPanel	1
 module-state	browser/runtime/records/thread/transcript.ts	nextSurface	1
 module-state	browser/runtime/records/thread/transcript.ts	nextTranscript	1
+module-state	browser/runtime/records/undo.ts	discards	1
+module-state	browser/runtime/records/undo.ts	gestures	1
 module-state	browser/runtime/records/views.ts	lastShownIds	1
 module-state	browser/runtime/records/views.ts	shown	1
 module-state	browser/runtime/records/walk-position.ts	walking	1
@@ -1068,9 +1063,6 @@ named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.fab
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.moveFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.restoreFab	1
 named	browser/runtime/annotations/composing/surface.ts	createResponseSurface.seatFab	1
-named	browser/runtime/annotations/design.ts	createDesignMode.paintLegend	1
-named	browser/runtime/annotations/design.ts	inspectEl	1
-named	browser/runtime/annotations/design.ts	legendRoot	1
 named	browser/runtime/application.ts	createApplication.invalidateDom	1
 named	browser/runtime/application.ts	createApplication.liveRepaintPainters	1
 named	browser/runtime/application.ts	createApplication.offlineRepaintPainters	1
@@ -1165,7 +1157,6 @@ service-bridge	browser/runtime/annotations/composing/region-capture.ts	createReg
 service-bridge	browser/runtime/annotations/composing/region-selector.ts	createRegionSelector	2
 service-bridge	browser/runtime/annotations/composing/selection.ts	createSelectionComposer	2
 service-bridge	browser/runtime/annotations/composing/target-picker.ts	createTargetPicker	13
-service-bridge	browser/runtime/annotations/design.ts	createDesignMode	1
 service-bridge	browser/runtime/annotations/reactions.ts	createReactionController	2
 service-bridge	browser/runtime/application.ts	createApplication	12
 service-bridge	browser/runtime/base/document-context.ts	getService	1
@@ -1178,7 +1169,7 @@ service-bridge	browser/runtime/effect-widget.ts	defineWidget	1
 service-bridge	browser/runtime/features/anchor-travel.ts	createAnchorTravel	5
 service-bridge	browser/runtime/features/annotation-inventory.ts	createItemActs	1
 service-bridge	browser/runtime/features/version-comparison.ts	baseReading	1
-service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	3
+service-bridge	browser/runtime/features/version-continuity.ts	createVersionContinuity	2
 service-bridge	browser/runtime/features/version-picker.ts	paintPicker	1
 service-bridge	browser/runtime/features/version.ts	comparisonLoad	2
 service-bridge	browser/runtime/features/version.ts	createVersionController	3
@@ -1243,7 +1234,7 @@ setter	browser/runtime/features/version-picker.ts	bindVersionsShown	1
 setter	browser/runtime/readings/content-layout.ts	openDocumentLayout	1
 setter	browser/runtime/records/current-target.ts	holdPagePlace	1
 setter	browser/runtime/records/draft-delivery.ts	keepDiscardsWith	1
-setter	browser/runtime/records/history.ts	mountHistory	7
+setter	browser/runtime/records/history.ts	mountHistory	6
 setter	browser/runtime/records/thread/thread-keys.ts	standThreadsAt	1
 setter	browser/runtime/state/visual-parts.ts	declaredVisuals	1
 stage	browser/runtime/annotations/anchor-paint.ts	createAnchorPaint	2

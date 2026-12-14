@@ -34,6 +34,7 @@ import {
   drawSource,
   InputReading,
   Kept,
+  quietWord,
   ReadingRegions,
   type SourceElement,
   type SourceNode,
@@ -51,6 +52,13 @@ import {
   tokenLines,
 } from "/runtime/lib/syntax-tokens.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
+import {
+  CODE_BLOCK_KEYS,
+  COPY_KEY,
+  copyMark,
+  copyRow,
+  PressCopy,
+} from "./copy-mark.js";
 
 // An input event from the followed widget may come from script. Only the document's
 // reading of the user's own gestures counts as taking or giving up the pane.
@@ -201,6 +209,7 @@ const Message = UiSchema.TaggedEnum({
   PressedWrap: {},
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
+  PressedCopy: {},
   SetInteractive: { interactive: Schema.Boolean },
   MovedPlayhead: { playhead: Schema.NullOr(Schema.String) },
   Asked: { id: Schema.Number, key: Schema.String },
@@ -209,7 +218,6 @@ type Msg = typeof Message.Type;
 
 const Source = Html.ref("code-source", "pre");
 const PlayheadRow = Html.ref("code-playhead", "span");
-const Bar = Html.ref("code-bar", "div");
 
 /** The source's lines, each a run of tokens whose `style` is Shiki's declarations. */
 export class ColorCode extends Query.Service<ColorCode>()("lf-code/ColorCode", {
@@ -233,19 +241,12 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-// The source's own `<pre>`: whether the page runs Leaf, and the bar Leaf reads off it
-// (`lfBar`).
+// The source's own `<pre>`: whether the page runs Leaf.
 const ConnectCode = Mount.makeStream("ConnectCode", {}, (pre: HTMLPreElement) =>
-  Stream.callback<Msg, never, Renderer.Refs>((queue) =>
-    Effect.gen(function* () {
-      const interactive =
-        pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
-      if (!interactive) {
+  Stream.callback<Msg>((queue) =>
+    Effect.sync(() => {
+      if (!pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive"))
         Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
-      }
-      const refs = yield* Renderer.Refs;
-      const bar = Option.getOrNull(yield* refs.lookup(Bar));
-      if (bar) pre.lfBar = bar;
     }),
   ),
 );
@@ -331,17 +332,16 @@ function drawRow(
     .class(elided ? "lf-code-elided" : "lf-code-line")
     .attrs({
       "data-lf-hi": hi ? "" : undefined,
-      "data-lf-quiet": hi ? "highlighted" : undefined,
       "data-lf-at": mark ? "" : undefined,
     });
+  const quiet = quietWord(h, hi ? "highlighted" : null);
   if (elided) {
     const count = row.to - from + 1;
     return [
-      drawn
-        .attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`)
-        .children(
-          noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
-        ),
+      drawn.attr("data-lf-elided", `${count} line${count === 1 ? "" : "s"}`).children(
+        quiet,
+        noteIndices.map((idx) => drawNote(h, idx, "caption", notes[idx]?.node)),
+      ),
     ];
   }
   return [
@@ -349,6 +349,7 @@ function drawRow(
       .attr("data-lf-line", String(from))
       .attr("style", inset)
       .children(
+        quiet,
         row.tokens.map(({ text, style }) =>
           style
             ? h.span.attr("data-lf-syn", "").attr("style", style).children(text)
@@ -427,6 +428,7 @@ export const Code = Html.component({
     SetInteractive: ($, { interactive }) =>
       interactive === $.model.interactive ? $ : $.evolve({ interactive }),
     PressedWrap: ($) => $.run(ReadCodeWrap.make()),
+    PressedCopy: ($) => $.run(PressCopy.make()),
     CompletedReadCodeWrap: ($, { wrapped, horizontal }) => {
       const nextWrap = !wrapped;
       const offset = wrapped ? $.model.horizontal : horizontal;
@@ -504,13 +506,16 @@ export const Code = Html.component({
             },
           ]
         : []),
+      // Enter on the source copies it; a code block, link or button in a note keeps its
+      // own Enter.
+      ...(interactive ? [copyRow("code", Message.PressedCopy())] : []),
     ];
     // The keys stand on the block's own element, so they work wherever in it the user is.
     return drawRoot(h, (root) =>
       root.class("lf-code-frame").children(
         withKeys(
           h,
-          { title: "On a code block", rows: rowsOfKeys, at: "host" },
+          { title: CODE_BLOCK_KEYS, rows: rowsOfKeys, at: "host" },
           (keys) => [
             hold,
             // The listing scrolls its long lines sideways, from a part's layer beside the
@@ -518,8 +523,8 @@ export const Code = Html.component({
             ReadingRegions(h, {
               key: "source",
               view: (regions) =>
-                regions
-                  .region(h.pre, { name: "" })
+                keys
+                  .control(keys.scope(regions.region(h.pre, { name: "" })), COPY_KEY)
                   .ref(Source)
                   .class("lf-code-source")
                   .attrs({
@@ -531,10 +536,8 @@ export const Code = Html.component({
                     "data-lf-code-folded": notesShown ? undefined : "",
                     tabindex: "0",
                     "data-lf-carry": "source",
-                    "data-lf-copy": "code",
                     style: `--lf-code-digits: ${String(last).length}`,
                   })
-                  .prop("lfCopy", () => source)
                   .onMount(ConnectCode())
                   .children(
                     rows.flatMap((row, index) => {
@@ -554,9 +557,9 @@ export const Code = Html.component({
                     foot.map((index) => drawNote(h, index, "note", notes[index]?.node)),
                   ),
             }),
+            // Notes first, then Copy, last in the block's toolbar.
             interactive
               ? h.div
-                  .ref(Bar)
                   .attrs(offerAttributes("div", "lf-code-bar lf-mark-bar"))
                   .attr("data-lf-joined", "")
                   .children(
@@ -576,6 +579,7 @@ export const Code = Html.component({
                               .on("click", Message.PressedNotes()),
                         )
                       : null,
+                    copyMark(h, { noun: "code", value: source }),
                   )
               : null,
           ],

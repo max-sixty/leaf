@@ -145,10 +145,10 @@ import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 import { advancePlayback, mergeIntervals, type Interval } from "./playback.js";
 import {
-  FollowTimeline,
   fitted,
   maxZoom,
   measured,
+  panned,
   revealed,
   separated,
   Timeline,
@@ -2953,27 +2953,14 @@ function draw(
               h,
               { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
               (keys) =>
-                keys
-                  .scope(
-                    marks_
-                      ? timeline.onMount(
-                          FollowTimeline({
-                            duration: marks_.duration,
-                            zoom: view.zoom,
-                            start: view.start,
-                            quoted,
-                          }),
-                        )
-                      : timeline,
-                  )
-                  .attrs({
-                    tabindex: quoted ? "-1" : "0",
-                    role: "group",
-                    "aria-label": "Recording timeline",
-                    "aria-description":
-                      "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
-                    hidden: !trace || !items.length ? "" : undefined,
-                  }),
+                keys.scope(timeline).attrs({
+                  tabindex: quoted ? "-1" : "0",
+                  role: "group",
+                  "aria-label": "Recording timeline",
+                  "aria-description":
+                    "Left and Right step through captures, Shift with Left and Right through inputs and moments, Home and End to the first and last capture. Space plays and pauses.",
+                  hidden: !trace || !items.length ? "" : undefined,
+                }),
             ),
             model.pointed
               ? placedTip(h, {
@@ -3410,6 +3397,8 @@ export const Trace = Html.component({
       zoomTimeline($, (duration, frame, time) =>
         zoomed(duration, frame, time, factor, anchor),
       ),
+    PannedOverview: ($, { at }) =>
+      zoomTimeline($, (duration, frame) => panned(duration, frame, at)),
     SeparatedMarks: ($, { from, to, gap }) =>
       zoomTimeline($, (duration, frame) => separated(duration, frame, from, to, gap)),
     PressedZoom: ($, { kind }) =>

@@ -428,8 +428,11 @@ def leave_field(tab: Tab) -> None:
 
 
 def open_editor(tab: Tab) -> Goals:
-    """Click the first draft's prose, which opens its editor with the caret there."""
-    tab.page.locator("lf-draft .lf-markdown-body p").first.click()
+    """⌘-click (Ctrl-click off a Mac) the first draft's prose, which opens its editor with
+    the caret there; a plain click leaves the prose to reading (lf-draft.ts header)."""
+    tab.page.locator("lf-draft .lf-markdown-body p").first.click(
+        modifiers=["ControlOrMeta"]
+    )
     tab.page.locator("lf-draft .lf-draft-edit").first.wait_for()
     tab.quiet(600)
     return {}

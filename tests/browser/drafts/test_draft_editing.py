@@ -6,7 +6,7 @@ import re
 import shutil
 
 import pytest
-from interact_support import append_command
+from interact_support import append_command, wait_for
 from playwright.sync_api import expect
 from render_cases_navigation import DRAFT_DRAWN, JOURNEY_V1, _publish
 from render_harness import (
@@ -1701,6 +1701,112 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     consume_browser_errors(page, http_error_console(400))
 
 
+COPIED_DRAFT = leaf_page(
+    "Copied draft",
+    '<h1>Copied draft</h1><lf-draft id="note"><pre>Saved words.</pre></lf-draft>',
+)
+
+
+@pytest.mark.parametrize("route", ["pointer", "Tab, Enter", "Tab, Space", "finger"])
+def test_a_draft_s_copy_takes_the_words_just_typed(browser, serve, route):
+    """Copy pressed at once after typing takes every word typed, by whichever route the
+    user reaches it: the pointer, Tab and then Enter or Space, or a finger."""
+    finger = route == "finger"
+    context = browser.new_context(
+        permissions=["clipboard-read", "clipboard-write"],
+        **(
+            {"viewport": {"width": 390, "height": 844}, "has_touch": True}
+            | {"is_mobile": True}
+            if finger
+            else {}
+        ),
+    )
+    page = open_page(browser, serve(COPIED_DRAFT), context=context)
+    draft_control(page, "edit", "note").click()
+    editor = page.locator("#note leaf-text")
+    expect(editor).to_be_focused()
+    page.keyboard.type(" Typed now")
+    expect(editor).to_have_js_property("value", "Saved words. Typed now")
+    copy = page.locator("#note").get_by_role("button", name="Copy Markdown")
+    if route == "pointer":
+        # Typing put the toolbar away; the pointer comes to Copy and rests there, which
+        # brings it back with its presses (draft.css), and presses at once.
+        box = copy.bounding_box()
+        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(page.locator("#note .lf-draft-tools")).to_have_css(
+            "pointer-events", "auto"
+        )
+        copy.click()
+    elif finger:
+        copy.tap()
+    else:
+        while not copy.evaluate("c => c === document.activeElement"):
+            page.keyboard.press("Tab")
+        page.keyboard.press("Enter" if route == "Tab, Enter" else " ")
+    wait_for(
+        lambda: page.evaluate("navigator.clipboard.readText()"),
+        lambda text: text == "Saved words. Typed now",
+        failure="Copy never took the words just typed",
+    )
+
+
+def test_enter_on_a_resting_draft_copies_its_markdown(browser, serve):
+    """Where Leaf returns the user to a draft after its save, Enter copies its Markdown,
+    as Copy does, and Enter in its open editor still starts a new line."""
+    page = open_page(browser, serve(COPIED_DRAFT))
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    draft = page.locator("#note")
+    draft_control(page, "edit", "note").click()
+    editor = draft.locator("leaf-text")
+    expect(editor).to_be_focused()
+    page.evaluate("navigator.clipboard.writeText('cleared')")
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Second line.")
+    wait_for(
+        lambda: editor.evaluate("e => e.value"),
+        lambda value: value.startswith("Saved words.\n") and "\nSecond line." in value,
+        failure="Enter in the editor never started a new line",
+    )
+    assert page.evaluate("navigator.clipboard.readText()") == "cleared"
+    with sending(page, "the escape save"):
+        page.keyboard.press("Escape")
+    expect(draft).to_be_focused()
+    saved = draft.locator(".lf-draft-body")
+    expect(saved).to_contain_text("Second line.")
+    page.keyboard.press("Enter")
+    wait_for(
+        lambda: page.evaluate("navigator.clipboard.readText()"),
+        lambda text: text == saved.get_attribute("data-lf-source-words"),
+        failure="Enter on the draft never copied its Markdown",
+    )
+
+
+def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
+    """A code block in a draft's words is a block of its own: Enter on it copies its
+    code, not the draft's whole Markdown, which Enter copies only on the draft itself."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Draft with code",
+                '<h1>Draft with code</h1><lf-draft id="note"><pre>Run this:\n\n'
+                "```\nprint(1)\n```\n</pre></lf-draft>",
+            )
+        ),
+    )
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    block = page.locator("#note .lf-draft-body pre")
+    expect(block).to_have_attribute("tabindex", "0")
+    block.focus()
+    page.keyboard.press("Enter")
+    wait_for(
+        lambda: page.evaluate("navigator.clipboard.readText()"),
+        lambda text: text.strip() == "print(1)",
+        failure="Enter on the draft's code block never copied just its code",
+    )
+
+
 def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, serve):
     """A failed first save retains exact source and usable controls without empty history."""
     page = open_page(
@@ -2120,9 +2226,11 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         page.keyboard.press("Escape")
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
     with subtests.test("a press just past Copy"):
-        copy = page.locator("#note .lf-draft-tools > .lf-code-copy")
+        copy = page.locator("#note .lf-draft-tools").get_by_role(
+            "button", name="Copy Markdown"
+        )
         copy.evaluate(
-            """c => { c.presses = 0;
+            """c => { window.draftCopy = c; c.presses = 0;
             for (const t of ['lf-copy', 'lf-copy-error']) c.addEventListener(t, () => c.presses++); }"""
         )
         x, top, bottom = copy.evaluate(
@@ -2132,10 +2240,7 @@ def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_wor
         assert bottom - top < 44, "the face already meets a finger's floor"
         # A mouse press, which Chrome's touch adjustment doesn't move onto the button.
         page.mouse.click(x, top - 4)
-        page.wait_for_function(
-            "() => document.querySelector('#note .lf-draft-tools > .lf-code-copy')"
-            ".presses === 1"
-        )
+        page.wait_for_function("() => window.draftCopy.presses === 1")
         expect(page.locator("#note .lf-draft-edit")).to_have_count(0)
 
 

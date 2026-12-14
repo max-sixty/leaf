@@ -175,7 +175,6 @@ import type { InputSync } from "../../records/composition-input.js";
 import type { createThreadDestinations } from "../../records/thread/destination.js";
 import type { createPassageSelection } from "./capture.js";
 import type { createCurrentTarget } from "./current-target.js";
-import type { createAnchorControls } from "../anchor-controls.js";
 import type { createDesignMode } from "../design.js";
 import type { createFloatingResponsePlacement } from "../annotation-overlay/composing/floating-response.js";
 import type { CapturedAnchor } from "../../readings/anchor-resolution.js";
@@ -215,7 +214,7 @@ type ResponseOptions = Pick<
   threadTarget: ThreadDestinations["threadTarget"];
   currentTarget: ReturnType<typeof createCurrentTarget>;
   markAt?: ((x: number, y: number) => string | null) | undefined;
-  visualActionAnchor: ReturnType<typeof createAnchorControls>["visualActionAnchor"];
+  visualActionAnchor: (anchor: Anchor | null) => Element | null;
   designTarget: ReturnType<typeof createDesignMode>["target"];
   openOnDesign: ReturnType<typeof createDesignMode>["open"];
   isReactArmed: () => boolean;

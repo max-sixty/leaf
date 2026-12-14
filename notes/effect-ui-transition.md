@@ -330,6 +330,11 @@ lines is no bar (the maintainer).
      get Leaf's tooltip through `actionPress` (item 3). An outlet that turns the box away
      is then judged in the seat's reading, before the home gives the box up. The step
      sequences against item 2's popovers, which rewrite `selection.ts`'s options.
+   - The page's plain click, the response surface's one handler (draw mode, taken words,
+     Design mode, a widget's `preventDefault`, WORKS, then the mark), moves whole into a
+     root handler. It reads the marks' hit through `yield* CommentMarkSurface`, which
+     retires `markAt`'s bridge, and reads the page modes through item 11's provider once
+     that exists.
 
    _Test first:_ a failed save that outlives its editor keeps retrying and keeps the
    unload prompt and the `pagehide` resend; a refused Send returns its words without
@@ -379,12 +384,8 @@ lines is no bar (the maintainer).
    (`annotations/comment-marks.ts`'s header holds the contract). A commented block's
    accessible note is drawn by `CommentNotes` on the details shelf from where placement
    stands each thread, read through `get`, and its block names it from a Mount
-   (`annotations/comment-notes.ts`). Left:
-   - The press on marked words: `CommentMarks` opens the thread itself, from a press
-     its surface hears, through `ThreadActions`, so the hand and the press read one hit
-     test and the page's click (`composing/surface.ts`) stops asking `markAt`. A
-     default-prevented click and one on a control open nothing, a keyboard activation
-     reads its own point, and a glide under way stops.
+   (`annotations/comment-notes.ts`). The press on marked words is the page's plain
+   click, which item 6 moves. Left:
    - The anchor controls (a picture's "Respond to…" proxies and a message's links to
      sections) and the contribution controls.
    - The margin rail, a view of its own that reads the inventory rather than keeping

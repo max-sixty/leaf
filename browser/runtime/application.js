@@ -104,7 +104,10 @@ import {
 } from "./annotations/composing/target-picker.js";
 import { createCurrentTarget } from "./annotations/composing/current-target.js";
 import { createReactionController } from "./annotations/reactions.js";
-import { createAnchorControls } from "./annotations/anchor-controls.js";
+import {
+  visualActionAnchor,
+  visualActionsLayer,
+} from "./annotations/visual-actions.js";
 import { CommentMarkSurface, commentMarksLayer } from "./annotations/comment-marks.js";
 import { commentNotesLayer } from "./annotations/comment-notes.js";
 import { createDesignMode } from "./annotations/design.js";
@@ -327,10 +330,6 @@ function createApplication({
       floatingPanel.clearFor(destination, landed) ?? null,
   });
   standThreadsAt((get) => threadDestinations.threadHere(get) ?? null);
-  const anchorControls = createAnchorControls({
-    commentOnTarget: (...args) => responseSurface.commentOnTarget(...args),
-    invalidateThread: refreshThread,
-  });
 
   // Where the user is in the chrome's thread views, a margin card or entry and the
   // panel's thread, which a live revision carries across a patch.
@@ -608,7 +607,6 @@ function createApplication({
 
   threadPresenter = createThreadPresentation({
     surfaceView,
-    anchorControls,
     drawingPaint,
     pageGeometry,
     readDraft: composerDraft,
@@ -904,7 +902,7 @@ function createApplication({
       threadTarget: (get, id) => threadDestinations.threadTarget(get, id),
       currentTarget,
       markAt: (x, y) => getService(CommentMarkSurface).markAt(x, y),
-      visualActionAnchor: anchorControls.visualActionAnchor,
+      visualActionAnchor,
       designModeActive: designMode.active,
       designTarget: designMode.target,
       openOnDesign: designMode.open,
@@ -1025,6 +1023,7 @@ function createApplication({
     commentBox,
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     commentNotesLayer(openPageThread),
+    visualActionsLayer((target) => responseSurface.commentOnTarget(target)),
     Layer.succeed(CommandDispatch, {
       dispatchWidget: commandDispatch.dispatchWidget,
       recordWidgetAction: commandDispatch.recordWidgetAction,
@@ -1061,7 +1060,6 @@ function createApplication({
     presentThread,
     version,
     aim,
-    anchorControls,
     pageGeometry,
     designMode,
     drawingPaint,

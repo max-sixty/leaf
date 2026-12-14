@@ -63,6 +63,7 @@ import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { CommentNotes,               } from "./annotations/comment-notes.js";
+import {                 VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -341,6 +342,7 @@ export const ChromeRoot = Html.component({
         WordsPreview(h, {}),
         CommentMarks(h, {}),
         CommentNotes(h, {}),
+        VisualActions(h, {}),
       ),
 });
 

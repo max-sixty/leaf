@@ -119,7 +119,6 @@ atom-read	browser/runtime/readings/addressable-names.ts	addressableSays	1
 atom-read	browser/runtime/readings/addressable-names.ts	kindWord	1
 atom-read	browser/runtime/readings/addressable-names.ts	ownName	1
 atom-read	browser/runtime/readings/addressable-names.ts	ownNaming	1
-atom-read	browser/runtime/readings/addressable-names.ts	sectionLabel	1
 atom-read	browser/runtime/readings/anchor-resolution.ts	anchoringIsReady	1
 atom-read	browser/runtime/readings/anchor-resolution.ts	isAddressable	1
 atom-read	browser/runtime/readings/anchor-resolution.ts	resolveAnchor	3
@@ -178,7 +177,7 @@ atom-read	browser/runtime/records/thread/message-edit.ts	rejectRewrite	1
 atom-read	browser/runtime/records/thread/message-edit.ts	releaseRewrite	2
 atom-read	browser/runtime/records/thread/messages.ts	anchorLabel	1
 atom-read	browser/runtime/records/thread/placement.ts	threadDestination	1
-atom-read	browser/runtime/records/thread/presentation.ts	createThreadPresentation	2
+atom-read	browser/runtime/records/thread/presentation.ts	createThreadPresentation	1
 atom-read	browser/runtime/records/thread/primary-reader.ts	createPrimaryReader	3
 atom-read	browser/runtime/records/thread/read.ts	createReadTracking	4
 atom-read	browser/runtime/records/thread/replies.ts	adopt	1
@@ -870,6 +869,7 @@ module-state	browser/runtime/readings/presentation.ts	arriving	1
 module-state	browser/runtime/readings/presentation.ts	askingAllNear	1
 module-state	browser/runtime/readings/presentation.ts	landing	1
 module-state	browser/runtime/readings/presentation.ts	nearing	1
+module-state	browser/runtime/readings/presentation.ts	upgraded	1
 module-state	browser/runtime/readings/quote-search.ts	spellings	1
 module-state	browser/runtime/readings/quote-search.ts	unitKinds	1
 module-state	browser/runtime/readings/reading-regions.ts	actedOn	1
@@ -1025,9 +1025,6 @@ module-state	packages/file-editor/widgets/editor.ts	loading	1
 module-state	packages/file-editor/widgets/lf-file-editor.ts	nextChoicesId	1
 module-state	packages/playground/widgets/lf-playground.ts	nextFormId	1
 module-state	packages/playwright/widgets/lf-trace.ts	<module>	1
-named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.invalidationQueued	1
-named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.pendingVisualActions	1
-named	browser/runtime/annotations/anchor-controls.ts	createAnchorControls.visualActionGroups	1
 named	browser/runtime/annotations/annotation-overlay/floating.ts	floatingPlacement	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.contributionNotices	1
 named	browser/runtime/annotations/annotation-overlay/margin-cluster-view.ts	createMarginClusterViews.spills	1
@@ -1134,7 +1131,6 @@ named	browser/runtime/state/semantic-state.ts	documentPassAtom	1
 named	browser/runtime/transport/copy-control.ts	copyControl	1
 named	browser/runtime/transport/notifications.ts	liveEl	1
 service-bridge	browser/leaf.ts	boot	2
-service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1
 service-bridge	browser/runtime/annotations/annotation-layer.ts	toggleAnnotations	1
 service-bridge	browser/runtime/annotations/composing/capture.ts	createPassageSelection	1
 service-bridge	browser/runtime/annotations/composing/drawing.ts	createDrawingController	10

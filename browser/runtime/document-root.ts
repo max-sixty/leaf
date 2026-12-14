@@ -63,6 +63,7 @@ import { reveal } from "./dom/widget-elements.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { CommentMarks } from "./annotations/comment-marks.js";
 import { CommentNotes, type OpenNote } from "./annotations/comment-notes.js";
+import { type RespondTo, VisualActions } from "./annotations/visual-actions.js";
 import { TooltipReading } from "./lib/tooltip.js";
 import { advertisesKeys, ariaBindings, spell } from "./dom/keyboard/bindings.js";
 import { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -341,6 +342,7 @@ export const ChromeRoot = Html.component({
         WordsPreview(h, {}),
         CommentMarks(h, {}),
         CommentNotes(h, {}),
+        VisualActions(h, {}),
       ),
 });
 
@@ -570,7 +572,7 @@ export const pageInputsLayer = Layer.mergeAll(
  *  what the delivered `<html>` says of its `lang` and `dir`. */
 export async function mountDocument<A>(
   rootLayer: Layer.Layer<
-    Errors | PressMapItem | OpenNote | A,
+    Errors | PressMapItem | OpenNote | RespondTo | A,
     never,
     AtomRegistry.AtomRegistry
   >,

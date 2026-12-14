@@ -263,13 +263,6 @@ NAMED = (
         "annotations/annotation-overlay/margin-roving.ts",
         "createMarginRoving.drawnMargin",
     ),
-    # Anchor marks and controls.
-    (
-        "annotations/anchor-controls.ts",
-        "createAnchorControls.visualActionGroups "
-        "createAnchorControls.invalidationQueued "
-        "createAnchorControls.pendingVisualActions",
-    ),
     # Contribution controls.
     ("features/contribution-controls.ts", "materializeContributionControls"),
     # Remaining chrome shells.

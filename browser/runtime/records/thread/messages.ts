@@ -17,6 +17,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { tooltipFace } from "../../lib/tooltip.js";
 import { setRenderedChildren } from "../../dom/dom-children.js";
+import { linkMarks, pageLink } from "./message-links.js";
 import {
   renderAuthoredMarkdown,
   renderMarkdown,
@@ -107,9 +108,21 @@ import type { readThreadRecords } from "../../state/thread/model.js";
 // paragraph's words in place, so the browser's scroll anchoring still holds the
 // paragraph a reader is in when an edit grows one above it. Setting `innerHTML` replaced
 // every one, and neither engine anchors again on a node that replaces its anchor.
-export function drawWords(element: Element, markup: string) {
+// A link among them to a place the shown version lacks wears its marks as it is drawn
+// (message-links.js, `linkMarks`).
+export function drawWords(
+  element: Element,
+  markup: string,
+  missing: readonly string[] = [],
+) {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
+  for (const link of parsed.content.querySelectorAll("a[href]")) {
+    const href = link.getAttribute("href");
+    if (href !== null && missing.includes(href))
+      for (const [name, value] of Object.entries(linkMarks(href)))
+        link.setAttribute(name, value);
+  }
   setRenderedChildren(element, parsed.content.childNodes);
 }
 
@@ -124,6 +137,8 @@ type ProseReading = {
   html: string;
   mediaHtml: string;
   plainText: string;
+  // The places on the page its links name (message-links.js).
+  links: readonly string[];
 };
 
 // Prose parsing is shared across descriptor passes and surfaces. Its value changes
@@ -144,12 +159,18 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
     const pasted = readAttachedMedia(text);
     const html = renderMarkdown(pasted.text, pageLinks);
     const mediaHtml = renderMarkdown(writeAttachedMedia("", pasted.paths), pageLinks);
+    const parsed = document.createElement("template");
+    parsed.innerHTML = html;
     reading = Object.freeze({
       id: message.id,
       edited,
       text,
       html,
       mediaHtml,
+      links: [...parsed.content.querySelectorAll("a[href]")].flatMap((link) => {
+        const href = link.getAttribute("href");
+        return pageLink(href) ? [href] : [];
+      }),
       // An image counts as the thread names it, its alt text (`renderedWords`).
       plainText: renderedWords(html + mediaHtml, true),
     });
@@ -685,6 +706,7 @@ export function messageReading(
       kind,
       text: message.text ?? "",
       html: prose?.html ?? "",
+      links: prose?.links ?? [],
       mediaHtml: prose?.mediaHtml ?? "",
       plainText: authored
         ? message.body.text
@@ -802,7 +824,7 @@ export const movedOff = (thread: Standing) =>
 // The label of the element a thread is about, while the page holds no element by its
 // id, as the message that placed the thread on it recorded it (`gone_element`):
 // its kind's word, and its name or else, for plain markup, its words cut short, which
-// is as much of `sectionLabel` as the element's markup settles. So the head names it
+// is as much of `sectionLabelWith` as the element's markup settles. So the head names it
 // as it did while the element stood.
 export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   const element = thread.gone_element;

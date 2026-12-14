@@ -135,7 +135,7 @@ import {
   pressAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
+import { noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSvg, iconSvg } from "/runtime/lib/icon-paths.js";
 import { keeps } from "/runtime/lib/keeps.js";
@@ -877,11 +877,6 @@ const Model = Schema.Struct({
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
   appliedInspectionSeq: Schema.Number,
-  // A moment the Moments list chose, whose evidence comes into view once it stands,
-  // with the visit that chose it, so a later visit replaces it.
-  travel: Schema.NullOr(
-    Schema.Struct({ bookmark: Schema.Number, visit: Schema.Number }),
-  ),
   // The image viewport's width, zero while the recording is hidden, and -1 until
   // measured.
   viewportWidth: Schema.Number,
@@ -990,7 +985,11 @@ const Message = UiSchema.TaggedEnum({
   Paired: { key: Schema.NullOr(Schema.String) },
   SetInspection: { view: Schema.NullOr(ImageView) },
   SyncedComparison: { shared: TraceCompareState },
-  ReachedMoment: { stands: Schema.Boolean, shown: Schema.Boolean },
+  ReachedMoment: {
+    bookmark: Schema.Number,
+    stands: Schema.Boolean,
+    shown: Schema.Boolean,
+  },
 });
 type Msg = typeof Message.Type;
 
@@ -1172,7 +1171,6 @@ const fresh = (model: Model): Model => ({
   frame: null,
   failed: null,
   metadata: null,
-  travel: null,
 });
 
 const paused = (model: Model): Model =>
@@ -1842,53 +1840,24 @@ const ViewPicture = Mount.makeStream(
     ),
 );
 
-// The viewport the captures stand in: its width, which a hidden recording reads as no
-// room to show a capture, and a moment's travel to its capture there. The gesture behind
-// a moment chosen from the Moments list is captured as its visit starts (`visit`
-// moves). The travel waits for the moment's capture to stand (`ready`), as a delayed
-// completion does (dom/user-intent.js), and then tells `update` whether that gesture is
-// still the user's latest intent and whether the image already shows whole in the
-// viewport, so `update` brings the evidence into view only for a user who hasn't moved
-// on. A later visit replaces an earlier one still waiting. The moment's press says it
-// travels, so the scroll it ends in may move the row it was pressed on.
-const FollowViewport = Mount.makeStream(
-  "FollowTraceViewport",
-  { args: { visit: Schema.NullOr(Schema.Number), ready: Schema.Boolean } },
-  (viewport: HTMLElement, _initial, changes) =>
-    Stream.merge(
-      listenEvents<Msg>((send) => {
-        let width = -1;
-        const sizes = sizeObserver(() => {
-          if (viewport.clientWidth === width) return;
-          width = viewport.clientWidth;
-          send(Message.MeasuredViewport({ width }));
-        });
-        sizes.observe(viewport);
-        return () => sizes.disconnect();
-      }),
-      Stream.callback<Msg>((queue) =>
-        Effect.gen(function* () {
-          // The visit under way, and its gesture until the visit is answered.
-          let visiting: number | null = null;
-          let mayArrive: (() => boolean) | null = null;
-          yield* Stream.runForEach(changes, ({ visit, ready }) =>
-            Effect.sync(() => {
-              if (visit !== visiting) {
-                visiting = visit;
-                mayArrive = visit === null ? null : retainUserIntent();
-              }
-              if (!mayArrive || !ready) return;
-              Queue.offerUnsafe(
-                queue,
-                Message.ReachedMoment({
-                  stands: mayArrive(),
-                  shown: alreadyShown(viewport),
-                }),
-              );
-              mayArrive = null;
-            }),
-          );
+// The viewport's width, which a hidden recording reads as no room to show a capture.
+const MeasureViewport = Mount.makeStream(
+  "MeasureTraceViewport",
+  {},
+  (viewport: HTMLElement) =>
+    Stream.callback<Msg>((queue) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          let width = -1;
+          const sizes = sizeObserver(() => {
+            if (viewport.clientWidth === width) return;
+            width = viewport.clientWidth;
+            Queue.offerUnsafe(queue, Message.MeasuredViewport({ width }));
+          });
+          sizes.observe(viewport);
+          return sizes;
         }),
+        (sizes) => Effect.sync(() => sizes.disconnect()),
       ),
     ),
 );
@@ -2104,6 +2073,37 @@ const partRank = (element: Element) =>
 const isRecording = (value: unknown): value is Recording =>
   typeof value === "object" && value !== null && "archive" in value;
 
+// A moment chosen from the Moments list travels to its evidence once its capture
+// stands. The gesture behind it is captured as the travel starts, before any wait
+// (dom/user-intent.js); the travel waits for the capture to decode, the load playback
+// shares (`decoded`), and then tells `update` whether that gesture is still the user's
+// latest intent and whether the image already shows whole in the viewport, so `update`
+// brings the evidence into view only for a user who hasn't moved on. The viewport's
+// size is the scope's extent, which the capture doesn't change, so it reads the same as
+// once the capture draws. A later travel replaces one still waiting (`mode: "switch"`),
+// and a capture that fails to decode ends the wait, as its failure to show does. The
+// moment's press says it travels, so the scroll it ends in may move the row it was
+// pressed on.
+const Wanted = strictRef(
+  (value: unknown): value is TraceImage | null =>
+    value === null || (typeof value === "object" && "url" in value),
+);
+const TravelToMoment = Command.make(
+  "TravelToTraceMoment",
+  { args: { bookmark: Schema.Number, image: Wanted }, mode: "switch" },
+  ({ bookmark, image }) =>
+    Effect.gen(function* () {
+      const mayArrive = retainUserIntent();
+      if (image) yield* decoded(image);
+      const refs = yield* Renderer.Refs;
+      const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
+      return Message.ReachedMoment({
+        bookmark,
+        stands: mayArrive(),
+        shown: !viewport || alreadyShown(viewport),
+      });
+    }),
+);
 // A moment naming a saved element lands on its row: the tree opens where the browser
 // had it closed, and the row comes into the tree's own scroll box, which can hide it
 // inside the window, and the tree into the page, nearest, so nothing that already shows
@@ -2992,12 +2992,7 @@ function draw(
                       : undefined,
                     "data-lf-sized": extent ? "" : undefined,
                   })
-                  .onMount(
-                    FollowViewport({
-                      visit: model.travel?.visit ?? null,
-                      ready: !picture.pending,
-                    }),
-                  )
+                  .onMount(MeasureViewport({}))
                   .children(
                     h.p
                       .class("lf-trace-missing-image")
@@ -3320,7 +3315,6 @@ const initialModel = (props: Props): Model => {
     trip: null,
     answered: null,
     appliedInspectionSeq: 0,
-    travel: null,
     viewportWidth: -1,
     treeOpen: false,
   };
@@ -3660,20 +3654,16 @@ export const Trace = Html.component({
     // A saved element lands on its row (`LandOnRow`). A picture comes to the middle of
     // the window where the user does not already see it whole, as a pane or the floating
     // panel can keep it from them.
-    ReachedMoment: ($, { stands, shown }) => {
+    ReachedMoment: ($, { bookmark, stands, shown }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const travel = model.travel?.bookmark ?? null;
-      const next = { ...model, travel: null };
+      const next = settle(ctx, $.model);
       const target =
-        travel === null
-          ? null
-          : (ctx.moments.find((moment) => moment.index === travel)?.target ?? null);
-      if (!stands || travel === null || model.chosenBookmark !== travel || !target)
+        ctx.moments.find((moment) => moment.index === bookmark)?.target ?? null;
+      if (!stands || next.chosenBookmark !== bookmark || !target)
         return commit($, next);
       if (ctx.index?.targets.get(target)?.node)
         return commit($, next, LandOnRow.make({ row: target }));
-      return model.shown && !shown
+      return next.shown && !shown
         ? commit(
             $,
             next,
@@ -3721,11 +3711,17 @@ function visitMoment(
   const next = {
     ...reveal(ctx, model, moment.target, moment.index),
     ...(key ? { compared: key, pairing: null } : {}),
-    ...(travel
-      ? { travel: { bookmark: moment.index, visit: (model.travel?.visit ?? 0) + 1 } }
-      : {}),
   };
-  const step = commit($, next);
+  const step = travel
+    ? commit(
+        $,
+        next,
+        TravelToMoment.make({
+          bookmark: moment.index,
+          image: pictureOf(ctx, next).wanted,
+        }),
+      )
+    : commit($, next);
   return key && $.reads.compare !== undefined
     ? step.send(
         TraceCompareShare,

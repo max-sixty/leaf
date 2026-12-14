@@ -82,8 +82,7 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`). A page that can't start shows them
-// the same way (prepaint.js, `keepWords`).
+// they were kept (records/carry.js, `captureTyped`).
 export function keepOnPage(records: readonly TypedWords[]) {
   const words = records
     .flatMap(({ words, label }) =>

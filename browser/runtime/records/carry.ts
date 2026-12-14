@@ -92,7 +92,7 @@ const partOwner = (part: Element) => closestAcross(upFrom(part), "[id]");
 const userInputs = () => getService(UserInputs);
 
 /** A control's state as a reload carries it, one kind per control. */
-export type ControlState =
+type ControlState =
   | { open: boolean }
   | { checked: boolean }
   | { chosen: string[] }

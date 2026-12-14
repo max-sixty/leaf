@@ -1299,13 +1299,16 @@ def test_words_in_a_field_with_an_id_a_revision_can_t_keep_join_the_draft(
     ), errors
 
 
-@pytest.mark.parametrize("shown", ["before they type", "while they type"])
+@pytest.mark.parametrize(
+    "shown", ["before they type", "while they type", "before they press in it"]
+)
 def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
     browser, serve, shown
 ):
     """Words typed into a field that has held a password stay out of what a reload
     carries, though a show-password control made it a text field before the user typed,
-    and it still is one, or while they typed."""
+    and it still is one, or while they typed, or before they first pressed in it."""
+    first = shown == "before they press in it"
     page = open_page(
         browser,
         live_url(
@@ -1313,7 +1316,8 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
                 leaf_page(
                     "Restarted",
                     '<h1>Sign in</h1><p><label>Secret <input name="secret" '
-                    'type="password" autocomplete="off" autofocus></label>'
+                    f'type="password" autocomplete="off"{"" if first else " autofocus"}>'
+                    "</label>"
                     '<button type="button" id="show">Show</button></p>'
                     "<script>0</script><script>"
                     "document.getElementById('show').onclick = () => {"
@@ -1325,12 +1329,17 @@ def test_words_typed_into_a_field_that_held_a_password_go_nowhere(
         ),
     )
     secret = page.get_by_label("Secret")
-    expect(secret).to_be_focused()
-    if shown == "while they type":
-        page.keyboard.type("hunter")
-    page.get_by_role("button", name="Show").click()
-    secret.press("End")
-    page.keyboard.type("2")
+    if first:
+        page.get_by_role("button", name="Show").click()
+        secret.click()
+        page.keyboard.type("hunter2")
+    else:
+        expect(secret).to_be_focused()
+        if shown == "while they type":
+            page.keyboard.type("hunter")
+        page.get_by_role("button", name="Show").click()
+        secret.press("End")
+        page.keyboard.type("2")
     if shown == "while they type":
         page.get_by_role("button", name="Show").click()
     page.reload()
@@ -1627,27 +1636,16 @@ def test_words_typed_while_a_startup_script_loads_outlast_what_the_reload_carrie
             page_files={"redraw.js": REDRAW},
         )
     )
-    held, hold = [], {"script": False}
-
-    def script(route):
-        if hold["script"]:
-            held.append(route)
-        else:
-            route.fulfill(content_type="text/javascript", body=REDRAW)
-
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.route("**/redraw.js", script)
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url)
     who = page.get_by_label("Who")
     who.fill("Ada")
     page.evaluate("document.activeElement.blur()")
-    hold["script"] = True
-    page.reload(wait_until="commit")
-    holding(page, held, 1, "the page's script")
-    expect(who).to_have_value("Ada")
-    who.press("End")
-    page.keyboard.type(" local")
-    held.pop().fulfill(content_type="text/javascript", body=REDRAW)
+    with hold_routes(page, "**/redraw.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        expect(who).to_have_value("Ada")
+        who.press("End")
+        page.keyboard.type(" local")
     wait_until_ready(page)
     expect(who).to_have_value("Ada local")
 
@@ -1684,17 +1682,7 @@ def test_a_choice_made_while_a_startup_script_loads_outlasts_the_one_its_group_c
             page_files={"held.js": ""},
         )
     )
-    held, hold = [], {"script": False}
-
-    def script(route):
-        if hold["script"]:
-            held.append(route)
-        else:
-            route.fulfill(content_type="text/javascript", body="")
-
-    context = browser.new_context(viewport={"width": 1200, "height": 900})
-    context.route("**/held.js", script)
-    page = open_page(browser, url, context=context)
+    page = open_page(browser, url)
 
     def choose(member):
         if group == "radios":
@@ -1709,12 +1697,11 @@ def test_a_choice_made_while_a_startup_script_loads_outlasts_the_one_its_group_c
             expect(page.locator(f"#{member}")).to_have_attribute("open", "")
 
     choose("slow")
-    hold["script"] = True
-    page.reload(wait_until="commit")
-    holding(page, held, 1, "the page's script")
-    chosen("slow")
-    choose("fast")
-    held.pop().fulfill(content_type="text/javascript", body="")
+    with hold_routes(page, "**/held.js") as held:
+        page.reload(wait_until="commit")
+        holding(page, held, 1, "the page's script")
+        chosen("slow")
+        choose("fast")
     wait_until_ready(page)
     chosen("fast")
 

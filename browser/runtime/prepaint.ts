@@ -354,9 +354,8 @@
   let handingOn: () => object | null = () =>
     handoff && { ...handoff, ...(acted && { entry: null }) };
   // The words a reload carried into a page that couldn't start, each after the label of
-  // the control they were typed in, as a page that starts keeps them in its draft
-  // (records/draft-resume.js, `keepOnPage`, which this classic script cannot import),
-  // after the notice that says so, in a box the user can copy them from.
+  // the control they were typed in, after the notice that says so, in a box the user
+  // can copy them from.
   function keepWords(records: readonly Carried[]) {
     const words = records
       .flatMap(({ words, label }) =>

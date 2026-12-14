@@ -30,10 +30,11 @@
    `UserInputs` holds the controls the user changed and the fields that held a
    password, which the carry of typed words, the arrival, revision admission and the
    interaction log read. The document's core provides it (document-root.js,
-   `coreServicesLayer`), since the interaction log, which records from boot, reads it,
-   so its listeners start before the root draws, when no control shows to change. */
+   `coreFoundationLayer`), since the interaction log, which records from boot, reads
+   it, so its listeners start before the root draws, when no control shows to change. */
 import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
+import { drawnFrom } from "../base/ui-marks.js";
 
 const INPUTS = ["pointerdown", "keydown", "input", "wheel", "touchstart", "blur"];
 
@@ -168,7 +169,7 @@ const groupOf = (node: Element): [Node, string] | null => {
   return name ? [node.getRootNode(), `details ${name}`] : null;
 };
 
-export type UserInputsService = Readonly<{
+type UserInputsService = Readonly<{
   /** The controls the user has changed in this document (`UserInputs`). */
   changed: ElementList;
   /** Whether the user has changed `node`, or a control in the exclusive group it
@@ -199,10 +200,12 @@ export type UserInputsService = Readonly<{
     elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
     draw of the page reads the set whole (records/typed-words.js).
 
-    The fields that have held a password (`secret`), as the user presses, types, scrolls
-    or touches in one, or as a reader asks of one, keep the words typed in them out of
+    The fields that have held a password (`secret`) keep the words typed in them out of
     everything Leaf carries or records, though a show-password control has made them
-    text fields since (records/carry.js; transport/interaction-log.js). */
+    text fields since (records/carry.js; transport/interaction-log.js): one its author
+    wrote as a password field, whatever the user pressed first, and one a script made a
+    password field, once the user presses, types, scrolls or touches in it, or a
+    reader asks of it, while it is one. */
 export class UserInputs extends Context.Service<UserInputs, UserInputsService>()(
   "leaf/UserInputs",
 ) {
@@ -214,7 +217,11 @@ export class UserInputs extends Context.Service<UserInputs, UserInputsService>()
       const changedGroups: WeakMap<Node, Set<string>> = new WeakMap();
       const secrets: WeakSet<Element> = new WeakSet();
       const secret = (node: EventTarget | null | undefined) => {
-        if (node instanceof HTMLInputElement && node.type === "password")
+        if (
+          node instanceof HTMLInputElement &&
+          (node.type === "password" ||
+            drawnFrom(node)?.attrs.type?.toLowerCase() === "password")
+        )
           secrets.add(node);
         return node instanceof Element && secrets.has(node);
       };

@@ -357,13 +357,19 @@ export async function keepRefusedWords(attempts: readonly string[]) {
     if (box.text) held += 1;
   }
   for (const then of waiting) then();
-  await new Promise<void>((settled) => afterSettling(settled));
   const returned = attempts.flatMap((attempt) => {
     const ctx = [...draftContexts()].find(
       (context) => activeDraftRecord(context)?.attempt === attempt,
     );
     return ctx === undefined ? [] : [ctx];
   });
+  // Words back where Resume writing already goes are resumed at their end too, not at
+  // the start of the box the send emptied, from the moment they are back.
+  const place = currentWritingPlace();
+  const resumes = returned.find((ctx) => ctx === place?.context);
+  if (resumes !== undefined && place)
+    keepWritingPlace({ ...place, selection: atEnd(resumes) });
+  await new Promise<void>((settled) => afterSettling(settled));
   return whereRefusedWordsStand(returned, held);
 }
 // Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's
@@ -381,12 +387,6 @@ const boxed = (ctx: string) =>
   );
 function whereRefusedWordsStand(returned: readonly string[], held: number) {
   const hidden = returned.filter((ctx) => !boxed(ctx));
-  // Words back where Resume writing already goes are resumed at their end too, not at
-  // the start of the box the send emptied.
-  const place = currentWritingPlace();
-  const resumes = returned.find((ctx) => ctx === place?.context);
-  if (resumes !== undefined && place)
-    keepWritingPlace({ ...place, selection: atEnd(resumes) });
   // The gesture delivery was sending comes first, so it is the place Resume writing
   // reaches first, and the others stand behind it.
   const draft = returned.find(boxed) ?? null;

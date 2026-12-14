@@ -311,10 +311,12 @@ dom-read	packages/default/widgets/lf-code.ts	ConnectCode	1
 dom-read	packages/default/widgets/lf-code.ts	follow	1
 dom-read	packages/default/widgets/lf-code.ts	wraps	1
 dom-read	packages/default/widgets/lf-draft.ts	DiscardEdit	2
-dom-read	packages/default/widgets/lf-draft.ts	DraftEditor	1
 dom-read	packages/default/widgets/lf-draft.ts	FocusEditor	1
+dom-read	packages/default/widgets/lf-draft.ts	HostDraft	2
+dom-read	packages/default/widgets/lf-draft.ts	RestOnTools	1
 dom-read	packages/default/widgets/lf-draft.ts	SaveEdit	2
-dom-read	packages/default/widgets/lf-draft.ts	WatchDraft	2
+dom-read	packages/default/widgets/lf-draft.ts	ShowsDraft	1
+dom-read	packages/default/widgets/lf-draft.ts	draftSubscriptions	1
 dom-read	packages/default/widgets/lf-draft.ts	selectionIn	2
 dom-read	packages/default/widgets/lf-filter.ts	Watch	2
 dom-read	packages/default/widgets/lf-gloss.ts	Card	4
@@ -1275,10 +1277,9 @@ stateful-mount	packages/deck/widgets/lf-deck.ts	Motion	3
 stateful-mount	packages/deck/widgets/lf-deck.ts	WatchDeck	2
 stateful-mount	packages/default/widgets/lf-board.ts	ShowBoard	1
 stateful-mount	packages/default/widgets/lf-chart.ts	ChartSurface	15
-stateful-mount	packages/default/widgets/lf-draft.ts	DraftEditor	1
-stateful-mount	packages/default/widgets/lf-draft.ts	OpenAtPress	1
+stateful-mount	packages/default/widgets/lf-draft.ts	HearProse	3
+stateful-mount	packages/default/widgets/lf-draft.ts	HostDraft	3
 stateful-mount	packages/default/widgets/lf-draft.ts	RestOnTools	1
-stateful-mount	packages/default/widgets/lf-draft.ts	WatchDraft	8
 stateful-mount	packages/default/widgets/lf-gloss.ts	Card	2
 stateful-mount	packages/default/widgets/lf-options-addition.ts	AddField	1
 stateful-mount	packages/default/widgets/lf-options.ts	ShowChoice	1

@@ -1,10 +1,12 @@
-/* A write from elsewhere into a file the editor holds, open or kept while another is
-   open: what Undo does after it, and which lines it marks. */
+/* A write from elsewhere into a file the editor holds: what Undo does after it, and
+   which lines it marks. Each file keeps its own editor, open or not
+   (lf-file-editor.js, `FileText`), so a file another one hides takes a write as the
+   open one does. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { EditorView, historyKeymap } from "/vendor/file-editor.esm.js";
-import { createEditor, followKept, mergeFileText } from "/widgets/editor.js";
+import { createEditor, mergeFileText } from "/widgets/editor.js";
 
 /** An editor showing `text`, with its view for typing as the reader would. */
 function editorOf(text) {
@@ -41,11 +43,11 @@ function undone(state) {
   return texts;
 }
 
-test("Undo after a write followed into a kept file never corrupts its text", () => {
+test("Undo after a write followed into a file never corrupts its text", () => {
   const { editor, view } = editorOf("one\n");
   type(view, 0, 3, "user");
-  const kept = followKept(editor.suspend(), "agent\n");
-  assert.deepEqual(undone(kept.state), ["agent\n"]);
+  editor.follow("agent\n");
+  assert.deepEqual(undone(view.state), ["agent\n"]);
 });
 
 // The reader changed line one and saved it, then typed on line three; the agent then
@@ -56,16 +58,7 @@ const draft = (view) => {
   type(view, saved.length - 1, saved.length - 1, "!");
 };
 
-test("Undo after a write merged into a kept file never corrupts a line the reader saved", () => {
-  const { editor, view } = editorOf("one\n\nthree\n");
-  draft(view);
-  const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");
-  assert.ok(text);
-  const kept = followKept(editor.suspend(), text);
-  assert.deepEqual(undone(kept.state), ["agent\n\nthree!\n"]);
-});
-
-test("Undo after a write merged into the open file never corrupts a line the reader saved", () => {
+test("Undo after a write merged into a file never corrupts a line the reader saved", () => {
   const { editor, view } = editorOf("one\n\nthree\n");
   draft(view);
   const text = mergeFileText(saved, view.state.doc.toString(), "agent\n\nthree\n");

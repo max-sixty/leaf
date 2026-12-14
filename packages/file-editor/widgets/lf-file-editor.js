@@ -37,7 +37,7 @@
  * a file while the reader types in another meets no conflict however the two requests
  * interleave; changes to the same or adjacent lines retain both versions for explicit
  * review. Either way the version taken in starts the file's undo history afresh, open
- * or kept (editor.js, `writeFromElsewhere`), and the lines it changed stay marked until
+ * or not (editor.js, `writeFromElsewhere`), and the lines it changed stay marked until
  * the next such version or the reader's edit of them (editor.js, `written`), so a
  * reader whose file an agent edited sees where; a file's first reading marks nothing.
  * The editor reads the open file when it connects, when the tab is shown again, when
@@ -81,7 +81,9 @@
  * submitted text through a fresh read, as a reload does. A newer trip to a line
  * replaces one still waiting on its file.
  */
+
 import {
+  AsyncResult,
   Atom,
   Command,
   Component,
@@ -91,6 +93,7 @@ import {
   HtmlSubscription,
   Mount,
   Option,
+  Query,
   Queue,
   Renderer,
   Schema,
@@ -114,12 +117,17 @@ import {
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { boundFile, focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
+import {
+  boundFile,
+  focusDestination,
+  langForPath,
+  onCurrentLocation,
+} from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { createEditor, followKept, mergeFileText,               } from "./editor.js";
+import { colouredAs, createEditor, mergeFileText } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -626,11 +634,41 @@ const protectDraft = Subscription.make(
   }),
 );
 
+// A language's colouring, which CodeMirror takes as an extension.
+const LanguageExtension = strictRef           (
+  (value)                     => value !== null && value !== undefined,
+);
+/** The colouring of a language a file's path names (editor.js, `colouredAs`), loaded
+ *  once for every editor on the page. */
+class EditorLanguage extends Query.Service                ()(
+  "lf-file-editor/EditorLanguage",
+  { args: { name: Schema.String }, success: LanguageExtension, staleTime: "Infinity" },
+) {}
+const editorLanguage = EditorLanguage.toLayer(({ name }) =>
+  Effect.promise(() => colouredAs(name)),
+);
+// The language the file `path` names, as the query takes it; none for plain text.
+const languageArgs = (path        ) => {
+  const name = langForPath(path);
+  return name ? { name } : undefined;
+};
+// A language's colouring once it has loaded; null until then, and for plain text.
+const loadedLanguage = (result                                             ) =>
+  AsyncResult.isSuccess(result) ? result.value : null;
+
 export const FileEditor = Html.component({
   name: "FileEditor",
   props: Props,
   model: Model,
   message: Msg,
+  queries: {
+    // The open file's language, for the comparison of its versions.
+    language: {
+      query: EditorLanguage,
+      args: ({ model, props }) =>
+        model.open.comparing ? languageArgs(label(props, model.open)) : undefined,
+    },
+  },
   reads: {
     output: {
       provider: WidgetOutput,
@@ -947,95 +985,148 @@ export const FileEditor = Html.component({
       );
     },
   },
-  view: (h, model) => draw(h, model, h.props),
+  view: (h, model) => draw(h, model, h.props, loadedLanguage(h.queries.language)),
 });
 
-const BindEditor = Mount.makeStream(
-  "BindFileEditor",
-  {
-    args: {
-      // The attributes of the widget's keys, which the editor's text carries too.
-      keys: Schema.Record(Schema.String, Schema.String),
-      binding: Schema.String,
-      name: Schema.String,
-      readOnly: Schema.Boolean,
-      placeholder: Schema.String,
-      adoptions: Model.fields.adoptions,
-      jump: Schema.NullOr(Jump),
-      ready: Schema.Boolean,
-      returned: Model.fields.returned,
+const FileTextMessage = UiSchema.TaggedEnum({
+  Typed: { text: Schema.String },
+  Jumped: { id: Schema.Number },
+});
+
+const FileTextArgs = {
+  // The attributes of the widget's keys, which the editor's text carries too.
+  keys: Schema.Record(Schema.String, Schema.String),
+  readOnly: Schema.Boolean,
+  placeholder: Schema.String,
+  // The text the file editor last took in for the file (`adopt`).
+  adoption: Schema.NullOr(Adoption),
+  shown: Schema.Boolean,
+  jump: Schema.NullOr(Jump),
+  ready: Schema.Boolean,
+  returned: Model.fields.returned,
+};
+
+/** One file's text: its own CodeMirror editor, which holds the file's text, selection,
+ *  undo history and scroll for as long as the file editor stands, shown while the file
+ *  is the open one, in the language its path names (`EditorLanguage`). */
+const FileText = Html.component({
+  name: "FileText",
+  props: Schema.Struct({ ...FileTextArgs, name: Schema.String }),
+  model: Schema.Null,
+  message: FileTextMessage,
+  events: FileTextMessage,
+  queries: {
+    language: {
+      query: EditorLanguage,
+      args: ({ props }) => languageArgs(props.name),
     },
   },
+}).make({
+  init: () => null,
+  update: {
+    Typed: ($, message) => $.emit(message),
+    Jumped: ($, message) => $.emit(message),
+  },
+  view: (h) => {
+    const { name: _name, ...args } = h.props;
+    return h.div
+      .class("lf-file-editor-text")
+      .attr("hidden", args.shown ? undefined : "")
+      .onMount(BindEditor({ ...args, language: loadedLanguage(h.queries.language) }));
+  },
+});
+
+// The editor of one file, on the box its FileText draws. Each setting the args name is
+// one the editor compares against its own; text the file editor takes in, a return to
+// the editor and a trip to a line act as each arrives. While the file is the open one,
+// the reader landing on the file editor lands in its text.
+const BindEditor = Mount.makeStream(
+  "BindFileEditor",
+  { args: { ...FileTextArgs, language: Schema.NullOr(LanguageExtension) } },
   (node             , args, changes) =>
-    Stream.callback     ((queue) =>
+    Stream.callback             ((queue) =>
       Effect.gen(function* () {
-        const view = node.closest("[data-lf-address]");
-        const send = (message     ) => Queue.offerUnsafe(queue, message);
-        const kept = new Map                  ();
-        let current = args;
-        let jumped                = null;
+        const send = (message             ) => Queue.offerUnsafe(queue, message);
         const editor = createEditor(node, {
-          text: args.adoptions[args.binding]?.text ?? "",
-          filename: args.name,
+          text: args.adoption?.text ?? "",
+          language: args.language,
           keys: args.keys,
           readOnly: args.readOnly,
-          onChange: (text) => send(Msg.Typed({ binding: current.binding, text })),
+          onChange: (text) => send(FileTextMessage.Typed({ text })),
         });
-        for (const [binding, recovery] of Object.entries(args.adoptions)) {
-          if (binding !== args.binding) kept.set(binding, editor.keep(recovery.text));
-        }
+        yield* Effect.addFinalizer(() => Effect.sync(() => editor.destroy()));
+        const view = node.closest("[data-lf-address]");
         const returnToEditor = () => {
           focusDestination(editor.contentDOM, "return");
           editor.revealCaret();
         };
-
-        const stopLanding = onCurrentLocation((at) => {
-          if (at && at === view) returnToEditor();
-        });
-        yield* Effect.addFinalizer(() =>
-          Effect.sync(() => {
-            stopLanding();
-            editor.destroy();
-          }),
-        );
-
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            const { binding: shown } = next;
-            if (current.binding !== shown) {
-              kept.set(current.binding, editor.suspend());
-              editor.resume(
-                kept.get(shown) ?? null,
-                next.adoptions[shown]?.text ?? "",
-                next.name,
-              );
-              kept.delete(shown);
-            }
-            if (current.adoptions !== next.adoptions) {
-              for (const [binding, adoption] of Object.entries(next.adoptions)) {
-                if (current.adoptions[binding] === adoption) continue;
-                if (shown === binding) {
-                  if (adoption.kind === "follow") editor.follow(adoption.text);
-                  else editor.value = adoption.text;
-                } else {
-                  const retained = kept.get(binding);
-                  if (retained) kept.set(binding, followKept(retained, adoption.text));
-                }
-              }
-            }
-            editor.keys = next.keys;
-            editor.readOnly = next.readOnly;
-            editor.placeholder = next.placeholder;
-            editor.setLabel(next.name);
-            if (next.returned !== null && current.returned !== next.returned)
-              returnToEditor();
-            if (next.jump && next.jump.id !== jumped) {
-              jumped = next.jump.id;
-              if (next.jump.line && next.ready) editor.goToLine(next.jump.line);
-              send(Msg.Jumped({ id: jumped }));
-            }
-            current = next;
-          }),
+        // The args each time `read` of them changes, from the first.
+        const whenChanged =    (read                          ) =>
+          Stream.changesWith(changes, (a, b) => read(a) === read(b));
+        // The reader landing on the file editor, heard while `shown`.
+        const landings = (shown         ) =>
+          shown
+            ? Stream.callback      ((landed) =>
+                Effect.acquireRelease(
+                  Effect.sync(() =>
+                    onCurrentLocation((at) => {
+                      if (at && at === view) Queue.offerUnsafe(landed, undefined);
+                    }),
+                  ),
+                  (stop) => Effect.sync(stop),
+                ),
+              )
+            : Stream.empty;
+        yield* Effect.all(
+          [
+            Stream.runForEach(changes, (next) =>
+              Effect.sync(() => {
+                editor.keys = next.keys;
+                editor.readOnly = next.readOnly;
+                editor.placeholder = next.placeholder;
+                editor.language = next.language;
+              }),
+            ),
+            Stream.runForEach(
+              Stream.drop(
+                whenChanged((next) => next.adoption),
+                1,
+              ),
+              (next) =>
+                Effect.sync(() => {
+                  const adoption = next.adoption;
+                  if (adoption?.kind === "follow") editor.follow(adoption.text);
+                  else if (adoption) editor.value = adoption.text;
+                }),
+            ),
+            Stream.runForEach(
+              Stream.drop(
+                whenChanged((next) => next.returned),
+                1,
+              ),
+              (next) =>
+                Effect.sync(() => {
+                  if (next.shown && next.returned !== null) returnToEditor();
+                }),
+            ),
+            Stream.runForEach(
+              whenChanged((next) => next.jump),
+              ({ jump, ready }) =>
+                Effect.sync(() => {
+                  if (!jump) return;
+                  if (jump.line && ready) editor.goToLine(jump.line);
+                  send(FileTextMessage.Jumped({ id: jump.id }));
+                }),
+            ),
+            Stream.runForEach(
+              Stream.switchMap(
+                whenChanged((next) => next.shown),
+                ({ shown }) => landings(shown),
+              ),
+              () => Effect.sync(returnToEditor),
+            ),
+          ],
+          { concurrency: "unbounded", discard: true },
         );
       }),
     ),
@@ -1043,13 +1134,19 @@ const BindEditor = Mount.makeStream(
 
 const CompareVersions = Mount.make(
   "CompareFileVersions",
-  { args: { text: Schema.String, original: Schema.String, filename: Schema.String } },
-  (node             , { text, original, filename }, changes) =>
+  {
+    args: {
+      text: Schema.String,
+      original: Schema.String,
+      language: Schema.NullOr(LanguageExtension),
+    },
+  },
+  (node             , { text, original, language }, changes) =>
     Effect.gen(function* () {
       const editor = createEditor(node, {
         text,
         original,
-        filename,
+        language,
         readOnly: true,
         label: "Compare versions",
         description: "Read only. Removed text is on disk. Added text is the draft.",
@@ -1058,7 +1155,7 @@ const CompareVersions = Mount.make(
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           editor.value = next.text;
-          editor.setLabel(next.filename);
+          editor.language = next.language;
           editor.setConflict(next.original);
         }),
       );
@@ -1078,7 +1175,7 @@ const MENU_CHOICES = [
   { label: "Use file version", message: Msg.UseFile() },
 ];
 
-function draw(h             , model       , props       ) {
+function draw(h             , model       , props       , language                  ) {
   const { open, menuOpen, choice, choicesId } = model;
   const { id = "", writable } = props;
   const comparedId = `${id}--compared`;
@@ -1242,22 +1339,38 @@ function draw(h             , model       , props       ) {
               ),
             ),
         ),
+        // Each file the editor holds text of keeps its own editor, the open one shown.
         h.div
           .class("lf-file-editor-edit")
           .attr("data-lf-said", "")
-          .onMount(
-            BindEditor({
-              keys: keys.field,
-              binding: open.binding,
-              name,
-              adoptions: model.adoptions,
-              readOnly: !base || !writable,
-              placeholder: base
-                ? ""
-                : (failure?.message ?? (open.loading ? "Loading file…" : "")),
-              jump: model.opening ? null : model.jump,
-              ready: base !== null,
-              returned: model.returned,
+          .children(
+            props.bindings.flatMap((binding) => {
+              const file = fileFor(model, binding);
+              if (!file || (file !== open && !(binding in model.adoptions))) return [];
+              const shown = file === open;
+              return [
+                FileText(h, {
+                  key: binding,
+                  props: {
+                    keys: keys.field,
+                    name: label(props, file),
+                    readOnly: !file.base || !writable,
+                    placeholder: file.base
+                      ? ""
+                      : (file.failure?.message ??
+                        (file.loading ? "Loading file…" : "")),
+                    adoption: model.adoptions[binding] ?? null,
+                    shown,
+                    jump: shown && !model.opening ? model.jump : null,
+                    ready: file.base !== null,
+                    returned: model.returned,
+                  },
+                  onEmit: {
+                    Typed: ({ text }) => Msg.Typed({ binding, text }),
+                    Jumped: ({ id }) => Msg.Jumped({ id }),
+                  },
+                }),
+              ];
             }),
           ),
         h.div
@@ -1278,7 +1391,7 @@ function draw(h             , model       , props       ) {
                   CompareVersions({
                     text: open.text,
                     original: latest.text,
-                    filename: name,
+                    language,
                   }),
                 ),
           ),
@@ -1350,6 +1463,8 @@ const FileEditorHost = Html.component({
   },
 });
 
-export default defineWidget("lf-file-editor", FileEditorHost, {
-  kept: ["drafts"],
-});
+export default defineWidget(
+  "lf-file-editor",
+  Component.provide(FileEditorHost, editorLanguage),
+  { kept: ["drafts"] },
+);

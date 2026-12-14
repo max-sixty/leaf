@@ -454,6 +454,52 @@ def test_a_file_tree_opens_each_file_the_editor_holds(browser, serve, tmp_path):
     consume_browser_errors(page, http_error_console(409))
 
 
+def test_each_file_keeps_its_caret_scroll_and_history_while_another_is_open(
+    browser, serve, tmp_path
+):
+    """The reader types at the end of a long file and opens another; returning finds
+    the caret, the scroll and the undo history where they left them."""
+    long = tmp_path / "long.txt"
+    long.write_text("".join(f"line {n}\n" for n in range(1, 201)))
+    other = tmp_path / "other.txt"
+    other.write_text("other\n")
+    url = serve(
+        leaf_page(
+            "Two files",
+            '<h1>Two files</h1><lf-file-tree id="files" for="pair"></lf-file-tree>'
+            '<lf-file-editor id="pair" binding="long other"></lf-file-editor>',
+        ),
+        packages=["file-editor", "file-tree"],
+    )
+    bind_file(serve.page_dir, "long", long)
+    bind_file(serve.page_dir, "other", other)
+    page = open_page(browser, live_url(url))
+    tree = page.locator("lf-file-tree")
+    widget = page.locator("lf-file-editor")
+    editor = widget.get_by_role("textbox", name="File contents", exact=True)
+    scroller = widget.locator(".cm-scroller:visible")
+    expect(editor).to_contain_text("line 1")
+    editor.click()
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.insert_text("first")
+    left = scroller.evaluate("scroller => scroller.scrollTop")
+    assert left > 0
+    tree.get_by_role("treeitem", name="other.txt").click()
+    expect(editor).to_contain_text("other")
+    tree.get_by_role("treeitem", name="long.txt").click()
+    expect(editor).to_contain_text("first")
+    assert scroller.evaluate("scroller => scroller.scrollTop") == pytest.approx(
+        left, abs=1
+    )
+    editor.focus()
+    page.keyboard.insert_text(" second")
+    expect(editor.locator(".cm-line").last).to_have_text("first second")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor.locator(".cm-line").last).to_have_text("first")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(editor.locator(".cm-line").last).to_have_text("")
+
+
 def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_path):
     """The editor colours a file by the tokenizer and theme a code block of the same
     file is coloured by, so a YAML number, boolean, null, key, string and comment, and a
@@ -496,7 +542,7 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
         return [word, null];
       }));
       return [
-        face(document.querySelector("lf-file-editor .cm-content")),
+        face(document.querySelector("lf-file-editor :not([hidden]) > .cm-editor .cm-content")),
         face(document.querySelector(`#code-${lang} pre`)),
       ];
     }"""
@@ -508,7 +554,8 @@ def test_a_file_reads_in_the_colours_of_a_code_block_of_it(browser, serve, tmp_p
             page.locator("#to-runbook").click()
         expect(editor).to_contain_text(shown)
         page.wait_for_function(
-            """() => document.querySelector("lf-file-editor .cm-content span[class]")"""
+            """() => document.querySelector(
+              "lf-file-editor :not([hidden]) > .cm-editor .cm-content span[class]")"""
         )
         in_editor, in_block = page.evaluate(faces, [words, lang])
         assert all(in_block.values()), in_block

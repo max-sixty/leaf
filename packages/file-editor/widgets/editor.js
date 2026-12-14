@@ -4,7 +4,7 @@
 
 
 
-import { langForPath, leafEditorView } from "/runtime/widget-api.js";
+import { leafEditorView } from "/runtime/widget-api.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
@@ -46,13 +46,8 @@ import {
   closeBracketsKeymap,
   completionKeymap,
 } from "/vendor/file-editor.esm.js";
-import { scrollMoves } from "/runtime/lib/scroll-range.js";
 
 const LeafEditorView = leafEditorView(codemirror);
-// Put the editor's scroller where a file was left, unless it stands there.
-const placeScroll = (port         , at                               ) => {
-  if (scrollMoves(port, at)) port.scrollTo({ ...at, behavior: "instant" });
-};
 
 const theme = EditorView.theme({
   "&": { color: "var(--lf-ink)", backgroundColor: "var(--lf-card)" },
@@ -127,11 +122,12 @@ const theme = EditorView.theme({
 // whatever the file holds past it. Each declaration a token's style can hold, a colour
 // or a font style, is a tag, and a token takes the tags its style holds, which the
 // editor's highlighter styles as the theme does. A language loads with its grammar the
-// first time a file of it opens; a file in any other language reads as plain text.
+// first time a file of it opens (lf-file-editor.js, `EditorLanguage`); a file in any
+// other language reads as plain text.
 
 
 
-const colouredAs = async (lang        )                     => {
+export const colouredAs = async (lang        )                     => {
   const { tokenize, declarations } = await syntaxNow(lang);
   // The tokenizer runs inside CodeMirror's update, where a throw would take the
   // keystroke that reached the line with it, and every one after. A line it fails on
@@ -187,17 +183,6 @@ const colouredAs = async (lang        )                     => {
       ),
     ),
   ];
-};
-const loading = new Map                            ();
-const loaded = new Map                   ();
-const loadLanguage = (name        ) => {
-  let pending = loading.get(name);
-  if (!pending) {
-    pending = colouredAs(name);
-    loading.set(name, pending);
-    void pending.then((extension) => loaded.set(name, extension));
-  }
-  return pending;
 };
 // Each line in view is a line of code whose wrapped rows hang from its indent, as a
 // code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
@@ -332,8 +317,6 @@ const writeFromElsewhere = (
   },
   { effects: undoHistory.reconfigure(history()) },
 ];
-const applied = (state             , specs                   ) =>
-  specs.reduce((at, spec) => at.update(spec).state, state);
 /** The changes that turn `from` into `to`, in CodeMirror's terms. */
 const changesBetween = (from        , to        ) =>
   ChangeSet.of(
@@ -344,12 +327,6 @@ const changesBetween = (from        , to        ) =>
     })),
     from.length,
   );
-
-/** What the editor holds of one file while another is open (`suspend`). */
-
-
-
-
 
 /** The text after folding `theirs`, a version of `base` written elsewhere, into
  * `ours`, the reader's edit of `base`, where the two changed lines apart from each
@@ -382,16 +359,6 @@ export function mergeFileText(base        , ours        , theirs        ) {
     .toString();
 }
 
-/** What the editor keeps of a file while another is open, taken to `text`, written
- * elsewhere, as `follow` takes the open file. */
-export function followKept(kept          , text        )           {
-  const changes = changesBetween(kept.state.doc.toString(), text);
-  return {
-    ...kept,
-    state: applied(kept.state, writeFromElsewhere(kept.state, changes)),
-  };
-}
-
 /** Create a file editor. External text changes use CodeMirror transactions,
  * mapping selection through the dependency's diff. Taking in text written elsewhere,
  * followed or merged, starts a new undo history (`writeFromElsewhere`). */
@@ -399,7 +366,7 @@ export function createEditor(
   parent             ,
   {
     text = "",
-    filename = "",
+    language: shownLanguage = null,
     original = null,
     readOnly = false,
     label = "File contents",
@@ -407,6 +374,7 @@ export function createEditor(
     keys = {},
     onChange,
   }
+
 
 
 
@@ -427,7 +395,6 @@ export function createEditor(
   let shownKeys = keys;
   let shownHint = "";
   let readonly = readOnly,
-    shownLanguage                            = null,
     conflict = original,
     replacing = false,
     // Where `goToLine` put the caret, until the caret moves or the view scrolls. A
@@ -453,7 +420,7 @@ export function createEditor(
         written,
         drawSelection(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
-        language.of([]),
+        language.of(shownLanguage ?? []),
         hint.of([]),
         theme,
         // Only the primary editor needs line coordinates and an active line.
@@ -506,24 +473,6 @@ export function createEditor(
         }),
       ],
     });
-  // Highlight in `name`'s language: at once where it has loaded, else plain until it
-  // has, unless the editor has moved on to another file's language by then.
-  const showLanguage = (name                           ) => {
-    if (name === shownLanguage) return;
-    view.dispatch({ effects: languageEffect(name) });
-  };
-  // The effect that gives the state shown `name`'s language where it has loaded, or
-  // none until then, loading it to follow.
-  const languageEffect = (name                           ) => {
-    shownLanguage = name;
-    const ready = name && loaded.get(name);
-    if (name && !ready)
-      void loadLanguage(name).then((extension) => {
-        if (!destroyed && shownLanguage === name)
-          view.dispatch({ effects: language.reconfigure(extension) });
-      });
-    return language.reconfigure(ready || []);
-  };
   // Take the text through `changes`, written elsewhere (`writeFromElsewhere`).
   const write = (changes           , mark          ) => {
     replacing = true;
@@ -540,9 +489,7 @@ export function createEditor(
     if (value === view.state.doc.toString()) return;
     write(changesBetween(view.state.doc.toString(), value), mark);
   };
-  let destroyed = false;
   const view = new LeafEditorView({ state: state(text), parent });
-  showLanguage(langForPath(filename));
   const revealCaret = () => {
     const head = view.state.selection.main.head;
     view.dispatch({
@@ -566,10 +513,6 @@ export function createEditor(
     // the lines it changed (`written`).
     follow(value        ) {
       adopt(value, true);
-    },
-    // What the editor would keep of `text` read afresh, for a file not yet shown.
-    keep(text        )           {
-      return { state: state(text), scroll: { top: 0, left: 0 } };
     },
     // Words an empty editor shows in place of the file, such as why no file is there.
     set placeholder(text        ) {
@@ -598,8 +541,10 @@ export function createEditor(
     get contentDOM() {
       return view.contentDOM;
     },
-    setLabel(label        ) {
-      showLanguage(langForPath(label));
+    set language(value                  ) {
+      if (shownLanguage === value) return;
+      shownLanguage = value;
+      view.dispatch({ effects: language.reconfigure(value ?? []) });
     },
     setConflict(value        ) {
       if (conflict === value) return;
@@ -610,31 +555,6 @@ export function createEditor(
         originalLength,
       );
       view.dispatch({ effects: originalDocChangeEffect(view.state, changes) });
-    },
-    // Everything the editor holds of one file, its text, selection, undo history and
-    // scroll, for `resume` to put back when the reader returns to that file.
-    suspend()           {
-      const { scrollTop, scrollLeft } = view.scrollDOM;
-      return { state: view.state, scroll: { top: scrollTop, left: scrollLeft } };
-    },
-    // Show another file: what `suspend` kept of it, or else `text` with a history of
-    // its own, read from the top. Neither is an edit, so neither reports a change.
-    resume(kept                 , text        , name        ) {
-      const next = kept?.state ?? state(text);
-      const scroll = kept?.scroll ?? { top: 0, left: 0 };
-      centred = -1;
-      // The state shown takes this file's language with its other settings, in the one
-      // update, since it may hold another file's or none yet.
-      const settings = next.update({
-        effects: [
-          editable.reconfigure(readonlyExtension()),
-          hint.reconfigure(shownHint ? placeholder(shownHint) : []),
-          keyed.reconfigure(EditorView.contentAttributes.of(shownKeys)),
-          languageEffect(langForPath(name)),
-        ],
-      }).state;
-      view.setState(settings);
-      placeScroll(view.scrollDOM, scroll);
     },
     // Put the caret at the start of line `number`, or the last line where the file is
     // shorter, and bring that line to the middle of the editor's view.
@@ -651,7 +571,6 @@ export function createEditor(
     // may have shrunk under the caret while the reader stood elsewhere.
     revealCaret,
     destroy() {
-      destroyed = true;
       resize?.disconnect();
       view.destroy();
     },

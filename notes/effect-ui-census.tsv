@@ -996,8 +996,6 @@ module-state	packages/diff/widgets/lf-diff.ts	parseCount	1
 module-state	packages/diff/widgets/lf-diff.ts	stepIntents	1
 module-state	packages/diff/widgets/pierre.ts	renderer	1
 module-state	packages/file-editor/widgets/editor.ts	hangs	1
-module-state	packages/file-editor/widgets/editor.ts	loaded	1
-module-state	packages/file-editor/widgets/editor.ts	loading	1
 module-state	packages/file-editor/widgets/lf-file-editor.ts	nextChoicesId	1
 module-state	packages/playground/widgets/lf-playground.ts	nextFormId	1
 module-state	packages/playwright/widgets/lf-trace.ts	<module>	1
@@ -1231,7 +1229,6 @@ stateful-mount	packages/diagram/widgets/lf-diagram.ts	Paint	4
 stateful-mount	packages/diff/widgets/lf-diff.ts	Connect	2
 stateful-mount	packages/diff/widgets/lf-diff.ts	Tell	1
 stateful-mount	packages/diff/widgets/lf-worktree.ts	ReportMissingCounts	1
-stateful-mount	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	3
 stateful-mount	packages/motion/widgets/lf-motion.ts	DriveStudy	5
 stateful-mount	packages/playground/widgets/lf-playground.ts	HearOptions	1
 stateful-mount	packages/playground/widgets/lf-playground.ts	Popover	1

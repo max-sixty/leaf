@@ -82,16 +82,12 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`). Words the draft already holds stay
-// as they stand, so a checkpoint delivered twice, as when the page that took it left
-// before its own checkpoint could drop them, adds nothing.
+// they were kept (records/carry.js, `captureTyped`).
 export function keepOnPage(records: readonly TypedWords[]) {
-  const held = loadDraft(PAGE_DRAFT)?.text ?? "";
   const words = records
     .flatMap(({ words, label }) =>
       words.trim() ? [label ? `${label}: ${words}` : words] : [],
     )
-    .filter((block) => !held.includes(block))
     .join("\n\n");
   if (!words) return;
   const text = onPage(words);

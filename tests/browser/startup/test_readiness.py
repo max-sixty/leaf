@@ -1225,6 +1225,26 @@ def test_a_reload_before_a_reloads_arrival_lands_carries_its_words_on(
     take_browser_errors(page)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_shorter_correction_a_reload_carries_joins_the_page_draft(
+    request, serve, engine
+):
+    """Words typed into a field the page can't name join the page's own draft on each
+    reload, a shorter correction typed after the first reload included, though the
+    draft already holds the longer words it starts with."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(leaf_page("Restarted", EVERY_EDITABLE))),
+    )
+    name = page.locator('input[name="who"]')
+    for words in ["Anna", "Ann"]:
+        name.fill(words)
+        page.evaluate("document.activeElement.blur()")
+        page.reload()
+        wait_until_ready(page)
+    expect(panel_field(page)).to_have_js_property("value", "Name: Anna\n\nName: Ann")
+
+
 def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
     """A box a reload put back ticked that the user then resets with the form's own
     Reset stays clear after the next reload: once the page has put back what its

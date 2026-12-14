@@ -387,9 +387,7 @@
   window.lfStorage = {
     stored,
     tabStore,
-    get checkpoint() {
-      return checkpoint;
-    },
+    checkpoint,
     keepCheckpoint,
   };
 })();

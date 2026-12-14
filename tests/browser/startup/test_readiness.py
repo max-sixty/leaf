@@ -20,11 +20,13 @@ from render_cases_widgets import (
 from render_harness import (
     LONG_PAGE,
     PANEL,
+    await_browser_errors,
     consume_browser_errors,
     expect_obligations_answered,
     expect_panel_offers,
     hold_routes,
     holding,
+    is_problem,
     leaf_page,
     open_page,
     open_threads,
@@ -1071,7 +1073,19 @@ def test_words_typed_before_the_root_fails_come_back_after_its_reload(browser, s
         )
         # The fallback stands over the page, editors and all, until the reload leaves:
         # the words are off the screen for that moment, and the reload carries them.
-        consume_browser_errors(page, {"code": "words-left-screen"})
+        # The watch reports each field's words in turn, so wait for every one.
+        covered = [
+            {"code": "words-left-screen", "words": words}
+            for words in ("Paris", "Grace", "Notes for MondayTwo")
+        ]
+        await_browser_errors(
+            page,
+            lambda found: all(
+                any(is_problem(problem, field) for problem in found)
+                for field in covered
+            ),
+        )
+        consume_browser_errors(page, *covered)
     wait_until_ready(page)
     expect(page.locator("details p")).to_have_text("Revised.")
     expect(page.locator("#town")).to_have_value("Paris")

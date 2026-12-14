@@ -2,10 +2,8 @@
    start two columns past that line's indent (code-face.css, `pre`), as lf-code's and
    lf-diff's rows do. The face wraps a block's long lines, and CSS has no way to indent
    each line by its own leading columns, so the hang needs a box per line. The rows
-   carry no mark: the maintainer chose the hang alone over a ↪ on each wrapped row, as
-   print (LaTeX's fvextra) and terminal editors (Vim's `showbreak`) draw, though a row
-   can then start in the column a deeper line starts in; on a column page a block grows
-   to its longest line before it wraps (layouts.css), which keeps wrapped rows rare.
+   carry no mark: the maintainer chose the hang alone over a ↪ on each wrapped row,
+   though a row can then start in the column a deeper line starts in.
 
    The boxes change no text. A <span> is phrasing content, not a text block
    (`$passages.phrasing`, kernel-registry.json), and each box holds

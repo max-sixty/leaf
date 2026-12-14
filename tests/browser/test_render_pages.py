@@ -1594,12 +1594,13 @@ def test_authored_blocks_choose_wide_or_available_space(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, engine):
     """A code block's line breaks are its content, so a `pre` standing in the column or
-    a flow takes the wide room, sized to its longest line (`declared-marks.ts`,
-    layouts.css): one whose lines fit keeps the column's width, a longer one grows
-    from the prose's start edge to fit its line, and one whose line runs past wide
-    stops there and wraps. A figure is part of the page's flow, so a block in one
-    breaks out while its caption keeps the column; a block in a plain `div` keeps
-    its box. The engine sizes the block to its content, so Firefox runs it too."""
+    a flow takes the wide room, sized to its longest line (layouts.css): one whose
+    lines fit keeps the column's width, a longer one grows from the prose's start edge
+    to fit its line, and one whose line runs past wide stops there and wraps. Its flow
+    reaches round it (`declared-marks.ts`), so a comment's card beside the flow stands
+    clear of the block. A figure is part of the page's flow, so a block in one breaks
+    out while its caption keeps the column; a block in a plain `div` keeps its box.
+    The engine sizes the block to its content, so Firefox runs it too."""
 
     def line(chars: int) -> str:
         return ("value = compute(" + "x" * chars)[:chars]
@@ -1622,20 +1623,20 @@ def test_a_code_block_takes_its_longest_line_s_width_up_to_wide(request, serve, 
     page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
     at = page.evaluate("""() => Object.fromEntries(
-      ['prose', 'short', 'medium', 'long', 'figured', 'caption', 'held'].map(id => {
-        const el = document.getElementById(id), box = el.getBoundingClientRect();
-        const rows = el.localName === 'pre'
-          ? Math.round((box.height - parseFloat(getComputedStyle(el).paddingTop))
-              / parseFloat(getComputedStyle(el).lineHeight))
-          : 0;
-        return [id, {left: box.left, width: box.width, rows}];
-      }))""")
+      ['prose', 'blocks', 'short', 'medium', 'long', 'figure', 'figured', 'caption', 'held']
+        .map(id => {
+          const {left, right, width, height} =
+            document.getElementById(id).getBoundingClientRect();
+          return [id, {left, right, width, height}];
+        }))""")
     prose, wide = at["prose"]["width"], wide_width(page)
     assert at["short"]["width"] == pytest.approx(prose, abs=1), at
     assert prose + 50 < at["medium"]["width"] < wide - 50, at
     for id in ("long", "figured"):
         assert at[id]["width"] == pytest.approx(wide, abs=1), (id, at)
-    assert at["long"]["rows"] > at["medium"]["rows"], at
+    assert at["long"]["height"] > at["medium"]["height"], at
+    for flow, block in (("blocks", "long"), ("figure", "figured")):
+        assert at[flow]["right"] >= at[block]["right"] - 1, (flow, at)
     assert at["caption"]["width"] == pytest.approx(prose, abs=1), at
     assert at["held"]["width"] == pytest.approx(prose, abs=1), at
     for id in ("short", "medium", "long", "figured", "held"):

@@ -411,11 +411,8 @@ sheet.replaceSync(`
      where a fence's container or the draft ends it, where code shares its opening line
      and at both ends of an indented block, takes that padding on the code's own line
      instead. */
-  .cm-line.lf-md-code-pad-start { --lf-pre-line-above: var(--lf-code-line); }
-  .cm-line.lf-md-code-pad-end { --lf-pre-line-below: var(--lf-code-line); }
-  /* A line's room above and below is a code block's padding. */
-  .cm-line {
-    padding-block: var(--lf-pre-line-above, 0px) var(--lf-pre-line-below, 0px); }
+  .cm-line.lf-md-code-pad-start { padding-block-start: var(--lf-code-line); }
+  .cm-line.lf-md-code-pad-end { padding-block-end: var(--lf-code-line); }
 `);
 
 type FieldEditor = Awaited<ReturnType<typeof loadFieldEditor>>;

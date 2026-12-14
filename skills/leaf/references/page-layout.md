@@ -15,8 +15,8 @@ gutter, or `data-width`; lay it out with your own CSS, and keep the page's title
 Layout's `header` and `footer` inside `main`. A workspace's `main` still fills the
 window, so anything beside it scrolls the page.
 
-On a column page, boards, diagrams, code diffs and code blocks (`pre`) take their own
-width, and any other block can break out with `data-width` ("Bounds and widths").
+On a column page, boards, diagrams, and code diffs declare their own width, and any
+other block can break out with `data-width` ("Bounds and widths").
 
 A workspace fills the window and ignores `data-width`: prose, callouts, prose diffs, and
 stacked option lists keep the reading measure (`--lf-measure`) while tables, charts,

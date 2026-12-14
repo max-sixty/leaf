@@ -272,8 +272,9 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
   const reports = (code) =>
     ruleReports(effectPurityRule, code, { filename: pkgTsFile, globals });
 
-  // A view that hands off to a helper of the module is held to the view's purity, through
-  // a chain of helpers and a helper an array method calls at once.
+  // A view that hands off to a helper of the module is held to the view's purity, an
+  // event handler's closure in the helper included, through a chain of helpers and a
+  // helper an array method calls at once.
   for (const [code, through] of [
     [
       `const draw = (h, model) => h.div.attr("data-focus", document.hasFocus() ? "" : undefined);
@@ -285,6 +286,11 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
        function draw(h) { return h.div.attr("data-focus", focusMark() ? "" : undefined); }
        Html.component({ name: "Chain" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`,
       "`draw` → `focusMark`",
+    ],
+    [
+      `const draw = (h) => h.div.on("focusout", () => Msg.Left({ on: document.hasFocus() ? "page" : "away" }));
+       Html.component({ name: "Handler" }).make({ init: () => null, update: {}, view: (h) => draw(h) });`,
+      "`draw`",
     ],
     [
       `const row = (item) => item + window.scrollY;

@@ -1310,7 +1310,7 @@ export const Deck = Html.component({
             ? pips.onMount(Drag({ card: open, id: drag.id, shown: drag.shown }))
             : pips
           ).children(
-            Array.from({ length: cards }, (_, index) => {
+            cardNodes.map((card, index) => {
               const mark = reading?.cards[index]?.mark ?? "";
               const current = index === open ? "step" : undefined;
               const pipMark = h.span
@@ -1328,7 +1328,7 @@ export const Deck = Html.component({
                 "lf-deck-pip",
                 undefined,
                 {
-                  key: `pip:${cardNodes[index]?.key ?? index}`,
+                  key: `pip:${card.key}`,
                   name: pipLabel(index, mark),
                 },
                 (press) =>
@@ -1384,12 +1384,12 @@ export const Deck = Html.component({
     const showRecap = open === null || leavingRecap;
     const rows =
       showRecap && reading
-        ? reading.cards.flatMap((card, index) => {
-            const entry = card.recap;
+        ? cardNodes.flatMap((card, index) => {
+            const entry = reading.cards[index]?.recap;
             if (!entry) return [];
             return [
               h.li
-                .key(cardNodes[index]?.key ?? String(index))
+                .key(card.key)
                 .children(
                   h.a.attr("href", entry.href ?? undefined).children(entry.name),
                   h.span.attr("data-lf-voice", entry.voice).children(entry.words),

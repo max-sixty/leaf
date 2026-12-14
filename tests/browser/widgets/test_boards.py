@@ -626,6 +626,53 @@ def test_cancelling_a_pointer_drag_restores_the_card_without_a_move(
     assert not posts
 
 
+def test_focus_leaving_a_grabbed_grip_puts_the_card_back(browser, serve):
+    """A keyboard grab lasts while the user stays on the card's grip. Tabbing away lets
+    the card go where it was picked up, says so, and records nothing."""
+    page = open_page(browser, serve(BOARD_PAGE))
+    posts = []
+    page.on(
+        "request",
+        lambda request: posts.append(request) if "/api/event" in request.url else None,
+    )
+    page.locator("#card-heater .lf-grip").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    expect(page.locator("#col-done > #card-heater")).to_have_count(1)
+
+    page.keyboard.press("Tab")
+    expect(page.locator("#col-todo > #card-heater")).to_have_count(1)
+    expect(page.locator(".lf-live")).to_have_text("Heated perch — move cancelled")
+    wait_for_check_api(page, "(api) => !api.dragHeld(api.readAtom)")
+    expect(page.locator(".lf-lift")).to_have_count(0)
+    assert not posts
+
+
+def test_a_scroll_under_a_still_pointer_moves_the_dragged_card(browser, serve):
+    """While a pointer drags a card, the slot under it follows the page as it scrolls,
+    though the pointer itself stays put."""
+    page = open_page(browser, serve(TALL_BOARD_PAGE))
+    resized(page, 390, 500)
+    grip = page.locator("#sq-card-0 .lf-grip").bounding_box()
+    page.mouse.move(grip["x"] + grip["width"] / 2, grip["y"] + grip["height"] / 2)
+    page.mouse.down()
+    # Into the middle of the window, clear of the edges that scroll by themselves.
+    page.mouse.move(grip["x"] + grip["width"] / 2, 250, steps=8)
+    expect(page.locator(".lf-inhand")).to_have_count(1)
+    index = """() => {
+      const card = document.querySelector('#sq-card-0');
+      return [...card.parentElement.querySelectorAll(':scope > lf-card')].indexOf(card);
+    }"""
+    before = page.evaluate(index)
+
+    page.mouse.wheel(0, 400)
+    scroll_settled(page)
+    page.wait_for_function(f"() => ({index})() > {before}")
+    page.keyboard.press("Escape")
+    expect(page.locator("#sq-col-0 > lf-card").first).to_have_id("sq-card-0")
+    page.mouse.up()
+
+
 GRIPPED_CARD_PAGE = leaf_page(
     "Gripped card",
     """

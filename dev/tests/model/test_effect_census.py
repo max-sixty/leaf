@@ -225,14 +225,24 @@ BOOT = """\
 
 
 ASKS = """\
-import { Atom, Html } from "/vendor/effect-ui.js";
+import { Atom, Html, Mount } from "/vendor/effect-ui.js";
 import { documentRuntime } from "./base/effect-runtime.js";
+let next = 0;
 const asked = Atom.make(null);
 export const askKey = (to) =>
   asked.set({ count: (asked.peek()?.count ?? 0) + 1, to });
 export const open = () =>
   documentRuntime.registry.update(opening, (was) => ({ key: (was?.key ?? 0) + 1 }));
+const Land = Mount.make("Land", {}, () => null);
+const revealing = (model, card) => ({
+  reveal: { card, ask: model.asks + 1 },
+  asks: model.asks + 1,
+});
+export const outset = ({ rect }) => ({
+  box: { left: rect.left - 1, right: rect.right + 1 },
+});
 export const Walk = Html.component({ name: "Walk" }).make({
+  init: () => ({ id: ++next, steps: 0 }),
   update: {
     Stepped: ($, { key }) =>
       $.evolve({ walk: { key, step: ($.model.walk?.step ?? 0) + 1 } }),
@@ -242,22 +252,20 @@ export const Walk = Html.component({ name: "Walk" }).make({
       const id = $.model.steps + 1;
       return $.evolve({ landed: { id, key }, steps: id });
     },
-    Pressed: ($) => $.set({ count: ($.model?.count ?? 0) + 1 }),
-    Moved: ($) => $.evolve({ steps: $.model.steps + 1 }),
     Revealed: ($, { card }) => $.evolve(revealing($.model, card)),
+    Returned: ($) => $.evolve({ returned: $.model.steps + 1 }),
+    Moved: ($) => $.evolve({ steps: $.model.steps + 1 }),
   },
-  view: (h, model) => h.span.children(String(model.walk?.step ?? 0 + 1)),
-});
-const revealing = (model, card) => ({
-  reveal: { card, ask: model.asks + 1 },
-  asks: model.asks + 1,
-});
-export const settled = (state, keys) => ({
-  ...state,
-  settle: { gen: state.settle.gen + 1, keys },
-});
-export const outset = ({ rect }) => ({
-  box: { left: rect.left - 1, right: rect.right + 1 },
+  view: (h, model) => {
+    const { asked } = model;
+    const show = { reveal: model.reveal };
+    return h.div
+      .onMount(Land({ walk: model.walk, landed: $.model.landed, show }))
+      .children(
+        Child(h, { props: { asked, returned: model.returned } }),
+        h.span.children(String(model.steps + 1)),
+      );
+  },
 });
 """
 
@@ -289,11 +297,12 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     # field its methods or the handlers its constructor makes change, nested, deleted or
     # through a mutating method, wherever the class is declared, and a class nested in
     # it counts its own. A classic script's body and the blocks in it are its top level,
-    # and `KEPT` names declarations there. A value raised by one as the one counter of an
-    # object that is a field's value is a counter, in a component's `update` (in place,
-    # through an updater or bound to a name first), a helper it calls or a reducer; a
-    # field raised on its own, a shared atom's count, an opening's key and a box moved
-    # by a pixel each way are none.
+    # and `KEPT` names declarations there. A value raised by one is a counter where the
+    # field it is written into, or the field whose object holds it, reaches a Mount's
+    # args or a child's props, read off the Model or bound from it, directly or through
+    # a const: in place, through an updater, bound to a name first or in a helper the
+    # update calls. A field the view only draws, a shared atom's count, an opening's
+    # key, an instance's number and a box moved by a pixel each way are none.
     reader = "browser/runtime/reader.ts"
     boot = "browser/runtime/boot.ts"
     assert effect_census.census(tmp_path) == {
@@ -315,9 +324,9 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("module-state", boot, "<module>"): 1,
         ("module-state", "browser/runtime/asks.ts", "asked"): 1,
         ("atom-write", "browser/runtime/asks.ts", "open"): 1,
-        ("counter", "browser/runtime/asks.ts", "Walk"): 3,
+        ("module-state", "browser/runtime/asks.ts", "next"): 1,
+        ("counter", "browser/runtime/asks.ts", "Walk"): 4,
         ("counter", "browser/runtime/asks.ts", "revealing"): 1,
-        ("counter", "browser/runtime/asks.ts", "settled"): 1,
     }
 
 

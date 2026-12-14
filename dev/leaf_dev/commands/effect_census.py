@@ -53,17 +53,18 @@ The classes a reviewer judges, whose growth the check reports without refusing i
   class declared anywhere in the module changes after construction, however long its
   instances live. Effect UI's shared state (`UiAtom.share`, `UiAtom.family`) is none,
   since its `set` returns an Effect for an owner to run.
-- `counter`: a value raised by one as the one counter of an object that is itself the
-  value of a field, written whole or as an updater's result, in place or bound to a
-  name first (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`):
-  the numbered request a component's `update` writes into its Model, or a helper or a
-  reducer hands it to write, for a child's props or a Mount's args to act on each time
-  it changes, and again when they remount. A Model field raised by one on its own, a
-  tally kept outside a Model, a shared value read through `onChange` and a key naming a
-  fresh opening are none, and nor is an object with more than one field moved by one,
-  as a box grown by a pixel each way. Syntax can't tell a numbered request from a
-  numbered trip a shared atom's reducer hands its readers to answer by number, so the
-  reviewer judges each entry.
+- `counter`: a value raised by one that reaches a child's props or a Mount's args: the
+  field of a component's Model it is written into, or the field whose object holds it
+  (`walk: { key, step: step + 1 }`, `asked: (was) => ({ n: was.n + 1 })`), is read
+  off the Model (`model.F`, `$.model.F` or a name bound from it) into an object of
+  props or of a Mount's args in the same module, directly or through a const that
+  holds the object. The raise counts wherever the module writes it: in `update`, a
+  helper it calls or a reducer, in place, as an updater's result or bound to a name
+  first. The child acts each time the value changes, and again when it remounts. A
+  field the view only draws, a count a shared atom hands its readers through
+  `onChange`, a key naming a fresh opening and a value a module raises to number its
+  instances reach no such object, so none is a counter. A counter a reducer in one
+  module raises for a Mount another module draws isn't seen.
 - `named`: an owner the roadmap names that no pattern finds (`NAMED`), while its module
   still declares it.
 

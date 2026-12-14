@@ -187,13 +187,14 @@ export const statusNodes =      (
 
 /** A walk's stops as pips (records/walk-position.js, `WalkStops`), each marked for the
  *  theme to colour (floating-panel.css), the one the user is at among them, with news's
- *  one dot on a stop holding unread news. Hidden from assistive technology, which hears
- *  the position's words the field says beside them. */
-export const StopPips =      (h             , { stops, at }           ) =>
+ *  one dot on a stop holding unread news. The pips stand in for the walk's position in
+ *  words, so a reader who can't see them hears those words as the strip's name. */
+export const StopPips =      (h             , { stops, at, label }           ) =>
   h.span
     .key("pips")
     .class("lf-stops")
-    .attr("aria-hidden", "true")
+    .attr("role", "img")
+    .attr("aria-label", label)
     .attr("style", `--lf-stops: ${stops.length}`)
     .children(
       stops.map((stop, index) =>

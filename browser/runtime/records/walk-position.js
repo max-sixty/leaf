@@ -88,8 +88,12 @@ import { renderedUnder } from "../lib/shadow-tree.js";
 
 
 
-/** A walk's stops as a pip each, in the list's order, and the one the user is at
- *  (`at`, from 0). */
+/** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
+ *  from 0), and the walk's words for a reader who can't see them (`label`). */
+
+
+
+
 
 
 
@@ -152,8 +156,11 @@ export function listWalkPosition   (
 export const walkStops = (walk
 
 
+
  )                   =>
-  walk.marks ? Object.freeze({ stops: walk.marks, at: walk.position - 1 }) : null;
+  walk.marks
+    ? Object.freeze({ stops: walk.marks, at: walk.position - 1, label: walk.text })
+    : null;
 
 export function walkPosition() {
   if (!walking) return null;

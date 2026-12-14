@@ -88,9 +88,13 @@ export type StopMark = {
   readonly unread: boolean;
   readonly working: boolean;
 };
-/** A walk's stops as a pip each, in the list's order, and the one the user is at
- *  (`at`, from 0). */
-export type WalkStops = { readonly stops: readonly StopMark[]; readonly at: number };
+/** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
+ *  from 0), and the walk's words for a reader who can't see them (`label`). */
+export type WalkStops = {
+  readonly stops: readonly StopMark[];
+  readonly at: number;
+  readonly label: string;
+};
 
 export type WalkPosition = {
   target: unknown;
@@ -152,8 +156,11 @@ export function listWalkPosition<T>(
 export const walkStops = (walk: {
   readonly marks: readonly StopMark[] | null;
   readonly position: number;
+  readonly text: string;
 }): WalkStops | null =>
-  walk.marks ? Object.freeze({ stops: walk.marks, at: walk.position - 1 }) : null;
+  walk.marks
+    ? Object.freeze({ stops: walk.marks, at: walk.position - 1, label: walk.text })
+    : null;
 
 export function walkPosition() {
   if (!walking) return null;

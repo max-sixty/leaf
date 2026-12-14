@@ -196,11 +196,19 @@ test("a walk's stops draw as pips where they have marks", () => {
     { mark: "user", unread: true, working: false },
     { mark: "thread", unread: false, working: false },
   ];
-  assert.deepEqual(walkStops({ marks, position: 2 }), { stops: marks, at: 1 });
-  assert.deepEqual(walkStops({ marks: [marks[0]], position: 1 }), {
-    stops: [marks[0]],
-    at: 0,
+  assert.deepEqual(walkStops({ marks, position: 2, text: "Thread 2 of 2" }), {
+    stops: marks,
+    at: 1,
+    label: "Thread 2 of 2",
   });
+  assert.deepEqual(
+    walkStops({ marks: [marks[0]], position: 1, text: "Thread 1 of 1" }),
+    {
+      stops: [marks[0]],
+      at: 0,
+      label: "Thread 1 of 1",
+    },
+  );
   // A walk with no marks has no pips, and says its words alone.
-  assert.equal(walkStops({ marks: null, position: 2 }), null);
+  assert.equal(walkStops({ marks: null, position: 2, text: "Change 2 of 5" }), null);
 });

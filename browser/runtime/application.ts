@@ -193,7 +193,7 @@ function createApplication({
     pressComment: () => responseSurface.bar.pressComment(),
     pressRest: () => responseSurface.bar.pressRest(),
     pressSuggest: () => responseSurface.bar.pressSuggest(),
-    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    closeOptions: () => responseSurface.bar.closeOptions(),
     react: (emoji) => reactions.reactOnBar(emoji),
   });
   let targets: ReturnType<typeof createTargetPicker>;

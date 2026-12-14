@@ -32,14 +32,11 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress, pressAttributes } from "../../lib/controls.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { focusDestination, focused } from "../../dom/focus.js";
-import { readAtom } from "../../base/state-atom.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
-import { cycledRow, hasRows } from "../../dom/keyboard/bindings.js";
+import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
-import { rowArrows } from "../../lib/keys.js";
 import type { createThreadActions } from "./actions.js";
 import type { MessageReading } from "./messages.js";
 
@@ -56,9 +53,7 @@ const triggerOf = (palette: string) => `${palette}-trigger`;
 const TriggerRef = Html.ref("ReactionStrip.trigger", "button");
 const ListRef = Html.ref("ReactionStrip.list", "div");
 
-/** Moves focus one reaction on through the open list `palette`, or back for the key
- *  that steps back, coming round at either end, from the one focus is on, or from the
- *  end the step faces where it is on none. */
+/** Moves focus one reaction on through the open list `palette` (`stepFocus`). */
 export const StepReaction = Command.make(
   "ReactionStrip.step",
   { args: { palette: Schema.String, binding: Schema.String } },
@@ -66,15 +61,7 @@ export const StepReaction = Command.make(
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const list = Option.getOrNull(yield* refs.lookup(ListRef.at(palette)));
-      const choices = list ? [...list.querySelectorAll(".lf-react")] : [];
-      if (!hasRows(choices)) return Component.noop;
-      const backward = [rowArrows(choices[0])[0], "ArrowUp", "Shift+Tab"].includes(
-        binding,
-      );
-      focusDestination(
-        cycledRow(choices, focused(readAtom), backward ? -1 : 1),
-        "move",
-      );
+      if (list) stepFocus([...list.querySelectorAll(".lf-react")], binding);
       return Component.noop;
     }),
 );

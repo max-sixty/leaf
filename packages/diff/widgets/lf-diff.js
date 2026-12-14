@@ -1971,12 +1971,15 @@ const ConnectFile = Schema.Struct({
 // draws. They land on the file's head where the file still stands, as one whose
 // evidence turns between a pure rename and a change, whose head is another element,
 // else on the head of the nearest file still shown, after theirs where there is one, so
-// the keys that walk the diff go on from there.
+// the keys that walk the diff go on from there. A separator press takes away the control
+// it was made on too, and lands the user itself once its rows stand (`pressed`), so
+// while one waits (`pressing`) the user is left where the draw put them.
 const Connect = Mount.makeStream(
   "ConnectDiff",
   {
     args: {
       files: Schema.Array(ConnectFile),
+      pressing: Schema.Boolean,
     },
   },
   (body                , args, changes) =>
@@ -2014,7 +2017,7 @@ const Connect = Mount.makeStream(
               : null;
         });
         const handOn = (was                        ) => {
-          if (!standing || standing.node.isConnected) return;
+          if (current.pressing || !standing || standing.node.isConnected) return;
           const active = document.activeElement;
           if (active && active !== document.body) return;
           const order = was.map(({ path }) => path);
@@ -3137,7 +3140,7 @@ function view(h   , props           , model           ) {
     .attr("data-lf-gen", "1")
     .attr("data-lf-pinned", props.pinned ? "" : undefined)
     .style({ minBlockSize: model.hold })
-    .onMount(Connect({ files: shown }));
+    .onMount(Connect({ files: shown, pressing: model.pressed !== null }));
   const drawn = (keys            ) =>
     failed
       ? body.children(files(h, props, model, derived, places))

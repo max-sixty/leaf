@@ -13,7 +13,7 @@ export * as FiberHandle from "effect/FiberHandle";
 export * as FiberMap from "effect/FiberMap";
 export * as FiberSet from "effect/FiberSet";
 export * as HashSet from "effect/HashSet";
-export { KeyValueStore } from "effect/persistence";
+export * as KeyValueStore from "./key-value-store.mjs";
 export * as Layer from "effect/Layer";
 export * as Logger from "effect/Logger";
 export * as Option from "effect/Option";

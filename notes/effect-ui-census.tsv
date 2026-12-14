@@ -478,7 +478,6 @@ impure-component	packages/default/widgets/shot-component.ts	Shot	1
 impure-component	packages/diff/widgets/lf-diff.ts	Diff	12
 impure-component	packages/file-editor/widgets/lf-file-editor.ts	FileEditor	1
 impure-component	packages/playground/widgets/lf-playground.ts	Playground	10
-impure-component	packages/playwright/widgets/lf-trace.ts	Trace	36
 listener-set	browser/runtime/annotations/annotation-overlay/margin-layout.ts	rows	1
 listener-set	browser/runtime/annotations/composing/input.ts	pressing	1
 listener-set	browser/runtime/base/frame-visibility.ts	observers	1

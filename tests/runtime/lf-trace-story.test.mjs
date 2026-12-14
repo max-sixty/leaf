@@ -352,13 +352,29 @@ test("a view the tab kept waits for its recording to arrive", () =>
   story(
     (s) => {
       s.send({ _tag: "ChosePace", pace: "review" }).expectNone();
-      s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      // The kept view already stands on this archive, so the tab has nothing to keep.
+      s.props((given) => ({ ...given, value: read(recording) })).expectNone();
       assert.equal(here(s.model).selected, phase("goto", "before"));
     },
     { kept: { view: saved }, value: undefined },
   ));
+
+test("a second archive starts over where a fresh recording opens, keeping the pace", () => {
+  const other = { ...recording, archive: { sha256: "b".repeat(64), format: 10 } };
+  let opens = null;
+  story((s) => (opens = here(s.model).selected), { value: read(other) });
+  story((s) => {
+    s.send({ _tag: "Stepped", delta: 1 });
+    settleKept(s);
+    s.send({ _tag: "ChosePace", pace: "review" });
+    settleKept(s);
+    s.props((given) => ({ ...given, value: read(other) }));
+    settleKept(s);
+    assert.equal(s.model.archive, other.archive.sha256);
+    assert.equal(here(s.model).selected, opens);
+    assert.equal(s.model.pace, "review");
+  });
+});
 
 test("a paired moment lands once a later delivery of the archive holds its target", () =>
   story(
@@ -378,7 +394,6 @@ test("a paired moment lands once a later delivery of the archive holds its targe
           },
         ],
       }));
-      s.send({ _tag: "Stepped", delta: 0 });
       settleKept(s);
       assert.equal(here(s.model).selected, phase("goto", "after"));
       assert.equal(s.model.pairing, null);
@@ -592,9 +607,7 @@ test("a moment the user chooses replaces a pairing still waiting for its target"
             key: "earlier",
           },
         ],
-      }));
-      s.send({ _tag: "Stepped", delta: 0 });
-      settleKept(s);
+      })).expectNone();
       assert.deepEqual(
         [here(s.model).selected, s.model.compared],
         [phase("click", "after"), "chosen"],
@@ -612,7 +625,6 @@ test("a fit asked for before the recording arrives replaces the view the tab kep
     (s) => {
       s.send({ _tag: "SetInspection", view: null }).expectNone();
       s.props((given) => ({ ...given, value: read(recording) }));
-      s.send({ _tag: "Stepped", delta: 0 });
       settleKept(s);
       assert.equal(here(s.model).image, null);
     },

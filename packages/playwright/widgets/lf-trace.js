@@ -281,7 +281,7 @@ const checkpointOf = (
 const inputSent = (action             ) =>
   action.phases.action?.timestamp ?? action.endTime ?? action.startTime;
 const hex = (text        ) =>
-  [...new globalThis.TextEncoder().encode(text)]
+  [...new TextEncoder().encode(text)]
     .map((n) => n.toString(16).padStart(2, "0"))
     .join("");
 const nodeName = (node           ) =>
@@ -986,6 +986,8 @@ const Message = UiSchema.TaggedEnum({
     stands: Schema.Boolean,
     shown: Schema.Boolean,
   },
+  // The host delivered the recording, or its moments, again (`settle`).
+  Delivered: {},
 });
 
 
@@ -1029,12 +1031,14 @@ const withFrame = (model       , frame               )        => ({
   width: frame.width,
   font: frame.font,
 });
-// The playhead moved to `selected`, on a capture or, with `cursorTime`, between two.
+// The playhead moved to `selected`, on a capture or, with `cursorTime`, between two
+// (`standing`).
 const atPoint = (
+  ctx         ,
   model       ,
   selected               ,
   cursorTime                = null,
-)        => withHere(model, { selected, cursorTime });
+)        => standing(ctx, withHere(model, { selected, cursorTime }));
 
 // The scope's points and where the playhead stands among them.
 
@@ -1095,6 +1099,7 @@ function selectDefault(ctx         , model       )        {
     }) ??
     items[0];
   return atPoint(
+    ctx,
     {
       ...model,
       chosenBookmark: moment && destination === point?.id ? moment.index : null,
@@ -1107,13 +1112,12 @@ function selectDefault(ctx         , model       )        {
 const selectScope = (model       , scope        )        =>
   scope === model.scope ? model : { ...paused(model), scope };
 
-// The Model as it stands for this delivery: a new archive starts over, keeping how the
-// user reads, the paired moment and an image view set while it waited; a scope the
-// delivery lacks becomes the one its authored moments open in, or its first; a point
-// it lacks becomes the default one; a pairing still owed lands once its target is
-// here; and a point with no image shows none. A draw and every update read the Model
-// through this. Until a delivery names its archive, the Model, the tab's view among it,
-// stands as it is.
+// The Model as it stands for a delivery of the recording (`Delivered`): a new archive
+// starts over, keeping how the user reads, the paired moment and an image view set
+// while it waited; a scope the delivery lacks becomes the one its authored moments open
+// in, or its first; a pairing still owed lands once its target is here; and the
+// playhead stands where it did, or where a fresh recording opens (`placed`). Until a
+// delivery names its archive, the Model, the tab's view among it, stands as it is.
 function settle(ctx         , model       )        {
   const { index } = ctx;
   if (!index) return model;
@@ -1132,23 +1136,37 @@ function settle(ctx         , model       )        {
         index.choices[0]?.[0] ??
         null,
     };
-  if (next.pairing && pairable(ctx, next.pairing))
-    next = { ...revealMoment(ctx, next, next.pairing), pairing: null };
+  next = landPairing(ctx, next);
   if (next.pendingInspection)
     next = {
       ...withImageView(next, next.pendingInspection.view),
       pendingInspection: null,
     };
-  const { selected } = here(next);
-  if (selected === null || !scopeIndex(index, next.scope).positions.has(selected))
-    next = selectDefault(ctx, next);
-  const place = placeOf(ctx, next);
+  return placed(ctx, next);
+}
+
+// The Model with its playhead on a point of the scope shown: where it stood, or where a
+// fresh recording opens there (`selectDefault`).
+function placed(ctx         , model       )        {
+  const { selected } = here(model);
+  return ctx.index &&
+    (selected === null || !scopeIndex(ctx.index, model.scope).positions.has(selected))
+    ? selectDefault(ctx, model)
+    : standing(ctx, model);
+}
+
+// What follows from the point the playhead stands on: one with an action keeps its
+// details in place under the frames after it (`metadata`), and one with no image shows
+// none, so no capture stands for it.
+function standing(ctx         , model       )        {
+  const place = placeOf(ctx, model);
+  let next = model;
   if (place?.point?.action && next.metadata !== here(next).selected)
     next = { ...next, metadata: here(next).selected };
   if (
     next.shown !== null &&
     place &&
-    !evidenceAt(index, place.scope, place.point).image
+    !evidenceAt(place.index, place.scope, place.point).image
   )
     next = { ...next, shown: null, viewed: false, frame: null };
   return next;
@@ -1191,7 +1209,7 @@ function revealTime(ctx         , model       , mode                   )        
 function navigate(ctx         , model       , id               )        {
   return revealTime(
     ctx,
-    atPoint({ ...paused(model), chosenBookmark: null }, id),
+    atPoint(ctx, { ...paused(model), chosenBookmark: null }, id),
     "center",
   );
 }
@@ -1251,6 +1269,7 @@ function seek(ctx         , model       , elapsed        )        {
   const place = placeOf(ctx, model);
   if (!place || !place.scope.items.length) return model;
   return atPoint(
+    ctx,
     { ...paused(model), chosenBookmark: null },
     pointAt(place.scope, elapsed).id,
     elapsed,
@@ -1307,7 +1326,7 @@ function reveal(
     )
   )
     next = selectScope(next, target.scope);
-  next = atPoint({ ...next, treeOpen: next.treeOpen || !!target.node }, selected);
+  next = atPoint(ctx, { ...next, treeOpen: next.treeOpen || !!target.node }, selected);
   return revealTime(ctx, next, "center");
 }
 
@@ -1324,6 +1343,12 @@ const pairable = (ctx         , key        ) => {
     destinationOf(ctx.index, match.target) !== null
   );
 };
+// A pairing still owed, landed where this recording's data holds its target.
+function landPairing(ctx         , model       )        {
+  return model.pairing && pairable(ctx, model.pairing)
+    ? { ...revealMoment(ctx, model, model.pairing), pairing: null }
+    : model;
+}
 function revealMoment(ctx         , model       , key        )        {
   const match = pairedBookmark(ctx, key);
   return match && match.target !== null && pairable(ctx, key)
@@ -1345,6 +1370,7 @@ function play(ctx         , model       )        {
     cursorTime !== null ? origin + cursorTime : (place.point ?? first).timestamp;
   if (time >= last.timestamp) time = first.timestamp;
   return atPoint(
+    ctx,
     { ...model, playing: true, chosenBookmark: null },
     pointAt(place.scope, time - origin).id,
     time - origin,
@@ -1401,7 +1427,7 @@ function tick(ctx         , model       , delta        )        {
   );
   const moved = revealTime(
     ctx,
-    atPoint(model, pointAt(place.scope, next - origin).id, next - origin),
+    atPoint(ctx, model, pointAt(place.scope, next - origin).id, next - origin),
     "page",
   );
   return next === last.timestamp ? paused(moved) : moved;
@@ -1412,7 +1438,7 @@ function tick(ctx         , model       , delta        )        {
 // playback a capture of the committed one's page and size shows at once as a frame,
 // once it has decoded; one that fails to decode is passed by, the frame before it
 // staying. Captures of another size or page wait for the Viewer, as do all of them
-// once playback stops. A point with no image shows none (`settle`).
+// once playback stops. A point with no image shows none (`standing`).
 function pictureOf(ctx         , model       ) {
   const place = placeOf(ctx, model);
   const wanted = place ? evidenceAt(place.index, place.scope, place.point).image : null;
@@ -2410,7 +2436,7 @@ function MomentList(
 function draw(
   h             ,
   props       ,
-  stored       ,
+  model       ,
   compare                          ,
 ) {
   const id = traceIdOf(props);
@@ -2418,7 +2444,6 @@ function draw(
   const dataOrigin = props.value?.origin ?? null;
   const quoted = Boolean(props.exhibit);
   const ctx = contextOf(props);
-  const model = settle(ctx, stored);
   const { index } = ctx;
   const trace = index?.trace ?? null;
   const picture = pictureOf(ctx, model);
@@ -3318,15 +3343,20 @@ export const Trace = Html.component({
   },
 }).make({
   init: ({ props }) => settle(contextOf(props), initialModel(props)),
+  onPropsChange: (props, previous) =>
+    props.value === previous.value &&
+    props.children === previous.children &&
+    props.bookmarks === previous.bookmarks
+      ? undefined
+      : Message.Delivered(),
   // Playback is a clock that runs while the Model plays, and stops as the page hides;
   // while it plays, the frame it waits on and the next few captures decode.
   subscriptions: ({ props, model }) => {
     const ctx = contextOf(props);
-    const settled = settle(ctx, model);
-    const picture = pictureOf(ctx, settled);
+    const picture = pictureOf(ctx, model);
     if (!model.playing) return [];
     const place = picture.place;
-    const at = positionOf(place, settled);
+    const at = positionOf(place, model);
     const upcoming = new Map(
       place
         ? place.scope.items.slice(at + 1, at + 9).flatMap((next) => {
@@ -3345,9 +3375,10 @@ export const Trace = Html.component({
     ];
   },
   update: {
+    Delivered: ($) => commit($, settle(contextOf($.props), $.model)),
     MeasuredTimeline: ($, { width, font }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const place = placeOf(ctx, model);
       const duration = place
         ? Math.max(1, place.scope.bounds.end - place.scope.bounds.start)
@@ -3359,16 +3390,16 @@ export const Trace = Html.component({
     },
     PointedMark: ($, { tip }) => $.evolve({ pointed: tip }),
     PannedTimeline: ($, { start }) => {
-      const model = settle(contextOf($.props), $.model);
+      const model = $.model;
       return commit($, withHere(paused(model), { start }));
     },
     SeekedTimeline: ($, { time }) => {
       const ctx = contextOf($.props);
-      return commit($, seek(ctx, settle(ctx, $.model), time));
+      return commit($, seek(ctx, $.model, time));
     },
     PickedMark: ($, { lane, id, time }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       if (lane === "moments") {
         const moment = ctx.moments.find((one) => String(one.number) === id);
         if (moment?.scope) return visitMoment($, ctx, model, moment, false);
@@ -3392,23 +3423,23 @@ export const Trace = Html.component({
       ),
     PressedFirst: ($) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const place = placeOf(ctx, model);
       return commit($, navigate(ctx, model, place?.scope.items.at(0)?.id ?? null));
     },
     PressedLast: ($) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const place = placeOf(ctx, model);
       return commit($, navigate(ctx, model, place?.scope.items.at(-1)?.id ?? null));
     },
     Stepped: ($, { delta }) => {
       const ctx = contextOf($.props);
-      return commit($, step(ctx, settle(ctx, $.model), delta));
+      return commit($, step(ctx, $.model, delta));
     },
     SteppedEvent: ($, { delta }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       return commit($, navigate(ctx, model, eventStop(ctx, model, delta)));
     },
     PressedPlay: ($, { pointerId }) =>
@@ -3418,7 +3449,7 @@ export const Trace = Html.component({
     // canceled mouse press cannot decide a later keyboard or command action.
     ClickedPlay: ($, { pointerId, pointer }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const pressed = model.pressedPlay;
       const pause =
         pressed && pointer && pressed.pointerId === pointerId
@@ -3431,42 +3462,35 @@ export const Trace = Html.component({
     },
     Played: ($) => {
       const ctx = contextOf($.props);
-      return commit($, play(ctx, settle(ctx, $.model)));
+      return commit($, play(ctx, $.model));
     },
-    Paused: ($) => commit($, paused(settle(contextOf($.props), $.model))),
-    ChangedVisibility: ($, { visible }) =>
-      visible ? $ : commit($, paused(settle(contextOf($.props), $.model))),
-    PausedForReading: ($) =>
-      $.model.playing ? commit($, paused(settle(contextOf($.props), $.model))) : $,
+    Paused: ($) => commit($, paused($.model)),
+    ChangedVisibility: ($, { visible }) => (visible ? $ : commit($, paused($.model))),
+    PausedForReading: ($) => ($.model.playing ? commit($, paused($.model)) : $),
     InspectedEvidence: ($) => {
       const ctx = contextOf($.props);
-      return commit($, inspectEvidence(ctx, settle(ctx, $.model)));
+      return commit($, inspectEvidence(ctx, $.model));
     },
     Ticked: ($, { delta }) => {
       const ctx = contextOf($.props);
-      return commit($, tick(ctx, settle(ctx, $.model), delta));
+      return commit($, tick(ctx, $.model, delta));
     },
     ChosePace: ($, { pace }) =>
-      pace === "recorded" || pace === "review"
-        ? commit($, { ...settle(contextOf($.props), $.model), pace })
-        : $,
+      pace === "recorded" || pace === "review" ? commit($, { ...$.model, pace }) : $,
     ChoseScope: ($, { scope }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      if (!ctx.index?.choices.some(([id]) => id === scope) || scope === model.scope)
+      if (!ctx.index?.choices.some(([id]) => id === scope) || scope === $.model.scope)
         return $;
-      return commit($, settle(ctx, selectScope(model, scope)));
+      return commit($, placed(ctx, selectScope($.model, scope)));
     },
     PressedMoment: ($, { index }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const moment = ctx.moments.find((one) => one.index === index);
       return moment?.scope ? visitMoment($, ctx, model, moment, true) : $;
     },
     ToggledTree: ($, { open }) =>
-      open === $.model.treeOpen
-        ? $
-        : commit($, { ...settle(contextOf($.props), $.model), treeOpen: open }),
+      open === $.model.treeOpen ? $ : commit($, { ...$.model, treeOpen: open }),
     ToggledScale: ($, { open }) => {
       if (open === $.model.scaleOpen) return $;
       const step = $.evolve({ scaleOpen: open });
@@ -3481,7 +3505,7 @@ export const Trace = Html.component({
     },
     PressedScale: ($, { scale }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const image = ctx.index ? imageOf(ctx.index, model.shown) : null;
       const next =
         scale === "fit"
@@ -3501,7 +3525,7 @@ export const Trace = Html.component({
     },
     ZoomedImage: ($, { factor }) => {
       const ctx = contextOf($.props);
-      const model = inspectEvidence(ctx, settle(ctx, $.model));
+      const model = inspectEvidence(ctx, $.model);
       return commit(
         $,
         zoomView(model, ctx.index ? imageOf(ctx.index, model.shown) : null, factor),
@@ -3509,7 +3533,7 @@ export const Trace = Html.component({
     },
     PannedImage: ($, { x, y }) => {
       const ctx = contextOf($.props);
-      const model = inspectEvidence(ctx, settle(ctx, $.model));
+      const model = inspectEvidence(ctx, $.model);
       const image = ctx.index ? imageOf(ctx.index, model.shown) : null;
       const view = viewOf(model, image);
       if (!view || !model.canvas?.width) return commit($, model);
@@ -3522,19 +3546,18 @@ export const Trace = Html.component({
         }),
       );
     },
-    CommittedPicture: ($, { id, viewed }) => {
-      const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
-      const next = { ...model, shown: id, viewed, frame: null };
-      return commit($, next);
-    },
+    CommittedPicture: ($, { id, viewed }) =>
+      commit(
+        $,
+        standing(contextOf($.props), { ...$.model, shown: id, viewed, frame: null }),
+      ),
     InspectedPicture: ($, { id, view, ratio }) =>
       id === $.model.shown ? commit($, { ...withImageView($.model, view), ratio }) : $,
     ScaledPicture: ($, { id, ratio, canvas }) =>
       id === $.model.shown ? $.evolve({ ratio, canvas }) : $,
     GrabbedPicture: ($, { touch }) => {
       const ctx = contextOf($.props);
-      const model = settle(ctx, $.model);
+      const model = $.model;
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
       return model.shown ? step.run(HtmlCommand.focus(ImageViewportRef, noop)) : step;
     },
@@ -3547,7 +3570,7 @@ export const Trace = Html.component({
     MeasuredViewport: ($, { width }) =>
       width === 0 && $.model.playing
         ? commit($, {
-            ...paused(settle(contextOf($.props), $.model)),
+            ...paused($.model),
             viewportWidth: width,
           })
         : $.evolve({ viewportWidth: width }),
@@ -3556,7 +3579,7 @@ export const Trace = Html.component({
       const selected = ctx.index && destinationOf(ctx.index, id);
       if (trip !== undefined && !selected)
         return $.evolve({ answered: () => ({ id: trip, at: null }) });
-      const model = reveal(ctx, settle(ctx, $.model), id);
+      const model = reveal(ctx, $.model, id);
       return commit(
         $,
         trip === undefined || !selected
@@ -3565,24 +3588,24 @@ export const Trace = Html.component({
       );
     },
     Reached: ($, { id, at }) => $.evolve({ answered: () => ({ id, at }) }),
-    // A pairing lands once this recording's data holds its target (`settle`); `null`
-    // clears it.
-    Paired: ($, { key }) => {
-      const ctx = contextOf($.props);
-      return commit($, settle(ctx, { ...$.model, compared: key, pairing: key }));
-    },
-    SetInspection: ($, { view }) => {
-      const ctx = contextOf($.props);
-      if (!ctx.index) return $.evolve({ pendingInspection: { view } });
-      return commit($, withImageView(settle(ctx, $.model), view));
-    },
+    // A pairing lands once this recording's data holds its target (`landPairing`);
+    // `null` clears it.
+    Paired: ($, { key }) =>
+      commit(
+        $,
+        landPairing(contextOf($.props), { ...$.model, compared: key, pairing: key }),
+      ),
+    SetInspection: ($, { view }) =>
+      contextOf($.props).index
+        ? commit($, withImageView($.model, view))
+        : $.evolve({ pendingInspection: { view } }),
     SyncedComparison: ($, { shared }) => {
       const myId = traceIdOf($.props);
       const ctx = contextOf($.props);
       let next = $.model;
       let changed = false;
       if (shared.activeId !== null && shared.activeId !== myId && next.playing) {
-        next = paused(settle(ctx, next));
+        next = paused(next);
         changed = true;
       }
       if (
@@ -3590,7 +3613,7 @@ export const Trace = Html.component({
         shared.paired.sourceId !== myId &&
         shared.paired.seq > next.appliedPairSeq
       ) {
-        next = settle(ctx, {
+        next = landPairing(ctx, {
           ...next,
           compared: shared.paired.key,
           pairing: shared.paired.key,
@@ -3606,7 +3629,7 @@ export const Trace = Html.component({
         const view = shared.inspection.view;
         next = ctx.index
           ? {
-              ...withImageView(settle(ctx, next), view),
+              ...withImageView(next, view),
               appliedInspectionSeq: shared.inspection.seq,
             }
           : {
@@ -3623,7 +3646,7 @@ export const Trace = Html.component({
     // panel can keep it from them.
     ReachedMoment: ($, { bookmark, stands, shown }) => {
       const ctx = contextOf($.props);
-      const next = settle(ctx, $.model);
+      const next = $.model;
       const target =
         ctx.moments.find((moment) => moment.index === bookmark)?.target ?? null;
       if (!stands || next.chosenBookmark !== bookmark || !target)
@@ -3651,10 +3674,10 @@ function zoomTimeline(
   change                                                                         ,
 ) {
   const ctx = contextOf($.props);
-  const model = settle(ctx, $.model);
+  const model = $.model;
   const place = placeOf(ctx, model);
   const time = playheadOf(place, model);
-  if (!place || time === null) return $.set(model);
+  if (!place || time === null) return $;
   const duration = Math.max(1, place.scope.bounds.end - place.scope.bounds.start);
   return commit(
     $,

@@ -34,7 +34,7 @@ import {
   keepWritingPlace,
   loadDraft,
   maskSentAttempt,
-  lastDraftRecord,
+  maskedAttempt,
   replyContext,
   saveDraft,
   settleDraft,
@@ -117,17 +117,20 @@ const standGesture = (ctx: string, current: ActiveDraft) => {
   };
 };
 
-// A refused generation's words back in the draft they were sent from, with its mask
-// lifted. A draft still on that generation shows them again. One the user has written
-// in since takes them back ahead of what they wrote, as one new generation, the way an
-// undo gives words back (`giveBackWords`), so neither the refused words nor the newer
-// ones are lost. One that settled the generation, as a Cancel in another tab does,
-// keeps them put away.
+// A refused generation's words back in the draft they were sent from, while that draft
+// still masks them: nothing has taken their place there. A later send from the same box
+// has, as a rewrite written over one still sending does, and so has the store settling
+// them, as another tab's send of them or a Cancel there does
+// (records/drafts.js, `adopt`). A draft still on that generation shows them again. One
+// the user has begun new words in since, in the box the send emptied, takes them back
+// ahead of those words, as one new generation, the way an undo gives words back
+// (`giveBackWords`), so neither is lost. Returns whether it gave them back.
 function giveBackRefused(ctx: string, words: ActiveDraft) {
+  if (maskedAttempt(ctx) !== words.attempt) return false;
   unmaskSentAttempt(ctx, words.attempt);
-  const last = lastDraftRecord(ctx);
-  if (last?.attempt !== words.attempt) giveBackWords(ctx, words.text, words.payload);
-  else if (!last.settled) tellDraft(ctx, words.text);
+  if (activeDraftRecord(ctx)?.attempt === words.attempt) tellDraft(ctx, words.text);
+  else giveBackWords(ctx, words.text, words.payload);
+  return true;
 }
 
 // The gestures the server refused, each with the words its sender sent and the draft it
@@ -343,11 +346,9 @@ export function keepRefusedWords(attempts: readonly string[]) {
     refusing.delete(attempt);
     return refusal ? [refusal] : [];
   });
-  const sentFrom = refused.flatMap(({ sent }) => {
-    if (!sent) return [];
-    giveBackRefused(sent.ctx, sent.words);
-    return [sent.ctx];
-  });
+  const gaveBack = refused.flatMap(({ sent }) =>
+    sent && giveBackRefused(sent.ctx, sent.words) ? [sent.ctx] : [],
+  );
   let held = 0;
   for (const attempt of attempts) {
     const from = openedFrom.get(attempt);
@@ -368,7 +369,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
   for (const { waiting } of refused) for (const then of waiting) then();
   // The drafts holding the words now, which leaves out a reply box the held replies
   // above emptied.
-  const returned = sentFrom.filter((ctx) => activeDraftRecord(ctx));
+  const returned = gaveBack.filter((ctx) => activeDraftRecord(ctx));
   return whereRefusedWordsStand(returned, held);
 }
 // Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's

@@ -175,6 +175,43 @@ def test_a_block_sample_switched_to_a_window_scrolls_inside(browser, serve):
     expect(root).to_have_css("overflow-y", "hidden")
 
 
+def test_full_view_keeps_the_sample_s_room_in_the_page(browser, serve):
+    """Full view lifts the sample into a modal window and holds the height it stood at
+    in the page, so what follows it doesn't move up beneath the window, and Return to
+    page puts it back where it stood."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Held sample",
+                """
+<h1>Containing page</h1>
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>
+<p id="after">The paragraph after the sample.</p>
+""",
+            )
+        ),
+    )
+    sample = page.locator("#practice")
+    _expect_sample_ready(sample)
+    after = page.locator("#after")
+    top = after.bounding_box()["y"]
+    sample.get_by_role("button", name="Full view", exact=True).click()
+    expect(sample.locator("dialog.lf-sample-view")).to_have_js_property("open", True)
+    page.wait_for_function(
+        "() => document.querySelector('#practice > .lf-sample-view').matches(':modal')"
+    )
+    assert after.bounding_box()["y"] == pytest.approx(top, abs=1)
+    sample.get_by_role("button", name="Return to page", exact=True).click()
+    page.wait_for_function(
+        "() => !document.querySelector('#practice > .lf-sample-view').matches(':modal')"
+    )
+    expect(sample.locator("dialog.lf-sample-view")).to_have_js_property("open", True)
+    assert after.bounding_box()["y"] == pytest.approx(top, abs=1)
+
+
 def test_a_page_cache_round_trip_keeps_the_sample_connected(browser, serve):
     """A persisted pagehide in the child is its containing page's, which the page cache
     brings back together with the child and their port: the host keeps the child's

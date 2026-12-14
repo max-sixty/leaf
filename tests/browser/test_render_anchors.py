@@ -1528,37 +1528,10 @@ def test_a_code_block_holding_a_widget_beside_its_code_has_copy(browser, serve):
     assert page.evaluate("navigator.clipboard.readText()") == "run()"
 
 
-def test_copy_stands_by_its_own_block_whatever_the_stylesheet_names_it(browser, serve):
-    """A stylesheet that gives every code block one anchor name leaves each Copy at its
-    own block, since the name Leaf draws in the block's style outranks it."""
-    page = open_page(
-        browser,
-        live_url(
-            serve(
-                leaf_page(
-                    "Shared name",
-                    '<pre id="one"><code>one</code></pre><p>Between.</p>'
-                    '<pre id="two"><code>two</code></pre>',
-                    head="<style>pre { anchor-name: --code; }</style>",
-                )
-            )
-        ),
-    )
-    block = page.locator("#one")
-    block.hover()
-    copy = page.locator(".lf-chrome .lf-code-copy")
-    expect(copy).to_be_visible()
-    box = block.bounding_box()
-    face = copy.bounding_box()
-    assert box and face
-    assert box["y"] <= face["y"] < box["y"] + box["height"], (box, face)
-
-
 def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serve):
-    """A name the author's own style gives a block with `!important` stays beside the
-    one Leaf draws, which takes the same priority, so Copy stands at its block. The
-    block's view builds its style from what the author wrote on every draw, so
-    revisions add no second name."""
+    """A name the author's own style gives a block with `!important` outranks the one
+    Leaf's rule gives it, and Copy stands by the author's name, at its block. The
+    block's style stays as the author wrote it through revisions."""
     block = (
         '<pre id="important" style="color: inherit; anchor-name: --mine !important">'
         "<code>important()</code></pre>"
@@ -1573,9 +1546,10 @@ def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serv
         assert revisioning_model.activate_source(serve.page_dir).error is None
         expect(page.locator("main p")).to_have_text(words)
     pre = page.locator("#important")
-    style = pre.get_attribute("style") or ""
-    assert style.count("--lf-block-") == 1, style
-    assert "--mine" in pre.evaluate("e => getComputedStyle(e).anchorName"), style
+    assert (
+        pre.get_attribute("style") == "color: inherit; anchor-name: --mine !important"
+    )
+    assert pre.evaluate("e => getComputedStyle(e).anchorName") == "--mine"
     pre.hover()
     copy = page.locator(".lf-chrome .lf-code-copy")
     expect(copy).to_be_visible()

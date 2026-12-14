@@ -5,12 +5,14 @@
    Copy with it (`actionPress` with `PresentCopy`).
 
    The view that draws a Source supplies its blocks: it draws, on every `pre` holding
-   code and every heading but those of a live sample, the block's anchor name, from a key
-   unique to that view, in the block's own style beside any name the page gives it there,
-   and the attribute the control finds the block by (readings/block-anchors.js). A name
-   the page's stylesheet gives the block gives way to Leaf's, so the control always
-   stands by its own block, and an element of the page's anchored to the block by a
-   stylesheet name loses that anchor. So the
+   code and every heading but those of a live sample, an attribute holding the block's
+   anchor name, from a key unique to that view, which one rule names the block by
+   (marks.css) and the control finds it by (readings/block-anchors.js). A name the page
+   gives the block itself, in its style or its stylesheet, outranks the rule's, and the
+   control stands by the page's name then; a name the page gives several blocks stands
+   it by the last of them. An engine older than typed `attr()` names no block, so its
+   controls draw nothing there and Enter on a block still copies it (integration.css).
+   So the
    page's blocks have controls, and so do the blocks a draft draws from its saved
    Markdown, and a block a page script writes has none, since Leaf serves what its views
    draw. The controls of blocks in the page are one view the chrome draws
@@ -169,6 +171,7 @@ const Line = Schema.Struct({
   endGap: Schema.Number,
 });
 const Measure = Schema.Struct({
+  anchor: Schema.String,
   addressed: Schema.Boolean,
   scheme: Schema.String,
   // Each frame's style, outermost first (`cutFrameStyle`).
@@ -214,6 +217,16 @@ function headingLine(heading: Element) {
     endGap: box.right - line.right,
   };
 }
+// The name a block's control anchors to: the one its view drew, or where the page names
+// the block itself, which outranks the view's (marks.css), the page's first.
+function anchorIn(block: Element) {
+  const own = block.getAttribute(BLOCK)!;
+  const names = getComputedStyle(block)
+    .anchorName.split(",")
+    .map((name) => name.trim());
+  return names.includes(own) || !names[0]?.startsWith("--") ? own : names[0];
+}
+
 // Everything a control's stand reads of its block, before the frames' anchor names are
 // written (`cutFrameStyle`).
 function measure(block: Element, kind: BlockKind): Measure {
@@ -222,6 +235,7 @@ function measure(block: Element, kind: BlockKind): Measure {
   const insets = readInsets(block);
   const line = kind === "heading" ? headingLine(block) : null;
   return {
+    anchor: anchorIn(block),
     addressed: kind === "code" || headingAddress(block) !== null,
     scheme: style.colorScheme,
     insets,
@@ -417,7 +431,7 @@ const BlockControl = Html.component({
           .attr("tabindex", "-1")
           .on("keydown", tabbing(ControlMessage.TabbedOut()), { preventDefault: true })
           .style({
-            positionAnchor: id,
+            positionAnchor: measure.anchor,
             colorScheme: measure.scheme || undefined,
             "--lf-block-control-dx": measure.insets.dx
               ? layoutPx(measure.insets.dx)

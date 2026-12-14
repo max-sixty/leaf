@@ -155,6 +155,12 @@
    Leaf draws takes the same `min()`. It is here because this sheet reaches every root
    that draws such a line, and in lf-base, so a page's own rules still outrank it. */
 @layer lf-base {
+  /* A block a control stands over, named by the attribute its view draws
+     (readings/block-anchors.js), in this layer so that a name the page gives the block
+     outranks it, and its control stands by the page's name (records/block-controls.js). */
+  [data-lf-block] {
+    anchor-name: attr(data-lf-block type(<custom-ident>));
+  }
   [data-lf-pre-line] {
     display: block;
     text-indent: min(calc(var(--lf-code-hang) * 1ch), 100%) hanging;

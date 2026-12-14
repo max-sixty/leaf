@@ -1,10 +1,9 @@
 /* Compiled from block-anchors.ts by build/typescript.mjs; edit that file. */ /* Which drawn blocks carry a control Leaf stands over them (records/block-controls.js),
-   and what the view drawing such a block draws for its control: the attribute the
-   control finds it by, and in its own style the name the control anchors to, beside any
-   name the page gives the block in its style; and for a code block the Enter that
-   copies it and a Tab stop. A name the page's stylesheet gives the block gives way to
-   Leaf's, so a control always stands by its own block, and an element of the page's
-   anchored to such a block by a stylesheet name loses that anchor. */
+   and what the view drawing such a block draws for its control: the attribute holding
+   the block's anchor name, which one rule names the block by (marks.css) and the control
+   finds it by; and for a code block the Enter that copies it and a Tab stop. A name the
+   page gives the block itself outranks the rule's, and the control stands by the page's
+   name then. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inSample } from "../base/sample-port.js";
 import { HEADING_TAGS } from "./addressable-names.js";
@@ -12,8 +11,8 @@ import { HEADING_TAGS } from "./addressable-names.js";
 
 
 
-/** The attribute a block's view draws with the block's anchor name, which its control
- *  finds it by. */
+/** The attribute a block's view draws with the block's anchor name, which a rule names
+ *  the block by (marks.css) and its control finds it by. */
 export const BLOCK = PAGE_PAINT_ATTRIBUTE.block;
 /** A block's anchor name, from `key`, which the view drawing the block keeps unique to
  *  it, as a Source's keys are (readings/authored-tree.js, `freshKey`). */
@@ -33,22 +32,6 @@ export function blockKind(node               )                   {
   return HEADING_TAGS.has(node.tag) && !inSample ? "heading" : null;
 }
 
-// The authored `style` naming `anchor` too, after the names it gives already, as the
-// browser reads them: the declaration that wins, whatever its case or priority. One
-// declaration is added after the author's text, which keeps everything the author
-// wrote, as a round trip through the browser's serializer would not: it drops what the
-// engine doesn't know. It is built from the authored style on every draw, so redraws
-// add nothing more.
-function namedIn(style        , anchor        ) {
-  const declared = document.createElement("div").style;
-  declared.cssText = style;
-  const names = declared.getPropertyValue("anchor-name").trim();
-  const priority = declared.getPropertyPriority("anchor-name");
-  const value =
-    !names || names.toLowerCase() === "none" ? anchor : `${names}, ${anchor}`;
-  return `${style.trim() ? `${style};` : ""}anchor-name: ${value}${priority ? ` !${priority}` : ""}`;
-}
-
 /** What a block's view adds to its element's attributes `attrs`: what `anchored` adds,
  *  and for a code block what `codeAttributes` adds. Nothing for any other element. */
 export function blockAttributes(
@@ -61,11 +44,11 @@ export function blockAttributes(
   return kind === "code" ? codeAttributes(anchor, attrs) : anchored(anchor, attrs);
 }
 
-// The attribute the control finds the block by, and the anchor name in its style.
+// The attribute holding the block's anchor name, which names the block (marks.css) and
+// which its control finds it by.
 const anchored = (anchor        , attrs                                  ) => ({
   ...attrs,
   [BLOCK]: anchor,
-  style: namedIn(attrs.style ?? "", anchor),
 });
 
 /** What the view drawing the code block named `anchor` adds to its `pre`'s attributes

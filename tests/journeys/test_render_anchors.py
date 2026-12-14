@@ -345,10 +345,8 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
     expect(page.locator("#colored")).to_have_attribute("aria-keyshortcuts", "Enter")
     expect(page.locator("#numbered .lf-quiet")).to_have_count(1)
 
-    # A document block's Copy anchors to its block by the name its view draws in the
-    # block's style, beside the names the author's style gives it there; a name the
-    # author's stylesheet gives the block gives way to it. The widget's Copy stands in
-    # its own toolbar and leaves the author's names alone.
+    # A document block's Copy anchors to its block beside the names the author gave it;
+    # the widget's stands in its own toolbar and leaves the author's names alone.
     anchors = {}
     for block in ("colored", "plain"):
         page.locator(f"#{block}").hover()
@@ -368,7 +366,7 @@ def test_code_copy_keeps_source_and_stays_beside_scrolling_and_revised_blocks(
         )
     authored = {
         "colored": {"--authored-colored", "--authored-secondary"},
-        "plain": set(),
+        "plain": {"--authored-plain"},
     }
     for block, reading in anchors.items():
         assert authored[block].issubset(reading["names"]), anchors

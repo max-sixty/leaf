@@ -60,7 +60,7 @@ import {
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { move } from "./dom-move.js";
 import { chromeRoot } from "../base/chrome.js";
-import { PAGE_PAINT_ATTRIBUTE, RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 
 
 
@@ -141,10 +141,7 @@ function namePart(el         , name        , pseudo = "") {
 export function anchorReading(el        , name         )                {
   // A content start is named where it is made (`contentStart`).
   if (!isElement(el)) return { name: el.name };
-  // A block a control stands over carries the name its view draws in its style
-  // (readings/block-anchors.js), which every other use of the block takes too.
-  name ??=
-    el.getAttribute(PAGE_PAINT_ATTRIBUTE.block) ?? anchorNames.get(el) ?? nextName();
+  name ??= anchorNames.get(el) ?? nextName();
   anchorNames.set(el, name);
   holdName(name, el);
   if (el.getRootNode() !== document)

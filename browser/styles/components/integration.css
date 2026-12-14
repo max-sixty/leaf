@@ -118,6 +118,13 @@
 .lf-block-controls .lf-block-control > * {
   z-index: -1;
 }
+/* An engine older than typed `attr()` names no block (marks.css), so a block's control
+   would stand nowhere: it draws nothing there, and Enter on the block still copies. */
+@supports not (anchor-name: attr(data-lf-block type(<custom-ident>))) {
+  [data-lf-control-for] {
+    display: none;
+  }
+}
 /* A document block's control stands in chrome, which marks it; one in a Leaf surface
    stands beside its block, so its holder's hover or focus shows it. */
 :not(.lf-chrome, .lf-block-controls):is(:hover, :focus-within) > .lf-code-copy,

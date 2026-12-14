@@ -131,9 +131,10 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     find-in-page, which a test cannot press. Folded messages that were plain `hidden`
     would be skipped by the browser's search.
 
-    Each drawing of a thread holds its own copy of a reply's markup, so the panel's
-    view, which folds the reply under its summary, leaves the copy in the seat whose
-    fold the user opened in place."""
+    The fold the search opened is the thread's, not the seat's (records/thread/card.ts,
+    the header), so the panel's card shows it open too. Each drawing of a thread holds
+    its own copy of a reply's markup, so the panel's card leaves the seat's copy in
+    place."""
     url = serve(SEATED_OBLIGATION_PAGE)
     root = panel_comment(serve.page_dir, "Which job first?", {"section": "jobs"})
     asked = append_agent_reply(
@@ -182,9 +183,9 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
     opened()
     assert page.evaluate("() => window.stayed")
 
-    with subtests.test("the panel leaves a folded reply's markup in the open seat"):
+    with subtests.test("the panel shows the opened fold and leaves the seat's copy"):
         view = open_panel_thread(page, root)
-        expect(view.locator(f'.lf-msg[data-lf-event="{asked["id"]}"]')).to_be_hidden()
+        expect(view.locator(f'.lf-msg[data-lf-event="{asked["id"]}"]')).to_be_visible()
         expect(note).to_be_attached()
 
 

@@ -12,9 +12,8 @@
    than bindings that accidentally fire on a bare key. `spell` is the one platform-aware
    display of a binding. A command id is dotted and lowercase (`COMMAND_ID`), so the
    current sentence is never used as an identifier. */
-import { Atom, UiAtom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { userStore } from "../../state/storage.js";
+import { Schema, UiAtom } from "/vendor/effect-ui.js";
+import { preference } from "../../state/storage.js";
 import { coarsePointer } from "../../base/pointer.js";
 import { documentHoldsKeysAtom } from "../focus-targets.js";
 import { runtimeAtoms } from "../../state/context.js";
@@ -104,23 +103,15 @@ export const spokenBinding = (binding: string) => {
 };
 // A preference removes character-only routes, including Shift variants, without
 // withdrawing their commands or native activation. Declaration checks stay unfiltered.
-// Backed by the user store (`state/storage.js`).
-const QUICK_KEY = "lf-quick-keyboard-shortcuts";
-const quickShortcutsWritable = Atom.writable(
-  () => userStore.get(QUICK_KEY) !== "false",
-  (ctx, on: boolean) => {
-    userStore.set(QUICK_KEY, String(on));
-    ctx.setSelf(on);
-  },
-).pipe(Atom.keepAlive);
-export const quickShortcutsAtom: Atom.Atom<boolean> = quickShortcutsWritable;
+export const quickShortcutsAtom = preference({
+  key: "lf-quick-keyboard-shortcuts",
+  schema: Schema.Boolean,
+  defaultValue: () => true,
+});
 /** The preference as a component reads and sets it, as the command reference's box does. */
-export const QuickShortcuts = UiAtom.share(quickShortcutsWritable, {
+export const QuickShortcuts = UiAtom.share(quickShortcutsAtom, {
   name: "QuickShortcuts",
 });
-export const setQuickShortcuts = (on: boolean) => {
-  documentRuntime.registry.set(quickShortcutsWritable, on);
-};
 const isCharacterBinding = (binding: string) => {
   const { key, mods } = parsed(binding);
   return key.length === 1 && key !== " " && mods.every((mod) => mod === "Shift");

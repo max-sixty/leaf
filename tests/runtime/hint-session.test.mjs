@@ -20,7 +20,7 @@ import { setImmediate as afterTask } from "node:timers/promises";
 import { createHintSession, codedHints } from "/runtime/readings/key-badges/hints.js";
 import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
-import { setQuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import {
@@ -569,8 +569,8 @@ test("without character routes the chips go, and the walk and Enter remain", asy
   const map = hintMap(t, ["one", "two"]);
   await map.session.arm();
   await map.paint();
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.paint();
   assert.deepEqual(map.shown(), []);
 
@@ -588,8 +588,8 @@ test("without character routes the chips go, and the walk and Enter remain", asy
 // the next chip where it already stands rather than seating the map again at each Tab.
 test("without character routes a walk shows each chip in the seat it stood in", async (t) => {
   const map = hintMap(t, ["one", "two", "three"]);
-  setQuickShortcuts(false);
-  t.after(() => setQuickShortcuts(true));
+  documentRuntime.registry.set(quickShortcutsAtom, false);
+  t.after(() => documentRuntime.registry.set(quickShortcutsAtom, true));
   await map.session.arm();
   await map.paint();
   const seats = [...map.layer.querySelectorAll(".lf-chip-seat")];

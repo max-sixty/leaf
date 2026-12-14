@@ -3,7 +3,7 @@
    with `g M`, as Threads opens with `g T` and `t` walks the threads.
 
    On Me groups its items one of three ways, which the user picks at the view's foot
-   and the browser keeps for every page (state/storage.js, `userChoice`): By place, under what
+   and the browser keeps for every page (state/storage.js, `preference`): By place, under what
    names the part of the page each stands in (records/thread/placement.js, `partOver`); By kind,
    under a word for what each is (`queueStop`); and By <agent>, under the goals of the
    agent's plan whose steps name them, those no goal names last. Until the user picks, a
@@ -86,7 +86,7 @@
 */
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -126,7 +126,7 @@ import { carriesObligation, emptyOnList, itemNoun } from "../state/queues.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
-import { userChoice } from "../state/storage.js";
+import { preference } from "../state/storage.js";
 import {
   obligationPlaceNames,
   type ObligationPlaceNames,
@@ -237,7 +237,11 @@ export const ON_ME_GROUPINGS: readonly Grouping[] = Object.freeze([
   "kind",
   "plan",
 ]);
-const chosenGrouping = userChoice("lf-on-me-grouping", ON_ME_GROUPINGS);
+export const chosenGrouping = preference({
+  key: "lf-on-me-grouping",
+  schema: Schema.NullOr(Schema.Literals(ON_ME_GROUPINGS)),
+  defaultValue: () => null,
+});
 export const groupingLabel = (grouping: Grouping, agent: string) =>
   grouping === "plan" ? `By ${agent}` : grouping === "kind" ? "By kind" : "By place";
 // The ids of the items a plan step names, its own and its steps', in the plan's order;
@@ -312,7 +316,7 @@ export function createQueueWalk({
   // How On Me groups now: the user's choice, else By <agent> where the plan gives the
   // user a step, which stays so as the user answers it, else By place.
   const groupingWith = (get: AtomRead) =>
-    chosenGrouping.read(get) ??
+    get(chosenGrouping) ??
     ((get(planAtom)?.steps ?? []).some(givesUser) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
   const placeWith = (get: AtomRead, item: QueueItem) => {
@@ -844,7 +848,6 @@ export function createQueueWalk({
   const onMe = Object.freeze({
     groupsWith: onMeGroupsWith,
     groupingWith,
-    choose: (value: Grouping | null) => chosenGrouping.write(value),
     placeWith,
     arrivesAtWith,
     lists: (node: Element | null) =>

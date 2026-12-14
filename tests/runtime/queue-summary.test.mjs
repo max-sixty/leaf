@@ -5,14 +5,14 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { userStore } from "/runtime/state/storage.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedObligationRow, servedState } from "../served.mjs";
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  userStore.set("lf-on-agent-layout", "summary");
-  t.after(() => userStore.set("lf-on-agent-layout", null));
-  const { createQueueController } = await import("/runtime/panel/queue-controller.js");
+  const { agentLayout, createQueueController } =
+    await import("/runtime/panel/queue-controller.js");
+  documentRuntime.registry.set(agentLayout, "summary");
+  t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { EMPTY_SOURCE, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
@@ -89,9 +89,9 @@ test("the Summary's last finished item follows its widget's words as a revision 
 });
 
 test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
-  userStore.set("lf-on-agent-layout", "list");
-  t.after(() => userStore.set("lf-on-agent-layout", null));
-  const { createQueueController } = await import("/runtime/panel/queue-controller.js");
+  const { agentLayout, createQueueController } =
+    await import("/runtime/panel/queue-controller.js");
+  documentRuntime.registry.set(agentLayout, "list");
   const { createPanelStore } = await import("/runtime/panel/panel-state.js");
   const running = {
     id: "run-1",

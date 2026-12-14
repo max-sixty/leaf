@@ -252,13 +252,21 @@ const settlementRows = (reopen         , drawn         )           => [
 // The messages'
 // ---------------------------------------------------------------------------
 
-// Each drawn message's element, by its logged id and its thread (transcript.ts,
-// `MessageNode`).
+/** The names the element standing for a drawing's messages carries, nearer first: the
+ *  messages' own (`messages`), where the message the user is in reports its keys, then
+ *  the latest message's and the opening one's, where those report while the user is in
+ *  none of the drawing's messages. Each scope has one owner (key-location.ts). */
+export const messageScopes = (messages        ) =>
+  `${messages} ${messages}.latest ${messages}.opening`;
+
+// Each drawn message's element, by its logged id and the scope its drawing's messages
+// report under (transcript.ts, `MessageNode`).
 const drawnMessages = new WeakMap                ();
 
-/** Say that `element` draws the message `id` of `thread`, while it stands. */
-export const nameMessage = (element         , id        , thread        ) => {
-  drawnMessages.set(element, { id, thread });
+/** Say that `element` draws the message `id` in the drawing whose messages report under
+ *  `scope`, while it stands. */
+export const nameMessage = (element         , id        , scope        ) => {
+  drawnMessages.set(element, { id, scope });
   return () => void drawnMessages.delete(element);
 };
 const messageAround = (node             ) => {
@@ -277,7 +285,7 @@ const messageHere = Atom.make((get) => {
   const drawn = messageAround(focused(get)) ?? messageAround(userCaret()?.node ?? null);
   return {
     id: drawn?.id ?? null,
-    thread: drawn?.thread ?? null,
+    scope: drawn?.scope ?? null,
     caret: Boolean(getSelection()?.isCollapsed),
   };
 }).pipe(Atom.withEquality(Equal.equals));
@@ -297,17 +305,12 @@ const KeyedMessage = Schema.Struct({
   links: Schema.Boolean,
 });
 
-const Asked = UiSchema.TaggedEnum({
-  // The user asked for the message's Copy as Markdown or Copy link.
-  Asked: { command: Schema.Literals(["copy", "link"]) },
-});
 const MessageProps = Schema.Struct({
   ...Where,
   message: KeyedMessage,
-  // What the message's keys act on while the user is in none of the thread's messages:
-  // Copy takes the latest, and Copy link the opening one, whose link is the thread's.
+  // Whether it is the drawing's latest message, which Copy takes while the user is in
+  // none of the drawing's messages, as Copy link takes the opening one, the thread's.
   latest: Schema.Boolean,
-  opening: Schema.Boolean,
 });
 
 const MessageTargets = Html.component({
@@ -315,79 +318,69 @@ const MessageTargets = Html.component({
   props: Schema.Struct({ ...MessageProps.fields, here: Schema.Boolean }),
   model: Schema.Null,
   message: Pressed,
-  events: Asked,
+  events: Pressed,
   reads: { at: MessageHere },
 }).make({
   init: () => null,
-  update: {
-    Pressed: ($, { command }) =>
-      $.emit(Asked.Asked({ command: command === "message.copy" ? "copy" : "link" })),
-  },
+  update: ($, pressed) => $.emit(pressed),
   view: (h) => {
-    const { message, of, latest, opening, here } = h.props;
+    const { message, scope, of, latest, here } = h.props;
     const at = h.reads.at;
-    const inIt = at.id === message.id;
-    const inNone = at.thread !== of;
+    const inNone = at.scope !== scope;
     // With nothing selected the platform's copy key copies the message; with words
     // selected it stays the browser's.
-    const rows           = [
-      ...(inIt || (inNone && latest)
-        ? [
-            {
-              command: "message.copy",
-              title: "copy message as Markdown",
-              keys: ["Mod+c"],
-              does:
-                message.copies && at.caret
-                  ? ("runs"         )
-                  : ("unavailable"         ),
-            },
-          ]
-        : []),
-      ...(inIt || (inNone && opening)
-        ? [
-            {
-              command: "message.link",
-              title: "copy link",
-              keys: ["y"],
-              does: message.links ? ("runs"         ) : ("unavailable"         ),
-            },
-          ]
-        : []),
-    ];
-    return rows.length
-      ? KeyScopeRows(h, {
-          props: { scope: standing(h.props, here, rows) },
-          onEmit: { Pressed: (pressed) => pressed },
-        })
-      : contents(h, []);
+    const copy         = {
+      command: "message.copy",
+      title: "copy message as Markdown",
+      keys: ["Mod+c"],
+      does: message.copies && at.caret ? "runs" : "unavailable",
+    };
+    const link         = {
+      command: "message.link",
+      title: "copy link",
+      keys: ["y"],
+      does: message.links ? "runs" : "unavailable",
+    };
+    const report = (name        , rows                   ) =>
+      KeyScopeRows(h, {
+        key: name,
+        props: { scope: standing({ scope: name, of }, here, rows) },
+        onEmit: { Pressed: (pressed) => pressed },
+      });
+    return contents(h, [
+      !inNone && at.id === message.id ? report(scope, [copy, link]) : null,
+      inNone && latest ? report(`${scope}.latest`, [copy]) : null,
+      inNone && message.id === of ? report(`${scope}.opening`, [link]) : null,
+    ]);
   },
 });
 
 /** Reports a message's copy keys while they act on it, the user being in the drawing or
  *  at the place it is drawn with, and tells the message each press, which it answers by
- *  pressing its own control (`PressCopy`). A message draws this only while the user is in
- *  it (`MessageIn`) or it is what its keys act on while the user is in none. */
+ *  pressing its own control. The keys act on the message the user is in, or, while the
+ *  user is in none of the drawing's messages, Copy on the latest and Copy link on the
+ *  opening one, each owning a scope of its own (`messageScopes`). A message draws this
+ *  only while the user is in it (`MessageIn`) or it is latest or opening. */
 export const MessageKeys = Html.component({
   name: "MessageKeys",
   props: MessageProps,
   model: Schema.Null,
-  message: Asked,
-  events: Asked,
+  message: Pressed,
+  events: Pressed,
   reads: {
     here: { provider: InKeyScope, select: (_model, { scope }) => scope },
     beside: { provider: ThreadBeside, select: (_model, { at }) => at },
   },
 }).make({
   init: () => null,
-  update: ($, asked) => $.emit(asked),
+  update: ($, pressed) => $.emit(pressed),
   view: (h) => {
     const { here, beside } = h.reads;
     return contents(h, [
       here || beside
         ? MessageTargets(h, {
             props: { ...h.props, here },
-            onEmit: (asked) => asked,
+            onEmit: (pressed) => pressed,
           })
         : null,
     ]);

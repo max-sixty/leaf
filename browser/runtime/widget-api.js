@@ -46,8 +46,6 @@ import {
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
-// A key that copies presses the widget's Copy, the button `ref` names, as a click would.
-export { PressCopy } from "./transport/copy-control.js";
 export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).

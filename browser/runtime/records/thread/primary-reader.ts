@@ -46,6 +46,7 @@ import { watchReadingContinuity } from "../../base/reading-continuity.js";
 import {
   askedQuestion,
   drawingScopes,
+  messageScopes,
   nameDrawing,
   threadScopes,
 } from "./thread-keys.js";
@@ -648,7 +649,7 @@ export function createPrimaryReader(
         keeps(
           node,
           KEY_SCOPE,
-          drawingScopes(`${scopes.thread} ${scopes.messages}`, question),
+          drawingScopes(`${scopes.thread} ${messageScopes(scopes.messages)}`, question),
         );
         return message.draw({
           message: reading,
@@ -656,7 +657,14 @@ export function createPrimaryReader(
           folded: false,
           arrived: false,
           news,
-          copying: null,
+          // The part's one message is its latest, which the copy key takes while the
+          // user is in no part of the thread.
+          copying: {
+            scope: scopes.messages,
+            of: thread,
+            at: scopes.thread,
+            latest: true,
+          },
           keys: {
             ...scopes,
             of: thread,

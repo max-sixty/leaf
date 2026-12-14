@@ -7,10 +7,11 @@ import { Html } from "/vendor/effect-ui.js";
 
 import { actionPress } from "/runtime/lib/controls.js";
 import { capitalized } from "/runtime/lib/words.js";
-import { PresentCopy, PressCopy } from "/runtime/widget-api.js";
+import { PresentCopy } from "/runtime/widget-api.js";
+import { Press } from "/runtime/lib/effect-helpers.js";
 
 // One name for every widget's Copy: a ref resolves within the component that issued the
-// Command (`PressCopy`), so two widgets' Copies never meet.
+// Command (`pressCopy`), so two widgets' Copies never meet.
 const Copy = Html.ref("copy", "button");
 
 /** The mark that copies `value`, named for `noun`, what the block holds. */
@@ -51,4 +52,4 @@ export const copyRow =      (noun        , message     )                => ({
 });
 
 /** Presses the widget's Copy, for a key that copies its block. */
-export const pressCopy = () => PressCopy.make({ ref: Copy });
+export const pressCopy = () => Press.make({ ref: Copy });

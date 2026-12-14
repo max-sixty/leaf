@@ -1883,6 +1883,15 @@ def test_a_thread_s_copy_keys_act_on_the_message_the_user_is_in(browser, serve):
         answer.locator(".lf-msg-copy"),
     )
     copied("y", link_to(root), opening.locator(".lf-msg-link"))
+    # `?` lists them as the message's controls stand, Markdown, then the link.
+    page.keyboard.press("?")
+    listed = (
+        command_reference_rows(page, "In a thread")
+        .locator("[data-lf-command]")
+        .evaluate_all("rows => rows.map(row => row.dataset.lfCommand)")
+    )
+    assert listed.index("message.copy") < listed.index("message.link"), listed
+    page.keyboard.press("Escape")
     # In the opening message: its own words.
     opening.locator(".lf-msg-text p").first.click()
     copied(

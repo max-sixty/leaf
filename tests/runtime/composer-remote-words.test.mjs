@@ -26,6 +26,7 @@ provideDocumentLayer(document, coreServicesLayer);
 const { Drafts, composerCtx, composerPayload, draftsAtom } =
   await import("/runtime/records/drafts.js");
 const selection = await import("/runtime/annotations/composing/selection.js");
+const { composerDraft } = await import("/runtime/annotations/composing/comment-bar.js");
 const { documentStage } = await import("/runtime/state/semantic-state.js");
 
 // The threads as their presenter reads the drafts: a region whose reading holds the
@@ -35,7 +36,7 @@ let paints = [];
 const threads = documentStage({
   region: "thread",
   reading: (get) => {
-    const draft = selection.composerDraft(get);
+    const draft = composerDraft(get);
     return {
       open: draft.open,
       anchor: draft.anchor,

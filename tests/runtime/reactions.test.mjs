@@ -8,10 +8,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
+import { Atom } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
-const { fabBar } = await import("/runtime/annotations/composing/selection.js");
+const { marginRaise } = await import("/runtime/annotations/composing/comment-bar.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { focusDestination, focused } = await import("/runtime/dom/focus.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 
@@ -76,23 +78,17 @@ test("closing the choices hands the user to a trigger the close itself shows", (
   assert.equal(focused(readAtom)?.id || focused(readAtom)?.localName, "trigger");
 });
 
-test("failing to open margin reaction options neither leaks data-lf-margin-raised nor writes unchanged attributes", async () => {
+test("failing to open margin reaction options neither leaks the bar's raise nor marks it again", async () => {
   applicationState.setPhase("ready");
   document.body.replaceChildren();
   const target = document.createElement("p");
   target.id = "p1";
-  document.body.append(target, fabBar);
-  fabBar.removeAttribute("data-lf-margin-raised");
+  document.body.append(target);
+  // The bar draws `data-lf-margin-raised` while the margin holds its reactions raised
+  // (comment-bar.js, `marginRaise`), so each change of that is a write there.
   const writes = [];
-  const observer = new MutationObserver((records) => {
-    for (const r of records)
-      writes.push([r.oldValue, r.target.getAttribute(r.attributeName)]);
-  });
-  observer.observe(fabBar, {
-    attributes: true,
-    attributeFilter: ["data-lf-margin-raised"],
-    attributeOldValue: true,
-  });
+  const raised = Atom.make((get) => get(marginRaise.atom) !== null);
+  const stop = documentRuntime.registry.subscribe(raised, (up) => writes.push(up));
   let openResult = null;
   hooks = {
     openMarginEntryOptions: () => openResult,
@@ -101,31 +97,26 @@ test("failing to open margin reaction options neither leaks data-lf-margin-raise
     showFab: () => {},
   };
   try {
-    // When openMarginEntryOptions returns null, data-lf-margin-raised must not stick
-    // on fabBar (which would leave .lf-fab-bar hidden with display: none) and must not
-    // be written at all.
+    // When openMarginEntryOptions returns null, the bar must not stay raised, which would
+    // leave it hidden, and must not be marked at all.
     reactions.setReact(true);
     reactions.setReact(true);
     await Promise.resolve();
-    assert.equal(fabBar.hasAttribute("data-lf-margin-raised"), false);
+    assert.equal(marginRaise.peek(), null);
     assert.deepEqual(writes, []);
 
-    // When openMarginEntryOptions succeeds, data-lf-margin-raised is set once and
-    // removed on close with no unchanged writes.
+    // When openMarginEntryOptions succeeds, the bar is raised once and lowered on close,
+    // with no unchanged marks.
     openResult = () => {};
     reactions.setReact(true);
     await Promise.resolve();
-    assert.equal(fabBar.getAttribute("data-lf-margin-raised"), "1");
+    assert.notEqual(marginRaise.peek(), null);
     reactions.setReact(false);
     await Promise.resolve();
-    assert.equal(fabBar.hasAttribute("data-lf-margin-raised"), false);
-    assert.deepEqual(writes, [
-      [null, "1"],
-      ["1", null],
-    ]);
+    assert.equal(marginRaise.peek(), null);
+    assert.deepEqual(writes, [true, false]);
   } finally {
-    observer.disconnect();
-    fabBar.remove();
-    fabBar.removeAttribute("data-lf-margin-raised");
+    stop();
+    marginRaise.set(null);
   }
 });

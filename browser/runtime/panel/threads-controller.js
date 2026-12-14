@@ -206,7 +206,7 @@ export function createThreadsController({
             ? "Thread gone"
             : anchorLabelWith(get, anchor, about) || "The page",
         kind: draftSends(draft),
-        said: draftWords(draft),
+        said: draftWords(draft, get),
         listed: draft,
         thread,
         anchor,

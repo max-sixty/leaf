@@ -689,6 +689,56 @@ def test_a_page_without_images_leaves_no_capture_to_comment_on(browser, serve):
     expect(captures).to_have_count(0)
 
 
+@pytest.mark.parametrize(
+    "streams",
+    [
+        pytest.param([], id="no-stream"),
+        # A stream that captured nothing has no clock to start its times from.
+        pytest.param(
+            [
+                {
+                    "id": "s",
+                    "origin": "library",
+                    "playwrightVersion": None,
+                    "wallTime": None,
+                    "monotonicTime": None,
+                }
+            ],
+            id="empty-stream",
+        ),
+    ],
+)
+def test_a_recording_with_nothing_captured_says_so(browser, serve, streams):
+    """A recording that captured nothing, whose manifest holds no stream or a stream
+    with no clock, draws its controls and says it has no recorded points, with no
+    timeline to scrub, where it failed while reserving room for a time it doesn't
+    have."""
+    url = serve(
+        leaf_page(
+            "Nothing captured",
+            '<h1>Nothing captured</h1><lf-trace id="empty" source="empty"></lf-trace>',
+        ),
+        packages=("playwright",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "empty",
+        {
+            "archive": {"sha256": "0" * 64, "format": 10},
+            "viewerUrl": "https://example.com/trace",
+            "streams": streams,
+            "pages": [],
+            "actions": [],
+            "images": [],
+        },
+    )
+    page = open_page(browser, url)
+    widget = page.locator("#empty")
+    expect(widget).to_have_attribute("data-lf-rendered", "")
+    expect(widget.locator(".lf-trace-position")).to_have_text("No recorded points")
+    expect(widget.locator(".lf-trace-timeline")).to_be_hidden()
+
+
 def test_hidden_recording_prepares_when_shown_without_blocking_page(browser, serve):
     """A native visibility toggle must not leave unrelated reading behind redraw proof."""
     source = named_source("playwright-trace-gallery")

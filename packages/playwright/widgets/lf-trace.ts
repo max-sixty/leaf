@@ -2884,7 +2884,9 @@ function draw(
                           // The readout reserves the recording's longest time, so the
                           // selection beside it holds still while playback changes
                           // its digits.
-                          `--lf-trace-position-chars: ${trace && scope ? String(time(scope.bounds.end, scope.stream).length) : ""}`,
+                          // A recording with no origin, as one that captured nothing
+                          // has, has no time to reserve.
+                          `--lf-trace-position-chars: ${trace && scope && origin ? String(time(scope.bounds.end, scope.stream).length) : ""}`,
                         )
                         .children(
                           playhead === null

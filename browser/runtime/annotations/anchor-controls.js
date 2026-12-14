@@ -49,8 +49,6 @@ import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
 import { chromeRoot } from "../base/chrome.js";
 import { hearPlacements } from "../records/thread/anchor-placement.js";
-import { anchorLabel } from "../records/thread/messages.js";
-import { composerQuote } from "./composing/selection.js";
 
 
 
@@ -231,13 +229,6 @@ export function createAnchorControls({
     }
   }
 
-  function paintDraft({ open, anchor, about, resolved }                        ) {
-    const label = open ? anchorLabel(anchor, about) : "";
-    keepsText(composerQuote, label);
-    const located = Boolean(resolved && resolved.status !== "outdated");
-    composerQuote.classList.toggle("lf-quiet", !label || (located && !about));
-  }
-
   // Where a thread's notes stand, by its placement: at each block its passage spans. A
   // resolved thread, and one the shown version doesn't hold, stand nowhere.
   function seatsOf(
@@ -270,7 +261,7 @@ export function createAnchorControls({
   // shown (records/thread/presentation.js), so they draw again when a revision replaces
   // it, as one that writes its own `aria-details` on a commented block it keeps, which
   // the note's relation must then follow (features/details-shelf.js).
-  function render({ readings, draft }               ) {
+  function render({ readings }               ) {
     const notes = new Map                                ();
     seated = new Map();
     for (const { thread, placement: found } of readings) {
@@ -284,7 +275,6 @@ export function createAnchorControls({
     }
     prepareVisualActions();
     anchorNotes.present(notes);
-    paintDraft(draft);
     paintMessageReferences();
   }
 

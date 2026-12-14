@@ -31,9 +31,11 @@
    after admission to the local ledger. Its durable answer never closes a newer composer
    or returns focus: those belong to the gesture that has already ended.
 
-   Chip rendering is a passive export (`paintBarReactions`). Boot constructs the
-   reaction controller with auxiliary-surface and composer capabilities; thread views
-   register their template-owned trigger and palette.
+   The bar draws its chips from the reactions in force on its target
+   (composing/comment-bar.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
+   reacts there (`reactOnBar`). Boot constructs the reaction controller with
+   auxiliary-surface and composer capabilities; thread views register their
+   template-owned trigger and palette.
    mount installs the mode teardown listeners after composition. */
 
 import { kindWord } from "../readings/addressable-names.js";
@@ -43,27 +45,21 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
-import { composerOpenAtom, fabBar, fabOptions } from "./composing/selection.js";
+import { commentBox } from "./composing/selection.js";
+import {
+  barChoices,
+  composerOpen,
+  marginRaise,
+  reactionCommands,
+} from "./composing/comment-bar.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
-import { responseAction } from "../dom/widget-elements.js";
-import { el } from "../lib/elements.js";
-import { offerAction } from "../lib/controls.js";
-import { keeps } from "../lib/keeps.js";
 
 import { elementById } from "../readings/passages.js";
-import { spellingOf } from "../readings/quote-search.js";
-import {
-  anchoringIsReady,
-  resolveAnchor,
-  visualPartLabel,
-} from "../readings/anchor-resolution.js";
-import { sameSegments, targetSegments } from "../readings/resolved-target.js";
-import { sameAnchor } from "../base/anchor-coordinate.js";
+import { anchoringIsReady, visualPartLabel } from "../readings/anchor-resolution.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
-import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 
 import { handBack, closeLayer, openerOf, openLayer } from "../dom/focus-layers.js";
@@ -80,10 +76,9 @@ import {
   nativePress,
   savedReadingSettled,
 } from "../dom/keyboard/bindings.js";
-import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
-import { threadList, threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { Errors } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
@@ -103,93 +98,10 @@ import { PRESS, rowArrows } from "../lib/keys.js";
 
 
 
-
-// Whether a thread stands on the bar's target, both read from the page as it stands. A
-// quote stands only on the words it resolves to, so an edit beside them, which changes
-// the context its anchor recorded, leaves its emoji pressed there, and a quote that
-// resolves nowhere stands nowhere. Any other target stands by its anchor's record.
-const wordsOf = (anchor        ) => targetSegments(resolveAnchor(anchor));
-const standsOn = (anchor        ) => {
-  if (!anchor.quote) return ({ anchor: its }        ) => sameAnchor(its, anchor);
-  const words = wordsOf(anchor);
-  const spelling = spellingOf(anchor.quote);
-  // Only a reaction whose quote is spelled alike can stand on the same words, which
-  // spares resolving the rest.
-  return ({ anchor: its }        ) =>
-    its?.quote !== undefined &&
-    spellingOf(its.quote) === spelling &&
-    words.length > 0 &&
-    sameSegments(words, wordsOf(its));
-};
-// The choices on one anchor, from the threads' current reading.
+// The choices on one anchor, from the threads' current reading: none where the page
+// takes no reactions now.
 const anchorChoices = (anchor               ) =>
-  reactionAvailable(readAtom)
-    ? emojiChoices(
-        reactionEmoji(),
-        anchor ? reactionsAt(threadList(readAtom), standsOn(anchor)) : [],
-      )
-    : [];
-
-// One reaction as a press in the response bar; a reply's strip builds its own
-// (records/thread/reaction-strips.js). Its emoji is its face and its name, which a
-// screen reader says by the emoji's Unicode name. Digits remain keyboard accelerators
-// without changing the shape of every chip.
-function reactionChip(
-  { emoji }                   ,
-  pressed                            ,
-) {
-  const chip = offerAction("response", "lf-react");
-  // A toggle from the start, before the bar paints which reactions stand
-  // (`paintBarReactions`), so it wears a reaction's face (controls.css).
-  chip.setAttribute("aria-pressed", "false");
-  chip.dataset.lfEmoji = emoji;
-  responseAction(chip, { glyph: emoji, label: emoji, collapse: true });
-  const press = () => {
-    if (savedReadingSettled(readAtom) && reactionAvailable(readAtom)) pressed(emoji);
-  };
-  chip.addEventListener("click", press);
-  // Each chip's scope is its own, so one stable id names its press on every chip, which
-  // `?` offers while the user is on it.
-  const scope = `reaction-chip:${emoji}`;
-  chip.setAttribute(KEY_SCOPE, scope);
-  declareKeys(
-    Atom.make((get)                      => [
-      {
-        scope,
-        title: null,
-        stands: "around",
-        rows: [
-          {
-            command: "reaction.press",
-            keys: [],
-            title: `toggle ${emoji} reaction`,
-            does: !savedReadingSettled(get)
-              ? "pending"
-              : reactionAvailable(get)
-                ? "runs"
-                : "unavailable",
-          },
-        ],
-      },
-    ]).pipe(Atom.withEquality(Equal.equals)),
-    (row, _scope, binding) => {
-      press();
-      sayRan(row, binding);
-    },
-  );
-  return chip;
-}
-
-// The bar's chips wear the reactions in force on its anchor, as a reply's strip does:
-// pressed where one stands, from the press on. A press on a pressed chip
-// takes that reaction back (reactHere).
-export function paintBarReactions(anchor               ) {
-  const by = new Map(anchorChoices(anchor).map((choice) => [choice.emoji, choice]));
-  for (const chip of fabBar.querySelectorAll(".lf-react-palette > .lf-react")) {
-    const inForce = by.get(chip.getAttribute("data-lf-emoji") ?? "")?.inForce;
-    keeps(chip, "aria-pressed", String(Boolean(inForce)));
-  }
-}
+  reactionAvailable(readAtom) ? barChoices(readAtom, anchor) : [];
 
 
 
@@ -238,7 +150,6 @@ export function createReactionController({
   let marginOffer                                                 = null;
   let marginTarget                 = null;
   let marginAnchor                = null;
-  let pageCommands                          = null;
   const marginReactionKey = (emoji        , ordinal        ) =>
     `reaction:${String(ordinal).padStart(4, "0")}:${emoji}`;
   function registerReactSurface(
@@ -257,26 +168,17 @@ export function createReactionController({
     };
   }
 
-  const reactionBarLiveAtom = Atom.make(
-    (get) => savedReadingSettled(get) && reactionAvailable(get),
-  );
+  // The page offers its reactions in the bar once it can post them (composing/comment-bar.js).
   function buildReactBar(commands                  ) {
-    pageCommands = commands;
-    const palette = el("span", "lf-react-palette");
-    palette.setAttribute("role", "group");
-    palette.setAttribute("aria-label", "Reactions for this selection or element");
-    for (const choice of emojiChoices(reactionEmoji(), []))
-      palette.append(reactionChip(choice, (emoji) => reactHere(emoji, commands)));
-    documentRuntime.registry.subscribe(
-      reactionBarLiveAtom,
-      (available) => {
-        const disabled = available ? null : "true";
-        for (const chip of palette.children) keeps(chip, "aria-disabled", disabled);
-      },
-      { immediate: true },
-    );
-    fabOptions.append(palette);
+    reactionCommands.set(commands);
     syncResponseOptions();
+  }
+  // A press of a reaction in the bar, which reacts on the bar's target while the page's
+  // reading has settled and reactions can be posted.
+  function reactOnBar(emoji        ) {
+    const commands = reactionCommands.peek();
+    if (commands && savedReadingSettled(readAtom) && reactionAvailable(readAtom))
+      void reactHere(emoji, commands);
   }
 
   const anchorWord = (anchor               ) => {
@@ -337,7 +239,6 @@ export function createReactionController({
   let reactRaised = false;
   // The margin lends reaction mode its disclosure and returns a release that restores
   // the user's previous fold only while this mode still owns it.
-  let releaseMarginOptions                      = null;
   // React mode's opener (dom/focus-layers.js, `openLayer`): the control the user was on as the
   // press armed it, which the close hands them back to.
   const reactLayer = {};
@@ -383,7 +284,7 @@ export function createReactionController({
   function raiseMarginSurface() {
     const anchor = fabAnchorAt(readAtom);
     const target = anchor && fabTargetAt();
-    const commands = pageCommands;
+    const commands = reactionCommands.peek();
     if (!commands || !target || !openMarginEntryOptions) return false;
     lowerMarginSurface();
     // `e` is an explicit reaction mode. Comment remains on `c`, so this temporary
@@ -409,8 +310,7 @@ export function createReactionController({
     marginTarget = target;
     const release = openMarginEntryOptions(target, "responses");
     if (release) {
-      keeps(fabBar, "data-lf-margin-raised", "1");
-      releaseMarginOptions = release;
+      marginRaise.set(release);
       return true;
     }
     lowerMarginSurface();
@@ -419,13 +319,12 @@ export function createReactionController({
 
   function lowerMarginSurface() {
     // Release before removing the choices so the repaint sees the restored fold.
-    releaseMarginOptions?.();
-    releaseMarginOptions = null;
+    marginRaise.peek()?.();
+    marginRaise.set(null);
     marginOffer?.unregister();
     marginOffer = null;
     marginTarget = null;
     marginAnchor = null;
-    keeps(fabBar, "data-lf-margin-raised", null);
   }
 
   function closeSurface(surface                                       ) {
@@ -551,9 +450,10 @@ export function createReactionController({
   function closeReact(active                ) {
     const from = reactFrom();
     const trigger = pickerFor(reactSurface.peek())?.trigger;
-    const input = fabBar.querySelector(".lf-fab-input");
+    const bar = commentBox()?.bar;
+    const input = commentBox()?.input ?? null;
     const owed =
-      fabBar.contains(from) ||
+      Boolean(bar?.contains(from)) ||
       marginOffer?.contains(active) ||
       active === document.body ||
       active?.closest(".lf-react-palette");
@@ -720,7 +620,6 @@ export function createReactionController({
       () => {
         if (reactArmed.peek() && reactSurface.peek() === marginSurface)
           marginOffer?.update();
-        if (fabAnchorAt(readAtom)) paintBarReactions(fabAnchorAt(readAtom));
       },
       { immediate: true },
     );
@@ -765,7 +664,7 @@ export function createReactionController({
     // complete. Capture it now so the command cannot advertise reaction digits while
     // opening no corresponding choices.
     if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
-    if (readAtom(composerOpenAtom) && fabAnchorAt(readAtom))
+    if (readAtom(composerOpen.atom) && fabAnchorAt(readAtom))
       showFabOptions({ reaction: true });
     else setReact(true);
     sayRan(row, binding);
@@ -774,6 +673,7 @@ export function createReactionController({
   return {
     registerReactSurface,
     buildReactBar,
+    reactOnBar,
     syncReactLayout,
     setReact,
     isReactArmed,

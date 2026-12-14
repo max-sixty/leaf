@@ -1,5 +1,5 @@
-/* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The selection composer: the comment box's draft on a passage, and the state its bar
-   draws from.
+/* Compiled from selection.ts by build/typescript.mjs; edit that file. */ /* The selection composer: the comment box's draft on a passage. It sets the state the
+   bar draws from, which comment-bar.js keeps.
 
    The comment box is the bar a selection or a chosen target raises, which the surface it
    stands on draws (comment-bar.js, `CommentBar`): floating beside its target, or in the
@@ -17,7 +17,7 @@
    selection in place. Its `.lf-composer` wrapper draws nothing: seated in a widget it is
    `display: contents`, and floating it is the box holding what moves as the field
    changes size (annotation-chrome.css), and only the field's frame draws. Whether it is
-   open (`composerOpenAtom`) the bar draws as `data-lf-open`; the shared response
+   open (`composerOpen`) the bar draws as `data-lf-open`; the shared response
    stylesheet derives its field and bar's visible shape from that and the surface's
    target-only state.
    Reopening the same passage resumes its words, seed, and modes; omitted modes
@@ -91,7 +91,6 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { landSent } from "../../records/thread/landing.js";
 import { anchorLabel } from "../../records/thread/messages.js";
-import { composerOutlet } from "../../records/thread/outlets.js";
 import { readAttachedMedia } from "../../records/media.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { reactionEmoji } from "../../state/registry.js";
@@ -108,7 +107,21 @@ import { PRESS, rowArrows } from "../../lib/keys.js";
 
 
 import { wireInput } from "./input.js";
-
+import {
+  barAnchor,
+  barPlane,
+  barReactionsReady,
+  COMPOSER_QUOTE,
+  composerOpen,
+  optionsOpen,
+  pendingAbout,
+  pendingAnchor,
+  pendingDrawing,
+  refusedSeats,
+  RESPONSE_OPTIONS,
+  suggesting,
+  suggestOffered,
+} from "./comment-bar.js";
 
 
 
@@ -132,10 +145,6 @@ import { wireInput } from "./input.js";
 // only the floating presentation has.
 
 
-/** The ids of the bar's Other responses and of the quote its field is described by,
- *  which only one bar stands at a time to wear (comment-bar.js). */
-export const RESPONSE_OPTIONS = "lf-response-options";
-export const COMPOSER_QUOTE = "lf-composer-quote";
 
 
 
@@ -179,55 +188,6 @@ export const COMPOSER_QUOTE = "lf-composer-quote";
 
 
 
-// What the page's threads draw of the comment box (`composerDraft`): whether it is
-// open, where it stands, what it is about and its drawing. Each is a state atom, which
-// its readers follow: the threads' presenter and the keys whose rows it decides (this
-// module syncs the box itself via `syncSuggestMode`). This module alone sets them. A stored draft read again,
-// as another tab's write is, holds new objects for the same anchor and drawing, so
-// those two compare by content (`alike`), and words alone change none of them.
-const boxOpen = createStateAtom(false);
-const pendingAnchor = createStateAtom               (null, { equals: alike });
-const pendingAbout = createStateAtom                 (null);
-const pendingDrawing = createStateAtom                     (null, { equals: alike });
-export const composerOpenAtom = boxOpen.atom;
-export const composerAbout = (get          ) => get(pendingAbout.atom);
-export const composerDraft = (get          )              => ({
-  open: get(boxOpen.atom),
-  anchor: get(pendingAnchor.atom),
-  about: get(pendingAbout.atom),
-  drawing: get(pendingDrawing.atom),
-});
-
-// What the bar draws besides its draft (comment-bar.js), each a state atom its one
-// writer sets: the target the bar stands for, open or not, which the response surface
-// sets (surface.js), compared by content as the draft's anchor is; whether the draft
-// suggests replacement text rather than comments, whether Suggest is offered, and
-// whether Other responses stands open, which this module sets; the face the box rests with beside the target `c` would
-// open it on (`restFab`), and the plane its target paints in, which the surface sets;
-// and whether the margin raised its reactions for the target, which the reactions set
-// (reactions.js).
-export const barAnchor = createStateAtom               (null, { equals: alike });
-const suggesting = createStateAtom(false);
-const suggestOffered = createStateAtom(false);
-const optionsOpen = createStateAtom(false);
-export const suggestingAtom = suggesting.atom;
-export const suggestOfferedAtom = suggestOffered.atom;
-export const optionsOpenAtom = optionsOpen.atom;
-// Whether the bar offers reactions, once the page has them (reactions.js,
-// `buildReactBar`).
-export const barReactionsReady = createStateAtom(false);
-// Whether the composer stands, once the response surface that acts for the bar has
-// mounted (surface.js), so a surface draws no bar before something can act on it.
-export const composerStands = createStateAtom(false);
-// The outlets that turned the box away as it came to them (surface.js, `admits`), by
-// the id each element wears, for as long as the box stays open on its target.
-export const refusedSeats = createStateAtom                     (new Set());
-/** The face the box rests with: the name of its target, the words of a draft kept
- *  there, and the keys that open it. */
-
-export const barRest = createStateAtom                (null, { equals: alike });
-export const barPlane = createStateAtom                          (null);
-export const barRaised = createStateAtom(false);
 
 /** A bar's comment box as it stands (comment-bar.js, `ComposerField`): the bar, its
  *  field, the wiring this module gave the field, and Other responses' trigger, which
@@ -260,17 +220,6 @@ const session = createStateAtom                 ({
 /** The comment box standing now, read through `get`, or once (`standingBox`). */
 export const commentBox = (get          ) => get(session.atom).box;
 export const standingBox = () => session.peek().box;
-/** The outlet the open comment box stands in, read through `get`: the one a widget
- *  offers for its target, where placement finds that target exactly
- *  (records/thread/outlets.js, `composerOutlet`), which draws the box; null where none
- *  does, and the box floats, or stands in the floating panel's row. */
-export const commentSeatAtom = Atom.make((get) => {
-  const anchor = get(boxOpen.atom) ? get(barAnchor.atom) : null;
-  const offer = anchor
-    ? composerOutlet(get, { anchor, about: get(pendingAbout.atom) })
-    : null;
-  return offer && !get(refusedSeats.atom).has(offer.outlet) ? offer : null;
-}).pipe(Atom.withEquality(alike));
 
 // The words of the element a comment was pointed at, as the passage that finds them
 // again once a re-render has replaced the element (readings/pointed-place.js); null for none.
@@ -390,7 +339,7 @@ export function createSelectionComposer({
       held.push({
         anchor: record.anchor,
         drawing,
-        open: get(boxOpen.atom) && ctx === at,
+        open: get(composerOpen.atom) && ctx === at,
       });
     }
     return held;
@@ -569,7 +518,7 @@ export function createSelectionComposer({
       Boolean(
         anchor?.quote &&
         !designModeActive() &&
-        (!boxOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek())),
+        (!composerOpen.peek() || (!pendingAbout.peek() && !pendingDrawing.peek())),
       ),
     );
     if (optionsOpen.peek() && !responseOptionsAvailable()) setResponseOptions(false);
@@ -595,11 +544,11 @@ export function createSelectionComposer({
     // every path that discards the words empties the box before hiding it (leaveComposer),
     // so those stay silent. The notice offers the press that brings the draft back,
     // which is the whole of what the user needs from this moment.
-    if (boxOpen.peek() && !open && composerHolds()) noticeDraftKept();
+    if (composerOpen.peek() && !open && composerHolds()) noticeDraftKept();
     // An explicit Comment gesture focuses the field and drops the native selection, so
     // the threads' mark then becomes the durable pointer to the quoted passage. Automatic
     // passage selection leaves both readings in place until the user enters the field.
-    boxOpen.set(open);
+    composerOpen.set(open);
     // A box put away is one the user writes in no more, so the next box that stands
     // takes no one with it, and the next opening judges each outlet afresh.
     if (!open && session.peek().writing)
@@ -676,7 +625,7 @@ export function createSelectionComposer({
       // Every passage keeps its own draft (records/drafts.js, `draftSubject`), so the box
       // takes up the one at the passage it opens on, whatever gesture opened it, and
       // the words it leaves stay with their passage, listed under Threads' Drafts.
-      const leaves = boxOpen.peek() && composerHolds();
+      const leaves = composerOpen.peek() && composerHolds();
       syncComposer.load("");
       if (leaves) noticeDraftKept();
       const record = text ? null : composerRecord(ctx);
@@ -755,7 +704,7 @@ export function createSelectionComposer({
         if (!record) return settleComposer();
         const typed = syncComposer.value() !== record.text;
         const { retargeted, redrawn } = adoptComposerDraft(record);
-        if (retargeted && boxOpen.peek()) showFab(pendingAnchor.peek());
+        if (retargeted && composerOpen.peek()) showFab(pendingAnchor.peek());
         // Another tab's change is the draft this box takes up, not a step it can take back.
         if (typed || redrawn) syncComposer.arrive();
         syncSuggestMode();
@@ -790,7 +739,7 @@ export function createSelectionComposer({
   // watch and a send already in flight, so neither can reclaim the view when it settles.
   function leaveForThread() {
     if (!pendingAnchor.peek()) return;
-    const kept = boxOpen.peek() && composerHolds();
+    const kept = composerOpen.peek() && composerHolds();
     composerEpoch += 1;
     leaveComposer(false);
     showFab(null);
@@ -832,7 +781,7 @@ export function createSelectionComposer({
 
   // Whether the box stands open on the draft `ctx` names.
   const openOn = (ctx        ) =>
-    boxOpen.peek() && composerCtx(pendingAnchor.peek()) === ctx;
+    composerOpen.peek() && composerCtx(pendingAnchor.peek()) === ctx;
   registerDraftHost(COMPOSER_KEY, {
     destination: (ctx) => {
       const record = composerRecord(ctx);
@@ -946,7 +895,7 @@ export function createSelectionComposer({
             // box (records/draft-delivery.js, `sendMessage`), as the page comment card's does, unless
             // another passage's composer stands meanwhile.
             () => {
-              if (composerEpoch !== epoch || boxOpen.peek()) return;
+              if (composerEpoch !== epoch || composerOpen.peek()) return;
               const record = composerRecord(ctx);
               if (record) openDraft(record);
             },
@@ -1078,7 +1027,7 @@ export function createSelectionComposer({
     if (composerWatch) watchComposer();
     // The user writing in the last box goes on writing in this one, once it stands where
     // they can.
-    if (writing && boxOpen.peek()) {
+    if (writing && composerOpen.peek()) {
       const epoch = composerEpoch;
       landFabFocus(
         beginFabFocus(),

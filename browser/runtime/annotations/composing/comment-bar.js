@@ -2,15 +2,18 @@
    page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row on
    a page that draws its own annotations (panel/panel-view.ts), or in the outlet a widget
    offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
-   (selection.js, `commentSeatAtom`). One surface draws the bar at a time, and a surface
-   the box comes to draws it afresh: Effect UI places a node only in the view that draws
-   it, and a widget draws its own outlet (the maintainer's pick).
+   (`commentSeatAtom`). One surface draws the bar at a time, and a surface the box comes
+   to draws it afresh: Effect UI places a node only in the view that draws it, and a
+   widget draws its own outlet (the maintainer's pick).
 
-   The bar draws what the composer and the response surface hold (selection.js,
-   surface.js): whether it stands for a target, and only for its target before Comment
-   opens; what it answers; the face it rests with beside the target `c` would open it on;
-   the quote its field is described by; Suggest and the reactions under Other responses,
-   and whether they stand open. Its presses are the surface's to act on (`CommentBox`).
+   The bar draws what the comment holds, which this module keeps as state atoms, each
+   set by the one module that decides it: the composer (selection.js), the response
+   surface (surface.js) or the reactions (reactions.js). It holds whether the box stands
+   for a target, and only for its target before Comment opens; what it answers; the face
+   it rests with beside the target `c` would open it on; the quote its field is
+   described by; Suggest and the reactions under Other responses, and whether they stand
+   open. The views that draw a bar read only this module, so they load none of the
+   composer's behavior. Its presses are the surface's to act on (`CommentBox`).
 
    What the bar holds of the user's own lives in the comment's session (selection.js,
    `standBox`): the field each bar wires as it stands takes up the words, caret and undo
@@ -37,7 +40,8 @@ import { connectOwner } from "../../dom/arrivals.js";
 import { move } from "../../dom/dom-move.js";
 import { keeps } from "../../lib/keeps.js";
 import { COMMENT_HINT } from "../../base/voice.js";
-import {               } from "../../base/state-atom.js";
+import {                createStateAtom } from "../../base/state-atom.js";
+import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { savedReadingSettled } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeHere } from "../../dom/keyboard/key-scopes.js";
@@ -49,23 +53,114 @@ import { TitleWhereCut } from "../../lib/tooltip.js";
 import { reactionAvailable } from "../../records/thread/actions.js";
 import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabel } from "../../records/thread/messages.js";
-import { barChoices } from "../reactions.js";
-import {
-  barAnchor,
-  barPlane,
-  barRaised,
-  barReactionsReady,
-  barRest,
-  COMPOSER_QUOTE,
-  commentSeatAtom,
-  composerStands,
-  composerDraft,
-  optionsOpenAtom,
-  RESPONSE_OPTIONS,
-  suggestingAtom,
-  suggestOfferedAtom,
+import { composerOutlet } from "../../records/thread/outlets.js";
+import { threadList } from "../../records/thread/state.js";
+import { alike } from "../../records/drafts.js";
+import { resolveAnchor } from "../../readings/anchor-resolution.js";
+import { spellingOf } from "../../readings/quote-search.js";
+import { sameSegments, targetSegments } from "../../readings/resolved-target.js";
+import { reactionEmoji } from "../../state/registry.js";
+import { emojiChoices, reactionsAt } from "../../state/thread/model.js";
 
-} from "./selection.js";
+
+
+
+
+// ---------------------------------------------------------------------------
+// What the comment holds
+// ---------------------------------------------------------------------------
+
+/** The ids of the bar's Other responses and of the quote its field is described by,
+ *  which only one bar stands at a time to wear. */
+export const RESPONSE_OPTIONS = "lf-response-options";
+export const COMPOSER_QUOTE = "lf-composer-quote";
+
+// What the page's threads draw of the comment box (`composerDraft`): whether it is
+// open, where it stands, what it is about and its drawing. Each is a state atom, which
+// its readers follow: the bar, the threads' presenter and the keys whose rows it
+// decides. The composer alone sets them (selection.js). A stored draft read again, as
+// another tab's write is, holds new objects for the same anchor and drawing, so those
+// two compare by content (`alike`), and words alone change none of them.
+export const composerOpen = createStateAtom(false);
+export const pendingAnchor = createStateAtom               (null, { equals: alike });
+export const pendingAbout = createStateAtom                 (null);
+export const pendingDrawing = createStateAtom                     (null, {
+  equals: alike,
+});
+export const composerAbout = (get          ) => get(pendingAbout.atom);
+export const composerDraft = (get          )              => ({
+  open: get(composerOpen.atom),
+  anchor: get(pendingAnchor.atom),
+  about: get(pendingAbout.atom),
+  drawing: get(pendingDrawing.atom),
+});
+
+// What the bar draws besides its draft, each a state atom its one writer sets: the
+// target the bar stands for, open or not, which the response surface sets (surface.js),
+// compared by content as the draft's anchor is; whether the draft suggests replacement
+// text rather than comments, whether Suggest is offered, and whether Other responses
+// stands open, which the composer sets (selection.js); the face the box rests with
+// beside the target `c` would open it on (`restFab`), and the plane its target paints
+// in, which the surface sets; and whether the margin raised its reactions for the
+// target, which the reactions set (reactions.js).
+export const barAnchor = createStateAtom               (null, { equals: alike });
+export const suggesting = createStateAtom(false);
+export const suggestOffered = createStateAtom(false);
+export const optionsOpen = createStateAtom(false);
+// Whether the bar offers reactions, once the page has them (reactions.js,
+// `buildReactBar`).
+export const barReactionsReady = createStateAtom(false);
+// Whether the composer stands, once the response surface that acts for the bar has
+// mounted (surface.js), so a surface draws no bar before something can act on it.
+export const composerStands = createStateAtom(false);
+// The outlets that turned the box away as it came to them (surface.js, `admits`), by
+// the id each element wears, for as long as the box stays open on its target.
+export const refusedSeats = createStateAtom                     (new Set());
+/** The face the box rests with: the name of its target, the words of a draft kept
+ *  there, and the keys that open it. */
+
+export const barRest = createStateAtom                (null, { equals: alike });
+export const barPlane = createStateAtom                          (null);
+export const barRaised = createStateAtom(false);
+
+/** The outlet the open comment box stands in, read through `get`: the one a widget
+ *  offers for its target, where placement finds that target exactly
+ *  (records/thread/outlets.js, `composerOutlet`), which draws the box; null where none
+ *  does, and the box floats, or stands in the floating panel's row. */
+export const commentSeatAtom = Atom.make((get) => {
+  const anchor = get(composerOpen.atom) ? get(barAnchor.atom) : null;
+  const offer = anchor
+    ? composerOutlet(get, { anchor, about: get(pendingAbout.atom) })
+    : null;
+  return offer && !get(refusedSeats.atom).has(offer.outlet) ? offer : null;
+}).pipe(Atom.withEquality(alike));
+
+// Whether a thread stands on the bar's target, both read from the page as it stands. A
+// quote stands only on the words it resolves to, so an edit beside them, which changes
+// the context its anchor recorded, leaves its emoji pressed there, and a quote that
+// resolves nowhere stands nowhere. Any other target stands by its anchor's record.
+const wordsOf = (anchor        ) => targetSegments(resolveAnchor(anchor));
+const standsOn = (anchor        ) => {
+  if (!anchor.quote) return ({ anchor: its }        ) => sameAnchor(its, anchor);
+  const words = wordsOf(anchor);
+  const spelling = spellingOf(anchor.quote);
+  // Only a reaction whose quote is spelled alike can stand on the same words, which
+  // spares resolving the rest.
+  return ({ anchor: its }        ) =>
+    its?.quote !== undefined &&
+    spellingOf(its.quote) === spelling &&
+    words.length > 0 &&
+    sameSegments(words, wordsOf(its));
+};
+/** The bar's chips on `anchor`, read through `get`: every reaction the page offers, each
+ *  in force where it stands on the target, as a reply's strip wears them. */
+export const barChoices = (get          , anchor               ) =>
+  emojiChoices(
+    reactionEmoji(),
+    anchor && reactionAvailable(get)
+      ? reactionsAt(threadList(get), standsOn(anchor))
+      : [],
+  );
 
 // ---------------------------------------------------------------------------
 // What the bar draws
@@ -125,8 +220,8 @@ const readBar = (get          )             => {
     plane: get(barPlane.atom),
     rest: get(barRest.atom),
     quote: { words: quoted, quiet: !quoted || (located && !draft.about) },
-    suggest: { offered: get(suggestOfferedAtom), suggesting: get(suggestingAtom) },
-    optionsOpen: get(optionsOpenAtom),
+    suggest: { offered: get(suggestOffered.atom), suggesting: get(suggesting.atom) },
+    optionsOpen: get(optionsOpen.atom),
     reactions: get(barReactionsReady.atom)
       ? {
           does: !settled ? "pending" : available ? "runs" : "unavailable",

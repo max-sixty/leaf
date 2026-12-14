@@ -31,8 +31,8 @@
    after admission to the local ledger. Its durable answer never closes a newer composer
    or returns focus: those belong to the gesture that has already ended.
 
-   The bar draws its chips from the reactions in force on its target (`barChoices`;
-   composing/comment-bar.js) once boot offers them (`buildReactBar`), and a press of one
+   The bar draws its chips from the reactions in force on its target
+   (composing/comment-bar.js, `barChoices`) once boot offers them (`buildReactBar`), and a press of one
    reacts there (`reactOnBar`). Boot constructs the reaction controller with
    auxiliary-surface and composer capabilities; thread views register their
    template-owned trigger and palette.
@@ -45,23 +45,17 @@ import { scrollIntoView } from "../readings/landing-scroll.js";
 import { registerContribution } from "../features/contributions.js";
 import { runtime } from "../state/context.js";
 import { reactionEmoji } from "../state/registry.js";
+import { standingBox } from "./composing/selection.js";
 import {
+  barChoices,
   barRaised,
   barReactionsReady,
-  composerOpenAtom,
-  standingBox,
-} from "./composing/selection.js";
+  composerOpen,
+} from "./composing/comment-bar.js";
 import { pageSelection, selectsPageWords } from "./composing/capture.js";
 
 import { elementById } from "../readings/passages.js";
-import { spellingOf } from "../readings/quote-search.js";
-import {
-  anchoringIsReady,
-  resolveAnchor,
-  visualPartLabel,
-} from "../readings/anchor-resolution.js";
-import { sameSegments, targetSegments } from "../readings/resolved-target.js";
-import { sameAnchor } from "../base/anchor-coordinate.js";
+import { anchoringIsReady, visualPartLabel } from "../readings/anchor-resolution.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -82,10 +76,9 @@ import {
   nativePress,
   savedReadingSettled,
 } from "../dom/keyboard/bindings.js";
-import { emojiChoices, reactionsAt } from "../state/thread/model.js";
 import { reactionAvailable, sendReaction } from "../records/thread/actions.js";
 import { currentLocationThread } from "../records/thread/landing.js";
-import { threadList, threadNamed, threadStateAtom } from "../records/thread/state.js";
+import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { drawnThreadId } from "../records/thread/selectors.js";
 import { Errors } from "../transport/errors.js";
 import { PRESS, rowArrows } from "../lib/keys.js";
@@ -96,7 +89,6 @@ import type { createCommandDispatch } from "../records/pending/dispatch.js";
 import type { createUndo } from "../records/undo.js";
 import type { createAnnotationInventory } from "../features/annotation-inventory.js";
 import type { createCurrentTarget } from "./composing/current-target.js";
-import type { Thread } from "../records/thread/placement.js";
 
 type ResponseSurface = ReturnType<typeof createResponseSurface>;
 type Margin = ReturnType<typeof createMarginProjection>;
@@ -106,40 +98,10 @@ type ReactionCommands = {
   postReaction: Post;
 };
 
-// Whether a thread stands on the bar's target, both read from the page as it stands. A
-// quote stands only on the words it resolves to, so an edit beside them, which changes
-// the context its anchor recorded, leaves its emoji pressed there, and a quote that
-// resolves nowhere stands nowhere. Any other target stands by its anchor's record.
-const wordsOf = (anchor: Anchor) => targetSegments(resolveAnchor(anchor));
-const standsOn = (anchor: Anchor) => {
-  if (!anchor.quote) return ({ anchor: its }: Thread) => sameAnchor(its, anchor);
-  const words = wordsOf(anchor);
-  const spelling = spellingOf(anchor.quote);
-  // Only a reaction whose quote is spelled alike can stand on the same words, which
-  // spares resolving the rest.
-  return ({ anchor: its }: Thread) =>
-    its?.quote !== undefined &&
-    spellingOf(its.quote) === spelling &&
-    words.length > 0 &&
-    sameSegments(words, wordsOf(its));
-};
-// The choices on one anchor, from the threads' current reading.
+// The choices on one anchor, from the threads' current reading: none where the page
+// takes no reactions now.
 const anchorChoices = (anchor: Anchor | null) =>
-  reactionAvailable(readAtom)
-    ? emojiChoices(
-        reactionEmoji(),
-        anchor ? reactionsAt(threadList(readAtom), standsOn(anchor)) : [],
-      )
-    : [];
-/** The bar's chips on `anchor`, read through `get`: every reaction the page offers, each
- *  in force where it stands on the target, as a reply's strip wears them. */
-export const barChoices = (get: AtomRead, anchor: Anchor | null) =>
-  emojiChoices(
-    reactionEmoji(),
-    anchor && reactionAvailable(get)
-      ? reactionsAt(threadList(get), standsOn(anchor))
-      : [],
-  );
+  reactionAvailable(readAtom) ? barChoices(readAtom, anchor) : [];
 
 type ReactionResponseSurface = Pick<
   ResponseSurface,
@@ -706,7 +668,7 @@ export function createReactionController({
     // complete. Capture it now so the command cannot advertise reaction digits while
     // opening no corresponding choices.
     if (pageSelection() && !fabAnchorAt(readAtom)) updateFab();
-    if (readAtom(composerOpenAtom) && fabAnchorAt(readAtom))
+    if (readAtom(composerOpen.atom) && fabAnchorAt(readAtom))
       showFabOptions({ reaction: true });
     else setReact(true);
     sayRan(row, binding);

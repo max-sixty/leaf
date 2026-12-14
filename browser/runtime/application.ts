@@ -87,11 +87,11 @@ import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
   barAnchor,
+  CommentBox,
   commentSeatAtom,
   composerDraft,
-  composerOpenAtom,
-} from "./annotations/composing/selection.js";
-import { CommentBox } from "./annotations/composing/comment-bar.js";
+  composerOpen,
+} from "./annotations/composing/comment-bar.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
@@ -468,7 +468,7 @@ function createApplication({
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get: AtomRead) =>
-    get(composerOpenAtom) ? barTarget(get) : null;
+    get(composerOpen.atom) ? barTarget(get) : null;
   const compositionSurface = {
     active: (get: AtomRead) => {
       const anchor = composingAnchor(get);

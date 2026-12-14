@@ -294,7 +294,7 @@ export function createThreadPresentation({
       if (!current()) return;
       // Preparation may materialize or retire targets without another publication;
       // each outlet draws the threads placement seats in it (inline.js), and the comment
-      // box where its seat names it (annotations/composing/selection.js).
+      // box where its seat names it (annotations/composing/comment-bar.js).
       placeTargets();
       pageGeometry.pageShifted();
       read.present();

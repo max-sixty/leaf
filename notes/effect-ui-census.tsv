@@ -556,16 +556,7 @@ module-state	browser/runtime/annotations/composing/input.ts	hintedBox	1
 module-state	browser/runtime/annotations/composing/input.ts	pressing	1
 module-state	browser/runtime/annotations/composing/input.ts	thumbnailVersion	1
 module-state	browser/runtime/annotations/composing/region-selector.ts	selectorKeys	1
-module-state	browser/runtime/annotations/composing/selection.ts	barPlane	1
-module-state	browser/runtime/annotations/composing/selection.ts	boxOpen	1
-module-state	browser/runtime/annotations/composing/selection.ts	optionsOpen	1
-module-state	browser/runtime/annotations/composing/selection.ts	pendingAbout	1
-module-state	browser/runtime/annotations/composing/selection.ts	pendingAnchor	1
-module-state	browser/runtime/annotations/composing/selection.ts	pendingDrawing	1
-module-state	browser/runtime/annotations/composing/selection.ts	refusedSeats	1
 module-state	browser/runtime/annotations/composing/selection.ts	session	1
-module-state	browser/runtime/annotations/composing/selection.ts	suggestOffered	1
-module-state	browser/runtime/annotations/composing/selection.ts	suggesting	1
 module-state	browser/runtime/annotations/composing/text-field.ts	LeafText	11
 module-state	browser/runtime/annotations/composing/text-field.ts	editor	1
 module-state	browser/runtime/annotations/editor-view.ts	classes	1

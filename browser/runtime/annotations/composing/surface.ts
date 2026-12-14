@@ -34,7 +34,7 @@
    editor paints then.
 
    The surface the box stands on draws the bar (comment-bar.js): a widget's outlet that
-   offers its target (selection.js, `commentSeatAtom`), else its home, floating over the
+   offers its target (comment-bar.js, `commentSeatAtom`), else its home, floating over the
    page or in the floating panel's row. A move between them draws a fresh bar, whose
    field takes up the words, caret and history the last held, and the user with them
    (selection.js, `standBox`). Readiness resolves only when the bar standing now has
@@ -114,18 +114,17 @@ import {
   targetPlace,
   targetSegments,
 } from "../../readings/resolved-target.js";
+import { commentBox, createSelectionComposer } from "./selection.js";
 import {
   barAnchor,
   barPlane,
   barRest,
-  commentBox,
   commentSeatAtom,
+  composerAbout,
+  composerOpen,
   composerStands,
   refusedSeats,
-  composerOpenAtom,
-  createSelectionComposer,
-  composerAbout,
-} from "./selection.js";
+} from "./comment-bar.js";
 
 import { threadInput, currentLocationThread } from "../../records/thread/landing.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -276,7 +275,7 @@ export function createResponseSurface({
   // stands level with (readings/pointed-place.js).
   let fabPoint: Element | null = null;
   // The bar standing now (selection.js, `standBox`), the field in it, and whether an
-  // outlet draws it, as the comment's seat says (selection.js, `commentSeatAtom`).
+  // outlet draws it, as the comment's seat says (comment-bar.js, `commentSeatAtom`).
   const fabBar = () => composer.box()?.bar ?? null;
   const fabInput = () => composer.box()?.input ?? null;
   const seated = (get: AtomRead = readAtom) => get(commentSeatAtom) !== null;
@@ -291,7 +290,7 @@ export function createResponseSurface({
   const fabFocused = () => focused(readAtom, inFlow() ? null : document);
 
   const fabDrawn = () => {
-    const field = readAtom(composerOpenAtom) ? fabInput() : fabBar();
+    const field = readAtom(composerOpen.atom) ? fabInput() : fabBar();
     return Boolean(field && drawn(field));
   };
   const answerFabPosition = (positioned: boolean) => {
@@ -314,7 +313,7 @@ export function createResponseSurface({
       // The row the box stands in is cleared for an opening that takes the user there,
       // and the box stands once its field is drawn there (`placed`).
       const revealed =
-        readAtom(composerOpenAtom) &&
+        readAtom(composerOpen.atom) &&
         Boolean(revealResponseHome) &&
         Boolean(fabFocusHandoff?.intent.handoff(() => revealResponseHome?.()));
       return revealed
@@ -355,7 +354,7 @@ export function createResponseSurface({
   // keystroke lands the field clear of the row (annotations/editor-view.js). Judging that
   // outlet again could also loop, since the outlet grows as it takes the box. So an
   // outlet that turns the box away does so for as long as the box stays open on its
-  // target (selection.js, `refusedSeats`).
+  // target (comment-bar.js, `refusedSeats`).
   function admits(bar: HTMLElement) {
     let seat: Element | null = bar.parentElement;
     while (seat && !(seat.getBoundingClientRect().width > 0)) seat = upFrom(seat);
@@ -431,7 +430,7 @@ export function createResponseSurface({
     // draft. Its original anchor remains the event's meaning; its containing
     // subject supplies only a place to keep the editor visible and editable. An
     // explicitly detached quote never named that subject as its resolved location.
-    return readAtom(composerOpenAtom) &&
+    return readAtom(composerOpen.atom) &&
       anchor.quote &&
       !anchor.detached &&
       sameAnchor(anchor, fabAnchor.peek())
@@ -446,7 +445,7 @@ export function createResponseSurface({
       return standingAnchor();
     },
     get open() {
-      return readAtom(composerOpenAtom);
+      return readAtom(composerOpen.atom);
     },
     get rests() {
       return Boolean(resting);
@@ -536,7 +535,7 @@ export function createResponseSurface({
     fabTakingFocus.set(false);
     composer.resetResponseOptions();
     floating()?.release();
-    if (readAtom(composerOpenAtom)) composer.hideComposer();
+    if (readAtom(composerOpen.atom)) composer.hideComposer();
     fabPoint = null;
     stopFabPositioning({ reset: true });
     fabAnchor.set(null);
@@ -606,7 +605,7 @@ export function createResponseSurface({
     const anchor = fabAnchor.peek();
     if (!anchor || !activePlacement()) return;
     // A bare selection's bar is the selection's, and goes with it.
-    if (anchor.quote && !readAtom(composerOpenAtom) && !fabHoldsCapturedPassage())
+    if (anchor.quote && !readAtom(composerOpen.atom) && !fabHoldsCapturedPassage())
       updateFab();
     else standFab();
   }
@@ -698,7 +697,7 @@ export function createResponseSurface({
     if (!fabAnchor.peek()) return;
     stopSelectionUpdate();
     const handoff = beginFabFocus();
-    if (!readAtom(composerOpenAtom)) {
+    if (!readAtom(composerOpen.atom)) {
       openComment(structuredClone(fabAnchor.peek()), "");
       return;
     }
@@ -940,7 +939,7 @@ export function createResponseSurface({
     handoff.intent = restrictUserIntent(
       handoff.intent,
       () =>
-        readAtom(composerOpenAtom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
+        readAtom(composerOpen.atom) && stands() && sameAnchor(anchor, fabAnchor.peek()),
     );
     void fabPositioned().then((positioned) => {
       if (handoff !== fabFocusHandoff) return;
@@ -1090,7 +1089,7 @@ export function createResponseSurface({
   // where it landed, so the bar lets go only of a user it still holds: one who pressed
   // its subject, or anything else that takes focus, stays there.
   function standDown() {
-    if (readAtom(composerOpenAtom)) composer.hideComposer();
+    if (readAtom(composerOpen.atom)) composer.hideComposer();
     if (fabAnchor.peek())
       closeLayer(
         () => showFab(null),
@@ -1734,7 +1733,7 @@ export function createResponseSurface({
     const withheld = get(placed.atom)?.withheld(get) ?? false;
     const holds = (fabAnchorAt(get) && !withheld) || selectsPageWords(get);
     return [
-      ...(get(composerOpenAtom) && !withheld
+      ...(get(composerOpen.atom) && !withheld
         ? [
             {
               scope: "composer" as const,

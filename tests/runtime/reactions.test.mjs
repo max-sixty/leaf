@@ -11,7 +11,7 @@ import "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 
 const { createReactionController } = await import("/runtime/annotations/reactions.js");
-const { barRaised } = await import("/runtime/annotations/composing/selection.js");
+const { barRaised } = await import("/runtime/annotations/composing/comment-bar.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { focusDestination, focused } = await import("/runtime/dom/focus.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");

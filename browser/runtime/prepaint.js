@@ -162,9 +162,9 @@
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
-    // What the document before this one carried: the checkpoint its entry keeps
-    // (records/history.js, `controls`).
-    keepWords(carried()?.controls ?? []);
+    // What the document before this one carried: the checkpoint of the entry this one
+    // arrived at (records/history.js, `controls`), wherever the user has stepped since.
+    keepWords(arrived ?? []);
   };
   const onceParsed = (work            ) => {
     if (document.readyState === "loading")

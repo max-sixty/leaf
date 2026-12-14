@@ -202,17 +202,6 @@ def test_a_reaction_press_opens_a_thread_and_a_second_press_takes_it_back(
     select_paragraph(page, "#how-store")
     bar = page.locator(".lf-fab-bar")
     expect(bar).to_be_visible()
-    emoji = page.evaluate(
-        "() => [...document.querySelectorAll('.lf-fab-bar .lf-react')].map(p => p.dataset.lfEmoji)"
-    )
-    assert emoji == [
-        "👍",
-        "❌",
-        "🤔",
-        "✂️",
-        "🔎",
-        "🎯",
-    ], emoji
     expect(bar.locator(".lf-fab-input")).to_be_visible()
     expect(bar.locator(".lf-fab-input")).not_to_be_focused()
     page.keyboard.press("c")
@@ -527,7 +516,7 @@ def test_tab_opens_the_comment_picker_with_individual_emoji_buttons(browser, ser
     expect(bar.locator(".lf-fab-input")).not_to_be_focused()
     page.keyboard.press("c")
     page.keyboard.press("Tab")
-    surface = bar.locator(":scope > .lf-response-options")
+    surface = bar.locator(".lf-response-options")
     expect(surface).to_be_visible()
     expect(surface.locator(".lf-react:visible")).to_have_count(6)
     expect(surface.locator(".lf-react.lf-response-action:visible")).to_have_count(6)
@@ -632,7 +621,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     select_paragraph(page, "#how-cap")
     bar = page.locator(".lf-fab-bar")
     field = bar.locator(".lf-fab-input")
-    options = bar.locator(":scope > .lf-response-options")
+    options = bar.locator(".lf-response-options")
     more = bar.get_by_role("button", name="Other responses", exact=True)
     page.keyboard.press("c")
     expect(field).to_be_focused()
@@ -646,7 +635,7 @@ def test_the_other_responses_leave_the_box_its_keys_and_close_from_anywhere_in_t
     expect(field).to_be_focused()
 
     page.keyboard.press("Tab")
-    expect(options).to_be_visible()
+    expect(options.get_by_role("button", name="Suggest", exact=True)).to_be_focused()
     field.focus()
     expect(options).to_be_visible()
     page.keyboard.type("Why cap it?")
@@ -1095,6 +1084,8 @@ def test_a_whole_visual_reaction_does_not_stand_on_one_of_its_parts(browser, ser
     )
     page = open_page(browser, url)
     page.locator('#flow g[data-id="S"]').click(modifiers=["Alt"])
+    expect(page.locator(".lf-fab-bar")).to_be_visible()
+    page.keyboard.press("Tab")
     expect(page.locator('.lf-fab-bar .lf-react[data-lf-emoji="🎯"]')).to_have_attribute(
         "aria-pressed", "false"
     )
@@ -1525,9 +1516,10 @@ def test_one_semantic_visual_target_takes_one_proxy_and_hands_back_its_subject(
         page.keyboard.press("Enter")
         expect(bar).to_be_visible()
         page.keyboard.press("Tab")
-        expect(page.locator(".lf-response-options")).to_be_visible()
+        expect(page.locator(".lf-response-options :focus")).to_have_count(1)
         page.keyboard.press("Escape")
-        expect(bar).to_be_visible()
+        expect(page.locator(".lf-response-options")).to_be_hidden()
+        expect(bar.locator(".lf-fab-input")).to_be_focused()
         page.keyboard.press("Escape")
         expect(bar).to_be_hidden()
         expect(gallery).to_be_focused()

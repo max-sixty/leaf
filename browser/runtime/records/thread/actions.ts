@@ -212,9 +212,8 @@ export type ReadThreads = {
 type ThreadActionMethods = ReturnType<typeof createThreadActions>;
 
 /** The page's thread acts, which the application provides (`application.ts`): the
- *  commands above (`threadActions`), what widgets read and start threads by, the acts a
- *  thread's card takes (`commands`), and what sends the comment box home from an outlet
- *  row that leaves (surfaces.ts, `releaseOutlet`). */
+ *  commands above (`threadActions`), what widgets read and start threads by, and the
+ *  acts a thread's card takes (`commands`). */
 export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
@@ -229,6 +228,5 @@ export class ThreadActions extends Context.Service<
     startThread: (command: CreateComment) => ReturnType<ThreadActionMethods["create"]>;
     threadActions: ThreadActionMethods;
     commands: ThreadCommands;
-    releaseOutlet: (row: Element) => void;
   }>
 >()("leaf/ThreadActions") {}

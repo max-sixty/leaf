@@ -827,11 +827,14 @@ for (const file of modules) {
 
   // `module-state`: each binding the module's top level declares, or a block in it, as a
   // `let`, or as a `const` other than a function that the module changes, as a table, a
-  // cache or a queue (the walk above counts a class's fields). Effect UI's shared state
+  // cache or a queue (the walk above counts a class's fields), and a state cell
+  // (`createStateAtom`), whichever module sets it. Effect UI's shared state
   // (`UiAtom.share`, `UiAtom.family`) is no such binding: its `set` returns an Effect for
   // an owner to run.
   const sharedState = (init) =>
     init?.type === "CallExpression" && /^UiAtom\./.test(canonical(init.callee));
+  const stateCell = (init) =>
+    init?.type === "CallExpression" && canonical(init.callee) === "createStateAtom";
 
   // `memo`, in a widget module: a top-level `const` WeakMap keyed by data rather than a
   // node, which the module only reads, and fills where a lookup missed.
@@ -952,7 +955,7 @@ for (const file of modules) {
         (def.parent.kind !== "const" ||
           (!FUNCTIONS.has(def.node.init?.type) &&
             !sharedState(def.node.init) &&
-            variable.references.some(changes)))
+            (stateCell(def.node.init) || variable.references.some(changes))))
       )
         add(memos.has(variable) ? "memo" : "module-state", def.node);
     }

@@ -12,7 +12,7 @@
    (`LeafText`) into one chrome root, and retire
    `AtomRead`, `documentStage`, `dom/focus.ts` and `dom/keyboard/`. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import { createStateAtom, readAtom,               } from "./base/state-atom.js";
+import { readAtom,               } from "./base/state-atom.js";
 import { annotationMode, offlineInteractive, runtimeAtoms } from "./state/context.js";
 import {
   applicationState,
@@ -36,7 +36,6 @@ import { StateApplication } from "./host/state-application.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { refuseData } from "./host/widget-seat.js";
-import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
 import { createUndo } from "./records/undo.js";
@@ -53,10 +52,7 @@ import {
 } from "./records/thread/actions.js";
 import { createReadTracking } from "./records/thread/read.js";
 import { showHeld } from "./records/thread/held-news.js";
-import {
-  composeThread as openThreadComposer,
-  releaseOutlet,
-} from "./records/thread/surfaces.js";
+import { composeThread as openThreadComposer } from "./records/thread/surfaces.js";
 import { landInThread, landSent } from "./records/thread/landing.js";
 import { standThreadsAt } from "./records/thread/thread-keys.js";
 import { threadList } from "./records/thread/state.js";
@@ -90,10 +86,12 @@ import {
 import { createEngagement } from "./annotations/composing/engagement.js";
 import { publishInputHint, wireInput } from "./annotations/composing/input.js";
 import {
+  barAnchor,
+  CommentBox,
+  commentSeatAtom,
   composerDraft,
-  composerOpenAtom,
-  fabBar,
-} from "./annotations/composing/selection.js";
+  composerOpen,
+} from "./annotations/composing/comment-bar.js";
 import { createResponseSurface } from "./annotations/composing/surface.js";
 import { createPassageSelection } from "./annotations/composing/capture.js";
 import { createDrawingController } from "./annotations/composing/drawing.js";
@@ -124,8 +122,7 @@ import { paintStatusContext } from "./panel/page-keys/status-context.js";
 import { createCommandHints } from "./readings/key-badges/command-hints.js";
 import { aimTargets, elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
-import { settlementsWith } from "./readings/passages.js";
-import { chromeRoot } from "./base/chrome.js";
+import { elementById, settlementsWith } from "./readings/passages.js";
 import { focusDestination } from "./dom/focus.js";
 import { retainUserIntent,                 } from "./dom/user-intent.js";
 import { readPageSourceIndex,                     } from "./state/widget-output.js";
@@ -182,6 +179,21 @@ function createApplication({
   let floatingPanel                                        ;
   let responseSurface                                          ;
   let reactions                                             ;
+  // What the comment box's bars act by, on whichever surface draws them
+  // (annotations/composing/comment-bar.js): the document's roots and the floating
+  // panel's, which composes its own.
+  const commentBox = Layer.succeed(CommentBox, {
+    admits: (bar) => responseSurface.bar.admits(bar),
+    refuseSeat: (bar) => responseSurface.bar.refuseSeat(bar),
+    standBox: (bar, composer, inline) =>
+      responseSurface.bar.standBox(bar, composer, inline),
+    floatBar: (bar) => responseSurface.bar.floatBar(bar),
+    pressComment: () => responseSurface.bar.pressComment(),
+    pressRest: () => responseSurface.bar.pressRest(),
+    pressSuggest: () => responseSurface.bar.pressSuggest(),
+    optionsClosed: () => responseSurface.bar.optionsClosed(),
+    react: (emoji) => reactions.reactOnBar(emoji),
+  });
   let targets                                       ;
   let drawing                                            ;
   let regionCapture                                        ;
@@ -460,27 +472,20 @@ function createApplication({
   // The bar's target, which the comment box's surface sets as its bar stands
   // (annotations/composing/surface.js, `fabAnchor`) and the thread presenter, made
   // before that surface, reads.
-  const fabAnchor = createStateAtom               (null, { equals: alike });
-  const barTarget = (get          ) => get(fabAnchor.atom);
+  const barTarget = (get          ) => get(barAnchor.atom);
   // The anchor of an open box, not a bar that only names a target or offers reactions,
   // so a widget reading `readThreads(get).composing` follows the box opening and closing.
   const composingAnchor = (get          ) =>
-    get(composerOpenAtom) ? barTarget(get) : null;
+    get(composerOpen.atom) ? barTarget(get) : null;
   const compositionSurface = {
     active: (get          ) => {
       const anchor = composingAnchor(get);
       return anchor ? { anchor, about: composerDraft(get).about } : null;
     },
-    node: () => fabBar,
     open: (...args                                                    ) =>
       responseSurface.commentOnTarget(...args),
-    outlet: (get           = readAtom) => get(responseSurface.fabInlineOutlet),
-    responseHome: () => responseSurface.fabResponseHome(),
-    seat: (...args                                            ) =>
-      responseSurface.seatFab(...args),
-    restore: (...args                                               ) =>
-      responseSurface.restoreFab(...args),
-    finishPlacement: () => responseSurface.finishPlacement(),
+    // The outlet the open box stands in, by the id its element wears.
+    outlet: (get          ) => get(commentSeatAtom)?.outlet ?? null,
   };
   const replyView = {
     actions: threadActions,
@@ -741,14 +746,13 @@ function createApplication({
   )                           => {
     const anchor = composingAnchor(get);
     if (!anchor) return null;
-    const outlet = get(responseSurface.fabInlineOutlet);
-    const home = compositionSurface.responseHome();
+    const seat = get(commentSeatAtom);
     const pending = pendingPlacement(get);
     const exact = pending?.status === "exact";
     if (region === undefined) {
       return Object.freeze({
         anchor: freezeAnchor(anchor),
-        seated: Boolean(outlet && outlet !== home),
+        seated: seat !== null,
         exact,
       });
     }
@@ -756,9 +760,10 @@ function createApplication({
       sourceSectionInRegion(get, anchor.section, region) ||
       Boolean(pending?.place && nodeInRegion(pending.place, region));
     if (!matchesRegion) return null;
+    const outlet = seat && elementById(seat.outlet);
     return Object.freeze({
       anchor: freezeAnchor(anchor),
-      seated: Boolean(outlet && outlet !== home && nodeInRegion(outlet, region)),
+      seated: Boolean(outlet && nodeInRegion(outlet, region)),
       exact,
     });
   };
@@ -816,8 +821,6 @@ function createApplication({
   }
   const composeThread = (caller                , datum         ) =>
     openThreadComposer(caller, datum, threadSurfaceCommands);
-  const releaseThreadOutlet = (outlet         ) =>
-    releaseOutlet(outlet, threadSurfaceCommands.composition);
 
   // Goes to an obligation by its id, which is also its row's on an On list: an
   // update's or a to-do's at its row's arrival, a question asked in words at its
@@ -894,6 +897,7 @@ function createApplication({
       showsOnPage: (get, key) => threadDestinations.showsOnPage(get, key),
       // Resume writing is built once the thread destinations it reveals in stand.
       resumeDraft: (context) => writingResume.resumeDraft(context),
+      commentBox,
     });
     // The page's general comment box is the floating panel's field.
     const generalComment = floatingPanel.pageComment;
@@ -922,11 +926,9 @@ function createApplication({
       refreshThread,
       dismissThreadView: () => overlay?.inlineThreadView.dismiss(),
       pageComment: generalComment,
-      responseHome: overlaySelected ? chromeRoot : floatingPanel.responseHome,
       revealResponseHome: overlaySelected ? null : floatingPanel.revealResponse,
       createComment: (command) => threadActions.create(command)?.delivery ?? null,
       drawingEdits,
-      fabAnchor,
     });
     reactions = createReactionController({
       watchMargin: annotations.watch,
@@ -1029,8 +1031,8 @@ function createApplication({
       startThread,
       threadActions,
       commands: inlineView,
-      releaseOutlet: releaseThreadOutlet,
     }),
+    commentBox,
     pageMapActions({
       activate: annotations.activate,
       release: overlay?.releaseForMap,

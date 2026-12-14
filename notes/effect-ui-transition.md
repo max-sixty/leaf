@@ -144,11 +144,13 @@ form it would have to take apart.
   ordinary use; a rarer fault gets a line, and a cut no user would notice goes in before
   landing. A recheck asks only whether each fix does what its finding asked and whether
   it broke something (the maintainer). The builder opens its PR as a draft and tells the
-  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, while
-  the reviews run, since a run takes most of an hour. The watch marks the PR ready once
-  it has cleared the head and the bench shows no new `!`, and the builder converts it
-  back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to another
-  author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
+  watch once its focused tests pass, and runs `leaf-dev bench`, base beside head, on the
+  generated pages and inputs the change can reach, while the reviews run. A run beside a
+  base reads counts only, which a busy host scarcely changes (`bench.py`'s header), so
+  up to three run at once rather than waiting for each other. The watch marks the PR
+  ready once it has cleared the head and the bench shows no new `!`, and the builder
+  converts it back (`gh pr ready --undo`) before pushing again; Tend pushes no fixes to
+  another author's PR. A PR from any session that edits the census's `KEPT` or `named` lists, or
   whose inventory diff retires entries, says for each whether the code was deleted or
   only reclassified.
 - **The maintainer decides** trade-offs a user would see, on the watch's page. Each
@@ -703,5 +705,8 @@ Tracked: `Effect-TS/effect#11584`, `#11759`, `#11760`; standalone-reproduced led
 entries go out in maintainer-approved batches (`browser/AGENTS.md`, "Renderers").
 Unverified candidates: a deeper Effect Atom reading a stale parent in a diamond (4.2.x),
 `HtmlSubscription.keySequences` giving two nested components' key to the inner one
-whichever had focus, and `Atom.kvs` reading its key only once and storing its default
-under a missing key (`state/storage.ts`, `preference`).
+whichever had focus, `Atom.kvs` reading its key only once and storing its default
+under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
+non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
+load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
+`open` attribute instead).

@@ -377,9 +377,20 @@
         controls: checkpoint.controls,
       });
   };
+  // A page that shows again didn't leave, so the checkpoint its hiding wrote, or its
+  // departure into the back/forward cache, goes: from here a step within the document
+  // keeps the entry's fresher record in its state, which an arrival at the entry would
+  // otherwise trade for the older checkpoint.
+  const shown = () => {
+    const at = window.navigation?.currentEntry?.key;
+    if (at && document.visibilityState === "visible")
+      tabStore.set(CHECKPOINT + at, null);
+  };
   addEventListener("pagehide", passOn);
+  addEventListener("pageshow", shown);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") passOn();
+    else shown();
   });
   // A document that starts hidden, as Leaf's reload of a background tab brings, may be
   // discarded before it shows.

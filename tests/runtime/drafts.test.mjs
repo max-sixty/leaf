@@ -55,20 +55,7 @@ const answerFetch = async (url, init) => {
   if (held) await new Promise((resolve) => held?.push(() => resolve(undefined)));
   return Response.json(answer);
 };
-// The tab's memory, which a page going away leaves its drafts in.
 /** @type {Map<string, string>} */
-const tabMemory = new Map();
-window.lfStorage.tabStore = {
-  read: (key) => ({ available: true, value: tabMemory.get(key) ?? null }),
-  get: (key) => tabMemory.get(key) ?? null,
-  set: (key, value) => {
-    if (value === null) tabMemory.delete(key);
-    else tabMemory.set(key, value);
-    return true;
-  },
-  where: (key) => ({ store: "session", key }),
-  keys: () => [...tabMemory.keys()],
-};
 import { servedState } from "../served.mjs";
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
@@ -230,7 +217,7 @@ test("a page going away leaves its tab no copy of saved words it is sending", as
     () => new Promise(() => {}),
   );
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
+  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
   assert.equal(left.get("reply:leaving")?.copy, null);
 });
 
@@ -674,7 +661,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
 
   window.dispatchEvent(new Event("pagehide"));
-  const left = new Map(JSON.parse(tabMemory.get("lf-drafts-waiting") ?? "[]"));
+  const left = new Map(JSON.parse(sessionStorage.getItem("lf-drafts-waiting") ?? "[]"));
   assert.equal(left.get(PAGE_DRAFT)?.copy?.record?.settled, true);
   assert.equal(left.get(parkedCtx)?.copy?.record?.text, "Second keystroke");
 

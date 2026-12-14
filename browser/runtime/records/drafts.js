@@ -110,8 +110,7 @@ import { LayerClient } from "../transport/layer-client.js";
 import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
-import { writingStore } from "../state/storage.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue, writingValue } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
@@ -121,6 +120,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  stateOf,
 
 } from "../base/state-atom.js";
 
@@ -453,7 +453,9 @@ function hearReading(
   for (const ctx of news) tellRecord(ctx);
 }
 
-const WAITING_DRAFTS = "lf-drafts-waiting";
+// The copies of drafts a page left waiting for the server as it went, which the tab
+// keeps for the page its reload loads (`takeWaitingDrafts`).
+const waitingDrafts = stateOf(tabValue("lf-drafts-waiting"));
 
 export class Drafts extends Context.Service                       ()("leaf/Drafts") {
   static          layer = Layer.effect(
@@ -630,7 +632,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
             },
           ]);
         }
-        tabStore.set(WAITING_DRAFTS, waiting.length ? JSON.stringify(waiting) : null);
+        waitingDrafts.set(waiting.length ? waiting : null);
       };
 
       addEventListener("beforeunload", onBeforeUnload);
@@ -663,15 +665,13 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
 // What the page this tab reloaded left waiting, taken once. Any other arrival in the
 // tab, such as a return through history, may have newer drafts of its own.
 function takeWaitingDrafts() {
-  const left = tabStore.get(WAITING_DRAFTS);
-  tabStore.set(WAITING_DRAFTS, null);
+  const left = waitingDrafts.peek();
+  waitingDrafts.set(null);
   const reloaded = readNavigationKind() === "reload";
-  if (!left || !reloaded) return;
+  if (!Array.isArray(left) || !reloaded) return;
   try {
-    for (const [ctx, { attempts, copy }] of JSON.parse(left)
-
-
-       ) {
+    for (const each of left) {
+      const [ctx, { attempts, copy }] = each                          ;
       inherited.set(ctx, new Set(attempts));
       if (copy) draftCache.set(ctx, { ...copy, ours: new Set() });
     }
@@ -951,7 +951,7 @@ export const clearDraft = (ctx        ) => {
 // reply already there. `moveDraft` writes the destination and settles the source
 // immediately: the destination's non-durable copy stays carried by normal writes,
 // `adopt` (which merges another tab's concurrent generation via `bothWords`), and
-// `WAITING_DRAFTS`.
+// `waitingDrafts`.
 export function moveDraft(from        , to        , text        )                {
   const source = activeDraftRecord(from);
   if (!source || from === to) return null;
@@ -1057,8 +1057,9 @@ export const draftSends = (draft             ) =>
 // The places written in before the current one stand behind it, newest last, one for
 // each context, so a place whose words are put away hands Resume writing back to the
 // latest earlier one still holding words; they survive reload with it. Where the user
-// was writing is this browser's (`writingStore`), though the words are every device's.
-const WRITING_PLACE = "lf-writing-place";
+// was writing is this browser's (state/storage.js, `writingValue`), though the words are
+// every device's.
+const keptWritingPlace = stateOf(writingValue("lf-writing-place"));
 const isPlace = (place         )                        => {
   if (
     place === null ||
@@ -1082,20 +1083,14 @@ const isPlace = (place         )                        => {
   );
 };
 const savedWritingPlaces = ()                                        => {
-  try {
-    const value = writingStore.get(WRITING_PLACE);
-    if (value === null) return [null, []];
-    const stored = JSON.parse(value);
-    if (!isPlace(stored)) return [null, []];
-    const earlier =
-      "earlier" in stored && Array.isArray(stored.earlier)
-        ? stored.earlier.filter(isPlace)
-        : [];
-    const { context, selection, generation } = stored;
-    return [{ context, selection, generation }, earlier];
-  } catch {
-    return [null, []];
-  }
+  const stored          = keptWritingPlace.peek();
+  if (!isPlace(stored)) return [null, []];
+  const earlier =
+    "earlier" in stored && Array.isArray(stored.earlier)
+      ? stored.earlier.filter(isPlace)
+      : [];
+  const { context, selection, generation } = stored;
+  return [{ context, selection, generation }, earlier];
 };
 let [writingPlace, earlierPlaces] = savedWritingPlaces();
 // Reactive presence alone — every keystroke and caret move updates `writingPlace`'s
@@ -1138,10 +1133,7 @@ export function noticeDraftKept() {
 }
 
 const storeWritingPlace = () =>
-  writingStore.set(
-    WRITING_PLACE,
-    writingPlace && JSON.stringify({ ...writingPlace, earlier: earlierPlaces }),
-  );
+  keptWritingPlace.set(writingPlace && { ...writingPlace, earlier: earlierPlaces });
 export const keepWritingPlace = (place                     ) => {
   const previous = writingPlace;
   if (previous && place && previous.context !== place.context)

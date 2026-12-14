@@ -65,7 +65,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { LayerClient } from "../transport/layer-client.js";
 import { whenDocumentPresented } from "../state/semantic-state.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
 import {
@@ -77,7 +77,9 @@ import {
 import { counted } from "../lib/words.js";
 
 
-const HANDOFF_KEY = "lf-seen-handoff";
+// The newest revision a tab showed as its page left, which the tab keeps for the page
+// that loads next in it.
+const handedOn = tabValue("lf-seen-handoff");
 
 
 
@@ -107,10 +109,8 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
       // A load or a return the user hasn't yet been told about.
       let arriving = true;
       // The newest live revision this tab showed the user, or the one a reload handed over.
-      let shown              = yield* Effect.try(
-        () => JSON.parse(tabStore.get(HANDOFF_KEY) || "null")               ,
-      ).pipe(Effect.orElseSucceed(() => null));
-      tabStore.set(HANDOFF_KEY, null);
+      let shown = read(handedOn)               ;
+      registry.set(handedOn, null);
       // The newest revision this tab has posted, so a blur and the hide after it send once.
       let posted = 0;
       // Counts arrivals, so a notice stands only until the next arrival
@@ -209,7 +209,7 @@ export const sinceSeenLayer = ({ markSeen }                  ) =>
         arriving = true;
         const { hasState, seen } = registry.get(seenContextAtom);
         if (!shown || !takesPart(hasState)) return;
-        tabStore.set(HANDOFF_KEY, JSON.stringify(shown));
+        registry.set(handedOn, shown);
         if (shown.revision > Math.max(seen?.revision ?? 0, posted)) {
           posted = shown.revision;
           markSeen(shown.revision);

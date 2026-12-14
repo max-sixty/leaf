@@ -25,17 +25,25 @@ export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
 
 
+
+
+
+
+
 export function createStateAtom   (
   initial   ,
-  {
-    equals = Object.is,
-    registry = documentRuntime.registry,
-  }
-
-
-    = {},
+  options                  = {},
 )               {
-  const writable = Atom.make   (initial);
+  return stateOf(Atom.make   (initial), options);
+}
+
+/** The state atom of `writable`, which its writer reads with `peek` and sets with
+ *  `set`, as `createStateAtom`'s, for a value kept elsewhere than in memory, such as an
+ *  entry of the tab's store (state/storage.js, `tabEntry`). */
+export function stateOf          (
+  writable                     ,
+  { equals = Object.is, registry = documentRuntime.registry }                     = {},
+)                  {
   // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
   // that reads it once looks at its value rather than building a node and dropping it.
   const readonlyAtom               = Atom.make((get) => get(writable));

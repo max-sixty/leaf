@@ -18,24 +18,32 @@ export type AtomRead = <A>(atom: Atom.Atom<A>) => A;
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom: AtomRead = (atom) => documentRuntime.registry.get(atom);
 
-export type StateAtom<T> = Readonly<{
+export type StateAtom<T, W = T> = Readonly<{
   atom: Atom.Atom<T>;
   peek: () => T;
-  set: (next: T) => boolean;
+  set: (next: W) => boolean;
   dispose: () => void;
 }>;
 
+type StateOptions<T, W = T> = {
+  equals?: (a: T, b: W) => boolean;
+  registry?: AtomRegistry.AtomRegistry;
+};
+
 export function createStateAtom<T>(
   initial: T,
-  {
-    equals = Object.is,
-    registry = documentRuntime.registry,
-  }: {
-    equals?: (a: T, b: T) => boolean;
-    registry?: AtomRegistry.AtomRegistry;
-  } = {},
+  options: StateOptions<T> = {},
 ): StateAtom<T> {
-  const writable = Atom.make<T>(initial);
+  return stateOf(Atom.make<T>(initial), options);
+}
+
+/** The state atom of `writable`, which its writer reads with `peek` and sets with
+ *  `set`, as `createStateAtom`'s, for a value kept elsewhere than in memory, such as an
+ *  entry of the tab's store (state/storage.js, `tabEntry`). */
+export function stateOf<T, W = T>(
+  writable: Atom.Writable<T, W>,
+  { equals = Object.is, registry = documentRuntime.registry }: StateOptions<T, W> = {},
+): StateAtom<T, W> {
   // The read-only atom stays mounted, and the value with it, until `dispose`: a reader
   // that reads it once looks at its value rather than building a node and dropping it.
   const readonlyAtom: Atom.Atom<T> = Atom.make((get) => get(writable));
@@ -43,7 +51,7 @@ export function createStateAtom<T>(
   return Object.freeze({
     atom: readonlyAtom,
     peek: (): T => registry.get(writable),
-    set: (next: T): boolean => {
+    set: (next: W): boolean => {
       if (equals(registry.get(writable), next)) return false;
       Atom.batch(() => registry.set(writable, next));
       return true;

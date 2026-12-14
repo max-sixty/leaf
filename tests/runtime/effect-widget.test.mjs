@@ -69,7 +69,8 @@ import {
   whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
-import { readKeptMembers, tabStore } from "/runtime/state/tab-store.js";
+import { tabValue } from "/runtime/state/storage.js";
+import { readKeptMembers } from "/runtime/state/tab-store.js";
 import { registeredVisualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
@@ -3951,16 +3952,21 @@ const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper, {
   options: { kept: keptNames },
 });
 
-/** Mount a `Keeper` under `id`, recording `tabStore.set` keys written for `id`. */
+/** Mount a `Keeper` under `id`, recording the names under which the tab's entries for
+ *  `id` change, as they change. */
 async function mountKeeper(/** @type {string} */ id) {
   /** @type {string[][]} */
   const written = [];
-  const { set } = tabStore;
-  tabStore.set = (key, value) => {
-    const [at, ...names] = JSON.parse(key);
-    if (at === id) written.push(names);
-    return set.call(tabStore, key, value);
-  };
+  const watched = keptNames.flatMap((name) => [
+    [name],
+    ...(name === "drafts" ? ["a.md", "b.md", "c.md"].map((file) => [name, file]) : []),
+  ]);
+  const stops = watched.map((names) =>
+    documentRuntime.registry.subscribe(
+      tabValue(JSON.stringify([id, "kept", ...names])),
+      () => written.push(["kept", ...names]),
+    ),
+  );
   let mountedTree = mountMarkup(`<${keeperTag} id="${id}"></${keeperTag}>`);
   await whenApplicationPresented();
   await settled();
@@ -3974,7 +3980,7 @@ async function mountKeeper(/** @type {string} */ id) {
     await settled();
   };
   const restore = () => {
-    tabStore.set = set;
+    for (const stop of stops) stop();
     mountedTree.close();
   };
   return { el, written, remount, close: () => mountedTree.close(), restore };
@@ -4080,7 +4086,7 @@ test("a kept record is kept an entry to a key, so an update writes only changed 
 });
 
 test("an element with no id keeps nothing", async () => {
-  const before = tabStore.keys().length;
+  const before = sessionStorage.length;
   const mountedTree = mountMarkup(`<${keeperTag}></${keeperTag}>`);
   try {
     await whenApplicationPresented();
@@ -4089,7 +4095,7 @@ test("an element with no id keeps nothing", async () => {
       mountedTree.host.querySelector(".toggle")
     ).click();
     await settled();
-    assert.equal(tabStore.keys().length, before);
+    assert.equal(sessionStorage.length, before);
   } finally {
     mountedTree.close();
   }

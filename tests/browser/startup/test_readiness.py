@@ -81,9 +81,10 @@ VISUAL_ACTION_TIMING = """
 def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     """Acquiring web storage can itself throw before any method is called.
 
-    The stores' unavailable answer covers that outer browser boundary too, so a
-    locked-down page loses only remembered view state and drafts, not the page, and the
-    chrome the user arranges holds for the page's life: the panel folds to the leaf.
+    Each store keeps in memory at that outer browser boundary too, so a locked-down page
+    loses only remembering view state and drafts past the page's life, not the page, and
+    what the tab keeps and the chrome the user arranges hold for the page's life: the
+    panel folds to the leaf.
     """
     page = open_page(
         browser,
@@ -99,22 +100,25 @@ def test_refusing_the_storage_objects_does_not_block_startup(browser, serve):
     expect(page.locator("main")).to_be_visible()
     tab_store = page.evaluate(
         """async () => {
-          const { tabStore } = await window.__lfCheckApi();
+          const { tabValue, tabEntryAt, documentRuntime, readAtom } =
+            await window.__lfCheckApi();
+          const kept = tabValue('refused');
+          const before = readAtom(kept);
+          documentRuntime.registry.set(kept, 1);
           return {
-            read: tabStore.read('refused'),
-            wrote: tabStore.set('refused', '1'),
-            keys: tabStore.keys(),
-            where: tabStore.where('refused'),
+            before,
+            after: readAtom(kept),
+            where: tabEntryAt('refused'),
             scope: document.documentElement.dataset.lfPageScope,
           };
         }"""
     )
-    # A served page keeps its browser state under its own scope (`data-lf-page-scope`).
+    # A served page keeps its browser state under its own scope (`data-lf-page-scope`),
+    # and a tab whose storage is refused keeps it for the page's life.
     scope = tab_store.pop("scope")
     assert tab_store == {
-        "read": {"available": False, "value": None},
-        "wrote": False,
-        "keys": [],
+        "before": None,
+        "after": 1,
         "where": {"store": "session", "key": f"{scope}refused"},
     }
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "row")

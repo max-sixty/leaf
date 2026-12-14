@@ -49,7 +49,7 @@ import {
 import { sinceSeenLayer } from "/runtime/host/since-seen.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { Presence } from "/runtime/state/presence.js";
-import { tabStore } from "/runtime/state/tab-store.js";
+import { tabValue } from "/runtime/state/storage.js";
 import { servedState } from "../served.mjs";
 import "./boot.mjs";
 import { preference } from "/runtime/state/storage.js";
@@ -545,9 +545,10 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   let windowFocused = true;
   const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
   document.hasFocus = () => windowFocused;
-  tabStore.set("lf-seen-handoff", null);
+  const handedOn = tabValue("lf-seen-handoff");
+  documentRuntime.registry.set(handedOn, null);
   t.after(() => {
-    tabStore.set("lf-seen-handoff", null);
+    documentRuntime.registry.set(handedOn, null);
     if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
     else delete (/** @type {any} */ (document).hasFocus);
   });
@@ -587,12 +588,12 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   await Promise.resolve();
   await setImmediate();
   assert.deepEqual(seenMarks, []);
-  assert.equal(tabStore.get("lf-seen-handoff"), null);
+  assert.equal(documentRuntime.registry.get(handedOn), null);
 
   // A blur whose focus stays outside the page records `leave()` after the yield.
   windowFocused = false;
   window.dispatchEvent(new window.Event("blur"));
   await setImmediate();
   assert.deepEqual(seenMarks, [1]);
-  assert.equal(JSON.parse(tabStore.get("lf-seen-handoff")).revision, 1);
+  assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
 });

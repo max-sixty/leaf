@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import {
-  Kept,
-  readKeptMembers,
-  tabStore,
-  widgetKey,
-} from "/runtime/state/tab-store.js";
+import { tabValue } from "/runtime/state/storage.js";
+import { Kept, readKeptMembers, widgetKey } from "/runtime/state/tab-store.js";
+
+// What the tab's storage holds under `key`, as the browser keeps it, under the page's
+// scope ("" here: dom.mjs).
+const held = (/** @type {string} */ key) => sessionStorage.getItem(key);
+const heldKeys = () => Object.keys(sessionStorage).sort();
 
 /** @param {string} tag @param {string} id */
 const widget = (tag, id) => {
@@ -56,11 +57,11 @@ test("no id or name a widget gives stands for another's", () => {
 });
 
 test("a widget with no id keeps nothing, so none takes another's choice", () => {
-  const before = tabStore.keys();
+  const before = heldKeys();
   const first = document.createElement("lf-code");
   writeKept(first, "wrap", true);
   writeKept(first, "drafts", { "a.md": "one" });
-  assert.deepEqual(tabStore.keys(), before);
+  assert.deepEqual(heldKeys(), before);
 });
 
 test("a record is kept an entry to a key and read back whole, and any other value whole", () => {
@@ -69,18 +70,18 @@ test("a record is kept an entry to a key and read back whole, and any other valu
     JSON.stringify([editor.id, "kept", ...names]);
   const first = { "a.md": { text: "one" }, "b.md": { text: "two" } };
   writeKept(editor, "drafts", first);
-  assert.equal(tabStore.get(key("drafts", "a.md")), '{"text":"one"}');
-  assert.equal(tabStore.get(key("drafts", "b.md")), '{"text":"two"}');
+  assert.equal(held(key("drafts", "a.md")), '{"text":"one"}');
+  assert.equal(held(key("drafts", "b.md")), '{"text":"two"}');
   assert.deepEqual(readKept(editor, ["drafts"]), { drafts: first });
 
-  // An entry that is equal to what the tab holds is not written again.
-  const { set } = tabStore;
+  // An entry that is equal to what the tab holds is not written again: the tab's
+  // entries this member keeps, by which of them changed.
   /** @type {string[]} */
   const written = [];
-  tabStore.set = (at, value) => {
-    written.push(at);
-    return set.call(tabStore, at, value);
-  };
+  const watched = [key("drafts"), key("drafts", "a.md"), key("drafts", "b.md")];
+  const stops = watched.map((at) =>
+    documentRuntime.registry.subscribe(tabValue(at), () => written.push(at)),
+  );
   try {
     const next = { "a.md": first["a.md"], "b.md": { text: "two more" } };
     writeKept(editor, "drafts", next);
@@ -90,18 +91,18 @@ test("a record is kept an entry to a key and read back whole, and any other valu
     const last = { "b.md": next["b.md"], "c.md": undefined };
     writeKept(editor, "drafts", last);
     assert.deepEqual(written, [key("drafts", "a.md"), key("drafts")]);
-    assert.equal(tabStore.get(key("drafts", "a.md")), null);
+    assert.equal(held(key("drafts", "a.md")), null);
     assert.deepEqual(readKept(editor, ["drafts"]), {
       drafts: { "b.md": { text: "two more" } },
     });
     // A member that stops giving a record keeps its value whole, and none of the entries.
     writeKept(editor, "drafts", ["b.md"]);
-    assert.equal(tabStore.get(key("drafts", "b.md")), null);
+    assert.equal(held(key("drafts", "b.md")), null);
     assert.deepEqual(readKept(editor, ["drafts"]), { drafts: ["b.md"] });
     writeKept(editor, "drafts", null);
     assert.deepEqual(readKept(editor, ["drafts"]), { drafts: null });
   } finally {
-    tabStore.set = set;
+    for (const stop of stops) stop();
   }
 });
 
@@ -133,7 +134,20 @@ test("a widget's fold is its own where messages hold widgets of the same id", ()
 
 test("what the tab holds that no member wrote reads as nothing kept", () => {
   const code = widget("lf-code", "stale");
-  tabStore.set(JSON.stringify([code.id, "kept", "wrap"]), "true}");
+  const stale = JSON.stringify([code.id, "kept", "wrap"]);
+  sessionStorage.setItem(stale, "true}");
+  documentRuntime.registry.refresh(tabValue(stale));
   writeKept(code, "notes", "hidden");
   assert.deepEqual(readKept(code, ["wrap", "notes"]), { notes: "hidden" });
+});
+
+test("a tab value is kept as JSON.stringify writes it, and null keeps nothing", () => {
+  const place = tabValue("lf-test-place");
+  // A place as the runtime reads it, with fields it leaves undefined.
+  documentRuntime.registry.set(place, { quote: "Held", section: undefined, y: 3 });
+  assert.equal(held("lf-test-place"), '{"quote":"Held","y":3}');
+  assert.deepEqual(readAtom(place), { quote: "Held", y: 3 });
+  documentRuntime.registry.set(place, null);
+  assert.equal(held("lf-test-place"), null);
+  assert.equal(readAtom(place), null);
 });

@@ -190,10 +190,8 @@ KEPT = frozenset(
         "browser/runtime/bootstrap.ts\tarrived",
         "browser/runtime/bootstrap.ts\tscript",
         "browser/runtime/bootstrap.ts\troot",
-        # The root and the tab store, which prepaint writes through before any module
-        # runs.
+        # The root, which prepaint marks before any module runs.
         "browser/runtime/prepaint.ts\troot",
-        "browser/runtime/prepaint.ts\ttabStore",
     }
 )
 

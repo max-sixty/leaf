@@ -5,7 +5,7 @@ import { shownBox } from "../dom/geometry.js";
 import { layoutPx } from "../lib/keeps.js";
 import { paintSet } from "../readings/target-paint-geometry.js";
 import { el } from "../lib/elements.js";
-import { tabStore } from "../state/tab-store.js";
+import { tabEntry } from "../state/storage.js";
 import {
   isAddressable,
   ADDRESSABLE,
@@ -22,9 +22,14 @@ import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
-import { Atom, Equal } from "/vendor/effect-ui.js";
+import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
 import { repaint } from "../dom/repaint.js";
-import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
+import {
+  createStateAtom,
+  readAtom,
+  stateOf,
+  type AtomRead,
+} from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -61,6 +66,12 @@ legendRoot.setAttribute("aria-hidden", "true");
  * the page's words. The mode owns that state and supplies `active` to every
  * renderer or command that needs the reading. */
 
+// Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
+// returns to it (`restore`).
+const kept = stateOf(
+  tabEntry({ key: DESIGN_MODE_KEY, schema: Schema.Boolean, defaultValue: () => false }),
+);
+
 export function createDesignMode({
   refreshAim,
   pageShifted,
@@ -74,8 +85,9 @@ export function createDesignMode({
   composer: Pick<ReturnType<typeof createResponseSurface>, "showFab" | "openComposer">;
   marginTargetAt: NonNullable<AimOptions["marginTargetAt"]>;
 }) {
-  // Live activation belongs to this controller. Historical travel restores it through
-  // DESIGN_MODE_KEY; commands and renderers receive `active` rather than sharing mutable state.
+  // Live activation belongs to this controller, which a reload restores from what the tab
+  // kept (`restore`); commands and renderers receive `active` rather than sharing mutable
+  // state.
   // Whether the user is in Design mode, which the mode's scope and its door read through
   // `get`, so their keys follow it.
   const designMode = createStateAtom(false);
@@ -84,7 +96,7 @@ export function createDesignMode({
     if (on) enterPageMode("design", () => setDesignMode(false, { spoken: false }));
     else leavePageMode("design");
     designMode.set(on);
-    tabStore.set(DESIGN_MODE_KEY, on ? "1" : null);
+    kept.set(on);
     // The renderings above are the eye's copy; the mode change is spoken, or it is silent
     // to exactly the user who can't see them. Restoring after a reload changes nothing
     // the user did, so it says nothing. The words say what the mode does, and the reading
@@ -457,6 +469,11 @@ export function createDesignMode({
     destroy,
     active: (get: AtomRead = readAtom) => get(designMode.atom),
     setActive: setDesignMode,
+    // Design mode as the tab left it, before the page is presented, which says nothing:
+    // a reload changes nothing the user did.
+    restore: () => {
+      if (kept.peek()) setDesignMode(true, { spoken: false });
+    },
     queueLegend,
     legendScrolled,
     paintLegend,

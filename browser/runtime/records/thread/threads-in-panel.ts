@@ -13,20 +13,28 @@
    a thread opens, so no chip or indicator stands for it either.
 
    The choice is this tab's view of the page, as Design mode and the annotation layer
-   are, so it lives in the tab store and comes back with a reload, restored before the
-   page is presented, and a new tab opens threads beside their passages. A choice isn't
-   a place, so going Back or taking an update back leaves it as it stands.
+   are, so it is an entry of the tab's store (state/storage.js, `tabEntry`) and comes
+   back with a reload, read as the page first opens a thread, and a new tab opens threads
+   beside their passages. A choice isn't a place, so going Back or taking an update back
+   leaves it as it stands.
 
    `chooseThreadsInPanel` is the one writer. Readers ask `threadsInPanel(get)`; a renderer
    that reads it repaints when it changes. */
-import { type AtomRead, createStateAtom } from "../../base/state-atom.js";
-import { tabStore } from "../../state/tab-store.js";
+import { Schema } from "/vendor/effect-ui.js";
+import { type AtomRead, stateOf } from "../../base/state-atom.js";
+import { tabEntry } from "../../state/storage.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
-const inPanel = createStateAtom(false);
+const inPanel = stateOf(
+  tabEntry({
+    key: THREADS_IN_PANEL_KEY,
+    schema: Schema.Boolean,
+    defaultValue: () => false,
+  }),
+);
 
 export const threadsInPanel = (get: AtomRead) => get(inPanel.atom);
 // Whether a press choosing `on` would change the choice now, as its tooltip says.
@@ -36,11 +44,6 @@ export const wouldChoose = (on: boolean) => on !== inPanel.peek() && windowHolds
 // choice says the same words in its tooltip with "from now on".
 export const IN_PANEL = "Threads open in the panel";
 export const BESIDE_PASSAGES = "Threads open beside their passages";
-
-function keep(on: boolean) {
-  inPanel.set(on);
-  tabStore.set(THREADS_IN_PANEL_KEY, on ? "panel" : null);
-}
 
 // Choose where threads about a passage open, as a press of the user's moves the thread
 // they are in there. On a window too narrow for cards the press chooses nothing, and a
@@ -52,7 +55,7 @@ function keep(on: boolean) {
 // result by the thread's own control.
 export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
   if (!wouldChoose(on)) return;
-  keep(on);
+  inPanel.set(on);
   const stands = (get: AtomRead) => get(inPanel.atom) === on;
   getService(Notifications).notice(on ? IN_PANEL : BESIDE_PASSAGES, {
     press: {
@@ -63,11 +66,4 @@ export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
     },
     stands,
   });
-}
-
-// Read the choice the tab keeps: before presentation, so the page's first opening of
-// a thread follows it.
-export function restoreThreadsInPanel() {
-  const on = tabStore.get(THREADS_IN_PANEL_KEY) === "panel";
-  if (on !== inPanel.peek()) keep(on);
 }

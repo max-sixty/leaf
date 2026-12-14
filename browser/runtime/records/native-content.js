@@ -1,8 +1,9 @@
 /* Compiled from native-content.ts by build/typescript.mjs; edit that file. */ /* Native HTML runtime watchers for widget-drawn content:
    - `watchNativeContent`: external link marks (`base/links.ts`) and `<details data-lf-open-key>`
-     fold persistence in `tabStore` (`state/tab-store.ts`).
+     fold persistence in the tab's store (`folds`).
    - `watchQuietWords`: screen-reader-only `.lf-quiet` spans for widget parts declaring
      `data-lf-quiet` (`lf-code`, `lf-timeline`, `lf-suggestion`). */
+
 import { watchArrivals } from "../dom/arrivals.js";
 import { move } from "../dom/dom-move.js";
 import { focused } from "../dom/focus.js";
@@ -10,11 +11,12 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { generatedElement } from "../dom/widget-elements.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { readAtom } from "../base/state-atom.js";
+import { readAtom, stateOf } from "../base/state-atom.js";
 import { authoredHolder, drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
-import { tabStore, widgetKey } from "../state/tab-store.js";
+import { tabValue } from "../state/storage.js";
+import { widgetKey } from "../state/tab-store.js";
 
 const quietWords = new WeakMap                  ();
 
@@ -47,6 +49,15 @@ export function watchQuietWords() {
 }
 
 const keptFolds = new WeakSet                    ();
+// Each fold the user turned from how it was drawn, by its widget's key (`widgetKey`):
+// "open" or "closed".
+const folds = stateOf(tabValue("lf-folds"));
+const foldsKept = ()                                        => {
+  const kept = folds.peek();
+  return kept !== null && typeof kept === "object" && !Array.isArray(kept)
+    ? (kept                                         )
+    : {};
+};
 
 function keepFold(tree                    ) {
   const name = tree.dataset.lfOpenKey;
@@ -56,11 +67,15 @@ function keepFold(tree                    ) {
   if (!key) return;
   keptFolds.add(tree);
   const first = tree.open;
-  const keep = () =>
-    tabStore.set(key, tree.open === first ? null : tree.open ? "open" : "closed");
-  const kept = tabStore.get(key);
+  const keep = () => {
+    const { [key]: _was, ...rest } = foldsKept();
+    folds.set(
+      tree.open === first ? rest : { ...rest, [key]: tree.open ? "open" : "closed" },
+    );
+  };
+  const kept = foldsKept()[key];
   const open = kept === "open";
-  if (kept !== null && tree.open !== open) {
+  if (kept !== undefined && tree.open !== open) {
     if (open || !hidesFocus(tree)) restore(tree, open);
     else keep();
   }

@@ -258,81 +258,7 @@
   );
   const rootPath = canonical ? new URL(canonical.href).pathname : location.pathname;
   root.dataset.lfPageScope ??= rootPath === "/" ? "" : rootPath;
-  const scope = root.dataset.lfPageScope;
 
-  // Tab memory has one storage policy, including before the module graph starts.
-  // Widgets and later controllers read the same values.
-  // Samples own disposable browser state in their realm. Choosing the backing here
-  // keeps widget controllers and drafts on the same store,
-  // without ever requesting storage denied to an opaque origin.
-
-
-
-
-  // A sample's store keeps its values in memory, one backing for each store.
-  const memoryBacking = ()                 => {
-    const values = new Map                ();
-    return {
-      get length() {
-        return values.size;
-      },
-      key(index) {
-        return [...values.keys()][index] ?? null;
-      },
-      getItem(key) {
-        return values.get(key) ?? null;
-      },
-      setItem(key, value) {
-        values.set(key, String(value));
-      },
-      removeItem(key) {
-        values.delete(key);
-      },
-    };
-  };
-  const inSample = root.hasAttribute("data-lf-sample");
-  const stored                                = (nativeOpen, name, prefix = "") => {
-    const memory = inSample ? memoryBacking() : null;
-    const open = memory ? () => memory : nativeOpen;
-    return {
-      read(key) {
-        try {
-          return { available: true, value: open().getItem(prefix + key) };
-        } catch {
-          return { available: false, value: null };
-        }
-      },
-      get(key) {
-        return this.read(key).value;
-      },
-      set(key, value) {
-        try {
-          if (value === null) open().removeItem(prefix + key);
-          else open().setItem(prefix + key, value);
-        } catch {
-          return false;
-        }
-        return true;
-      },
-      where(key) {
-        return { store: name, key: prefix + key };
-      },
-      keys() {
-        try {
-          const backing = open();
-          return Array.from({ length: backing.length }, (_, index) =>
-            backing.key(index),
-          )
-            .filter((key) => key !== null)
-            .filter((key) => key.startsWith(prefix))
-            .map((key) => key.slice(prefix.length));
-        } catch {
-          return [];
-        }
-      },
-    };
-  };
-  const tabStore = stored(() => sessionStorage, "session", scope);
   // The words a reload carried into a page that couldn't start, each after the label of
   // the control they were typed in, after the notice that says so, in a box the user
   // can copy them from.
@@ -356,5 +282,4 @@
     kept.append("What you typed, kept until Leaf starts", box);
     document.body.prepend(kept);
   }
-  window.lfStorage = { stored, tabStore };
 })();

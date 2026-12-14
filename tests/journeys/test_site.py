@@ -1318,19 +1318,16 @@ def test_a_sample_keeps_ephemeral_storage_and_presents_uploaded_media(serve, bro
     assert frame.evaluate("frame => frame.contentDocument === null")
     result = child.evaluate(
         """async () => {
-          const {tabStore, writingStore, chromeRest, documentRuntime, readAtom} =
+          const {tabValue, chromeRest, documentRuntime, readAtom} =
             await window.__lfCheckApi();
           const {uploadMedia} = await window.__lfClientApi();
           const {scopedMediaUrl} = await window.__lfWidgetApi();
           const denied = ['localStorage', 'sessionStorage'].every(name => {
             try { window[name]; return false; } catch { return true; }
           });
-          const retained = [tabStore, writingStore].every((store, index) => {
-            const value = `child-${index}`;
-            return store.set('isolation-test', value)
-              && store.get('isolation-test') === value
-              && store.keys().includes('isolation-test');
-          });
+          const kept = tabValue('isolation-test');
+          documentRuntime.registry.set(kept, 'child');
+          const retained = readAtom(kept) === 'child';
           const rest = readAtom(chromeRest);
           documentRuntime.registry.set(chromeRest, rest === 'mark' ? 'row' : 'mark');
           const preferred = readAtom(chromeRest) !== rest;
@@ -1355,8 +1352,8 @@ def test_a_sample_keeps_ephemeral_storage_and_presents_uploaded_media(serve, bro
     expect(sample).to_have_attribute("data-lf-load-state", "ready")
     assert child.evaluate(
         """async (_, rest) => {
-          const {tabStore, writingStore, chromeRest, readAtom} = await window.__lfCheckApi();
-          return [tabStore, writingStore].every(store => store.get('isolation-test') === null)
+          const {tabValue, chromeRest, readAtom} = await window.__lfCheckApi();
+          return readAtom(tabValue('isolation-test')) === null
             && readAtom(chromeRest) === rest;
         }""",
         result["rest"],
@@ -1722,16 +1719,15 @@ def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
         storage = contained_document.evaluate(
             """async () => {
                 const {readApplication} = await window.__lfCheckApi();
-                const {PAGE_SCOPE, tabStore, writingStore} = await window.__lfCheckApi();
-                for (const [name, store] of Object.entries({tabStore, writingStore})) {
-                    if (!store.set('isolation-test', name) || store.get('isolation-test') !== name)
-                        throw new Error(`${name} did not retain sample working state`);
-                    if (!store.keys().includes('isolation-test'))
-                        throw new Error(`${name} did not enumerate its retained state`);
-                    store.set('isolation-test', null);
-                    if (store.get('isolation-test') !== null)
-                        throw new Error(`${name} did not clear its retained state`);
-                }
+                const {PAGE_SCOPE, tabValue, documentRuntime, readAtom} =
+                    await window.__lfCheckApi();
+                const kept = tabValue('isolation-test');
+                documentRuntime.registry.set(kept, 'kept');
+                if (readAtom(kept) !== 'kept')
+                    throw new Error('the tab store did not retain sample working state');
+                documentRuntime.registry.set(kept, null);
+                if (readAtom(kept) !== null)
+                    throw new Error('the tab store did not clear its retained state');
                 return {liveRoot: readApplication().document.live, pageScope: PAGE_SCOPE};
             }"""
         )

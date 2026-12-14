@@ -94,11 +94,13 @@ lf-column {
    own box, so a board in a workspace pane answers for the room it has rather than for
    the room the window has. The grid flows by column and a container query cannot restyle its own
    container, so each column takes the first track and sparse placement gives it the
-   next row. */
+   next row. Its cards read `--lf-board-stacked` as an arrow past a column's end is
+   pressed, so Down there continues into the column below (lf-card.ts). */
 @media screen {
   @container lf-board (width <= 40rem) {
     lf-column {
       grid-column: 1;
+      --lf-board-stacked: 1;
     }
   }
 }

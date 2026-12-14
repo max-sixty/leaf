@@ -183,7 +183,7 @@ function drawPlot(bundle: PlotBundle, body: Function, width: number, height: num
     (node) => node instanceof SVGSVGElement && node.hasAttribute("aria-label"),
   );
   // The drawing is one picture, whose points the chart says itself (its tooltip and
-  // `lf-announce`), so nothing inside it needs to be reachable on its own to a screen
+  // `Announce`), so nothing inside it needs to be reachable on its own to a screen
   // reader. `role="img"` closes the tree under it, and
   // Plot names every group inside — `aria-label="bar"`, `"x-axis tick label"` — on
   // `<g>` elements carrying no role, which axe reports as a serious WCAG failure.

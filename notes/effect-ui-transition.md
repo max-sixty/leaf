@@ -614,7 +614,8 @@ lines is no bar (the maintainer).
     - **Then, by interaction.** Once step F takes a Mount's own-box work, memos and
       template parsing out of the count, what the widgets' census lists is old
       architecture:
-      - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
+      - the board card: done (#9617); `lf-board.ts`'s and `lf-card.ts`'s headers hold
+        the contract, and `lf-options` hears `--choose` in a Mount that holds nothing;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
         it and on item 13, since its motion Mounts work on the authored card in view;
@@ -757,4 +758,6 @@ whichever had focus, `Atom.kvs` reading its key only once and storing its defaul
 under a missing key (`state/storage.ts`, `preference`), and `open(true)` drawing a
 non-modal dialog through `show()`, which moves focus into it, so a dialog drawn open on
 load takes the page's focus (`internal/dom.ts`, `showDialog`; `lf-sample` sets the
-`open` attribute instead).
+`open` attribute instead), and `Renderer.onFlush` hearing every write to the tree, so a
+FLIP Mount in a one-tree app measures on every draw anywhere (`lf-board.ts`'s
+`MoveCards` keeps each card's last box instead).

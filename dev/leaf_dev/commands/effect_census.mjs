@@ -49,6 +49,8 @@ const OPEN_EVENTS = new Set([
   "lf-command-invoked",
   "lf-presentation",
   "lf-startup-failed",
+  // The words a page's own script gives Leaf's live region (`lib/widget-events.ts`).
+  "lf-announce",
   // The events a bundled package's instructions document for page scripts, which the
   // widget dispatches from its own element (packages/diagram/registry.json).
   "lf-node-click",

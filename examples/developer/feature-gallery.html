@@ -2389,17 +2389,21 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
 leaf page stamp ./proposal --text "Ready for review"</code></pre>
               <pre
                 id="bg-javascript-code"
-              ><code class="language-js">// Ask the widget `for` names to pick the option carrying "ship"; it may refuse.
-const taken = elementById(readAtom, this.getAttribute("for"), this)?.dispatchEvent(
-  new CommandEvent("command", {
-    command: "--choose",
-    source: Object.assign(document.createElement("button"), {
-      value: "ship",
-      textContent: "Move to Ship",
-    }),
-    cancelable: true,
-  }),
-);</code></pre>
+              ><code class="language-js">// Ask the widget `for` names to pick the option carrying "ship". The button's
+// words name the move; a value no single option carries picks nothing. The button
+// is added once, and each later run presses it again.
+let ask = this.querySelector(':scope > button[command="--choose"]');
+if (!ask) {
+  ask = Object.assign(document.createElement("button"), {
+    value: "ship",
+    textContent: "Move to Ship",
+    hidden: true,
+  });
+  ask.setAttribute("commandfor", this.getAttribute("for"));
+  ask.setAttribute("command", "--choose");
+  this.append(ask);
+}
+ask.click();</code></pre>
               <p id="bg-annotated-code-guide">
                 The marked return value keeps its annotation while the whole block shows
                 Python syntax colors. Line wrappers and the empty link target stay in

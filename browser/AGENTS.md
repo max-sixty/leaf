@@ -76,31 +76,33 @@ a place, a change or a chosen move rather than as a browser test of its own; a s
 test covers only what those cases don't measure. Check: `tests/shift_watch.js`, whose
 header lists what it credits.
 
-- **Controls stay where the user aims.** What a press changes grows or shrinks its box
-  away from the edge the box holds, so a pressed control between that edge and the
-  change stays where it was; a box that holds its size while the press acts keeps the
-  control still. When the press removes the control, its result takes the control's
-  place, and a change the user asked for may reflow what it replaces with motion the eye
-  can follow. A scroll the gesture makes carries the pressed control only to bring it
-  whole into view, or where the gesture says it takes the user somewhere. Without a
-  gesture, a box may grow or shrink into free room, but reading content and controls
-  stay put. No hard-to-undo action arrives under a pointer that hasn't moved. A reveal
-  on hover, focus or a key never moves its ancestors or siblings, and typing may grow a
-  field but never moves it.
-- **A box's controls stand on an edge the box holds as its content changes**, or the box
-  holds its size while they act; each box's header says which edge
-  (`panel/floating-panel.js`, **Opened**;
-  `annotations/annotation-overlay/thread-preview.js`). Where siblings in a bounded box
+- **Controls stay where the user aims.** When activating a control changes a box's
+  content, the box grows or shrinks away from the edge it keeps fixed so controls
+  between that edge and the changed content stay in place, or the box holds its size
+  while the action runs. When the action removes the control itself, the result takes
+  the control's place, and a user-requested change may reflow what it replaces with
+  motion the eye can follow. A scroll triggered by the action moves the control only to
+  bring it completely into view, or when the action itself navigates somewhere. Without
+  user input, a box may grow or shrink into empty space, but visible content and
+  controls stay put. No hard-to-undo action arrives under a pointer that hasn't moved.
+  Revealing UI on hover, focus, or a key never shifts its ancestors or siblings, and
+  typing may expand a text field without moving it.
+- **Place a box's controls on the edge the box keeps fixed as its content changes**, or
+  keep the box's size fixed while those controls act; each box's header specifies that
+  edge (`panel/floating-panel.js`, **Opened**;
+  `annotations/annotation-overlay/thread-preview.js`). When siblings in a bounded box
   share height, cap the outer box so one sibling's growth trades space with the other
   instead of moving the box's opposite edge.
-- **News moves what the reader reads only in the thread they are in.** News grows above
-  the screen, where scroll anchoring absorbs it, or below it. In the thread the user is
-  in, it draws at once, as in a chat, scrolling what stands above their control up by
-  the growth. Elsewhere on screen, and for a settlement (resolving or reopening) in
-  their own thread, a thread keeps what it drew behind a fixed-size control until the
-  reader goes to it. Growth may carry a box's secondary controls, such as Resolve, from
-  under a resting pointer; the words the user is writing and their Send stay (the user's
-  choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
+- **Incoming thread updates move visible content only in the thread the user is in.**
+  Updates arriving above the viewport are absorbed by browser scroll anchoring, and
+  updates below the viewport move nothing on screen. In the thread the user is in, new
+  messages draw at once like a chat, scrolling content above their control up by the
+  added height. In other visible threads, and for an incoming resolve or reopen of the
+  user's own thread, the thread keeps its current display behind a fixed-size notice
+  control until a gesture takes the user to it or they return from a hidden tab. Growth
+  may move a box's secondary controls, such as Resolve, out from under a resting
+  pointer; the draft words the user is writing and their Send button stay put (the
+  user's choice). Check: `test_news_just_after_a_press_moves_nothing`. Owners:
   `records/thread/held-news.js`, and `threadsListing` in `panel/threads-controller.ts`
   for the rows of Threads.
 - **What the reader reads stays put through re-renders and revisions.** Scroll anchoring
@@ -227,34 +229,37 @@ and takes no more room or emphasis than its task needs.
 
 ### Pointing reads; pressing acts
 
-Resting the pointer on a control or value, or Tabbing onto a control, says what pressing
-it opens, or the fact it stands for, so the user can judge before going.
+Hovering over a control or value, or moving focus to a control with Tab, shows what
+activating it opens or what the value represents, so the user can decide before acting.
 
-- **A tooltip reads and never acts.** Every one wears one face, its name and key chips
-  over its detail, and stands over the page beside its target, inside the window, on the
-  kit's own side unless the view passes another, as one that draws a column of rows
-  does. It moves nothing and holds no control, and the pointer can cross onto one a
-  control, a phrase or a link opens (WCAG 1.4.13). While it stands, it is Escape's first
-  step, and Escape does nothing else. Revealing a block's own controls, as Copy on a code
-  block, is no tooltip.
-- **A resting pointer reads it after a short wait, and Tab at once**, but for a link's
-  card, which waits as for the pointer. Focus a command placed, such as a walk's
-  landing, an arrow key's or a closing dialog's, opens none, since that place is what
-  the user asked for; Go-to's landing on an age or a message's time stands in for a Tab.
-  A finger reads none, so what a task needs stands on the page rather than in a tooltip
-  alone. Check: `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
-- **It says what its target doesn't**: where a link or mark leads, the fact behind a
-  compact face, a symbol's name and keys, and words a box cut short. It never repeats
-  what the target or its neighbours show whole, and a figure or drawing says no name of
-  its own; a drawing names itself to a reader who can't see it with `aria-label`, not a
-  `title` (check: the `lf-diagram` in
+- **Tooltips are read-only.** Every tooltip uses one visual style (its name and key
+  chips above any detail text) and floats beside its target inside the viewport. It uses
+  the UI kit's default side unless a view specifies another, as a view rendering a
+  column of rows does. A tooltip shifts no layout, contains no interactive controls, and
+  lets the pointer move onto it when opened from a control, phrase, or link (WCAG
+  1.4.13). While a tooltip is open, pressing Escape closes it and does nothing else.
+  Revealing a block's own controls, such as Copy on a code block, is not a tooltip.
+- **A resting pointer opens a tooltip after a short wait; Tab opens it at once**, except
+  for link preview cards, which use the hover wait. Focus placed by a command (such as a
+  walk's landing, an arrow key, or a closing dialog) doesn't open a tooltip, because that
+  place is what the user asked for. One exception: using Go-to to land on an age or a
+  message's timestamp behaves like Tab and opens the tooltip at once. Touch screens
+  don't trigger hover tooltips, so information a task requires must appear on the page
+  rather than in a tooltip alone. Check:
+  `test_a_placed_focus_opens_no_tooltip_and_tab_does`.
+- **Show only what the target omits.** A tooltip explains where a link or mark leads,
+  expands a compact value, gives a symbol's name and keys, or shows truncated text in
+  full. It never repeats what the target or its neighbours already show whole. Figures
+  and drawings don't show a visible tooltip name; name a drawing for screen readers with
+  `aria-label`, not `title` (check: the `lf-diagram` in
   `test_plain_text_script_bodies_render_unescaped_across_widgets`).
-- **The view that draws a thing draws its tooltip** (`runtime/lib/tooltip.js`): a button
-  built with `actionPress` has its own, a link or a row takes `tooltip`, and a part of a
-  drawing, such as a chart's point, takes `placedTip`. A link into the page opens the
-  card of the place it names, and commented words the card of their threads
-  (`runtime/annotations/previews.js`). Text that is no control, and a button no Effect UI
-  view draws yet, say the same words in a `title`. No element has both.
+- **The view that renders an element attaches its tooltip** (`runtime/lib/tooltip.js`):
+  buttons built with `actionPress` include tooltips automatically, links and rows take
+  `tooltip`, and parts of a drawing such as chart points take `placedTip`. An in-page
+  link opens the preview card for the target it names, and commented words open the
+  preview card for their threads (`runtime/annotations/previews.js`). Non-interactive
+  text and buttons not yet drawn by an Effect UI view use a native `title` attribute
+  instead. Never put both a Leaf tooltip and a `title` on the same element.
 
 ### Visual treatment carries meaning
 

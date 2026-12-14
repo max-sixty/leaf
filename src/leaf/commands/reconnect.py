@@ -75,9 +75,12 @@ from leaf.base.service import (
 from leaf.log.event_log import initialized
 
 
-def serve_again(harness: Harness, started: float) -> list[Finding]:
+def serve_again(
+    harness: Harness, started: float, directory: str | None
+) -> list[Finding]:
     """Serve each page `harness`'s session still means to serve whose ownership or
-    server is down, and say what kept any of them from serving; then have this copy
+    server is down, under a claim naming the session's `directory` as the prompt's
+    payload does, and say what kept any of them from serving; then have this copy
     restart each server another Leaf started (`follow_session_copy`).
 
     The starts share the hook's one deadline, `CONFIRM_WITHIN` after `started`, its
@@ -99,7 +102,7 @@ def serve_again(harness: Harness, started: float) -> list[Finding]:
                     found.append(unready)
                 if time.monotonic() >= deadline:
                     raise Refused("the prompt had no time left to start it")
-                prepared = prepare_claim(harness, page_dir)
+                prepared = prepare_claim(harness, page_dir, directory)
                 with (
                     preparing_delivery(harness, deadline),
                     claim_and_start(

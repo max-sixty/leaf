@@ -20,20 +20,20 @@
  * log does, a document scrolls without the press (text-document.css). Bound text
  * arrives after first paint, so its box changes height as the text arrives and as
  * later writes change its length.
- * The source reading is a numbered listing of plain rows, one a line (`fill`), so
- * every document's whole text stands in the page for find-in-page, selection, copy
- * and comments, in a tab nobody has opened too; held back until its tab opened, a
+ * The source reading is a numbered listing of plain rows, one a line, so every
+ * document's whole text stands in the page for find-in-page, selection, copy and
+ * comments, in a tab nobody has opened too; held back until its tab opened, a
  * document's text would be out of Find's reach. Line numbers are generated content
  * (text-document.css), so selecting or copying the source never includes them. The
- * rows stand in runs that the browser draws only in view (`run`), each sized ahead
- * of drawing by the lines its rows fill (`sizeRuns`), and syntax colour is painted on
- * the runs in view alone, as highlights over their text (`RunColours`). Built whole,
- * with a span for each token and a gutter cell for each number, a page of large
- * documents would take seconds and gigabytes to show the one in view. The Markdown
- * preview renders a file,
- * whose soft line breaks are spaces, so a paragraph wraps to the preview's width. A new
- * text rewrites only the source rows it changes (`rewrite`) and the preview's text it
- * changes, so code and formulas it leaves stay as drawn (`preparePreview`). Each
+ * rows stand in runs that the browser draws only in view (`RunView`), each sized ahead
+ * of drawing by the lines its rows fill, and syntax colour is painted on the runs in
+ * view alone, as highlights over their text (`RunColours`). Built whole, with a span
+ * for each token and a gutter cell for each number, a page of large documents would
+ * take seconds and gigabytes to show the one in view. The Markdown preview renders a
+ * file, whose soft line breaks are spaces, so a paragraph wraps to the preview's width.
+ * A new text keeps the row of each line it leaves, keyed across texts (`relist`), and
+ * changes only the preview's text it changes, so code and formulas it leaves stay as
+ * drawn (`preparePreview`). Each
  * block a reader names in it, such as a paragraph or a table, is a comment target of
  * its own (`BLOCKS`), as a block with an id is on the page. The preview's blocks carry
  * no ids, the file's being its own places, and nothing of a block outlasts a new text
@@ -52,37 +52,35 @@
  * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
  * defineWidget's box, before the `<pre>` the page wrote, which the stylesheet hides
  * once the document has drawn: the figure and its caption, the lf-tabs set and its two
- * panels, the listing's `pre` and `code`, an HTML preview's frame and the text it
+ * panels, the listing's `pre`, `code` and rows, an HTML preview's frame and the text it
  * loads, and the press under the readings with its count, from the Model. The Model
  * holds the input's reading the readings last drew (`drawn`), its value and where the
- * value came from, what the reader did and what the
- * page measured of what they see: whether they asked for the whole document (`all`),
- * whether the reading shown runs past its bound (`overflows`), and the height the
- * Source tab keeps (`previewBlock`). Leaf requires the words a widget shows and the
- * marks naming their value to change together (records/projection/data.js), and a new
- * value's rows are ready only once the readings have loaded its grammar and rendered
- * its preview. So the caption, the count, the marks and the origin they name and the
- * frame's text are the drawn reading's: once its rows are ready, the readings say the
- * reading (`Drew`), and write the
- * rows in the draw that names it (`follow`), before the browser paints. One Mount on
- * the figure (`Readings`) does the rest, since what it writes the renderer can't draw:
+ * value came from, and the listing of its rows (`listing`), what the reader did and
+ * what the page measured of what they see: whether they asked for the whole document
+ * (`all`), whether the reading shown runs past its bound (`overflows`), the height the
+ * Source tab keeps (`previewBlock`), and how long a line of the listing is
+ * (`lineLength`). Leaf requires the words a widget shows and the marks naming their
+ * value to change together (records/projection/data.js), and a new value's rows are
+ * ready only once the readings have loaded its grammar and rendered its preview. So
+ * the caption, the count, the marks and the origin they name, the rows and the frame's
+ * text are the drawn reading's: once its preview is ready, the readings say the
+ * reading (`Drew`), whose update lists its rows against the rows drawn (`relist`), and
+ * the view draws them in the draw that names it, before the browser paints. Two Mounts
+ * do what the renderer can't draw:
  *
- * - The listing's rows, in `code`, which the view gives no children. A new text keeps
- *   the row of each line it leaves, with the selection and colour on it, and rewrites
- *   only the rows it changes (`rewrite`). A view has no identity for a row across two
- *   texts: a key for one would need a diff against the previous text, which `update`
- *   has nothing to compute from. So the Mount, which holds the text it drew, diffs the
- *   new one against it (`changes`) and patches the rows.
- * - The Markdown preview's blocks, in the preview's box, which the view gives no
- *   children: the file's HTML as the dialect renders it, whose unchanged blocks stay as
- *   drawn and dressed, a selection in them included (`setRenderedChildren`).
- * - The colours, the observers that size and colour the runs in view, and the
- *   measures it tells `update`, which the view draws.
+ * - On the figure (`Readings`), the Markdown preview's blocks, in the preview's box,
+ *   which the view gives no children: the file's HTML as the dialect renders it, whose
+ *   unchanged blocks stay as drawn and dressed, a selection in them included
+ *   (`setRenderedChildren`), written in the draw that names their value (`follow`). It
+ *   also measures each drawing once the view names it (`settle`), waits for the frame
+ *   to load each text (`followFrame`), and draws the address of each place in the file
+ *   a link reaches (`addressPlaces`).
+ * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
+ *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
+ *   out of date, and the line length it measures for `update`.
  *
- * It also tracks once the first drawing stands (`Seat` marks `data-lf-rendered` on the
- * element the view draws), measures each drawing once the view names it (`settle`),
- * waits for the frame to load each text (`followFrame`), and draws the address of each
- * place in the file a link reaches (`addressPlaces`). */
+ * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * stands. */
 import {
   Command,
   Component,
@@ -116,7 +114,6 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   setRenderedChildren,
-  setChildLists,
   focusDestination,
   afterPresentation,
   pageLinks,
@@ -143,6 +140,7 @@ import {
   tokenHighlight,
 } from "/runtime/lib/syntax-tokens.js";
 import { textWidth } from "/runtime/lib/text-width.js";
+import { strictRef } from "/runtime/lib/effect-helpers.js";
 import { diffArrays } from "/vendor/array-diff.esm.js";
 
 
@@ -286,112 +284,27 @@ function addressPlaces(content            ) {
 }
 
 // Rows per run: several times the lines a document's box shows, so the runs in view
-// are cheap to draw and colour, and a megabyte of text makes about 150 runs.
+// are cheap to draw and colour, and a megabyte of text makes about 150 runs. A run
+// that grows past twice that splits (`relist`).
 const RUN = 128;
 
 // A text as the listing draws it, a row a line: each line without its ending (`text`),
-// and the ending after it (`endings`). A row holds both, exactly as the source has
-// them, so the listing's text is the source, a final newline (or its absence) included.
+// and the ending after it, empty after a last line that has none (`endings`). A row
+// holds both, exactly as the source has them, so the listing's text is the source, a
+// final newline (or its absence) included.
 
-// A final newline belongs to the last row. It starts no further numbered row.
-const terminated = (source        ) => /[\r\n]$/.test(source);
 const lines = (source        )        => {
   const text = source.split(/\r\n|\r|\n/);
-  if (terminated(source)) text.pop();
-  return { text, endings: source.match(/\r\n|\r|\n/g) ?? [] };
+  // A final newline belongs to the last row. It starts no further numbered row.
+  if (/[\r\n]$/.test(source)) text.pop();
+  const endings = source.match(/\r\n|\r|\n/g) ?? [];
+  return { text, endings: text.map((_, at) => endings[at] ?? "") };
 };
-
-// How many lines a text holds, as `lines` splits it, counted without splitting it, so
-// the view counts a long text's lines on each draw for little. Exported for its test.
-export function lineCount(source        ) {
-  let count = terminated(source) ? 0 : 1;
-  for (let at = 0; at < source.length; at++) {
-    const code = source.charCodeAt(at);
-    if (code === 10) count++;
-    else if (code === 13) {
-      count++;
-      if (source.charCodeAt(at + 1) === 10) at++;
-    }
-  }
-  return count;
-}
-
-/** The words of row `at` of `drawn`. */
-const words = ({ text, endings }       , at        ) =>
-  (text[at] ?? "") + (endings[at] ?? "");
-
-/** A new row holding `words`. */
-function row(words        ) {
-  const row = document.createElement("div");
-  if (words) row.append(words);
-  return row;
-}
-
-// The source's rows as the listing draws them, in `code`, the view's, which owns the
-// native reach stop inside the `pre`, which owns scroll and provenance: in runs of
-// `RUN` (`run`). Returns the line each run starts on. A row's number is its place,
-// counted in the stylesheet.
-function fill(code             , drawn       ) {
-  const starts = [];
-  const runs = [];
-  for (let first = 0; first < drawn.text.length; first += RUN) {
-    const count = Math.min(RUN, drawn.text.length - first);
-    const held = run(count);
-    for (let at = first; at < first + count; at++) held.append(row(words(drawn, at)));
-    number(held.firstElementChild, first);
-    runs.push(held);
-    starts.push(first);
-  }
-  code.append(...runs);
-  return starts;
-}
-
-// Every number takes the width of the text's widest one, so every row's text starts at
-// the same x.
-const digits = (count        ) => `${String(count).length}`;
-
-// A run for `count` rows: a box the browser skips while it is out of view
-// (`content-visibility: auto`). The browser styles and lays out a skipped run only when
-// it comes into view, a search lands in it, or a script measures it, and its text stays
-// in the DOM for find-in-page, selection, copy and comments. With every row styled on
-// each change to the page, a few megabytes of text would take seconds and gigabytes of
-// memory to draw. A lone run stays drawn (text-document.css): skipping it
-// buys nothing, and its rows would stand undrawn for the frames after the document
-// scrolls into view.
-function run(count        ) {
-  const run = document.createElement("div");
-  run.className = "lf-text-document-run";
-  // A line a row until the drawn listing says how long a line is (`sizeRuns`).
-  run.style.containIntrinsicBlockSize = `auto ${count}lh`;
-  return run;
-}
-
-// A run counts its numbers on from its first line, which its first row holds
-// (`--lf-lines-before`, text-document.css). Held by the run, it would reach every row,
-// and a line added at the top of a long text would have Firefox, which styles the rows
-// of runs it skips, restyle all of them. A row no longer first keeps a number the
-// stylesheet doesn't read.
-function number(row                            , first        ) {
-  if (row instanceof HTMLElement)
-    row.style.setProperty("--lf-lines-before", `${first}`);
-}
-
-/** The place of the run holding line `line`, from the runs' first lines. */
-function runAt(firsts                   , line        ) {
-  let low = 0;
-  let high = firsts.length - 1;
-  while (low < high) {
-    const middle = (low + high + 1) >> 1;
-    if (firsts[middle]  <= line) low = middle;
-    else high = middle - 1;
-  }
-  return low;
-}
 
 // What a new text changes in the rows of `before`, each change `{at, removed, to,
 // added}`: the `removed` rows from row `at` give way to the `added` rows of `after` from
 // row `to`, in order, from a walk over whole rows capped as the runtime's text alignment
-// is; null where a rewrite runs past the cap (`refill`). Two rows are the same where
+// is; null where a rewrite runs past the cap (`relist`). Two rows are the same where
 // their lines and endings are. Exported for its test.
 
 export function changes(
@@ -430,186 +343,127 @@ export function changes(
   return found;
 }
 
-// Makes the rows on the page (`code`) the rows of `after`, by `found` (`changes`), and
-// returns the runs whose rows changed. A row a change replaces keeps its node, and
-// takes the new row's words as its text's least edit (`setRenderedChildren`), so a
-// selection in the words it keeps stays; a row past the new ones leaves, and a new row
-// past the old ones stands beside the last it follows, or before the row after it.
-// The changes apply last to first, so each finds its rows by the runs' first lines as
-// they were. Runs are a drawing boundary, not a row's place: lines added or removed
-// leave every other run's rows where they were (`regroup`). Rejected: reconciling over
-// every row and moving rows so each run holds `RUN`, which makes a one-line rewrite of a
-// long text a pass over every row, and carries the lines added across each later run's
-// edge, the runtime hearing each row move. `firsts` is the line each run starts on.
-function rewrite(
-  code         ,
-  found                   ,
-  after       ,
-  shown              ,
-  firsts                   ,
-) {
-  const runs = [...code.children];
-  const heads = runs.map((held) => held.firstElementChild);
-  const touched = new Set         ();
-  for (const { at, removed, to, added } of [...found].reverse()) {
-    let place = runAt(firsts, at);
-    let held = runs[place] ;
-    let next                 = held.children[at - firsts[place] ] ?? null;
-    let last                 = null;
-    for (let line = 0; line < removed; line++) {
-      while (!next && place + 1 < runs.length)
-        next = (held = runs[++place] ).firstElementChild;
-      if (!next) break;
-      const old = next;
-      next = old.nextElementSibling;
-      touched.add(held);
-      if (line < added) {
-        const now = words(after, to + line);
-        setRenderedChildren(old, now ? [document.createTextNode(now)] : []);
-        last = old;
-      } else old.remove();
-    }
-    if (added <= removed) continue;
-    const rows = [];
-    for (let line = removed; line < added; line++)
-      rows.push(row(words(after, to + line)));
-    if (last) last.after(...rows);
-    else if (next) next.before(...rows);
-    else held.append(...rows);
-    touched.add(last?.parentElement ?? next?.parentElement ?? held);
-  }
-  return regroup(code, runs, touched, shown, firsts, heads);
-}
+// The listing's rows, a line each, in runs of rows the browser draws only in view
+// (`RunView`). A row's key is its line's identity across texts (`relist`), so a line a
+// new text leaves keeps its row; `made` counts the keys handed out, so a new row or run
+// takes one nothing else has held. Each run and row is never changed, and a new listing
+// holds the very run or row a new text leaves, so the view describes again only the
+// runs whose rows changed or whose first line moved (`h.lazy`): a line added above a run
+// moves its first line, and every later run's rows are described again, linearly as the
+// walk over the lines already is, though their nodes all stay.
 
-// Past the line walk's cap, each run reconciles its rows with as many of the new
-// text's rows at its place (`setRenderedChildren`), and runs of `RUN` hold the rows the
-// new text adds past the old ones. The reconciliation finds a row's words wherever they
-// stand in its run, so a selection on lines a rewrite reindented and moved a line stays
-// on its words; patched row by row, each row took the words of the line before it.
-// The cap spares a walk to the end of a large text rewritten throughout.
-function refill(
-  code         ,
-  after       ,
-  shown              ,
-  firsts                   ,
-) {
-  const runs = [...code.children];
-  const heads = runs.map((held) => held.firstElementChild);
-  const count = after.text.length;
-  let line = 0;
-  for (const held of runs) {
-    const rows = [];
-    const first = line;
-    for (const end = Math.min(line + held.childElementCount, count); line < end; line++)
-      rows.push(row(words(after, line)));
-    // The reconciliation gives each row the new row's attributes, so the first carries
-    // its number in: patched bare, it lost the number, and where the run kept its first
-    // line and first row, nothing numbered it again (`regroup`).
-    number(rows[0], first);
-    setRenderedChildren(held, rows);
-  }
-  const added            = [];
-  for (; line < count; line += RUN) {
-    const held = run(0);
-    for (let at = line; at < Math.min(line + RUN, count); at++)
-      held.append(row(words(after, at)));
-    added.push(held);
-  }
-  const all = [...runs, ...added];
-  return regroup(code, all, new Set(all), shown, firsts, heads);
-}
 
-// Puts the runs (`runs`, in order) in `code` after a rewrite, numbers each whose first
-// line or first row changed (`number`), and returns the runs whose rows changed
-// (`touched`) and the line each run now starts on (`starts`). A run
-// the rewrite `touched` folds onto the end of the run before it where the two fit in
-// `RUN` rows, or where it fell under a quarter of `RUN`, and one it filled to twice
-// `RUN` splits into runs of `RUN`. So the runs a session's rewrites leave are bounded by
-// the text's size rather than the session's length. Both move rows (`setChildLists`,
-// which keeps a selection in a
-// row it moves), and a moved row lands only at a run's end or in a run the split has
-// just made, never at the head of a run the page holds: Chromium drops the line number
-// of a row `moveBefore` puts first in a run it skips, and numbers the rows after it
-// from 1 (browser/browser-support.md). A run the browser draws (`shown`) passes that on to
-// the runs its rows move into, since the browser reports their drawing only after the
-// frame. `firsts` and `heads` are the first line and first row of each run before the
-// rewrite.
-function regroup(
-  code         ,
-  runs                    ,
-  touched              ,
-  shown              ,
-  firsts                   ,
-  heads                             ,
-) {
-  const was = new Map(runs.map((held, at) => [held, at]));
-  // A run's rows: counted where the rewrite touched it, and otherwise known from where
-  // it and the run after it started, so a rewrite counts only the rows it touched.
-  const size = (held         ) => {
-    const at = was.get(held) ?? -1;
-    const next = firsts[at + 1];
-    return touched.has(held) || at < 0 || next === undefined
-      ? held.childElementCount
-      : next - firsts[at] ;
+
+const isListing = (value         )                   =>
+  typeof value === "object" && value !== null && "runs" in value && "made" in value;
+const ListingValue = strictRef         (isListing);
+const NO_LISTING          = Object.freeze({ runs: [], made: 0 });
+
+// The listing of `source` after `before`, the listing the view draws now. A line the new
+// text leaves keeps its row, the same object, so the view leaves its node, and the
+// selection and colour on it, as they were. A line the new text rewrites keeps its
+// row's key with the new words, so its node stays and takes only the words that changed
+// (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
+// inside them collapses to where they start. Lines pair as the walk over whole rows
+// pairs them (`changes`), a removed row rewritten by the added row that takes its place;
+// past the walk's cap, the whole text is one such change, so each row takes the line
+// at its place. A line added stands in the run of the row before it, or in the first
+// run where none comes before.
+//
+// A row stays in its run for its life: Effect UI matches keyed children within one
+// parent, and a row moved to another run would be drawn anew. A run grown past twice
+// `RUN` splits at the edges of the lines it gained: it keeps its longest stretch of the
+// rows it held, and the rest stand in runs of `RUN` of their own. Lines added at a run's
+// edge, as a log's are, so move no row; only lines added inside a run past twice `RUN`
+// draw anew the shorter stretch of its rows. Rejected: runs that never split, where a
+// long paste inside a run makes one run of every line, drawn and coloured whole whenever
+// any of it shows. A run a new text empties goes, and runs never join, so a session's
+// runs number no more than its text's rows.
+export function relist(before         , source        )          {
+  const after = lines(source);
+  let { made } = before;
+  const key = () => `${made++}`;
+  // Line `at` of the new text, in `held`'s row where it takes its place.
+  const row = (at        , held      )      => {
+    const text = after.text[at] ?? "";
+    const end = after.endings[at] ?? "";
+    return held?.text === text && held.end === end
+      ? held
+      : { key: held?.key ?? key(), text, end };
   };
-  // Each run that stays, with its rows where they change.
-  const folded                                = [];
-  for (const held of runs) {
-    const before = folded.at(-1);
-    if (!touched.has(held) || !before) {
-      if (size(held)) folded.push([held, null]);
+  const runsOf = (rows                ) => {
+    const runs        = [];
+    for (let first = 0; first < rows.length; first += RUN)
+      runs.push({ key: key(), rows: rows.slice(first, first + RUN) });
+    return runs;
+  };
+  const held = before.runs.flatMap((run) => run.rows);
+  if (!held.length) {
+    const runs = runsOf(after.text.map((_, at) => row(at)));
+    return { runs, made };
+  }
+  // Each run's rows in the new text, and whether the text added each.
+  const owner = before.runs.flatMap((run, place) => run.rows.map(() => place));
+  const placed = before.runs.map(() => ({ rows: []         , added: []              }));
+  let last                    ;
+  const put = (place        , row     , added         ) => {
+    placed[place] .rows.push(row);
+    placed[place] .added.push(added);
+    last = place;
+  };
+  const found = changes(
+    { text: held.map((row) => row.text), endings: held.map((row) => row.end) },
+    after,
+  ) ?? [{ at: 0, removed: held.length, to: 0, added: after.text.length }];
+  let at = 0;
+  let to = 0;
+  const keep = (until        ) => {
+    for (; at < until; at++, to++) put(owner[at] , held[at] , false);
+  };
+  for (const change of found) {
+    keep(change.at);
+    const rewritten = Math.min(change.removed, change.added);
+    for (let line = 0; line < rewritten; line++, at++, to++)
+      put(owner[at] , row(to, held[at]), false);
+    at += change.removed - rewritten;
+    const place = last ?? 0;
+    for (let line = rewritten; line < change.added; line++, to++)
+      put(place, row(to), true);
+  }
+  keep(held.length);
+  // The run `run` with `rows`, itself where it holds them already.
+  const holding = (run     , rows                )      =>
+    rows.length === run.rows.length && rows.every((row, at) => row === run.rows[at])
+      ? run
+      : { key: run.key, rows };
+  const runs        = [];
+  for (const [place, run] of before.runs.entries()) {
+    const { rows, added } = placed[place] ;
+    if (rows.length <= 2 * RUN) {
+      if (rows.length) runs.push(holding(run, rows));
       continue;
     }
-    const count = held.childElementCount;
-    if (!count) continue;
-    const together = (before[1]?.length ?? size(before[0])) + count;
-    if (count < RUN / 4 || together <= RUN) {
-      before[1] = [...(before[1] ?? before[0].children), ...held.children];
-      touched.add(before[0]);
-      if (shown.has(held)) shown.add(before[0]);
-    } else folded.push([held, null]);
-  }
-  const placed                                = [];
-  for (const [held, moved] of folded) {
-    const rows =
-      moved ??
-      (touched.has(held) && held.childElementCount >= 2 * RUN
-        ? [...held.children]
-        : null);
-    if (!rows || rows.length < 2 * RUN) {
-      placed.push([held, moved]);
-      continue;
+    // The longest stretch of rows the run held keeps it.
+    let from = 0;
+    let to = 0;
+    for (let start = 0; start < rows.length;) {
+      let end = start;
+      while (end < rows.length && added[end] === added[start]) end++;
+      if (!added[start] && end - start > to - from) [from, to] = [start, end];
+      start = end;
     }
-    // A short last part stays with the one before it.
-    for (let first = 0; first < rows.length;) {
-      const end = rows.length - first < RUN + RUN / 4 ? rows.length : first + RUN;
-      const part = first ? run(0) : held;
-      placed.push([part, rows.slice(first, end)]);
-      touched.add(part);
-      if (shown.has(held)) shown.add(part);
-      first = end;
-    }
+    runs.push(
+      ...runsOf(rows.slice(0, from)),
+      holding(run, rows.slice(from, to)),
+      ...runsOf(rows.slice(to)),
+    );
   }
-  const kept = placed.map(([held]) => held);
-  const lists                         = [];
-  for (const [held, rows] of placed) if (rows) lists.push([held, rows]);
-  if (
-    kept.length !== code.childElementCount ||
-    kept.some((held, at) => code.children[at] !== held) ||
-    lists.length
-  )
-    setChildLists([[code, kept], ...lists]);
-  const starts = [];
-  let line = 0;
-  for (const held of kept) {
-    const at = was.get(held) ?? -1;
-    if (firsts[at] !== line || heads[at] !== held.firstElementChild)
-      number(held.firstElementChild, line);
-    starts.push(line);
-    line += size(held);
-  }
-  return { touched: new Set(kept.filter((held) => touched.has(held))), starts };
+  return { runs, made };
 }
+
+// Every number takes the width of the text's widest one, so every row's text starts at
+// the same x.
+const digits = (count        ) => `${String(count).length}`;
 
 // The runs of `code` that its `pre` and the window show, found by their boxes, which a
 // run has whether or not the browser draws its rows.
@@ -692,59 +546,49 @@ function rowLines(row        , columns        , tab        ) {
   return lines;
 }
 
-// The height the browser gives each run until it draws it, in lines (`rowLines`). That
-// is exact for a monospaced face and close for any other. A run the browser has drawn
-// keeps its drawn height (`auto`). Estimated a line a row, wrapped text was thousands
-// of pixels short, and End, a drag to the bottom and travel to a line each stopped
-// short as the runs they passed took their real heights.
+// A run of the listing's rows, one element a line keyed by its row (`relist`): a box the
+// browser skips while it is out of view (`content-visibility: auto`, text-document.css).
+// The browser styles and lays out a skipped run only when it comes into view, a search
+// lands in it, or a script measures it, and its text stays in the DOM for find-in-page,
+// selection, copy and comments. With every row styled on each change to the page, a few
+// megabytes of text would take seconds and gigabytes of memory to draw. A lone run stays
+// drawn (text-document.css): skipping it buys nothing, and its rows would stand undrawn
+// for the frames after the document scrolls into view.
 //
-// A skipped run keeps the height it was last drawn at, whatever its size says, until
-// its style resolves with neither `auto` nor `content-visibility: auto`. Chromium,
-// Firefox and WebKit all do so, though css-sizing-4 says otherwise
-// (browser/browser-support.md). Narrowed after its last runs were drawn, a long text
-// can leave End short. So when the line length changes, each run the
-// browser has `drawn` that is skipped now resolves its style once as `hidden` without
-// `auto`, and takes both back before anything is drawn. Only those runs, since
-// resolving every resized run costs Firefox far more on a large text.
-// A rewrite sizes only the runs whose rows it changed (`only`).
-function sizeRuns(
-  code         ,
-  text                   ,
-  starts                   ,
-  { columns, tab }            ,
-  drawn                   ,
-  only                       ,
-) {
-  const resized                          = [];
-  for (const [place, run] of [...code.children].entries()) {
-    if (!(run instanceof HTMLElement) || (only && !only.has(run))) continue;
-    let lines = 0;
-    for (
-      let at = starts[place] ?? 0, end = starts[place + 1] ?? text.length;
-      at < end;
-      at++
-    )
-      lines += rowLines(text[at] ?? "", columns, tab);
-    if (run.style.containIntrinsicBlockSize !== `auto ${lines}lh`)
-      resized.push([run, lines]);
-  }
-  const forgetting = resized.filter(
-    ([run]) =>
-      drawn?.has(run) &&
-      run.firstElementChild?.checkVisibility({
-        contentVisibilityAuto: true,
-      }) === false,
-  );
-  for (const [run, lines] of forgetting) {
-    drawn?.delete(run);
-    run.style.contentVisibility = "hidden";
-    run.style.containIntrinsicBlockSize = `${lines}lh`;
-  }
-  for (const [run] of forgetting) getComputedStyle(run).contentVisibility;
-  for (const [run] of forgetting) run.style.removeProperty("content-visibility");
-  for (const [run, lines] of resized)
-    run.style.containIntrinsicBlockSize = `auto ${lines}lh`;
-}
+// Until the browser draws it, a run takes the height of the lines its rows fill in a
+// line of `columns` characters (`rowLines`), a line a row until the listing has
+// measured its line length (`columns` 0). That is exact for a monospaced face and close
+// for any other. A run the browser has drawn keeps its drawn height (`auto`), which the
+// listing forgets once the size changes (`forget`). Estimated a line a row, wrapped text
+// was thousands of pixels short, and End, a drag to the bottom and travel to a line each
+// stopped short as the runs they passed took their real heights.
+//
+// Its first row counts the numbers on from the lines before it (`first`,
+// `--lf-lines-before`, text-document.css). Held by the run, the count would reach every
+// row, and a line added at the top of a long text would have Firefox, which styles the
+// rows of runs it skips, restyle all of them.
+const RunView = (
+  h             ,
+  run     ,
+  first        ,
+  columns        ,
+  tab        ,
+) => {
+  let lines = 0;
+  for (const row of run.rows) lines += columns ? rowLines(row.text, columns, tab) : 1;
+  return h.div
+    .key(run.key)
+    .class("lf-text-document-run")
+    .style({ containIntrinsicBlockSize: `auto ${lines}lh` })
+    .children(
+      run.rows.map((row, at) =>
+        h.div
+          .key(row.key)
+          .style({ "--lf-lines-before": at ? undefined : `${first}` })
+          .children(row.text + row.end),
+      ),
+    );
+};
 
 // Syntax colour for the runs the browser draws and their neighbours (`follow`), painted
 // over their rows' text as highlights (`tokenHighlight` in lib/syntax-tokens.js, painted
@@ -756,8 +600,8 @@ function sizeRuns(
 // painted at once from a fresh state, then again once `walk` has tokenized the runs
 // before it, a slice of the main thread at a time: waiting for its state, End on a large
 // text would stand uncoloured for seconds. Until then only a construct open across
-// the run's first line, such as a docstring, reads wrong. A new text keeps the states
-// and the paint of the runs before its first changed line.
+// the run's first line, such as a docstring, reads wrong. A new listing keeps the
+// states and the paint of the runs before the first run it changed.
 
 
 class RunColours {
@@ -766,9 +610,7 @@ class RunColours {
   painted = new Map                ();
   /** The runs to paint (`follow`). */
   near = new Set         ();
-  text                    = [];
-  /** The line each run starts on. */
-  starts                    = [];
+  listing          = NO_LISTING;
   version = 0;
   queue                = Promise.resolve();
   walking = false;
@@ -780,37 +622,24 @@ class RunColours {
     this.failed = failed;
   }
 
-  // The text's lines from `from` on are new, and each run now starts on its line in
-  // `starts`, which change only here, through a new text. A state stands for its run
-  // while the run starts on the line it did and that line comes before the change: the
-  // lines before it are the same, so the tokenizer is in the same state there. So the
-  // states go from the first run that holds the change, before the new text or after
-  // it, or that starts elsewhere, and the paint of the runs from there on with them. A
-  // split run's later parts start mid-way through the old run, where no state was kept.
-  changed(
-    text                   ,
-    code         ,
-    from        ,
-    starts                   ,
-  ) {
-    const before = this.starts;
-    this.text = text;
-    this.starts = starts;
+  // The listing is now `listing`, whose runs `code` draws. A state stands for its run
+  // while every run before it is the one it was: the lines before it are the same, so
+  // the tokenizer is in the same state there. So the states go from the first run the
+  // new listing changed, or that a run before it moved, and the paint of the runs from
+  // there on with them. A split run's later parts start mid-way through the old run,
+  // where no state was kept.
+  changed(listing         , code         ) {
+    const before = this.listing.runs;
+    const { runs } = listing;
+    this.listing = listing;
     this.version++;
-    let cut =
-      from === Infinity ? Infinity : Math.min(runAt(before, from), runAt(starts, from));
-    // The states known: through the start of the run holding the change.
-    let known = cut + 1;
-    for (let at = 0; at <= cut && at < starts.length; at++)
-      if (before[at] !== starts[at]) {
-        cut = known = at;
-        break;
-      }
-    this.states.length = Math.max(1, Math.min(this.states.length, known));
-    const runs = [...code.children];
+    let cut = 0;
+    while (cut < runs.length && runs[cut] === before[cut]) cut++;
+    this.states.length = Math.max(1, Math.min(this.states.length, cut + 1));
+    const drawn = [...code.children];
     this.unpaint(
       [...this.painted.keys()].filter((painted) => {
-        const place = runs.indexOf(painted);
+        const place = drawn.indexOf(painted);
         return place < 0 || place >= cut;
       }),
     );
@@ -848,7 +677,7 @@ class RunColours {
     const at = [...code.children].indexOf(run);
     if (at < 0) return;
     const exact = at < this.states.length;
-    const first = this.starts[at] ?? 0;
+    const lengths = (this.listing.runs[at]?.rows ?? []).map((row) => row.text.length);
     const { tokens, state } = await syntax(
       this.lines(at),
       this.lang,
@@ -862,7 +691,6 @@ class RunColours {
     // a line's end, its newline's place, stays on its line.
     let row = 0;
     let start = 0;
-    const lengths = rows.map((_, index) => this.text[first + index]?.length ?? 0);
     const place = (offset        ) => {
       while (row < rows.length - 1 && offset > start + (lengths[row] ?? 0)) {
         start += (lengths[row] ?? 0) + 1;
@@ -936,14 +764,9 @@ class RunColours {
     }
   }
 
-  // The lines of the run at `at`, as the tokenizer reads them, found by where it and
-  // the next run start: counted from each run's rows instead, colouring the way to the
-  // end of a long text would count every row before each run it tokenized, which
-  // Chromium does one child at a time.
+  // The lines of the run at `at`, as the tokenizer reads them.
   lines(at        ) {
-    return this.text
-      .slice(this.starts[at] ?? 0, this.starts[at + 1] ?? this.text.length)
-      .join("\n");
+    return (this.listing.runs[at]?.rows ?? []).map((row) => row.text).join("\n");
   }
 
   // Takes the paint off `runs`, rebuilding each touched highlight once rather than
@@ -1015,6 +838,15 @@ const ReadingArgs = Schema.Struct({
 });
 
 
+// What the listing's drawing follows: the listing the view draws, the line length that
+// sizes its runs, 0 columns until measured, and the language its rows are coloured in.
+const ListingArgs = Schema.Struct({
+  listing: ListingValue,
+  columns: Schema.Number,
+  tab: Schema.Number,
+  language: Schema.NullOr(Schema.String),
+});
+
 
 const TabKey = Schema.Literals(["preview", "source"]);
 
@@ -1026,6 +858,8 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
   Failed: { value: Value, reason: Schema.Defect() },
   PressedMore: {},
   HeldSource: { block: Schema.String },
+  // The listing's lines hold `columns` characters, a tab `tab` of them.
+  MeasuredLines: { columns: Schema.Number, tab: Schema.Number },
   Overflowed: { overflows: Schema.Boolean },
   EditedAtLine: { key: Schema.String, line: Schema.Number, name: Schema.String },
   PickedTab: { tab: TabKey, focus: Schema.Boolean },
@@ -1035,9 +869,213 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
 });
 
 
-// The drawing of one root, on the figure its view drew: the listing's rows, the
-// preview's blocks or frame, their colour and their measures (the header's "How it is
-// drawn"). It stands for the Mount's lifetime, and `close` releases what it holds.
+// The browser's work on the listing's rows, on the `code` the view draws them in
+// (`ListingMount`): which runs the browser draws, the syntax colour painted on them
+// (`RunColours`), the line length `update` sizes the runs by (`refit`), and the drawn
+// heights a new size leaves out of date (`forget`). It stands for the Mount's lifetime,
+// and `close` releases what it holds.
+class ListingDrawing {
+           code             ;
+           send                        ;
+           signal             ;
+  #controller = new AbortController();
+  /** The listing `code` draws. */
+  listing          = NO_LISTING;
+  // The runs the browser has drawn since they last forgot a height (`forget`), and the
+  // size each run was drawn with when last followed.
+  drawn = new WeakSet         ();
+  sized = new WeakMap                 ();
+  // The runs the browser draws now, which syntax colour paints (`RunColours`), while
+  // the listing has a box (`listed`), so a document in a tab closed since the page
+  // loaded takes no colour.
+  shown = new Set         ();
+  listed = false;
+  colours                    = null;
+  // A new width gives the listing's lines another length, and its runs another height.
+  // So can a new face, which shows where a drawn run changes height. The line length is
+  // measured again in the next frame, outside the observer's delivery: measured in it
+  // as Firefox's face arrives, the runs it resizes would resize the code it watches,
+  // and Firefox can report the notification it couldn't deliver as an error. A hidden
+  // listing is measured once it has a box: measured as each document drew, every closed
+  // tab's listing would be a read of the page's layout, and Chromium's answer can take
+  // longer for each document drawn before it.
+  sizes = sizeObserver((entries) => {
+    for (const { target, contentRect } of entries)
+      if (target === this.code) this.list(contentRect.width > 0);
+    nextFrame(() => {
+      if (!this.signal.aborted && this.listed) this.refit();
+    });
+  });
+  // The rows meet the `pre` while it shows them, and stop as a fold closes over them
+  // (`fold`), or as the document leaves the page.
+  sight                      ;
+
+  constructor(code             , send                        ) {
+    this.code = code;
+    this.send = send;
+    this.signal = this.#controller.signal;
+    this.sight = new IntersectionObserver(
+      (entries) => {
+        if (entries.at(-1)?.isIntersecting === false) this.fold();
+      },
+      { root: code.parentElement },
+    );
+    code.addEventListener(
+      "contentvisibilityautostatechange",
+      (event) => {
+        const { skipped, target } = event                                         ;
+        if (!(target instanceof Element)) return;
+        if (!skipped) this.drawn.add(target);
+        if (target.parentElement !== code) return;
+        // A run reported skipped while it stands in view stays shown, read off the
+        // boxes as `list` reads them. As a tab opens again, Chromium reports the runs
+        // in view skipped before it draws them, and its report that they draw can
+        // come after the frame that does.
+        if (skipped) {
+          if (runsInView(code).includes(target)) return;
+          this.shown.delete(target);
+        } else this.shown.add(target);
+        this.colourShown();
+      },
+      { capture: true, signal: this.signal },
+    );
+  }
+
+  close() {
+    this.#controller.abort();
+    this.sizes.disconnect();
+    this.sight.disconnect();
+    this.colours?.clear();
+    this.shown.clear();
+  }
+
+  // Each draw that changes the listing, its language or its line length hands the
+  // Mount its args, once the rows stand in `code`. The listing's first rows start the
+  // observers, and the runs a new listing took away leave what the browser shows. A
+  // listing the page shows is measured as its first rows draw, so the observer's first
+  // delivery already sees its runs at their lines' heights; left to the next frame,
+  // Firefox can report a loop of undelivered notifications for a long document.
+  follow({ listing, language }             ) {
+    const { code } = this;
+    if (this.colours?.lang !== language) {
+      this.colours?.clear();
+      this.colours = language
+        ? new RunColours(language, (error) => {
+            if (code.isConnected)
+              code.dispatchEvent(
+                new ErrorEvent("error", { error, bubbles: true, composed: true }),
+              );
+          })
+        : null;
+    }
+    const first = !this.listing.runs.length && listing.runs.length > 0;
+    if (listing !== this.listing)
+      for (const run of [...this.shown])
+        if (run.parentElement !== code) this.shown.delete(run);
+    this.listing = listing;
+    if (this.colours && this.colours.listing !== listing)
+      this.colours.changed(listing, code);
+    if (first) {
+      this.sight.observe(code);
+      this.sizes.observe(code);
+      this.list(code.checkVisibility());
+    }
+    this.forget();
+    if (this.listed) this.refit();
+    this.showLone();
+    this.colourShown();
+  }
+
+  // A skipped run keeps the height it was last drawn at, whatever its size says, until
+  // its style resolves with neither `auto` nor `content-visibility: auto`. Chromium,
+  // Firefox and WebKit all do so, though css-sizing-4 says otherwise
+  // (browser/browser-support.md). Narrowed after its last runs were drawn, or rewritten
+  // where it isn't shown, a long text can leave End short. So each run the browser has
+  // `drawn` that is skipped now and whose size the view changed resolves its style once
+  // as `hidden` without `auto`, and takes both back before anything is drawn. Only
+  // those runs, since resolving every resized run costs Firefox far more on a large
+  // text.
+  forget() {
+    const forgetting                          = [];
+    for (const run of this.code.children) {
+      if (!(run instanceof HTMLElement)) continue;
+      const size = run.style.containIntrinsicBlockSize;
+      const was = this.sized.get(run);
+      this.sized.set(run, size);
+      if (
+        was !== undefined &&
+        was !== size &&
+        this.drawn.has(run) &&
+        run.firstElementChild?.checkVisibility({ contentVisibilityAuto: true }) ===
+          false
+      )
+        forgetting.push([run, size]);
+    }
+    for (const [run, size] of forgetting) {
+      this.drawn.delete(run);
+      run.style.contentVisibility = "hidden";
+      run.style.containIntrinsicBlockSize = size.replace(/^auto\s+/, "");
+    }
+    for (const [run] of forgetting) getComputedStyle(run).contentVisibility;
+    for (const [run, size] of forgetting) {
+      run.style.removeProperty("content-visibility");
+      run.style.containIntrinsicBlockSize = size;
+    }
+  }
+
+  // As the listing takes a box, the runs it shows are read off their boxes
+  // (`runsInView`), since the browser reports which runs it draws only after the frame;
+  // without a box it shows none. Kept from before a fold instead, the runs a rewrite
+  // made while the fold was shut, which hold the lines now in view, stood uncoloured
+  // for a frame or two as it opened.
+  list(listed         ) {
+    if (listed === this.listed) return;
+    this.listed = listed;
+    this.shown.clear();
+    if (listed) for (const run of runsInView(this.code)) this.shown.add(run);
+    this.colourShown();
+  }
+
+  // A fold closing over the listing, a closed tab's panel or a shut details, takes the
+  // colour of its runs out of the highlights every document shares. The fold makes the
+  // runs `visible` (text-document.css), so they report nothing as it closes, but the
+  // rows stop meeting their `pre`, which an intersection observer reports after the
+  // frame (`sight`). Kept, the colour of every tab a reader had opened would stand in
+  // those highlights for the rest of the session, and the ranges they hold, growing with
+  // each tab opened, would slow uncolouring (`unpaint`) and hit tests at every scroll
+  // step. A size
+  // observer reports only a change from the size it last reported, and the fold opens
+  // at that size, so the listing is observed afresh: the observer then reports its box
+  // before the frame that shows it paints, and the runs in view are coloured in that
+  // frame (`list`), as they would be if the fold kept their colour.
+  fold() {
+    this.list(false);
+    this.sizes.unobserve(this.code);
+    this.sizes.observe(this.code);
+  }
+
+  colourShown() {
+    if (this.listing.runs.length)
+      this.colours?.follow(this.code, this.listed ? this.shown : new Set());
+  }
+
+  // Tells `update` the line length the drawn rows hold, which sizes the runs.
+  refit() {
+    const length = this.listing.runs.length ? lineColumns(this.code) : null;
+    if (length) this.send(TextDocumentMessage.MeasuredLines(length));
+  }
+
+  // A lone run is never skipped (`RunView`), so no change of state says it shows.
+  showLone() {
+    const run = this.code.childElementCount === 1 ? this.code.firstElementChild : null;
+    if (run) this.shown.add(run);
+  }
+}
+
+// The drawing of one root, on the figure its view drew: when a value's rows may draw
+// (`show`), and the preview's blocks or frame and the measures of each reading (the
+// header's "How it is drawn"). It stands for the Mount's lifetime, and `close` releases
+// what it holds.
 class Readings {
   rendering = 0;
            host             ;
@@ -1048,23 +1086,9 @@ class Readings {
            panels                                                      ;
            signal             ;
   #controller = new AbortController();
-  // Whether the rows stand: a document the page doesn't show draws them later
+  // Whether the first value has drawn: a document the page doesn't show draws it later
   // (`drawLater`).
   built = false;
-  /** The text the listing draws. */
-  lines        = { text: [], endings: [] };
-  // The line each run starts on, counted as the runs are made or regrouped (`fill`,
-  // `regroup`) rather than from their rows when a run's lines are read (`RunColours`).
-  starts                    = [];
-  lineLength                    = null;
-  // The runs the browser has drawn since they last forgot a height (`sizeRuns`).
-  drawn = new WeakSet         ();
-  // The runs the browser draws now, which syntax colour paints (`RunColours`), while
-  // the listing has a box (`listed`), so a document in a tab closed since the page
-  // loaded takes no colour.
-  shown = new Set         ();
-  listed = false;
-  colours                    = null;
   // Whether the preview has shown, which gives the Source tab its height (`holdSource`).
   previewShown = false;
   // The markup each block of the Markdown preview was drawn from (`preparePreview`).
@@ -1092,30 +1116,15 @@ class Readings {
   frameText                = null;
   finishFrame                      = null;
   frameLoaded                           ;
-  // A new width gives the listing's lines another length, and its runs another height.
-  // So can a new face, which shows where a drawn run changes height. The runs are
-  // sized again in the next frame, outside the observer's delivery: sized in it as
-  // Firefox's face arrives, they would resize the code it watches, and Firefox can
-  // report the notification it couldn't deliver as an error. A document the page shows
-  // is sized as it draws (`show`), so the observer's first delivery already sees its
-  // runs at their lines' heights; left to the next frame, Firefox can report a loop of
-  // undelivered notifications for a long document.
-  // A hidden one is sized by the observer once its listing has a box: measured as each
-  // document drew, every closed tab's listing would be a read of the page's layout, and
-  // Chromium's answer can take longer for each document drawn before it.
-  sizes = sizeObserver((entries) => {
-    for (const { target, contentRect } of entries)
-      if (target === this.listing) this.list(contentRect.width > 0);
+  // The readings are measured again in the next frame after a resize, outside the
+  // observer's delivery, as the listing's line length is (`ListingDrawing`).
+  sizes = sizeObserver(() =>
     nextFrame(() => {
       if (this.signal.aborted) return;
-      this.refit();
       this.holdSource();
       this.measureMore();
-    });
-  });
-  // The rows meet the `pre` while it shows them, and stop as a fold closes over them
-  // (`fold`), or as the document leaves the page.
-  sight                      ;
+    }),
+  );
            figure             ;
            send                        ;
   args             ;
@@ -1146,32 +1155,7 @@ class Readings {
     this.panels =
       shown && source && source !== figure ? { preview: shown, source } : null;
     if (this.panels) this.firstBox = this.host.getBoundingClientRect().height;
-    this.sight = new IntersectionObserver(
-      (entries) => {
-        if (entries.at(-1)?.isIntersecting === false) this.fold();
-      },
-      { root: this.pre },
-    );
     const { signal } = this;
-    this.code.addEventListener(
-      "contentvisibilityautostatechange",
-      (event) => {
-        const { skipped, target } = event                                         ;
-        if (!(target instanceof Element)) return;
-        if (!skipped) this.drawn.add(target);
-        if (target.parentElement !== this.code) return;
-        // A run reported skipped while it stands in view stays shown, read off the
-        // boxes as `list` reads them. As a tab opens again, Chromium reports the runs
-        // in view skipped before it draws them, and its report that they draw can
-        // come after the frame that does.
-        if (skipped) {
-          if (runsInView(this.code).includes(target)) return;
-          this.shown.delete(target);
-        } else this.shown.add(target);
-        this.colourShown();
-      },
-      { capture: true, signal },
-    );
     const drawn = this.preview;
     if (drawn instanceof HTMLDivElement) {
       // A first click is read as it descends, since a link's own handler may stop it.
@@ -1209,9 +1193,6 @@ class Readings {
     this.#waiting = null;
     this.finishFrame?.();
     this.sizes.disconnect();
-    this.sight.disconnect();
-    this.colours?.clear();
-    this.shown.clear();
     this.undress?.();
     this.undress = null;
   }
@@ -1257,61 +1238,6 @@ class Readings {
           overflows: box.scrollHeight > box.clientHeight + 1,
         }),
       );
-  }
-
-  // As the listing takes a box, the runs it shows are read off their boxes
-  // (`runsInView`), since the browser reports which runs it draws only after the frame;
-  // without a box it shows none. Kept from before a fold instead, the runs a rewrite
-  // made while the fold was shut, which hold the lines now in view, stood uncoloured
-  // for a frame or two as it opened.
-  list(listed         ) {
-    if (listed === this.listed) return;
-    this.listed = listed;
-    this.shown.clear();
-    if (listed && this.built)
-      for (const run of runsInView(this.code)) this.shown.add(run);
-    this.colourShown();
-  }
-
-  // A fold closing over the listing, a closed tab's panel or a shut details, takes the
-  // colour of its runs out of the highlights every document shares. The fold makes the
-  // runs `visible` (text-document.css), so they report nothing as it closes, but the
-  // rows stop meeting their `pre`, which an intersection observer reports after the
-  // frame (`sight`). Kept, the colour of every tab a reader had opened would stand in
-  // those highlights for the rest of the session, and the ranges they hold, growing with
-  // each tab opened, would slow uncolouring (`unpaint`) and hit tests at every scroll
-  // step. A size
-  // observer reports only a change from the size it last reported, and the fold opens
-  // at that size, so the listing is observed afresh: the observer then reports its box
-  // before the frame that shows it paints, and the runs in view are coloured in that
-  // frame (`list`), as they would be if the fold kept their colour.
-  fold() {
-    this.list(false);
-    this.sizes.unobserve(this.listing);
-    this.sizes.observe(this.listing);
-  }
-
-  colourShown() {
-    if (this.built)
-      this.colours?.follow(this.code, this.listed ? this.shown : new Set());
-  }
-
-  // Size the drawn runs again where the listing's line length changed.
-  refit() {
-    const length = this.built ? lineColumns(this.code) : null;
-    const last = this.lineLength;
-    if (!length || (length.columns === last?.columns && length.tab === last.tab))
-      return;
-    this.lineLength = length;
-    sizeRuns(this.code, this.lines.text, this.starts, length, this.drawn);
-  }
-
-  // A lone run is never skipped (`run`), so no change of state says it shows.
-  showLone() {
-    const run = this.code.childElementCount === 1 ? this.code.firstElementChild : null;
-    if (!run) return;
-    this.shown.add(run);
-    this.colourShown();
   }
 
   // The words a plain primary press on the Markdown preview lands on, as a caret in
@@ -1490,8 +1416,9 @@ class Readings {
 
   // Each draw of the root hands the Mount its args. A new value to draw starts `show`.
   // A new value the view names, which `show` sent (`Drew`), reaches `follow` in the task
-  // that committed its marks: the rows `show` prepared are written here, `followFrame`
-  // starts the frame's load wait, and `settle` stamps and measures them.
+  // that committed its marks and drew its rows: the preview's blocks `show` prepared are
+  // written here, `followFrame` starts the frame's load wait, and `settle` measures the
+  // drawing.
   follow(args             ) {
     const first = this.seen === null;
     const { value, drawn } = args;
@@ -1529,7 +1456,6 @@ class Readings {
   // (code-face.css), and before the dressing lands, in the task that drew the document,
   // so a reload on the Source tab moves nothing.
   measure() {
-    if (this.listed) this.refit();
     this.holdSource(this.firstBox);
     this.firstBox = null;
     this.measureMore();
@@ -1577,13 +1503,12 @@ class Readings {
       // documents before it. Drawn before presentation, they would hold it back, and
       // Firefox, which styles a closed tab's rows too, would restyle every one of them
       // as the page presented.
-      if (!this.built) {
-        this.listed = host.checkVisibility();
-        if (!this.listed && !presented) return drawLater(this, args, rendering);
-      }
+      if (!this.built && !presented && !host.checkVisibility())
+        return drawLater(this, args, rendering);
       // The Markdown preview's next children, prepared before this draw writes
       // anything, so the source rows, the preview and the marks naming their revision
-      // change together in one draw (`preparePreview`, `write`).
+      // change together in one draw (`preparePreview`, `write`): the view draws the
+      // rows of the value it names (`relist`), and `follow` writes the preview's.
       const blocks =
         preview === "markdown"
           ? await this.preparePreview(source, file, origin, binding, rendering)
@@ -1593,10 +1518,10 @@ class Readings {
       // draw `Drew` starts, which hands the value back to the readings (`follow`), so
       // nothing that reads the page between them sees words under another value's
       // marks. Where the view names this value already, as after a newer value gave way
-      // to this one before it drew, no draw follows, and the rows are written at once.
+      // to this one before it drew, no draw follows, and its rows stand already.
       let dressed                       = null;
       const write = () => {
-        dressed = this.write(value, blocks, language);
+        dressed = this.write(value, blocks);
       };
       if (shown === this.named) {
         write();
@@ -1621,35 +1546,15 @@ class Readings {
     }
   }
 
-  // Writes `value`'s rows and its preview's `blocks`, which `show` prepared, and returns
-  // the dressing of the preview's code.
+  // Writes the preview's `blocks` for `value`, which `show` prepared, as the view draws
+  // its rows, and returns the dressing of the preview's code. The first draw starts the
+  // readings' measures.
   write(
     value                      ,
     blocks                                                 ,
-    language               ,
   ) {
-    const { host } = this;
-    const next = lines(textOf(value));
-    const { text } = next;
-    if (this.colours?.lang !== language) {
-      this.colours?.clear();
-      this.colours = language
-        ? new RunColours(language, (error) => {
-            if (host.isConnected)
-              host.dispatchEvent(
-                new ErrorEvent("error", { error, bubbles: true, composed: true }),
-              );
-          })
-        : null;
-    }
-    const previous = this.lines;
-    this.lines = next;
-    // The first line the new text changes, past the end where it changes none.
-    let from = 0;
     if (!this.built) {
-      this.starts = fill(this.code, next);
       this.built = true;
-      this.sight.observe(this.code);
       this.sizes.observe(this.listing);
       this.sizes.observe(this.code);
       if (this.panels && this.preview) {
@@ -1657,31 +1562,6 @@ class Readings {
         this.sizes.observe(this.panels.source);
         this.sizes.observe(this.preview);
       }
-    } else {
-      // The pre owns provenance and scroll; the code owns its native reach stop.
-      // Rewrite only their source rows, leaving those independent owners in place
-      // while unchanged lines keep their text nodes and selection.
-      const found = changes(previous, next);
-      if (found) from = found[0]?.to ?? Infinity;
-      else
-        while (
-          from < text.length &&
-          previous.text[from] === text[from] &&
-          previous.endings[from] === next.endings[from]
-        )
-          from++;
-      const { touched, starts } = found
-        ? rewrite(this.code, found, next, this.shown, this.starts)
-        : refill(this.code, next, this.shown, this.starts);
-      this.starts = starts;
-      if (this.lineLength)
-        sizeRuns(this.code, text, starts, this.lineLength, this.drawn, touched);
-    }
-    for (const run of [...this.shown])
-      if (run.parentElement !== this.code) this.shown.delete(run);
-    if (this.colours) {
-      this.colours.changed(text, this.code, from, this.starts);
-      this.colourShown();
     }
     const shown = this.preview;
     if (shown instanceof HTMLDivElement && blocks) {
@@ -1701,7 +1581,6 @@ class Readings {
             else this.undress = release;
           })
         : null;
-    this.showLone();
     return dressed;
   }
   // Takes off the colouring the preview's dressing painted.
@@ -1746,6 +1625,26 @@ export const ReadingsMount = Mount.makeStream(
         yield* Effect.addFinalizer(() => Effect.sync(() => readings.close()));
         yield* Stream.runForEach(changes, (args) =>
           Effect.sync(() => readings.follow(args)),
+        );
+      }),
+    ),
+);
+
+// The browser's work on the listing's rows the view draws in `code` (`ListingDrawing`),
+// which follows each listing, line length and language the view draws, and tells
+// `update` the line length it measures.
+const ListingMount = Mount.makeStream(
+  "Listing",
+  { args: ListingArgs.fields },
+  (code             , _initial, changes) =>
+    Stream.callback     ((queue) =>
+      Effect.gen(function* () {
+        const drawing = new ListingDrawing(code, (message) =>
+          Queue.offerUnsafe(queue, message),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => drawing.close()));
+        yield* Stream.runForEach(changes, (args) =>
+          Effect.sync(() => drawing.follow(args)),
         );
       }),
     ),
@@ -1880,6 +1779,12 @@ export const TextDocument = Html.component({
   }),
   model: Schema.Struct({
     drawn: Drawn,
+    // The rows the view draws, of the value it names (`relist`).
+    listing: ListingValue,
+    // How many characters a line of the listing holds, which sizes its runs.
+    lineLength: Schema.NullOr(
+      Schema.Struct({ columns: Schema.Number, tab: Schema.Number }),
+    ),
     settled: Drawn,
     failed: Schema.NullOr(TextDocumentMessage.cases.Failed),
     all: Schema.Boolean,
@@ -1895,6 +1800,8 @@ export const TextDocument = Html.component({
 }).make({
   init: () => ({
     drawn: undefined,
+    listing: NO_LISTING,
+    lineLength: null,
     settled: undefined,
     failed: null,
     all: false,
@@ -1910,7 +1817,17 @@ export const TextDocument = Html.component({
       ? TextDocumentMessage.Revised()
       : undefined,
   update: {
-    Drew: ($, { value }) => (value === $.model.drawn ? $ : $.evolve({ drawn: value })),
+    Drew: ($, { value }) =>
+      value === $.model.drawn
+        ? $
+        : $.evolve({
+            drawn: value,
+            listing: relist($.model.listing, textOf(value.value)),
+          }),
+    MeasuredLines: ($, { columns, tab }) =>
+      $.model.lineLength?.columns === columns && $.model.lineLength.tab === tab
+        ? $
+        : $.evolve({ lineLength: { columns, tab } }),
     Settled: ($, { value }) =>
       value === $.model.settled ? $ : $.evolve({ settled: value }),
     Failed: ($, failed) => $.evolve({ failed: () => failed }),
@@ -1956,6 +1873,8 @@ export const TextDocument = Html.component({
     h,
     {
       drawn,
+      listing,
+      lineLength,
       settled,
       failed,
       all,
@@ -1981,8 +1900,16 @@ export const TextDocument = Html.component({
     const source = textOf(shownValue);
     const file = fileOf(shownValue);
     const named = label ?? nameOf(shownValue) ?? sourceAttr ?? reference ?? "";
-    const count = lineCount(source);
-    const listing = h.div
+    const columns = lineLength?.columns ?? 0;
+    const tab = lineLength?.tab ?? 0;
+    // The lines the listing holds, counted as its runs are drawn.
+    let count = 0;
+    const runs = listing.runs.map((run) => {
+      const drawn = h.lazy(RunView, run, count, columns, tab);
+      count += run.rows.length;
+      return drawn;
+    });
+    const rows = h.div
       .ref(ListingRef)
       .class("lf-text-document-listing lf-ring-frame")
       .children(
@@ -1997,7 +1924,12 @@ export const TextDocument = Html.component({
           })
           .pipe(asReadingRegion({ name: "" }))
           .prop("lfCopy", () => source)
-          .children(h.code.ref(ListingCodeRef)),
+          .children(
+            h.code
+              .ref(ListingCodeRef)
+              .onMount(ListingMount({ listing, columns, tab, language }))
+              .children(runs),
+          ),
       );
     // The press under the readings, which shows the whole document in each and goes.
     const more = h.div
@@ -2135,10 +2067,10 @@ export const TextDocument = Html.component({
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,
                 )
-                .children(listing),
+                .children(rows),
             ),
         ]
-      : [listing];
+      : [rows];
     const figure = h.figure
       .class("lf-text-document-view")
       .attr("data-lf-gen", "1")

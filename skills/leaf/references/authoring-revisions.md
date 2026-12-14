@@ -67,15 +67,14 @@ heading. Remove those marks in the next version you hand over.
 ## Keep the current page current
 
 [SOUL.md](../SOUL.md), "Keep the page current and the record trustworthy", sets the
-goal: the page is the one you would write now for a reader arriving now. It leads with
-where the work stands and what waits on the user, keeps open only what that reader
-needs for the current work, however true the rest remains, and shows each result on
-something that still exists. The rest goes, such as a concluded run, a superseded
-section or material about something since removed, or is collapsed where the current
-work still rests on it. Restructuring the page is an ordinary revision. Threads and
-user state follow ids (`page-authoring.md`, "Stable anchors"), so a passage you keep
-keeps its id wherever it moves, and moving it needs neither a suggestion nor
-`restated`.
+goal: the page is the one you would write now for a reader arriving now. It keeps open
+only what that reader needs for the current work, however true the rest remains, and
+shows each result on something that still exists. The rest goes, such as a concluded
+run, a superseded section or material about something since removed, or is collapsed
+where the current work still rests on it. Restructuring the page is an ordinary
+revision. Threads and user state follow ids (`page-authoring.md`, "Stable anchors"),
+so a passage you keep keeps its id wherever it moves, and moving it needs neither a
+suggestion nor `restated`.
 
 When a revision removes a passage a thread quotes, `threads.md`, "Preserve revised
 anchors", says where the thread goes and how to move it onto the passage's replacement.
@@ -90,12 +89,12 @@ history, and a summary count on the live page is enough.
 A widget that tracks completion itself, such as a board or task list, keeps its
 members. Keep deferred work in the list with enough context to resume it.
 
-The page's lede says in a sentence or two what the work is, where it stands and
-whether anything waits on the user, and stays that size as the work goes on; a tab's
-summary is as brief. On a multi-part effort they count the items (9 of 14 done, 3
-being built), so unstarted work stays in view, and each item's state is written once,
-on its card or row. News of what changed goes in your reply or a version note, with
-marks beside the change ("Make changes easy to find").
+A summary you keep on the page, such as its lede or a tab's summary, says in a
+sentence or two where the work stands now, and leaves each detail to the part of the
+page that shows it. Each time the work moves on, rewrite it from the current state
+rather than adding the latest change to it, and remove what no longer holds. The user
+learns what changed from your reply and the marks beside the change ("Make changes
+easy to find"), so a summary need not carry the news.
 
 A decision the user answered and you have acted on becomes a record. Present it as
 the widget's instructions describe, and say beside it what you did about the choice.

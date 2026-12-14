@@ -1,6 +1,7 @@
 /* User gestures and drafts that a document replacement would discard. */
 import { TEXT_BOX } from "../../dom/control-selectors.js";
-import { inputs } from "../../base/inputs.js";
+import { getService } from "../../base/document-context.js";
+import { UserInputs } from "../../dom/user-inputs.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { dragHeld } from "../../dom/widget-elements.js";
 import { focused } from "../../dom/focus.js";
@@ -57,7 +58,7 @@ export function createEngagement({
           (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
       (active !== null &&
         typesText(active) &&
-        inputs.edited(active) &&
+        getService(UserInputs).edited(active) &&
         !retains(active))
     );
   }

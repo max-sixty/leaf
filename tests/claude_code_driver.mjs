@@ -19,7 +19,9 @@
 // `clockRate`, how many times as fast as the wall's the clock `$.clock.now` reads
 // runs, which each `$.process.run`'s timeout also runs on, 1 where it isn't given;
 // and `pluginOptions`, the values of the plugin's `userConfig` fields that
-// `register` takes, none where it isn't given. Each
+// `register` takes, none where it isn't given; and `cwd`, the session's directory,
+// where each `$.process.run` and `$.process.spawn` starts unless it names its own,
+// as Claude Code's do, the driver's own where it isn't given. Each
 // `leaf hook --fork` the module runs prints its payload as `{"report"}`, and each
 // `$.command.run` its input as `{"command": <input>}`. Each stdin line is `{"emit": <event>, "e": <input>}`:
 // the driver runs that event's hooks over `e`, the bottom of the chain answering
@@ -81,8 +83,9 @@ const fails = (payload) =>
         : payload[field] === value,
   );
 
-function start(argv, env, input) {
+function start(argv, env, input, cwd) {
   const child = spawn(argv[0], argv.slice(1), {
+    cwd: cwd ?? options.cwd,
     env: { ...process.env, ...environ, ...env },
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -96,7 +99,7 @@ function start(argv, env, input) {
  * while a read waits on it. */
 function stream(request) {
   if (options.throwSpawn) throw new Error("host cannot spawn");
-  const child = start(request.argv, request.env, request.input);
+  const child = start(request.argv, request.env, request.input, request.cwd);
   let output = "";
   let errors = "";
   let arrived;
@@ -300,7 +303,7 @@ const $ = {
           if (fails(payload))
             return resolve({ exitCode: 1, stdout: "", stderr: "Leaf failed" });
         }
-        const child = start(argv, init.env, init.stdin);
+        const child = start(argv, init.env, init.stdin, init.cwd);
         let stdout = "";
         let stderr = "";
         child.stdout.on("data", (text) => (stdout += text));

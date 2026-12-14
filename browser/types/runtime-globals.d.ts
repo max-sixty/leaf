@@ -1,33 +1,3 @@
-/** A control's state as a reload carries it, one kind per control. */
-type ControlState =
-  | { open: boolean }
-  | { checked: boolean }
-  | { chosen: string[] }
-  | { value: string };
-
-/** Document input vocabulary and the controls the user changed, from the earliest
- *  installed owner. */
-interface DocumentInputs {
-  readonly textField: "leaf-text";
-  readonly textBox: string;
-  holdsTick(node: Element): node is HTMLInputElement;
-  holdsValue(node: Element): node is HTMLElement & { value: string };
-  /** The state a reload carries for a control (`base/document-inputs.js`). */
-  controlState(node: Element): ControlState | null;
-  /** The controls the user has changed in this document (base/document-inputs.js). */
-  readonly changed: Iterable<Element> & {
-    has(node: Element): boolean;
-    add(node: Element): void;
-    delete(node: Element): void;
-  };
-  /** Whether a field has held a password, whose words nothing carries or records. */
-  secret(node: EventTarget | null | undefined): boolean;
-  /** The words `records` carry, each after its control's label. */
-  wordsOf(records: readonly { words?: string; label?: string }[]): string;
-  /** Whether the user has changed `node` in this document (base/document-inputs.js). */
-  edited(node: Element): boolean;
-}
-
 // What Leaf's classic scripts hang on the page's globals for its modules to read.
 // `prepaint.js` and `bootstrap.js` run before any module, so they cannot export
 // what they build. Required document-runtime capabilities belong to `window`;

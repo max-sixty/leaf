@@ -15,6 +15,7 @@ import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.
 import { Notifications } from "../../transport/notifications.js";
 import { getService } from "../../base/document-context.js";
 import { walkPosition } from "../../records/walk-position.js";
+import { Equal } from "/vendor/effect-ui.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 
 type Walk = NonNullable<ReturnType<typeof walkPosition>>;
@@ -28,6 +29,9 @@ const same = (a: StatusContext, b: StatusContext) =>
   a.walk?.kind === b.walk?.kind &&
   a.walk?.text === b.walk?.text &&
   a.walk?.target === b.walk?.target &&
+  // The marks compared by value, so news on a stop, or the agent starting or ending its
+  // work there, redraws the walk's pips while the user stays at one stop.
+  Equal.equals(a.walk?.marks ?? null, b.walk?.marks ?? null) &&
   a.walk?.press === b.walk?.press &&
   a.walk?.stance === b.walk?.stance;
 

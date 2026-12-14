@@ -150,7 +150,6 @@ atom-read	browser/runtime/records/heading-links.ts	watchHeadingLinks	1
 atom-read	browser/runtime/records/history.ts	prepareNavigationStep	2
 atom-read	browser/runtime/records/history.ts	readPlace	1
 atom-read	browser/runtime/records/leaf-root.ts	planRevision	1
-atom-read	browser/runtime/records/media.ts	watchMediaImages	1
 atom-read	browser/runtime/records/native-content.ts	hidesFocus	1
 atom-read	browser/runtime/records/obligations/answer.ts	obligationEnding	1
 atom-read	browser/runtime/records/obligations/answer.ts	widgetAnswered	1
@@ -941,6 +940,7 @@ module-state	browser/runtime/records/history.ts	threadParts	1
 module-state	browser/runtime/records/history.ts	writing	1
 module-state	browser/runtime/records/leaf-root.ts	inlineScriptSeq	1
 module-state	browser/runtime/records/media.ts	loading	1
+module-state	browser/runtime/records/media.ts	zoomableImages	1
 module-state	browser/runtime/records/native-content.ts	keptFolds	1
 module-state	browser/runtime/records/native-content.ts	quietWords	1
 module-state	browser/runtime/records/obligations/offered.ts	pressed	1

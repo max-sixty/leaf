@@ -3455,8 +3455,8 @@ def test_horizontal_scrollbar_clearance_does_not_change_after_layout(
 
     A scroll-state query added it on the next frame, shifting the following control
     after both the first layout and the layout caused by a resize. Each box stands in a
-    plain wrapper, since in a flow a code block or table would grow into the wide room
-    rather than overflow.
+    plain wrapper, since in a flow a block may grow into the wide room rather than
+    overflow.
     """
     words = "0123456789" * 6
     boxes = {

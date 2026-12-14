@@ -104,6 +104,7 @@ import {
 
 } from "./panel/page-map-dialog.js";
 import {
+  MediaKeys,
   MediaViewer,
   viewerOpening,
 
@@ -302,6 +303,7 @@ export const ChromeRoot = Html.component({
         mapView(h, h.reads.map),
         viewerView(h, h.reads.viewer),
         Keys(h, {}),
+        MediaKeys(h, {}),
         PageKeys(h, {}),
         QueueWalkKeys(h, {}),
         HintKeys(h, {}),

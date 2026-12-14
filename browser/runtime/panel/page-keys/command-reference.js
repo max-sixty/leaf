@@ -996,14 +996,12 @@ export const CommandReference = Html.component({
       const { captured } = $.props.opening;
       if ($.model.closing || !captured) return $.model;
       const catalog = shownOf($.model, $.reads.quick);
-      const { visibleCommands, selectedCommandId } = projectCommandReference(
+      const { query, visibleCommands, selectedCommandId } = projectCommandReference(
         catalog,
         $.model,
       );
       const pressed =
-        id ??
-        selectedCommandId ??
-        ($.model.query.trim() ? visibleCommands[0]?.id : null);
+        id ?? selectedCommandId ?? (query ? visibleCommands[0]?.id : null);
       const entry = visibleCommands.find((one) => one.id === pressed);
       if (!entry) return $.model;
       return $.evolve({ closing: true }).run(

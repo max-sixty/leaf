@@ -265,9 +265,12 @@ test("an opening that keeps the user's passage starts them on Close", () =>
     { close: true },
   ));
 
-test("Enter in an empty search with nothing chosen presses no command", () =>
+test("Enter in an empty or blank search with nothing chosen presses no command", () =>
   story((s) => {
     s.resolve(HtmlCommand.Focus, { found: true });
+    s.send({ _tag: "PressedCommand", id: null });
+    assert.equal(s.pending.length, 0);
+    s.send({ _tag: "Searched", query: "   " });
     s.send({ _tag: "PressedCommand", id: null });
     assert.equal(s.pending.length, 0);
     assert.equal(s.model.closing, false);

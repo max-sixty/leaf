@@ -244,8 +244,20 @@ export const Walk = Html.component({ name: "Walk" }).make({
     },
     Pressed: ($) => $.set({ count: ($.model?.count ?? 0) + 1 }),
     Moved: ($) => $.evolve({ steps: $.model.steps + 1 }),
+    Revealed: ($, { card }) => $.evolve(revealing($.model, card)),
   },
   view: (h, model) => h.span.children(String(model.walk?.step ?? 0 + 1)),
+});
+const revealing = (model, card) => ({
+  reveal: { card, ask: model.asks + 1 },
+  asks: model.asks + 1,
+});
+export const settled = (state, keys) => ({
+  ...state,
+  settle: { gen: state.settle.gen + 1, keys },
+});
+export const outset = ({ rect }) => ({
+  box: { left: rect.left - 1, right: rect.right + 1 },
 });
 """
 
@@ -277,10 +289,11 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     # field its methods or the handlers its constructor makes change, nested, deleted or
     # through a mutating method, wherever the class is declared, and a class nested in
     # it counts its own. A classic script's body and the blocks in it are its top level,
-    # and `KEPT` names declarations there. A component's `update` that raises a value by
-    # one inside an object it writes as a Model field, in place, through an updater or
-    # bound to a name first, passes a counter on; a tally the Model holds as a field of
-    # its own, a shared atom written outside a component and an opening's key are none.
+    # and `KEPT` names declarations there. A value raised by one as the one counter of an
+    # object that is a field's value is a counter, in a component's `update` (in place,
+    # through an updater or bound to a name first), a helper it calls or a reducer; a
+    # field raised on its own, a shared atom's count, an opening's key and a box moved
+    # by a pixel each way are none.
     reader = "browser/runtime/reader.ts"
     boot = "browser/runtime/boot.ts"
     assert effect_census.census(tmp_path) == {
@@ -303,6 +316,8 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("module-state", "browser/runtime/asks.ts", "asked"): 1,
         ("atom-write", "browser/runtime/asks.ts", "open"): 1,
         ("counter", "browser/runtime/asks.ts", "Walk"): 3,
+        ("counter", "browser/runtime/asks.ts", "revealing"): 1,
+        ("counter", "browser/runtime/asks.ts", "settled"): 1,
     }
 
 

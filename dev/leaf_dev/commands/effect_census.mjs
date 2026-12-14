@@ -957,69 +957,58 @@ for (const file of modules) {
         add(memos.has(variable) ? "memo" : "module-state", def.node);
     }
 
-  // `counter`: in a component's `update`, a value raised by one that the update writes
-  // into a field of the Model, as `$.evolve({ walk: { …, step: walk.step + 1 } })` does,
-  // where the field is the request a child's props or a Mount's args carry, so the child
-  // acts each time it changes (effect_census.py's header).
-  walk(program, (node) => {
+  // `counter`: a value raised by one as the one counter of an object that is itself the
+  // value of a field, written whole or as an updater's result, in place or bound to a
+  // name first: the numbered request a component writes into its Model, or a helper or
+  // reducer hands it to write, for a child's props or a Mount's args to act on each time
+  // it changes (effect_census.py's header). An object with more than one field moved by
+  // one, as a box grown by a pixel each way, holds no counter.
+  const byOne = (node) =>
+    node?.type === "BinaryExpression" &&
+    (node.operator === "+" || node.operator === "-") &&
+    node.right.type === "Literal" &&
+    node.right.value === 1;
+  const parents = new Map();
+  walk(program, (node, above) => parents.set(node, above));
+  // Whether `value`, standing at the end of `above`, is the one counter of an object
+  // that is itself the value of a field (`walk: { …, step }`, `asked: (was) => ({ … })`).
+  const carried = (value, above) => {
+    const [field, object, holder, outer] = [...above].reverse();
     if (
-      node.type !== "CallExpression" ||
-      node.callee.type !== "MemberExpression" ||
-      !/^(make|logic)$/.test(node.callee.property.name ?? "")
+      field?.type !== "Property" ||
+      field.value !== value ||
+      object?.type !== "ObjectExpression" ||
+      object.properties.filter((property) => byOne(property.value)).length > 1
     )
-      return;
-    const update = node.arguments[0]?.properties?.find(
-      (part) => part.key?.name === "update",
+      return false;
+    if (holder?.type === "Property") return holder.value === object;
+    return (
+      holder?.type === "ArrowFunctionExpression" &&
+      holder.body === object &&
+      outer?.type === "Property" &&
+      outer.value === holder
     );
-    if (!update) return;
-    // Whether `value`, standing at the end of `above`, is a field of an object that is
-    // itself the value of a Model field, written whole or as an updater's result
-    // (`walk: { …, step }`, `asked: (was) => ({ … })`).
-    const carried = (value, above) => {
-      const [field, object, holder, outer] = [...above].reverse();
-      if (
-        field?.type !== "Property" ||
-        field.value !== value ||
-        object?.type !== "ObjectExpression"
-      )
-        return false;
-      if (holder?.type === "Property") return holder.value === object;
-      return (
-        holder?.type === "ArrowFunctionExpression" &&
-        holder.body === object &&
-        outer?.type === "Property" &&
-        outer.value === holder
-      );
-    };
-    const parents = new Map();
-    walk(update.value, (inner, above) => parents.set(inner, above));
-    walk(update.value, (inner, above) => {
-      const raised =
-        (inner.type === "BinaryExpression" &&
-          inner.operator === "+" &&
-          inner.right.type === "Literal" &&
-          inner.right.value === 1) ||
-        (inner.type === "UpdateExpression" && inner.operator === "++");
-      if (!raised) return;
-      // Raised in place, or bound to a name the update then writes there
-      // (`const id = steps + 1; $.evolve({ walk: { id, … } })`).
-      const [declarator] = [...above].reverse();
-      const named =
-        declarator?.type === "VariableDeclarator" &&
-        declarator.init === inner &&
-        declarator.id.type === "Identifier"
-          ? scopeManager
-              .getDeclaredVariables(declarator)
-              .flatMap(({ references }) => references)
-              .filter(({ init }) => !init)
-              .map(({ identifier }) => identifier)
-          : [];
-      if (
-        carried(inner, above) ||
-        named.some((identifier) => carried(identifier, parents.get(identifier) ?? []))
-      )
-        add("counter", inner);
-    });
+  };
+  walk(program, (node, above) => {
+    if (!byOne(node) || node.operator !== "+") return;
+    // Raised in place, or bound to a name the code then writes there
+    // (`const id = steps + 1; $.evolve({ walk: { id, … } })`).
+    const [declarator] = [...above].reverse();
+    const named =
+      declarator?.type === "VariableDeclarator" &&
+      declarator.init === node &&
+      declarator.id.type === "Identifier"
+        ? scopeManager
+            .getDeclaredVariables(declarator)
+            .flatMap(({ references }) => references)
+            .filter(({ init }) => !init)
+            .map(({ identifier }) => identifier)
+        : [];
+    if (
+      carried(node, above) ||
+      named.some((identifier) => carried(identifier, parents.get(identifier) ?? []))
+    )
+      add("counter", node);
   });
 
   // The widget classes, in a widget module (effect_census.py's header says what each

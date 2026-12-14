@@ -1719,8 +1719,9 @@ def test_a_user_arrives_at_what_they_left_rather_than_watching_it_arrive(
     move. Coming back to a page where it was already done is not a gesture — nothing
     was just decided, and a page that replays the decisions on arrival would be showing
     the user furniture instead of what they came back to read. The runtime puts the
-    arrangement back before the page is presented (`restoreUserView`,
-    state/restore-state.js), so it appears without the motion its gesture plays.
+    arrangement back before the page is presented, so it appears without the motion
+    its gesture plays: Design mode comes back through `designMode.restore()`, and the
+    annotations and where threads open are read from their tab entries.
 
     What is read is every motion the browser reports, which it does through the
     inspector's animation agent as it reports a request or a response: nothing is

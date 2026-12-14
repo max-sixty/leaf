@@ -42,6 +42,12 @@
    (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
    records/current-target.js), and on an action handed back when they are in its widget.
 
+   The walk's position marks each of its stops, in its order, so the panel draws a pip
+   per stop as it does for the thread walk (records/walk-position.js, `StopMark`). Every
+   stop waits on the user, so each pip is the user's mark, with the dot of its thread's
+   news where the stop stands in a thread (`stopsAmong`). The user asked for the thread
+   walk's pips on this walk too.
+
    With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
    (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list says it
@@ -126,7 +132,12 @@ import {
   type ObligationPlaceNames,
 } from "../state/obligations/source.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { beginWalk, listWalkPosition } from "../records/walk-position.js";
+import {
+  beginWalk,
+  listWalkPosition,
+  type StopMark,
+} from "../records/walk-position.js";
+import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -146,14 +157,20 @@ type Stop =
   | { kind: "subject"; id: string; subject: ServedSubject; thread: null };
 type QueueStop = Stop & { key: string; noun: string };
 type PlacedStop = QueueStop & { place: Element | null };
-// A walk's stops, with the records its obligation stops stand for and their place names.
+// A walk's stops, each one's pip, and the records its obligation stops stand for and
+// their place names.
 type Stops = {
   list: readonly PlacedStop[];
+  marks: readonly StopMark[];
   records: readonly Obligation[];
   placeNames: ObligationPlaceNames;
 };
 type Seat = { stop: QueueStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
+
+// Each stop's pip (header): the user's mark, with its thread's news where it has any.
+const ON_ME: StopMark = Object.freeze({ mark: "user", unread: false, working: false });
+const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
 
 const QUALIFIER = "waiting on me";
 const WITHIN = "waiting on me here";
@@ -455,7 +472,12 @@ export function createQueueWalk({
     const records = list.flatMap((stop) =>
       stop.kind === "obligation" ? [stop.obligation] : [],
     );
-    return { list, records, placeNames: obligationPlaceNames(records) };
+    const threads = get(threadStateAtom);
+    const marks = list.map((stop) => {
+      const thread = stop.thread && threadNamed(stop.thread, threads);
+      return thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+    });
+    return { list, marks, records, placeNames: obligationPlaceNames(records) };
   }
   // The walk's stops in On Me's order, and in page order whatever On Me's grouping, each
   // read once where the walk reads it (`readAtom`).
@@ -631,7 +653,13 @@ export function createQueueWalk({
     const at = listWalkPosition(stops.list, currentLocationStop(stops), {
       identity: (stop) => stop.key,
     });
-    return at && { ...at, qualifier: qualifier(region, stops.list) };
+    return (
+      at && {
+        ...at,
+        qualifier: qualifier(region, stops.list),
+        marks: stops.marks,
+      }
+    );
   }
   // "Here" says the walk counts only the region's stops; a region holding every stop On
   // Me lists counts On Me's, which the words say plainly.

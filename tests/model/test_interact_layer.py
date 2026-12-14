@@ -1391,14 +1391,16 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
 
     The names Leaf writes without its prefix are a library's, on an element Leaf draws
     for that library to read or style: Pierre's row attributes on lf-diff's own rows,
-    and the class markdown-it gives a task item's checkbox, which the composer's editor
-    draws too.
+    the class markdown-it gives a task item's checkbox, which the composer's editor
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds
+    where to return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
     part, as `lf-${kind}` is, goes unread."""
     libraries = {
         "data-code",
+        "data-final-focus",
         "data-line-type",
         "data-overflow",
         "task-list-item-checkbox",

@@ -5,6 +5,7 @@
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
+import { labelWords } from "../lib/words.js";
 
 export type OutputScope =
   | Readonly<{ kind: "page" }>
@@ -112,19 +113,35 @@ export const pageSourceAtom = Atom.make<readonly SourceNode[]>(EMPTY_SOURCE).pip
   Atom.keepAlive,
 );
 
-/** The `lang` and `dir` the author wrote on `<html>`, as written; null where absent. */
-export type AuthoredRoot = Readonly<{ lang: string | null; dir: string | null }>;
+/** The `lang` and `dir` the author wrote on `<html>`, as written, null where absent,
+ *  and the title the author wrote in its document's `<title>`. */
+export type AuthoredRoot = Readonly<{
+  lang: string | null;
+  dir: string | null;
+  title: string;
+}>;
 
-/** What `root`, an authored `<html>`, says of its `lang` and `dir`. */
+/** What `root`, an authored `<html>`, says of its `lang` and `dir`, and its document of
+ *  its title. */
 export const authoredRootOf = (root: Element): AuthoredRoot => ({
   lang: root.getAttribute("lang"),
   dir: root.getAttribute("dir"),
+  title: labelWords(root.ownerDocument.title),
 });
 
-/** The `<html>` `lang` and `dir` of the version a revision drew, which the document
- *  root's head writes (document-root.js); null until a revision replaces the version
- *  delivery wrote, whose values the root takes at mount. */
+/** The `<html>` `lang` and `dir` and the title of the version a revision drew, which the
+ *  document root's head writes (document-root.js); null until a revision replaces the
+ *  version delivery wrote, whose values the root takes at mount. */
 export const authoredRootAtom = Atom.make<AuthoredRoot | null>(null).pipe(
+  Atom.keepAlive,
+);
+
+/** The page's title as its author last set it: as delivery wrote it, read as this
+ *  module loads, before the root draws the tab's title into the same `<title>`; as a
+ *  revision since said it; or as the page's own script wrote it into `document.title`.
+ *  The document root keeps it (document-root.js, `TitleWrites`). It is what every reader
+ *  of "this page's title" reads, whatever the tab shows in front of it. */
+export const authoredTitleAtom = Atom.make(labelWords(document.title)).pipe(
   Atom.keepAlive,
 );
 

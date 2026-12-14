@@ -8,9 +8,13 @@
    (features/version.ts). Placing chrome atoms inside `ChromeRoot` keeps chrome updates
    (opening About, toggling annotations) from walking `drawNodes`.
 
-   `LeafDocument` alone writes the document's head (`HtmlHead`): `<html>`'s `lang` and
-   `dir` as the version shown was written, and in a live sample whether it lays out as
-   a block (`data-lf-sample-block`). Delivery lists `lang` and `dir` under the head's
+   `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
+   what waits on the user counted in front of the authored one (panel/page-status.js,
+   `tabTitleAtom`), `<html>`'s `lang` and `dir` as the version shown was written, and in
+   a live sample whether it lays out as a block (`data-lf-sample-block`). The title goes
+   into the authored `<title>`, which a revision leaves to the root, bringing its own
+   title as data (features/version.ts, `versionedHeadNode`); from the first change of the
+   tab's title on, a title a page script writes stands only until the next draw. Delivery lists `lang` and `dir` under the head's
    marker (revision_delivery.py, `compose_document`), so Effect UI's head takes both as
    its own from the start and removes one the author removes, where it would otherwise
    put back the delivered value (`effect/src/ui/html/internal/head.ts`, `makeSync`).
@@ -38,15 +42,20 @@ import {
   Effect,
   Exit,
   Fiber,
+  Head,
   Html,
   HtmlHead,
   Layer,
   Mount,
+  Queue,
   Schema,
   Scope,
+  Stream,
+  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { labelWords } from "./lib/words.js";
 import { chromeRoot } from "./base/chrome.js";
 import type { SampleAppearance, SampleConnection } from "./base/sample-protocol.js";
 import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
@@ -90,6 +99,7 @@ import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js"
 import { Presence } from "./state/presence.js";
 import {
   authoredRootAtom,
+  authoredTitleAtom,
   pageSourceAtom,
   type AuthoredRoot,
 } from "./state/page-source.js";
@@ -98,6 +108,7 @@ import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
+import { tabTitleAtom } from "./panel/page-status.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -126,6 +137,8 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
+const TabTitle = UiAtom.share(tabTitleAtom, { name: "TabTitle" });
+const AuthoredTitle = UiAtom.share(authoredTitleAtom, { name: "AuthoredTitle" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -342,6 +355,7 @@ export const ChromeRoot = Html.component({
 const Authored = Schema.Struct({
   lang: Schema.NullOr(Schema.String),
   dir: Schema.NullOr(Schema.String),
+  title: Schema.String,
 });
 
 /** What the root starts from: the `<html>` `lang` and `dir` delivery wrote, and in a live
@@ -354,6 +368,10 @@ export type DocumentProps = Readonly<{
 const DocumentMessage = UiSchema.TaggedEnum({
   // A revision drew a version whose `<html>` says `authored`.
   Revised: { authored: Authored },
+  // The tab's title changed (panel/page-status.js, `tabTitleAtom`).
+  Titled: { title: Schema.String },
+  // The document's title now reads `title` (`TitleWrites`).
+  TitleWritten: { title: Schema.String },
   // The sample's host asked that it lay out as a window or a block.
   Framed: { window: Schema.Boolean },
 });
@@ -365,6 +383,35 @@ const DocumentMessage = UiSchema.TaggedEnum({
  *  `auto`. */
 const authoredDir = (dir: string) => HtmlHead.dir(dir as "ltr" | "rtl");
 
+/** The document's title each time it changes, whoever wrote it: the head drawing the
+ *  tab's title, or the page's own script setting `document.title`, which `update` tells
+ *  apart by the title the root drew (`TitleWritten`). Any other change in the head, as a
+ *  revision replacing its authored nodes, leaves the title as it was and says nothing. */
+const TitleWrites = Subscription.make("leaf/TitleWrites", [], () =>
+  Stream.callback<typeof DocumentMessage.Type>((queue) =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        let heard = document.title;
+        const watch = new MutationObserver(() => {
+          if (document.title === heard) return;
+          heard = document.title;
+          Queue.offerUnsafe(
+            queue,
+            DocumentMessage.TitleWritten({ title: labelWords(heard) }),
+          );
+        });
+        watch.observe(document.head, {
+          childList: true,
+          characterData: true,
+          subtree: true,
+        });
+        return watch;
+      }),
+      (watch) => Effect.sync(() => watch.disconnect()),
+    ),
+  ),
+);
+
 const LeafDocument = Html.component({
   name: "leaf/Document",
   props: Schema.Struct({
@@ -375,6 +422,14 @@ const LeafDocument = Html.component({
   }),
   model: Schema.Struct({
     authored: Authored,
+    // The tab's title, once it differs from the title delivery wrote, which the tab
+    // shows until then. Once drawn it is always drawn, so the head never puts back the
+    // title it found (`effect/src/ui/html/internal/head.ts`, `sync`).
+    title: Schema.NullOr(Schema.String),
+    // The titles the root drew whose writes it hasn't yet heard back (`TitleWrites`),
+    // which can come after a later title, as when a revision's count and its title
+    // arrive in turn.
+    drawing: Schema.Array(Schema.String),
     sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
   }),
   message: DocumentMessage,
@@ -387,23 +442,42 @@ const LeafDocument = Html.component({
       onChange: (authored: AuthoredRoot | null) =>
         authored ? DocumentMessage.Revised({ authored }) : undefined,
     },
+    title: {
+      provider: TabTitle,
+      onChange: (title: string) => DocumentMessage.Titled({ title }),
+    },
   },
 }).make({
   init: ({ props }) => ({
     authored: props.authored,
+    title: null,
+    drawing: [],
     sample: props.sample && { window: props.sample.window },
   }),
   update: {
-    Revised: ($, { authored }) => $.evolve({ authored }),
+    Revised: ($, { authored }) =>
+      $.evolve({ authored }).run(AuthoredTitle.set(authored.title)),
+    Titled: ($, { title }) =>
+      $.evolve({ title, drawing: (drawing) => [...drawing, title] }),
+    // A title the root drew comes back as its own write. Any other is the page's own
+    // script's, which the tab keeps, with what waits on the user still counted in front
+    // of it.
+    TitleWritten: ($, { title }) => {
+      const at = $.model.drawing.indexOf(title);
+      if (at >= 0) return $.evolve({ drawing: (drawing) => drawing.slice(at + 1) });
+      return title === $.model.title ? $.model : $.run(AuthoredTitle.set(title));
+    },
     Framed: ($, { window }) =>
       $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
   },
   subscriptions: () => [
+    TitleWrites,
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
     ReadingPlace,
   ],
-  head: ({ model: { authored, sample } }) => [
+  head: ({ model: { authored, title, sample } }) => [
+    ...(title === null ? [] : [Head.title(title)]),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
     ...(sample && !sample.window

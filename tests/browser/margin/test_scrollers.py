@@ -1694,9 +1694,9 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
     browser, serve
 ):
     """A stylesheet put in the head can move a target without resizing any box, and
-    the margin moves the target's row with it. The tab's count title, which the runtime
-    puts in the head and takes out as On Me fills and empties (base/tab-title.js), is
-    Leaf's own, so the margin lays out nothing for it."""
+    the margin moves the target's row with it. The tab's title, which the runtime
+    writes with On Me's count as it fills and empties (document-root.js), draws no box,
+    so the margin lays out nothing for it."""
     page = open_page(
         browser,
         serve(
@@ -1711,12 +1711,9 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
           let passes = 0;
           document.addEventListener('lf-margin-layout', () => passes++);
           const frame = () => new Promise(requestAnimationFrame);
-          const title = document.createElement('title');
-          title.dataset.lfRuntime = '';
-          title.textContent = '(1) a moved paragraph';
-          document.head.prepend(title);
+          document.title = '(1) a moved paragraph';
           await frame();
-          title.remove();
+          document.title = 'a moved paragraph';
           await frame();
           await frame();
           return passes;

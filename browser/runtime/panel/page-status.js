@@ -19,7 +19,7 @@ import { getService } from "../base/document-context.js";
 import { agentAtom, reachAtom } from "../state/semantic-state.js";
 import { UPGRADE } from "../readings/presentation.js";
 import { onUserCountAtom, queuesAtom } from "../state/queue-api.js";
-import { authoredTitleAtom, countedTitle, paintTabTitle } from "../base/tab-title.js";
+import { authoredTitleAtom } from "../state/page-source.js";
 import { Errors,                    } from "../transport/errors.js";
 
 // ---------- status ----------
@@ -162,10 +162,18 @@ function paintStatus(current                    ) {
   if (pickedUp) getService(Notifications).gesture("pickup");
 }
 
-// The tab's title, from On Me's count and the page's authored title (base/tab-title.js).
-const tabTitleAtom = Atom.make((get) =>
-  countedTitle(get(onUserCountAtom), get(authoredTitleAtom)),
-);
+// The tab's title: the page's authored title, with what waits on the user counted in
+// front of it while it is above zero ("(2) Finish the ship review"), which the document
+// root draws (document-root.js). The user chose this: someone waiting on the agent has
+// the terminal in front of them and the page in a tab, and the favicon says the agent's
+// state but not whether anything waits on them. The count is On Me's own
+// (`onUserCountAtom`, state/queue-api.js), so the tab and the panel's badge show one
+// number.
+export const tabTitleAtom = Atom.make((get) => {
+  const count = get(onUserCountAtom);
+  const title = get(authoredTitleAtom);
+  return count > 0 ? `(${count}) ${title}`.trim() : title;
+});
 
 /** Start the page status. */
 export function mountPageStatus() {
@@ -177,8 +185,6 @@ export function mountPageStatus() {
       immediate: true,
     },
   );
-  // The count follows the same reading as the panel's badge (base/tab-title.js).
-  documentRuntime.registry.subscribe(tabTitleAtom, paintTabTitle, { immediate: true });
   document.addEventListener(
     UPGRADE,
     () => {

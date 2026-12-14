@@ -627,11 +627,12 @@ function takeFaceRecords() {
 // Leaf's own surfaces moves no seat. The marks the runtime draws on page boxes stand in
 // attributes this does not hear (base/page-paint.js); an anchor name it writes inline into a
 // box's style is heard as any other restyle. The head is watched as the body's sibling,
-// so a stylesheet put in or taken out there is heard. After load the runtime puts in
-// and takes out only its own nodes there that draw no box, such as the tab's count
-// title as On Me fills and empties (base/tab-title.js), so a change in the head that
-// moves only Leaf's own nodes (`LEAF_SURFACE`) is not heard. As with a change on Leaf's
-// surfaces, a page's CSS that matches such a node could move a target unheard.
+// so a stylesheet put in or taken out there is heard. After load the runtime changes
+// only what draws no box there, such as the tab's title as On Me fills and empties
+// (document-root.js), a text change no element's geometry follows, so a change in the
+// head that moves only Leaf's own nodes (`LEAF_SURFACE`) or a title's words is not
+// heard. As with a change on Leaf's surfaces, a page's CSS that matches such a node
+// could move a target unheard.
 function heardPage(records: MutationRecord[]) {
   if (!records.length) return false;
   const onlyLeafInHead = ({ type, target, addedNodes, removedNodes }: MutationRecord) =>

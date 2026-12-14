@@ -12,7 +12,7 @@ atom-pump	browser/runtime/features/version.ts	createVersionController	1
 atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	1
 atom-pump	browser/runtime/panel/floating-panel.ts	createFloatingPanel	6
 atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
-atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	2
+atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	1
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
 atom-pump	browser/runtime/records/code-copy.ts	watchCodeBlocks	1
@@ -621,7 +621,6 @@ module-state	browser/runtime/base/rendering.ts	quiet	1
 module-state	browser/runtime/base/rendering.ts	settling	1
 module-state	browser/runtime/base/rendering.ts	updateChecking	1
 module-state	browser/runtime/base/snapshot.ts	secured	1
-module-state	browser/runtime/base/tab-title.ts	TAB	1
 module-state	browser/runtime/base/view-reveals.ts	activeViewExit	1
 module-state	browser/runtime/base/view-reveals.ts	revealHandler	1
 module-state	browser/runtime/base/view-reveals.ts	viewRevealListeners	1

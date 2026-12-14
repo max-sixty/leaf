@@ -14,6 +14,7 @@ from interact_support import append_carried_log_record
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
+    LIVE_KEYS_V1,
     live_url,
     panel_comment,
 )
@@ -130,6 +131,38 @@ def test_live_revision_retains_the_runtime_favicon(browser, serve):
         """() => window.__lfFavicon ===
           document.querySelector('link[rel=icon][data-lf-runtime]')"""
     ), "in-place activation replaced or removed the runtime favicon"
+
+
+def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, serve):
+    """The tab counts what waits on the user in front of the page's title. A revision
+    that retitles the page while something waits changes the title behind the count,
+    and once nothing waits the tab says the revised title alone, never the one delivery
+    wrote."""
+    page = open_page(browser, live_url(serve(LIVE_KEYS_V1)))
+    expect(page).to_have_title("(1) Live keys first")
+    (serve.page_dir / "index.html").write_text(
+        LIVE_KEYS_V1.replace(
+            "<title>Live keys first</title>", "<title>Retitled</title>"
+        )
+    )
+    told(page)
+    expect(page).to_have_title("(1) Retitled")
+    page.locator("#lk-two .lf-pick").click()
+    expect(page.locator("#lk-two")).to_have_attribute("selected", "")
+    expect(page).to_have_title("Retitled")
+
+
+def test_a_title_a_page_script_writes_stands_behind_the_count(browser, serve):
+    """A page's own script may retitle the page. Its title is the page's from then on:
+    the tab counts what waits on the user in front of it, and says it alone once nothing
+    waits, rather than Leaf drawing the title it found over it."""
+    page = open_page(browser, live_url(serve(LIVE_KEYS_V1)))
+    expect(page).to_have_title("(1) Live keys first")
+    page.evaluate("document.title = 'Scripted'")
+    expect(page).to_have_title("(1) Scripted")
+    page.locator("#lk-two .lf-pick").click()
+    expect(page.locator("#lk-two")).to_have_attribute("selected", "")
+    expect(page).to_have_title("Scripted")
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

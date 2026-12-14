@@ -30,6 +30,7 @@ export {
   Command,
   Component,
   Feature,
+  Head,
   Mount,
   Query,
   Renderer,

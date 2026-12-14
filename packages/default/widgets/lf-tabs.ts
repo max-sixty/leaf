@@ -178,7 +178,6 @@ const tabId = (id: string) => `lf-tab-${id}`;
 const SetRef = Renderer.ref<HTMLElement>("TabSet.root");
 const StripRef = Html.ref("TabSet.strip", "div");
 const BarRef = Html.ref("TabSet.bar", "div");
-const SelectionRef = Html.ref("TabSet.selection", "span");
 const TabRef = Html.ref("TabSet.tab", "span");
 const TabNameRef = Html.ref("TabSet.tab-name", "span");
 
@@ -1208,7 +1207,6 @@ export const TabSet = Html.component({
           Edge(h, "end"),
           h.span
             .key("selection")
-            .ref(SelectionRef)
             .class("lf-tab-selection")
             .attr("aria-hidden", "true")
             .onMount(TrackTravel()),

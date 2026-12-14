@@ -321,12 +321,7 @@ export function giveBackWords(
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
-//
-// Which box shows the words is read once the draws their return set going have
-// committed. An owner that draws its box from its Model, as a draft's editor is, draws
-// it and starts its Mounts on Effect UI's microtask flush (Leaf's roots run on
-// `syncScheduler`, base/effect-runtime.js), which ends before the next task starts.
-export async function keepRefusedWords(attempts                   ) {
+export function keepRefusedWords(attempts                   ) {
   const waiting = attempts.flatMap((attempt) => {
     const pending = refusing.get(attempt);
     if (!pending) return [];
@@ -363,13 +358,6 @@ export async function keepRefusedWords(attempts                   ) {
     );
     return ctx === undefined ? [] : [ctx];
   });
-  // Words back where Resume writing already goes are resumed at their end too, not at
-  // the start of the box the send emptied, from the moment they are back.
-  const place = currentWritingPlace();
-  const resumes = returned.find((ctx) => ctx === place?.context);
-  if (resumes !== undefined && place)
-    keepWritingPlace({ ...place, selection: atEnd(resumes) });
-  await new Promise      ((drawn) => setTimeout(drawn));
   return whereRefusedWordsStand(returned, held);
 }
 // Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's
@@ -379,14 +367,21 @@ export async function keepRefusedWords(attempts                   ) {
 // be one the user can't see, as a reply's whose view they closed while it sent.
 // A box holds the words where an editor is registered for their draft: an ordinary
 // editor stands only while its box does, though a view may draw that box a moment
-// later; one that outlives its box (`retained`) holds them only while it shows.
+// later; one that outlives its box (`retained`) holds them only while it shows; and a
+// place Resume writing opens a box at, with no box standing, holds them as its owner
+// opens one for words that come back, as a draft at rest reopens its editor.
 const boxed = (ctx        ) =>
-  [...editorsForContext(ctx)].some(
-    ({ input, retained }) =>
-      input && (!retained || (input.isConnected && input.checkVisibility())),
+  [...editorsForContext(ctx)].some(({ input, retained, resume }) =>
+    input ? !retained || (input.isConnected && input.checkVisibility()) : resume !== null,
   );
 function whereRefusedWordsStand(returned                   , held        ) {
   const hidden = returned.filter((ctx) => !boxed(ctx));
+  // Words back where Resume writing already goes are resumed at their end too, not at
+  // the start of the box the send emptied.
+  const place = currentWritingPlace();
+  const resumes = returned.find((ctx) => ctx === place?.context);
+  if (resumes !== undefined && place)
+    keepWritingPlace({ ...place, selection: atEnd(resumes) });
   // The gesture delivery was sending comes first, so it is the place Resume writing
   // reaches first, and the others stand behind it.
   const draft = returned.find(boxed) ?? null;

@@ -1860,48 +1860,6 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
         consume_browser_errors(page, http_error_console(400))
 
 
-def test_a_refused_save_reopens_the_editor_and_says_so_while_the_page_keeps_drawing(
-    browser, serve
-):
-    """A script that draws on every frame through Leaf's frame pass keeps the page's
-    rendering from ever settling. A refused save still reopens the editor on its words
-    and raises its error, since the error waits only for the draw that reopens the
-    editor."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Refusal while drawing",
-                "<h1>Refusal while drawing</h1>"
-                '<lf-draft id="busy"><pre>Original words.</pre></lf-draft>',
-            )
-        ),
-    )
-    draft = page.locator("#busy")
-    draft_control(page, "edit", "busy").click()
-    write(draft.locator("leaf-text"), "Changed words.")
-    page.add_script_tag(
-        type="module",
-        content='import { nextRender } from "/runtime/lib/frame-pass.js";'
-        "window.drawing = true;"
-        "const draw = () => window.drawing && nextRender(draw); draw();",
-    )
-    held = []
-    page.route("**/api/event", lambda route: held.append(route))
-    press_draft_control(page, "save", "busy")
-    holding(page, held, 1, "the refused Save")
-    assert not page.evaluate(
-        "async () => (await window.__lfCheckApi()).renderingState().updatesSettled"
-    ), "the script's drawing should keep the page's rendering from settling"
-    held[0].fulfill(status=400, json={"ok": False, "final": True, "error": "refused"})
-    expect(draft.locator("leaf-text")).to_have_js_property("value", "Changed words.")
-    expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    # The menu opens on a page at rest.
-    page.evaluate("window.drawing = false")
-    expect_error_waits_in_menu(page, "Couldn't save the update — refused")
-    consume_browser_errors(page, http_error_console(400))
-
-
 def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):
     """Editing operations stay in their box while the annotation layer is hidden.
 

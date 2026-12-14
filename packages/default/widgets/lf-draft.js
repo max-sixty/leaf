@@ -58,7 +58,6 @@ import {
   draft,
   focusDestination,
   scrollIntoView,
-  onCurrentLocation,
   onPressAway,
   pageLinks,
   sourceById,
@@ -137,9 +136,9 @@ const DraftModel = Schema.Struct({
   // modifier held with it (`armed`), which promises ⌘-click's direct entry.
   hovering: Schema.Boolean,
   armed: Schema.Boolean,
-  // The draft's last fold back from the room a discarded editor took, from its height
-  // then (`from`), one per discard by pointer.
-  fold: Schema.NullOr(Schema.Struct({ from: Schema.Number, count: Schema.Number })),
+  // The height the draft folds back from as its editor closes, the room the editor
+  // took, where a discard by pointer asked for the fold.
+  fold: Schema.NullOr(Schema.Number),
 });
 const DraftMessage = UiSchema.TaggedEnum({
   // A press that opens the editor, with the caret it carries, or none, and the unsent
@@ -264,14 +263,12 @@ const Mark = Html.ref("Draft.mark", "button");
 const BodyRef = Html.ref("Draft.body", "div");
 const EditorRef = Renderer.ref        ("Draft.editor");
 
-// Leaf's text field, which takes its words and whether it takes typing as properties
-// and says each edit's words as `edit`. The view writes the Model's words on every
-// draw, and the field ignores words equal to its own, so typing keeps its caret and
-// history, and a write sends no `edit` back.
+// Leaf's text field, which takes its words and whether it takes typing as properties.
+// The view writes the Model's words on every draw, and the field ignores words equal
+// to its own, so typing keeps its caret and history.
 const TextField = Html.customElement({
   tag: "leaf-text",
   properties: { value: Schema.String, readOnly: Schema.Boolean },
-  events: { edit: Schema.Struct({ value: Schema.String }) },
 });
 
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
@@ -338,18 +335,12 @@ const HearProse = Mount.makeStream(
         // A selection the user makes on the prose, as a double-click does, leaves it to
         // the selection's gestures, as ⌘C to copy, so the pointer's release judges
         // the aim again.
-        let hovering = false;
-        let held = false;
         const hover = (event            ) => {
           const on =
             event.type !== "pointerleave" &&
             (!(event instanceof PointerEvent) || event.pointerType !== "touch") &&
             aimedAt(event, body) === body;
-          const now = on && hasEditModifier(event);
-          if (on === hovering && now === held) return;
-          hovering = on;
-          held = now;
-          send(DraftMessage.HoveredProse({ on, held: now }));
+          send(DraftMessage.HoveredProse({ on, held: on && hasEditModifier(event) }));
         };
         for (const type of [
           "pointermove",
@@ -481,7 +472,7 @@ const HostDraft = Mount.makeStream(
             standing?.();
             standing = null;
           } else standing ??= stand();
-          if (next.fold && next.fold.count !== was.fold?.count) fold(next.fold.from);
+          if (was.editing && !next.editing && next.fold !== null) fold(next.fold);
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -540,14 +531,20 @@ const RestOnTools = Mount.makeStream(
 );
 
 // The open editor stands for the draft in the draft store while it stands, the box
-// Leaf reads as showing its words: another tab's words for it, and its edit going, as
-// another tab's save or an undo takes it, reach the Model.
+// Leaf reads as showing its words: each edit's words, another tab's words for it, and
+// its edit going, as another tab's save or an undo takes it, reach the Model. A write
+// to the editor's `value` says no edit, so the Model's own words never come back.
 const ShowsDraft = Mount.makeStream(
   "ShowsDraft",
   { args: { id: Schema.String } },
   (editor        , { id }) =>
-    listenEvents          ((send) =>
-      draft(id, "edit").watch(
+    listenEvents          ((send, signal) => {
+      editor.addEventListener(
+        "input",
+        () => send(DraftMessage.TypedInEditor({ text: editor.value })),
+        { signal },
+      );
+      return draft(id, "edit").watch(
         (text) =>
           send(
             text === null
@@ -555,8 +552,8 @@ const ShowsDraft = Mount.makeStream(
               : DraftMessage.ChangedElsewhere({ text }),
           ),
         { input: editor },
-      ),
-    ),
+      );
+    }),
 );
 
 // The draft store keeps each edit as the user types it, so a reload or another tab
@@ -680,10 +677,10 @@ const SayWaitForSave = Command.make("SayWaitForDraftSave", {}, () =>
 );
 
 // What the open draft hears while it edits, beyond its own nodes: typing's rest, which
-// moves the output; a press away from it, which saves it, judged by whether its own
-// element, by its id, stands on the press's path; and the user leaving its editor,
-// which gives the toolbar back. While a pointer rests over its prose, the modifier's
-// keys arm or disarm Edit, and the window losing focus disarms it.
+// moves the output, and a press away from it, which saves it, judged by whether its
+// own element, by its id, stands on the press's path. While a pointer rests over its
+// prose, the modifier's keys arm or disarm Edit, and the window losing focus disarms
+// it.
 const draftSubscriptions = (
   { editing, typing, text, hovering }                        ,
   id        ,
@@ -709,16 +706,6 @@ const draftSubscriptions = (
             ),
           () => send(DraftMessage.PressedAway()),
         ),
-      ),
-    ),
-  editing &&
-    Subscription.make("Draft.left", id, (draftId) =>
-      listenEvents          ((send) =>
-        onCurrentLocation((node                ) => {
-          const inEditor =
-            node?.localName === "leaf-text" && node.closest("lf-draft")?.id === draftId;
-          if (!inEditor) send(DraftMessage.KeptTools());
-        }),
       ),
     ),
   hovering &&
@@ -819,10 +806,6 @@ function answerWords(value         ) {
 }
 
 
-const nextFold = (model                        , from        ) => ({
-  from,
-  count: (model.fold?.count ?? 0) + 1,
-});
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // stands on Edit, or on the draft itself while a save (`submitted`) travels, since
 // Edit can't act until Leaf answers.
@@ -848,7 +831,7 @@ function closeEditor(
 }
 // The editor opens on `text`, with the user brought into it where the opening asks.
 function openEditor($           , text        , at              , arrive         ) {
-  const opened = $.evolve({ editing: true, text, held: text });
+  const opened = $.evolve({ editing: true, text, held: text, fold: null });
   return arrive || at ? opened.run(ArriveInEditor.make({ at, arrive })) : opened;
 }
 
@@ -913,10 +896,9 @@ export const Draft = Html.component({
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
-    ClosedEditor: ($, { focused, fold }) =>
-      closeEditor($, focused, fold === null ? $.model.fold : nextFold($.model, fold)),
+    ClosedEditor: ($, { focused, fold }) => closeEditor($, focused, fold),
     ClearedEdit: ($, { focused }) =>
-      $.model.editing ? closeEditor($, focused, $.model.fold) : $,
+      $.model.editing ? closeEditor($, focused, null) : $,
     ChangedElsewhere: ($, { text }) =>
       $.model.editing && text !== $.model.text ? $.evolve({ text, held: text }) : $,
     PressedFrame: ($) => ($.model.editing ? $.run(FocusEditor.make()) : $),
@@ -958,7 +940,7 @@ export const Draft = Html.component({
       closeEditor(
         $.evolve({ submitted: text, failed: false }),
         focused,
-        $.model.fold,
+        null,
         text,
       ).run(
         RecordAction.make({
@@ -1023,8 +1005,10 @@ export const Draft = Html.component({
                       // so it draws them from its first frame.
                       .prop("value", text)
                       .readOnly(!available)
-                      .on("edit", ({ value }) =>
-                        DraftMessage.TypedInEditor({ text: value }),
+                      // Focus leaving the editor, for its tools or anywhere else,
+                      // gives the toolbar back.
+                      .on("focusout", ({ within }) =>
+                        within ? undefined : DraftMessage.KeptTools(),
                       )
                       .onMount(ShowsDraft({ id }))
                   : null,

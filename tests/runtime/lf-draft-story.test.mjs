@@ -201,11 +201,12 @@ test("closing the editor the user is in puts them on Edit", () =>
 test("a discard by pointer folds the draft back from the height the editor took", () =>
   story((s) => {
     open(s).send({ _tag: "ClosedEditor", focused: false, fold: 240 });
-    assert.deepEqual(s.model.fold, { from: 240, count: 1 });
-    open(s).send({ _tag: "ClosedEditor", focused: false, fold: null });
-    assert.deepEqual(s.model.fold, { from: 240, count: 1 });
-    open(s).send({ _tag: "ClosedEditor", focused: false, fold: 300 });
-    assert.deepEqual(s.model.fold, { from: 300, count: 2 });
+    assert.equal(s.model.fold, 240);
+    // Opening again forgets it, so a close that folds nothing leaves none.
+    open(s);
+    assert.equal(s.model.fold, null);
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+    assert.equal(s.model.fold, null);
   }));
 
 // A mark's press, by pointer or by its key, acts while the view draws its mark live:

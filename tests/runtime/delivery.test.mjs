@@ -83,6 +83,7 @@ function setupDelivery(t) {
   const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();
+    window.happyDOM.cancelAsync();
     runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
@@ -398,9 +399,7 @@ test("a final server refusal settles without retrying and reports the server's r
   assert.equal(rejected.length, 1);
   assert.equal(rejected[0].attempt, handle.event.attempt);
   assert.equal(await handle.answer, null);
-  // The refusal's error stands once the draws that give its words back have committed,
-  // a task later.
-  while (!readAtom(errorsAtom).length) await setImmediate();
+  await setImmediate();
   assert.equal(
     readAtom(errorsAtom)[0]?.message,
     "Couldn't save the comment — section is locked",

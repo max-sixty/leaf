@@ -72,10 +72,7 @@
  * runtime uses — `value`, the selection triple, `setSelectionRange`, `placeholder`,
  * `readOnly`, `name` — and brackets user edits with `lf-before-edit` and `input`.
  * The first announces the old layout before browser text input or an editor command
- * changes the words; the second announces the updated value and layout. After each
- * `input` the field sends `edit`, a CustomEvent whose `detail` is `{ value }`, the words
- * the edit left: the event a view's binding of the field declares, since a binding
- * hears an element's own event by its `detail` and `input` carries none. A
+ * changes the words; the second announces the updated value and layout. A
  * write to `value` fires nothing, keeps the caret and selection where they stand in
  * the words it leaves as they were, and starts a new undo history, so undo never walks
  * back into a draft the runtime swapped out.
@@ -754,7 +751,7 @@ class LeafText extends HTMLElement {
       return;
     this.#readRest(this.#content.draft);
     this.#paintEmpty();
-    this.#edited();
+    this.#emit("input");
     if (event.type === "compositionend" && editor) this.#build();
   }
 
@@ -952,7 +949,7 @@ class LeafText extends HTMLElement {
         module.runOwnerSteps(transactions, this);
         this.#paintEmpty();
         this.#measureOverflow();
-        if (edited) this.#edited();
+        if (edited) this.#emit("input");
         else if (transactions.some((tr) => tr.isUserEvent("select")))
           this.dispatchEvent(new Event("lf-caret-move", { bubbles: true }));
       },
@@ -985,11 +982,6 @@ class LeafText extends HTMLElement {
 
   #beforeEdit() {
     this.#emit("lf-before-edit");
-  }
-
-  #edited() {
-    this.#emit("input");
-    this.dispatchEvent(new CustomEvent("edit", { detail: { value: this.value } }));
   }
 
   // A field put back anywhere in the task that took it out keeps its editor, as one an
@@ -1120,7 +1112,7 @@ class LeafText extends HTMLElement {
         if (!this.isConnected) return;
         this.#paintRest();
         this.#paintEmpty();
-        this.#edited();
+        this.#emit("input");
       },
     );
   }

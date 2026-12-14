@@ -88,7 +88,7 @@ type ReadPaint = { node: PaintNode; target: Element | null } & (
       at: Box | null;
     }
 );
-type PaintStand<B extends (Element & ElementCSSInlineStyle) | null> = {
+export type PaintStand<B extends (Element & ElementCSSInlineStyle) | null> = {
   root: HTMLDivElement;
   carrier: HTMLDivElement;
   box: B;

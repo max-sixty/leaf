@@ -1426,6 +1426,11 @@ html[data-lf-draw-mode] {
   .lf-page-search-step {
     flex: none;
   }
+  /* The legend is drawn after the chrome's other paint (document-root.js), and stands
+     under it, the aim's name over the tag it repeats. */
+  .lf-legend > .lf-paint-stand {
+    z-index: var(--lf-z-legend);
+  }
   .lf-legend-box {
     position: absolute;
     pointer-events: none;

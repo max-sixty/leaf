@@ -164,6 +164,7 @@
      covered the floating panel, a highlight or a pin depended on numbers neither side
      chose against the other. `stackLevel` (dom/geometry.js) reads a chrome box above every
      page box for the same reason. */
+  --lf-z-legend: 8889; /* Design mode's legend, under the paint naming one item */
   --lf-z-page-paint: 8890; /* paint on a page element */
   --lf-z-margin-raised: 8895; /* the margin item under pointer or focus, or at the user's location */
   --lf-z-page-hints: 8898; /* page-target key chips, under the chrome */

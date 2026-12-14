@@ -69,7 +69,6 @@ import { fabBar } from "./runtime/annotations/composing/selection.js";
 import { targetPickerHintLayer } from "./runtime/annotations/composing/target-picker.js";
 import { setAnchoringReady } from "./runtime/readings/anchor-resolution.js";
 import { refuseBareText } from "./runtime/readings/passages.js";
-import { aimLayer } from "./runtime/readings/target-paint.js";
 import {
   Atom,
   AtomRegistry,
@@ -86,7 +85,6 @@ import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { THREAD_PARAM, createThreadAddress } from "./runtime/records/thread/address.js";
 import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
-import { inspectEl, legendRoot } from "./runtime/annotations/design.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { restoreUserView } from "./runtime/state/restore-state.js";
 import { restoreAnnotations } from "./runtime/annotations/annotation-layer.js";
@@ -323,9 +321,8 @@ async function boot() {
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(aimLayer, liveEl, inspectEl);
+      chromeForeground.append(liveEl);
       chromeRoot.append(
-        legendRoot,
         marginBarLayer,
         drawingPaint.layer,
         fabBar,

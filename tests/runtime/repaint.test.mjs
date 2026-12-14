@@ -46,9 +46,7 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
   const counts = {
     preview: 0,
     actionBar: 0,
-    legend: 0,
     drawings: 0,
-    legendScrolled: 0,
     repaints: 0,
   };
   let reactActive = false;
@@ -61,8 +59,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
 
   const geometry = createPageGeometry({
     shiftDrawings: () => counts.drawings++,
-    queueLegend: () => counts.legend++,
-    legendScrolled: () => counts.legendScrolled++,
     activeActionAnchor: () => activeAnchor,
     refreshActionBar: () => counts.actionBar++,
     scheduleThreadPreviewPosition: () => counts.preview++,
@@ -73,7 +69,6 @@ test("createPageGeometry coalesces floating chrome refresh on resize and honors 
 
   // LAYOUT queues action-bar placement without double-running when resize runs before the frame.
   document.dispatchEvent(new Event(LAYOUT));
-  assert.equal(counts.legend, 1);
   assert.equal(counts.actionBar, 0);
 
   window.dispatchEvent(new Event("resize"));

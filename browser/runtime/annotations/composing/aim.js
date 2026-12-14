@@ -12,13 +12,13 @@ import {
 } from "../../base/pointer.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
-import { inspectEl, legendRoot } from "../design.js";
+import { inspected, legendPicking } from "../design.js";
 import { designName } from "../../base/design-readings.js";
 import { pointInto } from "../../readings/pointed-place.js";
-import { clearAim, labelAim, paintAim } from "../../readings/target-paint.js";
+import { clearAim, paintAim } from "../../readings/target-paint.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { WORKS } from "../../dom/control-selectors.js";
-import { keepsOnOne, keepsText } from "../../lib/keeps.js";
+import { keepsOnOne } from "../../lib/keeps.js";
 import { watchModifier } from "../../lib/keys.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
@@ -138,13 +138,14 @@ export function createAim({
   // The design name stands at the aim box's corner, in its planes (readings/target-paint.js,
   // `labelAim`).
   function paintInspect(target                              ) {
-    inspectEl.classList.toggle("lf-shown", Boolean(target));
-    if (!target) return;
+    if (!target) {
+      inspected.set(null);
+      return;
+    }
     const name = target.anchor.part
       ? `${target.anchor.part} · ${designName(target.element)}`
       : designName(target.element);
-    keepsText(inspectEl, name);
-    labelAim(inspectEl);
+    inspected.set({ name });
   }
   function refreshAim() {
     refreshCrosshair();
@@ -176,7 +177,7 @@ export function createAim({
     // the legend's tags step aside (chrome.css). The mark stands on the legend, which
     // holds every box and tag, since a custom property changing on the root restyles
     // every element of the page (state/root-state.js).
-    legendRoot.classList.toggle("lf-picking", targetPicker.active(readAtom));
+    legendPicking.set(targetPicker.active(readAtom));
     refreshAim();
   }
   function setAiming(on         ) {

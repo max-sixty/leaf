@@ -287,14 +287,15 @@
           --lf-breakout: 1;
         }
         /* A code block that states no width is as wide as its longest line, from the
-         * prose's measure up to the wide room (below, with the table's), as a table is
-         * as wide as its columns, so a line wraps only past that room. Its flow reaches
+         * prose's measure up to the wide room, as a table is as wide as its columns, so
+         * a line wraps only past that room. Its flow reaches
          * round it as round a wide block (`declared-marks.ts`), so a comment's card
          * beside the flow stands clear of the block. */
         > pre:not([data-lf-space]) {
           box-sizing: border-box;
           inline-size: max-content;
           min-inline-size: 100%;
+          max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         > [data-lf-space="available"] {
           position: relative;
@@ -308,7 +309,7 @@
         &:dir(rtl) > [data-lf-space="available"] {
           margin-right: calc(-1 * var(--lf-free));
         }
-        > :is(table[data-lf-space], pre:not([data-lf-space])) {
+        > table[data-lf-space] {
           max-inline-size: min(var(--lf-wide), 100% + var(--lf-free));
         }
         /* An available table is as wide as its content and stands on the room's axis:

@@ -872,14 +872,16 @@ const isEffectBoundaryCall = (node) => {
 
 // Code a pure phase holds that runs later, outside the phase: a function inside an Effect
 // boundary's arguments (a Command's, a Mount's, a Subscription's stream and its builder, a
-// Layer's), and a lazy `.prop(name, fn)` browser callback (such as `lfCommands`). What a
-// boundary's arguments evaluate eagerly is the rule's own check of eager arguments.
-const isDeferred = (n) => {
-  if (!isFunctionNode(n)) return false;
+// Layer's), and a lazy `.prop(name, fn)` browser callback (such as `lfCommands`). Only a
+// boundary inside `root`, the phase or helper being read, defers: one around the whole
+// component, as a Layer built from it, runs the phase all the same. What a boundary's
+// arguments evaluate eagerly is the rule's own check of eager arguments.
+const deferredWithin = (root) => (n) => {
+  if (n === root || !isFunctionNode(n)) return false;
   const parent = n.parent;
   if (parent?.type === "CallExpression" && methodOf(parent) === "prop")
     return parent.arguments[1] === n;
-  for (let child = n, at = parent; at; child = at, at = at.parent)
+  for (let child = n, at = parent; at && at !== root; child = at, at = at.parent)
     if (isEffectBoundaryCall(at) && at.arguments.includes(child)) return true;
   return false;
 };
@@ -901,20 +903,10 @@ const CALLS_NOW = new Set([
   "sort",
 ]);
 
-// The function of this module that `node` calls, or passes to an array method that calls
-// it at once, with its name; null for anything else, an import included.
-function calledHelper(node, sourceCode) {
-  let ref = null;
-  if (node.type === "CallExpression" && node.callee?.type === "Identifier")
-    ref = node.callee;
-  else if (
-    node.type === "Identifier" &&
-    node.parent?.type === "CallExpression" &&
-    node.parent.arguments.includes(node) &&
-    CALLS_NOW.has(methodOf(node.parent))
-  )
-    ref = node;
-  if (!ref) return null;
+// The function of this module `ref` names, with its name; null for anything else, an
+// import included.
+function moduleFunction(ref, sourceCode) {
+  if (ref?.type !== "Identifier") return null;
   const def = resolveVariable(ref.name, ref, sourceCode)?.defs[0];
   if (def?.type === "FunctionName" && isFunctionNode(def.node))
     return { name: ref.name, fn: def.node };
@@ -923,15 +915,43 @@ function calledHelper(node, sourceCode) {
   return null;
 }
 
-/** Calls `visit` on every node a pure phase runs, `root`, and every function of the
- *  module it calls, followed transitively, each once, with the names of the helpers the
- *  phase reached it through. Deferred code (`isDeferred`) is no part of the phase. */
-function walkPhase(root, sourceCode, visit) {
+// The function of this module that `node` calls, or passes to an array method that calls
+// it at once.
+function calledHelper(node, sourceCode) {
+  if (node.type === "CallExpression") return moduleFunction(node.callee, sourceCode);
+  if (
+    node.type === "Identifier" &&
+    node.parent?.type === "CallExpression" &&
+    node.parent.arguments.includes(node) &&
+    CALLS_NOW.has(methodOf(node.parent))
+  )
+    return moduleFunction(node, sourceCode);
+  return null;
+}
+
+// Where a phase's code starts: its value, or the module function it names (`view:
+// draw`), and for `update`'s map each handler, named or inline.
+function phaseRoots(value, sourceCode) {
+  const named = moduleFunction(value, sourceCode);
+  if (named) return [{ node: named.fn, via: [named.name] }];
+  if (value?.type !== "ObjectExpression") return [{ node: value, via: [] }];
+  return value.properties.map((property) => {
+    const handler = property.type === "Property" ? property.value : property;
+    const named = moduleFunction(handler, sourceCode);
+    return named ? { node: named.fn, via: [named.name] } : { node: handler, via: [] };
+  });
+}
+
+/** Calls `visit` on every node a pure phase runs, from its `roots` (`phaseRoots`), and
+ *  every function of the module they call, followed transitively, each once, with the
+ *  names of the helpers the phase reached it through. Deferred code (`deferredWithin`)
+ *  is no part of the phase. */
+function walkPhase(roots, sourceCode, visit) {
   const { visitorKeys } = sourceCode;
-  const walked = [root];
+  const walked = roots.map(({ node }) => node);
   const inWalked = (fn) =>
     walked.some((w) => w.range[0] <= fn.range[0] && fn.range[1] <= w.range[1]);
-  const queue = [{ node: root, via: [] }];
+  const queue = [...roots];
   while (queue.length) {
     const { node, via } = queue.shift();
     walkScoped(
@@ -944,7 +964,7 @@ function walkPhase(root, sourceCode, visit) {
         walked.push(helper.fn);
         queue.push({ node: helper.fn, via: [...via, helper.name] });
       },
-      isDeferred,
+      deferredWithin(node),
     );
   }
 }
@@ -980,7 +1000,7 @@ export const effectComponentHardeningRule = {
                 });
               }
             },
-            isDeferred,
+            deferredWithin(prop.value),
           );
         }
       },
@@ -1117,7 +1137,7 @@ export const effectPurityRule = {
               continue;
             }
             const phase = prop.key.name;
-            walkPhase(prop.value, sourceCode, (inner, via) => {
+            walkPhase(phaseRoots(prop.value, sourceCode), sourceCode, (inner, via) => {
               const io = isHostIoNode(inner, sourceCode);
               if (io) {
                 context.report({

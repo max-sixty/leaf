@@ -325,6 +325,43 @@ test("effect-purity follows a pure phase into the module's functions it calls", 
     [],
   );
 
+  // A component built inside a boundary's arguments still runs its phases as pure
+  // phases, so the boundary around it defers none of them.
+  assert.equal(
+    reports(`
+      const L = Layer.succeed(Tag, Html.component({ name: "P" }).make({ init: () => null, update: {}, view: (h) => h.div(document.title) }));
+      const M = Mount.make("M", { args: {} }, () => Effect.sync(() => Html.component({ name: "P" }).make({ init: () => null, update: {}, view: (h) => h.div(document.title) })));
+    `).length,
+    2,
+  );
+  assert.equal(
+    ruleReports(
+      effectComponentHardeningRule,
+      `const L = Layer.succeed(Tag, Html.component({ name: "P" }).make({ init: () => { throw new Error("no"); }, update: {}, view: (h) => h.div() }));`,
+      { filename: pkgTsFile, globals },
+    ).length,
+    1,
+  );
+
+  // A phase given a module function by name, or an update handler given one, is that
+  // function's code.
+  for (const [code, through] of [
+    [
+      `const draw = (h) => h.div(document.title);
+       Html.component({ name: "P" }).make({ init: () => null, update: {}, view: draw });`,
+      "draw",
+    ],
+    [
+      `function go($) { void document.body; return $; }
+       Html.component({ name: "P" }).make({ init: () => null, update: { Go: go }, view: (h) => h.div() });`,
+      "go",
+    ],
+  ]) {
+    const found = reports(code);
+    assert.equal(found.length, 1, code);
+    assert.ok(found[0].includes(`through \`${through}\``), found[0]);
+  }
+
   // A helper called for a `.prop` value runs in the phase.
   assert.equal(
     reports(`

@@ -975,7 +975,6 @@ function createApplication({
       heldByStance: floatingPanel.heldByStance,
       openPageMap,
       marginEntries: overlay ?? null,
-      stepReading: navigation.stepReading,
       commentBox: (get) => responseSurface.commentBadge(get).box,
     });
 

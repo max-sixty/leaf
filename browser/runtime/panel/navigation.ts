@@ -16,7 +16,6 @@ import { cycledRow, savedReadingSettled, type Step } from "../dom/keyboard/bindi
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { PageNavigation } from "../host/app-services.js";
-import { contents } from "../lib/effect-helpers.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { sendToHost } from "../base/sample-port.js";
 import { scrollBehavior } from "../dom/motion.js";
@@ -446,7 +445,7 @@ const stepOrigin = (amount: number) => {
     choose: region && !chosen ? region : null,
   };
 };
-const stepReading = (amount: number, unit: "page" | "pixel") => {
+export const stepReading = (amount: number, unit: "page" | "pixel") => {
   const { from, choose } = stepOrigin(amount);
   if (choose) chooseReadingRegion(choose);
   stepAlong(from, amount, unit);
@@ -521,11 +520,11 @@ const WALKS = [
 
 // What the page's walks offer now: the thread walk waits for the threads a step can
 // reach, and the reading steps and Align run wherever the user is.
-const navigationScopes = Atom.make((get): readonly KeyScope[] => {
-  const threadsReady =
-    savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
-  return [
-    {
+const NavigationScope = UiAtom.share(
+  Atom.make((get): KeyScope => {
+    const threadsReady =
+      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+    return {
       scope: "page",
       stands: "page",
       title: null,
@@ -543,13 +542,10 @@ const navigationScopes = Atom.make((get): readonly KeyScope[] => {
         })),
         alignTopRow,
       ],
-    },
-  ];
-}).pipe(Atom.withEquality(Equal.equals));
-const NavigationScopes = UiAtom.share(navigationScopes, {
-  name: "NavigationScopes",
-  schema: Schema.Array(KeyScope),
-});
+    };
+  }).pipe(Atom.withEquality(Equal.equals)),
+  { name: "NavigationScope", schema: KeyScope },
+);
 
 /** A press of a walk: the step the walk's owner takes for it (`createNavigation`), on
  *  the page's walks (`PageNavigation`). */
@@ -571,23 +567,15 @@ export const NavigationKeys = Html.component({
   name: "NavigationKeys",
   model: Schema.Null,
   message: NavigationKeysMessage,
-  reads: { scopes: NavigationScopes },
+  reads: { scope: NavigationScope },
 }).make({
   init: () => null,
   update: { Pressed: ($, { command }) => $.run(Walk.make({ command })) },
   view: (h) =>
-    contents(
-      h,
-      h.reads.scopes.map((scope) =>
-        KeyScopeRows(h, {
-          key: scope.scope,
-          props: { scope },
-          onEmit: {
-            Pressed: ({ command }) => NavigationKeysMessage.Pressed({ command }),
-          },
-        }),
-      ),
-    ),
+    KeyScopeRows(h, {
+      props: { scope: h.reads.scope },
+      onEmit: { Pressed: ({ command }) => NavigationKeysMessage.Pressed({ command }) },
+    }),
 });
 
 export function createNavigation({
@@ -638,7 +626,6 @@ export function createNavigation({
       sideways: false,
     });
   };
-  const move = stepReading;
   const walk = (command: string) => {
     switch (command) {
       case "thread.next":
@@ -649,10 +636,10 @@ export function createNavigation({
         });
       case "page.down":
       case "page.up":
-        return move(command === "page.down" ? 0.6 : -0.6, "page");
+        return stepReading(command === "page.down" ? 0.6 : -0.6, "page");
       case "scroll.down":
       case "scroll.up":
-        return move(command === "scroll.down" ? 60 : -60, "pixel");
+        return stepReading(command === "scroll.down" ? 60 : -60, "pixel");
       case "reading.align.top":
         return alignTop();
     }
@@ -681,7 +668,6 @@ export function createNavigation({
 
   return {
     arriveAtThread: arriveAtThreadById,
-    stepReading: move,
     walk,
   };
 }

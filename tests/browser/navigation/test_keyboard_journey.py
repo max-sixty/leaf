@@ -518,7 +518,6 @@ def test_a_focus_move_redraws_the_scopes_it_enters_and_leaves(browser, serve):
             """() => document.querySelector('#tabs-7 [role=tab]')
               .focus({preventScroll: true})"""
         )
-        page.evaluate("() => new Promise((done) => setTimeout(done, 100))")
         counted = {}
         for script in session.send("Profiler.takePreciseCoverage")["result"]:
             module = script["url"].split("/")[-1].split("?")[0]

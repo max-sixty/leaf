@@ -2592,6 +2592,40 @@ def test_a_reaction_on_the_agents_question_answers_it(browser, serve):
     expect(strip.locator('.lf-react[data-lf-emoji="❌"]')).to_have_count(0)
 
 
+def test_space_and_enter_on_a_reply_s_reaction_press_it(browser, serve):
+    """A reaction focused in a reply's open list is a button: Space and Enter press it,
+    as a pointer would, while a printed key the list doesn't take puts the list away."""
+    url = serve(PANEL_PAGE)
+    root, reply = _thread(serve.page_dir)
+    page = open_page(browser, url)
+    view = open_panel_thread(page, root)
+    strip = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-strip')
+    trigger = view.locator(f'.lf-msg[data-lf-message="{reply}"] .lf-react-trigger')
+    trigger.click()
+    choices = strip.locator(".lf-react-palette > .lf-react")
+    expect(choices.nth(0)).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(choices.nth(1)).to_be_focused()
+    with sending(page, "the reaction Space pressed"):
+        page.keyboard.press(" ")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "❌")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+
+    trigger.click()
+    expect(choices.nth(0)).to_be_focused()
+    with sending(page, "the reaction Enter pressed"):
+        page.keyboard.press("Enter")
+    sent = events_model.read_events(serve.page_dir)[-1]
+    assert (sent["kind"], sent["parent"], sent["emoji"]) == ("reply", reply, "👍")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+
+    trigger.click()
+    expect(choices.nth(0)).to_be_focused()
+    page.keyboard.press("q")
+    expect(strip.locator(".lf-react-palette")).to_have_count(0)
+
+
 def test_a_reaction_in_a_remotely_resolved_thread_lands_and_shows_the_resolve(
     browser, serve
 ):

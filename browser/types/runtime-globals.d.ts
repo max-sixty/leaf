@@ -37,6 +37,8 @@ interface Window {
   lfCheckpoint: {
     /** The checkpoint of the entry this document arrived at, taken as it started. */
     readonly arrived: object | null;
+    /** The key of the entry this document arrived at, read as it started. */
+    readonly arrivedAt: string | undefined;
     /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
     keep(checkpoint: object): void;
   };

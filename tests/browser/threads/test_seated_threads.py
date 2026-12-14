@@ -2,6 +2,7 @@
 settlement and new patches do to their reply box and to the reading around them."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from interact_support import ROOT, append_carried_log_record
@@ -369,6 +370,27 @@ def test_a_reaction_list_closes_once_its_trigger_is_out_of_sight(browser, serve)
     assert box["y"] + box["height"] < 0, box
     expect(strip.locator(".lf-react-palette:popover-open")).to_have_count(0)
     expect(page.locator(".lf-react-palette:popover-open")).to_have_count(0)
+
+
+def watch_writes(page):
+    """The draft saves and the comments and replies the page sends from now on: what a
+    box that changes surface must not start, though Chromium blurs the field it leaves.
+    A failing widget's report of its fault is the page's, not the box's."""
+    writes = []
+
+    def heard(request):
+        path = urlsplit(request.url).path
+        if request.method != "POST":
+            return
+        if path.endswith("/api/draft"):
+            writes.append(path)
+        elif path.endswith("/api/event"):
+            kind = (request.post_data_json or {}).get("kind")
+            if kind in ("comment", "reply"):
+                writes.append(f"{path} {kind}")
+
+    page.on("request", heard)
+    return writes
 
 
 def watch_blurs(box):
@@ -1326,7 +1348,7 @@ def _refused_patch(serve, page):
         "patch-refused",
     ],
 )
-def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch(
+def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_the_user(
     browser, serve, change
 ):
     """The same drop one surface over: the comment box a diff seats on a line goes
@@ -1334,7 +1356,9 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     box beside the diff, drawn afresh, takes up its words and caret with the user in it,
     and the user goes on typing at the same caret. That holds wherever the line goes:
     drawn anew, dropped with its file, behind its file's or the whole patch's failure,
-    or with a source cleared."""
+    or with a source cleared. The field the box leaves blurs in Chromium as it goes, which
+    changes nothing the user sees: the box stays open, and nothing is saved, sent or
+    closed."""
     url = serve(
         leaf_page(
             "diff",
@@ -1360,6 +1384,8 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     expect(page.locator("lf-diff .lf-diff-thread-outlet .lf-fab-input")).to_be_focused()
     write(box, "Half a thought")
     box.evaluate("box => box.setSelectionRange(4, 4)")
+    drafts = stored_drafts(page)
+    writes = watch_writes(page)
     if callable(change):
         change(serve, page)
     else:
@@ -1370,6 +1396,9 @@ def test_a_comment_being_written_on_a_diff_line_stays_in_hand_across_a_new_patch
     expect(box).to_be_in_viewport()
     expect(box).to_have_js_property("value", "Half a thought")
     assert box.evaluate("box => [box.selectionStart, box.selectionEnd]") == [4, 4]
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    assert writes == []
+    assert stored_drafts(page) == drafts
     page.keyboard.type(" tr")
     expect(box).to_have_js_property("value", "Half tr a thought")
     expect(box).to_be_focused()
@@ -1419,6 +1448,8 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     selection = box.evaluate("node => [node.selectionStart, node.selectionEnd]")
     watch_blurs(box)
     kept = box.element_handle()
+    drafts = stored_drafts(page)
+    writes = watch_writes(page)
     if change == "source-cleared":
         page_data_model.cmd_data_clear(serve.page_dir, "review-patch")
     else:
@@ -1441,6 +1472,10 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     if change == "files-reordered":
         assert box.evaluate("(node, kept) => node === kept", kept)
         assert blurs(box) == 0
+    # The field a move leaves blurs in Chromium, which changes nothing the user sees.
+    expect(page.locator(".lf-composer[data-lf-open]")).to_have_count(1)
+    assert writes == []
+    assert stored_drafts(page) == drafts
     # Nothing was typed after the patch, so an undo that changes the words reaches
     # back past the move: the history is the one typed into.
     page.keyboard.press("ControlOrMeta+z")

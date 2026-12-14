@@ -893,6 +893,9 @@ def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, su
                     page.locator(
                         '.lf-margin-marker[data-lf-kinds="comment"]'
                     ).first.click()
+                    # The card opens under the pointer, and a rest there opens its
+                    # age's clock time, which would take an Escape meant for the card.
+                    page.mouse.move(0, 0)
                 else:
                     page.keyboard.press(step)
                 rendered(page)

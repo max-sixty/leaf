@@ -105,11 +105,14 @@ lf-prose-diff {
 }
 
 /* A display formula or a rule can hold no mark (prose-diff.ts, `markBlock`), so a
- * block-level mark goes around it. It strikes nothing through, since a line across a
- * formula's symbols turns − into =. */
+ * block-level mark goes around it and marks it by its tint alone. It strikes nothing
+ * through, since a line across a formula's symbols turns − into =. Nor does it underline:
+ * a border would hold the block's margin inside the mark, drawing the tint and the line
+ * a margin's height below the formula. */
 .lf-prose-diff-body .lf-prose-diff-block {
   display: block;
   text-decoration: none;
+  border-bottom: none;
 }
 
 .lf-prose-diff-attr {

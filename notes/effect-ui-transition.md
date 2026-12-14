@@ -651,13 +651,17 @@ lines is no bar (the maintainer).
         (#9564), the gloss card (#9566), the trace's review gestures (#9565), the table
         of contents (#9579), the tabs' strip (#9570), the shot (#9582), the code's bar
         and playhead row (#9586) and the sample (#9588); the file tree's and the
-        timeline's lookups are Commands. Left: the trace's and the trace comparison's
-        source image and viewport, after #9612. The draft's Mount reaches its room, body
-        and tools because it builds its editor itself, so it goes with "editors a Mount
-        builds" below;
-      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`, and the flattening
-        of the widgets with no generated sibling (`lf-options`, `lf-board`,
-        `lf-suggestion`);
+        timeline's lookups are Commands. The draft's editing: done (#9616); `lf-draft.ts`'s
+        header holds the contract. The Model owns the words while the draft edits, the
+        view draws `leaf-text` through a binding that declares its `edit` event, and
+        each Mount stands on the node it works on. Left: the trace's and the trace
+        comparison's source image and viewport;
+      - the widgets' `.closest("lf-…")` climbs to their own `<tag>`: done (#9633). The
+        deck's and the playground's presses keep `.closest`, the kit's own form for
+        telling a nested copy's events apart; the file editor's moved to its
+        controls' handlers; the filter's is deleted; the motion study's recordings and
+        the playground's membership are queries. The widgets with no generated sibling
+        draw their children in their own `<tag>` since step D;
       - the chart's focus ring, focus repair, editors a Mount builds, suggestion
         emphasis, the deck's swipe, stepping by key, search counts, options, counter
         ids, which `h.id` replaces, and the trace's `settle`, a memo whose work belongs

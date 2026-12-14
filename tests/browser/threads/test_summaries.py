@@ -734,6 +734,56 @@ def test_a_root_summary_keeps_thread_actions_outside_its_fold(
     expect(card).to_be_hidden()
 
 
+def test_news_that_opens_a_summary_over_the_end_follows_the_card_s_end(browser, serve):
+    """News a card shows, a summary that now folds the message the user reads at the
+    card's end and an answer after it, leaves the transcript at its new end. The
+    summary opens around the message being read, and the transcript took the messages
+    its opening showed for ones the user had opened, and stayed short of the answer."""
+    url = serve(PANEL_PAGE)
+    root = panel_comment(
+        serve.page_dir, "Start with the measured constraint.", {"section": "how-store"}
+    )
+    first = thread_model.post_reply(
+        serve.page_dir,
+        {"responds": root},
+        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+    )
+    second = append_user_reply(serve.page_dir, root, "The second constraint.")
+    third = append_agent_reply(
+        serve.page_dir,
+        root,
+        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+    )
+    summarize_thread(
+        serve.page_dir, first["id"], second["id"], "Two constraints were established."
+    )
+    page = open_page(browser, url)
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 900)
+    card = open_margin_card(page, root)
+    transcript = card.locator(".lf-thread-transcript")
+    rendered(page)
+    summarize_thread(
+        serve.page_dir,
+        first["id"],
+        third["id"],
+        "All three constraints now form one decision.",
+    )
+    answer = append_agent_reply(
+        serve.page_dir,
+        root,
+        "The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one. The constraint holds for every store the page measures, and its cost grows with each one.",
+    )
+    told(page)
+    show_held_news(card)
+    expect(card.locator(f'.lf-msg[data-lf-event="{answer["id"]}"]')).to_be_attached()
+    rendered(page)
+    short = transcript.evaluate(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    )
+    assert short <= 1, f"the transcript stopped {short}px short of its end"
+
+
 def test_a_later_summary_replaces_its_overlap(browser, serve):
     """The browser follows the canonical summary fold as the transcript changes.
 

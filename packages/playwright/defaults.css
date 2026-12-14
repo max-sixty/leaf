@@ -767,13 +767,6 @@ lf-trace-bookmark {
   box-shadow: none;
   outline: 0;
 }
-/* The stage Viewer is handed fills the canvas, so its size is the canvas's, and holds
- * the capture's source image, stretched over it as a playback frame is not. */
-.lf-trace-image-stage {
-  position: absolute;
-  inset: 0;
-}
-.lf-trace-image-stage > img,
 .lf-trace-canvas > img {
   position: absolute;
   inset: 0;
@@ -781,6 +774,11 @@ lf-trace-bookmark {
   block-size: 100%;
   object-fit: contain;
   border: 0;
+}
+/* The capture's source image is Viewer's to show: it fills the canvas unseen, so the
+ * Mount that hands it to Viewer measures the canvas's room on it. */
+.lf-trace-canvas > img:not(.lf-trace-playback-image) {
+  visibility: hidden;
 }
 .lf-trace-canvas .viewer-container {
   background: var(--lf-ground);
@@ -819,11 +817,11 @@ lf-trace-bookmark {
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
-/* The viewer and the marks over it are positioned boxes on the paper, which paint over
- * an outline on the canvas itself, so the canvas is a ring overlay (surfaces.css,
- * `.lf-ring-overlay`), whose ring stands above the highest of them, the input's badge
- * and point; the canvas's own layer keeps them all under that ring. */
-.lf-trace-canvas::after {
+/* The capture, its viewer and the marks over it are positioned boxes on the paper,
+ * which paint over an outline on the image viewport, so the viewport is a ring overlay
+ * (surfaces.css, `.lf-ring-overlay`), whose ring stands above the highest of them, the
+ * input's badge and point. */
+.lf-trace-image-viewport::after {
   z-index: 3;
 }
 

@@ -233,37 +233,6 @@ test("playback runs while the Model plays, waits on the image on screen, and end
   assert.deepEqual(Scene.children(scene.view, Busy), []);
 });
 
-test("a capture that stands while focus is in the image viewport takes the focus", () =>
-  story((s) => {
-    const focusing = () =>
-      s.pending.flatMap((/** @type {any} */ { command }) =>
-        command.name === "HtmlCommand.focus" ? [command.args.ref.key] : [],
-      );
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
-    assert.deepEqual(focusing(), []);
-    s.send({ _tag: "FocusedViewport", holds: true });
-    // A move between captures inside the viewport leaves the focus there.
-    s.send({ _tag: "FocusedViewport", holds: true });
-    s.send({ _tag: "CommittedPicture", id: "i2", viewed: true });
-    assert.deepEqual(focusing(), ["Trace.canvas[i2]"]);
-    for (const { command } of [...s.pending]) s.resolve(command, Component.noop);
-    // A capture that fails to show takes nothing.
-    s.send({ _tag: "CommittedPicture", id: "i3", viewed: false });
-    assert.deepEqual(focusing(), []);
-    // Focus that left the viewport is read where it went: the window losing it keeps
-    // it there.
-    s.send({ _tag: "LeftViewport" });
-    const [{ command: away }] = s.pending;
-    assert.equal(away.name, "LeaveTraceViewport");
-    s.resolve(away, { _tag: "FocusedViewport", holds: true });
-    assert.equal(s.model.viewportFocused, true);
-    // Focus that leaves the viewport leaves the next capture to stand without it.
-    s.send({ _tag: "LeftViewport" });
-    s.resolve(s.pending[0].command, { _tag: "FocusedViewport", holds: false });
-    s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });
-    assert.deepEqual(focusing(), []);
-  }));
-
 test("a frame that fails to decode takes no capture's place, and playback moves past it", () =>
   story((s) => {
     s.send({ _tag: "CommittedPicture", id: "i1", viewed: true });

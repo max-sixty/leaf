@@ -880,9 +880,6 @@ const Model = Schema.Struct({
   // The image viewport's width, zero while the recording is hidden, and -1 until
   // measured.
   viewportWidth: Schema.Number,
-  // Whether focus is in the image viewport, as its focusin and focusout say, so a
-  // capture that takes the last one's place takes the reader's focus from it.
-  viewportFocused: Schema.Boolean,
 });
 
 
@@ -967,8 +964,6 @@ const Message = UiSchema.TaggedEnum({
   ZoomedImage: { factor: Schema.Number },
   PannedImage: { x: Schema.Number, y: Schema.Number },
   CommittedPicture: { id: Schema.String, viewed: Schema.Boolean },
-  FocusedViewport: { holds: Schema.Boolean },
-  LeftViewport: {},
   InspectedPicture: { id: Schema.String, view: ImageView, ratio: Schema.Number },
   ScaledPicture: { id: Schema.String, ratio: Schema.Number, canvas: Size },
   GrabbedPicture: { touch: Schema.Boolean },
@@ -1526,7 +1521,6 @@ const sameKept = (a                      , b                      ) =>
 const TreeRef = Html.ref("Trace.tree", "details");
 const RowRef = Html.ref("Trace.row", "li");
 const StageRef = Html.ref("Trace.stage", "div");
-const CanvasRef = Html.ref("Trace.canvas", "div");
 const ScaleRef = Html.ref("Trace.scale", "button");
 const ScaleOptionRef = Html.ref("Trace.scale-option", "button");
 const ImageViewportRef = Html.ref("Trace.image-viewport", "div");
@@ -1587,15 +1581,16 @@ const completedViewer = (viewer               )                            =>
 const Marks = Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String));
 const MARKS = Object.keys(datumMarks("", null));
 
-// One capture's Viewer, on the stage the view draws for it in its canvas: the stage
-// holds the capture's source image and fills the canvas, and Viewer, handed the stage,
-// views the image it finds there and draws beside the stage, in the canvas. It prepares
-// once the stage has room, with a `Busy` holding readiness until Viewer has the source
-// loaded, views it, and its pixels decode before the Mount fits or applies the scope's
-// image view and tells `update` they stand, or that they could not. From then it
-// follows the view the args name, tells `update` what the reader's drags and pinches
-// made of it, refits on a resize, and marks Viewer's image as the comment target while
-// it is the one on screen. Its release retires the Viewer.
+// One capture's Viewer, on the capture's source image, which the view draws filling
+// its canvas and unseen, and beside which Viewer draws, in the canvas. The source
+// decodes in the Mount's scope before any Viewer stands, so a Mount released first, as
+// a switch of recording or a scrub past a capture releases it, builds none. It prepares
+// once the image has room, with a `Busy` holding readiness until Viewer views the
+// source and its pixels decode before the Mount fits or applies the scope's image view
+// and tells `update` they stand, or that they could not. From then it follows the view
+// the args name, tells `update` what the reader's drags and pinches made of it, refits
+// on a resize, and marks Viewer's image as the comment target while it is the one on
+// screen. Its release retires the Viewer.
 const ViewPicture = Mount.makeStream(
   "ViewTracePicture",
   {
@@ -1608,20 +1603,30 @@ const ViewPicture = Mount.makeStream(
       playing: Schema.Boolean,
     },
   },
-  (stage             , initial, changes) =>
+  (source                  , initial, changes) =>
     Stream.callback     ((queue) =>
       Effect.gen(function* () {
         const send = (message     ) => Queue.offerUnsafe(queue, message);
         let args = initial;
+        const decoded = yield* Effect.promise(() =>
+          source.decode().then(
+            () => true,
+            () => false,
+          ),
+        );
+        if (!decoded) {
+          send(Message.CommittedPicture({ id: args.id, viewed: false }));
+          return;
+        }
         let viewer                = null;
         let committed                         = null;
         let applying = false;
         let applied                                   ;
-        // The stage size the last fit filled. A hidden stage has none, so a fit asked
-        // for there waits for `resized` to bring the stage back.
+        // The image's size the last fit filled. A hidden image has none, so a fit asked
+        // for there waits for `resized` to bring it back.
         let fitted                                           = null;
         const fit = (shown                 ) => {
-          const { clientWidth: width, clientHeight: height } = stage;
+          const { clientWidth: width, clientHeight: height } = source;
           fitted = width ? { width, height } : null;
           if (!fitted) return;
           const view = args.view;
@@ -1651,11 +1656,11 @@ const ViewPicture = Mount.makeStream(
         };
         const report = (shown                 ) => {
           if (applying || shown !== committed) return;
-          const width = stage.clientWidth;
+          const width = source.clientWidth;
           const { width: pixels, x, y, ratio } = shown.imageData;
           applied = { width: pixels / width, x: x / width, y: y / width };
           send(Message.InspectedPicture({ id: args.id, view: applied, ratio }));
-          layoutChanged(stage);
+          layoutChanged(source);
         };
         const mark = () => {
           const image = committed?.image;
@@ -1676,12 +1681,11 @@ const ViewPicture = Mount.makeStream(
           send(Message.CommittedPicture({ id: args.id, viewed: false }));
         };
         const prepare = () => {
-          if (viewer || committed || !stage.clientWidth) return;
+          if (viewer || committed || !source.clientWidth) return;
           // Viewer clears its canvas before decoding a replacement. Prepare its complete
           // surface separately; only public viewed + decoded pixels can replace the
-          // committed capture and its exact comment identity. Viewer waits for the
-          // stage's source image to load, or fail, before it builds.
-          const made         = new Viewer(stage, {
+          // committed capture and its exact comment identity.
+          const made         = new Viewer(source, {
             inline: true,
             // The page owns this inline surface. Viewer backdrop dismissal emulates a
             // click after touch scrolling, even without a tap.
@@ -1747,9 +1751,9 @@ const ViewPicture = Mount.makeStream(
           });
           viewer = made;
         };
-        // A hidden stage has no room to prepare in, and releases the page.
+        // A hidden image has no room to prepare in, and releases the page.
         const resized = () => {
-          if (!stage.clientWidth) {
+          if (!source.clientWidth) {
             if (!committed) {
               viewer?.destroy();
               viewer = null;
@@ -1758,16 +1762,16 @@ const ViewPicture = Mount.makeStream(
           }
           if (!committed) return prepare();
           if (
-            fitted?.width === stage.clientWidth &&
-            fitted.height === stage.clientHeight
+            fitted?.width === source.clientWidth &&
+            fitted.height === source.clientHeight
           )
             return;
           committed.resize();
           fit(committed);
-          layoutChanged(stage);
+          layoutChanged(source);
         };
         const sizes = sizeObserver(resized);
-        sizes.observe(stage);
+        sizes.observe(source);
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             sizes.disconnect();
@@ -1779,7 +1783,8 @@ const ViewPicture = Mount.makeStream(
           }),
         );
         prepare();
-        yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
+        // Effect publishes the latest args first, which the decode may have outlived.
+        yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
             args = next;
             if (!committed) return;
@@ -1798,6 +1803,21 @@ const ViewPicture = Mount.makeStream(
       }),
     ),
 );
+
+// The arrows pan the image the user is on.
+const PAN_ROWS = (
+  [
+    ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
+    ["trace.image.right", "ArrowRight", "pan image right", PAN, 0],
+    ["trace.image.up", "ArrowUp", "pan image up", 0, -PAN],
+    ["trace.image.down", "ArrowDown", "pan image down", 0, PAN],
+  ]
+).map(([id, key, title, x, y]) => ({
+  id,
+  keys: [key],
+  title,
+  message: Message.PannedImage({ x, y }),
+}));
 
 // The viewport's width, which a hidden recording reads as no room to show a capture.
 const MeasureViewport = Mount.makeStream(
@@ -2041,25 +2061,6 @@ const partRank = (element         ) =>
   element.closest(".lf-trace-tree") ? 2 : element.closest(`.${METADATA}`) ? 0 : 1;
 const isRecording = (value         )                     =>
   typeof value === "object" && value !== null && "archive" in value;
-
-// Where focus that left the image viewport went, read once the work that moved it has
-// run, since a capture that takes the last one's place moves focus out of the removed
-// canvas and into its own. It holds where the viewport keeps the active element of its
-// tree, a host standing for focus in its own shadow tree, as it does while the window
-// is in the background, the reader in the terminal while the agent records.
-const LeaveViewport = Command.make("LeaveTraceViewport", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const viewport = Option.getOrNull(yield* refs.lookup(ImageViewportRef));
-    const root = viewport?.getRootNode();
-    return Message.FocusedViewport({
-      holds:
-        viewport !== null &&
-        (root instanceof Document || root instanceof ShadowRoot) &&
-        viewport.contains(root.activeElement),
-    });
-  }),
-);
 
 // A moment chosen from the Moments list travels to its evidence once its capture
 // stands. The gesture behind it is captured as the travel starts, before any wait
@@ -2555,82 +2556,47 @@ function draw(
     const failed = standing && !model.viewed;
     const label = index?.targets.get(idOf(index, "image", image.id))?.label ?? "";
     const canvas = h.div
-      .ref(CanvasRef.at(image.id))
-      .class("lf-trace-canvas lf-ring-overlay")
-      .attrs({
-        tabindex: "0",
-        role: "group",
-        "aria-label":
-          "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
-        ...(standing && frameMarks ? frameMarks.attrs : {}),
-      })
+      .class("lf-trace-canvas")
+      .attrs(standing && frameMarks ? frameMarks.attrs : {})
       // A press on the image stops playback to inspect it, and puts the user on it,
       // since Viewer takes the press's default. A touch press may start page
       // scrolling; its tap or drawing claim decides.
       .on("pointerdown", ({ pointerType }) =>
         Message.GrabbedPicture({ touch: pointerType === "touch" }),
+      )
+      .children(
+        h.img
+          .attrs({
+            src: scopedMediaUrl(image.url),
+            alt: label,
+            width: String(image.width),
+            height: String(image.height),
+          })
+          .onMount(
+            ViewPicture({
+              id: image.id,
+              width: image.width,
+              height: image.height,
+              view: imageView,
+              marks: standing && viewerMarks ? viewerMarks.attrs : null,
+              playing: model.playing,
+            }),
+          ),
+        h.span
+          .class("lf-trace-image-status")
+          .children(
+            failed ? "Captured image could not load." : "Loading captured image…",
+          ),
+        standing && picture.frame
+          ? h.img.class("lf-trace-playback-image").attrs({
+              src: scopedMediaUrl(picture.frame.url),
+              alt: "",
+              "aria-hidden": "true",
+              width: String(picture.frame.width),
+              height: String(picture.frame.height),
+            })
+          : null,
       );
-    // The arrows pan the image the user is on.
-    const keyed = withKeys(
-      h,
-      {
-        title: "In a captured image",
-        rows:
-          standing && !quoted
-            ? (
-                [
-                  ["trace.image.left", "ArrowLeft", "pan image left", -PAN, 0],
-                  ["trace.image.right", "ArrowRight", "pan image right", PAN, 0],
-                  ["trace.image.up", "ArrowUp", "pan image up", 0, -PAN],
-                  ["trace.image.down", "ArrowDown", "pan image down", 0, PAN],
-                ]
-              ).map(([id, key, title, x, y]) => ({
-                id,
-                keys: [key],
-                title,
-                message: Message.PannedImage({ x, y }),
-              }))
-            : [],
-      },
-      (keys) =>
-        keys.scope(canvas).children(
-          h.div
-            .class("lf-trace-image-stage")
-            .onMount(
-              ViewPicture({
-                id: image.id,
-                width: image.width,
-                height: image.height,
-                view: imageView,
-                marks: standing && viewerMarks ? viewerMarks.attrs : null,
-                playing: model.playing,
-              }),
-            )
-            .children(
-              h.img.attrs({
-                src: scopedMediaUrl(image.url),
-                alt: label,
-                width: String(image.width),
-                height: String(image.height),
-                hidden: standing ? "" : undefined,
-              }),
-            ),
-          h.span
-            .class("lf-trace-image-status")
-            .children(
-              failed ? "Captured image could not load." : "Loading captured image…",
-            ),
-          standing && picture.frame
-            ? h.img.class("lf-trace-playback-image").attrs({
-                src: scopedMediaUrl(picture.frame.url),
-                alt: "",
-                "aria-hidden": "true",
-                width: String(picture.frame.width),
-                height: String(picture.frame.height),
-              })
-            : null,
-        ),
-    );
     return h.figure
       .key(image.id)
       .class(
@@ -2646,7 +2612,7 @@ function draw(
         inert: pending ? "" : undefined,
         "aria-hidden": pending ? "true" : undefined,
       })
-      .children(keyed);
+      .children(canvas);
   };
 
   const choices = index?.choices ?? [];
@@ -2971,77 +2937,95 @@ function draw(
                   picture.pending && model.viewportWidth !== 0 ? "true" : undefined,
               })
               .children(
-                h.div
-                  .ref(ImageViewportRef)
-                  .class(IMAGE_VIEWPORT)
-                  .on("focusin", () => Message.FocusedViewport({ holds: true }))
-                  .on("focusout", ({ within }) =>
-                    within ? undefined : Message.LeftViewport(),
-                  )
-                  .attrs({
-                    style: extent
-                      ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
-                      : undefined,
-                    "data-lf-sized": extent ? "" : undefined,
-                  })
-                  .onMount(MeasureViewport({}))
-                  .children(
-                    h.p
-                      .class("lf-trace-missing-image")
-                      .attr("hidden", shown ? "" : undefined)
-                      .children(
-                        !trace
-                          ? "The recording has not arrived."
-                          : picture.pending
-                            ? "Loading captured image…"
-                            : "No captured image is available at or before this timeline point.",
-                      ),
-                    shown ? surface(shown, true) : null,
-                    picture.pending ? surface(picture.pending, false) : null,
-                    h.span
-                      .class("lf-trace-input-badge")
-                      .attrs({
-                        hidden: action && imageReady ? undefined : "",
-                      })
-                      .attr(
-                        "title",
-                        action && relation
-                          ? `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`
-                          : undefined,
+                withKeys(
+                  h,
+                  {
+                    title: "In a captured image",
+                    rows: shown && !quoted ? PAN_ROWS : [],
+                  },
+                  // The viewport stands through every capture that takes its place, so
+                  // the user stays on the image as captures change, and the arrows pan
+                  // the one it shows.
+                  (keys) =>
+                    keys
+                      .scope(
+                        h.div
+                          .ref(ImageViewportRef)
+                          .class(`${IMAGE_VIEWPORT} lf-ring-overlay`)
+                          .attrs({
+                            style: extent
+                              ? `aspect-ratio: ${extent.width} / ${extent.height}; max-width: ${extent.width}px`
+                              : undefined,
+                            "data-lf-sized": extent ? "" : undefined,
+                            ...(shown
+                              ? {
+                                  tabindex: "0",
+                                  role: "group",
+                                  "aria-label":
+                                    "Captured image. Arrow keys pan the image; use image controls to zoom or fit.",
+                                }
+                              : {}),
+                          })
+                          .onMount(MeasureViewport({})),
                       )
                       .children(
-                        // At rest the badge says whether the input was next, under way
-                        // or done; the toolbar says when (the header's labels at rest).
-                        // Playing, those words would change within a few hundred
-                        // milliseconds of each input, so the badge names the input
-                        // alone.
-                        !action || !relation
-                          ? ""
-                          : model.playing
-                            ? inputLabel(action)
-                            : `${relation === "next" ? "next:" : relation} ${inputLabel(action)}`,
+                        h.p
+                          .class("lf-trace-missing-image")
+                          .attr("hidden", shown ? "" : undefined)
+                          .children(
+                            !trace
+                              ? "The recording has not arrived."
+                              : picture.pending
+                                ? "Loading captured image…"
+                                : "No captured image is available at or before this timeline point.",
+                          ),
+                        shown ? surface(shown, true) : null,
+                        picture.pending ? surface(picture.pending, false) : null,
+                        h.span
+                          .class("lf-trace-input-badge")
+                          .attrs({
+                            hidden: action && imageReady ? undefined : "",
+                          })
+                          .attr(
+                            "title",
+                            action && relation
+                              ? `This image was captured ${relation === "next" ? "at the Action checkpoint, just before the input is sent" : `${relation} the input call`}. ${inputLabel(action)}${action.input?.selector ? ` · ${action.input.selector}` : ""} · call ${callSpan}. Key-down and hold times are not recorded.`
+                              : undefined,
+                          )
+                          .children(
+                            // At rest the badge says whether the input was next, under way
+                            // or done; the toolbar says when (the header's labels at rest).
+                            // Playing, those words would change within a few hundred
+                            // milliseconds of each input, so the badge names the input
+                            // alone.
+                            !action || !relation
+                              ? ""
+                              : model.playing
+                                ? inputLabel(action)
+                                : `${relation === "next" ? "next:" : relation} ${inputLabel(action)}`,
+                          ),
+                        // The point marks where the input lands in the shown capture's
+                        // viewport, which the stylesheet places on the capture as the
+                        // reader pans and zooms it.
+                        h.span
+                          .class("lf-trace-input-point")
+                          .attrs({
+                            hidden: pointShown ? undefined : "",
+                            "data-lf-x":
+                              pointShown && coordinate && inputViewport
+                                ? String(coordinate.x / inputViewport.width)
+                                : undefined,
+                            "data-lf-y":
+                              pointShown && coordinate && inputViewport
+                                ? String(coordinate.y / inputViewport.width)
+                                : undefined,
+                          })
+                          .attr(
+                            "title",
+                            pointShown && action ? inputLabel(action) : undefined,
+                          ),
                       ),
-                    // The point marks where the input lands in the shown capture's
-                    // viewport, which the stylesheet places on the capture as the
-                    // reader pans and zooms it.
-                    h.span
-                      .class("lf-trace-input-point")
-                      .attrs({
-                        hidden: pointShown ? undefined : "",
-                        "data-lf-x":
-                          pointShown && coordinate && inputViewport
-                            ? String(coordinate.x / inputViewport.width)
-                            : undefined,
-                        "data-lf-y":
-                          pointShown && coordinate && inputViewport
-                            ? String(coordinate.y / inputViewport.width)
-                            : undefined,
-                      })
-                      .attr(
-                        "title",
-                        pointShown && action ? inputLabel(action) : undefined,
-                      ),
-                  ),
+                ),
               ),
             h.div
               .class(IMAGE_TOOLS)
@@ -3301,7 +3285,6 @@ const initialModel = (props       )        => {
     answered: null,
     appliedInspectionSeq: 0,
     viewportWidth: -1,
-    viewportFocused: false,
     treeOpen: false,
   };
 };
@@ -3543,9 +3526,7 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const next = { ...model, shown: id, viewed, frame: null };
-      return viewed && model.viewportFocused
-        ? commit($, next, HtmlCommand.focus(CanvasRef.at(id), noop))
-        : commit($, next);
+      return commit($, next);
     },
     InspectedPicture: ($, { id, view, ratio }) =>
       id === $.model.shown ? commit($, { ...withImageView($.model, view), ratio }) : $,
@@ -3555,9 +3536,7 @@ export const Trace = Html.component({
       const ctx = contextOf($.props);
       const model = settle(ctx, $.model);
       const step = touch ? $.set(model) : commit($, inspectEvidence(ctx, model));
-      return model.shown
-        ? step.run(HtmlCommand.focus(CanvasRef.at(model.shown), noop))
-        : step;
+      return model.shown ? step.run(HtmlCommand.focus(ImageViewportRef, noop)) : step;
     },
     DecodedFrame: ($, { id, decoded }) =>
       !decoded
@@ -3565,8 +3544,6 @@ export const Trace = Html.component({
         : $.model.playing && $.model.viewed
           ? $.evolve({ frame: id, failed: null })
           : $,
-    FocusedViewport: ($, { holds }) => $.evolve({ viewportFocused: holds }),
-    LeftViewport: ($) => $.run(LeaveViewport.make()),
     MeasuredViewport: ($, { width }) =>
       width === 0 && $.model.playing
         ? commit($, {

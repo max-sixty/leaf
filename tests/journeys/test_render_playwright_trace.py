@@ -1184,75 +1184,6 @@ def test_trace_transport_scrubs_plays_and_freezes_review_evidence(browser, serve
         user.keyboard.press("Escape")
 
 
-def test_a_capture_that_stands_while_the_window_is_away_takes_the_focus(
-    _playwright, request, serve
-):
-    """The reader leaves the trace page's window with focus on the captured image, as
-    for the terminal while the agent records. A capture that takes its place meanwhile
-    takes the focus, so the reader comes back on the image. Playwright keeps every page
-    focused, and its headless shell has no window focus to lose, so this runs full
-    Chromium with focus emulation off, where a second page takes the window's focus."""
-    from render_harness import WatchedBrowser, clean_browser
-
-    source = named_source("playwright-trace-gallery")
-    record = json.loads(source.with_suffix(".data.json").read_text())["release-journey"]
-    duration = max(image["timestamp"] for image in record["images"]) - min(
-        action["startTime"] for action in record["actions"]
-    )
-    url = serve(source)
-    chromium = _playwright.chromium.launch(channel="chromium")
-    try:
-        with clean_browser(request.node):
-            context = WatchedBrowser(chromium).new_context(
-                viewport={"width": 1440, "height": 900}
-            )
-            user = context.new_page()
-            user.goto(url)
-            wait_until_ready(user)
-            # Navigation turns the emulation back on, so it goes off once the page stands.
-            context.new_cdp_session(user).send(
-                "Emulation.setFocusEmulationEnabled", {"enabled": False}
-            )
-            user.bring_to_front()
-            widget = user.locator("lf-trace")
-            timeline = widget.get_by_role(
-                "group", name="Recording timeline", exact=True
-            )
-            timeline.focus()
-            timeline.press("Home")
-            user.clock.install(time=0)
-            user.clock.pause_at(1)
-            widget.get_by_role("button", name="Play", exact=True).click()
-            expect(
-                widget.get_by_role("button", name="Pause", exact=True)
-            ).to_be_visible()
-            canvas = widget.locator(
-                ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-            )
-            canvas.focus()
-            canvas.evaluate("node => window.focusedCapture = node")
-            away = context.new_page()
-            away.set_content("<input>")
-            away.bring_to_front()
-            away.locator("input").focus()
-            # The page's clock is paused, so its own polling waits on the other page.
-            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-            while user.evaluate("document.hasFocus()") and time.monotonic() < deadline:
-                away.wait_for_timeout(50)
-            assert not user.evaluate("document.hasFocus()")
-            deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
-            while time.monotonic() < deadline:
-                user.clock.run_for(round(duration * 0.05))
-                user.wait_for_timeout(50)
-                if canvas.evaluate("node => node !== window.focusedCapture"):
-                    break
-            assert canvas.evaluate("node => node !== window.focusedCapture")
-            user.bring_to_front()
-            expect(canvas).to_be_focused()
-    finally:
-        chromium.close()
-
-
 def test_trace_page_scrolling_preserves_playback(browser, serve):
     """Wheel and touch page navigation never freeze or rewind the recording."""
     source = named_source("playwright-trace-gallery")
@@ -1300,23 +1231,25 @@ def test_trace_page_scrolling_preserves_playback(browser, serve):
             expect(pause).to_have_count(1)
         user.clock.run_for(round(duration * 0.75))
         if not touch:
+            viewport = widget.locator(".lf-trace-image-viewport")
             canvas = widget.locator(
                 ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
             )
-            canvas.focus()
+            viewport.focus()
             canvas.evaluate("node => window.focusedCapture = node")
             # Playback waits for each capture to prepare, so advance until the
-            # next one has replaced the focused canvas.
+            # next one has replaced the canvas the user was looking at; the
+            # viewport they are on stands through it.
             deadline = time.monotonic() + SERVED_TIMEOUT_MS / 1000
             while time.monotonic() < deadline:
                 user.clock.run_for(round(duration * 0.05))
                 user.wait_for_timeout(50)
                 if canvas.evaluate("node => node !== window.focusedCapture"):
                     break
-            expect(canvas).to_be_focused()
             assert canvas.evaluate("node => node !== window.focusedCapture")
+            expect(viewport).to_be_focused()
             before_space = user.evaluate("scrollY")
-            canvas.press("Space")
+            viewport.press("Space")
             user.wait_for_function("before => scrollY > before", arg=before_space)
             expect(pause).to_have_count(1)
         # Reading further down the page is not an inspection of the recording.
@@ -1446,9 +1379,10 @@ def test_trace_inspection_survives_playback_gaps_and_scope_changes(browser, serv
         canvas = widget.locator(
             ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
         )
-        canvas.focus()
-        canvas.press("ArrowLeft")
-        canvas.press("ArrowUp")
+        viewport = widget.locator(".lf-trace-image-viewport")
+        viewport.focus()
+        viewport.press("ArrowLeft")
+        viewport.press("ArrowUp")
         for _ in range(3):
             widget.get_by_role("button", name="Zoom in", exact=True).click()
         rendered(user)
@@ -2743,12 +2677,10 @@ def test_trace_replaces_captures_without_blank_pixels_or_layout_displacement(
     expect(widget.get_by_role("button", name="Actual size", exact=True)).to_be_focused()
     widget.get_by_role("button", name="Actual size", exact=True).press("Escape")
     expect(scale).to_be_focused()
-    canvas = widget.locator(
-        ".lf-trace-image:not(.lf-trace-image-pending) .lf-trace-canvas"
-    )
-    canvas.focus()
-    canvas.press("ArrowLeft")
-    canvas.press("ArrowUp")
+    viewport = widget.locator(".lf-trace-image-viewport")
+    viewport.focus()
+    viewport.press("ArrowLeft")
+    viewport.press("ArrowUp")
 
     def image_view():
         return raster.evaluate("""image => {

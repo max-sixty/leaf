@@ -487,6 +487,55 @@ def test_a_fold_opened_in_a_card_at_its_end_stays_where_it_was_pressed(browser, 
     assert_shown_in_transcript(transcript, press)
 
 
+def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
+    """Replies that arrive while the user stays on the options Next On Me reached show at
+    the card's end, with the options still in view. The landing on the options held the
+    transcript where it stood for as long as the user made no other input, so replies
+    grew out of sight below it."""
+    question = {
+        "kind": "reply",
+        "author": "agent",
+        "agent": "Claude",
+        "parent": LONG_THREAD_ROOT["id"],
+        "responds": LONG_THREAD_ROOT["id"],
+        "revision": 1,
+        "text": "Which layer first?\n\n"
+        '<lf-options id="first">'
+        '<lf-option id="first-menu" label="The menu">The menu</lf-option>'
+        '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>'
+        "</lf-options>",
+        "id": "b" * 32,
+    }
+    page = open_page(
+        browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 560)
+    page.keyboard.press("m")
+    options = page.locator(".lf-margin-preview lf-options#first")
+    expect(options).to_be_focused()
+    transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
+    last = None
+    for words in (
+        "While you choose: the menu closes on Escape and on a press outside it.",
+        "And the dialog closes on Escape too, returning focus to what opened it.",
+    ):
+        reply = append_agent_reply(serve.page_dir, question["id"], words)
+        told(page)
+        last = transcript.locator(f'.lf-msg[data-lf-event="{reply["id"]}"]')
+        expect(last).to_be_attached()
+    assert last
+    scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
+    rendered(page)
+    reached = transcript.evaluate(
+        "list => list.scrollHeight - list.clientHeight - list.scrollTop"
+    )
+    assert reached <= 1, f"the transcript stopped {reached}px short of its end"
+    shown = transcript.evaluate(STANDS_IN_TRANSCRIPT, options.element_handle())
+    assert shown["box"][0] - 1 <= shown["at"][0], shown
+    assert shown["at"][1] <= shown["box"][1] + 1, shown
+
+
 # The long thread's section a window's height and more below the page's top, with the
 # page going on past it, so Next On Me from the top travels to it.
 FAR_THREAD_PAGE = leaf_page(

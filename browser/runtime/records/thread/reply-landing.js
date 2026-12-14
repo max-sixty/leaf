@@ -48,7 +48,7 @@ import {
   keepInBand,
   scrollIntoView,
 } from "../../readings/landing-scroll.js";
-import { moveScrollerBy, scrollToEnd } from "../../dom/scrolling.js";
+import { moveScrollerBy, scrollLimit, scrollToEnd } from "../../dom/scrolling.js";
 import { SAY_BOX, SAY_ROW, THREAD, THREAD_SAY_ROW, ownSayRow } from "./selectors.js";
 
 
@@ -224,10 +224,11 @@ function landThread(
 // cannot authorize moving a reader who has since scrolled elsewhere. Weak ownership
 // follows the thread's node lifetime, and a replay never captures fresh user intent.
 // A landing on a control inside a box that keeps its end, as a card's transcript does,
-// places that box meanwhile, so the keeper leaves its reader on the control as the box
-// grows (`landingPlaces`; card.ts, `followEnd`): a fold opened by its press or by
-// travel to a message it held grows the transcript below the control, and following
-// the end carried the reader past what they had just opened.
+// places that box where following the end would carry the control above the box's top
+// (`landingPlaces`; card.ts, `followEnd`): a fold opened by its press or by travel to a
+// message it held grows the transcript below the control, and following the end
+// carried the reader past what they had just opened. Growth the end can take in with
+// the control still shown, as replies arriving after the landing are, is followed.
 const landings
 
 
@@ -246,10 +247,14 @@ export function keepThreadLanding(held                ) {
   if (held && landing) landThread(held, landing.control, "instant", landing.block);
 }
 
-// Whether a landing standing in thread `held` is on a control inside `box` (above).
+// Whether a landing standing in thread `held` is on a control inside `box` that
+// following the box's end would carry above its top (above).
 export function landingPlaces(held                , box         ) {
   const landing = held && standing(held);
-  return Boolean(landing && under(landing.control, box));
+  if (!landing || !under(landing.control, box)) return false;
+  const shift = scrollLimit(box) - box.scrollTop;
+  const top = landing.control.getBoundingClientRect().top;
+  return top - shift < box.getBoundingClientRect().top + box.clientTop;
 }
 
 // Keeps a landing a route made on `control` itself, as travel does, through later fits,

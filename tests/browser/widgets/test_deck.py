@@ -305,6 +305,93 @@ def test_a_revision_that_draws_the_deck_anew_keeps_the_card_the_user_moved_to(
     open_card(page, "notes-ask")
 
 
+def deck_of(*names):
+    """A deck page whose cards are `names`, in order, each asking a question of its own."""
+    return leaf_page(
+        "Deck",
+        "<h1>Before the release</h1>"
+        '<lf-deck id="deck">'
+        + "".join(card(name, f"Decide {name}?") for name in names)
+        + "</lf-deck><p>After the deck.</p>",
+    )
+
+
+@pytest.mark.parametrize(
+    ("on", "revised", "lands"),
+    [
+        ("notes", ["store", "notes", "beta"], "notes"),
+        ("beta", ["store", "docs", "notes"], "notes"),
+        ("beta", ["store", "notes", "docs"], "notes"),
+        ("docs", ["store", "beta", "notes"], "notes"),
+    ],
+    ids=["reordered", "removed", "removed-in-its-place", "removed-last"],
+)
+def test_a_revision_that_keeps_the_deck_drawn_keeps_the_reader_on_their_card(
+    browser, serve, on, revised, lands
+):
+    """A revision that keeps the deck drawn and reorders or removes its cards leaves the
+    reader on the card they were on, or, where it's gone, on the card that came after
+    it, wherever that card now stands, else the one that is now last."""
+    names = ["store", "beta", "notes", "docs"]
+    page = open_page(browser, live_url(serve(deck_of(*names))))
+    open_card(page, "store-ask")
+    page.locator("lf-deck").evaluate("deck => { window.firstDeck = deck; }")
+    pip(page, names.index(on))
+    open_card(page, f"{on}-ask")
+
+    stamp_page(serve.page_dir, deck_of(*revised), "reorder the deck")
+    wait_for_revision(page, 2)
+    assert page.evaluate("() => window.firstDeck.isConnected")
+    open_card(page, f"{lands}-ask")
+    # The tab keeps the card the deck moved the reader to, so a reload opens it too.
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    open_card(page, f"{lands}-ask")
+
+
+def test_a_revision_that_reorders_cards_with_no_id_keeps_the_reader_on_their_card(
+    browser, serve
+):
+    """Cards with no id are told apart by what they hold, so a revision that reorders
+    them leaves the reader on the card they were on."""
+
+    def plain(*names):
+        return leaf_page(
+            "Deck",
+            '<h1>Notes</h1><lf-deck id="deck">'
+            + "".join(f"<section><p>Card {name}</p></section>" for name in names)
+            + "</lf-deck>",
+        )
+
+    page = open_page(browser, live_url(serve(plain("A", "B", "C"))))
+    shown = page.locator(SHOWN)
+    expect(shown).to_have_text("Card A")
+    pip(page, 1)
+    expect(shown).to_have_text("Card B")
+
+    stamp_page(serve.page_dir, plain("A", "C", "B"), "reorder the cards")
+    wait_for_revision(page, 2)
+    expect(shown).to_have_text("Card B")
+
+
+def test_a_revision_that_swaps_cards_keeps_focus_on_the_pip_of_the_card_it_was_on(
+    browser, serve
+):
+    """A revision that swaps two cards keeps focus on the pip of the card it was on,
+    wherever that pip now stands, so Enter opens that card."""
+    page = open_page(browser, live_url(serve(deck_of("store", "beta", "notes"))))
+    open_card(page, "store-ask")
+    page.locator("lf-deck .lf-deck-pip").nth(1).focus()
+
+    stamp_page(serve.page_dir, deck_of("store", "notes", "beta"), "swap two cards")
+    wait_for_revision(page, 2)
+    expect(page.locator(":focus")).to_have_attribute(
+        "aria-label", re.compile("Decide beta")
+    )
+    page.keyboard.press("Enter")
+    open_card(page, "beta-ask")
+
+
 def test_an_answer_from_another_window_moves_the_card_on_here_too(browser, serve):
     """A card answered in another window moves on in this one too, as it would had
     this window answered it."""

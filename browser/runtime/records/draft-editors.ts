@@ -185,7 +185,7 @@ export const readEditorsForContext = (get: AtomRead, ctx: string) => {
 };
 
 // The box on screen that shows `ctx`'s words, or null where none does.
-export function shownIn(ctx: string) {
+function shownIn(ctx: string) {
   const views = editorsByContext.get(ctx);
   if (!views) return null;
   for (const view of views) {

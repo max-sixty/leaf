@@ -193,8 +193,8 @@ its own failure. Each piece names what a reader would lose without it:
   reports as `lf-startup-fault`.
 - **First-paint marks.** `data-lf-interactive` keeps startup styling and holds back
   transitions until the root draws, and `data-lf-sample-connecting` hides a sample until
-  its settings apply. `data-lf-live`, which reserves the chrome's space, moves from
-  bootstrap to delivery, which knows whether the page is live (item 20 A).
+  its settings apply. Delivery writes `data-lf-live`, which reserves the chrome's space,
+  since it knows whether the page is live.
 - **Which faults are the page's.** `window.lfDocumentLifetime` holds back a fault that a
   navigation away caused until the document is known to have stayed, for the failed
   page's reports and the running app's (`transport/layer-client.ts`) alike, so it is the
@@ -614,16 +614,16 @@ lines is no bar (the maintainer).
     `:focus-within` (what that costs: `css-no-has-focus` in
     `src/leaf/source/css_lint.py`). A frame's ring follows `shownFocus`, which
     `lf-sample` reads, and a face's geometry is `dom/focus-box.ts`'s.
-20. **The running app's half of the startup scripts**, _parallel_. Step A depends on
-    nothing; C and D move each piece with its readers.
-    - **A. Input tracking.** The controls the user changed, the exclusive groups and the
-      fields that held a password (`base/document-inputs.ts`'s `changed`,
-      `changedGroups` and `secrets`) join the input Layer the root acquires before it
-      draws (`dom/user-inputs.ts`), as scoped native listeners, since Effect UI's
-      subscriptions carry no `beforeinput` or raw event path. Prepaint keeps only the
-      pure formatting it uses (`wordsOf`); the inline tracker delivery writes and
-      `Symbol.for("leaf.inputs")` go, and delivery writes `data-lf-live` in place of
-      bootstrap.
+20. **The running app's half of the startup scripts**, _parallel_. Steps C and D move
+    each piece with its readers.
+    - **A. Input tracking.** Done (#9531): the controls the user changed, the exclusive
+      groups and the fields that held a password are a service the document's core
+      provides (`dom/user-inputs.ts`, `UserInputs`), heard by scoped native listeners
+      from before the root draws, since the interaction log reads it from boot and
+      Effect UI's subscriptions carry no `beforeinput` or raw event path. A field its
+      author wrote as a password stays secret after a show-password control makes it
+      text. The carry, the arrival and revision admission look the service up until
+      their own items move them into the tree, and delivery writes `data-lf-live`.
     - **B. A sample's traffic and appearance.** Done (#9512): a Layer the root provides
       holds the port and its incoming stream (`base/sample-port.ts`), a root
       Subscription hears the host and Commands reply (`host/sample-child.ts`), and the

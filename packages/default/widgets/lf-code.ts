@@ -179,7 +179,6 @@ function addressed(props: Props, key: string) {
   return row ? addressOf(row) : null;
 }
 
-const Playhead = Schema.optional(Schema.NullOr(Schema.String));
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(Schema.NullOr(Schema.String)),
@@ -191,6 +190,8 @@ const Model = Schema.Struct({
   horizontal: Schema.Number,
   notesShown: Schema.Boolean,
   interactive: Schema.Boolean,
+  // Whether a playhead has stood in the source, so a later move follows it.
+  arrived: Schema.Boolean,
   // The answer to the last trip to a line here (`WidgetReveal`).
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -201,6 +202,7 @@ const Message = UiSchema.TaggedEnum({
   CompletedReadCodeWrap: { wrapped: Schema.Boolean, horizontal: Schema.Number },
   PressedNotes: {},
   SetInteractive: { interactive: Schema.Boolean },
+  MovedPlayhead: { playhead: Schema.NullOr(Schema.String) },
   Asked: { id: Schema.Number, key: Schema.String },
 });
 type Msg = typeof Message.Type;
@@ -231,36 +233,35 @@ const colorCode = ColorCode.toLayer(({ source, language }) =>
   ),
 );
 
-// `followed` is the id the block's `for` names: the widget whose input the playhead
-// follows, which takes the pane back from the reader's own scrolling (`follow`).
-const ConnectCode = Mount.makeStream(
-  "ConnectCode",
-  { args: { playhead: Playhead, followed: Schema.NullOr(Schema.String) } },
-  (pre: HTMLPreElement, { playhead }, changes) =>
-    Stream.callback<Msg, never, Renderer.Refs>((queue) =>
-      Effect.gen(function* () {
-        const interactive =
-          pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
-        if (!interactive) {
-          Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
-        }
-        const refs = yield* Renderer.Refs;
-        const bar = Option.getOrNull(yield* refs.lookup(Bar));
-        if (bar) pre.lfBar = bar;
-        let arrived = playhead != null;
-        let previous = playhead;
-        yield* Stream.runForEach(changes, ({ playhead: next, followed }) => {
-          const follows = arrived && next != null && next !== previous;
-          previous = next;
-          arrived ||= next != null;
-          return follows
-            ? Effect.map(refs.lookup(PlayheadRow), (row) => {
-                if (Option.isSome(row)) follow(row.value, followed);
-              })
-            : Effect.void;
-        }).pipe(Effect.forkScoped);
-      }),
-    ),
+// The source's own `<pre>`: whether the page runs Leaf, and the bar Leaf reads off it
+// (`lfBar`).
+const ConnectCode = Mount.makeStream("ConnectCode", {}, (pre: HTMLPreElement) =>
+  Stream.callback<Msg, never, Renderer.Refs>((queue) =>
+    Effect.gen(function* () {
+      const interactive =
+        pre.ownerDocument.documentElement.hasAttribute("data-lf-interactive");
+      if (!interactive) {
+        Queue.offerUnsafe(queue, Message.SetInteractive({ interactive: false }));
+      }
+      const refs = yield* Renderer.Refs;
+      const bar = Option.getOrNull(yield* refs.lookup(Bar));
+      if (bar) pre.lfBar = bar;
+    }),
+  ),
+);
+
+// Brings the playhead's row into the source's view, unless the reader took the pane
+// from the widget it follows (`follow`); `followed` is the id the block's `for` names.
+const FollowPlayhead = Command.make(
+  "FollowCodePlayhead",
+  { args: { followed: Schema.NullOr(Schema.String) } },
+  ({ followed }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const row = Option.getOrNull(yield* refs.lookup(PlayheadRow));
+      if (row) follow(row, followed);
+      return Component.noop;
+    }),
 );
 
 const wraps = (pre: Element | null | undefined) => {
@@ -403,9 +404,24 @@ export const Code = Html.component({
     horizontal: 0,
     notesShown: props.kept?.notesShown !== false,
     interactive: true,
+    arrived: (props.playhead?.value ?? null) !== null,
     shown: null,
   }),
+  // The playhead the block's input names moves as a prop; its first arrival only marks
+  // it, and each later move brings its row into view.
+  onPropsChange: (props, previous) => {
+    const playhead = props.playhead?.value ?? null;
+    return playhead === (previous.playhead?.value ?? null)
+      ? undefined
+      : Message.MovedPlayhead({ playhead });
+  },
   update: {
+    MovedPlayhead: ($, { playhead }) =>
+      playhead === null
+        ? $
+        : !$.model.arrived
+          ? $.evolve({ arrived: true })
+          : $.run(FollowPlayhead.make({ followed: $.props.attrs?.for ?? null })),
     Asked: ($, { id, key }) =>
       $.evolve({ shown: () => ({ id, at: addressed($.props, key) }) }),
     SetInteractive: ($, { interactive }) =>
@@ -519,9 +535,7 @@ export const Code = Html.component({
                     style: `--lf-code-digits: ${String(last).length}`,
                   })
                   .prop("lfCopy", () => source)
-                  .onMount(
-                    ConnectCode({ playhead, followed: props.attrs?.for ?? null }),
-                  )
+                  .onMount(ConnectCode())
                   .children(
                     rows.flatMap((row, index) => {
                       const to = row.kind === "elided" ? row.to : row.from;

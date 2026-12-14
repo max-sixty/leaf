@@ -308,7 +308,7 @@ const pickerScopes = Atom.make((get)                      => {
             does: runsIf(get(pickerHints.offered)),
           },
           // The walk over the hints, as the hint session offers it to both of its
-          // vocabularies (readings/key-badges/hints.ts, `walkRows`).
+          // vocabularies (readings/key-badges/hints.ts, `hintWalkRows`).
           ...pickerWalkRows(get),
           {
             command: "targeting.letter.back",

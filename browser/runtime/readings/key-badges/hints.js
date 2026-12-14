@@ -1187,7 +1187,7 @@ export function createHintSession                            (
   let candidates      = [];
   // Whether the caller has narrowed the map since it was armed (`narrow`).
   let narrowed = false;
-  // The walk's commands (`walkRows`).
+  // The walk's commands (`hintWalkRows`).
   const WALK = {
     next: `${id}.next`,
     previous: `${id}.previous`,
@@ -1395,7 +1395,6 @@ export function createHintSession                            (
     return true;
   }
 
-  const walkRows = hintWalkRows(state);
   // Runs the walk's `command`, answering whether it was one of the walk's.
   function pressWalk(command        , say     ) {
     switch (command) {
@@ -1505,6 +1504,5 @@ export function createHintSession                            (
     ready,
     reportMiss,
     type,
-    walkRows,
   };
 }

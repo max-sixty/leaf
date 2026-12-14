@@ -133,7 +133,7 @@ def test_prose_diff_renders_coalesced_markdown_preserves_tables_and_folds_unchan
     # Inline and display math diff atomically and finish typesetting before readiness.
     math_diff = page.locator("#math-diff")
     expect(math_diff.locator(".lf-prose-diff-summary")).to_have_text("2 changed blocks")
-    expect(math_diff.locator("pre.lf-prose-diff-pre")).to_have_count(0)
+    expect(math_diff.locator("pre del, pre ins")).to_have_count(0)
     drawn = math_diff.evaluate(
         """(el) => [...el.querySelectorAll("code.language-math")].map((code) => {
           const math = code.firstElementChild?.shadowRoot?.querySelector("math");
@@ -468,9 +468,7 @@ def test_a_reader_opens_folds_one_at_a_time_and_all_at_once_and_sees_a_file_s_ht
         expect(body.locator("tr[valign=top] > td[lang=fr][align=center]")).to_have_text(
             "bonjour"
         )
-        expect(
-            body.locator("tr.lf-prose-diff-row-ins[valign=top] > td[lang=fr]")
-        ).to_have_text("salut")
+        expect(body.locator("tr[valign=top] > td[lang=fr] > ins")).to_have_text("salut")
 
     with subtests.test("two pictures alike, side by side, each open on their own"):
         openers = page.locator("#attrs-diff button.lf-media-open")

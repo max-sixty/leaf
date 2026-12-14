@@ -38,9 +38,8 @@ const options = {
 const { visitorKeys } = parser.parseForESLint("", { ...options, filePath: "empty.ts" });
 
 // Leaf's event names heard or sent outside the runtime: the package interface's
-// (`lib/widget-events.ts`, and those bundled packages hear) and the page's (the public
-// DOM CustomEvents `notes/effect-ui-transition.md` keeps). A bus is an event under any
-// other `lf-` name; the platform's own events carry no such prefix.
+// (`lib/widget-events.ts`, and those bundled packages hear) and the page's. A bus is an
+// event under any other `lf-` name; the platform's own events carry no such prefix.
 const OPEN_EVENTS = new Set([
   "lf-hold",
   "lf-layout",
@@ -199,6 +198,63 @@ const TARGET_WRITES = new Set([
 // The registry's methods that change what an atom holds.
 const REGISTRY_WRITES = new Set(["set", "update", "modify", "refresh"]);
 const COMPONENT_PARTS = new Set(["init", "update", "view"]);
+const MOUNTS = /^Mount\.make(Stream)?$/;
+
+// For the end-state forms the census lists apart. The reads that stay inside a node:
+// the nodes down from it, its text, and whether it holds one.
+const INWARD = new Set([
+  "querySelector",
+  "querySelectorAll",
+  "getElementsByClassName",
+  "getElementsByTagName",
+  "childNodes",
+  "children",
+  "firstChild",
+  "lastChild",
+  "firstElementChild",
+  "lastElementChild",
+  "content",
+  "textContent",
+  "contains",
+]);
+// The reads of a node's own attributes.
+const OWN_READS = new Set([
+  "getAttribute",
+  "getAttributeNS",
+  "hasAttribute",
+  "classList",
+]);
+// A node's own parts, which belong to it as its attributes do.
+const OWN_PARTS = new Set(["style", "dataset", "classList"]);
+// The writes that move a node or take it out, changing its parent's children.
+const WRITES_OUT = new Set(["before", "after", "replaceWith", "remove", "outerHTML"]);
+// The calls that put the nodes they're handed into a node or beside it.
+const INSERTS = new Set([
+  "append",
+  "prepend",
+  "before",
+  "after",
+  "appendChild",
+  "insertBefore",
+  "replaceChild",
+  "replaceChildren",
+  "replaceWith",
+  "insertAdjacentElement",
+]);
+// The calls that hand back the platform's parse of markup, besides a `<template>`'s.
+const PARSES = new Set([
+  "parseFromString",
+  "createContextualFragment",
+  "parseHTMLUnsafe",
+]);
+// A WeakMap keyed by a node, or a union with one, holds state for the node, not a memo
+// of data.
+const NODE_TYPE =
+  /^(Node|ChildNode|ParentNode|Element|(HTML|SVG|MathML)\w*Element|EventTarget|Document|DocumentFragment|ShadowRoot|Text|Comment|CharacterData|Attr)$/;
+// The writes that set a node's whole content.
+const CONTENT = new Set(["innerHTML", "textContent", "innerText"]);
+const FILLED = "filled";
+const PARSED = "parsed";
 
 // The modules the census reads: the runtime's with its entry, and the widget modules,
 // Leaf's own elements' and the bundled packages'.
@@ -219,6 +275,12 @@ function parse(file) {
   walk(program, (node, above) => (node.parent = above.at(-1)));
   return { source, program, scopeManager };
 }
+
+// Whether a name stands in a type, where the scope analysis records a type's member
+// named alike as a reference to it.
+const inType = (identifier) =>
+  /^TS/.test(identifier.parent.type) &&
+  !/(Expression|TypeAssertion)$/.test(identifier.parent.type);
 
 const children = function* (node) {
   for (const key of visitorKeys[node.type] ?? []) {
@@ -769,6 +831,118 @@ for (const file of modules) {
   // an owner to run.
   const sharedState = (init) =>
     init?.type === "CallExpression" && /^UiAtom\./.test(canonical(init.callee));
+
+  // `memo`, in a widget module: a top-level `const` WeakMap keyed by data rather than a
+  // node, which the module only reads, and fills where a lookup missed.
+  const unwrap = (node) => {
+    while (
+      ["ChainExpression", "TSNonNullExpression", "MemberExpression"].includes(
+        node?.type,
+      )
+    )
+      node = node.expression ?? node.object;
+    return node;
+  };
+  // Whether `set`, a call of the map `variable`'s `set`, fills a missed lookup: the
+  // function holding it binds the map's `get` of the same key to a name first, and the
+  // `set` stands inside an `if (!name)`, or after an `if` on the name that returns.
+  const fillsMiss = (variable, set) => {
+    const key = set.arguments[0] && text(set.arguments[0]);
+    let fn = set.parent;
+    while (fn && !ANY_FUNCTION.has(fn.type)) fn = fn.parent;
+    const found = new Set();
+    walk(fn ?? program, (node) => {
+      const lookup = node.type === "VariableDeclarator" ? unwrap(node.init) : null;
+      if (
+        lookup?.type === "CallExpression" &&
+        lookup.callee.type === "MemberExpression" &&
+        lookup.callee.property.name === "get" &&
+        referenceOf(lookup.callee.object)?.resolved === variable &&
+        lookup.arguments[0] &&
+        text(lookup.arguments[0]) === key &&
+        node.id.type === "Identifier" &&
+        node.end <= set.start
+      )
+        found.add(node.id.name);
+    });
+    const mentions = (node, held = found) =>
+      contains(node, (inner) => inner.type === "Identifier" && held.has(inner.name));
+    const empty = (test) =>
+      test.type === "UnaryExpression" &&
+      test.operator === "!" &&
+      found.has(test.argument.name);
+    // Whether `block` returns the hit, or a value it binds from the hit.
+    const returnsHit = (block) => {
+      const held = new Set(found);
+      walk(block, (inner) => {
+        if (inner.type === "VariableDeclarator" && mentions(inner.init, held))
+          for (const name of names(inner.id)) held.add(name);
+      });
+      return contains(
+        block,
+        (inner) => inner.type === "ReturnStatement" && mentions(inner.argument, held),
+      );
+    };
+    for (let at = set; at && at !== fn; at = at.parent) {
+      const { parent } = at;
+      if (
+        parent?.type === "IfStatement" &&
+        parent.consequent === at &&
+        empty(parent.test)
+      )
+        return true;
+      if (
+        parent?.type === "BlockStatement" &&
+        parent.body
+          .slice(0, parent.body.indexOf(at))
+          .some(
+            (before) =>
+              before.type === "IfStatement" &&
+              mentions(before.test) &&
+              returnsHit(before.consequent),
+          )
+      )
+        return true;
+    }
+    return false;
+  };
+  const isMemo = (variable) => {
+    const def = variable.defs[0];
+    const init =
+      def?.type === "Variable" && def.parent.kind === "const" && def.node.init;
+    const key = init?.typeArguments?.params[0];
+    return (
+      init?.type === "NewExpression" &&
+      canonical(init.callee) === "WeakMap" &&
+      !!key &&
+      !text(key)
+        .split(/\W+/)
+        .some((word) => NODE_TYPE.test(word)) &&
+      variable.references.every(({ init: declared, identifier }) => {
+        if (declared || inType(identifier)) return true;
+        const member = identifier.parent;
+        const call = member.parent;
+        if (
+          member.type !== "MemberExpression" ||
+          member.object !== identifier ||
+          call?.type !== "CallExpression" ||
+          call.callee !== member
+        )
+          return false;
+        const method = member.property.name;
+        return (
+          method === "get" ||
+          method === "has" ||
+          (method === "set" && fillsMiss(variable, call))
+        );
+      })
+    );
+  };
+  const memos = new Set(
+    widgetModules.has(file)
+      ? [...topScopes].flatMap((scope) => scope.variables.filter(isMemo))
+      : [],
+  );
   for (const scope of topScopes)
     for (const variable of scope.variables) {
       const def = variable.defs[0];
@@ -779,7 +953,7 @@ for (const file of modules) {
             !sharedState(def.node.init) &&
             variable.references.some(changes)))
       )
-        add("module-state", def.node);
+        add(memos.has(variable) ? "memo" : "module-state", def.node);
     }
 
   // The widget classes, in a widget module (effect_census.py's header says what each
@@ -826,7 +1000,7 @@ for (const file of modules) {
     const def = variable.defs[0];
     if (!topScopes.has(variable.scope) || !def || def.type === "ImportBinding")
       return false;
-    if (changes(reference)) return true;
+    if (changes(reference)) return !memos.has(variable);
     if (node.parent?.type !== "CallExpression" || node.parent.callee !== node)
       return false;
     const fn =
@@ -849,6 +1023,227 @@ for (const file of modules) {
     const node = identifier && referenceOf(identifier)?.resolved?.defs[0]?.node;
     return (
       node?.type === "VariableDeclarator" && node.init?.type === "ObjectExpression"
+    );
+  };
+
+  // The callbacks Mounts run, each on the element its Mount stands on.
+  const mountCallbacks = new Set();
+  walk(program, (node) => {
+    const callback =
+      node.type === "CallExpression" && MOUNTS.test(canonical(node.callee))
+        ? node.arguments.at(-1)
+        : null;
+    if (ANY_FUNCTION.has(callback?.type)) mountCallbacks.add(callback);
+  });
+  // The calls of a function bound to a name, or of the class a constructor builds,
+  // under its own name too, or null where anything else reads a name, as an export
+  // does: then a caller may be out of sight.
+  // The call or construction whose callee `identifier` is, or null.
+  const calledBy = (identifier) => {
+    const { parent } = identifier;
+    return /^(Call|New)Expression$/.test(parent.type) && parent.callee === identifier
+      ? parent
+      : null;
+  };
+  const callsOf = (fn) => {
+    if (fn.parent.type === "MethodDefinition" && fn.parent.kind === "constructor")
+      return callsOf(fn.parent.parent.parent);
+    const holder = fn.parent.type === "VariableDeclarator" ? fn.parent : fn;
+    const statement = holder === fn ? fn : holder.parent;
+    if (
+      !(holder === fn
+        ? fn.id
+        : holder.init === fn && holder.id.type === "Identifier") ||
+      /^Export/.test(statement.parent?.type)
+    )
+      return null;
+    const calls = [];
+    for (const variable of new Set(
+      [holder, fn].flatMap((node) => scopeManager.getDeclaredVariables(node)),
+    )) {
+      if (variable.defs[0].type === "Parameter") continue;
+      for (const { identifier, init } of variable.references) {
+        if (init || inType(identifier)) continue;
+        const call = calledBy(identifier);
+        if (!call) return null;
+        calls.push(call);
+      }
+    }
+    return calls;
+  };
+
+  // Where a DOM site's receiver comes from: the element a Mount stands on (`box@` and
+  // the Mount's place), a node inside a box whose whole content its Mount writes, where
+  // the view can't draw too (FILLED), the platform's parse of markup or a node down
+  // from it (PARSED), or null where syntax can't tell, as for a node the view drew. A
+  // value is followed through a function's own bindings, each assigned whole, and a
+  // parameter every call fills alike.
+  const owned = new Set();
+  const same = (origins) =>
+    origins.length && origins.every((origin) => origin && origin === origins[0])
+      ? origins[0]
+      : null;
+  // What a read named `name` from a node of `origin` finds: the node's own parts, and
+  // the nodes down from its Mount's drawing or a parse, a list's members among them.
+  const reached = (origin, name) =>
+    origin?.startsWith("box@")
+      ? OWN_PARTS.has(name)
+        ? origin
+        : owned.has(origin) && INWARD.has(name)
+          ? FILLED
+          : null
+      : (origin === FILLED || origin === PARSED) &&
+          (OWN_PARTS.has(name) || INWARD.has(name) || name === "[]")
+        ? origin
+        : null;
+  const inside = (origin) =>
+    origin === FILLED || origin === PARSED || !!origin?.startsWith("box@");
+  const traced = new Map();
+  const originOf = (node) => {
+    switch (node?.type) {
+      case "ChainExpression":
+      case "TSNonNullExpression":
+      case "TSAsExpression":
+        return originOf(node.expression);
+      case "Identifier": {
+        const variable = referenceOf(node)?.resolved;
+        if (!variable) return null;
+        if (!traced.has(variable)) {
+          traced.set(variable, null);
+          traced.set(variable, bindingOrigin(variable));
+        }
+        return traced.get(variable);
+      }
+      case "AssignmentExpression":
+        return node.operator === "=" ? originOf(node.right) : null;
+      case "MemberExpression":
+        return reached(
+          originOf(node.object),
+          !node.computed
+            ? node.property.name
+            : typeof node.property.value === "number"
+              ? "[]"
+              : null,
+        );
+      case "CallExpression": {
+        const callee = node.callee.type === "MemberExpression" ? node.callee : null;
+        const name = callee?.computed ? null : callee?.property.name;
+        if (
+          PARSES.has(name) ||
+          (name === "createElement" && node.arguments[0]?.value === "template")
+        )
+          return PARSED;
+        return callee && INWARD.has(name)
+          ? reached(originOf(callee.object), name)
+          : null;
+      }
+      default:
+        return null;
+    }
+  };
+  // A binding's origin: what every call hands a parameter, or what a variable is
+  // declared or assigned, each whole, unless the module holds it at its top, as
+  // module state. A node of a parse or a Mount's drawing that the code inserts into a
+  // node outside them no longer counts as theirs.
+  const bindingOrigin = (variable) => {
+    const def = variable.defs[0];
+    const writes = variable.references.filter((reference) => reference.isWrite());
+    if (
+      writes.some(({ identifier }) => {
+        const { parent } = identifier;
+        return !(
+          (parent.type === "VariableDeclarator" && parent.id === identifier) ||
+          (parent.type === "AssignmentExpression" &&
+            parent.left === identifier &&
+            parent.operator === "=")
+        );
+      })
+    )
+      return null;
+    const assigned = writes.map((reference) => originOf(reference.writeExpr));
+    let origin = null;
+    if (def?.type === "Parameter") {
+      const fn = def.node;
+      const offset = fn.params[0]?.name === "this" ? 1 : 0;
+      const index = fn.params.findIndex(
+        (param) => param === def.name || param.left === def.name,
+      );
+      const calls = mountCallbacks.has(fn) ? null : callsOf(fn);
+      origin =
+        index < offset
+          ? null
+          : mountCallbacks.has(fn)
+            ? index
+              ? null
+              : `box@${fn.start}`
+            : calls &&
+              same(
+                calls.map(({ arguments: given }) =>
+                  given
+                    .slice(0, index - offset + 1)
+                    .some((arg) => arg.type === "SpreadElement")
+                    ? null
+                    : originOf(given[index - offset]),
+                ),
+              );
+      if (writes.length) origin = same([origin, ...assigned]);
+    } else if (def?.type === "Variable" && !topScopes.has(variable.scope))
+      origin = same(assigned);
+    const moved = variable.references.some(({ identifier }) => {
+      const call = identifier.parent;
+      return (
+        call.type === "CallExpression" &&
+        call.arguments.includes(identifier) &&
+        INSERTS.has(call.callee.property?.name) &&
+        !inside(originOf(call.callee.object))
+      );
+    });
+    return moved && (origin === FILLED || origin === PARSED) ? null : origin;
+  };
+  // The boxes whose whole content their Mounts write.
+  walk(program, (node) => {
+    const receiver =
+      node.type === "AssignmentExpression" &&
+      node.left.type === "MemberExpression" &&
+      !node.left.computed &&
+      CONTENT.has(node.left.property.name)
+        ? node.left.object
+        : node.type === "CallExpression" &&
+            node.callee.property?.name === "replaceChildren"
+          ? node.callee.object
+          : null;
+    const origin = receiver && originOf(receiver);
+    if (origin?.startsWith("box@")) owned.add(origin);
+  });
+  traced.clear();
+  // A DOM site, listed apart where it is an end-state form: a write to a Mount's box,
+  // unless it moves the box, or to a node inside the Mount's drawing or a parse; a read
+  // of such a node's own attributes or states, or of the nodes inside it, unless they
+  // are inside a box whose Mount doesn't fill it, where the view may have drawn. `name`
+  // names the DOM call or property, and is null for a write to a node's own parts.
+  const dom = (kind, node, receiver, name = null) => {
+    const origin = originOf(receiver);
+    const box = origin?.startsWith("box@");
+    const [first] = node.arguments ?? [];
+    // `matches` reads the node's ancestors too, which a parse has none of outside it.
+    const own =
+      kind === "dom-read"
+        ? OWN_READS.has(name) || (name === "matches" && origin === PARSED)
+        : !box ||
+          !(
+            WRITES_OUT.has(name) ||
+            (/^insertAdjacent/.test(name) &&
+              !/^(afterbegin|beforeend)$/.test(first?.value))
+          );
+    const apart =
+      own || (kind === "dom-read" && INWARD.has(name) && (!box || owned.has(origin)));
+    add(
+      !inside(origin) || !apart
+        ? kind
+        : origin === PARSED
+          ? "detached-parse"
+          : "mount-box",
+      node,
     );
   };
 
@@ -878,10 +1273,7 @@ for (const file of modules) {
     // call of that function to the next, and each instance it makes of a class the
     // module declares that changes its own fields. A library's object the Mount drives,
     // as an editor whose `value` it sets, holds the library's state, not the Mount's.
-    if (
-      node.type === "CallExpression" &&
-      /^Mount\.make(Stream)?$/.test(canonical(node.callee))
-    ) {
+    if (node.type === "CallExpression" && MOUNTS.test(canonical(node.callee))) {
       const [start, end] = node.range;
       for (const scope of scopeManager.scopes) {
         const [from, to] = scope.block.range;
@@ -928,7 +1320,8 @@ for (const file of modules) {
           : null;
       if (!member) {
         const called = canonical(node.callee);
-        if (LEAF_DOM_WRITES.has(called)) add("dom-write", node);
+        if (LEAF_DOM_WRITES.has(called))
+          dom("dom-write", node, node.arguments[0], called);
         else if (called === "declare") add("element-channel", node);
         return;
       }
@@ -943,24 +1336,28 @@ for (const file of modules) {
         add("element-channel", node);
       else if (!isNode(member.object)) return;
       else if (/(^|\.)classList$/.test(on))
-        add(name === "contains" ? "dom-read" : "dom-write", node);
+        name === "contains"
+          ? dom("dom-read", node, member.object, "classList")
+          : dom("dom-write", node, member.object);
       else if (/(^|\.)style$/.test(on) && /^(set|remove)Property$/.test(name))
-        add("dom-write", node);
+        dom("dom-write", node, member.object);
+      else if (name === "createElement") dom("dom-write", node, node, name);
       else if (DOM_WRITES.has(name) || (name === "remove" && !node.arguments.length))
-        add("dom-write", node);
-      else if (DOM_READS.has(name)) add("dom-read", node);
+        dom("dom-write", node, member.object, name);
+      else if (DOM_READS.has(name)) dom("dom-read", node, member.object, name);
     } else if (
       node.type === "AssignmentExpression" &&
       node.left.type === "MemberExpression" &&
       !node.left.computed
     ) {
-      if (/(^|\.)(style|dataset)$/.test(text(node.left.object))) add("dom-write", node);
+      if (/(^|\.)(style|dataset)$/.test(text(node.left.object)))
+        dom("dom-write", node, node.left.object);
       else if (/^lf[A-Z]/.test(node.left.property.name)) add("element-channel", node);
       else if (
         WRITTEN_PROPERTIES.has(node.left.property.name) &&
         !recordAt(rootOf(node.left))
       )
-        add("dom-write", node);
+        dom("dom-write", node, node.left.object, node.left.property.name);
     } else if (
       node.type === "MemberExpression" &&
       !node.computed &&
@@ -968,7 +1365,7 @@ for (const file of modules) {
       !(node.parent?.type === "AssignmentExpression" && node.parent.left === node) &&
       isNode(node.object)
     )
-      add("dom-read", node);
+      dom("dom-read", node, node.object, node.property.name);
   });
 }
 

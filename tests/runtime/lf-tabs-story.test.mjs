@@ -9,7 +9,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { InKeyScope } from "/runtime/dom/keyboard/key-location.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { HtmlScene } from "effect/ui/html/testing";
-import { Component, Effect, Equal } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { EMPTY_PAGE_SEARCH, publishPageSearch } from "/runtime/state/page-search.js";
 import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -580,16 +580,17 @@ test("TabSearch counts matches across inactive panels, nested sets, shadow trees
   const otherEl = /** @type {HTMLElement} */ (main.querySelector("#other-tabs"));
 
   const { registry } = documentRuntimeFor(document);
-  // Each set's panel ids as `searchScopeFor` keeps them, compared by reference.
+  // Each set's panel ids as `searchScopeFor` builds them, a fresh object per pick.
   /** @param {HTMLElement} host @param {string} selector */
-  const scope = (host, selector) =>
-    Equal.byReferenceUnsafe({
-      holderId: host.id,
-      panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
-    });
+  const scope = (host, selector) => ({
+    holderId: host.id,
+    panelIds: [...host.querySelectorAll(selector)].map((el) => el.id),
+  });
   const partsAtom = TabSearch.family(scope(partsEl, ":scope > lf-tab"));
   const innerAtom = TabSearch.family(scope(innerEl, ":scope > lf-tab"));
   const otherAtom = TabSearch.family(scope(otherEl, ":scope > lf-tab"));
+  // An equal scope finds the same member, so a re-pick keeps the set's counts.
+  assert.equal(TabSearch.family(scope(partsEl, ":scope > lf-tab")), partsAtom);
   const unsub = [
     registry.mount(partsAtom),
     registry.mount(innerAtom),

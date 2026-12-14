@@ -129,7 +129,8 @@ header lists what it credits.
   `annotations/annotation-overlay/comment-placement.js` and `thread-preview.js`.
 - **One single tree owns authored markup and widgets.** The server delivers authored
   body markup inside `<template id="lf-source">`, and boot mounts one Effect UI root on
-  the parsed `<body>` (`head: false`), drawing the page and, last, `.lf-chrome`. Each widget
+  the parsed `<body>`, drawing the page and, last, `.lf-chrome`, and writing the
+  document's head (`head: true`, `runtime/document-root.js`). Each widget
   renders inside a `Seat` that loads its module via
   `Component.lazy` (showing its authored children in an inert `<tag>` while the module
   or initial page data loads) and swaps in the widget once ready.
@@ -506,10 +507,11 @@ one way, and the work under way makes that code idiomatic: written in the form E
 UI's own guides give for the same job (`node_modules/effect/ai-docs/src/90_ui/`, one
 guide per job, listed in `node_modules/effect/AGENTS.md`). Leaf's own code, its earlier
 ports and Effect's source show how Leaf works now and how Effect is built, not how
-Effect's users write the job. Where code a change touches is awkward to work with, move
-it toward that form rather than working around it; root `AGENTS.md`, "Responsiveness",
-says how the move weighs against speed. The transition's goal, order and open
-maintainer decisions live in `../notes/effect-ui-transition.md`.
+Effect's users write the job. Where one of Leaf's lints refuses the form a guide gives
+for a job, the lint changes rather than the code. Where code a change touches is awkward
+to work with, move it toward that form rather than working around it; root `AGENTS.md`,
+"Responsiveness", says how the move weighs against speed. The transition's goal, order
+and open maintainer decisions live in `../notes/effect-ui-transition.md`.
 
 The aim is Leaf code that a reader who knows Effect UI recognizes as an ordinary Effect
 UI app, and a port that falls short of that form isn't finished, whatever it saves. A

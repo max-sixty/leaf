@@ -98,6 +98,30 @@ async function withDiff(before, after, check, attrs) {
 const marks = (root, selector) =>
   [...root.querySelectorAll(selector)].map((el) => el.textContent);
 
+/** The words under `root`, each `del` in `[-…-]` and each `ins` in `[+…+]`, with runs of
+ * whitespace as one space. @param {Node} root @returns {string} */
+const wdiff = (root) =>
+  [...root.childNodes]
+    .map((node) =>
+      !(node instanceof Element)
+        ? (node.textContent ?? "")
+        : node.localName === "del"
+          ? `[-${node.textContent}-]`
+          : node.localName === "ins"
+            ? `[+${node.textContent}+]`
+            : ` ${wdiff(node)} `,
+    )
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Each body row under `root`, its cells' words (`wdiff`) between bars.
+ * @param {ParentNode} root */
+const rows = (root) =>
+  [...root.querySelectorAll("tbody tr")].map((tr) =>
+    [...tr.children].map(wdiff).join(" | "),
+  );
+
 test("a hard-wrapped reflow of a paragraph draws no change", () =>
   withDiff(
     "At the end of each turn, sparkjoy asks the model whether to compact and, if so, compacts the session.\n",
@@ -172,31 +196,18 @@ test("a table's new and dropped rows and columns are marked whole, and a changed
     ].join("\n") + "\n",
     ({ body, summary }) => {
       assert.equal(summary, "2 changed blocks");
-      const [rows, columns] = [...body.querySelectorAll(":scope > table")];
-      assert.deepEqual(
-        [...rows.querySelectorAll("tbody tr")].map(
-          (tr) =>
-            `${tr.className || "same"}: ${[...tr.children].map((cell) => cell.textContent).join(" | ")}`,
-        ),
-        [
-          "same: alpha | one dollareuro",
-          "lf-prose-diff-row-del: beta | two",
-          "same: gamma | three",
-          "lf-prose-diff-row-ins: delta | four",
-        ],
-      );
-      assert.deepEqual(marks(rows, "tbody tr:first-child td del"), ["dollar"]);
-      assert.deepEqual(marks(rows, "tbody tr:first-child td ins"), ["euro"]);
+      const [prices, columns] = [...body.querySelectorAll(":scope > table")];
+      assert.deepEqual(rows(prices), [
+        "alpha | one [-dollar-][+euro+]",
+        "[-beta-] | [-two-]",
+        "gamma | three",
+        "[+delta+] | [+four+]",
+      ]);
       assert.deepEqual(
         [...columns.querySelectorAll("tr")].map((tr) =>
-          [...tr.children].map(
-            (cell) => `${cell.className || "same"}: ${cell.textContent}`,
-          ),
+          [...tr.children].map(wdiff).join(" | "),
         ),
-        [
-          ["same: Key", "lf-prose-diff-cell-ins: Kind", "same: Value"],
-          ["same: a", "lf-prose-diff-cell-ins: int", "same: 1"],
-        ],
+        ["Key | [+Kind+] | Value", "a | [+int+] | 1"],
       );
     },
   ));
@@ -229,30 +240,42 @@ test("a rewritten sentence is replaced whole rather than shredded across shared 
     },
   ));
 
-test("a block only one text holds is itself a block-level del or ins", () =>
+test("a block only one text holds has every word marked, inside its own elements", () =>
   // An inline `ins` around a paragraph splits into an empty marked line on each side.
   withDiff(
-    "Stays.\n\nDropped entirely, with nothing in common.\n\n- first\n- second\n",
-    "Stays.\n\n| new |\n| --- |\n| row |\n\n- first\n- > a quoted new item\n- second\n",
+    "Stays.\n\nDropped entirely, with nothing in common.\n\n- first\n- second\n\n1. gone one\n2. gone two\n",
+    "Stays.\n\n| new |\n| --- |\n| row |\n\n- first\n- > a quoted new item\n- second\n\n---\n\n```py\nx = 1\ny = 2\n```\n",
     ({ body, summary }) => {
-      assert.equal(summary, "3 changed blocks");
-      const del = body.querySelector(":scope > del.lf-prose-diff-block-del");
-      assert.equal(del?.firstElementChild?.localName, "p");
-      assert.equal(del?.textContent, "Dropped entirely, with nothing in common.");
-      const ins = body.querySelector(":scope > ins.lf-prose-diff-block-ins");
-      assert.equal(ins?.firstElementChild?.localName, "table");
-      // A list holds only items, so a new item keeps its `li` and the box goes inside.
-      const item = body.querySelector("ul > li > ins.lf-prose-diff-block-ins");
-      assert.equal(item?.firstElementChild?.localName, "blockquote");
+      // A whole list counts each of its items, as an edited one does.
+      assert.equal(summary, "7 changed blocks");
       assert.deepEqual(
-        [...body.querySelectorAll("ul > li")].map((li) => li.textContent?.trim()),
-        ["first", "a quoted new item", "second"],
+        [...body.children]
+          .slice(0, 5)
+          .map((block) => `${block.localName}: ${wdiff(block)}`),
+        [
+          "p: Stays.",
+          "p: [-Dropped entirely, with nothing in common.-]",
+          "table: [+new+] [+row+]",
+          "ul: first [+a quoted new item+] second",
+          "ol: [-gone one-] [-gone two-]",
+        ],
       );
-      for (const mark of body.querySelectorAll("del, ins")) {
-        if (mark.querySelector("p, table, ul, ol, blockquote, pre, div")) {
-          assert.match(mark.className, /^lf-prose-diff-block-(del|ins)$/);
-        }
-      }
+      assert.equal(
+        body.querySelector("ul > li > blockquote > p > ins")?.textContent,
+        "a quoted new item",
+      );
+      // A rule holds no words, so its mark goes around it.
+      assert.ok(body.querySelector(":scope > ins > hr"));
+      // A code block's lines are marked one by one inside its code, which keeps its
+      // language, so the page boxes each line as it does a changed block's.
+      assert.deepEqual(marks(body, ":scope > pre > code.language-py > ins"), [
+        "x = 1\n",
+        "y = 2\n",
+      ]);
+      assert.equal(
+        body.querySelector(":is(del, ins) :is(p, table, ul, ol, blockquote, pre, div)"),
+        null,
+      );
     },
   ));
 
@@ -263,16 +286,14 @@ test("an edited block stays paired with its earlier version beside blocks added 
     ({ body, summary }) => {
       // The head counts each changed item, not the list that holds them.
       assert.equal(summary, "5 changed blocks");
-      assert.deepEqual(marks(body, ".lf-prose-diff-block-del"), ["Archive orders."]);
-      assert.deepEqual(marks(body, ".lf-prose-diff-block-ins"), [
-        "Print the invoice.",
-        "Print all labels.",
+      assert.deepEqual([...body.querySelectorAll("li")].map(wdiff), [
+        "Open the order.",
+        "[-Archive orders.-]",
+        "[+Print the invoice.+]",
+        "[+Print all labels.+]",
+        "Print the receipt.[- Save a copy.-]",
+        "Check the total[- twice-].",
       ]);
-      assert.deepEqual(marks(body, "del:not(.lf-prose-diff-block-del)"), [
-        " Save a copy.",
-        " twice",
-      ]);
-      assert.deepEqual(marks(body, "ins:not(.lf-prose-diff-block-ins)"), []);
     },
   ));
 
@@ -283,16 +304,14 @@ test("an item reads the same in a tight list and a loose one", () =>
     "- Open the file.\n- Check the spelling.\n",
     "- Save a backup.\n\n- Open the file.\n- Check the spelling carefully.\n",
     ({ body }) => {
-      assert.deepEqual(
-        marks(body, ".lf-prose-diff-block-ins").map((words) => words?.trim()),
-        ["Save a backup."],
-      );
-      assert.deepEqual(marks(body, "del"), []);
-      assert.deepEqual(marks(body, "ins:not(.lf-prose-diff-block-ins)"), [
-        " carefully",
+      assert.deepEqual([...body.querySelectorAll("li")].map(wdiff), [
+        "[+Save a backup.+]",
+        "Open the file.",
+        "Check the spelling[+ carefully+].",
       ]);
-      // The two items both texts hold draw in the later text's paragraphs.
-      assert.equal(body.querySelectorAll("ul > li > p").length, 2);
+      // The two items both texts hold draw in the later text's paragraphs, as the new
+      // one does.
+      assert.equal(body.querySelectorAll("ul > li > p").length, 3);
     },
   ));
 
@@ -301,9 +320,11 @@ test("a table row inserted above a row whose first cell changed leaves that row 
     "| Name | Cost |\n| --- | --- |\n| alpha | one |\n| beta | two dollars |\n",
     "| Name | Cost |\n| --- | --- |\n| alpha | one |\n| new | nine |\n| Beta | two dollars |\n",
     ({ body }) => {
-      assert.deepEqual(marks(body, "tr.lf-prose-diff-row-ins"), ["newnine"]);
-      assert.deepEqual(marks(body, "tr:not([class]) del"), ["beta"]);
-      assert.deepEqual(marks(body, "tr:not([class]) ins"), ["Beta"]);
+      assert.deepEqual(rows(body), [
+        "alpha | one",
+        "[+new+] | [+nine+]",
+        "[-beta-][+Beta+] | two dollars",
+      ]);
     },
   ));
 
@@ -314,11 +335,7 @@ test("a changed cell beside a new column is not read as the new column's cell ch
     "| Item | Cost |\n| --- | --- |\n| A | 20 USD |\n",
     "| Item | Shipping | Cost |\n| --- | --- | --- |\n| A | 5 USD | 25 USD |\n",
     ({ body }) => {
-      assert.deepEqual(marks(body, "tbody .lf-prose-diff-cell-del"), ["20 USD"]);
-      assert.deepEqual(marks(body, "tbody .lf-prose-diff-cell-ins"), [
-        "5 USD",
-        "25 USD",
-      ]);
+      assert.deepEqual(rows(body), ["A | [-20 USD-] | [+5 USD+] | [+25 USD+]"]);
     },
   ));
 
@@ -340,10 +357,10 @@ test("code diffs by line, and a nested list item by word", () =>
     ({ body, summary }) => {
       assert.equal(summary, "2 changed blocks");
       assert.equal(body.querySelector(":scope > h2")?.textContent, "Intro");
-      assert.deepEqual(marks(body, "pre.lf-prose-diff-pre del"), ["const b = 2;\n"]);
-      assert.deepEqual(marks(body, "pre.lf-prose-diff-pre ins"), ["const b = 3;\n"]);
+      assert.deepEqual(marks(body, "pre del"), ["const b = 2;\n"]);
+      assert.deepEqual(marks(body, "pre ins"), ["const b = 3;\n"]);
       assert.equal(
-        body.querySelector("pre.lf-prose-diff-pre")?.textContent,
+        body.querySelector("pre")?.textContent,
         "const a = 1;\nconst b = 2;\nconst b = 3;\n",
       );
       assert.deepEqual(marks(body, "ul ul del"), ["Old"]);
@@ -550,7 +567,6 @@ test("a display formula changes whole, and a reflow of one without comments draw
     ].join("\n\n") + "\n",
     ({ body, summary }) => {
       assert.equal(summary, "3 changed blocks");
-      assert.equal(body.querySelector("pre.lf-prose-diff-pre"), null);
       assertAllFormulasWhole(body);
       const blocks = [...body.children];
       assert.deepEqual(
@@ -559,26 +575,23 @@ test("a display formula changes whole, and a reflow of one without comments draw
       );
       // A changed display formula shows the whole formula before and after.
       assert.equal(
-        blocks[3]?.querySelector(
-          "del.lf-prose-diff-block-del > pre > code.language-math",
-        )?.textContent,
+        blocks[3]?.querySelector("del.lf-prose-diff-block > pre > code.language-math")
+          ?.textContent,
         "J(X) = \\frac{g\\,F(X)}{X - K}\n",
       );
       assert.equal(
-        blocks[3]?.querySelector(
-          "ins.lf-prose-diff-block-ins > pre > code.language-math",
-        )?.textContent,
+        blocks[3]?.querySelector("ins.lf-prose-diff-block > pre > code.language-math")
+          ?.textContent,
         "J(X) = \\frac{g\\,F(X) + \\int_K^X c(x)\\,dx}{\\int_K^X \\eta(x)\\,dx}\n",
       );
       // Code made a formula with the same words is a change.
       assert.equal(
-        blocks[4]?.querySelector("del.lf-prose-diff-block-del > pre > code")?.className,
-        "",
+        blocks[4]?.querySelector(":scope > pre > code:not([class]) > del")?.textContent,
+        "y = m x + b\n",
       );
       assert.equal(
-        blocks[4]?.querySelector(
-          "ins.lf-prose-diff-block-ins > pre > code.language-math",
-        )?.textContent,
+        blocks[4]?.querySelector("ins.lf-prose-diff-block > pre > code.language-math")
+          ?.textContent,
         "y = m x + b\n",
       );
     },

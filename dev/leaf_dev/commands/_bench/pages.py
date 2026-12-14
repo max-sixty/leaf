@@ -280,7 +280,7 @@ def dial_sections(n: int) -> str:
     return page(
         "Reading depths",
         '<p class="lf-lede">One dial governs the findings below.</p>'
-        '<lf-dial id="bench-dial"></lf-dial>'
+        '<lf-dial id="bench-dial">'
         + "".join(
             f'<section id="dial-section-{g}"><h2>Finding {g}</h2>'
             f'<p class="gist">Cache misses explain slowdown {g}.</p>'
@@ -289,7 +289,8 @@ def dial_sections(n: int) -> str:
             "<details><summary>Method</summary><p>Compare the hit rates before and after.</p></details>"
             "</section>"
             for g in range(1, n + 1)
-        ),
+        )
+        + "</lf-dial>",
     )
 
 

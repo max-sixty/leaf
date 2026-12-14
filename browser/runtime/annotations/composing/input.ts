@@ -150,6 +150,7 @@ import type {
   InputField,
   InputOptions,
   InputSync,
+  PendingUpload,
 } from "../../records/composition-input.js";
 import type { DraftDrawing } from "../../../types/domain.js";
 import type { RaisedError } from "../../transport/errors.js";
@@ -567,7 +568,6 @@ export function wireInput(
   // loaded whole (`hydrate`), or one the box takes up afresh (`sync.arrive`), so no step
   // reaches across drafts or takes back another tab's change.
   let shelfSeen: { drawing: Drawing | null; media: readonly string[] } | null = null;
-  let arrivals = 0;
   const putDrawing: ((drawn: Drawing | null) => void) | null | undefined =
     drawing &&
     ((drawn) => {
@@ -643,9 +643,10 @@ export function wireInput(
   const sendWord = () => (typeof sends === "function" ? sends(readAtom) : sends);
   const sendLabel = () => capitalized(sendWord());
   let sending = false;
-  let uploading = false;
+  // The image upload this box holds until it lands (`addMedia`, `takeOver`).
+  let upload: PendingUpload | null = null;
   const canSend = () =>
-    !sending && !uploading && !held(readAtom) && hasContent(draftValue());
+    !sending && !upload && !held(readAtom) && hasContent(draftValue());
   // These are values of native editor state, rather than generated DOM. The
   // placeholder's rich words are `BoxHint`'s, and every control's attributes the
   // frame's.
@@ -887,7 +888,7 @@ export function wireInput(
     // The paint is the one writer of `readOnly`: a box that takes no words, and one
     // whose image is still uploading (`addMedia`), which keeps its Send and microphone.
     const shut = closed(readAtom);
-    ta.readOnly = shut || uploading;
+    ta.readOnly = shut || upload !== null;
     const ariaLabel = name();
     if (ariaLabel) keeps(ta, "aria-label", ariaLabel);
     keeps(
@@ -1040,7 +1041,7 @@ export function wireInput(
   sync.arrive = () => {
     getService(Errors).passErrorsAt(ta);
     cancelDictation();
-    arrivals += 1;
+    if (upload) upload.moved = true;
     ta.restartHistory();
     shelfSeen = { drawing: drawing?.read() ?? null, media: [...attachedMedia] };
   };
@@ -1130,13 +1131,13 @@ export function wireInput(
   // While a dictation finishes, a send or an upload runs or the box is held, a press
   // of the microphone does nothing, which it says (`aria-disabled`) and its key reads.
   const dictationHeld = (get: AtomRead) =>
-    dictationPhase() === "stopping" || sending || uploading || held(get);
+    dictationPhase() === "stopping" || sending || upload !== null || held(get);
   const activateDictation = () => {
     if (!offersDictation || dictationHeld(readAtom)) return Promise.resolve();
     return readAtom(dictationAtom).slot.activate(ta);
   };
   const submit = async (alternate = false) => {
-    if (sending || uploading || held(readAtom)) return;
+    if (sending || upload || held(readAtom)) return;
     cancelDictation();
     // A send key on an empty box answered with silence reads as a send that
     // happened — the blind drive believed exactly that. Say the nothing out loud; the
@@ -1206,34 +1207,49 @@ export function wireInput(
   // thumbnail it ends in belong to the rendering of the gesture that attached them
   // (base/rendering.js, `holdRendering`), so the box moves for the thumbnail as for the
   // user's own change rather than for news.
-  sync.addMedia = async (images: readonly Blob[]) => {
+  sync.addMedia = (images: readonly Blob[]) => {
     if (images.length) getService(Errors).passErrorsAt(ta);
-    if (!images.length || sending || uploading || held(readAtom)) return false;
+    if (!images.length || sending || upload || held(readAtom))
+      return Promise.resolve(false);
     cancelDictation();
     const allowed = allowsMedia();
     if (allowed !== true) {
       getService(Errors).raiseError(allowed, { subject: ta });
-      return false;
+      return Promise.resolve(false);
     }
     rememberWriting(ta);
-    const mayReveal = retainUserIntent();
-    uploading = true;
-    ta.setAttribute("aria-busy", "true");
-    refresh();
     // The thumbnail arriving in the shelf is the attachment's result, so only a
     // listener is told; a failure, which shows nothing, is a notice.
     getService(Notifications).announce(
       images.length === 1 ? "Adding image…" : `Adding ${images.length} images…`,
     );
-    const attachedAt = arrivals;
-    const attached = holdRendering();
+    const { uploadMedia } = getService(LayerClient);
+    const release = holdRendering();
+    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const started: PendingUpload = {
+      paths: Promise.all(images.map((image) => uploadMedia(image))),
+      mayReveal: retainUserIntent(),
+      landed: promise.finally(release),
+      settle: resolve,
+      moved: false,
+    };
+    void land(started);
+    return started.landed;
+  };
+  // A box lands the upload it holds once the bytes are there, unless it has handed the
+  // upload on, as a box that goes does, or another draft has come to it since. Each
+  // picture is decoded first, since one decoding after its tile draws grows the tile from
+  // its empty size and moves the shelf without input.
+  const land = async (pending: PendingUpload) => {
+    upload = pending;
+    ta.setAttribute("aria-busy", "true");
+    refresh();
+    const holds = () => upload === pending;
+    let attached = false;
     try {
-      const { uploadMedia } = getService(LayerClient);
-      const paths = await Promise.all(images.map((image) => uploadMedia(image)));
-      if (!paths.every((path) => path !== null)) return false;
-      // A thumbnail arrives at its picture's size. A picture that decodes after its
-      // tile is drawn grows the tile from its empty size, moving the shelf without
-      // input, so each picture is decoded first and the tile's image draws from it.
+      const paths = await pending.paths;
+      if (!holds()) return;
+      if (!paths.every((path): path is string => path !== null)) return;
       await Promise.all(
         paths.map((path) => {
           const picture = document.createElement("img");
@@ -1241,34 +1257,49 @@ export function wireInput(
           return picture.decode().catch(() => {});
         }),
       );
-      if (arrivals !== attachedAt) {
+      if (!holds()) return;
+      if (pending.moved) {
         getService(Errors).raiseError(
           "Image not added — the comment moved before it finished uploading",
+          { subject: ta },
+        );
+        return;
+      }
+      attachedMedia.push(...paths);
+      revealing = { index: attachedMedia.length - 1, mayReveal: pending.mayReveal };
+      draftChanged();
+      getService(Notifications).announce(
+        paths.length === 1 ? "Image added" : `${paths.length} images added`,
+      );
+      attached = true;
+    } catch (error) {
+      if (holds())
+        getService(Errors).raiseError(
+          `Could not add image — ${describeFailure(error)}`,
           {
             subject: ta,
           },
         );
-        return false;
-      }
-      attachedMedia.push(...paths);
-      revealing = { index: attachedMedia.length - 1, mayReveal };
-      draftChanged();
-      getService(Notifications).announce(
-        images.length === 1 ? "Image added" : `${images.length} images added`,
-      );
-      return true;
-    } catch (error) {
-      getService(Errors).raiseError(`Could not add image — ${describeFailure(error)}`, {
-        subject: ta,
-      });
-      return false;
     } finally {
-      uploading = false;
-      ta.removeAttribute("aria-busy");
-      refresh();
-      attached();
+      if (holds()) {
+        upload = null;
+        ta.removeAttribute("aria-busy");
+        refresh();
+        pending.settle(attached);
+      }
     }
   };
+  // The box going lets go of its upload, which neither it lands nor shows from here;
+  // the next box takes it up (annotations/composing/selection.js, `standBox`).
+  sync.handOver = () => {
+    const pending = upload;
+    if (!pending) return null;
+    upload = null;
+    ta.removeAttribute("aria-busy");
+    refresh();
+    return pending;
+  };
+  sync.takeOver = (pending: PendingUpload) => void land(pending);
   // The composer owns picture admission. Capture declines the field's ordinary text
   // paste before CodeMirror handles it; a direct editor without this owner keeps the
   // clipboard's text even when the payload also contains a picture.

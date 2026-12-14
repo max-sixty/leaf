@@ -8,6 +8,7 @@ import pytest
 from interact_support import ROOT, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import OBLIGATION_PAGE, live_url, panel_comment
+from render_cases_layout import solid_png
 from render_cases_navigation import patch_value
 from render_harness import (
     EXAMPLE_PACKAGES,
@@ -42,6 +43,7 @@ from browser.threads import (
     append_agent_reply,
     append_user_reply,
     clear_of_the_panel,
+    dispatch_paste,
     long_diff_thread,
     paste,
     seated_page,
@@ -1568,6 +1570,61 @@ def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user
     expect(page.locator(".lf-fp-response .lf-fab-input")).to_be_focused()
     expect(box).to_have_js_property("value", "Keep this draft and more")
     assert page.evaluate("() => window.scrollY") == scrolled
+
+
+def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed_since(
+    browser, serve
+):
+    """An image the user pasted is still uploading when a new patch drops the file the
+    comment box stands on. The upload belongs to the comment, not to the box that went:
+    the box drawn afresh beside the diff holds it busy, as the first did, and the image
+    lands there beside the words, so the draft the server keeps holds both and the
+    user's next words join them."""
+    url = serve(
+        leaf_page(
+            "diff",
+            f'<h1 id="title">Review</h1>{SEAT_FILLER}<lf-diff id="patch" '
+            f'source="review-patch"></lf-diff>{SEAT_FILLER}',
+        )
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
+    )
+    page = open_page(browser, url)
+    choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
+    box = page.locator(".lf-fab-input")
+    seated = page.locator(
+        'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']'
+    )
+    expect(seated.locator(".lf-fab-input")).to_be_focused()
+    page.keyboard.type("Keep my draft")
+    uploads = []
+    page.route(
+        lambda url: url.endswith("/api/media"), lambda route: uploads.append(route)
+    )
+    with page.expect_request(lambda request: request.url.endswith("/api/media")):
+        dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    expect(box).to_have_attribute("aria-busy", "true")
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", _files_manifest("app.py")
+    )
+    told(page)
+    expect(seated).to_have_count(0)
+    expect(box).to_be_focused()
+    # The box drawn afresh holds the upload, busy, and takes no words while it runs, as
+    # the box the image was pasted in did.
+    expect(box).to_have_attribute("aria-busy", "true")
+    page.keyboard.type(" and more")
+    expect(box).to_have_js_property("value", "Keep my draft")
+    with page.expect_response(lambda response: response.url.endswith("/api/media")):
+        uploads[0].continue_()
+    expect(box).not_to_have_attribute("aria-busy", "true")
+    expect(page.locator(".lf-composer-media-item")).to_have_count(1)
+    expect(box).to_be_focused()
+    page.keyboard.type(" and more")
+    expect(box).to_have_js_property("value", "Keep my draft and more")
+    [kept] = [d["text"] for d in stored_drafts(page).values()]
+    assert kept.startswith("Keep my draft and more\n\n![Attached image](/media/"), kept
 
 
 def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reorders(

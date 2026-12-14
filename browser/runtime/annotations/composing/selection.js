@@ -129,6 +129,7 @@ import {
 
 
 
+
 // The comment field keeps Send or Dictate as its primary action. Other responses
 // open in one anchored picker from a ⋯ in the field's corner, Tab, or e. The same
 // picker follows the composer between the floating panel, a passage, and a widget
@@ -200,11 +201,13 @@ import {
 
 // The comment's session: the box standing now, and what the box that went last held,
 // which the next takes up: its words, caret and undo history (`held`), its whole draft,
-// pictures included (`value`), and whether the user was writing in it (`writing`).
+// pictures included (`value`), whether the user was writing in it (`writing`), and an
+// image still uploading, which the next box shows busy and lands (`upload`).
 // The field marks the user writing as they come into it and lets go as they leave it
 // for somewhere still on the page; a field a draw takes away, with the user in it,
 // leaves the mark standing, since Chromium blurs a node it removes and other engines
 // say nothing.
+
 
 
 
@@ -216,6 +219,7 @@ const session = createStateAtom                 ({
   held: null,
   value: "",
   writing: false,
+  upload: null,
 });
 /** The comment box standing now, read through `get`, or as it stands without one. */
 export const commentBox = (get           ) =>
@@ -283,7 +287,11 @@ export function createSelectionComposer({
     arrive: () => {
       const standing = commentBox();
       if (standing) standing.sync.arrive();
-      else session.set({ ...session.peek(), held: null });
+      else {
+        const { upload } = session.peek();
+        if (upload) upload.moved = true;
+        session.set({ ...session.peek(), held: null });
+      }
     },
     empty: (get          ) => {
       const { box: standing, value } = get(session.atom);
@@ -955,13 +963,15 @@ export function createSelectionComposer({
     const prior = session.peek();
     const from = prior.box;
     const held = from ? from.input.held : prior.held;
+    const upload = from ? from.sync.handOver() : prior.upload;
     input.value = from ? from.sync.value() : prior.value;
     composer?.append(input);
     const sync = wire(input, trigger);
     if (held && held.text === input.value) input.adopt?.(held);
     const made              = { bar, input, sync, trigger };
     const writing = prior.writing;
-    session.set({ box: made, held: null, value: "", writing });
+    session.set({ box: made, held: null, value: "", writing, upload: null });
+    if (upload) sync.takeOver(upload);
     const listening = new AbortController();
     const { signal } = listening;
     // Tab opens responses from the editor, outside a list item, where the editor takes
@@ -1029,6 +1039,7 @@ export function createSelectionComposer({
           held: input.held ?? null,
           value: sync.value(),
           writing: now.writing,
+          upload: sync.handOver(),
         });
       },
     };

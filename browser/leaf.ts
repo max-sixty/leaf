@@ -13,6 +13,7 @@ import { seatLayer } from "./runtime/host/widget-seat.js";
 import {
   offlineInteractive,
   runtime,
+  runtimeResource,
   annotationMode,
 } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
@@ -85,7 +86,7 @@ import type { OpenThread } from "./runtime/records/thread/address.js";
 import { commandHintLayer } from "./runtime/readings/key-badges/command-hints.js";
 import { marginBarLayer } from "./runtime/features/margin-bars.js";
 import { takeInitialDocument } from "./runtime/features/version.js";
-import { loadIcon, mountPageStatus } from "./runtime/panel/page-status.js";
+import { mountPageStatus } from "./runtime/panel/page-status.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
 
@@ -105,7 +106,7 @@ import { focusDestination, focused } from "./runtime/dom/focus.js";
 import { drawn } from "./runtime/dom/focus-targets.js";
 import { readAtom } from "./runtime/base/state-atom.js";
 import { inChrome } from "./runtime/base/ui-marks.js";
-import { liveEl, Notifications } from "./runtime/transport/notifications.js";
+import { Notifications } from "./runtime/transport/notifications.js";
 import { retainUserIntent, restrictUserIntent } from "./runtime/dom/user-intent.js";
 import { installMoveSelection } from "./runtime/dom/dom-move.js";
 import { holdSelection } from "./runtime/dom/native-selection.js";
@@ -308,12 +309,12 @@ async function boot() {
     // the host has (bootstrap.js).
     const start = {
       authored: authoredRootOf(initialDocument.source.ownerDocument.documentElement),
+      icon: runtimeResource("/icon.svg"),
       connection: await window.lfSampleConnection,
     };
     if (!offlineInteractive) {
       // One permanent home for the chrome's foreground; none of these live descendants is
       // reparented.
-      chromeForeground.append(liveEl);
       chromeRoot.append(marginBarLayer, drawingPaint.layer, chromeForeground);
       // One root on `<body>` draws the page and, after it, the chrome (document-root.js).
       await mountDocument(rootLayer, start, entryScope, memoMap);
@@ -539,24 +540,17 @@ async function boot() {
       // Measure any sticky page header before widget modules fetch so workspace views
       // fill the exact remaining viewport height from first paint.
       readDocumentHeaders();
-      const [upgraded] = await Promise.all([
-        upgradeWidgets({
-          initialDocument: captured,
-          buildReactionBar: () =>
-            offlineInteractive
-              ? undefined
-              : reactions.buildReactBar({
-                  withdrawReaction: app.withdraw,
-                  postReaction: app.post,
-                }),
-          afterScripts: reapplyCarry,
-        }),
-        offlineInteractive
-          ? Promise.resolve()
-          : Effect.runPromiseWith(coreContext)(loadIcon).catch((error) =>
-              layerClient.reportPageError(error, "tab icon failed to load"),
-            ),
-      ]);
+      const upgraded = await upgradeWidgets({
+        initialDocument: captured,
+        buildReactionBar: () =>
+          offlineInteractive
+            ? undefined
+            : reactions.buildReactBar({
+                withdrawReaction: app.withdraw,
+                postReaction: app.post,
+              }),
+        afterScripts: reapplyCarry,
+      });
       if (!upgraded) return;
       // Read native document layout and subscribe annotations to its later changes.
       openDocumentLayout({

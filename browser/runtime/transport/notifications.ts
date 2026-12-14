@@ -57,9 +57,9 @@ import {
   FiberHandle,
   FiberSet,
   Layer,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { el } from "../lib/elements.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
 import { leafSays, wordsText } from "../base/voice.js";
@@ -122,8 +122,15 @@ export type NotificationsService = Readonly<{
   gesture: (moment: Moment) => void;
 }>;
 
-export const liveEl = el("div", "lf-ui lf-live");
-liveEl.setAttribute("aria-live", "polite");
+// What the live region says, which the chrome draws (document-root.js, `ChromeRoot`):
+// the latest announcement's words, numbered (`n`) so words said again arrive as a new
+// node the reader speaks, and nothing between one announcement and the next.
+type LiveWords = Readonly<{ text: string; n: number }>;
+const liveWordsState = Atom.make<LiveWords>({ text: "", n: 0 });
+export const liveWordsAtom: Atom.Atom<LiveWords> = Atom.make((get) =>
+  get(liveWordsState),
+);
+export const LiveWords = UiAtom.share(liveWordsAtom, { name: "LiveWords" });
 
 // How long a notice holds its seat before the seat's own words come back: long
 // enough to read a recorded acknowledgement, short enough that the state behind it is
@@ -206,11 +213,6 @@ function premisesHold(
 // can act: a gesture the log refused, or one taken back by any route, takes its notice
 // away. An input on the press itself, which a press marks with `NOTICE_PRESS`, keeps it.
 export const NOTICE_PRESS = "data-lf-notice-press";
-
-function announceNow(msg: Words | ((get: AtomRead) => Words), get: AtomRead) {
-  if (liveEl.firstChild) liveEl.replaceChildren();
-  liveEl.append(wordsText(typeof msg === "function" ? msg(get) : msg).trim());
-}
 
 export class Notifications extends Context.Service<
   Notifications,
@@ -307,12 +309,17 @@ export class Notifications extends Context.Service<
         // function of the registry's reads, read as they are said: after the gesture's
         // frame has laid the page out, so the reading lays out nothing in the gesture's
         // own task.
-        if (liveEl.firstChild) liveEl.replaceChildren();
+        setAtom(liveWordsState, { text: "", n: registry.get(liveWordsState).n });
         runAnnounce(
           Effect.sleep(30).pipe(
             Effect.andThen(
               Effect.sync(() => {
-                announceNow(msg, readInRegistry);
+                setAtom(liveWordsState, {
+                  text: wordsText(
+                    typeof msg === "function" ? msg(readInRegistry) : msg,
+                  ).trim(),
+                  n: registry.get(liveWordsState).n + 1,
+                });
               }),
             ),
           ),

@@ -34,6 +34,7 @@
    UI draws here as a child of `ChromeRoot`, the floating comment box ahead of that
    node, where it stood among the imperative chrome. */
 import {
+  AsyncResult,
   AtomRegistry,
   Cause,
   Command,
@@ -108,7 +109,14 @@ import { LiveLeaves } from "./host/live-leaves.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutView, aboutOpening } from "./panel/page-about.js";
-import { tabTitleAtom } from "./panel/page-status.js";
+import {
+  StatusNews,
+  TabIcon,
+  tabIconLayer,
+  TabTone,
+  tabTitleAtom,
+  toneMark,
+} from "./panel/page-status.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -132,7 +140,7 @@ import { openDocumentLayer } from "./base/document-context.js";
 import { leafHttpLayer } from "./transport/http.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { LayerClient } from "./transport/layer-client.js";
-import { Notifications } from "./transport/notifications.js";
+import { LiveWords, Notifications } from "./transport/notifications.js";
 import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
@@ -265,6 +273,7 @@ export const ChromeRoot = Html.component({
     map: MapOpening,
     viewer: ViewerOpening,
     comment: CommentSeat,
+    live: LiveWords,
   },
 }).make({
   init: () => null,
@@ -306,6 +315,16 @@ export const ChromeRoot = Html.component({
           .key("imperative")
           .style({ display: "contents" })
           .onMount(Adopt({ nodes: [chromeRoot] })),
+        // What Leaf says to a screen reader (transport/notifications.js, `LiveWords`).
+        h.div
+          .key("live")
+          .class("lf-ui lf-live")
+          .attr("aria-live", "polite")
+          .children(
+            h.reads.live.text
+              ? h.span.key(String(h.reads.live.n)).children(h.reads.live.text)
+              : undefined,
+          ),
         h.reads.about
           ? AboutView(h, {
               key: String(h.reads.about.key),
@@ -362,6 +381,8 @@ const Authored = Schema.Struct({
  *  sample, the settings its host offered with the port. */
 export type DocumentProps = Readonly<{
   authored: AuthoredRoot;
+  // Leaf's mark, which the tab wears until the leaf's tone colours it (`TabIcon`).
+  icon: string;
   sample: Readonly<{ window: boolean; appearance: SampleAppearance | null }> | null;
 }>;
 
@@ -372,6 +393,8 @@ const DocumentMessage = UiSchema.TaggedEnum({
   Titled: { title: Schema.String },
   // The document's title now reads `title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
+  // The panel's leaf wears `tone` (panel/page-status.js, `TabTone`).
+  Toned: { tone: Schema.String },
   // The sample's host asked that it lay out as a window or a block.
   Framed: { window: Schema.Boolean },
 });
@@ -416,6 +439,7 @@ const LeafDocument = Html.component({
   name: "leaf/Document",
   props: Schema.Struct({
     authored: Authored,
+    icon: Schema.String,
     sample: Schema.NullOr(
       Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
     ),
@@ -430,9 +454,13 @@ const LeafDocument = Html.component({
     // which can come after a later title, as when a revision's count and its title
     // arrive in turn.
     drawing: Schema.Array(Schema.String),
+    // The colour the panel's leaf wears for the agent's state (panel/page-status.js,
+    // `TabTone`), which the tab's icon wears.
+    tone: Schema.NullOr(Schema.String),
     sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
   }),
   message: DocumentMessage,
+  queries: { icon: { query: TabIcon, args: () => ({}) } },
   reads: {
     nodes: PageSource,
     // A copy in the Model, since a component's `head` reads only its Model, props and
@@ -446,17 +474,24 @@ const LeafDocument = Html.component({
       provider: TabTitle,
       onChange: (title: string) => DocumentMessage.Titled({ title }),
     },
+    tone: {
+      provider: TabTone,
+      onChange: (tone: string | null) =>
+        tone === null ? undefined : DocumentMessage.Toned({ tone }),
+    },
   },
 }).make({
   init: ({ props }) => ({
     authored: props.authored,
     title: null,
     drawing: [],
+    tone: null,
     sample: props.sample && { window: props.sample.window },
   }),
   update: {
     Revised: ($, { authored }) =>
       $.evolve({ authored }).run(AuthoredTitle.set(authored.title)),
+    Toned: ($, { tone }) => $.evolve({ tone }),
     Titled: ($, { title }) =>
       $.evolve({ title, drawing: (drawing) => [...drawing, title] }),
     // A title the root drew comes back as its own write. Any other is the page's own
@@ -472,12 +507,22 @@ const LeafDocument = Html.component({
   },
   subscriptions: () => [
     TitleWrites,
+    StatusNews,
     hearDocumentLayers,
     flushSubscription("leaf/TypedWords", createTypedWordsHook, pageSourceAtom),
     ReadingPlace,
   ],
-  head: ({ model: { authored, title, sample } }) => [
+  head: ({ model: { authored, title, tone, sample }, props, queries }) => [
     ...(title === null ? [] : [Head.title(title)]),
+    HtmlHead.link({
+      key: "lf-icon",
+      rel: "icon",
+      type: "image/svg+xml",
+      href:
+        tone !== null && AsyncResult.isSuccess(queries.icon)
+          ? toneMark(queries.icon.value, tone)
+          : props.icon,
+    }),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
     ...(sample && !sample.window
@@ -637,11 +682,16 @@ export const pageInputsLayer = Layer.mergeAll(
  *  content and the notice of the fault), and reloads if the root fails. `authored` is
  *  what the delivered `<html>` says of its `lang` and `dir`. */
 export async function mountDocument<A>(
-  rootLayer: Layer.Layer<Errors | PressMapItem | A, never, AtomRegistry.AtomRegistry>,
+  rootLayer: Layer.Layer<
+    Errors | Notifications | PressMapItem | A,
+    never,
+    AtomRegistry.AtomRegistry
+  >,
   {
     authored,
+    icon,
     connection,
-  }: { authored: AuthoredRoot; connection: SampleConnection | undefined },
+  }: { authored: AuthoredRoot; icon: string; connection: SampleConnection | undefined },
   scope: Scope.Closeable = Scope.makeUnsafe(),
   memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
 ): Promise<() => Promise<void>> {
@@ -649,6 +699,7 @@ export async function mountDocument<A>(
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
   const props: DocumentProps = {
     authored,
+    icon,
     sample: connection
       ? {
           window: connection.settings.window,
@@ -663,6 +714,7 @@ export async function mountDocument<A>(
         reportAboutErrorLayer,
         commandReferenceLayer,
         pageInputsLayer,
+        tabIconLayer,
         hostedSampleLayer(connection?.port),
       ).pipe(Layer.provideMerge(rootLayer)),
       scope,

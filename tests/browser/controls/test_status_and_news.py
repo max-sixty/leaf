@@ -92,6 +92,27 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
             page.unroute("**/api/**")
 
 
+def test_words_said_again_reach_a_screen_reader_again(browser, serve):
+    """A screen reader speaks the words that arrive in a live region. Words Leaf says a
+    second time leave the region empty before they arrive again, so the reader hears
+    them again rather than finding the region holding what it already said."""
+    page = open_page(browser, serve(SUGGESTION_PAGE))
+    page.evaluate(
+        """() => {
+          const live = document.querySelector('.lf-live');
+          window.__heard = [];
+          new MutationObserver(() => window.__heard.push(live.textContent))
+            .observe(live, {childList: true, characterData: true, subtree: true});
+        }"""
+    )
+    for _ in range(2):
+        page.evaluate(
+            "dispatchEvent(new CustomEvent('lf-announce', {detail: 'Saved'}))"
+        )
+        page.wait_for_function("() => window.__heard.at(-1) === 'Saved'")
+    assert page.evaluate("window.__heard") == ["Saved", "", "Saved"]
+
+
 def test_the_neighbour_reading_detects_a_whole_row_moving_on_press(browser):
     """Moving the containing row must not cancel a control's screen displacement."""
     page = browser.unwatched.new_page()

@@ -12,7 +12,6 @@ atom-pump	browser/runtime/features/version.ts	createVersionController	1
 atom-pump	browser/runtime/panel/field-controller.ts	createFieldController	1
 atom-pump	browser/runtime/panel/floating-panel.ts	createFloatingPanel	6
 atom-pump	browser/runtime/panel/page-keys/controller.ts	mountKeyboard	1
-atom-pump	browser/runtime/panel/page-status.ts	mountPageStatus	1
 atom-pump	browser/runtime/panel/queue-controller.ts	createQueueController	1
 atom-pump	browser/runtime/readings/effect-root.ts	mountChrome	1
 atom-pump	browser/runtime/records/code-copy.ts	watchCodeBlocks	1
@@ -466,7 +465,7 @@ element-channel	packages/default/widgets/lf-chart.ts	ChartSurface	1
 element-channel	packages/diagram/widgets/lf-diagram.ts	installDrawing	1
 element-channel	packages/playwright/widgets/lf-trace.ts	ConnectTrace	1
 element-channel	packages/timeline/widgets/lf-timeline.ts	DeclareTimeline	1
-hand-runtime	browser/leaf.ts	boot	5
+hand-runtime	browser/leaf.ts	boot	4
 hand-runtime	browser/runtime/base/document-context.ts	buildDocumentBaseLayer	1
 hand-runtime	browser/runtime/base/document-context.ts	createEntry	1
 hand-runtime	browser/runtime/base/document-context.ts	documentEntryFor	2
@@ -834,15 +833,6 @@ module-state	browser/runtime/panel/page-keys/go-to-sequence.ts	targetFilter	1
 module-state	browser/runtime/panel/page-keys/status-context.ts	context	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	registered	1
 module-state	browser/runtime/panel/page-keys/touch-controls.ts	stanceRegistered	1
-module-state	browser/runtime/panel/page-status.ts	holdBlocked	1
-module-state	browser/runtime/panel/page-status.ts	iconMark	1
-module-state	browser/runtime/panel/page-status.ts	iconUrls	1
-module-state	browser/runtime/panel/page-status.ts	saidActionableWork	1
-module-state	browser/runtime/panel/page-status.ts	saidKind	1
-module-state	browser/runtime/panel/page-status.ts	saidTone	1
-module-state	browser/runtime/panel/page-status.ts	tabLink	1
-module-state	browser/runtime/panel/page-status.ts	tone	1
-module-state	browser/runtime/panel/page-status.ts	toneProbe	1
 module-state	browser/runtime/panel/page-status.ts	upgraded	1
 module-state	browser/runtime/panel/queue-view.ts	pendingSeats	1
 module-state	browser/runtime/panel/user-view.ts	loading	1
@@ -1144,7 +1134,6 @@ named	browser/runtime/state/registry.ts	adoptRegistry	1
 named	browser/runtime/state/semantic-application.ts	createSemanticApplication.publishFold	1
 named	browser/runtime/state/semantic-state.ts	documentPassAtom	1
 named	browser/runtime/transport/copy-control.ts	copyControl	1
-named	browser/runtime/transport/notifications.ts	liveEl	1
 service-bridge	browser/leaf.ts	boot	2
 service-bridge	browser/runtime/annotations/anchor-controls.ts	createAnchorControls	1
 service-bridge	browser/runtime/annotations/annotation-layer.ts	toggleAnnotations	1
@@ -1185,7 +1174,6 @@ service-bridge	browser/runtime/panel/menu-controller.ts	createMenuController	3
 service-bridge	browser/runtime/panel/navigation.ts	stepThread	1
 service-bridge	browser/runtime/panel/page-keys/go-to-sequence.ts	createGoToSequence	2
 service-bridge	browser/runtime/panel/page-keys/status-context.ts	paintStatusContext	1
-service-bridge	browser/runtime/panel/page-status.ts	paintStatus	3
 service-bridge	browser/runtime/panel/panel-keyboard-controller.ts	createPanelKeyboardController	2
 service-bridge	browser/runtime/panel/queue-walk.ts	createQueueWalk	1
 service-bridge	browser/runtime/readings/effect-root.ts	mountRoot	1

@@ -23,7 +23,7 @@ import {
   Notifications,
   answeringStepAtom,
   gestureAtom,
-  liveEl,
+  liveWordsAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 
@@ -163,17 +163,17 @@ test("a notice whose press or premise does not stand is skipped without speaking
   t.after(() => newsValid.dispose());
   notice("Active news", { background: true, stands: (get) => get(newsValid.atom) });
   t.mock.timers.tick(30);
-  liveEl.replaceChildren();
+  const said = readAtom(liveWordsAtom);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
   // Foreground notice whose press.stands() is already false must be skipped cleanly,
-  // must not speak to liveEl, and must not corrupt the active notice's premise watch.
+  // must not speak, and must not corrupt the active notice's premise watch.
   notice("Stale action", {
     press: { action: "undo", command: null, run: () => {}, stands: () => false },
   });
   t.mock.timers.tick(30);
-  assert.equal(liveEl.textContent, "");
+  assert.equal(readAtom(liveWordsAtom), said);
   assert.equal(readAtom(noticeReadingAtom).visible, true);
   assert.equal(readAtom(noticeReadingAtom).message, "Active news");
 
@@ -352,15 +352,11 @@ test("retiring notices with premise watches leaves no extra registry nodes behin
 test("overlapping announcements deliver each announcement instead of cancelling the earlier one", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
-  liveEl.replaceChildren();
-
   const spoken = [];
-  const observer = new MutationObserver(() => {
-    const words = liveEl.textContent;
-    if (words) spoken.push(words);
+  const stop = documentRuntime.registry.subscribe(liveWordsAtom, ({ text }) => {
+    if (text) spoken.push(text);
   });
-  observer.observe(liveEl, { childList: true, subtree: true });
-  t.after(() => observer.disconnect());
+  t.after(stop);
 
   notifications.announce("First");
   t.mock.timers.tick(10);

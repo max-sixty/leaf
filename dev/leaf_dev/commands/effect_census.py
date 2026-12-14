@@ -302,7 +302,6 @@ NAMED = (
     ("panel/panel-state.ts", "createPanelStore"),
     ("panel/box-motion-controller.ts", "createBoxMotionController"),
     ("panel/threads-controller.ts", "createThreadsController.settleKeyAtom"),
-    ("transport/notifications.ts", "liveEl"),
     # History, views and the thread address.
     ("records/history.ts", "pushEntry replaceEntry reloadAt"),
     ("records/thread/address.ts", "createThreadAddress.followOpenThread.last"),

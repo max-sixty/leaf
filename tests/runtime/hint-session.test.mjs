@@ -45,7 +45,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
   gestureAtom,
-  liveEl,
+  liveWordsAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
 import { mountRepaint } from "/runtime/dom/repaint.js";
@@ -279,7 +279,7 @@ function hintMap(t, names) {
     heard: async () => {
       await afterTask();
       t.mock.timers.tick(30);
-      return liveEl.textContent;
+      return readAtom(liveWordsAtom).text;
     },
   };
 }

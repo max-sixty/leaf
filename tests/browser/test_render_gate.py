@@ -1176,11 +1176,18 @@ def test_arrival_reading_reports_a_deterministic_transition(browser, serve):
     def start_transition(page):
         page.add_init_script(
             # The paragraph arrives when the runtime mounts the authored tree, after
-            # the document has parsed, so the transition starts once it stands.
+            # the document has parsed, so the transition starts once it stands. The
+            # paragraph says it is still at work for two frames (`pending-task`), so
+            # the page presents after the transition has begun, however soon it could
+            # otherwise.
             """new MutationObserver((_, observer) => {
               const target = document.querySelector("#arrival");
               if (!target) return;
               observer.disconnect();
+              const working = new Event("pending-task", { bubbles: true, composed: true });
+              working.complete = new Promise((done) =>
+                requestAnimationFrame(() => requestAnimationFrame(done)));
+              target.dispatchEvent(working);
               getComputedStyle(target).color;
               requestAnimationFrame(() => target.classList.add("lf-arrived"));
             }).observe(document, { childList: true, subtree: true });"""

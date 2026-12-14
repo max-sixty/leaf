@@ -116,6 +116,7 @@ import {
   versionsListView,
   versionsWalkModel,
 } from "./versions-list.js";
+import { TabTone } from "./page-status.js";
 
 const SearchRef = Html.ref("FloatingPanel.search", "input");
 const LeafRef = Html.ref("FloatingPanel.leaf", "button");
@@ -419,6 +420,8 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   Focused: { at: PanelFocusFacts },
   // Enter in Menu's or Threads' search, which opens the match it names.
   OpenedMatch: { binding: Schema.String },
+  // The leaf wears this colour for the agent's state (`LeafTone`).
+  ToneColoured: { colour: Schema.String },
 });
 type FloatingPanelMessage = (typeof FloatingPanelMessage)["Type"];
 type H = Html.H<FloatingPanelMessage>;
@@ -495,6 +498,23 @@ export function isInPanelList(
     listed()
   );
 }
+
+// The colour the leaf's mark wears for the agent's state, read off the mark as each tone
+// it wears is drawn, which the tab's icon wears too (`ToneColoured`; page-status.js,
+// `TabTone`). It is the tone's one look (chrome.css), so a project that themes a tone's
+// colour themes the tab with it.
+export const LeafTone = Mount.makeStream(
+  "FloatingPanel.leafTone",
+  { args: { tone: Schema.String } },
+  (press: HTMLElement, _args, changes: Stream.Stream<{ tone: string }>) =>
+    changes.pipe(
+      Stream.map(() => press.querySelector('svg[data-lf-icon="leaf"]')),
+      Stream.filter((mark): mark is SVGElement => mark instanceof SVGElement),
+      Stream.map((mark) =>
+        FloatingPanelMessage.ToneColoured({ colour: getComputedStyle(mark).color }),
+      ),
+    ),
+);
 
 // Tells `update` where the user is in the panel each time focus moves, from the node
 // focus lands on (`Focused`).
@@ -1472,6 +1492,7 @@ export const FloatingPanelView = Html.component({
     // writes no Model: a render here would write the props' earlier words over the
     // letter just typed before the props that carry it arrive.
     UpdatedQuery: ($, { value }) => $.emit(FloatingPanelEvents.UpdatedQuery({ value })),
+    ToneColoured: ($, { colour }) => $.run(TabTone.set(colour)),
     Walked: ($, { binding, from }) => {
       const { stops, versionFor } = panelWalkModel($.props.stage, $.props.searchMode);
       const current = from !== null ? (versionFor.get(from) ?? from) : null;
@@ -1743,6 +1764,7 @@ export const FloatingPanelView = Html.component({
             press
               .ref(LeafRef)
               .attr("data-lf-tone", leaf.tone || undefined)
+              .onMount(LeafTone({ tone: leaf.tone }))
               .attr(
                 "aria-expanded",
                 leaf.expanded === null ? undefined : leaf.expanded ? "true" : "false",

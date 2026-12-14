@@ -13,6 +13,7 @@ import { Adopt, mountChrome } from "/runtime/readings/effect-root.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import {
   FloatingPanelView,
+  LeafTone,
   PanelFocus,
   PanelSearchField,
   PanelWalk,
@@ -76,6 +77,7 @@ const scene = (props, steps) =>
     const activeKey =
       listSearching && props.query.trim() !== "" ? (optionKeys[0] ?? null) : null;
     s.expectMount(PanelFocus({}));
+    s.expectMount(LeafTone({ tone: props.leaf.tone }));
     s.expectMount(
       PanelWalk({
         openingKey: props.stage?.openingKey ?? null,

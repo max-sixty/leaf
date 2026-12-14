@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import urljoin
 
 import pytest
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, record_claim, working
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -116,21 +116,34 @@ class _ProblemPage:
         pass
 
 
-def test_live_revision_retains_the_runtime_favicon(browser, serve):
-    """In-place activation keeps the runtime-owned tab status surface."""
-    second = LONG_PAGE.replace("<title>long</title>", "<title>second</title>")
-    page = open_page(browser, live_url(serve(LONG_PAGE)))
-    page.evaluate(
-        "() => { window.__lfFavicon = document.querySelector('link[rel=icon]'); }"
+def test_the_tab_icon_wears_the_agents_tone_through_a_revision(browser, serve):
+    """The tab's icon is Leaf's mark in the colour the panel's leaf wears for the
+    agent's state, so a strip of tabs says which page's agent is working. A revision
+    keeps it: one icon, in the same colour."""
+    url = serve(LONG_PAGE)
+    record_claim(serve.page_dir)
+    working(serve.page_dir, "Writing the page")
+    page = open_page(browser, live_url(url))
+    leaf = page.locator('.lf-fp-leaf[data-lf-tone="working"] > svg')
+    expect(leaf).to_be_visible()
+    colour = leaf.evaluate("svg => getComputedStyle(svg).color")
+    icons = page.locator("link[rel=icon]")
+    worn = f"fill: {colour}"
+    page.wait_for_function(
+        """worn => [...document.querySelectorAll('link[rel=icon]')]
+          .some((link) => decodeURIComponent(link.href).includes(worn))""",
+        arg=worn,
     )
+    expect(icons).to_have_count(1)
 
+    second = LONG_PAGE.replace("<title>long</title>", "<title>second</title>")
     (serve.page_dir / "index.html").write_text(second)
     told(page)
     expect(page).to_have_title("second")
-    assert page.evaluate(
-        """() => window.__lfFavicon ===
-          document.querySelector('link[rel=icon][data-lf-runtime]')"""
-    ), "in-place activation replaced or removed the runtime favicon"
+    expect(icons).to_have_count(1)
+    assert worn in icons.evaluate("link => decodeURIComponent(link.href)"), (
+        "the revision took the tone off the tab's icon"
+    )
 
 
 def test_a_revised_title_stands_alone_once_nothing_waits_on_the_user(browser, serve):

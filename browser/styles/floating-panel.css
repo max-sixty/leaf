@@ -762,8 +762,9 @@
      user, blue for an open thread whose move isn't theirs, hollow for a draft in the
      draft's grey and for a settled thread in the muted ink, news's dot on a stop with
      unread news, and the sheen of work under way on one the agent works on now. The
-     stop the user is at is wider, solid and at full strength, and the rest fade, so
-     the side of the eye finds it; the user found a ring around it too faint there.
+     stop the user is at is wider and at full strength in its kind's own colours, and
+     the rest fade, so the side of the eye finds it; the user found a ring around it
+     too faint there.
      The pips sit centred on the words' line, and on a long walk they narrow to share a
      fixed strip rather than push the words out; a step redraws them at once
      (browser/AGENTS.md, "Motion is brief"). */
@@ -809,19 +810,14 @@
   .lf-fp-field .lf-stop[data-lf-current] {
     inline-size: 22px;
   }
-  /* A hollow stop fills where the user is at it, a draft in the ink and a settled
-     thread in the muted ink, since a hollow one washes into its neighbours from the
-     side of the eye. */
-  .lf-fp-field
-    .lf-stop[data-lf-current]:is(
-      [data-lf-stop="draft"],
-      [data-lf-stop="settled"]
-    )::before {
-    background: var(--lf-ink);
-    box-shadow: none;
+  /* A hollow stop the user is at stays hollow in its own ink, drawn heavier so it
+     holds among its neighbours: the user found a fill in another colour read as
+     another kind of stop. */
+  .lf-fp-field .lf-stop[data-lf-current][data-lf-stop="draft"]::before {
+    box-shadow: inset 0 0 0 2px var(--lf-draft);
   }
   .lf-fp-field .lf-stop[data-lf-current][data-lf-stop="settled"]::before {
-    background: var(--lf-muted);
+    box-shadow: inset 0 0 0 2px var(--lf-muted);
   }
   /* News's dot stands off its stop's corner, and shrinks with the stop's share until a
      long walk, where it would read as noise between the stops, draws none; Threads

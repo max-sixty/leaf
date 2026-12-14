@@ -364,6 +364,7 @@ dom-read	packages/file-editor/widgets/lf-file-editor.ts	BindEditor	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	CloseChoices	1
 dom-read	packages/file-editor/widgets/lf-file-editor.ts	focusOnStatus	7
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	1
+dom-read	packages/file-tree/widgets/lf-file-tree.ts	FocusSearch	2
 dom-read	packages/file-tree/widgets/lf-file-tree.ts	isRow	1
 dom-read	packages/motion/widgets/lf-motion.ts	DriveStudy	3
 dom-read	packages/motion/widgets/lf-motion.ts	normalizeVideo	3
@@ -1337,4 +1338,4 @@ mount-box	packages/diagram/widgets/lf-diagram.ts	Paint	1
 mount-box	packages/diagram/widgets/lf-diagram.ts	installDrawing	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	nameWithoutTooltip	4
 mount-box	packages/diagram/widgets/lf-diagram.ts	namedParts	1
-mount-box	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	8
+mount-box	packages/file-tree/widgets/lf-file-tree.ts	DrawTrees	7

@@ -33,10 +33,8 @@
  * reads no folds while search is open, whose matches open folders of their own.
  *
  * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
- * and the reader goes on to Trees' search: the root's focus counts a route
- * (`reached`), and the mount puts the reader in the search as the count moves, once per
- * route, so a later route lands there again and a revision that keeps the count lands
- * nowhere.
+ * and the reader goes on to Trees' search: the root's focus asks `update`, which runs
+ * `FocusSearch` on the container Trees stages its search in.
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
@@ -48,11 +46,14 @@
  * reference lists them for their keys alone and the tree says them while the user is on
  * one of its rows. */
 import {
+  Command,
+  Component,
   Effect,
   Html,
   Mount,
   Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
   UiSchema,
@@ -99,13 +100,9 @@ const FileTreeProps = Schema.Struct({
   value: Schema.optional(InputReading<typeof FileList.Type>()),
 });
 const Folders = Schema.Array(Schema.String);
-// `rows` is how many rows Trees shows, `closed` the folders the reader has closed, which
-// the tab keeps, and `reached` how many routes have landed on the navigator.
-const FileTreeModel = Schema.Struct({
-  rows: Schema.Number,
-  closed: Folders,
-  reached: Schema.Number,
-});
+// `rows` is how many rows Trees shows, and `closed` the folders the reader has closed,
+// which the tab keeps.
+const FileTreeModel = Schema.Struct({ rows: Schema.Number, closed: Folders });
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
   CountedRows: { rows: Schema.Number },
@@ -148,9 +145,20 @@ const DrawTreesArgs = Schema.Struct({
   closed: Folders,
   // The attributes of the widget's keys, which Trees' tree carries (`withKeys`' `field`).
   keys: Schema.Record(Schema.String, Schema.String),
-  // How many routes have landed on the navigator, each of which goes on to the search.
-  reached: Schema.Number,
 });
+// The container Trees draws in, whose shadow stage holds Trees' search.
+const TreeBox = Html.ref("FileTree.box", "div");
+
+// Puts the reader in Trees' search, as a route to the navigator does.
+const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
+  Effect.gen(function* () {
+    const refs = yield* Renderer.Refs;
+    const box = Option.getOrNull(yield* refs.lookup(TreeBox));
+    const search = box?.shadowRoot?.querySelector("input");
+    if (search) focusDestination(search, "return");
+    return Component.noop;
+  }),
+);
 
 // Trees on the container: the args feed it, and what the reader does in its rows
 // comes back as messages.
@@ -251,10 +259,6 @@ const DrawTrees = Mount.makeStream(
           const named = stage.querySelector('[role="tree"]');
           keeps(named, "aria-label", next.label || "Files");
           keepsAttributes(named, last?.keys ?? {}, next.keys);
-          if (last && next.reached !== last.reached) {
-            const search = stage.querySelector("input");
-            if (search) focusDestination(search, "return");
-          }
         };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.
@@ -375,9 +379,9 @@ export const FileTree = Html.component({
   model: FileTreeModel,
   message: FileTreeMessage,
 }).make({
-  init: ({ props }) => ({ rows: -1, closed: keptClosed(props), reached: 0 }),
+  init: ({ props }) => ({ rows: -1, closed: keptClosed(props) }),
   update: {
-    ReachedNavigator: ($) => $.evolve({ reached: $.model.reached + 1 }),
+    ReachedNavigator: ($) => $.run(FocusSearch.make()),
     CountedRows: ($, { rows }) => $.evolve({ rows }),
     // The folds of the listed folders replace the Model's for them, and the Model keeps
     // its own for every folder the list leaves out.
@@ -436,6 +440,7 @@ export const FileTree = Html.component({
         withKeys(h, FILE_KEYS, (keys) =>
           h.div.class("lf-file-tree lf-ui").children(
             h.div
+              .ref(TreeBox)
               .class("lf-file-tree-rows")
               .attr("hidden", files.length ? undefined : "")
               .onMount(
@@ -445,7 +450,6 @@ export const FileTree = Html.component({
                   label,
                   closed: model.closed,
                   keys: keys.field,
-                  reached: model.reached,
                 }),
               ),
             // The tree's box is chrome, but its message that it holds no files is the

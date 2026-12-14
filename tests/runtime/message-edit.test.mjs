@@ -14,7 +14,7 @@ import {
 } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { noticeReadingAtom } from "/runtime/transport/notifications.js";
-import { createUndo } from "/runtime/records/undo.js";
+import { UndoKeys, createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -75,8 +75,6 @@ const undo = createUndo({
   post: () => {
     throw new Error("A discard never reaches the log");
   },
-  stateApplying: () => false,
-  unaccountedGesture: () => false,
   resumeDraft: async (ctx) => {
     visits.push(ctx);
   },
@@ -171,7 +169,7 @@ test("a discard made while no undo list is held is ordered once the list arrives
 });
 
 test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await hostKeyboard(t);
+  await hostKeyboard(t, [UndoKeys]);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   applicationState.identify(1);
   applicationState.adopt(reading(["base"]));

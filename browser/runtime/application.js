@@ -39,7 +39,7 @@ import { refuseData } from "./host/widget-seat.js";
 import { alike } from "./records/drafts.js";
 import { createWritingResume } from "./records/draft-resume.js";
 import { createProjectionPresentation } from "./records/projection/presentation.js";
-import { createUndo } from "./records/undo.js";
+import { createUndo, undoLastLayer } from "./records/undo.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement } from "./records/thread/anchor-placement.js";
 import { createThreadPresentation } from "./records/thread/presentation.js";
@@ -191,8 +191,6 @@ function createApplication({
 
   let queuedInvalidation = false;
   const stateApplication = () => getService(StateApplication);
-  const stateApplying = (get           = readAtom) =>
-    stateApplication().isApplying(get);
 
   // The destinations are built after the overlay, whose thread preview they take, and
   // the views built below before them hold this forwarder to open a thread.
@@ -367,7 +365,6 @@ function createApplication({
   });
 
   engagement = createEngagement({
-    hasPending,
     fabAnchorAt: () => responseSurface.fabAnchorAt(readAtom),
     targetPickerOpen: () => targets.targetPickerOpen(readAtom),
   });
@@ -407,8 +404,6 @@ function createApplication({
 
   const undo = createUndo({
     post,
-    stateApplying,
-    unaccountedGesture: engagement.unaccountedGesture,
     openThread: openPageThread,
     arrive: anchorTravel.arrive,
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
@@ -1049,6 +1044,7 @@ function createApplication({
       recordWidgetAction: commandDispatch.recordWidgetAction,
       takeBackWidgetAction: commandDispatch.takeBackWidgetAction,
     }),
+    undoLastLayer(undo),
     Layer.succeed(PageNavigation, {
       navigateToDatum: anchorTravel.navigateToDatum,
       openObligation,

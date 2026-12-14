@@ -3,10 +3,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
-import { OutsideScopes } from "/runtime/dom/keyboard/outside-keys.js";
-import { createUndo } from "/runtime/records/undo.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
+import { UndoScopes } from "/runtime/records/undo.js";
+import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 
 test("Undo's key waits while a reading is presented and stands once it is", () => {
@@ -29,27 +27,22 @@ test("Undo's key waits while a reading is presented and stands once it is", () =
       },
     }),
   );
-  const presenting = createStateAtom(true);
-  createUndo({
-    post: () => Promise.resolve(null),
-    stateApplying: (get) => get(presenting.atom),
-    unaccountedGesture: () => false,
-  });
+  stateApplying.set(true);
   const { registry } = documentRuntime;
-  const stop = registry.mount(OutsideScopes.atom);
+  const stop = registry.mount(UndoScopes.atom);
   // What Undo's row says it does now, as its owner reports it.
   const undoes = () =>
     registry
-      .get(OutsideScopes.atom)
+      .get(UndoScopes.atom)
       .flatMap(({ rows }) => rows)
       .find(({ command }) => command === "history.undo")?.does;
   try {
     assert.notEqual(undoes(), "runs");
-    presenting.set(false);
+    stateApplying.set(false);
     assert.equal(undoes(), "runs");
   } finally {
     stop();
-    presenting.dispose();
+    stateApplying.set(false);
     applicationState.adopt(servedState());
   }
 });

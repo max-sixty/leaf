@@ -16,18 +16,28 @@ import { Keys, keyboardProviders } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 
 /** The script running now ends, and what it queued runs. */
 export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** Host the keyboard for the length of the test `t`, and read what it reads now.
- * @param {{ after: (fn: () => unknown) => void }} t */
-export async function hostKeyboard(t) {
+/** Host the keyboard for the length of the test `t`, with the views in `beside` that
+ *  report to it as the chrome draws them, and read what it reads now.
+ * @param {{ after: (fn: () => unknown) => void }} t @param {readonly any[]} beside */
+export async function hostKeyboard(t, beside = []) {
   const Root = Html.component({
     name: "Root",
     model: Schema.Null,
     message: Schema.Never,
-  }).make({ init: () => null, update: {}, view: (h) => Keys(h, { key: "keys" }) });
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      contents(h, [
+        Keys(h, { key: "keys" }),
+        ...beside.map((View, at) => View(h, { key: `beside-${at}` })),
+      ]),
+  });
   const at = document.createElement("div");
   document.body.append(at);
   const root = Effect.runFork(

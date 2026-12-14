@@ -59,6 +59,7 @@ import {
 
 import { keeps, keepsText } from "../lib/keeps.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
+import { runtimeAtoms } from "../state/context.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { PressRecords } from "./press.js";
 
@@ -166,7 +167,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // every waiter for the rest of the page's life. This module holds each one, and
 // everything that has to wait for the hand asks here: `dragHeld` is whether any stands.
 // The hand holds back what would replace or take back the nodes under it, a new
-// revision and an undo (`unaccountedGesture`, annotations/composing/engagement.js, and the undo of
+// revision and an undo (`unaccountedGesture`, below, and the undo of
 // an action still in the ledger, records/undo.js's `travelling`). Every other widget
 // goes on drawing. An element that holds only its own drawing, as
 // while an editor stands in place of its words, says no `lf-hold`: what a revision
@@ -178,14 +179,19 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
 // revision on a page the user is only reading; and Undo's availability follows these
 // hands as a signal, so a pointer's would drop its chip at every press.
 //
-// Held is half of annotations/composing/engagement.js's `unaccountedGesture`, so taking it up or
-// putting it down moves core's ⌘Z row — a row no widget declares. The hands are an
+// Held is half of `unaccountedGesture`, so taking it up or putting it down moves core's
+// ⌘Z row — a row no widget declares. The hands are an
 // atom that row's owner reads through `get`, so the row moves as they do. A widget's own
 // rows that change with the grab are the widget's to report, from the draw that changes
 // them (`withKeys`).
 const hands = createStateAtom<ReadonlySet<Event>>(new Set());
 
 export const dragHeld = (get: AtomRead) => get(hands.atom).size > 0;
+/** Whether the page holds a gesture no log read accounts for yet: one on its way to the
+ *  log, or a hand still down. A revision waits for it (annotations/composing/
+ *  engagement.js), and so does ⌘Z (records/undo.js). */
+export const unaccountedGesture = (get: AtomRead) =>
+  get(runtimeAtoms.unresolved).length > 0 || dragHeld(get);
 
 document.addEventListener(HOLD, (event) => {
   const move = (on: boolean) => {

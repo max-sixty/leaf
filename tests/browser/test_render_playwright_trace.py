@@ -1329,11 +1329,7 @@ def test_a_capture_left_before_its_image_arrives_builds_no_second_viewer(
     held = []
     user.route("**/media/**", lambda route: held.append(route))
     before.get_by_role("button", name="Start", exact=True).click()
-    for _ in range(600):
-        if held:
-            break
-        user.wait_for_timeout(50)
-    assert held, "the first capture's image was already loaded"
+    holding(user, held, 1, "the first capture's image")
     user.get_by_role("radio", name="After", exact=True).click()
     user.get_by_role("radio", name="Before", exact=True).click()
     user.unroute("**/media/**")

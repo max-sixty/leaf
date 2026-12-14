@@ -19,6 +19,7 @@ from render_harness import (
     open_latest,
     open_page,
     open_threads,
+    panel_field,
     panel_menu,
     panel_view,
     said,
@@ -661,6 +662,56 @@ def test_hiding_the_page_while_it_arrives_keeps_what_the_arrival_owes(serve, bro
         page.unroute("**/api/state*")
         for route in held:
             route.continue_()
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_page_shown_again_leaves_no_checkpoint_from_its_hiding(
+    request, serve, engine
+):
+    """A page hidden and shown again, as when the user switches tabs and back, hasn't
+    left its entry, so what its hiding kept doesn't come back: after the user reads on,
+    clears the words they had typed, steps to a thread and leaves the document, a jump
+    back to the entry from another document returns them to where they left it, with
+    none of the cleared words in the page's draft."""
+    source = LONG_PAGE.replace(
+        '<h1 id="t">Long</h1>',
+        '<h1 id="t">Long</h1><p><label>Name <input autocomplete="off"></label></p>',
+    )
+    url = serve(source)
+    thread = panel_comment(
+        serve.page_dir, "Why here?", {"section": "p40", "quote": "Paragraph 40."}
+    )
+    page = open_page(request.getfixturevalue(engine), url)
+    name = page.get_by_label("Name")
+    name.fill("Ada")
+    page.evaluate("document.getElementById('p10').scrollIntoView()")
+    scroll_settled(page)
+    for state in ("hidden", "visible"):
+        page.evaluate(
+            """(state) => {
+              Object.defineProperty(document, 'visibilityState',
+                {value: state, configurable: true});
+              document.dispatchEvent(new Event('visibilitychange'));
+            }""",
+            state,
+        )
+    name.fill("")
+    page.evaluate("document.activeElement.blur()")
+    page.evaluate("document.getElementById('p25').scrollIntoView()")
+    scroll_settled(page)
+    at = page.evaluate("scrollY")
+    page.keyboard.press("t")
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_have_attribute(
+        "data-lf-thread", thread
+    )
+    page.wait_for_function("navigation.transition === null")
+    page.goto(url + "elsewhere")
+    with page.expect_navigation():
+        page.evaluate("history.go(-2)")
+    wait_until_ready(page)
+    scroll_settled(page)
+    assert abs(page.evaluate("scrollY") - at) <= 2
+    expect(panel_field(page)).to_have_js_property("value", "")
 
 
 @pytest.mark.parametrize("engine", ENGINES)

@@ -598,7 +598,8 @@ lines is no bar (the maintainer).
     - **Then, by interaction.** Once step F takes a Mount's own-box work, memos and
       template parsing out of the count, what the widgets' census lists is old
       architecture:
-      - the board card, whose move takes `lf-options`' half of `AskOwner` with it;
+      - the board card: done (#9617); `lf-board.ts`'s and `lf-card.ts`'s headers hold
+        the contract, and `lf-options` hears `--choose` in a Mount that holds nothing;
       - reaching into what `drawSource` drew, which needs a way to reach a node
         `drawSource` draws, since `DrawOverrides` gives none. The deck's swipe waits on
         it and on item 13, since its motion Mounts work on the authored card in view;

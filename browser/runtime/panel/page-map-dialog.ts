@@ -143,16 +143,12 @@ type Spilled = NonNullable<Element["lfFirstSpilledOption"]>;
 // list): no keystroke renews the inventory's items.
 const sheetAtom = Atom.make((get) => {
   const { entries, targets } = get(annotationInventory.atom);
-  const located = entries.map((entry) => ({
-    entry,
-    target: targets.get(entry.key) ?? null,
-  }));
   const groups = marginMapGroups(
-    located.map(({ entry }) => entry),
+    entries,
     (item) => KINDS[item.kind],
     new Map(
-      located.map(({ entry, target }) => {
-        const passage = blockAt(target);
+      entries.map((entry) => {
+        const passage = blockAt(targets.get(entry.key) ?? null);
         return [entry.key, passage ? saysWith(get, passage) : ""];
       }),
     ),
@@ -170,7 +166,7 @@ const sheetAtom = Atom.make((get) => {
       ),
     ),
   );
-  return { located, groups, headings };
+  return { targets, groups, headings };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 
@@ -987,7 +983,7 @@ export const PageMap = Html.component({
     },
     Pressed: ($, { key }) => {
       if ($.model.closing) return $.model;
-      const { groups, located } = $.reads.sheet;
+      const { groups, targets } = $.reads.sheet;
       const action = groups
         .flatMap((group) => group.actions)
         .find((candidate) => candidate.key === key);
@@ -998,9 +994,7 @@ export const PageMap = Html.component({
           PressMapItem.make({
             item: action.item,
             entry: action.entry,
-            target:
-              located.find(({ entry }) => entry.key === action.entry.key)?.target ??
-              null,
+            target: targets.get(action.entry.key) ?? null,
             returnTo,
           }),
         );

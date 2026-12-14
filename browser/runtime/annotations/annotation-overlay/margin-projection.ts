@@ -206,7 +206,7 @@ import type {
   PageMapCommands,
   RunItemAct,
 } from "../../features/annotation-inventory.js";
-import { changeCard, comparingWith } from "../../features/version.js";
+import { CHANGE_CARD } from "../../features/version.js";
 import type {
   ReadingChoice as Choice,
   ThreadChoice,
@@ -472,11 +472,12 @@ export function createMarginProjection({
   // inline text diff. An item answering nothing promises nothing, which is what leaves a
   // Change margin entry over a block the comparison cannot align for the plain travel it
   // always was.
-  // The card a Change reading's item discloses, where the comparison has one to show
-  // (features/version.js, `changeCard`).
+  // The card a Change reading's item discloses, where the comparison has one to show,
+  // and whether it stands open, as the collection read it (features/version.js,
+  // `changeCard`).
   const disclosedBy = (item: Item | null | undefined) =>
-    item?.act.kind === "change"
-      ? changeCard(item.act.change, comparingWith(readAtom))
+    item?.act.kind === "change" && item.cardOpen !== undefined
+      ? { id: CHANGE_CARD, open: item.cardOpen }
       : null;
   function syncReadingRelation(control: Element, choice: Choice | null | undefined) {
     if (choice?.kind === "comment") {
@@ -1649,32 +1650,24 @@ export function createMarginProjection({
     },
   );
 
+  // A press on a margin control, which stands only where its entry has a margin host;
+  // the Page Map runs its own rows' acts (panel/page-map-dialog.js, `PressMapItem`).
   function activate(
     item: Item,
     entry: Entry,
     { focusMap = true }: { focusMap?: boolean } = {},
   ) {
     if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
-    const landsOnTarget = focusMap && !entryHasMarginHost(entry);
-    // A Page Map-only location has no margin entry to receive the handoff. Reveal its
-    // target first, then lend that authored element a programmatic tab stop so keyboard
-    // focus and the visible arrival name the same place.
     closeLayer(
       () => {
         closePreview();
         leavePageMap();
       },
-      focusMap &&
-        (() => {
-          if (!landsOnTarget) return handBack(...mapControlPlaces(entry));
-          act(item, entry, { travel: false });
-          const target = targetFor(entry);
-          if (target?.isConnected) focusDestination(target, "move");
-        }),
+      focusMap && (() => handBack(...mapControlPlaces(entry))),
     );
     // A press in the margin opens what it names where the user stands, a draft as well
     // as a thread (`openThreadChoice`), so it adds no Back step.
-    if (!landsOnTarget) act(item, entry, { travel: false });
+    act(item, entry, { travel: false });
   }
 
   function openThreadChoice(entry: Entry, button: Element) {
@@ -2138,12 +2131,7 @@ export function createMarginProjection({
       if (openKey() && openKey() !== entry.key) setOptionsOpen(entry, false);
       closePreview();
     },
-    mapFocusTarget: (entry: Entry | null) => {
-      const visible = roving.visibleRows();
-      return entry
-        ? (hosts.get(entry.key)?.marker ?? null)
-        : (visible.find((row) => row.tabIndex === 0) ?? visible[0] ?? null);
-    },
+    mapFocusTarget: (entry: Entry) => hosts.get(entry.key)?.marker ?? null,
     targetFor,
     paint: renderNow,
     flushLayout: flushMarginLayout,

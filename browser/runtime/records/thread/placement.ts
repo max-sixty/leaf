@@ -9,9 +9,9 @@
    a place has no name of its own. */
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
-  addressableLabel,
+  addressableLabelWith,
   titlingHeading,
-  kindWord,
+  kindWordWith,
   ownNamingWith,
 } from "../../readings/addressable-names.js";
 import { resolveAnchor, sectionOf } from "../../readings/anchor-resolution.js";
@@ -556,7 +556,8 @@ function parentHeading(
   return at;
 }
 
-const subjectLabel = (target: Element) => addressableLabel(target) || kindWord(target);
+const subjectLabel = (get: AtomRead, target: Element) =>
+  addressableLabelWith(get, target) || kindWordWith(get, target);
 
 // A repeated outline subject needs the nearest named reading region to remain
 // distinguishable after a route leaves the page: the name of that region, its context.
@@ -564,16 +565,19 @@ const subjectLabel = (target: Element) => addressableLabel(target) || kindWord(t
 // this reading so navigation cannot add context that its destination drops. A subject
 // is repeated where another of `peers` in the page's outline has its label; the peers
 // are counted by label once, so each target's context costs one lookup rather than a
-// walk of the others, and a target outside the outline reads no label at all.
+// walk of the others, and a target outside the outline reads no label at all. A reading
+// through `get` follows the outline and the labels it reads.
 export function outlineContexts(
+  get: AtomRead,
   peers: readonly Element[],
 ): (target: Element) => string {
+  followFiling(get);
   const { at } = documentOutline(pageDocument());
   const labels = new Map<Element, string>();
   const labelOf = (target: Element) => {
     const kept = labels.get(target);
     if (kept !== undefined) return kept;
-    const label = subjectLabel(target);
+    const label = subjectLabel(get, target);
     labels.set(target, label);
     return label;
   };

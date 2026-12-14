@@ -1448,6 +1448,50 @@ def test_a_live_version_keeps_the_user_on_the_same_margin_location(browser, serv
     expect(marker).to_be_focused()
 
 
+REWORDED_PAGE = leaf_page(
+    "a reworded annotated heading",
+    """
+  <h2 id="topic">Alpha plan</h2>
+  <p>The plan's first step.</p>
+""",
+)
+
+
+def test_a_live_version_that_rewords_an_annotated_element_renames_its_map_group(
+    browser, serve
+):
+    """The Page Map names a group by the words of the element it is about, as the
+    version shown says them, and its search matches those words: a live revision that
+    rewords the element and keeps it renames the group, and the old words no longer
+    find it."""
+    comment = {
+        "kind": "comment",
+        "id": "comment-topic",
+        "author": "user",
+        "revision": 1,
+        "text": "Is this the plan?",
+        "anchor": {"section": "topic"},
+    }
+    page = open_page(browser, live_url(serve(REWORDED_PAGE, events=[comment])))
+    resized(page, 1440, 900)
+    (serve.page_dir / "index.html").write_text(
+        REWORDED_PAGE.replace("Alpha plan", "Omega plan")
+    )
+    told(page)
+    expect(page.get_by_role("heading", name="Omega plan")).to_be_visible()
+
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+p")
+    dialog = page.get_by_role("dialog", name="Page Map", exact=True)
+    expect(
+        dialog.get_by_role("heading", name="heading · Omega plan", exact=True)
+    ).to_be_visible()
+    dialog.get_by_role(
+        "searchbox", name="Find an action, status or location in Page Map"
+    ).fill("Alpha")
+    expect(dialog.locator(".lf-page-map-group:visible")).to_have_count(0)
+
+
 def test_a_live_version_retargets_an_open_margin_preview(browser, serve):
     """A retained preview must mark the new document's matching destination."""
     version_url = serve(

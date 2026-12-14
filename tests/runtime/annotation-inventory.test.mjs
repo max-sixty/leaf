@@ -6,6 +6,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
   createAnnotationInventory,
+  createItemActs,
   inventoryReading,
 } from "/runtime/features/annotation-inventory.js";
 import { registerContribution } from "/runtime/features/contributions.js";
@@ -99,20 +100,32 @@ test("an entry stays one object until what it is made from changes", () => {
   }
 });
 
-// A press runs the act an item carries as data, which the runner reads where the page
-// stands when the press comes (`createItemActs`), so a kept item holds no capability of
-// the reading that made it.
-test("an item carries what a press on it does as data", () => {
-  document.body.innerHTML = '<main><p id="asked">A question</p></main>';
-  const asks = [obligation("first")];
+// A press on a package's reading runs the reading of the contribution its entry holds,
+// so two targets whose contributions share a key each run their own.
+test("a press on a package's reading runs its own target's reading", () => {
+  document.body.innerHTML = '<main><p id="a">First</p><p id="b">Second</p></main>';
+  const ran = [];
+  const offer = (id) =>
+    registerContribution({
+      key: "probe",
+      target: document.getElementById(id),
+      read: () => ({
+        readings: [{ id: "look", text: "Look", activate: () => ran.push(id) }],
+      }),
+    });
+  const registrations = [offer("a"), offer("b")];
   const inventory = inventoryOf();
+  const act = createItemActs({
+    openThread() {},
+    goToObligation: () => Promise.resolve(false),
+    resumeDraft: () => Promise.resolve(),
+  });
   try {
-    const [entry] = inventory.collect(readingWith(asks));
-    const [item] = entry.items;
-    assert.deepEqual(item.act, { kind: "obligation", id: "first" });
-    const [kept] = inventory.collect(readingWith(asks));
-    assert.equal(kept, entry);
+    const entry = entryFor(inventory.collect(), "b");
+    act(entry.items[0], entry);
+    assert.deepEqual(ran, ["b"]);
   } finally {
+    for (const registration of registrations) registration.unregister();
     document.body.replaceChildren();
   }
 });

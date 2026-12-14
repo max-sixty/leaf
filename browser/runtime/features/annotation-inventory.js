@@ -1,25 +1,27 @@
 /* Compiled from annotation-inventory.ts by build/typescript.mjs; edit that file. */ /* The current annotation inventory, independent of its page presentation.
 
-   The inventory is a reading, one atom (`annotationInventory.atom`) that every reader
-   takes through `get`: the margin's pass, which paints it (application.js), the Page
-   Map, which lists it (panel/page-map-dialog.js), and the margin's card. It folds the
-   application's published Threads, On lists, provenance and workflows together with
-   producer-declared contributions into entries, each with the element it is about and
-   where it stands on the page (`Inventory`). No renderer folds events or owns a second
-   target inventory.
+   The inventory is a reading, one atom (`annotationInventory.atom`) that its readers
+   take through `get`: the margin's pass, which paints it (application.js), and the
+   Page Map, which lists it (panel/page-map-dialog.js). The margin keeps the entries it
+   last painted, which its card reads (margin-projection.js), until its rail is a view
+   of its own. The inventory folds the application's published Threads, On lists,
+   provenance and workflows together with producer-declared contributions into entries,
+   each with the element it is about and where it stands on the page (`Inventory`). No
+   renderer folds events or owns a second target inventory.
 
    A collection draws on one reading of what it collects from of Leaf's
    (`inventoryReading`), read through `get`, and follows what it looks up of the page
    the same way: where placement stands each thread and saved draft (`placedThread`),
-   each element it finds by id (`elementByIdWith`), and the contributions published
-   (features/contributions.js, `followContributions`). The words that name a target it
-   reads as it collects, so they change in an entry at the next collection, as an
-   entry's other words do.
+   each element it finds by id (`elementByIdWith`), the words and kind that name each
+   target (`addressableLabelWith`, `kindWordWith`), and the contributions published
+   (features/contributions.js, `followContributions`). So a revision that rewords a
+   target names its entry anew.
 
-   An item says what a press on it does as data (`ItemAct`): the thread it opens, the
-   draft it resumes, the obligation it walks to, or the target it reveals with what
-   it says there. `createItemActs` runs an act through the owners application.js hands
-   it, so the margin and the Page Map run every press the same way.
+   An item says what a press on it does as data (`ItemAct`), beside what it is: the
+   thread it opens, the draft it resumes and the package reading it runs are its own,
+   and the act adds the obligation it walks to or what to say as it reveals its target.
+   `createItemActs` runs an act through the owners application.js hands it, so the
+   margin and the Page Map run every press the same way.
 
    Each collection reads the whole page's records, and the words of each target its
    threads quote a passage of (`passageRows`). An entry stays the same object from one
@@ -43,7 +45,7 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "../readings/passages.js";
-import { addressableLabel, kindWord } from "../readings/addressable-names.js";
+import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
 import { draftedThreads, threadStateAtom } from "../records/thread/state.js";
 import { threadKey } from "../state/thread/model.js";
 import {
@@ -99,11 +101,6 @@ import {
 } from "./version.js";
 import { GENERATED, inChrome } from "../base/ui-marks.js";
 import { scrollToElement } from "./anchor-travel.js";
-
-
-
-
-
 
 
 
@@ -166,6 +163,11 @@ const inProgressAtom = selectPart(
 
 
 
+
+
+
+// The groups a collection makes, and what it calls each target's kind, which it reads
+// once for each target through the collection's `get`.
 
 
 
@@ -236,15 +238,6 @@ function receiptOf(
 
 
 
-
-const NO_INVENTORY            = Object.freeze({
-  entries: Object.freeze([]),
-  targets: new Map(),
-  points: new Map(),
-  parts: new Map(),
-  passages: new Map(),
-  made: new Map(),
-});
 
 /** The inventory's atom and its readers. Where placement stands a thread or a saved draft
  *  (`placedAt`, `savedAt`) and what it reads of Leaf's state (`reading`) are what a test
@@ -360,12 +353,15 @@ export function createAnnotationInventory({
   // its id), the element it stands by or the passage (a resolved anchor), the words
   // that name it, and, where that element is the part the row is about, the part's
   // surface.
-  function groupFor(groups        , target         , pointed                 = null) {
+  function groupFor(
+    { groups, kindOf }            ,
+    target         ,
+    pointed                 = null,
+  ) {
     const key = pointed ? `${targetPath(target)}@${pointed.key}` : targetPath(target);
     const slot = pointed ? `point:${key}` : target;
     let group = groups.get(slot);
     if (!group) {
-      const word = kindWord(target);
       group = {
         key,
         target,
@@ -373,9 +369,8 @@ export function createAnnotationInventory({
         passage: pointed?.passage ?? null,
         name: pointed?.name ?? null,
         surface: pointed?.surface ?? null,
-        word,
+        word: kindOf(target),
         subject: null,
-        title: null,
         items: [],
         offers: [],
       };
@@ -439,14 +434,13 @@ export function createAnnotationInventory({
   };
 
   function add(
-    groups        ,
+    collecting            ,
     target                            ,
     item                ,
     pointed                 = null,
   ) {
     if (!target?.isConnected || inChrome(target)) return;
-    const group = groupFor(groups, target, pointed);
-    group.items.push(item);
+    groupFor(collecting, target, pointed).items.push(item);
   }
 
   // A receipt's face is its category's icon and rank under the receipt's own word,
@@ -487,8 +481,8 @@ export function createAnnotationInventory({
   // scalar/record fields (such as `workflowReceipt`) compare structurally via `Equal.equals`.
   // A group holding what the last collection's entry under its key was made from keeps
   // that entry.
-  function keptEntry(group            , previous           )                 {
-    const last = previous.made.get(group.key);
+  function keptEntry(group            , previous      )                 {
+    const last = previous.get(group.key);
     if (!last) return marginEntry(group);
     const held = (field                  ) => {
       const [was, now] = [last.group[field], group[field]];
@@ -589,14 +583,16 @@ export function createAnnotationInventory({
   //
   // A collection follows, through `get`, what it reads of Leaf's state (`reading`),
   // where placement stands each thread and saved draft, each element it finds by id,
-  // and the contributions published, and keeps each entry the last collection
-  // (`previous`) made from what it is made from now.
-  function collect(get          , reading                  , previous           ) {
+  // the words and kind that name each target, and the contributions published, and
+  // keeps each entry the last collection made from what it is made from now
+  // (`previous`).
+  function collect(get          , reading                  , previous      ) {
     followContributions(get);
     const byId = (id                           ) =>
       id ? elementByIdWith(get, id) : null;
-    const groups         = new Map();
-    const labelOf = perTarget(addressableLabel);
+    const labelOf = perTarget((target) => addressableLabelWith(get, target));
+    const kindOf = perTarget((target) => kindWordWith(get, target));
+    const collecting             = { groups: new Map(), kindOf };
     const receiptByCoordinate = new Map                  ();
     for (const receipt of reading.workflows) {
       if (!isPageWidgetWorkflow(receipt, reading.revision)) continue;
@@ -614,7 +610,7 @@ export function createAnnotationInventory({
       // drafts list publishes no keystroke, so words copied here would go stale.
       text: `${draftSends(draft)} draft`,
       context: leafSays(draftSends(draft)),
-      act: { kind: "draft", context: draft.context },
+      act: { kind: "draft" },
     });
     const drafted = draftedThreads(reading.drafts, reading.threads);
     const marked = draftedThreads(reading.putAway, reading.threads);
@@ -690,7 +686,7 @@ export function createAnnotationInventory({
         const id = thread.id;
         const hasDraft = marked.has(id);
         add(
-          groups,
+          collecting,
           target,
           {
             kind: "comment",
@@ -708,12 +704,12 @@ export function createAnnotationInventory({
             // the thread control; it never replaces the control's comment face or its
             // disclosure action.
             ...threadMarks(thread, reading.agent, hasDraft),
-            act: { kind: "thread", id },
+            act: { kind: "thread" },
           },
           pointed,
         );
       } else {
-        add(groups, target, draftItem(item.draft), pointed);
+        add(collecting, target, draftItem(item.draft), pointed);
       }
     }
     // A widget's obligation has a place on the page (records/obligations/place.js); the rest
@@ -722,7 +718,7 @@ export function createAnnotationInventory({
       const id = item.id;
       const target = obligationPlace(item, reading.obligations, null, get).node;
       if (!target) continue;
-      add(groups, target, {
+      add(collecting, target, {
         kind: "on-me",
         id: `on-me:${id}`,
         // The group this row stands in already names the obligation; the row says why it is
@@ -745,11 +741,7 @@ export function createAnnotationInventory({
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
-      const account = [
-        kindWord(target),
-        humanized(entry.e.action),
-        addressableLabel(target),
-      ]
+      const account = [kindOf(target), humanized(entry.e.action), labelOf(target)]
         .filter(Boolean)
         .join(" · ");
       const face = agentWorkflowFace(reading, receipt);
@@ -757,7 +749,7 @@ export function createAnnotationInventory({
       if (face.kind === "activity")
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
-      add(groups, target, {
+      add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
         text: labelWords(`${face.word.text} · ${account}`),
@@ -785,20 +777,18 @@ export function createAnnotationInventory({
       // say the first half again.
       if (origin.origin === "user" && acknowledged.has(target)) continue;
       const face = KINDS[origin.origin];
-      add(groups, target, {
+      add(collecting, target, {
         kind: origin.origin,
         id: `state-origin:${origin.origin}:${origin.unit}`,
         // Durable provenance belongs in Page Map rather than another target margin entry:
         // it remains explicit without changing the page's action density or geometry.
         marker: false,
         text: labelWords(
-          [face.label, kindWord(target), addressableLabel(target)]
-            .filter(Boolean)
-            .join(" · "),
+          [face.label, kindOf(target), labelOf(target)].filter(Boolean).join(" · "),
         ),
         act: {
           kind: "reveal",
-          account: `${face.label}: ${addressableLabel(target) || kindWord(target)}`,
+          account: `${face.label}: ${labelOf(target) || kindOf(target)}`,
         },
       });
     }
@@ -820,15 +810,15 @@ export function createAnnotationInventory({
       const account = changeSince(change, comparing);
       const card = changeCard(change, comparing);
       const mapAccount = card ? did : account;
-      add(groups, target, {
+      add(collecting, target, {
         kind: "change",
         id: `change:${targetPath(target)}:${index}`,
         text: labelWords(
-          [mapAccount, addressableLabel(target)].filter(Boolean).join(" · "),
+          [mapAccount, labelOf(target)].filter(Boolean).join(" · "),
         ),
         words: [
           leafSays(mapAccount),
-          ...(addressableLabel(target) ? [` · ${addressableLabel(target)}`] : []),
+          ...(labelOf(target) ? [` · ${labelOf(target)}`] : []),
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
         // promises nothing. The margin entry's quieter line carries what the change did,
@@ -871,7 +861,7 @@ export function createAnnotationInventory({
       const title = todo.prompt.text ?? "";
       const word = todoWord(todo);
       const account = [todo.agent, line?.text ?? title].filter(Boolean).join(" · ");
-      add(groups, target, {
+      add(collecting, target, {
         kind: "activity",
         id: `todo:${todo.id}`,
         // A start running on it is the agent at work there (margin-bars.js); a turn
@@ -896,7 +886,7 @@ export function createAnnotationInventory({
     for (const offered of contributionEntries()) {
       const target = offered.target();
       if (!target?.isConnected || inChrome(target)) continue;
-      const group = groupFor(groups, target);
+      const group = groupFor(collecting, target);
       if (group.offers.some((candidate) => candidate.key === offered.key))
         throw new TypeError(
           `Duplicate margin contribution key for ${target.id || targetPath(target)}: ${offered.key}`,
@@ -920,12 +910,12 @@ export function createAnnotationInventory({
           marker: false,
           owner: offered.key,
           kind,
-          act: { kind: "reading", owner: offered.key, id: item.id },
+          act: { kind: "reading" },
         });
       }
     }
 
-    const collected = [...groups.values()];
+    const collected = [...collecting.groups.values()];
     const subjects = collected
       .filter((group) => !group.subject)
       .map((group) => group.target);
@@ -934,7 +924,7 @@ export function createAnnotationInventory({
     const parts = new Map                 ();
     const passages = new Map                   ();
     const made = new Map                                                      ();
-    const contextOf = perTarget(outlineContexts(subjects));
+    const contextOf = perTarget(outlineContexts(get, subjects));
     // Each group's place read once for the sort, and each node's climb once in it.
     const places = new Map(collected.map((group) => [group, placeIn(group)]));
     const order = renderedOrdering();
@@ -950,7 +940,8 @@ export function createAnnotationInventory({
           if (group.point) points.set(group.key, group.point);
           if (group.surface) parts.set(group.key, group.surface);
           if (group.passage) passages.set(group.key, group.passage);
-          const lastItems = previous.made.get(group.key)?.group.items;
+          const lastItems = previous.get(group.key)?.group.items;
+          const receipt = receiptOf(reading, group.items);
           const kept             = Object.freeze({
             key: group.key,
             targetId: group.target.id,
@@ -972,11 +963,11 @@ export function createAnnotationInventory({
                 captureItem(reading, item, lastItems?.[at]),
               ),
             ),
-            workflowReceipt: receiptOf(reading, group.items),
+            workflowReceipt: receipt,
             // Whether the agent is at work on this target, and not stalled: an update
             // here it is working on, or a to-do with a start running.
             atWork:
-              progressFace(receiptOf(reading, group.items)) === "working" ||
+              progressFace(receipt) === "working" ||
               group.items.some((item) => item.atWork),
           });
           const entry = keptEntry(kept, previous);
@@ -994,7 +985,10 @@ export function createAnnotationInventory({
     collect(
       get,
       reading(get),
-      Option.getOrElse(get.self           (), () => NO_INVENTORY),
+      Option.match(get.self           (), {
+        onNone: () => new Map(),
+        onSome: ({ made }) => made,
+      }),
     ),
   ).pipe(Atom.keepAlive);
   const read = () => readAtom(atom);
@@ -1040,9 +1034,8 @@ export function createAnnotationInventory({
 /** The page's annotation inventory (`createAnnotationInventory`). */
 export const annotationInventory = createAnnotationInventory();
 
-
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
- *  open its thread, resume its draft, walk to its obligation, run a package's reading,
+ *  open its thread, resume its draft, walk to its obligation, run its package's reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
@@ -1050,14 +1043,13 @@ export function createItemActs({
   openThread,
   goToObligation,
   resumeDraft,
-  inventory = annotationInventory,
 }
 
 
 
-
  ) {
-  function reveal(target                , account        ) {
+  function reveal(entry                , account        ) {
+    const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
     scrollToElement(target, scrollBehavior(), "nearest");
     // The account goes to the bottom notice rather than to the live region alone:
@@ -1067,33 +1059,35 @@ export function createItemActs({
     getService(Notifications).notice(account);
   }
   return (
-    { act }                ,
-    entry                             ,
+    item                ,
+    entry                ,
     route                       = {},
   )          => {
+    const { act } = item;
     switch (act.kind) {
       case "thread":
-        return openThread(act.id);
-      case "draft":
+        return item.thread && openThread(item.thread.id);
+      case "draft": {
+        const context = item.kind === "draft" ? item.draft : undefined;
+        if (!context) return undefined;
         leavePageModes();
-        return resumeDraft(act.context, route);
+        return resumeDraft(context, route);
+      }
       case "obligation": {
         const next = readObligations(readAtom).byId.get(act.id);
         return hasObligationSource(next, "widget") ? goToObligation(next) : undefined;
       }
       case "reading":
-        return [...contributionEntries()]
-          .find((offered) => offered.key === act.owner)
-          ?.registration.activateReading(act.id);
+        return entry.offers
+          .find((offered) => offered.key === item.owner)
+          ?.source()
+          .registration.activateReading(item.id);
       case "change": {
         const said = toggleChangeCard(act.change);
-        return reveal(
-          inventory.targetFor(entry),
-          said ? `${act.account} · ${said}` : act.account,
-        );
+        return reveal(entry, said ? `${act.account} · ${said}` : act.account);
       }
       case "reveal":
-        return reveal(inventory.targetFor(entry), act.account);
+        return reveal(entry, act.account);
     }
   };
 }

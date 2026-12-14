@@ -53,10 +53,9 @@ import { leafSays, runOf, wordsText } from "../base/voice.js";
 
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `createItemActs`): open its thread, resume its
- *  draft, walk to its obligation, run its package's reading, or bring the entry's
- *  target into view with what to say there, a change's toggling its card first. */
-
-
+ *  draft, or run its package's reading, each named by the item itself; walk to an
+ *  obligation; or bring the entry's target into view with what to say there, a
+ *  change's toggling its card first. */
 
 
 

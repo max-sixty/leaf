@@ -633,20 +633,21 @@ lines is no bar (the maintainer).
         the second;
       - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
         contract. The chart's Mount stands on the box Plot draws in and each trace
-        capture's Viewer on the canvas it draws into, and the census counts the stage
-        `shadowStage(box, …)` builds as its Mount's own drawing;
+        capture's Viewer on the source image it draws beside, and the census counts
+        the stage `shadowStage(box, …)` builds as its Mount's own drawing;
       - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a
         Command, the only place the kit looks one up. Done: the motion study's controls
         (#9564), the gloss card (#9566), the trace's review gestures (#9565), the table
         of contents (#9579), the tabs' strip (#9570), the shot (#9582), the code's bar
-        and playhead row (#9586) and the sample (#9588); the file tree's and the
-        timeline's lookups are Commands. The draft's editing: done (#9616); `lf-draft.ts`'s
-        header holds the contract. The Model owns the words while the draft edits, the
-        view draws `leaf-text` through a binding that declares its `edit` event, and
-        each Mount stands on the node it works on. Left: the trace's and the trace
-        comparison's source image and viewport;
+        and playhead row (#9586), the sample (#9588) and each trace capture's Viewer,
+        which stands on the capture's source `<img>`, decoded first, while focus stays
+        on the image viewport (#9634); the file tree's and the timeline's lookups are
+        Commands. The draft's editing: done (#9616); `lf-draft.ts`'s header holds the
+        contract. The Model owns the words while the draft edits, the view draws
+        `leaf-text` through a binding of its `value` and `readOnly`, and each Mount
+        stands on the node it works on;
       - the widgets' `.closest("lf-…")` climbs to their own `<tag>`: done (#9633). The
         deck's and the playground's presses keep `.closest`, the kit's own form for
         telling a nested copy's events apart; the file editor's moved to its

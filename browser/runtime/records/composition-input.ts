@@ -90,6 +90,19 @@ export type InputOptions = {
    *  thread reply whose editor remounts as its thread moves between surfaces. */
   dictationKey?: string;
 };
+/** An image upload a box started whose bytes haven't all reached the server: the paths
+ *  the server gives them, the user's word on seeing the image once it lands, and whether
+ *  another draft has come to the box since, which leaves the image nowhere to land. The
+ *  box holding it shows it busy and lands it; a box that goes hands it to the next
+ *  (`handOver`, `takeOver`), and the box that lands it says whether it attached
+ *  (`settle`), which `landed` answers. */
+export type PendingUpload = {
+  readonly paths: Promise<readonly (string | null)[]>;
+  readonly mayReveal: () => boolean;
+  readonly landed: Promise<boolean>;
+  readonly settle: (attached: boolean) => void;
+  moved: boolean;
+};
 export type InputSync = {
   (): void;
   cancelDictation: () => void;
@@ -101,6 +114,10 @@ export type InputSync = {
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;
+  // The upload this box holds, which it lets go of as it goes, and one it takes up from
+  // the box that went.
+  handOver: () => PendingUpload | null;
+  takeOver: (upload: PendingUpload) => void;
   writingAtom: Atom.Atom<boolean>;
   // Whether the box holds no words, read through `get`.
   empty: (get: AtomRead) => boolean;

@@ -272,9 +272,10 @@ function createDelivery({
           const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
           void Promise.all(answers)
             .then(() => keepRefusedWords([entry.event.attempt, ...covered]))
-            .then(({ said, field, press }) =>
+            .then(({ said, draft, away, press }) =>
               errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
-                subject: field,
+                draft,
+                away,
                 press,
               }),
             );

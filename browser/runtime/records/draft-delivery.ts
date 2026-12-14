@@ -44,7 +44,11 @@ import {
   unmaskSentAttempt,
   widgetDraft,
 } from "./drafts.js";
-import { firstEditorForContext, shownIn, watchDraft } from "./draft-editors.js";
+import {
+  editorsForContext,
+  firstEditorForContext,
+  watchDraft,
+} from "./draft-editors.js";
 import type { ActiveDraft, DraftPayload, WritingPlace } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
@@ -306,13 +310,15 @@ export function giveBackWords(
 // edited, carried elsewhere or not (`sendMessage`). Resume writing, shown in the
 // withdrawn box, moves to that draft, the one place the user acts to get them back.
 //
-// Words back in a box on screen need no sentence. Words back only in a box out of view
-// are the ones a refusal otherwise appears to lose, so they become the Resume writing
-// destination, a content change to that draft like any other, and the refusal's error
-// says they are kept (host/delivery.js). The error is about the box on screen the sending
-// gesture's words came back to, where there is one (`field`); otherwise it is about no
-// box and offers Resume writing as its press (`press`), since a box's cover draws no
-// press (transport/errors.js).
+// Words back in a box need no sentence. Words back in no box are the ones a refusal
+// otherwise appears to lose, so they become the Resume writing destination, a content
+// change to that draft like any other, and the refusal's error says they are kept
+// (host/delivery.js). A box holds words once a field is registered for their draft, as
+// an owner's reopening registers one at once, though a view may draw the field later or
+// draw it afresh. So the error is about the draft the sending gesture's words came back
+// to, where a box holds it (`draft`), and stands at whichever field holds that draft
+// (transport/errors.js); otherwise it is about no box and offers Resume writing as its
+// press (`press`), since a box's cover draws no press.
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
@@ -358,7 +364,23 @@ export async function keepRefusedWords(attempts: readonly string[]) {
     );
     return ctx === undefined ? [] : [ctx];
   });
-  const hidden = returned.filter((ctx) => !shownIn(ctx));
+  return whereRefusedWordsStand(returned, held);
+}
+// Where the words a refusal gave back stand (`keepRefusedWords`): what the refusal's
+// error says of them, the draft a box holds that it is about, what it adds where no box
+// on screen shows that draft (`away`), and the press it offers where it is about none.
+// The draft the error is about is a Resume writing destination too, since its box may
+// be one the user can't see, as a reply's whose view they closed while it sent.
+// A box holds the words where an editor is registered for their draft: an ordinary
+// editor stands only while its box does, though a view may draw that box a moment
+// later; one that outlives its box (`retained`) holds them only while it shows.
+const boxed = (ctx: string) =>
+  [...editorsForContext(ctx)].some(
+    ({ input, retained }) =>
+      input && (!retained || (input.isConnected && input.checkVisibility())),
+  );
+function whereRefusedWordsStand(returned: readonly string[], held: number) {
+  const hidden = returned.filter((ctx) => !boxed(ctx));
   // Words back where Resume writing already goes are resumed at their end too, not at
   // the start of the box the send emptied.
   const place = currentWritingPlace();
@@ -367,18 +389,25 @@ export async function keepRefusedWords(attempts: readonly string[]) {
     keepWritingPlace({ ...place, selection: atEnd(resumes) });
   // The gesture delivery was sending comes first, so it is the place Resume writing
   // reaches first, and the others stand behind it.
-  for (const ctx of hidden.toReversed())
+  const draft = returned.find(boxed) ?? null;
+  for (const ctx of [...(draft === null ? [] : [draft]), ...hidden].toReversed())
     if (currentWritingPlace()?.context !== ctx)
       keepWritingPlace({ context: ctx, selection: atEnd(ctx), generation: randomId() });
   const sentences = [
     hidden.length && "Draft kept",
     held && "Reply kept — it comes back once its comment is saved",
   ].filter(Boolean);
-  const field = returned.map(shownIn).find(Boolean) ?? null;
   return {
     said: sentences.length ? sentences.join(". ") : null,
-    field,
-    press: hidden.length && currentWritingPlace() && !field ? RESUME_WRITING : null,
+    draft,
+    away:
+      draft === null
+        ? null
+        : {
+            words: hidden.length ? null : "Draft kept",
+            press: currentWritingPlace() ? RESUME_WRITING : null,
+          },
+    press: hidden.length && currentWritingPlace() && !draft ? RESUME_WRITING : null,
   };
 }
 

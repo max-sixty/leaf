@@ -218,8 +218,7 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
   ]);
 });
 
-test("ThreadCards offers its outlet while the widget draws it, and hands back what Leaf drew there as it leaves", async () => {
-  const released = [];
+test("ThreadCards offers its outlet while the widget draws it", async () => {
   const tag = nextTag();
   const Msg = UiSchema.TaggedEnum({
     Swap: {
@@ -269,37 +268,26 @@ test("ThreadCards offers its outlet while the widget draws it, and hands back wh
       hold,
     ]);
 
-  await withMounted(
-    {
-      releaseOutlet: (outlet) =>
-        released.push([
-          outlet.parentElement?.matches("[data-lf-thread-surface]"),
-          outlet.isConnected,
-        ]),
-    },
-    async () => {
-      const { el, close } = mountWidget(tag, "seat-widget", Comp);
-      try {
-        await settled();
-        assert.deepEqual(offered(), [["drawn", "line:1", "Send & pause"]]);
-        /** @type {HTMLElement} */ (el().querySelector("[data-swap]")).click();
-        await settled();
-        assert.deepEqual(offered(), [["drawn", "line:2", null]]);
-        /** @type {HTMLElement} */ (el().querySelector("[data-hide]")).click();
-        await settled();
-        assert.deepEqual(
-          offered(),
-          [],
-          "an outlet the widget stops drawing is offered no more",
-        );
-        // The outlet hands back what Leaf drew in it before Effect UI removes its node.
-        assert.deepEqual(released, [[true, true]]);
-      } finally {
-        close();
-      }
-      assert.equal(outletsOf(readAtom, "seat-widget").size, 0);
-    },
-  );
+  await withMounted({}, async () => {
+    const { el, close } = mountWidget(tag, "seat-widget", Comp);
+    try {
+      await settled();
+      assert.deepEqual(offered(), [["drawn", "line:1", "Send & pause"]]);
+      /** @type {HTMLElement} */ (el().querySelector("[data-swap]")).click();
+      await settled();
+      assert.deepEqual(offered(), [["drawn", "line:2", null]]);
+      /** @type {HTMLElement} */ (el().querySelector("[data-hide]")).click();
+      await settled();
+      assert.deepEqual(
+        offered(),
+        [],
+        "an outlet the widget stops drawing is offered no more",
+      );
+    } finally {
+      close();
+    }
+    assert.equal(outletsOf(readAtom, "seat-widget").size, 0);
+  });
 });
 
 test("PrimaryReader declines page reveals synchronously, waits for the widget's commit, and its view's ThreadParts offer their outlets", async () => {

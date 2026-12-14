@@ -33,6 +33,7 @@ from render_harness import (
     open_page,
     page_comment,
     panel_field,
+    panel_menu,
     panel_says,
     panel_settled,
     panel_view,
@@ -419,6 +420,40 @@ def test_resume_writing_comes_back_to_refused_words_at_their_end(held_events, se
         len(words),
         len(words),
     ]
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_page_comment_refused_after_another_thread_opened_says_where_its_words_wait(
+    held_events, serve
+):
+    """The user sends a page comment, then opens another thread in the panel before the
+    refusal lands. The words go back to the page's box, which the panel keeps but no
+    longer shows, so the panel and the Errors list say they are kept, and the list's
+    Resume writing takes the user to them."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    other = panel_comment(serve.page_dir, "Which job comes first?")
+    words = "The page comment the server will refuse."
+    box = page_comment(page)
+    write(box, words)
+    page.keyboard.press("Enter")
+    holding(page, held, 1, "the page comment")
+    open_panel_thread(page, other)
+    expect(page.locator(f'{PANEL_THREAD}[data-lf-thread="{other}"]')).to_be_visible()
+    refuse(page, held)
+    expect_panel_says(
+        page, "Couldn't save the comment — refused before append. Draft kept"
+    )
+    # The Errors list says the same, and its Resume writing brings the words back.
+    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
+    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
+    expect(newest.locator(".lf-fp-error-words b")).to_have_text(
+        "Couldn't save the comment — refused before append. Draft kept"
+    )
+    expect(newest.locator(".lf-fp-error-press")).to_have_text("Resume writing")
+    newest.locator(".lf-fp-error-press").click()
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", words)
     consume_browser_errors(page, http_error_console(400))
 
 

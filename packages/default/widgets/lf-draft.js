@@ -349,7 +349,12 @@ const HearProse = Mount.makeStream(
           held = now;
           send(DraftMessage.HoveredProse({ on, held: now }));
         };
-        for (const type of ["pointermove", "pointerleave", "mouseup", "dblclick"]         )
+        for (const type of [
+          "pointermove",
+          "pointerleave",
+          "mouseup",
+          "dblclick",
+        ]         )
           body.addEventListener(type, hover, { signal });
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
@@ -412,7 +417,8 @@ const HostDraft = Mount.makeStream(
         host.addEventListener(
           "click",
           (event) => {
-            if (event.target !== host || event.detail === 0 || event.button !== 0) return;
+            if (event.target !== host || event.detail === 0 || event.button !== 0)
+              return;
             if (!args.editing && canTouchTap(event)) opens(event);
           },
           { signal },
@@ -702,7 +708,9 @@ const draftSubscriptions = (
           (path) =>
             !path.some(
               (node) =>
-                node instanceof Element && node.localName === "lf-draft" && node.id === draftId,
+                node instanceof Element &&
+                node.localName === "lf-draft" &&
+                node.id === draftId,
             ),
           () => send(DraftMessage.PressedAway()),
         ),
@@ -729,7 +737,8 @@ const draftSubscriptions = (
         }),
       }),
     ),
-  hovering && HtmlSubscription.onWindow("blur", DraftMessage.HeldModifier({ held: false })),
+  hovering &&
+    HtmlSubscription.onWindow("blur", DraftMessage.HeldModifier({ held: false })),
   hovering &&
     HtmlSubscription.onDocument("keyup", (key) =>
       DraftMessage.HeldModifier({
@@ -843,12 +852,7 @@ function closeEditor(
   );
 }
 // The editor opens on `text`, with the user brought into it where the opening asks.
-function openEditor(
-  $           ,
-  text        ,
-  at              ,
-  arrive         ,
-) {
+function openEditor($           , text        , at              , arrive         ) {
   const opened = $.evolve({ editing: true, text, held: text });
   return arrive || at ? opened.run(ArriveInEditor.make({ at, arrive })) : opened;
 }
@@ -939,7 +943,11 @@ export const Draft = Html.component({
     // them, by which time the typing has rested, so Copy takes every word typed.
     KeptTools: ($) =>
       $.model.typing || $.model.pointed
-        ? $.evolve({ typing: false, pointed: false, held: $.model.text ?? $.model.held })
+        ? $.evolve({
+            typing: false,
+            pointed: false,
+            held: $.model.text ?? $.model.held,
+          })
         : $,
     PointedAtTools: ($) => $.evolve({ pointed: true }),
     LeftTools: ($) => $.evolve({ pointed: false }),

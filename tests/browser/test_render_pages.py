@@ -3387,6 +3387,31 @@ def test_the_keys_scroll_a_checklist_inside_a_region_that_scrolls(browser, serve
     assert page.locator("#log").evaluate("node => node.scrollTop") == 0
 
 
+def test_a_revision_that_reorders_a_comparison_keeps_the_recording_chosen(
+    browser, serve
+):
+    """A revision that keeps the comparison drawn and puts its recordings in another
+    order keeps the reader on the recording they chose."""
+    source = named_source("playwright-paired-results").read_text()
+    before, after = re.findall(r"<figure>.*?</figure>", source, flags=re.S)
+    user = open_page(browser, live_url(serve(source, packages=("playwright",))))
+    workspace = user.locator("lf-trace-compare")
+    workspace.evaluate("node => { window.firstComparison = node; }")
+    user.get_by_role("radio", name="After", exact=True).click()
+    expect(user.locator("#paired-after")).to_be_visible()
+
+    stamp_page(
+        serve.page_dir,
+        source.replace(before, "\0").replace(after, before).replace("\0", after),
+        "put After first",
+    )
+    wait_for_revision(user, 2)
+    assert user.evaluate("() => window.firstComparison.isConnected")
+    expect(user.locator("#paired-after")).to_be_visible()
+    expect(user.locator("#paired-before")).to_be_hidden()
+    expect(user.get_by_role("radio", name="After", exact=True)).to_be_checked()
+
+
 def test_each_view_of_a_views_page_is_laid_out_as_a_page_of_its_own(browser, serve):
     """A page of views spans its header across the top, stands a side list down the
     left, and lays each open view out inside its own Layout shell as a page of its own:

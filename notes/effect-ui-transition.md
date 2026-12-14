@@ -632,8 +632,8 @@ lines is no bar (the maintainer).
         the second;
       - the drawing Mounts: done (#9544); `shadow-stage.ts`'s header holds the stage
         contract. The chart's Mount stands on the box Plot draws in and each trace
-        capture's Viewer on the source image it draws beside, and the census counts the stage
-        `shadowStage(box, …)` builds as its Mount's own drawing;
+        capture's Viewer on the source image it draws beside, and the census counts
+        the stage `shadowStage(box, …)` builds as its Mount's own drawing;
       - the behaviour Mounts that reach nodes their view drew through a ref. A Mount
         works on a node by standing on it, and tells whether an event came from another
         node by the event's path, as the kit's `Dismissal` does; a ref stays for a

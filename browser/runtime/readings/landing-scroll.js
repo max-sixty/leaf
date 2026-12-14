@@ -91,8 +91,9 @@
  * A destination the user is on is measured by the box that wears its focus ring
  * (dom/focus-box.js, `ringBox`), with its own margins, the ring's room: a playground's choice
  * rings its radio and words together, and a landing that measured the radio left the
- * face's ring cut at its pane's foot. Where that box is longer than its room, the
- * destination is its own box again, so the user still sees the control. Every other
+ * face's ring cut at its pane's foot. Where that box is longer than its room, or holds
+ * the control in a box that scrolls, the destination is its own box again, so the user
+ * still sees the control. Every other
  * destination is its own box, without its margins: a landing that takes the user
  * somewhere asks before focus arrives, and a row under a pinned file header, whose top
  * margin is that header's height, is shown where it stands just below it.
@@ -244,13 +245,16 @@ function scrollMargin(where             , side             = "Top")         {
 }
 
 // The element a landing shows of `where` (see the header): the box wearing its ring
-// where that fits the room a landing has, and otherwise `where` itself, since a ring
-// box longer than its room never shows whole and the user must still see the control
-// they stand on. Every walk out to the scrollers that move starts there, so a scroller
-// between the control and that box, such as a file editor's, is never moved to show it.
+// where that fits the room a landing has and nothing between them scrolls, and
+// otherwise `where` itself, since the user must still see the control they stand on. A
+// ring box longer than its room never shows whole, and one around a scroller holding
+// the control shows while the scroller carries the control out of view, as a margin
+// card rings for a message its transcript holds.
 function shownFor(where             )              {
   const ring = ringBox(where);
   if (ring === where) return where;
+  for (let at = renderedParent(where); at && at !== ring; at = renderedParent(at))
+    if (scrollContainer(at)) return where;
   const box = placeBox(ring);
   const room = roomAround(ring, where);
   return box.height <= room.height && box.width <= room.width ? ring : where;

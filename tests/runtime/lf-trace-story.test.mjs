@@ -132,9 +132,8 @@ const here = (model) => model.views[model.scope ?? ""] ?? {};
  *  (lf-trace.ts, `keptOf`). @param {any} s */
 const kept = (s) => /** @type {any} */ (keptOf(s.model));
 
-/** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
-// The travels moments' presses run (`TravelToTraceMoment`), each of which a test answers
-// with no move, returning which bookmarks they went to.
+// Answer each travel a moment's press ran (`TravelToTraceMoment`) with no move, and
+// return the bookmarks they went to.
 const settleTravels = (s) =>
   s.pending
     .filter(({ command }) => JSON.stringify(command).includes("TravelToTraceMoment"))
@@ -143,6 +142,7 @@ const settleTravels = (s) =>
       return command.args.bookmark;
     });
 
+/** Assert and resolve the pending `Kept.set` command matching `keptOf(s.model)`. @param {any} s */
 const settleKept = (s) => {
   const cmd = Kept.set(
     {

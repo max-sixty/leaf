@@ -2077,8 +2077,9 @@ const isRecording = (value: unknown): value is Recording =>
 // stands. The gesture behind it is captured as the travel starts, before any wait
 // (dom/user-intent.js); the travel waits for the capture to decode, the load playback
 // shares (`decoded`), and then tells `update` whether that gesture is still the user's
-// latest intent and whether the image already shows whole in the viewport, so `update`
-// brings the evidence into view only for a user who hasn't moved on. The viewport's
+// latest intent and whether the image already shows whole in the viewport, or there is
+// none to show, so `update` brings the evidence into view only for a user who hasn't
+// moved on, reading no state of the Viewer's the travel doesn't wait for. The viewport's
 // size is the scope's extent, which the capture doesn't change, so it reads the same as
 // once the capture draws. A later travel replaces one still waiting (`mode: "switch"`),
 // and a capture that fails to decode ends the wait, as its failure to show does. The
@@ -2100,7 +2101,7 @@ const TravelToMoment = Command.make(
       return Message.ReachedMoment({
         bookmark,
         stands: mayArrive(),
-        shown: !viewport || alreadyShown(viewport),
+        shown: !image || !viewport || alreadyShown(viewport),
       });
     }),
 );
@@ -3663,7 +3664,7 @@ export const Trace = Html.component({
         return commit($, next);
       if (ctx.index?.targets.get(target)?.node)
         return commit($, next, LandOnRow.make({ row: target }));
-      return next.shown && !shown
+      return !shown
         ? commit(
             $,
             next,

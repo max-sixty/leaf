@@ -73,6 +73,8 @@ const RATES = [1, 0.5, 0.25];
 // (`wheel` or touch-scroll `pointerdown`) reads stacked previews rather than taking
 // control of one, so touch pauses on `click` while mouse/pen still pause on `pointerdown`.
 const INPUTS = ["click", "keydown", "input"];
+// The class of the study's controls, which the view draws and the Mount tells apart.
+const CONTROLS = "lf-motion-controls";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 // The clock at rest, as the tab keeps it.
@@ -242,7 +244,6 @@ const playable = (model: { readonly videos: boolean; readonly subscribers: boole
 
 const clamp = (time: number, duration: number) => Math.max(0, Math.min(duration, time));
 
-const ControlsRef = Html.ref("Motion.controls", "div");
 // The study's own element, `<lf-motion>`, which its failures reach Leaf from.
 const MotionRoot = Renderer.ref<HTMLElement>("Motion.root");
 
@@ -324,13 +325,16 @@ const DriveStudy = Mount.makeStream(
     },
   },
   (host: HTMLElement, _args, changes) =>
-    Stream.callback<MotionMessage, never, Renderer.Refs>((queue) =>
+    Stream.callback<MotionMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: MotionMessage) => Queue.offerUnsafe(queue, message);
-        const refs = yield* Renderer.Refs;
-        const controls = Option.getOrNull(yield* refs.lookup(ControlsRef));
+        // The study's own controls, which the view draws as the host's child: input
+        // there runs the clock rather than interrupting it. They are told apart by
+        // their selector, as the kit's Dismissal tells its inside (`insideSelector`), and
+        // a study a preview nests keeps its own.
         const inControls = (target: EventTarget | null) =>
-          target instanceof Node && Boolean(controls?.contains(target));
+          target instanceof Element &&
+          target.closest(`.${CONTROLS}`)?.parentElement === host;
         // The recordings the previews hold as drawn; the observer below hears any that
         // arrive later.
         const videos = (): HTMLVideoElement[] =>
@@ -684,8 +688,7 @@ export const Motion = Html.component({
         .children(
           withKeys(h, motionKeys(word, canPlay), () =>
             h.div
-              .ref(ControlsRef)
-              .attrs(offerAttributes("div", "lf-motion-controls"))
+              .attrs(offerAttributes("div", CONTROLS))
               .attr("part", "controls")
               .attr("role", "group")
               .attr("aria-label", label)

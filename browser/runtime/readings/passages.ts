@@ -164,6 +164,7 @@ import {
   type AtomRead,
 } from "../base/state-atom.js";
 import { afterScript } from "../base/rendering.js";
+import { objectIds } from "../base/ids.js";
 import { liveStages, stageOf } from "../dom/arrivals.js";
 import {
   declaredIn,
@@ -313,7 +314,7 @@ export const settlementsWith = (get: AtomRead): Settlements => get(settled.atom)
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`named`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
-export function followWords(get: AtomRead, node: Node) {
+function followWords(get: AtomRead, node: Node) {
   followDrawn(get, node);
   settlementsWith(get);
 }
@@ -1798,11 +1799,15 @@ type Walk = {
 // What the walk tells the readings that follow the page through `get`, by key in the
 // document's keyed invalidation (base/state-atom.js, `followKeys`): each element over
 // a change, up the tree the walk reads, so a slot's words reach the elements around
-// the slot (`readingParent`); each id an element came or went with (`idKey`); and the
-// page's filings where the batch changed what they read (`FILING`). The readings hear
-// it after the script that heard the batch, so a reading that drains the walk inside
-// another reading's computation invalidates nothing while it computes.
+// the slot (`readingParent`); the element a change lands on itself, its own children,
+// text or attributes rather than anything below it (`ownKey`); each id an element came
+// or went with (`idKey`); and the page's filings where the batch changed what they
+// read (`FILING`). The readings hear it after the script that heard the batch, so a
+// reading that drains the walk inside another reading's computation invalidates
+// nothing while it computes.
 const idKey = (id: string) => `id:${id}`;
+const ownIds = objectIds();
+const ownKey = (element: Element) => `own:${ownIds(element)}`;
 const FILING = "filing";
 function tellReaders(
   walker: Walk,
@@ -1812,11 +1817,15 @@ function tellReaders(
 ) {
   const { told } = walker;
   const seen = new Set<Node>();
-  for (const node of nodes)
+  for (const node of nodes) {
+    let own: Node | null = node;
+    while (own && !isElement(own)) own = readingParent(own);
+    if (own) told.add(ownKey(own));
     for (let at: Node | null = node; at && !seen.has(at); at = readingParent(at)) {
       seen.add(at);
       if (isElement(at)) told.add(at);
     }
+  }
   for (const id of ids) told.add(idKey(id));
   if (refiled) told.add(FILING);
   if (told.size) afterScript(walker.tellTold);
@@ -2363,6 +2372,13 @@ export const followDrawn = (get: AtomRead, node: Node) => {
   while (at && !isElement(at)) at = readingParent(at);
   if (at) followKeys(get, [at]);
 };
+/** Follows through `get` how `element` is put together: what it holds directly, text
+ * among it, and its attributes, which the walk tells as a change lands on the element
+ * itself rather than below it (`tellReaders`). A reading of whether an element holds
+ * words of its own, or of the heading or caption it opens with, follows this; a
+ * reading of its words follows all of them (`elementReading`). */
+export const followOwn = (get: AtomRead, element: Element) =>
+  followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as
  * an element bearing it comes or goes (`tellReaders`). */
 export const followId = (get: AtomRead, id: string) => followKeys(get, [idKey(id)]);

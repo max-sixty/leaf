@@ -193,6 +193,7 @@
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
  * unfold via `unfoldBlock` (`records/thread/transcript.ts`) on `--lf-motion-fold`. */
 import { Atom, Component, Layer } from "/vendor/effect-ui.js";
+import type { CommentBox } from "../annotations/composing/comment-bar.js";
 import { panelDrawnAtom, PanelThread } from "../records/thread/card.js";
 import { settlementProps, type ThreadCommands } from "../records/thread/thread-card.js";
 import { ChromeOutlets } from "../records/thread/outlets.js";
@@ -378,6 +379,8 @@ export type FloatingPanelOptions = {
   openThreadSubject: ReturnType<typeof createThreadDestinations>["openThreadSubject"];
   showsOnPage: ReturnType<typeof createThreadDestinations>["showsOnPage"];
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
+  // What the comment box's bar in the panel's row acts by (comment-bar.js).
+  commentBox: Layer.Layer<CommentBox>;
 };
 
 const PanelWithOutlets = Component.provide(FloatingPanelView, [ChromeOutlets]);
@@ -395,6 +398,7 @@ export function createFloatingPanel({
   openThreadSubject,
   showsOnPage,
   resumeDraft,
+  commentBox,
 }: FloatingPanelOptions) {
   const mountPoint = document.createElement("div");
   mountPoint.style.display = "contents";
@@ -710,7 +714,7 @@ export function createFloatingPanel({
     drawn: (key) => threadDrawn(key),
   });
   const chrome = mountChrome(
-    Component.provide(PanelWithOutlets, panelThread),
+    Component.provide(PanelWithOutlets, Layer.mergeAll(panelThread, commentBox)),
     mountPoint,
     panelPropsAtom,
     {
@@ -821,18 +825,6 @@ export function createFloatingPanel({
     );
   };
   lengthWatch.observe(field);
-  // The anchored comment box's home on a page that draws its own annotations
-  // (`data-annotations="page"`), where the page gives the box no seat of its own
-  // (annotations/composing/surface.js, `responseHome`). While its composer is open it stands in the
-  // field's place, as each destination's own editor does there: its words go to a new
-  // thread on the passage it quotes, which the box says. The field comes back when the
-  // box closes, while a view is open above the row, whose field it is, and while the
-  // field quotes words selected on the page, which a press there comments on. Which of
-  // the two shows is the stylesheet's reading of the composer's own open state and the
-  // row's `data-lf-offers` (floating-panel.css), so the box seated in the page, or put
-  // away, moves nothing here. Rejected: a view of its own above the row, which stood a
-  // second field over the panel's own.
-  const responseSeat = shell("response");
 
   const status = (get: AtomRead = readAtom) =>
     get(statusEntryAtom)?.model ?? CONNECTING;
@@ -2137,10 +2129,9 @@ export function createFloatingPanel({
         ...place,
       };
     },
-    // The anchored comment box opening in its home (`responseSeat`) clears the row for
-    // it, where the composer then takes the caret (annotations/composing/surface.js,
-    // `finishPlacement`).
-    responseHome: responseSeat,
+    // The anchored comment box opening in its home in the row (panel-view.js) clears
+    // the row for it, where the composer then takes the caret
+    // (annotations/composing/surface.js, `fabPositioned`).
     revealResponse: clearRow,
     // The thread whose row in Threads holds `under`, the element under the pointer, and
     // the row Threads draws for a thread, through which hover links a row and its

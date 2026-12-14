@@ -52,6 +52,7 @@ import {
 import { getService } from "./base/document-context.js";
 import { OutletReport, partsOf, ThreadOutlets } from "./records/thread/outlets.js";
 import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { CommentBar, CommentSeat } from "./annotations/composing/comment-bar.js";
 import { contents } from "./lib/effect-helpers.js";
 import { documentRuntime } from "./base/effect-runtime.js";
 
@@ -113,6 +114,7 @@ const ThreadCardsNoDeps = Html.component({
       }),
     },
     seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
+    comment: CommentSeat,
   },
 }).make({
   init: () => null,
@@ -128,6 +130,14 @@ const ThreadCardsNoDeps = Html.component({
           class: h.props.class,
           threads: seat?.threads ?? NO_THREADS,
           editing: seat?.editing ?? NO_THREADS,
+        },
+        // The comment box being written on the outlet's target stands in its row
+        // (annotations/composing/comment-bar.js).
+        slots: {
+          composer:
+            h.reads.comment === id
+              ? CommentBar(h, { key: "comment", props: { surface: "inline" } })
+              : null,
         },
       }),
     ]);

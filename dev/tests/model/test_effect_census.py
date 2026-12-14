@@ -148,6 +148,7 @@ export const openedLayer = (layer, scope, memo) =>
   openDocumentLayer(document, layer, scope, memo);
 let openings = 0;
 export const counted = () => ++openings;
+export const chosen = createStateAtom(null);
 const WORDS = { up: "above" };
 const lastRead = { text: "" };
 export const remember = (text) => Object.assign(lastRead, { text, said: WORDS.up });
@@ -292,8 +293,9 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
     # declared, or where a parameter takes its name; the registry and the document
     # runtime are known by their bindings, so a parameter of the same name reads nothing.
     # A lookup into the document context is a bridge, where opening its Layer isn't.
-    # Module state counts whatever changes it, a Layer or `Object.assign` too, but not a
-    # constant, Effect UI's shared state or a function's own `let`. A class counts each
+    # Module state counts whatever changes it, a Layer or `Object.assign` too, and a
+    # state cell though only another module sets it, but not a constant, Effect UI's
+    # shared state or a function's own `let`. A class counts each
     # field its methods or the handlers its constructor makes change, nested, deleted or
     # through a mutating method, wherever the class is declared, and a class nested in
     # it counts its own. A classic script's body and the blocks in it are its top level,
@@ -316,6 +318,7 @@ def test_the_census_reads_the_running_app_where_it_holds_state(tmp_path, monkeyp
         ("service-bridge", reader, "entryOf"): 1,
         ("module-state", reader, "service"): 1,
         ("module-state", reader, "openings"): 1,
+        ("module-state", reader, "chosen"): 1,
         ("module-state", reader, "lastRead"): 1,
         ("module-state", reader, "Held"): 6,
         ("module-state", reader, "editorOver"): 1,

@@ -118,6 +118,28 @@ def test_a_draft_another_tab_writes_waits_behind_threads_notice(
     expect(notice).to_have_count(0)
 
 
+def test_another_tab_s_save_keeps_the_writer_on_the_draft(browser, serve, one_user):
+    """Another tab's save of the shared edit closes this tab's open editor, and the user
+    who was writing in it stays on the draft, on its Edit, rather than losing focus to
+    the page."""
+    url = serve(JOURNEY_V1)
+    first = open_page(browser, url, context=one_user)
+    second = open_page(browser, url, context=one_user)
+    first_draft = first.locator("#draft-ops")
+    second_draft = second.locator("#draft-ops")
+    first_draft.locator('[data-lf-draft-action="edit"]').click()
+    text = "Words the second tab saves."
+    write(first_draft.locator("leaf-text"), text)
+    second_draft.locator('[data-lf-draft-action="edit"]').click()
+    expect(second_draft.locator("leaf-text")).to_have_js_property("value", text)
+    expect(first_draft.locator("leaf-text")).to_be_focused()
+
+    press_draft_control(second, "save", "draft-ops")
+    round_trip(second)
+    expect(first_draft.locator("leaf-text")).to_have_count(0)
+    expect(first_draft.locator('[data-lf-draft-action="edit"]')).to_be_focused()
+
+
 def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, one_user):
     """The widget's local busy flag is not the shared edit's ownership boundary."""
     url = serve(JOURNEY_V1)

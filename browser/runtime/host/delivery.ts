@@ -25,7 +25,6 @@ import {
   type LayerClientService,
   type StateAnswer,
 } from "../transport/layer-client.js";
-import { afterScript } from "../base/rendering.js";
 import { Errors, type ErrorsService } from "../transport/errors.js";
 import { coverRefusal, keepRefusedWords } from "../records/draft-delivery.js";
 import type { Command, Event } from "../../types/domain.js";
@@ -267,22 +266,18 @@ function createDelivery({
         // registered now runs after every one of them (promise reactions run in
         // registration order): the error reads where the words of every refused
         // gesture ended up, and says so where that is out of view. It is presented
-        // at that script's checkpoint, so its geometry reads the foreground the
-        // user will see.
+        // once the boxes the words came back to have drawn (`keepRefusedWords`), so
+        // its geometry reads the foreground the user will see.
         if (refusal) {
           const answers = [entry.answer, ...dependents.map(({ answer }) => answer)];
-          void Promise.all(answers).then(() =>
-            afterScript(() => {
-              const { said, field, press } = keepRefusedWords([
-                entry.event.attempt,
-                ...covered,
-              ]);
+          void Promise.all(answers)
+            .then(() => keepRefusedWords([entry.event.attempt, ...covered]))
+            .then(({ said, field, press }) =>
               errors.raiseError(said ? `${refusal}. ${said}` : refusal, {
                 subject: field,
                 press,
-              });
-            }),
-          );
+              }),
+            );
         }
       }
     }

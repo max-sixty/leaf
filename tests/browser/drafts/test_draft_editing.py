@@ -1666,15 +1666,16 @@ def test_the_draft_box_keeps_reading_native_and_opens_on_edit_or_mod_click(
     expect(next_editor).to_be_focused()
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
-    browser, serve
+    engine, request, serve
 ):
     """The user leaves one draft by pressing Edit on the next, which saves the first.
     When that save is refused, the first reopens with Retry, and the user keeps typing
     in the second rather than having the focus pulled back. The words stand in the box
     that reopened, so the refusal says nothing of keeping them out of view."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "Two drafts",
@@ -1698,7 +1699,9 @@ def test_a_refused_save_from_a_press_away_leaves_the_focus_where_it_went(
     )
     expect(second.locator("leaf-text")).to_be_focused()
     assert "Draft kept" not in panel_says(page)
-    consume_browser_errors(page, http_error_console(400))
+    # Chromium says so on the console; Firefox says nothing of a refused request.
+    if engine == "browser":
+        consume_browser_errors(page, http_error_console(400))
 
 
 COPIED_DRAFT = leaf_page(
@@ -1807,10 +1810,13 @@ def test_enter_on_a_code_block_in_a_draft_copies_that_code(browser, serve):
     )
 
 
-def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, serve):
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_first_draft_save_and_refusal_keep_the_local_editor_controls(
+    engine, request, serve
+):
     """A failed first save retains exact source and usable controls without empty history."""
     page = open_page(
-        browser,
+        request.getfixturevalue(engine),
         serve(
             leaf_page(
                 "First draft refusal",
@@ -1850,7 +1856,8 @@ def test_first_draft_save_and_refusal_keep_the_local_editor_controls(browser, se
     # The refusal is about the editor the words came back to, which no panel field
     # stands for, so its reason waits in the leaf's menu.
     expect_error_waits_in_menu(page, "Couldn't save the update — refused first edit")
-    consume_browser_errors(page, http_error_console(400))
+    if engine == "browser":
+        consume_browser_errors(page, http_error_console(400))
 
 
 def test_draft_controls_survive_hiding_annotations_and_escape_saves(browser, serve):

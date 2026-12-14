@@ -1,29 +1,36 @@
-/* The draft's update as a story (`Story`, effect/ui/testing): what the toolbar draws
-   from what its editor reports, and what a save asks of Leaf, with no page, element or
-   Leaf behind it. The editor is the browser suite's (tests/browser/drafts). */
+/* The draft's update as a story (`Story`, effect/ui/testing): when the editor stands
+   and on what words, which the Model owns while it does, what the toolbar draws from
+   what the editor reports, and what a save asks of Leaf, with no page, element or Leaf
+   behind it. The editor and the draft store are the browser suite's
+   (tests/browser/drafts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
-import { Draft, FocusDraft } from "../../packages/default/widgets/lf-draft.js";
+import {
+  Draft,
+  DraftName,
+  FocusDraft,
+} from "../../packages/default/widgets/lf-draft.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 const props = {
   id: "plan",
   exhibit: false,
-  named: "the draft",
   state: { edit: { value: "Old words", available: true } },
 };
 const rest = {
   editing: false,
+  text: null,
   held: null,
   submitted: null,
   failed: false,
   typing: false,
   pointed: false,
+  hovering: false,
   armed: false,
-  asked: null,
+  fold: null,
 };
 // The save sends the generation of the draft holding its words.
 const saving = RecordAction.make({
@@ -36,44 +43,101 @@ const saving = RecordAction.make({
 /** @param {(s: any) => void} steps */
 const story = (steps) =>
   Effect.gen(function* () {
-    steps(yield* Story.make(Draft, props));
+    const s = yield* Story.make(Draft, props);
+    s.shared(DraftName, "the draft");
+    steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
+
+// A press that opens the editor on the saved words, with no edit the draft store holds,
+// and leaves the user where they are.
+const open = (/** @type {any} */ s) =>
+  s.send({ _tag: "AskedToOpen", at: null, arrive: false, kept: null });
+const opened = { ...rest, editing: true, text: "Old words", held: "Old words" };
+
+/** The user types `text`, which the draft store keeps. */
+const type = (/** @type {any} */ s, /** @type {string} */ text) => {
+  s.send({ _tag: "TypedInEditor", text });
+  return s.resolve(s.pending[0].command, Component.noop);
+};
 
 /** The user saves "New words" from the editor they are in, which closes. Edit can't
  *  act while the save travels, so they wait on the draft itself. */
 const save = (/** @type {any} */ s) =>
-  s
-    .send({ _tag: "OpenedEditor", text: "Old words" })
-    .send({ _tag: "StartedSave", text: "New words", attempt: "a1" })
+  open(s)
+    .send({ _tag: "StartedSave", text: "New words", attempt: "a1", focused: true })
     .keepPending(RecordAction)
-    .send({ _tag: "ClosedEditor", focused: true })
-    .expectExact(saving, FocusDraft.make())
+    .expectExact(FocusDraft.make(), saving)
     .resolve(FocusDraft, Component.noop);
 
-const opened = { ...rest, editing: true, held: "Old words" };
+test("a press opens the editor on the words the draft store holds, else the saved ones", () =>
+  story((s) => {
+    open(s);
+    assert.deepEqual(s.model, opened);
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
+    // Words the store holds aren't the saved ones, so the caret pressed in the saved
+    // words carries into none of them; the user arrives in the editor.
+    s.send({ _tag: "AskedToOpen", at: [2, 2], arrive: true, kept: "Unsent words" });
+    assert.deepEqual([s.model.text, s.model.held], ["Unsent words", "Unsent words"]);
+    const [{ command }] = s.pending;
+    assert.deepEqual(
+      [command.name, command.args],
+      ["ArriveInDraftEditor", { at: null, arrive: true }],
+    );
+    s.resolve(command, Component.noop);
+  }));
+
+test("the Model owns the editor's words as the user types, and the draft store keeps each", () =>
+  story((s) => {
+    open(s).send({ _tag: "TypedInEditor", text: "Old words!" });
+    assert.equal(s.model.text, "Old words!");
+    const [{ command }] = s.pending;
+    assert.deepEqual(
+      [command.name, command.args],
+      ["KeepDraftEdit", { id: "plan", text: "Old words!" }],
+    );
+    s.resolve(command, Component.noop);
+    // Another tab's words take the editor's place, and the editor's own echo is none.
+    s.send({ _tag: "ChangedElsewhere", text: "Their words" });
+    assert.equal(s.model.text, "Their words");
+    s.send({ _tag: "TypedInEditor", text: "Their words" });
+    assert.equal(s.pending.length, 0);
+  }));
 
 test("typing puts the toolbar away until the pointer rests on it", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor", text: "Old words" }).send({ _tag: "TypedInEditor" });
-    assert.deepEqual(s.model, { ...opened, typing: true });
+    type(open(s), "Old word");
+    assert.deepEqual(s.model, { ...opened, text: "Old word", typing: true });
     s.send({ _tag: "PointedAtTools" });
     assert.equal(s.model.pointed, true);
+    // Resting on the tools gives them presses, and the output the words typed.
     s.send({ _tag: "KeptTools" });
-    assert.deepEqual(s.model, opened);
+    assert.deepEqual(s.model, { ...opened, text: "Old word", held: "Old word" });
   }));
 
 // The words the `text` output holds while the editor stands.
-test("the Model holds the editor's words as it opens and as typing rests, until it closes", () =>
+test("the output holds the editor's words as it opens and as typing rests, until it closes", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor", text: "Old words" });
+    open(s);
     assert.equal(s.model.held, "Old words");
-    s.send({ _tag: "TypedInEditor" }).send({ _tag: "RestedTyping", text: "Old wor" });
+    type(s, "Old wor").send({ _tag: "RestedTyping", text: "Old wor" });
     assert.equal(s.model.held, "Old wor");
-    s.send({ _tag: "ClosedEditor", focused: false });
+    s.send({ _tag: "ClosedEditor", focused: false, fold: null });
     assert.equal(s.model.held, null);
     // A rest the closing overtook holds nothing.
     s.send({ _tag: "RestedTyping", text: "Old w" });
     assert.deepEqual(s.model, rest);
+  }));
+
+test("the modifier held over the prose arms Edit, and leaving the prose disarms it", () =>
+  story((s) => {
+    s.send({ _tag: "HoveredProse", on: true, held: false });
+    assert.deepEqual([s.model.hovering, s.model.armed], [true, false]);
+    s.send({ _tag: "HeldModifier", held: true });
+    assert.equal(s.model.armed, true);
+    s.send({ _tag: "HoveredProse", on: false, held: false });
+    assert.deepEqual([s.model.hovering, s.model.armed], [false, false]);
+    s.send({ _tag: "HeldModifier", held: true });
+    assert.equal(s.model.armed, false);
   }));
 
 test("a save records the edit under the draft and holds its words until Leaf answers", () =>
@@ -84,13 +148,31 @@ test("a save records the edit under the draft and holds its words until Leaf ans
     assert.deepEqual(s.model, rest);
   }));
 
+test("a press that would open the editor while a save travels says to wait", () =>
+  story((s) => {
+    save(s);
+    s.send({ _tag: "AskedToOpen", at: null, arrive: true, kept: null });
+    assert.equal(s.model.editing, false);
+    const [{ command }] = s.pending.filter(
+      (/** @type {any} */ { command }) => command.name !== "leaf/RecordAction",
+    );
+    assert.equal(command.name, "SayWaitForDraftSave");
+    s.resolve(command, Component.noop).resolve(RecordAction, "admitted");
+  }));
+
 test("a refused save shows Retry on the reopened editor until the user types", () =>
   story((s) => {
     save(s).resolve(RecordAction, "refused");
     assert.deepEqual(s.model, { ...rest, failed: true });
-    s.send({ _tag: "OpenedEditor", text: "Old words" });
-    assert.deepEqual(s.model, { ...opened, failed: true });
-    s.send({ _tag: "TypedInEditor" });
+    s.send({ _tag: "ReturnedEdit", text: "New words", arrive: false });
+    assert.deepEqual(s.model, {
+      ...rest,
+      editing: true,
+      text: "New words",
+      held: "New words",
+      failed: true,
+    });
+    type(s, "New words.");
     assert.equal(s.model.failed, false);
   }));
 
@@ -102,36 +184,50 @@ test("a save whose words another tab sent or discarded first leaves nothing to r
 
 test("closing the editor gives the toolbar back at rest", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor", text: "Old words" })
-      .send({ _tag: "TypedInEditor" })
+    type(open(s), "Old word")
       .send({ _tag: "PointedAtTools" })
-      .send({ _tag: "ClosedEditor", focused: false });
+      .send({ _tag: "ClosedEditor", focused: false, fold: null });
     assert.deepEqual(s.model, rest);
   }));
 
 test("closing the editor the user is in puts them on Edit", () =>
   story((s) => {
-    s.send({ _tag: "OpenedEditor", text: "Old words" }).send({
-      _tag: "ClosedEditor",
-      focused: true,
-    });
+    open(s).send({ _tag: "ClosedEditor", focused: true, fold: null });
     assert.deepEqual(settleHtmlCommands(s), [
       ["HtmlCommand.focus", "Draft.mark[edit]"],
     ]);
   }));
 
-// A mark's press, by pointer or by its key, is one the editor takes (`asked`), while the
-// view draws the mark live: Edit at rest, Save and Discard in the open editor.
-test("a toolbar press asks the editor once, while its mark is live", () =>
+test("a discard by pointer folds the draft back from the height the editor took", () =>
   story((s) => {
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: 240 });
+    assert.deepEqual(s.model.fold, { from: 240, count: 1 });
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: null });
+    assert.deepEqual(s.model.fold, { from: 240, count: 1 });
+    open(s).send({ _tag: "ClosedEditor", focused: false, fold: 300 });
+    assert.deepEqual(s.model.fold, { from: 300, count: 2 });
+  }));
+
+// A mark's press, by pointer or by its key, acts while the view draws its mark live:
+// Edit at rest, Save and Discard in the open editor.
+test("a toolbar press acts once, while its mark is live", () =>
+  story((s) => {
+    const asked = () =>
+      s.pending.map((/** @type {any} */ { command }) => [command.name, command.args]);
     s.send({ _tag: "PressedTool", tool: "save" });
-    assert.equal(s.model.asked, null);
+    assert.equal(s.pending.length, 0);
     s.send({ _tag: "PressedTool", tool: "edit" });
-    assert.deepEqual(s.model.asked, { tool: "edit", count: 1, pointer: false });
-    s.send({ _tag: "OpenedEditor", text: "Old words" });
-    s.send({ _tag: "PressedTool", tool: "edit" });
-    assert.deepEqual(s.model.asked, { tool: "edit", count: 1, pointer: false });
+    assert.deepEqual(asked(), [["OpenDraftEdit", { id: "plan", saved: "Old words" }]]);
+    s.resolve(s.pending[0].command, Component.noop);
+    open(s).send({ _tag: "PressedTool", tool: "edit" });
+    assert.equal(s.pending.length, 0);
     // Discard by pointer says so, for the fold back from the editor's room.
     s.send({ _tag: "PressedTool", tool: "cancel", pointer: true });
-    assert.deepEqual(s.model.asked, { tool: "cancel", count: 2, pointer: true });
+    assert.deepEqual(asked(), [
+      [
+        "DiscardDraftEdit",
+        { id: "plan", saved: "Old words", text: "Old words", pointer: true },
+      ],
+    ]);
+    s.resolve(s.pending[0].command, Component.noop);
   }));

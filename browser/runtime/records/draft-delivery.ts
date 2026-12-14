@@ -21,6 +21,7 @@ import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { getService } from "../base/document-context.js";
+import { afterSettling } from "../base/rendering.js";
 import { LayerClient } from "../transport/layer-client.js";
 import {
   RESUME_WRITING,
@@ -315,7 +316,11 @@ export function giveBackWords(
 //
 // Resume writing comes back to words a refusal handed back at their end (`atEnd`), as a
 // press on the error over them does (annotations/composing/input.js), so Enter sends them.
-export function keepRefusedWords(attempts: readonly string[]) {
+//
+// Which box shows the words is read once the rendering their return set going has
+// settled (`afterSettling`), since an owner that draws its box from its Model, as a
+// draft's editor is, shows them only after its next draw.
+export async function keepRefusedWords(attempts: readonly string[]) {
   const waiting = attempts.flatMap((attempt) => {
     const pending = refusing.get(attempt);
     if (!pending) return [];
@@ -346,6 +351,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
     if (box.text) held += 1;
   }
   for (const then of waiting) then();
+  await new Promise<void>((settled) => afterSettling(settled));
   const returned = attempts.flatMap((attempt) => {
     const ctx = [...draftContexts()].find(
       (context) => activeDraftRecord(context)?.attempt === attempt,

@@ -29,6 +29,7 @@ export type InputField = HTMLElement & {
     redo: (host: HTMLElement) => void,
   ) => void;
   restartHistory: () => void;
+  prepend: (words: string) => void;
   readonly held?: HeldField;
   adopt?(held: HeldField): void;
 };
@@ -110,7 +111,7 @@ export type InputSync = {
   closed: (get: AtomRead) => boolean;
   hasMedia: () => boolean;
   arrive: () => void;
-  load: (value: string) => void;
+  load: (value: string, prepended?: string) => void;
   button: () => HTMLButtonElement | null;
   composition: () => { field: HTMLElement | null; frame: HTMLElement };
   addMedia: (images: readonly Blob[]) => Promise<boolean>;

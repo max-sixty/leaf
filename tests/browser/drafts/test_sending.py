@@ -604,6 +604,98 @@ def test_a_reply_under_a_refused_parent_comes_back_with_it(
     )
 
 
+@pytest.mark.parametrize("select", [False, True], ids=["caret", "selection"])
+def test_a_refused_reply_comes_back_ahead_of_the_words_typed_since(
+    held_events, serve, select
+):
+    """A reply the log refuses gives its words back without taking the place of words
+    the user has begun since in the box it emptied: the refused words come back ahead
+    of them, as an undone message's do, and the next key lands where the user was in
+    their own words, though both begin alike (skills/leaf/SOUL.md, "Leaf drops words the
+    user typed only when it knows they no longer want them")."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "First draft")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the reply")
+    expect(reply).to_have_js_property("value", "")
+    write(reply, "First step")
+    # A selection of the words both begin with, or a caret inside them.
+    reply.evaluate(
+        f"box => box.setSelectionRange({0 if select else 2}, {5 if select else 2})"
+    )
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "First draft\n\nFirst step")
+    page.keyboard.type("X")
+    typed = "X step" if select else "FiXrst step"
+    expect(reply).to_have_js_property("value", f"First draft\n\n{typed}")
+    assert [draft["text"] for draft in stored_drafts(page).values()] == [
+        f"First draft\n\n{typed}"
+    ]
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_a_refused_reply_comes_back_after_a_later_one_from_its_box_is_sent(
+    held_events, serve
+):
+    """The words of a refused reply stand apart from the box once sent, so a second
+    reply sent from the same box before the first is answered takes nothing from them:
+    the first comes back to the box while the second lands in the thread."""
+    browser, held = held_events
+    url = serve(LONG_PAGE)
+    root = panel_comment(serve.page_dir, "Which job comes first?")
+    page = open_page(browser, url)
+    open_panel_thread(page, root)
+    reply = page.locator(PANEL_REPLY)
+    write(reply, "The first reply.")
+    page.locator(FIELD_SEND).click()
+    holding(page, held, 1, "the first reply")
+    write(reply, "The second reply.")
+    page.locator(FIELD_SEND).click()
+    expect(reply).to_have_js_property("value", "")
+
+    refuse(page, held)
+    expect(reply).to_have_js_property("value", "The first reply.")
+    holding(page, held, 1, "the second reply")
+    held.pop(0).continue_()
+    page.unroute("**/api/event")
+    round_trip(page)
+    assert events_model.read_events(serve.page_dir)[-1]["text"] == "The second reply."
+    expect(reply).to_have_js_property("value", "The first reply.")
+    consume_browser_errors(page, http_error_console(400))
+
+
+def test_replies_under_two_refused_page_comments_both_come_back(held_events, serve):
+    """Two page comments sent before either is answered, a reply written under each:
+    when the log refuses both, both comments' words and both replies wait in the page's
+    draft, the replies held for the thread its next send opens."""
+    browser, held = held_events
+    page = open_page(browser, serve(LONG_PAGE))
+    for comment, child in (("Comment 1.", "Child 1"), ("Comment 2.", "Child 2")):
+        write(page_comment(page), comment)
+        page.locator(FIELD_SEND).click()
+        write(page.locator(PANEL_REPLY), child)
+    holding(page, held, 1, "the first comment")
+
+    refuse(page, held)
+    holding(page, held, 1, "the second comment")
+    refuse(page, held)
+    general = stored_draft(page, "general") or {}
+    assert sorted(general.get("text", "").split("\n\n")) == ["Comment 1.", "Comment 2."]
+    assert sorted(general.get("held", "").split("\n\n")) == ["Child 1", "Child 2"]
+    consume_browser_errors(
+        page,
+        http_error_console(400),
+        {"code": "words-left-screen", "words": "Child 1"},
+        {"code": "words-left-screen", "words": "Child 2"},
+    )
+
+
 def test_a_refused_anchored_comments_reply_comes_back_with_its_resend(
     held_events, serve
 ):

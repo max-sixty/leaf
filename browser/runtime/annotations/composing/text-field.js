@@ -1211,6 +1211,21 @@ class LeafText extends HTMLElement {
   set value(text                           ) {
     text = String(text ?? "").replace(/\r\n?/g, "\n");
     if (text === this.value) return;
+    this.#load(text, null);
+  }
+
+  /** Puts `words` ahead of the words the box holds, as a refusal gives back its words
+   * ahead of those the user wrote since (records/draft-delivery.js, `giveBackWords`).
+   * The change is known rather than inferred (`differing`), so the caret and a
+   * selection keep their place in the user's words even where both begin alike. */
+  prepend(words        ) {
+    words = String(words).replace(/\r\n?/g, "\n");
+    if (words) this.#load(words + this.value, words);
+  }
+
+  // Loads `text` into the box: the words it held with `prepended` ahead of them, where
+  // that is the change, else the one change `differing` tells.
+  #load(text        , prepended               ) {
     if (!this.#view && this.isConnected) this.#build();
     const storage = this.#content;
     if (storage.kind !== "view") {
@@ -1222,7 +1237,10 @@ class LeafText extends HTMLElement {
       return;
     }
     const { module, view } = storage;
-    const change = differing(view.state.doc.toString(), text);
+    const change =
+      prepended === null
+        ? differing(view.state.doc.toString(), text)
+        : { from: 0, to: 0, insert: prepended };
     const changes = view.state.changes(change);
     const { main } = view.state.selection;
     // A composition goes on through words added at the end of the draft past its caret;

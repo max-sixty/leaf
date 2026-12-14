@@ -49,7 +49,7 @@ import { sameFields } from "../base/snapshot.js";
 export type DraftField = HTMLElement & { value: string };
 
 type InputSync = {
-  load: (value: string) => void;
+  load: (value: string, prepended?: string) => void;
   closed: (get: AtomRead) => boolean;
   composition: () => { frame: Element };
 };
@@ -407,7 +407,7 @@ export function restoreDraftEditing(editing: DraftEditing, input: Element | null
 
 export function watchDraft(
   ctx: string,
-  callback: (value: string | null, payload?: DraftPayload) => void,
+  callback: (value: string | null, payload?: DraftPayload, prepended?: string) => void,
   {
     input = null,
     retained = false,
@@ -474,9 +474,9 @@ export function mirrorDraft(
 ) {
   const off = watchDraft(
     ctx,
-    (value) => {
+    (value, _payload, prepended) => {
       if (!retained && !ta.isConnected) return off();
-      sync.load(value ?? blank());
+      sync.load(value ?? blank(), prepended);
       onChange(value);
     },
     {
